@@ -42,6 +42,8 @@ active window then has a coloured frame.
 | Super+Ctrl+arrows   | Change its size                 |
 | Super+Q             | Close it                        |
 
+The keys for volume, mute, the microphone and brightness work too.
+
 ## Settings
 
 The Control Panel, Super+C or `mgem-control`, sets the theme, light or dark mode,

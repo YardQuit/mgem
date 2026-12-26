@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Checks the sound in a real MGEM session: "sound.sh page" the Control Panel's page for it,
-# "sound.sh bar" the volume in the menu bar. PipeWire runs in the container, with devices
+# "sound.sh bar" the volume in the menu bar, "sound.sh keys" the keys for it and for brightness. PipeWire runs in the container, with devices
 # that exist only there. Runs inside a session on a screen of 1280 x 720 at scale 1,
 # started by "dev session", which gives it "point", "click" and "type".
 set -uo pipefail
@@ -44,6 +44,33 @@ done
 sleep 0.5
 hyprctl eval "hl.exec_cmd('mgem-shell')" > /dev/null
 sleep 2
+
+if [ "$1" = keys ]; then
+    # The made-up keyboard numbers its keys as it likes, so they are told by name.
+    hyprctl eval 'hl.config({ input = { resolve_binds_by_sym = true } })' > /dev/null
+    type -k XF86AudioRaiseVolume
+    check "a key makes it louder" "$(volume speakers)" "Volume: 0.45"
+    type -k XF86AudioLowerVolume -k XF86AudioLowerVolume
+    check "another softer" "$(volume speakers)" "Volume: 0.35"
+    type -k XF86AudioMute
+    check "one mutes" "$(volume speakers)" "Volume: 0.35 [MUTED]"
+    type -k XF86AudioRaiseVolume
+    check "louder ends that" "$(volume speakers)" "Volume: 0.40"
+    wpctl set-volume "$(id speakers)" 0.98 2> /dev/null
+    type -k XF86AudioRaiseVolume -k XF86AudioRaiseVolume
+    check "100 is the end" "$(volume speakers)" "Volume: 1.00"
+    type -k XF86AudioMicMute
+    check "the microphone has a key" "$(volume microphone)" "Volume: 1.00 [MUTED]"
+
+    # The container has no screen with a brightness, so a stand-in notes what is asked.
+    mkdir -p /tmp/bin
+    printf '#!/bin/sh\necho "$@" >> /tmp/brightness\n' > /tmp/bin/brightnessctl
+    chmod +x /tmp/bin/brightnessctl
+    hyprctl eval "hl.env('PATH', '/tmp/bin:$PATH')" > /dev/null
+    type -k XF86MonBrightnessUp -k XF86MonBrightnessDown
+    check "brightness has keys" "$(sed 's/.* //' /tmp/brightness | xargs)" "5%+ 5%-"
+    exit "$failed"
+fi
 
 if [ "$1" = bar ]; then
     louder="$(grim -g "1035,0 75x27" - | md5sum)"

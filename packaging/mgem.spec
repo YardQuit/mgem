@@ -25,6 +25,7 @@ Requires:       xkeyboard-config
 # Two stores for passwords would both answer for org.freedesktop.secrets, so
 # Plasma's is left to do it where it is installed.
 Recommends:     (gnome-keyring or kf6-kwallet)
+Recommends:     brightnessctl
 Recommends:     homeport
 Recommends:     hyprland-guiutils
 Recommends:     wireplumber
