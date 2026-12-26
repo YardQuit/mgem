@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtTest
+import Mgem.Shell
+
+Item {
+    id: scene
+    width: 600
+    height: 500
+
+    PromptDialog {
+        id: dialog
+        width: implicitWidth
+        height: implicitHeight
+        message: "<b>Set the clock</b>"
+        action: "org.mgem.test"
+        person: "Somebody"
+    }
+
+    SignalSpy { id: accepts; target: dialog; signalName: "accepted" }
+    SignalSpy { id: cancels; target: dialog; signalName: "cancelled" }
+    SignalSpy { id: people; target: dialog; signalName: "personRequested" }
+
+    TestCase {
+        name: "Prompt"
+        when: windowShown
+
+        readonly property var input: findChild(dialog, "input")
+
+        function init() {
+            dialog.typed = "";
+            dialog.ready = true;
+            dialog.secret = true;
+            dialog.others = false;
+            for (const spy of [accepts, cancels, people])
+                spy.clear();
+        }
+
+        function test_typing() {
+            keyClick("a");
+            compare(dialog.typed, "a", "the box has the keyboard from the start");
+            verify(input.displayText !== "a", "it is not shown");
+            keyClick(Qt.Key_Return);
+            compare([accepts.count, cancels.count], [1, 0]);
+        }
+
+        function test_ways_out() {
+            keyClick(Qt.Key_Escape);
+            mouseClick(findChild(dialog, "cancel"));
+            mouseClick(findChild(dialog, "closeBox"));
+            compare([accepts.count, cancels.count], [0, 3]);
+        }
+
+        function test_not_ready() {
+            dialog.ready = false;
+            keyClick("a");
+            keyClick(Qt.Key_Return);
+            mouseClick(findChild(dialog, "ok"));
+            compare([dialog.typed, accepts.count], ["", 0]);
+            keyClick(Qt.Key_Escape);
+            compare(cancels.count, 1, "it can still be given up");
+            dialog.ready = true;
+            keyClick("a");
+            compare(dialog.typed, "a", "the keyboard comes back");
+        }
+
+        function test_somebody_else() {
+            verify(!findChild(dialog, "other").visible);
+            dialog.others = true;
+            tryVerify(() => findChild(dialog, "other").x > 0);
+            mouseClick(findChild(dialog, "other"));
+            compare(people.count, 1);
+        }
+
+        function test_no_markup_and_no_jumps() {
+            for (const name of ["message", "action", "person", "question", "notice"])
+                compare(findChild(dialog, name).textFormat, Text.PlainText);
+            const height = dialog.implicitHeight;
+            dialog.notice = "A long message that says what is the matter, in more than one line of the window.";
+            compare(dialog.implicitHeight, height);
+        }
+    }
+}

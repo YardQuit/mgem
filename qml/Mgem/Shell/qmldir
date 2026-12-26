@@ -3,6 +3,8 @@ DesktopWindow 1.0 DesktopWindow.qml
 DimWindow 1.0 DimWindow.qml
 MenuBar 1.0 MenuBar.qml
 MenuBars 1.0 MenuBars.qml
+PasswordPrompt 1.0 PasswordPrompt.qml
+PromptDialog 1.0 PromptDialog.qml
 Question 1.0 Question.qml
 Tones 1.0 Tones.js
 internal BarWindow BarWindow.qml

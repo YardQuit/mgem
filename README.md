@@ -73,6 +73,12 @@ If the lock screen crashes, the session stays hidden and a new one appears withi
 two. If it does not, press Super+Escape. If that does not help either, press Ctrl+Alt+F3, log
 in there and run `pkill -KILL -f apps/lock.qml`: a new lock screen starts.
 
+## When a password is asked for
+
+What changes the whole computer needs a password, and the system decides which (polkit). MGEM
+shows the question over everything else, with what is to be done and the system's name for
+it. Escape refuses. If "Somebody else" is there, another account can give its password.
+
 ## License
 
 MGEM is free software under the [GNU General Public License](LICENSE), version 3

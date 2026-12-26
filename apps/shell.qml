@@ -74,6 +74,8 @@ ShellRoot {
         }
     }
 
+    PasswordPrompt {}
+
     Question {
         id: message
         cancellable: false

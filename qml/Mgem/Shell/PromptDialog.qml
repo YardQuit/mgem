@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import Mgem.Toolkit
+
+/*! The window that asks for a password before something is done for the whole computer. */
+Item {
+    id: dialog
+
+    /*! What is to be done, in the words of polkit. */
+    property string message
+    /*! The name polkit has for it, such as org.freedesktop.udisks2.filesystem-mount. */
+    property string action
+    /*! Whose password is asked for. */
+    property string person
+    /*! Whether somebody else could be asked instead. */
+    property bool others: false
+    /*! What is asked, such as "Password:". */
+    property string question
+    /*! What is to be said, such as that the password was wrong. */
+    property string notice
+    /*! What is typed. */
+    property alias typed: box.text
+    /*! Whether dots are shown in place of what is typed. */
+    property alias secret: box.secret
+    /*! Whether an answer is waited for. */
+    property bool ready: true
+    property real ratio: 1
+
+    /*! What is typed is the answer. */
+    signal accepted
+    /*! It is not to be done. */
+    signal cancelled
+    /*! Somebody else is to be asked. */
+    signal personRequested
+
+    implicitWidth: frame.pixels.snap(Theme.fontSize * 32)
+    implicitHeight: frame.pixels.snap(column.implicitHeight + Theme.fontSize + 14 + 40)
+
+    // Escape works also while the answer is checked.
+    onReadyChanged: ready ? box.takeFocus() : dialog.forceActiveFocus()
+    Component.onCompleted: box.takeFocus()
+    Keys.onEscapePressed: cancelled()
+
+    Frame {
+        id: frame
+        anchors.fill: parent
+        form: Frame.Accessory
+        title: qsTr("Password")
+        ratio: dialog.ratio
+        onCloseRequested: dialog.cancelled()
+
+        Column {
+            id: column
+            x: 20
+            y: 18
+            width: parent.width - 40
+            spacing: 12
+
+            Label {
+                objectName: "message"
+                width: parent.width
+                text: dialog.message
+                wrapMode: Text.Wrap
+                elide: Text.ElideRight
+                maximumLineCount: 6
+            }
+            Label {
+                objectName: "action"
+                width: parent.width
+                text: dialog.action
+                color: Theme.dim
+                elide: Text.ElideMiddle
+            }
+            Row {
+                width: parent.width
+                spacing: 12
+                Label {
+                    objectName: "person"
+                    width: parent.width - (other.visible ? other.width + 12 : 0)
+                    height: other.height
+                    verticalAlignment: Text.AlignVCenter
+                    text: dialog.person
+                    elide: Text.ElideRight
+                    font.weight: Font.DemiBold
+                }
+                Button {
+                    id: other
+                    objectName: "other"
+                    visible: dialog.others
+                    text: qsTr("Somebody else")
+                    pixels: frame.pixels
+                    onClicked: dialog.personRequested()
+                }
+            }
+            Label {
+                objectName: "question"
+                width: parent.width
+                visible: text !== ""
+                text: dialog.question
+                elide: Text.ElideRight
+            }
+            TextBox {
+                id: box
+                objectName: "answer"
+                width: parent.width
+                label: dialog.question || qsTr("Password")
+                secret: true
+                enabled: dialog.ready
+                pixels: frame.pixels
+                onAccepted: dialog.accepted()
+            }
+            // Its place is kept, so that nothing moves when there is something to say.
+            Label {
+                objectName: "notice"
+                width: parent.width
+                height: Theme.fontSize * 2.8
+                verticalAlignment: Text.AlignVCenter
+                text: dialog.notice
+                wrapMode: Text.Wrap
+                elide: Text.ElideRight
+                maximumLineCount: 2
+            }
+            Item {
+                width: parent.width
+                height: ok.height + 4
+                Button {
+                    objectName: "cancel"
+                    x: ok.x - width - 14
+                    text: qsTr("Cancel")
+                    pixels: frame.pixels
+                    onClicked: dialog.cancelled()
+                }
+                Button {
+                    id: ok
+                    objectName: "ok"
+                    x: frame.pixels.snap(parent.width - width - 3)
+                    text: qsTr("Allow")
+                    primary: true
+                    enabled: dialog.ready
+                    pixels: frame.pixels
+                    onClicked: dialog.accepted()
+                }
+            }
+        }
+    }
+}

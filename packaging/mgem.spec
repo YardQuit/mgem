@@ -16,6 +16,7 @@ Requires:       gvfs
 Requires:       hyprland >= 0.57
 Requires:       kitty
 Requires:       pam
+Requires:       polkit
 Requires:       qt6-qtsvg
 Requires:       qt6-qtwayland
 Requires:       quickshell >= 0.3.2
