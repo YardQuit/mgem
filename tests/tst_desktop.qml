@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtTest
+import "../qml/Mgem/Files/Desktop.js" as Desktop
+
+TestCase {
+    name: "Desktop"
+
+    readonly property var places: ({ system: "file:///", home: "file:///home/me", trash: "trash:///" })
+
+    function names(files, rows) {
+        return Desktop.arrange(places, files.map(name => ({ name })), false, rows).map(item => item?.name ?? "-").join(" ");
+    }
+
+    function test_trash_is_at_the_foot() {
+        compare(names([], 6), "System Home - - - Trash");
+        compare(names(["a", "b", "c"], 6), "System Home a b c Trash");
+        compare(names(["a", "b", "c", "d"], 5), "System Home a b Trash c d");
+        compare(names(["a"], 1), "System Home Trash a", "a very low screen");
+    }
+
+    function test_trash_shows_whether_it_is_full() {
+        const icon = full => Desktop.arrange(places, [], full, 4).pop().icon;
+        compare(icon(false), "user-trash");
+        compare(icon(true), "user-trash-full");
+    }
+}

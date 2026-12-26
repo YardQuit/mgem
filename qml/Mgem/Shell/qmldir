@@ -1,4 +1,5 @@
 module Mgem.Shell
+DesktopWindow 1.0 DesktopWindow.qml
 MenuBar 1.0 MenuBar.qml
 MenuBars 1.0 MenuBars.qml
 Question 1.0 Question.qml

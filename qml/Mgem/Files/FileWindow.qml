@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma ComponentBehavior: Bound
-import QtCore
 import QtQuick
-import Quickshell.Io
 import Mgem.Toolkit
 import "Listing.js" as Listing
 
@@ -19,17 +17,13 @@ FrameWindow {
     /*! The close box was clicked at the top. */
     signal finished
 
-    readonly property string home: placeOf(StandardPaths.HomeLocation)
+    readonly property string home: places.home
     readonly property bool atTop: folder === home || Listing.parentOf(folder) === ""
     property string order: "name"
     /*! What to select once the folder is read. */
     property string wanted: ""
     /*! A message in the info line, until something else is done. */
     property string notice: ""
-
-    function placeOf(location: int): string {
-        return Listing.uriOf(decodeURIComponent(StandardPaths.writableLocation(location).toString()).replace(/^file:\/\//, ""));
-    }
 
     function show(uri: string, selected: string) {
         notice = "";
@@ -44,20 +38,7 @@ FrameWindow {
 
     function open(item: var) {
         notice = "";
-        if (item.folder)
-            show(item.uri, "");
-        else if (item.type === "inode/symlink")
-            notice = "What this link points to is gone.";
-        else if (!item.readable)
-            notice = "You have no permission to read this file.";
-        else if (Listing.isProgram(item.type, item.executable))
-            refuse();
-        else
-            checker.createObject(win, { uri: item.uri });
-    }
-
-    function refuse() {
-        notice = "This file may be a program. Programs are not started from here.";
+        opener.open(item);
     }
 
     function arrange() {
@@ -82,58 +63,16 @@ FrameWindow {
     FolderReader {
         id: reader
         folder: win.folder
-        places: ({
-            [win.home]: "user-home",
-            [win.placeOf(StandardPaths.DocumentsLocation)]: "folder-documents",
-            [win.placeOf(StandardPaths.DownloadLocation)]: "folder-download",
-            [win.placeOf(StandardPaths.MusicLocation)]: "folder-music",
-            [win.placeOf(StandardPaths.PicturesLocation)]: "folder-pictures",
-            [win.placeOf(StandardPaths.MoviesLocation)]: "folder-videos"
-        })
+        places: places.icons
         onLoaded: win.arrange()
     }
 
-    // The name may say one thing and the contents another. The system opens a file
-    // by its contents, so those are looked at first.
-    Component {
-        id: checker
+    Places { id: places }
 
-        Process {
-            id: check
-            required property string uri
-            property int left: 2
-
-            function part() {
-                if (--left > 0)
-                    return;
-                if (Listing.mayOpen(answer.text))
-                    opener.createObject(win, { uri: uri });
-                else
-                    win.refuse();
-                destroy();
-            }
-
-            command: Listing.checkCommand(uri)
-            running: true
-            stdout: StdioCollector { id: answer; onStreamFinished: check.part() }
-            onExited: part()
-        }
-    }
-
-    Component {
+    Opener {
         id: opener
-
-        Process {
-            id: opening
-            required property string uri
-            command: Listing.openCommand(uri)
-            running: true
-            onExited: code => {
-                if (code !== 0)
-                    win.notice = "Cannot be opened. No program for this kind of file may be installed.";
-                opening.destroy();
-            }
-        }
+        onFolderOpened: uri => win.show(uri, "")
+        onRefused: reason => win.notice = reason
     }
 
     FileGrid {

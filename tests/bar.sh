@@ -44,6 +44,7 @@ menus() {
 }
 
 choices() {
+    hyprctl eval 'hl.exec_cmd("mgem-files")' > /dev/null; sleep 1.5
     point 140 14; click; point 170 72; click; sleep 0.5
     check "a mode is chosen" "$(mgem mode)" strip
     point 140 14; click; type -k Home -k Return; sleep 0.5

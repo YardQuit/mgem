@@ -1,5 +1,8 @@
 module Mgem.Files
 Listing 1.0 Listing.js
+DesktopIcons 1.0 DesktopIcons.qml
 FileGrid 1.0 FileGrid.qml
 FolderReader 1.0 FolderReader.qml
 FileWindow 1.0 FileWindow.qml
+internal Opener Opener.qml
+internal Places Places.qml

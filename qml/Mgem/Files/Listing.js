@@ -55,12 +55,12 @@ function within(uri, folder) {
     return uri === folder || uri.startsWith(folder.replace(/\/$/, "") + "/");
 }
 
-/** Returns a folder's title, such as "Home/letters/". */
+/** Returns a folder's title, such as "Home/letters/" or "Trash/". */
 function titleOf(uri, home) {
-    const inHome = within(uri, home);
+    const inHome = within(uri, home), top = uri.startsWith("trash:") ? "Trash" : "System";
     const rest = uri.slice(inHome ? home.length : uri.replace(/^([^:]*:\/\/[^/]*).*$/, "$1").length);
     const parts = rest.split("/").filter(part => part !== "").map(part => shown(nameOf(part)));
-    return [inHome ? "Home" : "System", ...parts, ""].join("/");
+    return [inHome ? "Home" : top, ...parts, ""].join("/");
 }
 
 // The first that fits decides. The names are those of the toolkit's icons.

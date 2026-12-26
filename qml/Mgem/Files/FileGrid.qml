@@ -11,10 +11,12 @@ import "Listing.js" as Listing
 GridView {
     id: grid
 
-    /*! The items, as Listing.sorted returns them. */
+    /*! The items, as Listing.sorted returns them. One that is null leaves its place empty. */
     property var items: []
     /*! The pixels of the screen the view is on. */
     property PixelGrid pixels: PixelGrid {}
+    /*! Whether names have paper behind them, for a view that has none itself. */
+    property bool backed: false
     /*! The selected item, or null. */
     readonly property var selected: items[currentIndex] ?? null
 
@@ -30,7 +32,7 @@ GridView {
 
     /*! Selects the item with this URI and brings it into view. */
     function select(uri: string) {
-        currentIndex = items.findIndex(item => item.uri === uri);
+        currentIndex = items.findIndex(item => item?.uri === uri);
     }
 
     /*! Selects the next item whose name starts with \a text. */
@@ -40,11 +42,24 @@ GridView {
         const start = currentIndex + (text.length > 1 ? 0 : 1);
         for (let i = 0; i < count; i++) {
             const index = (Math.max(0, start) + i) % count;
-            if (items[index].name.toLowerCase().startsWith(wanted)) {
+            if (items[index]?.name.toLowerCase().startsWith(wanted)) {
                 currentIndex = index;
                 return;
             }
         }
+    }
+
+    // Goes on in the direction of an arrow until there is an item.
+    function step(key: int) {
+        const start = currentIndex, move = { [Qt.Key_Left]: moveCurrentIndexLeft, [Qt.Key_Right]: moveCurrentIndexRight,
+            [Qt.Key_Up]: moveCurrentIndexUp, [Qt.Key_Down]: moveCurrentIndexDown }[key];
+        let last;
+        do {
+            last = currentIndex;
+            move();
+        } while (currentIndex !== last && !selected);
+        if (!selected)
+            currentIndex = start;
     }
 
     onCurrentIndexChanged: {
@@ -82,6 +97,8 @@ GridView {
             currentIndex = Math.max(0, currentIndex - page);
         else if (currentIndex < 0 && [Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].includes(event.key))
             currentIndex = 0;
+        else if ([Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].includes(event.key))
+            step(event.key);
         else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && selected)
             opened(selected);
         else if (event.key === Qt.Key_Escape)
@@ -123,6 +140,7 @@ GridView {
         objectName: "cell" + index
         width: grid.cellWidth
         height: grid.cellHeight
+        visible: item !== null
         z: lit ? 1 : 0
 
         Accessible.role: Accessible.ListItem
@@ -151,9 +169,9 @@ GridView {
             y: name.y
             width: name.width + 6
             height: name.height
-            visible: cell.lit
+            visible: cell.lit || grid.backed
             radius: 5
-            color: Theme.ink
+            color: cell.lit ? Theme.ink : Theme.paper
         }
 
         Label {

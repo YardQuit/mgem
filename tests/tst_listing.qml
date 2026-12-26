@@ -61,6 +61,7 @@ TestCase {
         compare(Listing.titleOf(home + "/my%20letters", home), "Home/my letters/");
         compare(Listing.titleOf("file:///home/kimberley", home), "System/home/kimberley/");
         compare(Listing.titleOf("file:///", home), "System/");
+        compare(Listing.titleOf("trash:///old", home), "Trash/old/");
     }
 
     function test_marks_data() {

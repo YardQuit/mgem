@@ -20,6 +20,7 @@ go() { hyprctl dispatch "hl.dsp.focus({ workspace = $1 })" > /dev/null; sleep 0.
 mode() { mgem mode "$1"; sleep 0.5; }
 
 follow() {
+    run mgem-files
     work=$(mktemp -d)
     cat > "$work/dialog.py" <<'PY'
 import gi
@@ -64,6 +65,7 @@ PY
 }
 
 switch() {
+    run mgem-files
     place="$(of Home/ '[.at, .size]')"
     hyprctl eval 'hl.dispatch(hl.dsp.window.move({ workspace = 2, window = "class:mgem-files", follow = false }))' > /dev/null
     sleep 0.5

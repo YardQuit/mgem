@@ -59,6 +59,7 @@ hl.config({
         disable_xdg_env_checks = true, -- the desktop's name above is meant
     },
     ecosystem = { no_update_news = true, no_donation_nag = true },
+    cursor = { no_warps = true }, -- the pointer stays where the hand left it
     input = { touchpad = { natural_scroll = true } },
 })
 
@@ -94,12 +95,15 @@ end
 hl.bind(super .. "mouse:272", hl.dsp.window.drag(), { mouse = true })
 hl.bind(super .. "mouse:273", hl.dsp.window.resize(), { mouse = true })
 
+-- The desktop keeps the keyboard when a window is opened from one of its icons.
+hl.on("window.open", function(window)
+    if not hl.get_active_window() then hl.dispatch(hl.dsp.focus({ window = window })) end
+end)
+
 hl.on("hyprland.start", function()
     hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP "
         .. "XDG_SESSION_DESKTOP HYPRLAND_INSTANCE_SIGNATURE && systemctl --user start hyprland-session.target")
     hl.exec_cmd("mgem-shell")
-    -- Until there are desktop icons to open it from.
-    hl.exec_cmd("mgem-files")
 end)
 
 local own = (os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/mgem/hyprland.lua"

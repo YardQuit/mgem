@@ -32,6 +32,19 @@ ShellRoot {
         onLogoutRequested: logout.visible = true
     }
 
+    DesktopWindow {
+        onRefused: reason => {
+            refusal.text = reason;
+            refusal.visible = true;
+        }
+    }
+
+    Question {
+        id: refusal
+        title: qsTr("Not opened")
+        cancellable: false
+    }
+
     Question {
         id: about
         title: qsTr("About MGEM")

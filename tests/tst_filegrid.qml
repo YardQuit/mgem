@@ -165,5 +165,20 @@ Item {
             grid.select("file:///tmp/none");
             compare(grid.currentIndex, -1);
         }
+
+        function test_gaps() {
+            const some = parent.entries(["a", "b"]);
+            grid.items = [some[0], null, null, some[1], null];
+            verify(!findChild(grid, "cell1").visible);
+            grid.currentIndex = 0;
+            keyClick(Qt.Key_Right);
+            compare(grid.selected, some[1], "an arrow passes over them");
+            keyClick(Qt.Key_Right);
+            compare(grid.selected, some[1], "and stays when there is nothing after them");
+            keyClick(Qt.Key_Left);
+            compare(grid.selected, some[0]);
+            keyClick("b");
+            compare(grid.selected, some[1]);
+        }
     }
 }
