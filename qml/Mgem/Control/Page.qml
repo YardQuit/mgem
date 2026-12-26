@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import Mgem.Settings
+import Mgem.Toolkit
+
+/*! A page of the Control Panel: a column of settings. It says what was asked for and shows \l values. */
+Column {
+    /*! What the page is called in the list. */
+    property string title
+    /*! The settings, as Look.settings returns them. */
+    property var values: Look.settings("{}").values
+    property PixelGrid pixels: PixelGrid {}
+    readonly property real labelWidth: pixels.snap(Theme.fontSize * 10)
+
+    /*! Some settings, by name, were asked for. */
+    signal changed(changes: var)
+
+    spacing: 12
+}

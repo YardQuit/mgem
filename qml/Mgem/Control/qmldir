@@ -2,5 +2,16 @@ module Mgem.Control
 ControlWindow 1.0 ControlWindow.qml
 FontList 1.0 FontList.qml
 Panel 1.0 Panel.qml
+internal AboutPage AboutPage.qml
+internal KeyboardPage KeyboardPage.qml
+internal LookPage LookPage.qml
+internal Page Page.qml
+internal PointerPage PointerPage.qml
+internal Rule Rule.qml
+internal SettingChoice SettingChoice.qml
+internal SettingLine SettingLine.qml
+internal SettingSlider SettingSlider.qml
+internal SystemFacts SystemFacts.qml
+internal WindowsPage WindowsPage.qml
 internal Swatch Swatch.qml
 internal Dot Dot.qml

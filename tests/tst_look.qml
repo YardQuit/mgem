@@ -11,7 +11,10 @@ TestCase {
         const found = Look.settings("{}");
         compare(found.values, { theme: "st-green", dark: false, font: "Cascadia Mono NF", fontSize: 14, corners: 9, shadow: 22,
             sheets: 2, gap: 10, stripTitles: true, gridTitles: true, activeFrame: true, frameColour: "theme",
-            frameWidth: 3, wallpaper: "", wallpaperToned: false });
+            frameWidth: 3, wallpaper: "", wallpaperToned: false, clickFocus: false, dimOthers: 0, pointerSpeed: 0,
+            pointerAcceleration: true, leftHanded: false, hidePointer: 0, hidePointerTyping: false, mouseNatural: false,
+            padNatural: true, padTap: true, padDrag: true, padDragLock: false, padOffTyping: true, repeatDelay: 600,
+            repeatRate: 25 });
         compare(found.problems.length, 0);
         verify(!found.broken);
     }
@@ -99,7 +102,7 @@ TestCase {
         const text = Config.look(Look.settings(JSON.stringify({ gap: bad, corners: bad })).values,
             Look.theme(JSON.stringify({ light: { ink: bad, desk: "#00000\n" } }), false).values);
         verify(!text.includes("execute"));
-        compare(text.split("\n").length, 15);
+        compare(text.split("\n").length, 30);
     }
 
     function test_frame_colour() {

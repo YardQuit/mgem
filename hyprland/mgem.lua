@@ -13,6 +13,11 @@ local look = {
     ink = "000000", desk = "4fc36b", dim = "767676", frame = "ff5a1f",
     corners = 9, gap = 10, shadow = 22,
     strip_titles = true, grid_titles = true, active_frame = true, frame_width = 3,
+    click_focus = false, dim_others = 0,
+    pointer_speed = 0, pointer_acceleration = true, left_handed = false,
+    hide_pointer = 0, hide_pointer_typing = false, mouse_natural = false,
+    pad_natural = true, pad_tap = true, pad_drag = true, pad_drag_lock = false, pad_off_typing = true,
+    repeat_delay = 600, repeat_rate = 25,
 }
 local state = (os.getenv("XDG_STATE_HOME") or os.getenv("HOME") .. "/.local/state") .. "/mgem"
 local found, saved = pcall(dofile, state .. "/hyprland-look.lua")
@@ -40,6 +45,8 @@ hl.config({
     },
     decoration = {
         rounding = look.corners,
+        dim_inactive = look.dim_others > 0,
+        dim_strength = look.dim_others / 100,
         shadow = {
             enabled = look.shadow > 0,
             range = 40,
@@ -59,8 +66,27 @@ hl.config({
         disable_xdg_env_checks = true, -- the desktop's name above is meant
     },
     ecosystem = { no_update_news = true, no_donation_nag = true },
-    cursor = { no_warps = true }, -- the pointer stays where the hand left it
-    input = { touchpad = { natural_scroll = true } },
+    cursor = {
+        no_warps = true, -- the pointer stays where the hand left it
+        inactive_timeout = look.hide_pointer, -- in seconds, 0 for never
+        hide_on_key_press = look.hide_pointer_typing,
+    },
+    input = {
+        follow_mouse = look.click_focus and 2 or 1, -- with 2 the wheel still goes to the window under the pointer
+        sensitivity = look.pointer_speed / 10,
+        accel_profile = look.pointer_acceleration and "adaptive" or "flat",
+        left_handed = look.left_handed,
+        natural_scroll = look.mouse_natural,
+        repeat_delay = look.repeat_delay,
+        repeat_rate = look.repeat_rate,
+        touchpad = {
+            natural_scroll = look.pad_natural,
+            tap_to_click = look.pad_tap,
+            tap_and_drag = look.pad_drag,
+            drag_lock = look.pad_drag_lock and 2 or 0, -- 2 waits for a tap, 1 only for a moment
+            disable_while_typing = look.pad_off_typing,
+        },
+    },
 })
 
 -- MGEM's own windows draw their outer line themselves.

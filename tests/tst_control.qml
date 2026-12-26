@@ -7,7 +7,7 @@ import Mgem.Toolkit
 
 Item {
     id: scene
-    width: 520
+    width: 680
     height: 900
 
     property var asked: ({})
@@ -18,7 +18,7 @@ Item {
     Panel {
         id: panel
         y: 40
-        width: 500
+        width: 644
         height: implicitHeight
         themes: ["mono", "night"].map(id => Object.assign({ id: id }, Look.theme("{}", false).values))
         onChanged: changes => {
@@ -29,7 +29,7 @@ Item {
 
     FontList {
         id: fonts
-        y: 700
+        y: 690
         width: 400
         height: 200
         fonts: ["Alpha", "Beta", "Gamma"]
@@ -49,6 +49,7 @@ Item {
             slider.value = 10;
             scene.asked = {};
             panel.values = Look.settings("{}").values;
+            panel.current = 0;
         }
 
         function test_slider_keys() {
@@ -84,26 +85,74 @@ Item {
         }
 
         function test_dark() {
-            mouseClick(findChild(panel, "dark"));
+            mouseClick(findChild(panel, "dark-true"));
             compare(scene.asked, { dark: true });
-            verify(findChild(panel, "dark").checked);
-            verify(!findChild(panel, "light").checked);
-            mouseClick(findChild(panel, "light"));
+            verify(findChild(panel, "dark-true").checked);
+            verify(!findChild(panel, "dark-false").checked);
+            mouseClick(findChild(panel, "dark-false"));
             compare(scene.asked, { dark: false });
         }
 
         function test_sheets() {
-            mouseClick(findChild(panel, "sheets3"));
+            mouseClick(findChild(panel, "sheets-3"));
             compare(scene.asked, { sheets: 3 });
-            verify(findChild(panel, "sheets3").checked);
+            verify(findChild(panel, "sheets-3").checked);
+        }
+
+        function test_pages() {
+            const height = panel.implicitHeight;
+            for (let i = 0; i < panel.pages.length; i++) {
+                mouseClick(findChild(panel, "page" + i));
+                compare(panel.pages.filter(page => page.visible).length, 1);
+                verify(panel.pages[i].visible);
+                compare(panel.implicitHeight, height, "the window keeps its size");
+            }
+        }
+
+        function test_focus() {
+            panel.current = 1;
+            mouseClick(findChild(panel, "clickFocus-true"));
+            compare(scene.asked, { clickFocus: true });
+            verify(findChild(panel, "clickFocus-true").checked);
+            verify(!findChild(panel, "clickFocus-false").checked);
+        }
+
+        // Every button and slider of these pages asks for something that the settings allow.
+        function test_pointer_and_keyboard_data() {
+            return [{ tag: "leftHanded", page: 2 }, { tag: "pointerAcceleration", page: 2 }, { tag: "padTap", page: 2 },
+                { tag: "hidePointerTyping", page: 2 }, { tag: "mouseNatural", page: 2 }, { tag: "padNatural", page: 2 },
+                { tag: "padDrag", page: 2 }, { tag: "padDragLock", page: 2 }, { tag: "padOffTyping", page: 2 }];
+        }
+
+        function test_pointer_and_keyboard(row) {
+            panel.current = row.page;
+            const wanted = !panel.values[row.tag];
+            mouseClick(findChild(panel, row.tag + "-" + wanted));
+            compare(scene.asked, { [row.tag]: wanted });
+            compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0);
+        }
+
+        function test_slider_steps() {
+            panel.current = 3;
+            findChild(panel, "repeatDelay").forceActiveFocus();
+            keyClick(Qt.Key_Right);
+            compare(scene.asked, { repeatDelay: 610 });
+        }
+
+        function test_facts() {
+            panel.facts = { system: "Some Linux 1" };
+            panel.current = 4;
+            compare(findChild(panel, "fact-system").text, "Some Linux 1");
+            verify(!findChild(panel, "fact-kernel"), "what is not known is left out");
         }
 
         function test_title_bars_and_frame() {
+            panel.current = 1;
             mouseClick(findChild(panel, "gridTitles"));
             compare(scene.asked, { gridTitles: false });
             verify(!findChild(panel, "gridTitles").checked);
             verify(findChild(panel, "stripTitles").checked);
-            mouseClick(findChild(panel, "activeFrame"));
+            mouseClick(findChild(panel, "activeFrame-false"));
             compare(scene.asked, { activeFrame: false });
             verify(findChild(panel, "frame-theme").chosen);
             mouseClick(findChild(panel, "frame-ink"));
@@ -112,6 +161,7 @@ Item {
         }
 
         function test_frame_colours_are_allowed() {
+            panel.current = 1;
             for (const name of ["theme", "ink", "#2f6bff", "#d6336c", "#f2b705"]) {
                 mouseClick(findChild(panel, "frame-" + name));
                 compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0, name);
@@ -119,10 +169,13 @@ Item {
         }
 
         function test_sliders_know_their_limits_data() {
-            return ["fontSize", "corners", "shadow", "gap", "frameWidth"].map(name => ({ tag: name }));
+            const pages = [["fontSize", "corners", "shadow"], ["dimOthers", "gap", "frameWidth"],
+                ["pointerSpeed", "hidePointer"], ["repeatDelay", "repeatRate"]];
+            return [].concat(...pages.map((names, page) => names.map(name => ({ tag: name, page: page }))));
         }
 
         function test_sliders_know_their_limits(row) {
+            panel.current = row.page;
             findChild(panel, row.tag).forceActiveFocus();
             keyClick(Qt.Key_End);
             const most = scene.asked[row.tag];

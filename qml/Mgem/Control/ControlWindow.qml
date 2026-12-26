@@ -64,7 +64,7 @@ FrameWindow {
     title: choosingFont ? qsTr("Control Panel/Font/") : qsTr("Control Panel")
     form: Frame.Accessory
     flickable: choosingFont ? fonts : page
-    implicitWidth: Theme.fontSize * 36
+    implicitWidth: Theme.fontSize * 46
     implicitHeight: panel.implicitHeight + Theme.fontSize + 16
     minimumSize: Qt.size(360, 240)
     onCloseRequested: back()
@@ -95,6 +95,7 @@ FrameWindow {
             values: Object.assign({}, win.settings.values, win.waiting)
             colours: win.settings.colours
             themes: list.items
+            facts: system.facts
             notice: win.problem
             pixels: win.pixels
             onChanged: changes => win.change(changes)
@@ -115,6 +116,8 @@ FrameWindow {
         pixels: win.pixels
         onChosen: name => win.change({ font: name })
     }
+
+    SystemFacts { id: system }
 
     ThemeList { id: list; dark: panel.values.dark }
 }

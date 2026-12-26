@@ -11,6 +11,8 @@ Item {
     property int value: 0
     property int from: 0
     property int to: 100
+    /*! The value changes by this much at a time. */
+    property int step: 1
     /*! What is set, for screen readers. */
     property string label
     /*! The pixels of the screen the slider is on. */
@@ -22,7 +24,7 @@ Item {
     readonly property real room: width - knob.width
 
     function ask(wanted: real) {
-        const next = Math.round(Math.max(from, Math.min(to, wanted)));
+        const next = Math.max(from, Math.min(to, from + Math.round((wanted - from) / step) * step));
         if (next !== value)
             moved(next);
     }
@@ -34,12 +36,13 @@ Item {
     Accessible.role: Accessible.Slider
     Accessible.name: label
     Accessible.focusable: true
-    Accessible.onIncreaseAction: ask(value + 1)
-    Accessible.onDecreaseAction: ask(value - 1)
+    Accessible.onIncreaseAction: ask(value + step)
+    Accessible.onDecreaseAction: ask(value - step)
 
     Keys.onPressed: event => {
         const wanted = {
-            [Qt.Key_Left]: value - 1, [Qt.Key_Down]: value - 1, [Qt.Key_Right]: value + 1, [Qt.Key_Up]: value + 1,
+            [Qt.Key_Left]: value - step, [Qt.Key_Down]: value - step,
+            [Qt.Key_Right]: value + step, [Qt.Key_Up]: value + step,
             [Qt.Key_Home]: from, [Qt.Key_End]: to
         }[event.key];
         if (wanted === undefined)

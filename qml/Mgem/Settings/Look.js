@@ -25,7 +25,22 @@ const settingRules = {
     frameColour: { value: "theme", form: frameColour },
     frameWidth: { value: 3, from: 1, to: 8 },
     wallpaper: { value: "", form: path },
-    wallpaperToned: { value: false }
+    wallpaperToned: { value: false },
+    clickFocus: { value: false },
+    dimOthers: { value: 0, from: 0, to: 60 },
+    pointerSpeed: { value: 0, from: -10, to: 10 },
+    pointerAcceleration: { value: true },
+    leftHanded: { value: false },
+    hidePointer: { value: 0, from: 0, to: 30 },
+    hidePointerTyping: { value: false },
+    mouseNatural: { value: false },
+    padNatural: { value: true },
+    padTap: { value: true },
+    padDrag: { value: true },
+    padDragLock: { value: false },
+    padOffTyping: { value: true },
+    repeatDelay: { value: 600, from: 150, to: 1000 },
+    repeatRate: { value: 25, from: 10, to: 60 }
 };
 
 // The colours of a theme by day and by night.
