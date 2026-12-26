@@ -13,6 +13,8 @@ QtObject {
     property color ink: "#000000"
     /*! The one colour a theme adds. */
     property color accent: "#4fc36b"
+    /*! Text on the accent. */
+    property color accentInk: "#000000"
     /*! Text of less weight, such as the title of a window without focus. */
     property color dim: "#767676"
 
@@ -25,4 +27,6 @@ QtObject {
 
     /*! Radius of a window's corners. */
     property real corner: 9
+    /*! Sheets of paper in a document's icon: 1, 2 or 3. */
+    property int iconSheets: 2
 }

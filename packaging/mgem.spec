@@ -12,6 +12,7 @@ Requires:       cascadia-mono-nf-fonts
 Requires:       dbus-tools
 Requires:       hyprland >= 0.57
 Requires:       kitty
+Requires:       qt6-qtsvg
 Requires:       qt6-qtwayland
 Requires:       quickshell >= 0.3.2
 Requires:       xdg-desktop-portal-gtk
