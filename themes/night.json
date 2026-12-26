@@ -1,10 +1,21 @@
 {
     "name": "Night",
-    "paper": "#14171c",
-    "ink": "#e4e8ea",
-    "desk": "#23303a",
-    "accent": "#3fa662",
-    "accentInk": "#0b0d10",
-    "dim": "#89939a",
-    "frame": "#5fe08a"
+    "light": {
+        "paper": "#f4f7f9",
+        "ink": "#14171c",
+        "desk": "#8fa5b3",
+        "accent": "#4fb572",
+        "accentInk": "#0b0d10",
+        "dim": "#66727a",
+        "frame": "#1f8f50"
+    },
+    "dark": {
+        "paper": "#14171c",
+        "ink": "#e4e8ea",
+        "desk": "#23303a",
+        "accent": "#3fa662",
+        "accentInk": "#0b0d10",
+        "dim": "#89939a",
+        "frame": "#5fe08a"
+    }
 }

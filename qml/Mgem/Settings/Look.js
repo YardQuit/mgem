@@ -10,6 +10,7 @@ const plain = /^[^\x00-\x1f\x7f"\\]{1,100}$/;
 
 const settingRules = {
     theme: { value: "st-green", form: themeId },
+    dark: { value: false },
     font: { value: "Cascadia Mono NF", form: plain },
     fontSize: { value: 14, from: 10, to: 20 },
     corners: { value: 9, from: 0, to: 20 },
@@ -18,15 +19,26 @@ const settingRules = {
     gap: { value: 10, from: 0, to: 32 }
 };
 
-const themeRules = {
-    name: { value: "ST Green", form: plain },
-    paper: { value: "#ffffff", form: colour },
-    ink: { value: "#000000", form: colour },
-    desk: { value: "#4fc36b", form: colour },
-    accent: { value: "#4fc36b", form: colour },
-    accentInk: { value: "#000000", form: colour },
-    dim: { value: "#767676", form: colour },
-    frame: { value: "#ff5a1f", form: colour }
+// The colours of a theme by day and by night.
+const colourRules = {
+    light: {
+        paper: { value: "#ffffff", form: colour },
+        ink: { value: "#000000", form: colour },
+        desk: { value: "#4fc36b", form: colour },
+        accent: { value: "#4fc36b", form: colour },
+        accentInk: { value: "#000000", form: colour },
+        dim: { value: "#767676", form: colour },
+        frame: { value: "#ff5a1f", form: colour }
+    },
+    dark: {
+        paper: { value: "#151916", form: colour },
+        ink: { value: "#e6ebe7", form: colour },
+        desk: { value: "#1f4a2c", form: colour },
+        accent: { value: "#3fa662", form: colour },
+        accentInk: { value: "#0b0d10", form: colour },
+        dim: { value: "#8a948c", form: colour },
+        frame: { value: "#ff7a45", form: colour }
+    }
 };
 
 // Returns the JSON object in `text`, or null.
@@ -39,15 +51,21 @@ function objectIn(text) {
     }
 }
 
-function check(text, rules) {
-    const found = objectIn(text), values = {}, problems = [];
+function fits(rule, given) {
+    if (rule.form)
+        return typeof given === "string" && rule.form.test(given);
+    return typeof given === typeof rule.value;
+}
+
+function check(found, rules) {
+    const values = {}, problems = [];
     for (const key of Object.keys(rules)) {
         const rule = rules[key], given = found?.[key];
         values[key] = rule.value;
         if (given === undefined)
             continue;
-        if (rule.form ? typeof given === "string" && rule.form.test(given) : typeof given === "number")
-            values[key] = rule.form ? given : Math.round(Math.max(rule.from, Math.min(rule.to, given)));
+        if (fits(rule, given))
+            values[key] = "from" in rule ? Math.round(Math.max(rule.from, Math.min(rule.to, given))) : given;
         if (values[key] !== given)
             problems.push(`"${key}" cannot be ${JSON.stringify(given)}, so it is ${JSON.stringify(values[key])}`);
     }
@@ -60,12 +78,25 @@ function check(text, rules) {
  * and `broken`, whether the text is no JSON object at all.
  */
 function settings(text) {
-    return check(text, settingRules);
+    return check(objectIn(text), settingRules);
 }
 
-/** Returns the name and colours in the text of a theme file, in the same form as `settings`. */
-function theme(text) {
-    return check(text, themeRules);
+/**
+ * Returns the name and colours in the text of a theme file, in the same form as
+ * `settings`. A theme has colours for `light`, for `dark` or for both; one that has
+ * not what is asked for with `dark` gives what it has.
+ */
+function theme(text, dark) {
+    const found = objectIn(text), wanted = dark ? "dark" : "light", other = dark ? "light" : "dark";
+    const isSet = name => typeof found?.[name] === "object" && found[name] !== null;
+    const mode = !isSet(wanted) && isSet(other) ? other : wanted;
+    const colours = check(isSet(mode) ? found[mode] : null, colourRules[mode]);
+    const title = check(found, { name: { value: "Theme", form: plain } });
+    return {
+        values: Object.assign(title.values, colours.values),
+        problems: title.problems.concat(colours.problems),
+        broken: colours.broken
+    };
 }
 
 /** Returns the limits, `from` and `to`, of a setting that is a number. */

@@ -1,10 +1,21 @@
 {
     "name": "ST Green",
-    "paper": "#ffffff",
-    "ink": "#000000",
-    "desk": "#4fc36b",
-    "accent": "#4fc36b",
-    "accentInk": "#000000",
-    "dim": "#767676",
-    "frame": "#ff5a1f"
+    "light": {
+        "paper": "#ffffff",
+        "ink": "#000000",
+        "desk": "#4fc36b",
+        "accent": "#4fc36b",
+        "accentInk": "#000000",
+        "dim": "#767676",
+        "frame": "#ff5a1f"
+    },
+    "dark": {
+        "paper": "#151916",
+        "ink": "#e6ebe7",
+        "desk": "#1f4a2c",
+        "accent": "#3fa662",
+        "accentInk": "#0b0d10",
+        "dim": "#8a948c",
+        "frame": "#ff7a45"
+    }
 }

@@ -20,7 +20,7 @@ Item {
         y: 40
         width: 500
         height: implicitHeight
-        themes: ["mono", "night"].map(id => Object.assign({ id: id }, Look.theme('{"name": "' + id + '"}').values))
+        themes: ["mono", "night"].map(id => Object.assign({ id: id }, Look.theme("{}", false).values))
         onChanged: changes => {
             scene.asked = changes;
             values = Object.assign({}, values, changes);
@@ -80,6 +80,15 @@ Item {
             compare(scene.asked, { theme: "night" });
             verify(findChild(panel, "theme-night").chosen);
             verify(!findChild(panel, "theme-mono").chosen);
+        }
+
+        function test_dark() {
+            mouseClick(findChild(panel, "dark"));
+            compare(scene.asked, { dark: true });
+            verify(findChild(panel, "dark").checked);
+            verify(!findChild(panel, "light").checked);
+            mouseClick(findChild(panel, "light"));
+            compare(scene.asked, { dark: false });
         }
 
         function test_sheets() {

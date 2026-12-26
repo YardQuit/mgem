@@ -8,6 +8,8 @@ import "Look.js" as Look
 Scope {
     id: themes
 
+    /*! Whether the dark colours are wanted. */
+    property bool dark: false
     /*! For each theme its id and what Look.theme returns, by name. */
     property var items: []
 
@@ -17,7 +19,7 @@ Scope {
             for (let i = 0; i < folder.count; i++) {
                 const id = folder.get(i, "fileBaseName");
                 if (folder.status === FolderListModel.Ready && Look.isThemeId(id))
-                    found.set(id, file.read(id));
+                    found.set(id, file.read(id, dark));
             }
         items = [...found].filter(([id, theme]) => !theme.broken)
             .map(([id, theme]) => Object.assign({ id: id }, theme.values))
@@ -27,6 +29,8 @@ Scope {
     function urlOf(path: string): string {
         return "file://" + path.split("/").map(encodeURIComponent).join("/");
     }
+
+    onDarkChanged: read()
 
     ThemeFile { id: file }
 

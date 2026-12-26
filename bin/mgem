@@ -4,11 +4,13 @@
 # Changes MGEM from a terminal:
 #   mgem theme          list the themes
 #   mgem theme NAME     use a theme
+#   mgem light          light windows, in other programs too
+#   mgem dark           dark ones
 own="${XDG_DATA_HOME:-$HOME/.local/share}/mgem/themes"
 shipped=/usr/share/mgem/themes
 
 usage() {
-    sed -n '4,6s/^# //p' "$0" >&2
+    sed -n '4,8s/^# //p' "$0" >&2
     exit 2
 }
 
@@ -17,19 +19,30 @@ fail() {
     exit 1
 }
 
-[ "$1" = theme ] && [ $# -le 2 ] || usage
-if [ $# -eq 1 ]; then
+list_themes() {
     for file in "$own"/*.json "$shipped"/*.json; do
         [ -f "$file" ] && basename "$file" .json
     done | sort -u
-    exit
-fi
-case "$2" in
-    "" | *[!a-z0-9_-]*) fail "a theme's name has only small letters, digits, - and _" ;;
+}
+
+# Asks mgem-shell for something. Quickshell's own messages come first; the last line
+# is the answer.
+ask() {
+    answer=$(quickshell ipc --path /usr/share/mgem/apps/shell.qml call settings "$@" 2>/dev/null) ||
+        fail "this works in an MGEM session"
+    answer=$(printf '%s\n' "$answer" | tail -n 1)
+    [ "$answer" = ok ] || fail "$answer"
+}
+
+case "$1:$#" in
+    theme:1) list_themes ;;
+    theme:2)
+        case "$2" in
+            "" | *[!a-z0-9_-]*) fail "a theme's name has only small letters, digits, - and _" ;;
+        esac
+        [ -f "$own/$2.json" ] || [ -f "$shipped/$2.json" ] || fail "there is no theme \"$2\""
+        ask setTheme "$2" ;;
+    light:1) ask setDark false ;;
+    dark:1) ask setDark true ;;
+    *) usage ;;
 esac
-[ -f "$own/$2.json" ] || [ -f "$shipped/$2.json" ] || fail "there is no theme \"$2\""
-# Quickshell's own messages come first; the last line is the answer.
-answer=$(quickshell ipc --path /usr/share/mgem/apps/shell.qml call settings setTheme "$2" 2>/dev/null) ||
-    fail "this works in an MGEM session"
-answer=$(printf '%s\n' "$answer" | tail -n 1)
-[ "$answer" = ok ] || fail "$answer"

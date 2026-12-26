@@ -6,6 +6,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Mgem.Hyprland
+import Mgem.Programs
 import Mgem.Settings
 
 ShellRoot {
@@ -16,12 +17,18 @@ ShellRoot {
         colours: settings.colours
     }
 
+    ProgramsLook { dark: settings.values.dark }
+
     IpcHandler {
         target: "settings"
 
-        // Returns "ok", or why it cannot be done.
+        // Each returns "ok", or why it cannot be done.
         function setTheme(id: string): string {
             return Look.isThemeId(id) ? settings.save({ theme: id }) || "ok" : "That is no name of a theme.";
+        }
+
+        function setDark(dark: bool): string {
+            return settings.save({ dark: dark }) || "ok";
         }
     }
 }

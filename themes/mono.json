@@ -1,10 +1,21 @@
 {
     "name": "Mono",
-    "paper": "#ffffff",
-    "ink": "#000000",
-    "desk": "#b9bcc0",
-    "accent": "#d4d6d9",
-    "accentInk": "#000000",
-    "dim": "#767676",
-    "frame": "#2f6bff"
+    "light": {
+        "paper": "#ffffff",
+        "ink": "#000000",
+        "desk": "#b9bcc0",
+        "accent": "#d4d6d9",
+        "accentInk": "#000000",
+        "dim": "#767676",
+        "frame": "#2f6bff"
+    },
+    "dark": {
+        "paper": "#161616",
+        "ink": "#e8e8e8",
+        "desk": "#303236",
+        "accent": "#5b5f64",
+        "accentInk": "#ffffff",
+        "dim": "#8e8e8e",
+        "frame": "#5b8cff"
+    }
 }

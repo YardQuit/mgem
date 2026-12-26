@@ -9,7 +9,7 @@ TestCase {
 
     function test_empty_settings_are_the_usual_ones() {
         const found = Look.settings("{}");
-        compare(found.values, { theme: "st-green", font: "Cascadia Mono NF", fontSize: 14, corners: 9, shadow: 22,
+        compare(found.values, { theme: "st-green", dark: false, font: "Cascadia Mono NF", fontSize: 14, corners: 9, shadow: 22,
             sheets: 2, gap: 10 });
         compare(found.problems.length, 0);
         verify(!found.broken);
@@ -31,6 +31,7 @@ TestCase {
             { tag: "not whole", key: "corners", given: 4.6, value: 5 },
             { tag: "text for a number", key: "gap", given: "10", value: 10 },
             { tag: "no value", key: "gap", given: null, value: 10 },
+            { tag: "text for yes or no", key: "dark", given: "yes", value: false },
             { tag: "a path as a theme", key: "theme", given: "../../etc/passwd", value: "st-green" },
             { tag: "an empty theme", key: "theme", given: "", value: "st-green" },
             { tag: "a list as a theme", key: "theme", given: ["night"], value: "st-green" },
@@ -49,18 +50,30 @@ TestCase {
     function test_broken_files() {
         for (const text of ["", "{", "[]", "null", "3", '{"gap": 3,}']) {
             verify(Look.settings(text).broken, text);
-            verify(Look.theme(text).broken, text);
+            verify(Look.theme(text, false).broken, text);
         }
     }
 
     function test_theme_colours_are_checked() {
-        const found = Look.theme('{"name": "Sea", "paper": "#ABCDEF", "ink": "red", "desk": "#fff", "dim": "#1234567"}');
+        const found = Look.theme(JSON.stringify({ name: "Sea",
+            light: { paper: "#ABCDEF", ink: "red", desk: "#fff", dim: "#1234567" } }), false);
         compare(found.values.name, "Sea");
         compare(found.values.paper, "#ABCDEF");
         compare(found.values.ink, "#000000");
         compare(found.values.desk, "#4fc36b");
         compare(found.values.dim, "#767676");
         compare(found.problems.length, 3);
+    }
+
+    function test_theme_light_and_dark() {
+        const both = '{"light": {"paper": "#eeeeee"}, "dark": {"paper": "#111111"}}';
+        compare(Look.theme(both, false).values.paper, "#eeeeee");
+        compare(Look.theme(both, true).values.paper, "#111111");
+        const one = Look.theme('{"dark": {"paper": "#111111"}}', false);
+        compare(one.values.paper, "#111111");
+        verify(one.values.ink !== "#000000", "what is missing fits the dark ones");
+        verify(Look.theme('{"name": "None"}', false).broken);
+        verify(Look.theme('{"light": 3, "dark": null}', true).broken);
     }
 
     function test_changing_keeps_the_rest() {
@@ -71,7 +84,7 @@ TestCase {
     }
 
     function test_hyprland_look() {
-        const text = Config.look(Look.settings('{"gap": 3}').values, Look.theme('{"desk": "#23303a"}').values);
+        const text = Config.look(Look.settings('{"gap": 3}').values, Look.theme('{"light": {"desk": "#23303a"}}', false).values);
         verify(text.includes('    desk = "23303a",\n'));
         verify(text.includes("    gap = 3,\n"));
         verify(text.endsWith("}\n"));
@@ -80,7 +93,7 @@ TestCase {
     function test_no_code_gets_into_the_hyprland_look() {
         const bad = '000000", os.execute("x"), "';
         const text = Config.look(Look.settings(JSON.stringify({ gap: bad, corners: bad })).values,
-            Look.theme(JSON.stringify({ ink: bad, desk: "#00000\n" })).values);
+            Look.theme(JSON.stringify({ light: { ink: bad, desk: "#00000\n" } }), false).values);
         verify(!text.includes("execute"));
         compare(text.split("\n").length, 9);
     }

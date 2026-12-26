@@ -99,6 +99,27 @@ Item {
         }
 
         Line {
+            label: qsTr("Mode")
+            Row {
+                x: panel.labelWidth
+                spacing: 10
+                Repeater {
+                    model: [qsTr("Light"), qsTr("Dark")]
+                    Button {
+                        required property int index
+                        required property string modelData
+                        readonly property bool dark: index === 1
+                        objectName: dark ? "dark" : "light"
+                        text: modelData
+                        checked: panel.values.dark === dark
+                        pixels: panel.pixels
+                        onClicked: panel.changed({ dark: dark })
+                    }
+                }
+            }
+        }
+
+        Line {
             label: qsTr("Font")
             Button {
                 objectName: "font"

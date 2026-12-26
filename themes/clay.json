@@ -1,10 +1,21 @@
 {
     "name": "Clay",
-    "paper": "#fbf3e4",
-    "ink": "#2b1d16",
-    "desk": "#d0714c",
-    "accent": "#e79a70",
-    "accentInk": "#2b1d16",
-    "dim": "#8a7566",
-    "frame": "#0f6e78"
+    "light": {
+        "paper": "#fbf3e4",
+        "ink": "#2b1d16",
+        "desk": "#d0714c",
+        "accent": "#e79a70",
+        "accentInk": "#2b1d16",
+        "dim": "#8a7566",
+        "frame": "#0f6e78"
+    },
+    "dark": {
+        "paper": "#1f1612",
+        "ink": "#f2e6d6",
+        "desk": "#5a2e1e",
+        "accent": "#c8744c",
+        "accentInk": "#1a100b",
+        "dim": "#a08c7c",
+        "frame": "#3fb0bc"
+    }
 }

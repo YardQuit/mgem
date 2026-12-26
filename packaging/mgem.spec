@@ -11,6 +11,7 @@ BuildArch:      noarch
 Requires:       cascadia-mono-nf-fonts
 Requires:       dbus-tools
 Requires:       glib2
+Requires:       gsettings-desktop-schemas
 Requires:       gvfs
 Requires:       hyprland >= 0.57
 Requires:       kitty

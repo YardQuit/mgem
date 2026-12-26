@@ -110,5 +110,5 @@ FrameWindow {
         onChosen: name => win.change({ font: name })
     }
 
-    ThemeList { id: list }
+    ThemeList { id: list; dark: panel.values.dark }
 }

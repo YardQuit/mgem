@@ -12,9 +12,9 @@ Scope {
         (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/mgem/themes"
     readonly property string shippedFolder: "/usr/share/mgem/themes"
 
-    /*! Returns the theme with this id, as Look.theme returns it. */
-    function read(id: string): var {
-        return Look.theme(textIn(ownFolder, id) || textIn(shippedFolder, id));
+    /*! Returns the theme with this id in its light or dark colours, as Look.theme returns it. */
+    function read(id: string, dark: bool): var {
+        return Look.theme(textIn(ownFolder, id) || textIn(shippedFolder, id), dark);
     }
 
     function textIn(folder: string, id: string): string {

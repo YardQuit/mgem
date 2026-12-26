@@ -14,13 +14,16 @@ testing. `packaging/build-rpm.sh` builds the package.
 
 ## Settings
 
-The Control Panel, Super+C or `mgem-control`, sets the theme, font, corners, shadow
-and gap. In a terminal, `mgem theme` lists the themes and `mgem theme night` changes
-to one. All of it is kept in `~/.config/mgem/settings.json`, which can also be edited
-by hand and is followed while the session runs:
+The Control Panel, Super+C or `mgem-control`, sets the theme, light or dark mode,
+font, corners, shadow and gap. Programs that follow the system's light or dark mode
+change with it. In a terminal, `mgem theme` lists the themes, `mgem theme clay`
+changes to one, and `mgem dark` and `mgem light` switch the mode.
+
+All of it is kept in `~/.config/mgem/settings.json`, which can also be edited by hand
+and is followed while the session runs:
 
 ```json
-{ "theme": "clay", "fontSize": 15, "corners": 6, "gap": 4 }
+{ "theme": "clay", "dark": true, "fontSize": 15, "corners": 6, "gap": 4 }
 ```
 
 A theme is a small file; `themes/` has the ones that come with MGEM. Your own go in

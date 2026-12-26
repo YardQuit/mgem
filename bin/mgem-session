@@ -2,6 +2,29 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Starts the MGEM desktop. The login screen runs this.
+state="${XDG_STATE_HOME:-$HOME/.local/state}/mgem"
 # The folders are there from the start, so that a file made in them is noticed.
-mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/mgem" "${XDG_STATE_HOME:-$HOME/.local/state}/mgem"
-exec start-hyprland -- --config /usr/share/mgem/hypr/mgem.lua
+mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/mgem" "$state"
+
+# Other desktops keep light or dark in the same place as MGEM. What they had is saved
+# and put back at the end. A file that is still there is from a session that was cut
+# off, and has the right value.
+saved="$state/color-scheme.before"
+scheme() { gsettings "$1" org.gnome.desktop.interface color-scheme $2; }
+[ -s "$saved" ] || scheme get > "$saved"
+
+put_back() {
+    [ -s "$saved" ] || return
+    case "$(cat "$saved")" in
+        "'prefer-dark'") scheme set prefer-dark ;;
+        "'prefer-light'") scheme set prefer-light ;;
+        *) scheme reset ;;
+    esac && rm -f "$saved"
+}
+
+# Told to stop, the shell still waits for Hyprland to end.
+trap 'kill "$hyprland" 2>/dev/null' TERM HUP INT
+start-hyprland -- --config /usr/share/mgem/hypr/mgem.lua &
+hyprland=$!
+while kill -0 "$hyprland" 2>/dev/null; do wait "$hyprland"; done
+put_back
