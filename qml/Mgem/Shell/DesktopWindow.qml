@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Wayland
 import Mgem.Drives
 import Mgem.Files
+import Mgem.Hyprland
 import Mgem.Settings
 import Mgem.Toolkit
 
@@ -14,6 +15,16 @@ PanelWindow {
 
     required property Settings settings
     readonly property bool first: screen === Quickshell.screens[0]
+
+    /*!
+        The desktop was clicked and has not lost the keyboard since. Without a click it takes
+        the keyboard only where there is no window: Hyprland gives it to whatever wants it under
+        the pointer, and so would take it from the window in use.
+    */
+    property bool clicked: false
+    // "On demand" waits for the pointer to move, so a click asks for the keyboard outright.
+    // Not with the right button: that would take it from the menu that opens.
+    property bool asking: false
 
     /*! Something is to be said, under \a title. */
     signal told(title: string, text: string)
@@ -28,7 +39,14 @@ PanelWindow {
     color: "transparent"
     WlrLayershell.namespace: "mgem-desktop"
     WlrLayershell.layer: WlrLayer.Background
-    WlrLayershell.keyboardFocus: first ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: !first ? WlrKeyboardFocus.None
+        : asking ? WlrKeyboardFocus.Exclusive
+        : clicked || !workspaces.hasWindow ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+
+    Workspaces {
+        id: workspaces
+        screen: win.screen
+    }
 
     Wallpaper {
         // The picture that was there at login. If it is gone, that is no news each time.
@@ -51,6 +69,32 @@ PanelWindow {
         active: win.first
         focus: true
         sourceComponent: FocusScope {
+            id: contents
+
+            readonly property bool active: Window.active
+            onActiveChanged: {
+                workspaces.setDesktopUsed(active);
+                win.asking = false;
+                if (!active)
+                    win.clicked = false;
+            }
+
+            // Over the icons, and leaves the clicks to them.
+            Item {
+                anchors.fill: parent
+                z: 1
+
+                PointHandler {
+                    acceptedButtons: Qt.AllButtons
+                    onActiveChanged: {
+                        if (!active)
+                            return;
+                        win.clicked = true;
+                        win.asking = !contents.active && point.pressedButtons === Qt.LeftButton;
+                    }
+                }
+            }
+
             Drives {
                 id: disks
                 onOpened: uri => win.show(uri)

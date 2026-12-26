@@ -26,6 +26,11 @@ Scope {
         Hyprland.workspaces.values.find(workspace => workspace.name === name)?.activate();
     }
 
+    /*! Tells whether the desktop has the keyboard. A window that opens then gets it. */
+    function setDesktopUsed(used: bool) {
+        Hyprland.dispatch(`function() mgem.desktop_used = ${used} end`);
+    }
+
     /*! Asks the window in use to close. */
     function closeWindow() {
         Hyprland.dispatch("hl.dsp.window.close()");

@@ -151,9 +151,10 @@ end
 hl.bind(super .. "mouse:272", hl.dsp.window.drag(), { mouse = true })
 hl.bind(super .. "mouse:273", hl.dsp.window.resize(), { mouse = true })
 
--- The desktop keeps the keyboard when a window is opened from one of its icons.
+-- Hyprland leaves the keyboard with the desktop when a window is opened from there, and
+-- still calls the window used before the active one. mgem-shell sets desktop_used.
 hl.on("window.open", function(window)
-    if not hl.get_active_window() then hl.dispatch(hl.dsp.focus({ window = window })) end
+    if mgem.desktop_used or not hl.get_active_window() then hl.dispatch(hl.dsp.focus({ window = window })) end
 end)
 
 hl.on("hyprland.start", function()
