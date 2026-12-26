@@ -23,6 +23,12 @@ Item {
     property var computer: Keyboard.computer("", "")
     /*! The layouts there are, as Keyboard.known returns them. */
     property var layouts: []
+    /*! The connected screens, as ScreenRules.connected returns them. */
+    property var screens: []
+    /*! Why the screens were not changed, or empty. */
+    property string screenProblem
+    /*! The screen that is chosen on the page for them, or null. */
+    readonly property alias screen: displays.screen
     /*! Why something could not be saved, or empty. */
     property string notice
     property PixelGrid pixels: PixelGrid {}
@@ -37,10 +43,19 @@ Item {
     signal layoutRequested
     /*! A folder with pictures is to be shown, to choose a wallpaper from. */
     signal picturesRequested
+    /*! Another resolution for \l screen is to be chosen from the list. */
+    signal modeRequested
+    /*! The screens are to be tried like this, in the form of screens.json. */
+    signal screensApplied(text: string)
     signal saved
     signal cancelled
 
-    readonly property var pages: [look, windows, pointer, keyboard, about]
+    /*! Changes the resolution of \l screen, on the page. */
+    function setMode(mode: string) {
+        displays.setMode(mode);
+    }
+
+    readonly property var pages: [look, windows, pointer, keyboard, displays, about]
     readonly property real pagesHeight: Math.max(list.height, ...pages.map(page => page.implicitHeight))
 
     implicitHeight: pixels.snap(foot.y + foot.height) + 18
@@ -116,9 +131,20 @@ Item {
             onChanged: changes => panel.changed(changes)
         }
 
+        DisplaysPage {
+            id: displays
+            visible: panel.current === 4
+            width: place.width
+            screens: panel.screens
+            problem: panel.screenProblem
+            pixels: panel.pixels
+            onModeRequested: panel.modeRequested()
+            onApplied: text => panel.screensApplied(text)
+        }
+
         AboutPage {
             id: about
-            visible: panel.current === 4
+            visible: panel.current === 5
             width: place.width
             facts: panel.facts
             pixels: panel.pixels

@@ -3,11 +3,13 @@ ControlWindow 1.0 ControlWindow.qml
 Panel 1.0 Panel.qml
 PickList 1.0 PickList.qml
 internal AboutPage AboutPage.qml
+internal DisplaysPage DisplaysPage.qml
 internal KeyboardPage KeyboardPage.qml
 internal LookPage LookPage.qml
 internal Page Page.qml
 internal PointerPage PointerPage.qml
 internal Rule Rule.qml
+internal ScreenMap ScreenMap.qml
 internal SettingChoice SettingChoice.qml
 internal SettingLine SettingLine.qml
 internal SettingSlider SettingSlider.qml

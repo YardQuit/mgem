@@ -4,5 +4,8 @@ HyprlandLook 1.0 HyprlandLook.qml
 Layouts 1.0 Layouts.qml
 ModeRules 1.0 Modes.js
 Modes 1.0 Modes.qml
+ScreenList 1.0 ScreenList.qml
+ScreenRules 1.0 ScreenRules.js
+Screens 1.0 Screens.qml
 WindowMode 1.0 WindowMode.qml
 Workspaces 1.0 Workspaces.qml

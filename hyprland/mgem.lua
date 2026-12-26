@@ -29,6 +29,32 @@ local ink = "rgb(" .. look.ink .. ")"
 
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
 
+-- The screens that have been set up in the Control Panel.
+local off = {}
+local known, screens = pcall(dofile, state .. "/hyprland-screens.lua")
+if known and type(screens) == "table" then
+    for _, screen in ipairs(screens) do
+        hl.monitor(screen)
+        if screen.disabled then off[#off + 1] = screen end
+    end
+end
+
+-- With the last screen gone, those that were switched off come on again: a laptop's own,
+-- say, when the big one is pulled out.
+local function light_one()
+    for _, monitor in ipairs(hl.get_monitors()) do
+        if monitor.name ~= "FALLBACK" then return end
+    end
+    for _, screen in ipairs(off) do
+        screen.disabled = false
+        hl.monitor(screen)
+    end
+end
+if #off > 0 then
+    hl.on("monitor.removed", function() hl.timer(light_one, { timeout = 200, type = "oneshot" }) end)
+    hl.on("hyprland.start", light_one)
+end
+
 hl.env("XDG_CURRENT_DESKTOP", "MGEM:Hyprland")
 hl.env("XDG_SESSION_DESKTOP", "MGEM")
 hl.env("QT_QPA_PLATFORM", "wayland;xcb")

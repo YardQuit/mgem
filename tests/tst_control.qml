@@ -2,6 +2,7 @@
 import QtQuick
 import QtTest
 import Mgem.Control
+import Mgem.Hyprland
 import Mgem.Settings
 import Mgem.Toolkit
 
@@ -39,6 +40,8 @@ Item {
 
     SignalSpy { id: saves; target: panel; signalName: "saved" }
     SignalSpy { id: cancels; target: panel; signalName: "cancelled" }
+    SignalSpy { id: applies; target: panel; signalName: "screensApplied" }
+    SignalSpy { id: modeAsks; target: panel; signalName: "modeRequested" }
     SignalSpy { id: layoutAsks; target: panel; signalName: "layoutRequested" }
     SignalSpy { id: fontAsks; target: panel; signalName: "fontRequested" }
 
@@ -142,7 +145,7 @@ Item {
 
         function test_facts() {
             panel.facts = { system: "Some Linux 1" };
-            panel.current = 4;
+            panel.current = 5;
             compare(findChild(panel, "fact-system").text, "Some Linux 1");
             verify(!findChild(panel, "fact-kernel"), "what is not known is left out");
         }
@@ -235,6 +238,37 @@ Item {
             compare(layoutAsks.count, 1);
             mouseClick(findChild(panel, "computerLayouts"));
             compare(scene.asked, { layouts: "" });
+        }
+
+        function test_displays() {
+            const screen = (name, x) => ({ name: name, title: name, width: 1920, height: 1080,
+                modes: ["1920x1080@60.00", "1280x720@60.00"],
+                wanted: { on: true, mode: "preferred", scale: 1, turn: 0, x: x, y: 0 } });
+            panel.current = 4;
+            panel.screens = [screen("A", 0), screen("B", 1920)];
+            const top = name => findChild(panel, name).mapToItem(panel, 0, 0).y;
+            tryVerify(() => top("apply") > top("mode") && top("mode") >= top("map") + findChild(panel, "map").height);
+            verify(!findChild(panel, "apply").enabled);
+            mouseClick(findChild(panel, "screen1"));
+            compare(panel.screen.name, "B");
+            mouseClick(findChild(panel, "turn1"));
+            panel.setMode("1280x720@60.00");
+            mouseClick(findChild(panel, "apply"));
+            const wanted = JSON.parse(applies.signalArguments[0][0]);
+            compare([wanted.A.turn, wanted.B.turn, wanted.B.mode], [0, 1, "1280x720@60.00"]);
+            verify(ScreenRules.checked(applies.signalArguments[0][0]), "the shell takes it");
+            mouseClick(findChild(panel, "screen-false"));
+            verify(!panel.screen.wanted.on);
+            mouseClick(findChild(panel, "undoScreens"));
+            verify(panel.screen.wanted.on);
+            mouseClick(findChild(panel, "mode"));
+            compare(modeAsks.count, 1);
+            const box = findChild(panel, "screen1");
+            mousePress(box, 10, 10);
+            mouseMove(box, -40, 10);
+            mouseMove(box, -200, 10);
+            mouseRelease(box, 10, 10);
+            compare([panel.screen.wanted.x, findChild(panel, "apply").enabled], [0, true], "dragged to the other side");
         }
 
         function test_special_keys_data() {

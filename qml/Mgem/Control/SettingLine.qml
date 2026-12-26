@@ -8,6 +8,7 @@ Item {
 
     required property Page page
     property string label
+    property alias spacing: row.spacing
     default property alias content: row.data
 
     width: page.width

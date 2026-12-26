@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Mgem.Files
+import Mgem.Hyprland
 import Mgem.Settings
 import Mgem.Toolkit
 
@@ -25,9 +26,11 @@ FrameWindow {
     property var waiting: ({})
     /*! Why the last change could not be saved, or empty. */
     property string problem: ""
-    /*! What is being chosen from a list, "font" or "layout", or empty. */
+    /*! What is being chosen from a list, "font", "layout" or "mode", or empty. */
     property string choosing: ""
     readonly property var fonts: Qt.fontFamilies().map(name => ({ name: name, value: name, family: name }))
+    readonly property var modes: [{ name: qsTr("Automatic"), value: "preferred" }]
+        .concat((panel.screen?.modes ?? []).map(mode => ({ name: ScreenRules.modeName(mode), value: mode })))
     readonly property var layouts: Keyboard.known(rules.text())
 
     function choose(what: string) {
@@ -38,6 +41,11 @@ FrameWindow {
     function pick(value: string) {
         if (choosing === "font") {
             change({ font: value });
+            return;
+        }
+        if (choosing === "mode") {
+            panel.setMode(value);
+            choosing = "";
             return;
         }
         const layouts = Keyboard.inUse(panel.values, computer.keyboard).layouts;
@@ -82,7 +90,8 @@ FrameWindow {
     }
 
     title: choosing === "font" ? qsTr("Control Panel/Font/")
-        : choosing === "layout" ? qsTr("Control Panel/Layout/") : qsTr("Control Panel")
+        : choosing === "layout" ? qsTr("Control Panel/Layout/")
+        : choosing === "mode" ? qsTr("Control Panel/Resolution/") : qsTr("Control Panel")
     form: Frame.Accessory
     flickable: choosing !== "" ? picker : page
     implicitWidth: Theme.fontSize * 46
@@ -123,6 +132,10 @@ FrameWindow {
             onChanged: changes => win.change(changes)
             onFontRequested: win.choose("font")
             onLayoutRequested: win.choose("layout")
+            screens: screenList.screens
+            onModeRequested: win.choose("mode")
+            onScreensApplied: text => trial.exec(["quickshell", "ipc", "--path", "/usr/share/mgem/apps/shell.qml",
+                "call", "screens", "attempt", text])
             onPicturesRequested: Quickshell.execDetached(["sh", "-c", '[ -d "$1" ] || set --; exec mgem-files "$@"',
                 "sh", Listing.pathOf(StandardPaths.writableLocation(StandardPaths.PicturesLocation).toString())])
             onSaved: win.finish(true)
@@ -135,13 +148,25 @@ FrameWindow {
         anchors.fill: parent
         visible: win.choosing !== ""
         clip: true
-        items: win.choosing === "font" ? win.fonts : win.layouts
-        current: win.choosing === "font" ? panel.values.font : ""
+        items: ({ font: win.fonts, layout: win.layouts, mode: win.modes })[win.choosing] ?? []
+        current: ({ font: panel.values.font, mode: panel.screen?.wanted.mode })[win.choosing] ?? ""
         pixels: win.pixels
         onChosen: value => win.pick(value)
     }
 
     ComputerKeyboard { id: computer }
+    ScreenList { id: screenList }
+
+    // Asks mgem-shell, which outlasts this window. Its answer is in the last line.
+    Process {
+        id: trial
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const answer = text.trim().split("\n").pop();
+                panel.screenProblem = answer === "ok" ? "" : answer || qsTr("This works in an MGEM session.");
+            }
+        }
+    }
 
     FileView {
         id: rules

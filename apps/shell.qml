@@ -24,6 +24,7 @@ ShellRoot {
     }
 
     Modes { id: workspaceModes }
+    Screens { id: screenSetup }
 
     MenuBars {
         settings: config
@@ -51,6 +52,30 @@ ShellRoot {
         id: message
         cancellable: false
     }
+
+    Question {
+        id: screenQuestion
+        title: qsTr("Screens")
+        text: qsTr("Keep the screens like this? Without an answer they go back in %1 seconds.").arg(screenSetup.seconds)
+        answer: qsTr("Keep")
+        onAnswered: screenSetup.keep()
+        // Closing it is an answer too. When it was "Keep", that is told right after this.
+        onVisibleChanged: if (!visible) Qt.callLater(() => { if (screenSetup.trial) screenSetup.undo(); })
+    }
+
+    Connections {
+        target: screenSetup
+
+        function onTrialChanged() {
+            if (screenSetup.trial)
+                screensSettled.start();
+            else
+                screenQuestion.visible = false;
+        }
+    }
+
+    // Hyprland moves windows about while the screens change.
+    Timer { id: screensSettled; interval: 800; onTriggered: screenQuestion.visible = screenSetup.trial }
 
     Question {
         id: about
@@ -88,6 +113,14 @@ ShellRoot {
             if (setting === "")
                 return "Windows on a desktop always have title bars.";
             return config.save({ [setting]: !config.values[setting] }) || "ok";
+        }
+    }
+
+    IpcHandler {
+        target: "screens"
+
+        function attempt(text: string): string {
+            return screenSetup.attempt(text) || "ok";
         }
     }
 
