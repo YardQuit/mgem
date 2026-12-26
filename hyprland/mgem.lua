@@ -67,9 +67,13 @@ hl.window_rule({ name = "desktop-mode", match = { workspace = "1" }, float = tru
 -- MGEM's own windows draw their outer line themselves.
 hl.window_rule({ name = "own-line", match = { class = "^mgem-.*" }, border_size = 0 })
 
+-- Small windows float in every mode.
+hl.window_rule({ name = "accessories", match = { class = "^mgem-control$" }, float = true })
+
 local super = "SUPER + "
 hl.bind(super .. "Return", hl.dsp.exec_cmd("kitty"))
 hl.bind(super .. "F", hl.dsp.exec_cmd("mgem-files"))
+hl.bind(super .. "C", hl.dsp.exec_cmd("mgem-control"))
 hl.bind(super .. "D", hl.dsp.exec_cmd("mgem-demo"))
 hl.bind(super .. "Q", hl.dsp.window.close())
 hl.bind(super .. "SHIFT + E", hl.dsp.exit())

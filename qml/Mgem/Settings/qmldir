@@ -1,3 +1,5 @@
 module Mgem.Settings
 Look 1.0 Look.js
 Settings 1.0 Settings.qml
+ThemeList 1.0 ThemeList.qml
+internal ThemeFile ThemeFile.qml

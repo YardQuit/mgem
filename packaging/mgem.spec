@@ -49,6 +49,7 @@ install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/themes themes/*.json
 %license LICENSE
 %doc README.md
 %{_bindir}/mgem
+%{_bindir}/mgem-control
 %{_bindir}/mgem-demo
 %{_bindir}/mgem-files
 %{_bindir}/mgem-session

@@ -68,6 +68,11 @@ function theme(text) {
     return check(text, themeRules);
 }
 
+/** Returns the limits, `from` and `to`, of a setting that is a number. */
+function limits(name) {
+    return settingRules[name];
+}
+
 /** Whether a theme's file may have this name, without its ending. A path may not. */
 function isThemeId(id) {
     return themeId.test(id);

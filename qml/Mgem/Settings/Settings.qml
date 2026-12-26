@@ -18,18 +18,29 @@ Scope {
     /*! The name and colours of the theme, as Look.theme returns them. */
     property var colours: Look.theme("{}").values
 
-    readonly property string home: Quickshell.env("HOME")
-    readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || home + "/.config"
-    readonly property string dataHome: Quickshell.env("XDG_DATA_HOME") || home + "/.local/share"
-
     /*! Changes some settings, by name, and saves them. Returns why it cannot, or an empty text. */
     function save(changes: var): string {
+        // It may have been edited a moment ago.
+        file.reload();
         const text = Look.changed(file.text(), changes);
         if (text === null)
             return file.path + " has a mistake in it and is left as it is.";
         file.setText(text);
         read();
         return "";
+    }
+
+    /*! Returns the settings file as it is, to put back later. */
+    function snapshot(): string {
+        return file.text();
+    }
+
+    /*! Puts back what \l snapshot returned. */
+    function restore(text: string) {
+        if (file.text() === text)
+            return;
+        file.setText(text || "{}\n");
+        read();
     }
 
     function read() {
@@ -46,11 +57,7 @@ Scope {
     }
 
     function readTheme(id: string) {
-        own.path = `${dataHome}/mgem/themes/${id}.json`;
-        shipped.path = `/usr/share/mgem/themes/${id}.json`;
-        own.reload();
-        shipped.reload();
-        const found = Look.theme(own.text() || shipped.text());
+        const found = themes.read(id);
         if (found.broken) {
             console.warn(`The theme "${id}" is missing or not valid JSON.`);
             return;
@@ -75,7 +82,9 @@ Scope {
 
     FileView {
         id: file
-        path: settings.configHome + "/mgem/settings.json"
+        path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/mgem/settings.json"
+        // A program that ends right after a change has still saved it.
+        blockWrites: true
         blockAllReads: true
         printErrors: false
         watchChanges: true
@@ -85,6 +94,5 @@ Scope {
         }
     }
 
-    FileView { id: own; blockAllReads: true; printErrors: false }
-    FileView { id: shipped; blockAllReads: true; printErrors: false }
+    ThemeFile { id: themes }
 }

@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+
+/*!
+    Sets a whole number between two limits, with the mouse or the arrow keys. It
+    only says what was asked for: bind \l value to the setting that is changed.
+*/
+Item {
+    id: slider
+
+    property int value: 0
+    property int from: 0
+    property int to: 100
+    /*! What is set, for screen readers. */
+    property string label
+    /*! The pixels of the screen the slider is on. */
+    property PixelGrid pixels: PixelGrid {}
+
+    /*! Another \a value was asked for. */
+    signal moved(value: int)
+
+    readonly property real room: width - knob.width
+
+    function ask(wanted: real) {
+        const next = Math.round(Math.max(from, Math.min(to, wanted)));
+        if (next !== value)
+            moved(next);
+    }
+
+    implicitWidth: 200
+    implicitHeight: pixels.snap(24)
+    activeFocusOnTab: true
+
+    Accessible.role: Accessible.Slider
+    Accessible.name: label
+    Accessible.focusable: true
+    Accessible.onIncreaseAction: ask(value + 1)
+    Accessible.onDecreaseAction: ask(value - 1)
+
+    Keys.onPressed: event => {
+        const wanted = {
+            [Qt.Key_Left]: value - 1, [Qt.Key_Down]: value - 1, [Qt.Key_Right]: value + 1, [Qt.Key_Up]: value + 1,
+            [Qt.Key_Home]: from, [Qt.Key_End]: to
+        }[event.key];
+        if (wanted === undefined)
+            return;
+        event.accepted = true;
+        ask(wanted);
+    }
+
+    Rectangle {
+        y: slider.pixels.snap((slider.height - height) / 2)
+        width: slider.width
+        height: slider.pixels.snap(4)
+        radius: height / 2
+        color: Theme.ink
+        opacity: 0.25
+    }
+
+    Rectangle {
+        id: knob
+        objectName: "knob"
+        x: slider.pixels.snap(slider.room * (slider.value - slider.from) / Math.max(1, slider.to - slider.from))
+        y: slider.pixels.snap((slider.height - height) / 2)
+        width: slider.pixels.snap(18)
+        height: width
+        radius: width / 2
+        color: area.pressed || slider.activeFocus ? Theme.ink : Theme.paper
+        border.width: slider.pixels.line
+        border.color: Theme.ink
+    }
+
+    MouseArea {
+        id: area
+        // Where the knob was taken hold of, so that it does not jump.
+        property real hold: 0
+
+        anchors.fill: parent
+        preventStealing: true
+        onPressed: mouse => {
+            slider.forceActiveFocus();
+            const inside = mouse.x - knob.x;
+            hold = inside >= 0 && inside <= knob.width ? inside : knob.width / 2;
+            follow(mouse.x);
+        }
+        onPositionChanged: mouse => follow(mouse.x)
+
+        function follow(x: real) {
+            slider.ask(slider.from + (x - hold) / slider.room * (slider.to - slider.from));
+        }
+    }
+}

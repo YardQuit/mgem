@@ -9,6 +9,7 @@ MenuItem 1.0 MenuItem.qml
 MenuPopup 1.0 MenuPopup.qml
 PixelGrid 1.0 PixelGrid.qml
 ScrollBar 1.0 ScrollBar.qml
+Slider 1.0 Slider.qml
 Frame 1.0 Frame.qml
 FrameWindow 1.0 FrameWindow.qml
 internal MarkButton MarkButton.qml
