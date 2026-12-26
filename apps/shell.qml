@@ -17,7 +17,10 @@ ShellRoot {
         colours: settings.colours
     }
 
-    ProgramsLook { dark: settings.values.dark }
+    ProgramsLook {
+        values: settings.values
+        colours: settings.colours
+    }
 
     IpcHandler {
         target: "settings"

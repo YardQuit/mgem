@@ -2,6 +2,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Mgem.Settings
 import "Config.js" as Config
 
 /*!
@@ -15,24 +16,10 @@ Scope {
     required property var values
     required property var colours
 
-    readonly property string text: Config.look(values, colours)
-
-    function write() {
-        if (file.text() !== text)
-            file.setText(text);
-    }
-
-    // Settings and theme change together, and are written once.
-    onTextChanged: Qt.callLater(write)
-    Component.onCompleted: write()
-
-    FileView {
-        id: file
-        path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/mgem/hyprland-look.lua"
-        blockAllReads: true
-        printErrors: false
-        onSaved: apply.running = true
-        onSaveFailed: console.warn("Cannot write " + path + ".")
+    GeneratedFile {
+        name: "hyprland-look.lua"
+        text: Config.look(look.values, look.colours)
+        onWritten: apply.running = true
     }
 
     Process {

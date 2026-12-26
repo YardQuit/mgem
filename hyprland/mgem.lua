@@ -10,8 +10,8 @@
 -- mgem-shell keeps the look in this file, made from MGEM's settings. These are the
 -- usual values, for a first start.
 local look = { ink = "000000", desk = "4fc36b", corners = 9, gap = 10, shadow = 22 }
-local state = (os.getenv("XDG_STATE_HOME") or os.getenv("HOME") .. "/.local/state") .. "/mgem/hyprland-look.lua"
-local found, saved = pcall(dofile, state)
+local state = (os.getenv("XDG_STATE_HOME") or os.getenv("HOME") .. "/.local/state") .. "/mgem"
+local found, saved = pcall(dofile, state .. "/hyprland-look.lua")
 if found and type(saved) == "table" then
     for name, value in pairs(saved) do look[name] = value end
 end
@@ -22,6 +22,7 @@ hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" 
 hl.env("XDG_CURRENT_DESKTOP", "MGEM:Hyprland")
 hl.env("XDG_SESSION_DESKTOP", "MGEM")
 hl.env("QT_QPA_PLATFORM", "wayland;xcb")
+hl.env("KITTY_CONFIG_DIRECTORY", state .. "/kitty") -- mgem-shell writes it; it reads your own too
 hl.env("XCURSOR_SIZE", "24")
 
 hl.config({
