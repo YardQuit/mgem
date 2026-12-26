@@ -1,8 +1,12 @@
 module Mgem.Toolkit
 singleton Theme 1.0 Theme.qml
+Button 1.0 Button.qml
 Drawings 1.0 Drawings.js
 Icon 1.0 Icon.qml
 Label 1.0 Label.qml
+Menu 1.0 Menu.qml
+MenuItem 1.0 MenuItem.qml
+MenuPopup 1.0 MenuPopup.qml
 PixelGrid 1.0 PixelGrid.qml
 ScrollBar 1.0 ScrollBar.qml
 Frame 1.0 Frame.qml

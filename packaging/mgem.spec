@@ -35,7 +35,7 @@ with the window frame and scroll bars only.
 %install
 install -d %{buildroot}%{_datadir}/mgem/qml
 cp -r qml/Mgem %{buildroot}%{_datadir}/mgem/qml/
-install -Dpm 0644 tests/visual/frame.qml %{buildroot}%{_datadir}/mgem/demo/frame.qml
+install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/demo tests/visual/*.qml
 install -Dpm 0644 hyprland/mgem.lua %{buildroot}%{_datadir}/mgem/hypr/mgem.lua
 install -Dpm 0644 session/mgem.desktop %{buildroot}%{_datadir}/wayland-sessions/mgem.desktop
 install -Dpm 0644 session/mgem-portals.conf %{buildroot}%{_datadir}/xdg-desktop-portal/mgem-portals.conf

@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtTest
+import Mgem.Toolkit
+
+Item {
+    id: scene
+    width: 500
+    height: 400
+
+    property list<string> log: []
+
+    component Choice: MenuItem { onTriggered: scene.log.push(text) }
+
+    Menu {
+        id: menu
+        x: 20
+        y: 20
+        width: implicitWidth
+        height: implicitHeight
+        onCloseRequested: scene.log.push("close")
+
+        Choice { text: "Open"; keys: "Enter" }
+        Choice { text: "Rename"; enabled: false }
+        MenuItem { line: true }
+        Choice { text: "Sort by name"; checked: true }
+        Choice { text: "Sort by date" }
+    }
+
+    Menu { id: empty }
+
+    TestCase {
+        name: "Menu"
+        when: windowShown
+
+        function init() {
+            menu.current = -1;
+            menu.hanging = false;
+            menu.pixels.ratio = 1;
+            scene.log = [];
+            menu.forceActiveFocus();
+        }
+
+        function rowMiddle(index: int): real {
+            const row = findChild(menu, "row" + index);
+            return row.y + row.height / 2;
+        }
+
+        function test_click_closes_first() {
+            mouseClick(menu, 50, rowMiddle(3));
+            compare(scene.log.join(), "close,Sort by name");
+        }
+
+        function test_not_chosen_data() {
+            return [{ tag: "line", index: 2 }, { tag: "disabled", index: 1 }];
+        }
+
+        function test_not_chosen(row) {
+            mouseClick(menu, 50, rowMiddle(row.index));
+            compare(scene.log.length, 0);
+            compare(menu.current, -1);
+        }
+
+        function test_drag_to_item() {
+            mousePress(menu, 50, rowMiddle(0));
+            mouseMove(menu, 50, rowMiddle(4));
+            compare(menu.current, 4);
+            mouseRelease(menu, 50, rowMiddle(4));
+            compare(scene.log.join(), "close,Sort by date");
+        }
+
+        function test_release_outside() {
+            mousePress(menu, 50, rowMiddle(0));
+            mouseMove(menu, 50, menu.height + 40);
+            mouseRelease(menu, 50, menu.height + 40);
+            compare(scene.log.length, 0);
+        }
+
+        function test_arrows() {
+            const seen = [];
+            for (let i = 0; i < 4; i++) {
+                keyClick(Qt.Key_Down);
+                seen.push(menu.current);
+            }
+            compare(seen.join(), "0,3,4,0");
+            keyClick(Qt.Key_Up);
+            compare(menu.current, 4);
+            keyClick(Qt.Key_Home);
+            compare(menu.current, 0);
+            keyClick(Qt.Key_End);
+            compare(menu.current, 4);
+            keyClick(Qt.Key_Return);
+            compare(scene.log.join(), "close,Sort by date");
+        }
+
+        function test_up_starts_at_the_end() {
+            keyClick(Qt.Key_Up);
+            compare(menu.current, 4);
+        }
+
+        function test_letters() {
+            keyClick(Qt.Key_S);
+            compare(menu.current, 3);
+            keyClick(Qt.Key_S);
+            compare(menu.current, 4);
+            keyClick(Qt.Key_R);
+            compare(menu.current, 4);
+        }
+
+        function test_escape_and_nothing_chosen() {
+            keyClick(Qt.Key_Return);
+            compare(scene.log.length, 0);
+            keyClick(Qt.Key_Escape);
+            compare(scene.log.join(), "close");
+        }
+
+        function test_empty() {
+            empty.seek(0, 1, null);
+            compare(empty.current, -1);
+            verify(empty.implicitHeight > 0);
+        }
+
+        function test_whole_pixels_data() {
+            return [{ tag: "1", ratio: 1 }, { tag: "1.25", ratio: 1.25 }, { tag: "1.5", ratio: 1.5 }, { tag: "2", ratio: 2 }];
+        }
+
+        function test_whole_pixels(row) {
+            menu.pixels.ratio = row.ratio;
+            for (const length of [menu.implicitWidth, menu.implicitHeight, ...menu.tops])
+                fuzzyCompare(length * row.ratio, Math.round(length * row.ratio), 1e-6);
+        }
+    }
+}

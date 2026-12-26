@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
+import QtQuick
+
+/*!
+    A list of choices. An item is chosen with a click, or with the arrows and
+    Return, or by the first letters of its text and Return. Escape closes.
+
+    The menu only says that it wants to be closed. MenuPopup shows one in a
+    window of its own.
+*/
+Item {
+    id: menu
+
+    default property list<MenuItem> items
+    /*! Hangs from a menu bar: no line and no round corners at the top. */
+    property bool hanging: false
+    property real minimumWidth: hanging ? 240 : 160
+    /*! The pixels of the screen the menu is on. */
+    property PixelGrid pixels: PixelGrid {}
+    /*! Position of the highlighted item, or -1. */
+    property int current: -1
+
+    /*! An item was chosen or Escape was pressed. */
+    signal closeRequested
+
+    readonly property real edge: pixels.line
+    readonly property real padding: pixels.snap(5)
+    readonly property real indent: 9 + metrics.advanceWidth("* ")
+    readonly property list<real> tops: {
+        const found = [(hanging ? 0 : edge) + padding];
+        for (const item of items)
+            found.push(found[found.length - 1] + heightOf(item));
+        return found;
+    }
+
+    implicitWidth: {
+        let widest = 0;
+        for (const item of items)
+            if (!item.line)
+                widest = Math.max(widest, metrics.advanceWidth(item.text)
+                    + (item.keys ? metrics.advanceWidth("  " + item.keys) : 0));
+        return pixels.snap(Math.max(minimumWidth, Math.ceil(widest + indent) + 9 + 2 * (padding + edge)));
+    }
+    implicitHeight: tops[items.length] + padding + edge
+    focus: true
+
+    Accessible.role: Accessible.PopupMenu
+
+    /*! Chooses the item at \a index, unless it is a line or cannot be chosen. */
+    function choose(index: int) {
+        if (!usable(index))
+            return;
+        const item = items[index];
+        closeRequested();
+        item.triggered();
+    }
+
+    function usable(index: int): bool {
+        return index >= 0 && index < items.length && !items[index].line && items[index].enabled;
+    }
+
+    function heightOf(item: MenuItem): real {
+        return pixels.snap(item.line ? 11 : 26);
+    }
+
+    /*! Position of the item that can be chosen at the height \a y, or -1. */
+    function indexAt(y: real): int {
+        const index = tops.findIndex((top, i) => y >= top && y < tops[i + 1]);
+        return usable(index) ? index : -1;
+    }
+
+    /*! Highlights the next item that \a wanted accepts, from \a start on and around. */
+    function seek(start: int, by: int, wanted: var) {
+        const count = items.length;
+        for (let i = 0; i < count; i++) {
+            const index = ((start + i * by) % count + count) % count;
+            if (usable(index) && (!wanted || wanted(items[index]))) {
+                current = index;
+                return;
+            }
+        }
+    }
+
+    Keys.onPressed: event => {
+        event.accepted = true;
+        if (event.key === Qt.Key_Down)
+            seek(current + 1, 1, null);
+        else if (event.key === Qt.Key_Up)
+            seek(current < 0 ? items.length - 1 : current - 1, -1, null);
+        else if (event.key === Qt.Key_Home)
+            seek(0, 1, null);
+        else if (event.key === Qt.Key_End)
+            seek(items.length - 1, -1, null);
+        else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)
+            choose(current);
+        else if (event.key === Qt.Key_Escape)
+            closeRequested();
+        else if (event.text.trim() !== "" && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier)))
+            seek(current + 1, 1, item => item.text.toLowerCase().startsWith(event.text.toLowerCase()));
+        else
+            event.accepted = false;
+    }
+
+    FontMetrics {
+        id: metrics
+        font.family: Theme.fontFamily
+        font.pixelSize: Theme.fontSize
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        // Hanging, the top line lies above the menu and is cut off.
+        anchors.topMargin: menu.hanging ? -menu.edge : 0
+        topLeftRadius: menu.hanging ? 0 : Theme.corner
+        topRightRadius: topLeftRadius
+        bottomLeftRadius: Theme.corner
+        bottomRightRadius: Theme.corner
+        color: Theme.paper
+        border.width: menu.edge
+        border.color: Theme.ink
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        hoverEnabled: true
+        onPositionChanged: mouse => menu.current = menu.indexAt(mouse.y)
+        onPressed: mouse => menu.current = menu.indexAt(mouse.y)
+        onExited: menu.current = -1
+        onReleased: mouse => {
+            if (containsMouse)
+                menu.choose(menu.indexAt(mouse.y));
+        }
+    }
+
+    Repeater {
+        model: menu.items.length
+
+        Item {
+            id: row
+            required property int index
+            readonly property MenuItem item: menu.items[index]
+            readonly property bool lit: menu.current === index
+            readonly property color ink: !item.enabled ? Theme.dim : lit ? Theme.paper : Theme.ink
+
+            objectName: "row" + index
+            x: menu.edge + menu.padding
+            y: menu.tops[index]
+            width: menu.width - 2 * x
+            height: menu.heightOf(item)
+
+            Accessible.role: item.line ? Accessible.Separator : Accessible.MenuItem
+            Accessible.name: item.text
+            Accessible.checked: item.checked
+
+            Rectangle {
+                x: 9
+                y: menu.pixels.snap(5)
+                width: parent.width - 18
+                height: menu.pixels.line
+                visible: row.item.line
+                color: Theme.ink
+                opacity: 0.25
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                visible: row.lit
+                radius: 5
+                color: Theme.ink
+            }
+
+            Label {
+                x: 9
+                y: menu.pixels.snap((parent.height - height) / 2)
+                visible: !row.item.line && row.item.checked
+                text: "*"
+                color: row.ink
+            }
+
+            Label {
+                x: menu.indent
+                y: menu.pixels.snap((parent.height - height) / 2)
+                visible: !row.item.line
+                text: row.item.text
+                color: row.ink
+            }
+
+            Label {
+                x: parent.width - width - 9
+                y: menu.pixels.snap((parent.height - height) / 2)
+                visible: !row.item.line
+                text: row.item.keys
+                color: row.ink
+            }
+        }
+    }
+}

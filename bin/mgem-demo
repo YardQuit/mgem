@@ -1,6 +1,12 @@
 #!/usr/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Opens a window that shows every form of MGEM's window frame.
+# Opens a window that shows a part of MGEM's toolkit:
+#   mgem-demo [frame|icons|controls]
+part="${1:-frame}"
+case "$part" in
+    frame | icons | controls) ;;
+    *) sed -n '4,5s/^# //p' "$0" >&2; exit 2 ;;
+esac
 export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
-exec quickshell --path /usr/share/mgem/demo/frame.qml
+exec quickshell --path "/usr/share/mgem/demo/$part.qml"
