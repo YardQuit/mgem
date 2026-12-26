@@ -1,0 +1,74 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Checks the menu bar in a real MGEM session, with a mouse and a keyboard. Runs
+# inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
+# which gives it "point", "click" and "type". The parts do not depend on each other
+# and can run in sessions side by side:
+#   bar.sh menus       opening and closing the menus
+#   bar.sh choices     what can be chosen, and logging out
+set -uo pipefail
+failed=0
+
+check() {
+    if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi
+}
+# Prints the names of the menus that are lit in the bar.
+lit() {
+    sleep 0.3
+    grim -g "0,0 200x28" /tmp/bar.png
+    python3 - <<'PY'
+import gi
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+picture = GdkPixbuf.Pixbuf.new_from_file("/tmp/bar.png")
+row, step, data = 14 * picture.get_rowstride(), picture.get_n_channels(), picture.get_pixels()
+print(*[name for name, x in (("Desk", 9), ("File", 66), ("View", 120)) if data[row + x * step] < 60])
+PY
+}
+titles() { hyprctl -j clients | jq -r '[.[].title] | sort | join(" ")'; }
+
+menus() {
+    check "windows start below the bar" "$(hyprctl -j monitors | jq -c '.[0].reserved')" "[0,28,0,0]"
+    point 30 14; click
+    check "a click opens a menu" "$(lit)" Desk
+    point 90 14; point 140 14
+    check "the pointer opens the others" "$(lit)" View
+    grim /tmp/view.png
+    type -k Left
+    check "the keyboard too" "$(lit)" File
+    click; click
+    check "a click on the name closes it" "$(lit)" ""
+    click; point 700 660; click
+    check "and so does one elsewhere" "$(lit)" ""
+}
+
+choices() {
+    point 140 14; click; point 170 72; click; sleep 0.5
+    check "a mode is chosen" "$(mgem mode)" strip
+    point 140 14; click; type -k Home -k Return; sleep 0.5
+    check "also with the keyboard" "$(mgem mode)" desktop
+    point 140 14; click; point 170 171; click; sleep 0.5
+    check "dark mode is switched" "$(jq .dark ~/.config/mgem/settings.json)" true
+    grim /tmp/dark.png
+
+    point 992 14; click; sleep 0.5
+    check "a workspace is chosen" "$(hyprctl -j activeworkspace | jq .id)" 2
+    point 965 14; click; sleep 0.5
+
+    point 30 14; click; sleep 0.3; grim /tmp/desk.png; point 60 45; click; sleep 0.8
+    check "About opens" "$(titles)" "About MGEM Home/"
+    type -k Escape; sleep 0.3
+    check "and closes" "$(titles)" Home/
+    point 30 14; click; point 60 119; click; sleep 0.8
+    check "logging out asks first" "$(titles)" "Home/ Log out"
+    grim /tmp/logout.png
+    type -k Return; sleep 1.5
+    check "and then ends the session" "$(hyprctl activeworkspace 2>&1 | grep -c '^workspace ID')" 0
+}
+
+case "${1:-}" in
+    menus | choices) "$1" ;;
+    *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
+esac
+exit "$failed"

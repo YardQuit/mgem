@@ -8,42 +8,66 @@ import Quickshell.Io
 import Mgem.Hyprland
 import Mgem.Programs
 import Mgem.Settings
+import Mgem.Shell
 
 ShellRoot {
-    Settings { id: settings }
+    Settings { id: config }
 
     HyprlandLook {
-        values: settings.values
-        colours: settings.colours
+        values: config.values
+        colours: config.colours
     }
 
     ProgramsLook {
-        values: settings.values
-        colours: settings.colours
+        values: config.values
+        colours: config.colours
     }
 
-    Modes { id: modes }
+    Modes { id: workspaceModes }
+
+    MenuBars {
+        settings: config
+        modes: workspaceModes
+        onAboutRequested: about.visible = true
+        onLogoutRequested: logout.visible = true
+    }
+
+    Question {
+        id: about
+        title: qsTr("About MGEM")
+        text: qsTr("MGEM, the Modern Graphics Environment Manager.\n\n"
+            + "Free software under the GNU General Public License, version 3 or later.")
+        cancellable: false
+    }
+
+    Question {
+        id: logout
+        title: qsTr("Log out")
+        text: qsTr("Log out now? Programs are closed, and what is not saved in them is lost.")
+        answer: qsTr("Log out")
+        onAnswered: workspaceModes.logOut()
+    }
 
     // Each function returns "ok", or why it cannot be done.
     IpcHandler {
         target: "mode"
 
         function get(): string {
-            return modes.current;
+            return workspaceModes.current;
         }
 
         function set(name: string): string {
             if (!ModeRules.isMode(name))
                 return `There is no mode "${name}".`;
-            modes.set(name);
+            workspaceModes.set(name, workspaceModes.workspace);
             return "ok";
         }
 
         function toggleTitles(): string {
-            const setting = ModeRules.titleSetting(modes.current);
+            const setting = ModeRules.titleSetting(workspaceModes.current);
             if (setting === "")
                 return "Windows on a desktop always have title bars.";
-            return settings.save({ [setting]: !settings.values[setting] }) || "ok";
+            return config.save({ [setting]: !config.values[setting] }) || "ok";
         }
     }
 
@@ -51,11 +75,11 @@ ShellRoot {
         target: "settings"
 
         function setTheme(id: string): string {
-            return Look.isThemeId(id) ? settings.save({ theme: id }) || "ok" : "That is no name of a theme.";
+            return Look.isThemeId(id) ? config.save({ theme: id }) || "ok" : "That is no name of a theme.";
         }
 
         function setDark(dark: bool): string {
-            return settings.save({ dark: dark }) || "ok";
+            return config.save({ dark: dark }) || "ok";
         }
     }
 }

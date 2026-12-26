@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
+import QtQuick
+import Mgem.Toolkit
+
+/*!
+    The bar at the top of a screen: the names of the menus at the left, the
+    workspaces and what the computer has to tell at the right. It draws and says what
+    was asked for; BarWindow does the rest.
+*/
+Item {
+    id: bar
+
+    /*! The names of the menus. */
+    property list<string> menus
+    /*! Position of the menu that is open, or -1. */
+    property int open: -1
+    /*! The workspaces, each with a \c name and whether it is \c active. */
+    property var workspaces: []
+    /*! Short texts at the right, each with an \c id and a \c text. Those without text are left out. */
+    property var cells: []
+    property PixelGrid pixels: PixelGrid {}
+
+    /*! A menu is to be opened, hanging from \a item. */
+    signal menuRequested(index: int, item: Item)
+    signal workspaceRequested(name: string)
+    /*! A text at the right was clicked. */
+    signal cellClicked(id: string)
+    /*! The wheel was turned over a text at the right, by \a steps, up being more than 0. */
+    signal cellTurned(id: string, steps: real)
+
+    /*! Returns the name of the menu at \a index, to hang the menu from. */
+    function titleAt(index: int): Item {
+        return titles.itemAt(index);
+    }
+
+    readonly property real lineHeight: pixels.snap(Theme.fontSize + 14)
+
+    implicitHeight: lineHeight
+
+    component Cell: Item {
+        id: cell
+        property string text
+        property bool lit: false
+        property real space: 10
+
+        signal clicked
+
+        implicitWidth: bar.pixels.snap(Math.ceil(name.implicitWidth) + 2 * space)
+        implicitHeight: bar.lineHeight - bar.pixels.line
+
+        Accessible.role: Accessible.Button
+        Accessible.name: text
+        Accessible.onPressAction: clicked()
+
+        Rectangle {
+            y: bar.pixels.snap(3)
+            width: parent.width
+            height: parent.height - 2 * y
+            visible: cell.lit
+            radius: 5
+            color: Theme.ink
+        }
+
+        Label {
+            id: name
+            x: bar.pixels.snap(cell.space)
+            y: bar.pixels.snap((parent.height - height) / 2)
+            text: cell.text
+            color: cell.lit ? Theme.paper : Theme.ink
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.paper
+    }
+
+    Row {
+        x: 6
+        spacing: 2
+
+        Repeater {
+            id: titles
+            model: bar.menus
+            Cell {
+                id: title
+                required property int index
+                required property string modelData
+                objectName: "menu" + index
+                text: modelData
+                lit: bar.open === index
+                Accessible.role: Accessible.MenuItem
+                onClicked: bar.menuRequested(index, title)
+
+                MouseArea {
+                    anchors.fill: parent
+                    onPressed: title.clicked()
+                }
+
+                // With one menu open, the pointer opens the others as it passes.
+                HoverHandler {
+                    onHoveredChanged: if (hovered && bar.open >= 0 && bar.open !== title.index) title.clicked()
+                }
+            }
+        }
+    }
+
+    Row {
+        x: bar.pixels.snap(parent.width - width - 6)
+        spacing: 2
+
+        Repeater {
+            model: bar.workspaces
+            Cell {
+                id: workspace
+                required property var modelData
+                objectName: "workspace" + modelData.name
+                text: modelData.name
+                lit: modelData.active
+                space: 8
+                onClicked: bar.workspaceRequested(modelData.name)
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: workspace.clicked()
+                }
+            }
+        }
+
+        Repeater {
+            model: bar.cells.filter(cell => cell.text !== "")
+            Cell {
+                id: status
+                required property var modelData
+                objectName: "cell-" + modelData.id
+                text: modelData.text
+                onClicked: bar.cellClicked(modelData.id)
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: status.clicked()
+                    onWheel: wheel => bar.cellTurned(status.modelData.id, wheel.angleDelta.y / 120)
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        y: parent.height - height
+        width: parent.width
+        height: bar.pixels.line
+        color: Theme.ink
+    }
+}

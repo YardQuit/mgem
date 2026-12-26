@@ -28,6 +28,7 @@ Item {
     }
 
     Menu { id: empty }
+    SignalSpy { id: sides; target: menu; signalName: "sideRequested" }
 
     TestCase {
         name: "Menu"
@@ -52,6 +53,15 @@ Item {
         function rowMiddle(index: int): real {
             const row = findChild(menu, "row" + index);
             return row.y + row.height / 2;
+        }
+
+        function test_sides() {
+            keyClick(Qt.Key_Right);
+            compare(sides.count, 0, "only in a menu bar");
+            menu.hanging = true;
+            keyClick(Qt.Key_Right);
+            keyClick(Qt.Key_Left);
+            compare(sides.signalArguments.map(found => found[0]), [1, -1]);
         }
 
         function test_click_closes_first() {

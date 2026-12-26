@@ -26,10 +26,16 @@ Scope {
         return known[name] ?? (running && name !== "" ? "grid" : "desktop");
     }
 
-    /*! Gives the workspace in use another mode. */
-    function set(mode: string) {
-        if (running && Rules.isMode(mode))
-            Hyprland.dispatch(`function() mgem.set("${mode}") end`);
+    /*! Gives a workspace another mode, by its name. */
+    function set(mode: string, name: string) {
+        if (running && Rules.isMode(mode) && /^\d+$/.test(name))
+            Hyprland.dispatch(`function() mgem.set("${mode}", "${name}") end`);
+    }
+
+    /*! Ends the session. */
+    function logOut() {
+        if (running)
+            Hyprland.dispatch("hl.dsp.exit()");
     }
 
     Connections {

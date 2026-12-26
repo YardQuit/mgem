@@ -23,6 +23,8 @@ Item {
 
     /*! An item was chosen or Escape was pressed. */
     signal closeRequested
+    /*! In a menu bar, the menu beside this one was asked for: -1 the one before, 1 the one after. */
+    signal sideRequested(by: int)
 
     readonly property real edge: pixels.line
     readonly property real padding: pixels.snap(5)
@@ -99,6 +101,8 @@ Item {
             seek(items.length - 1, -1, null);
         else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)
             choose(current);
+        else if (hanging && (event.key === Qt.Key_Left || event.key === Qt.Key_Right))
+            sideRequested(event.key === Qt.Key_Left ? -1 : 1);
         else if (event.key === Qt.Key_Escape)
             closeRequested();
         else if (event.text.trim() !== "" && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier)))

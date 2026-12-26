@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import Quickshell
+import Quickshell.Hyprland
+
+/*! The numbered workspaces of a screen, and what can be done with them. */
+Scope {
+    id: workspaces
+
+    required property ShellScreen screen
+
+    /*! The name of the workspace the screen shows, or empty while it is not known. */
+    readonly property string active: monitor?.activeWorkspace?.name ?? ""
+    /*! The workspaces in order, each with its \c name and whether it is \c active. */
+    readonly property var list: Hyprland.workspaces.values
+        .filter(workspace => workspace.id > 0 && workspace.monitor === monitor)
+        .sort((a, b) => a.id - b.id)
+        .map(workspace => ({ name: workspace.name, active: workspace.name === active }))
+    /*! Whether there is a window on the workspace the screen shows. */
+    readonly property bool hasWindow: (monitor?.activeWorkspace?.toplevels.values.length ?? 0) > 0
+
+    readonly property HyprlandMonitor monitor: Hyprland.monitorFor(screen)
+
+    /*! Shows a workspace. */
+    function go(name: string) {
+        Hyprland.workspaces.values.find(workspace => workspace.name === name)?.activate();
+    }
+
+    /*! Asks the window in use to close. */
+    function closeWindow() {
+        Hyprland.dispatch("hl.dsp.window.close()");
+    }
+}

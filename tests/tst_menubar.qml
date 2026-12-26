@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtTest
+import Mgem.Shell
+
+Item {
+    id: scene
+    width: 900
+    height: 200
+
+    property list<string> log: []
+
+    MenuBar {
+        id: bar
+        width: parent.width
+        height: implicitHeight
+        menus: ["Desk", "File", "View"]
+        workspaces: [{ name: "1", active: true }, { name: "2", active: false }]
+        cells: [{ id: "volume", text: "Vol 40%" }, { id: "battery", text: "" }, { id: "clock", text: "10:36" }]
+        onMenuRequested: (index, item) => {
+            scene.log.push("menu" + index + " " + item.objectName);
+            open = index;
+        }
+        onWorkspaceRequested: name => scene.log.push("workspace " + name)
+        onCellClicked: id => scene.log.push("click " + id)
+        onCellTurned: (id, steps) => scene.log.push("turn " + id + " " + steps)
+    }
+
+    TestCase {
+        name: "MenuBar"
+        when: windowShown
+
+        function init() {
+            mouseMove(scene, 450, 150);
+            bar.open = -1;
+            scene.log = [];
+        }
+
+        function test_menus() {
+            const file = findChild(bar, "menu1");
+            mouseMove(file);
+            compare(scene.log.length, 0, "the pointer alone opens nothing");
+            mousePress(file);
+            compare(scene.log.join(), "menu1 menu1");
+            verify(file.lit);
+            mouseRelease(file);
+            mouseMove(findChild(bar, "menu2"));
+            compare(scene.log.join(), "menu1 menu1,menu2 menu2", "with one open it does");
+            compare(bar.titleAt(0), findChild(bar, "menu0"));
+        }
+
+        function test_right_side() {
+            verify(findChild(bar, "workspace1").lit);
+            mouseClick(findChild(bar, "workspace2"));
+            const volume = findChild(bar, "cell-volume");
+            mouseClick(volume);
+            mouseWheel(volume, 5, 5, 0, -240);
+            compare(scene.log.join(), "workspace 2,click volume,turn volume -2");
+            compare(findChild(bar, "cell-battery"), null);
+        }
+    }
+}

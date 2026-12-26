@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import Mgem.Hyprland
+import Mgem.Settings
+import Mgem.Toolkit
+
+/*! The menu bar on a screen, with its menus. MenuBars closes them for a click elsewhere. */
+PanelWindow {
+    id: win
+
+    required property Settings settings
+    required property Modes modes
+    required property Status status
+
+    /*! "About MGEM" was chosen. */
+    signal aboutRequested
+    /*! "Log out" was chosen. */
+    signal logoutRequested
+
+    readonly property bool menuOpen: bar.open >= 0
+    readonly property var popups: [deskMenu, fileMenu, viewMenu]
+    readonly property string mode: modes.of(workspaces.active)
+    readonly property string titleSetting: ModeRules.titleSetting(mode)
+    readonly property PixelGrid pixels: PixelGrid { ratio: win.devicePixelRatio }
+
+    function start(program: string) {
+        Quickshell.execDetached([program]);
+    }
+
+    function openMenu(index: int, item: Item) {
+        const again = popups[index].visible;
+        closeMenus();
+        if (!again)
+            popups[index].openUnder(item);
+    }
+
+    function closeMenus() {
+        for (const popup of popups)
+            popup.close();
+    }
+
+    anchors { top: true; left: true; right: true }
+    implicitHeight: bar.implicitHeight
+    color: "transparent"
+    WlrLayershell.namespace: "mgem-bar"
+    WlrLayershell.keyboardFocus: menuOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+    Workspaces { id: workspaces; screen: win.screen }
+
+    MenuBar {
+        id: bar
+        anchors.fill: parent
+        focus: true
+        Keys.forwardTo: open >= 0 ? [win.popups[open].keyTarget] : []
+        pixels: win.pixels
+        menus: [qsTr("Desk"), qsTr("File"), qsTr("View")]
+        open: win.popups.findIndex(popup => popup.visible)
+        workspaces: workspaces.list
+        cells: [
+            { id: "mode", text: win.modeName(win.mode)
+                + (ModeRules.isClean(win.mode, win.settings.values) ? qsTr(", clean") : "") },
+            { id: "volume", text: win.status.volume },
+            { id: "battery", text: win.status.battery },
+            { id: "clock", text: win.status.clock }
+        ]
+        onMenuRequested: (index, item) => win.openMenu(index, item)
+        onWorkspaceRequested: name => workspaces.go(name)
+        onCellClicked: id => { if (id === "volume") win.status.toggleMute(); }
+        onCellTurned: (id, steps) => { if (id === "volume") win.status.changeVolume(steps); }
+    }
+
+    function modeName(mode: string): string {
+        return { desktop: qsTr("Desktop"), strip: qsTr("Strip"), grid: qsTr("Grid") }[mode];
+    }
+
+    component BarMenu: MenuPopup {
+        id: menu
+        required property int place
+        grabs: false
+        onSideRequested: by => {
+            const next = (place + by + win.popups.length) % win.popups.length;
+            win.openMenu(next, bar.titleAt(next));
+        }
+    }
+
+    BarMenu {
+        id: deskMenu
+        place: 0
+
+        MenuItem { text: qsTr("About MGEM..."); onTriggered: win.aboutRequested() }
+        MenuItem { line: true }
+        MenuItem { text: qsTr("Control Panel..."); keys: "Super+C"; onTriggered: win.start("mgem-control") }
+        MenuItem { line: true }
+        MenuItem { text: qsTr("Log out..."); onTriggered: win.logoutRequested() }
+    }
+
+    BarMenu {
+        id: fileMenu
+        place: 1
+
+        MenuItem { text: qsTr("New file window"); keys: "Super+F"; onTriggered: win.start("mgem-files") }
+        MenuItem { text: qsTr("New terminal"); keys: "Super+Return"; onTriggered: win.start("kitty") }
+        MenuItem { line: true }
+        MenuItem {
+            text: qsTr("Close window")
+            keys: "Super+Q"
+            enabled: workspaces.hasWindow
+            onTriggered: workspaces.closeWindow()
+        }
+    }
+
+    BarMenu {
+        id: viewMenu
+        place: 2
+
+        component ModeItem: MenuItem {
+            required property string mode
+            text: win.modeName(mode)
+            checked: win.mode === mode
+            onTriggered: win.modes.set(mode, workspaces.active)
+        }
+
+        ModeItem { mode: "desktop" }
+        ModeItem { mode: "strip" }
+        ModeItem { mode: "grid" }
+        MenuItem { line: true }
+        MenuItem {
+            text: qsTr("Title bars")
+            keys: "Super+B"
+            enabled: win.titleSetting !== ""
+            checked: !ModeRules.isClean(win.mode, win.settings.values)
+            onTriggered: win.settings.save({ [win.titleSetting]: !checked })
+        }
+        MenuItem { line: true }
+        MenuItem {
+            text: qsTr("Dark mode")
+            checked: win.settings.values.dark
+            onTriggered: win.settings.save({ dark: !checked })
+        }
+    }
+}

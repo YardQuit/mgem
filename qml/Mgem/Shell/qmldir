@@ -1,0 +1,6 @@
+module Mgem.Shell
+MenuBar 1.0 MenuBar.qml
+MenuBars 1.0 MenuBars.qml
+Question 1.0 Question.qml
+internal BarWindow BarWindow.qml
+internal Status Status.qml

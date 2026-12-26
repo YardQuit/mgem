@@ -64,12 +64,13 @@ PY
 }
 
 switch() {
+    place="$(of Home/ '[.at, .size]')"
     hyprctl eval 'hl.dispatch(hl.dsp.window.move({ workspace = 2, window = "class:mgem-files", follow = false }))' > /dev/null
     sleep 0.5
     check "a window moved to a strip is laid out" "$(of Home/ '[.workspace.id, .floating]')" "[2,false]"
     hyprctl eval 'hl.dispatch(hl.dsp.window.move({ workspace = 1, window = "class:mgem-files", follow = false }))' > /dev/null
     sleep 0.5
-    check "and floats again on the desktop" "$(of Home/ '[.workspace.id, .floating, .at, .size]')" "[1,true,[290,120],[700,480]]"
+    check "and floats again on the desktop" "$(of Home/ '[.workspace.id, .floating, [.at, .size]]')" "[1,true,$place]"
 
     go 5
     check "the later workspaces are desktops" "$(mgem mode)" desktop

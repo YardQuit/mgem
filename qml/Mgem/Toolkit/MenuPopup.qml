@@ -11,19 +11,31 @@ PopupWindow {
     id: popup
 
     default property alias items: menu.items
+    /*! Whether the menu takes the pointer and closes for a click elsewhere. A menu bar does so itself. */
+    property bool grabs: true
+
+    /*! What takes the keys, for a menu bar that passes them on. */
+    readonly property Item keyTarget: menu
 
     /*! Space around the menu for its shadow. */
     readonly property int room: 30
+    /*! The same at the left, where a menu may hang close to the edge of the screen. */
+    property real leftRoom: room
+
+    /*! The menu beside this one in a menu bar was asked for. */
+    signal sideRequested(by: int)
 
     /*! Opens the menu with its corner at \a x, \a y in \a item. */
     function openAt(item: Item, x: real, y: real) {
         menu.hanging = false;
+        leftRoom = room;
         show(item, x, y);
     }
 
     /*! Opens the menu hanging from the lower edge of \a item. */
     function openUnder(item: Item) {
         menu.hanging = true;
+        leftRoom = Math.min(room, Math.round(item.mapToItem(null, 0, 0).x));
         show(item, 0, item.height);
     }
 
@@ -35,7 +47,7 @@ PopupWindow {
         close();
         menu.current = -1;
         anchor.item = item;
-        anchor.rect.x = Math.round(x) - room;
+        anchor.rect.x = Math.round(x) - leftRoom;
         anchor.rect.y = Math.round(y) - (menu.hanging ? 0 : room);
         visible = true;
         menu.forceActiveFocus();
@@ -43,10 +55,10 @@ PopupWindow {
 
     anchor.edges: Edges.Top | Edges.Left
     anchor.gravity: Edges.Bottom | Edges.Right
-    anchor.adjustment: PopupAdjustment.Slide
-    grabFocus: true
+    anchor.adjustment: menu.hanging ? PopupAdjustment.None : PopupAdjustment.Slide
+    grabFocus: grabs
     color: "transparent"
-    implicitWidth: menu.width + 2 * room
+    implicitWidth: leftRoom + menu.width + room
     implicitHeight: menu.y + menu.height + room
     mask: Region { item: menu }
 
@@ -56,7 +68,7 @@ PopupWindow {
         parent: popup.anchor.item?.Window.contentItem ?? null
         anchors.fill: parent
         z: 1000
-        visible: popup.visible
+        visible: popup.visible && popup.grabs
         acceptedButtons: Qt.AllButtons
         onPressed: popup.close()
     }
@@ -71,11 +83,12 @@ PopupWindow {
 
     Menu {
         id: menu
-        x: popup.room
+        x: popup.leftRoom
         y: hanging ? 0 : popup.room
         width: implicitWidth
         height: implicitHeight
         pixels: PixelGrid { ratio: popup.devicePixelRatio }
         onCloseRequested: popup.close()
+        onSideRequested: by => popup.sideRequested(by)
     }
 }
