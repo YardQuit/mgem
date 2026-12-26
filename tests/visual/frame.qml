@@ -4,9 +4,12 @@
 // eye. The window itself has a frame that works.
 import QtQuick
 import Quickshell
+import Mgem.Settings
 import Mgem.Toolkit
 
 ShellRoot {
+    Settings {}
+
     FrameWindow {
         id: win
         title: "Home/library/"

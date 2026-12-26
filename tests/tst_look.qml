@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtTest
+import Mgem.Hyprland
+import Mgem.Settings
+
+TestCase {
+    name: "Look"
+
+    function test_empty_settings_are_the_usual_ones() {
+        const found = Look.settings("{}");
+        compare(found.values, { theme: "st-green", font: "Cascadia Mono NF", fontSize: 14, corners: 9, shadow: 22,
+            sheets: 2, gap: 10 });
+        compare(found.problems.length, 0);
+        verify(!found.broken);
+    }
+
+    function test_settings_are_read() {
+        const found = Look.settings('{"theme": "night", "fontSize": 16, "gap": 0, "later": true}');
+        compare(found.values.theme, "night");
+        compare(found.values.fontSize, 16);
+        compare(found.values.gap, 0);
+        compare(found.values.corners, 9);
+        compare(found.problems.length, 0);
+    }
+
+    function test_wrong_values_data() {
+        return [
+            { tag: "too large", key: "gap", given: 900, value: 32 },
+            { tag: "too small", key: "gap", given: -1, value: 0 },
+            { tag: "not whole", key: "corners", given: 4.6, value: 5 },
+            { tag: "text for a number", key: "gap", given: "10", value: 10 },
+            { tag: "no value", key: "gap", given: null, value: 10 },
+            { tag: "a path as a theme", key: "theme", given: "../../etc/passwd", value: "st-green" },
+            { tag: "an empty theme", key: "theme", given: "", value: "st-green" },
+            { tag: "a list as a theme", key: "theme", given: ["night"], value: "st-green" },
+            { tag: "a line break in a font", key: "font", given: "A\nB", value: "Cascadia Mono NF" },
+            { tag: "a quote in a font", key: "font", given: "A\"B", value: "Cascadia Mono NF" }
+        ];
+    }
+
+    function test_wrong_values(row) {
+        const found = Look.settings(JSON.stringify({ [row.key]: row.given }));
+        compare(found.values[row.key], row.value);
+        compare(found.problems.length, 1);
+        verify(found.problems[0].includes(row.key));
+    }
+
+    function test_broken_files() {
+        for (const text of ["", "{", "[]", "null", "3", '{"gap": 3,}']) {
+            verify(Look.settings(text).broken, text);
+            verify(Look.theme(text).broken, text);
+        }
+    }
+
+    function test_theme_colours_are_checked() {
+        const found = Look.theme('{"name": "Sea", "paper": "#ABCDEF", "ink": "red", "desk": "#fff", "dim": "#1234567"}');
+        compare(found.values.name, "Sea");
+        compare(found.values.paper, "#ABCDEF");
+        compare(found.values.ink, "#000000");
+        compare(found.values.desk, "#4fc36b");
+        compare(found.values.dim, "#767676");
+        compare(found.problems.length, 3);
+    }
+
+    function test_changing_keeps_the_rest() {
+        const text = Look.changed('{"later": [1, 2], "theme": "mono", "gap": 4}', { theme: "clay" });
+        compare(JSON.parse(text), { later: [1, 2], theme: "clay", gap: 4 });
+        compare(JSON.parse(Look.changed("", { gap: 1 })), { gap: 1 });
+        compare(Look.changed('{"gap": 4', { gap: 1 }), null);
+    }
+
+    function test_hyprland_look() {
+        const text = Config.look(Look.settings('{"gap": 3}').values, Look.theme('{"desk": "#23303a"}').values);
+        verify(text.includes('    desk = "23303a",\n'));
+        verify(text.includes("    gap = 3,\n"));
+        verify(text.endsWith("}\n"));
+    }
+
+    function test_no_code_gets_into_the_hyprland_look() {
+        const bad = '000000", os.execute("x"), "';
+        const text = Config.look(Look.settings(JSON.stringify({ gap: bad, corners: bad })).values,
+            Look.theme(JSON.stringify({ ink: bad, desk: "#00000\n" })).values);
+        verify(!text.includes("execute"));
+        compare(text.split("\n").length, 9);
+    }
+}

@@ -1,0 +1,3 @@
+module Mgem.Hyprland
+Config 1.0 Config.js
+HyprlandLook 1.0 HyprlandLook.qml

@@ -26,7 +26,7 @@ Item {
 
     readonly property real edge: pixels.line
     readonly property real padding: pixels.snap(5)
-    readonly property real indent: 9 + metrics.advanceWidth("* ")
+    readonly property real indent: 9 + textWidth("* ")
     readonly property list<real> tops: {
         const found = [(hanging ? 0 : edge) + padding];
         for (const item of items)
@@ -38,8 +38,8 @@ Item {
         let widest = 0;
         for (const item of items)
             if (!item.line)
-                widest = Math.max(widest, metrics.advanceWidth(item.text)
-                    + (item.keys ? metrics.advanceWidth("  " + item.keys) : 0));
+                widest = Math.max(widest, textWidth(item.text)
+                    + (item.keys ? textWidth("  " + item.keys) : 0));
         return pixels.snap(Math.max(minimumWidth, Math.ceil(widest + indent) + 9 + 2 * (padding + edge)));
     }
     implicitHeight: tops[items.length] + padding + edge
@@ -60,8 +60,13 @@ Item {
         return index >= 0 && index < items.length && !items[index].line && items[index].enabled;
     }
 
+    function textWidth(text: string): real {
+        // The font is named so that a binding is worked out again when it changes.
+        return metrics.font ? metrics.advanceWidth(text) : 0;
+    }
+
     function heightOf(item: MenuItem): real {
-        return pixels.snap(item.line ? 11 : 26);
+        return pixels.snap(item.line ? 11 : Theme.fontSize + 12);
     }
 
     /*! Position of the item that can be chosen at the height \a y, or -1. */

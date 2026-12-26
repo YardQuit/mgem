@@ -12,6 +12,19 @@ is made of.
 [uri](https://github.com/YardQuit/uri) is a Fedora image with MGEM installed, for
 testing. `packaging/build-rpm.sh` builds the package.
 
+## Settings
+
+`mgem theme` lists the themes and `mgem theme night` changes to one. Font, corners,
+shadow and gap are set in `~/.config/mgem/settings.json`, which is followed while the
+session runs:
+
+```json
+{ "theme": "clay", "fontSize": 15, "corners": 6, "gap": 4 }
+```
+
+A theme is a small file; `themes/` has the ones that come with MGEM. Your own go in
+`~/.local/share/mgem/themes`.
+
 ## License
 
 MGEM is free software under the [GNU General Public License](LICENSE), version 3

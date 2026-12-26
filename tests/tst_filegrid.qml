@@ -67,6 +67,9 @@ Item {
 
         function test_keys() {
             compare(grid.columns, 4);
+            Theme.fontSize = 20;
+            compare(grid.columns, 2);
+            Theme.fontSize = 14;
             keyClick(Qt.Key_Right);
             compare(grid.currentIndex, 0);
             keyClick(Qt.Key_Right);

@@ -3,9 +3,12 @@
 // Every icon with its name, on paper and highlighted, for checking by eye.
 import QtQuick
 import Quickshell
+import Mgem.Settings
 import Mgem.Toolkit
 
 ShellRoot {
+    Settings {}
+
     FrameWindow {
         id: win
         title: "Icons"

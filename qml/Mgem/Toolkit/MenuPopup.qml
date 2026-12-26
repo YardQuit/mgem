@@ -66,7 +66,7 @@ PopupWindow {
         radius: Theme.corner
         offset.y: 8
         blur: 20
-        color: Qt.rgba(0, 0, 0, 0.22)
+        color: Qt.rgba(0, 0, 0, Theme.shadow)
     }
 
     Menu {

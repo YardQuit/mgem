@@ -24,7 +24,7 @@ Item {
     readonly property color line: enabled ? Theme.ink : Theme.dim
 
     implicitWidth: pixels.snap(Math.ceil(name.implicitWidth) + 26)
-    implicitHeight: pixels.snap(28)
+    implicitHeight: pixels.snap(Theme.fontSize + 14)
     activeFocusOnTab: true
 
     Accessible.role: Accessible.Button

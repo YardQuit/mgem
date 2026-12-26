@@ -32,6 +32,18 @@ Item {
         name: "Frame"
         when: windowShown
 
+        function cleanup() { Theme.fontSize = 14; }
+
+        function test_title_is_in_the_middle_of_its_bar() {
+            const title = findChild(frame, "titleText"), box = findChild(frame, "closeBox");
+            for (const size of [10, 14, 20]) {
+                Theme.fontSize = size;
+                const middle = title.mapToItem(frame, 0, title.height / 2).y;
+                const wanted = box.mapToItem(frame, 0, box.height / 2).y;
+                verify(Math.abs(middle - wanted) <= 1, `at ${size}: ${middle}, not ${wanted}`);
+            }
+        }
+
         function init() {
             frame.form = Frame.Full;
             frame.ratio = 1;

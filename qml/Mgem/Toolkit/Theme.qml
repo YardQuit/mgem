@@ -4,7 +4,7 @@ import QtQuick
 
 /*!
     The colours, font and corner that everything in MGEM is drawn with. The
-    values here are the default theme.
+    values here are the usual ones; Settings puts a person's own in their place.
 */
 QtObject {
     /*! Background of windows, menus and dialogs. */
@@ -23,10 +23,12 @@ QtObject {
     /*! Size of menus, titles and text. */
     property int fontSize: 14
     /*! Size of text beside the main text, such as the info line. */
-    property int smallFontSize: 13
+    readonly property int smallFontSize: fontSize - 1
 
     /*! Radius of a window's corners. */
     property real corner: 9
+    /*! Strength of shadows, from 0 to 1. */
+    property real shadow: 0.22
     /*! Sheets of paper in a document's icon: 1, 2 or 3. */
     property int iconSheets: 2
 }

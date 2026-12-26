@@ -23,7 +23,7 @@ GridView {
     /*! The right button was pressed at \a x, \a y. The item there is then selected. */
     signal menuRequested(x: real, y: real)
 
-    readonly property int columns: Math.max(1, Math.floor((width - 16) / 110))
+    readonly property int columns: Math.max(1, Math.floor((width - 16) / (110 * Theme.smallFontSize / 13)))
     property string typed: ""
     /*! Whether the selection comes from a click. The view then stays, so that a second click hits the same item. */
     property bool clicked: false
@@ -58,7 +58,7 @@ GridView {
     topMargin: 14
     bottomMargin: 14
     cellWidth: pixels.snap((width - 16) / columns - 0.5 / pixels.ratio)
-    cellHeight: pixels.snap(85)
+    cellHeight: pixels.snap(Theme.smallFontSize + 72)
     // Dragging with the mouse is for files, not for scrolling.
     acceptedButtons: Qt.NoButton
     boundsBehavior: Flickable.StopAtBounds

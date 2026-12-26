@@ -3,9 +3,12 @@
 // Buttons and menus, for checking by eye. Right-click for a menu at the pointer.
 import QtQuick
 import Quickshell
+import Mgem.Settings
 import Mgem.Toolkit
 
 ShellRoot {
+    Settings {}
+
     FrameWindow {
         id: win
         title: "Buttons and menus"

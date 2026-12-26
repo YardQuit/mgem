@@ -1,0 +1,7 @@
+#!/usr/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Runs beside Hyprland for as long as the session lasts, and passes changed
+# settings on to it. The session starts this.
+export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+exec quickshell --path /usr/share/mgem/apps/shell.qml

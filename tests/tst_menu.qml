@@ -41,6 +41,14 @@ Item {
             menu.forceActiveFocus();
         }
 
+        function cleanup() { Theme.fontSize = 14; }
+
+        function test_width_follows_the_font() {
+            const before = menu.width;
+            Theme.fontSize = 20;
+            verify(menu.width > before * 1.2, menu.width + " after " + before);
+        }
+
         function rowMiddle(index: int): real {
             const row = findChild(menu, "row" + index);
             return row.y + row.height / 2;

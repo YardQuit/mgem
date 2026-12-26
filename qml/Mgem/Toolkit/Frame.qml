@@ -79,7 +79,7 @@ Item {
             readonly property color ink: frame.inverted ? Theme.paper : Theme.ink
 
             width: parent.width
-            height: visible ? frame.pixels.snap(28) : 0
+            height: visible ? frame.pixels.snap(Theme.fontSize + 14) : 0
             visible: frame.form !== Frame.Clean
             topLeftRadius: frame.outlined ? Math.max(0, frame.corner - frame.edge) : 0
             topRightRadius: topLeftRadius
@@ -108,7 +108,7 @@ Item {
             Item {
                 id: middle
                 x: closeBox.width
-                y: frame.pixels.snap(7)
+                y: frame.pixels.snap((titleBar.height - frame.pixels.line - height) / 2)
                 width: parent.width - closeBox.width - fullBox.width
                        - (frame.form === Frame.Accessory ? frame.pixels.snap(10) : 0)
                 height: frame.pixels.snap(12) + frame.pixels.line
@@ -171,7 +171,7 @@ Item {
             objectName: "infoLine"
             y: titleBar.height
             width: parent.width
-            height: visible ? frame.pixels.snap(25) : 0
+            height: visible ? frame.pixels.snap(Theme.smallFontSize + 12) : 0
             visible: frame.info !== "" && (frame.full || frame.form === Frame.Slim)
 
             Label {

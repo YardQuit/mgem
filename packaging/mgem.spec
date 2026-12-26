@@ -27,7 +27,7 @@ Recommends:     xdg-desktop-portal-hyprland
 %description
 MGEM (Modern Graphics Environment Manager) is a desktop for Hyprland that takes
 its character from GEM, the desktop of the Atari ST. This is an early version
-with the window frame and scroll bars only.
+with a file window and themes.
 
 %prep
 %autosetup -c
@@ -41,15 +41,18 @@ install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/demo tests/visual/*.qml
 install -Dpm 0644 hyprland/mgem.lua %{buildroot}%{_datadir}/mgem/hypr/mgem.lua
 install -Dpm 0644 session/mgem.desktop %{buildroot}%{_datadir}/wayland-sessions/mgem.desktop
 install -Dpm 0644 session/mgem-portals.conf %{buildroot}%{_datadir}/xdg-desktop-portal/mgem-portals.conf
-install -Dpm 0755 -t %{buildroot}%{_bindir} bin/mgem-session bin/mgem-demo bin/mgem-files
+install -Dpm 0755 -t %{buildroot}%{_bindir} bin/mgem bin/mgem-*
 install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/apps apps/*.qml
+install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/themes themes/*.json
 
 %files
 %license LICENSE
 %doc README.md
+%{_bindir}/mgem
 %{_bindir}/mgem-demo
 %{_bindir}/mgem-files
 %{_bindir}/mgem-session
+%{_bindir}/mgem-shell
 %{_datadir}/mgem/
 %{_datadir}/wayland-sessions/mgem.desktop
 %{_datadir}/xdg-desktop-portal/mgem-portals.conf

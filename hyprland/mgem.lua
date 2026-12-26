@@ -7,9 +7,15 @@
 -- Until windows can be switched between modes, each of the first three
 -- workspaces has one: 1 is Desktop, 2 is Strip and 3 is Grid.
 
-local ink, desk = "rgb(000000)", "rgb(4fc36b)"
-local corner = 9 -- the same as Theme.corner in the toolkit
-local gap = 10
+-- mgem-shell keeps the look in this file, made from MGEM's settings. These are the
+-- usual values, for a first start.
+local look = { ink = "000000", desk = "4fc36b", corners = 9, gap = 10, shadow = 22 }
+local state = (os.getenv("XDG_STATE_HOME") or os.getenv("HOME") .. "/.local/state") .. "/mgem/hyprland-look.lua"
+local found, saved = pcall(dofile, state)
+if found and type(saved) == "table" then
+    for name, value in pairs(saved) do look[name] = value end
+end
+local ink = "rgb(" .. look.ink .. ")"
 
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
 
@@ -20,15 +26,21 @@ hl.env("XCURSOR_SIZE", "24")
 
 hl.config({
     general = {
-        gaps_in = gap / 2, -- each of two neighbours gives half
-        gaps_out = gap,
+        gaps_in = look.gap / 2, -- each of two neighbours gives half
+        gaps_out = look.gap,
         border_size = 1,
         col = { active_border = ink, inactive_border = ink },
         layout = "dwindle",
     },
     decoration = {
-        rounding = corner,
-        shadow = { enabled = true, range = 40, render_power = 3, color = "rgba(00000038)", offset = { 0, 14 } },
+        rounding = look.corners,
+        shadow = {
+            enabled = look.shadow > 0,
+            range = 40,
+            render_power = 3,
+            color = string.format("rgba(000000%02x)", math.floor(look.shadow * 2.55 + 0.5)),
+            offset = { 0, 14 },
+        },
         blur = { enabled = false },
     },
     animations = { enabled = false },
@@ -37,7 +49,7 @@ hl.config({
         force_default_wallpaper = 0,
         disable_hyprland_logo = true,
         disable_splash_rendering = true,
-        background_color = desk,
+        background_color = "rgb(" .. look.desk .. ")",
         disable_xdg_env_checks = true, -- the desktop's name above is meant
     },
     ecosystem = { no_update_news = true, no_donation_nag = true },
@@ -74,6 +86,7 @@ hl.bind(super .. "mouse:273", hl.dsp.window.resize(), { mouse = true })
 hl.on("hyprland.start", function()
     hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP "
         .. "XDG_SESSION_DESKTOP HYPRLAND_INSTANCE_SIGNATURE && systemctl --user start hyprland-session.target")
+    hl.exec_cmd("mgem-shell")
     -- Until there are desktop icons to open it from.
     hl.exec_cmd("mgem-files")
 end)

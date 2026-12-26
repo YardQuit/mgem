@@ -4,8 +4,11 @@
 import QtQuick
 import Quickshell
 import Mgem.Files
+import Mgem.Settings
 
 ShellRoot {
+    Settings {}
+
     FileWindow {
         folder: Quickshell.env("MGEM_FOLDER")
         onFinished: Qt.quit()
