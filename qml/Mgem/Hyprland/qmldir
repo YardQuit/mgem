@@ -1,6 +1,7 @@
 module Mgem.Hyprland
 Config 1.0 Config.js
 HyprlandLook 1.0 HyprlandLook.qml
+Layouts 1.0 Layouts.qml
 ModeRules 1.0 Modes.js
 Modes 1.0 Modes.qml
 WindowMode 1.0 WindowMode.qml

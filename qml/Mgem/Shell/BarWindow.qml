@@ -14,6 +14,7 @@ PanelWindow {
     required property Settings settings
     required property Modes modes
     required property Status status
+    required property Layouts layouts
 
     /*! "About MGEM" was chosen. */
     signal aboutRequested
@@ -62,13 +63,19 @@ PanelWindow {
         cells: [
             { id: "mode", text: win.modeName(win.mode)
                 + (ModeRules.isClean(win.mode, win.settings.values) ? qsTr(", clean") : "") },
+            { id: "layout", text: win.layouts.text },
             { id: "volume", text: win.status.volume },
             { id: "battery", text: win.status.battery },
             { id: "clock", text: win.status.clock }
         ]
         onMenuRequested: (index, item) => win.openMenu(index, item)
         onWorkspaceRequested: name => workspaces.go(name)
-        onCellClicked: id => { if (id === "volume") win.status.toggleMute(); }
+        onCellClicked: id => {
+            if (id === "volume")
+                win.status.toggleMute();
+            else if (id === "layout")
+                win.layouts.next();
+        }
         onCellTurned: (id, steps) => { if (id === "volume") win.status.changeVolume(steps); }
     }
 

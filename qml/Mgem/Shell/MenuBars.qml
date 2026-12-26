@@ -26,6 +26,7 @@ Scope {
     }
 
     Status { id: computer }
+    Layouts { id: keyboardLayouts }
 
     Variants {
         id: bars
@@ -37,6 +38,7 @@ Scope {
             settings: root.settings
             modes: root.modes
             status: computer
+            layouts: keyboardLayouts
             onAboutRequested: root.aboutRequested()
             onLogoutRequested: root.logoutRequested()
         }
