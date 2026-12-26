@@ -11,7 +11,7 @@ Item {
     height: 900
 
     property var asked: ({})
-    property string font: ""
+    property string picked: ""
 
     Slider { id: slider; width: 218; to: 20; onMoved: value => slider.value = value }
 
@@ -27,18 +27,19 @@ Item {
         }
     }
 
-    FontList {
-        id: fonts
+    PickList {
+        id: list
         y: 690
         width: 400
         height: 200
-        fonts: ["Alpha", "Beta", "Gamma"]
-        font: "Beta"
-        onChosen: name => scene.font = name
+        items: ["Alpha", "Beta", "Gamma", "Gamma Two"].map(name => ({ name: name, value: name.toUpperCase() }))
+        current: "BETA"
+        onChosen: value => scene.picked = value
     }
 
     SignalSpy { id: saves; target: panel; signalName: "saved" }
     SignalSpy { id: cancels; target: panel; signalName: "cancelled" }
+    SignalSpy { id: layoutAsks; target: panel; signalName: "layoutRequested" }
     SignalSpy { id: fontAsks; target: panel; signalName: "fontRequested" }
 
     TestCase {
@@ -199,15 +200,55 @@ Item {
             compare([saves.count, cancels.count, fontAsks.count], [1, 1, 1]);
         }
 
-        function test_fonts() {
-            fonts.showCurrent();
-            compare(fonts.currentIndex, 1);
+        function test_list() {
+            list.showCurrent();
+            compare(list.currentIndex, 1);
             keyClick(Qt.Key_Down);
-            compare(scene.font, "", "moving through the list changes nothing yet");
+            compare(scene.picked, "", "moving through the list changes nothing yet");
             keyClick(Qt.Key_Return);
-            compare(scene.font, "Gamma");
-            mouseClick(findChild(fonts, "font0"));
-            compare(scene.font, "Alpha");
+            compare(scene.picked, "GAMMA");
+            mouseClick(findChild(list, "item0"));
+            compare(scene.picked, "ALPHA");
+            for (const letter of "gamma t")
+                keyClick(letter);
+            compare(list.currentIndex, 3, "typing goes to a name");
+            compare(scene.picked, "ALPHA");
+        }
+
+        function test_layouts() {
+            panel.current = 3;
+            panel.computer = { layouts: ["us", "se"], options: [] };
+            panel.layouts = [{ value: "us", name: "English (US)" }];
+            verify(findChild(panel, "computerLayouts").checked);
+            // The new lines are put in their places a moment later.
+            const top = name => findChild(panel, name).mapToItem(panel, 0, 0).y;
+            tryVerify(() => top("remove1") > top("remove0"));
+            compare(findChild(panel, "layout0").text, "English (US)");
+            verify(findChild(panel, "layoutSwitch-grp:alt_shift_toggle").checked);
+            mouseClick(findChild(panel, "up1"));
+            compare(scene.asked, { layouts: "se,us" });
+            verify(!findChild(panel, "computerLayouts").checked);
+            mouseClick(findChild(panel, "remove0"));
+            compare(scene.asked, { layouts: "us" });
+            verify(!findChild(panel, "remove0").visible, "the last one stays");
+            mouseClick(findChild(panel, "addLayout"));
+            compare(layoutAsks.count, 1);
+            mouseClick(findChild(panel, "computerLayouts"));
+            compare(scene.asked, { layouts: "" });
+        }
+
+        function test_special_keys_data() {
+            return ["layoutSwitch-grp:ctrl_shift_toggle", "layoutSwitch-grp:caps_toggle", "capsLock-none", "capsLock-ctrl:nocaps",
+                "capsLock-caps:escape", "composeKey-none", "composeKey-compose:ralt", "composeKey-compose:menu"].map(name => ({ tag: name }));
+        }
+
+        function test_special_keys(row) {
+            const [setting, value] = row.tag.split("-");
+            panel.current = 3;
+            panel.computer = { layouts: ["us", "se"], options: [] };
+            mouseClick(findChild(panel, row.tag));
+            compare(scene.asked, { [setting]: value });
+            compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0);
         }
     }
 }

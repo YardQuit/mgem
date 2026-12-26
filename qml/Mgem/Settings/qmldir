@@ -1,5 +1,7 @@
 module Mgem.Settings
+ComputerKeyboard 1.0 ComputerKeyboard.qml
 GeneratedFile 1.0 GeneratedFile.qml
+Keyboard 1.0 Keyboard.js
 Look 1.0 Look.js
 Settings 1.0 Settings.qml
 ThemeList 1.0 ThemeList.qml

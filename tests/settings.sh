@@ -45,6 +45,9 @@ check "pointer" "$(for name in input:sensitivity input:accel_profile input:left_
 check "touchpad" "$(for name in natural_scroll tap_to_click tap_and_drag drag_lock disable_while_typing; do
     option input:touchpad:$name; done | xargs)" "false false false 2 false"
 check "keyboard" "$(option input:repeat_delay) $(option input:repeat_rate)" "300 40"
+settings '{"layouts": "no,us(altgr-intl)", "capsLock": "caps:escape"}'
+check "layouts" "$(option input:kb_layout) $(option input:kb_variant) $(option input:kb_options)" \
+    "no,us ,altgr-intl caps:escape,grp:alt_shift_toggle"
 check "no mistakes in the config" "$(hyprctl configerrors | tr -d '\n')" ""
 
 settings '{}'
@@ -55,4 +58,9 @@ read -r x y < <(hyprctl -j clients | jq -r '.[0].at | "\(.[0]) \(.[1])"')
 for page in 0 1 2 3 4; do
     point $((x + 70)) $((y + 60 + page * 36)); click; sleep 0.4; grim /tmp/page$page.png
 done
+point $((x + 70)) $((y + 60 + 3 * 36)); click; sleep 0.3
+point $((x + 320)) $((y + 102)); click; sleep 0.6; grim /tmp/layouts.png
+type swedish; type -k Return; sleep 1
+check "a layout is added from the list" "$(jq -r .layouts ~/.config/mgem/settings.json)" "us,se"
+grim /tmp/page3.png
 exit "$failed"

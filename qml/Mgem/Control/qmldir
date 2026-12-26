@@ -1,7 +1,7 @@
 module Mgem.Control
 ControlWindow 1.0 ControlWindow.qml
-FontList 1.0 FontList.qml
 Panel 1.0 Panel.qml
+PickList 1.0 PickList.qml
 internal AboutPage AboutPage.qml
 internal KeyboardPage KeyboardPage.qml
 internal LookPage LookPage.qml

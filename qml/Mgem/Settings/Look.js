@@ -8,6 +8,7 @@ const colour = /^#[0-9a-fA-F]{6}$/;
 const frameColour = /^(theme|ink|#[0-9a-fA-F]{6})$/;
 const themeId = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const path = /^(\/[^\x00-\x1f\x7f]{1,4000})?$/;
+const layouts = /^([A-Za-z0-9_-]+(\([A-Za-z0-9_-]+\))?(,(?=.)|$)){0,4}$/;
 const plain = /^[^\x00-\x1f\x7f"\\]{1,100}$/;
 
 const settingRules = {
@@ -40,7 +41,11 @@ const settingRules = {
     padDragLock: { value: false },
     padOffTyping: { value: true },
     repeatDelay: { value: 600, from: 150, to: 1000 },
-    repeatRate: { value: 25, from: 10, to: 60 }
+    repeatRate: { value: 25, from: 10, to: 60 },
+    layouts: { value: "", form: layouts },
+    layoutSwitch: { value: "", form: /^(|grp:(alt_shift|ctrl_shift|caps)_toggle)$/ },
+    capsLock: { value: "", form: /^(|none|ctrl:nocaps|caps:escape)$/ },
+    composeKey: { value: "", form: /^(|none|compose:(ralt|menu))$/ }
 };
 
 // The colours of a theme by day and by night.

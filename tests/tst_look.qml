@@ -6,6 +6,7 @@ import Mgem.Settings
 
 TestCase {
     name: "Look"
+    readonly property var computer: Keyboard.computer("", "")
 
     function test_empty_settings_are_the_usual_ones() {
         const found = Look.settings("{}");
@@ -14,7 +15,7 @@ TestCase {
             frameWidth: 3, wallpaper: "", wallpaperToned: false, clickFocus: false, dimOthers: 0, pointerSpeed: 0,
             pointerAcceleration: true, leftHanded: false, hidePointer: 0, hidePointerTyping: false, mouseNatural: false,
             padNatural: true, padTap: true, padDrag: true, padDragLock: false, padOffTyping: true, repeatDelay: 600,
-            repeatRate: 25 });
+            repeatRate: 25, layouts: "", layoutSwitch: "", capsLock: "", composeKey: "" });
         compare(found.problems.length, 0);
         verify(!found.broken);
     }
@@ -90,7 +91,7 @@ TestCase {
     }
 
     function test_hyprland_look() {
-        const text = Config.look(Look.settings('{"gap": 3}').values, Look.theme('{"light": {"desk": "#23303a"}}', false).values);
+        const text = Config.look(Look.settings('{"gap": 3}').values, Look.theme('{"light": {"desk": "#23303a"}}', false).values, computer);
         verify(text.includes('    desk = "23303a",\n'));
         verify(text.includes("    gap = 3,\n"));
         verify(text.includes("    strip_titles = true,\n"));
@@ -99,15 +100,15 @@ TestCase {
 
     function test_no_code_gets_into_the_hyprland_look() {
         const bad = '000000", os.execute("x"), "';
-        const text = Config.look(Look.settings(JSON.stringify({ gap: bad, corners: bad })).values,
-            Look.theme(JSON.stringify({ light: { ink: bad, desk: "#00000\n" } }), false).values);
+        const text = Config.look(Look.settings(JSON.stringify({ gap: bad, corners: bad, layouts: bad, capsLock: bad })).values,
+            Look.theme(JSON.stringify({ light: { ink: bad, desk: "#00000\n" } }), false).values, computer);
         verify(!text.includes("execute"));
-        compare(text.split("\n").length, 30);
+        compare(text.split("\n").length, 33);
     }
 
     function test_frame_colour() {
         const colours = Look.theme('{"light": {"frame": "#123456", "ink": "#654321"}}', false).values;
-        const frame = choice => Config.look(Look.settings(JSON.stringify({ frameColour: choice })).values, colours)
+        const frame = choice => Config.look(Look.settings(JSON.stringify({ frameColour: choice })).values, colours, computer)
             .match(/ frame = "(.*)"/)[1];
         compare(frame("theme"), "123456");
         compare(frame("ink"), "654321");

@@ -21,6 +21,7 @@ Requires:       quickshell >= 0.3.2
 Requires:       systemd
 Requires:       udisks2
 Requires:       xdg-desktop-portal-gtk
+Requires:       xkeyboard-config
 # Two stores for passwords would both answer for org.freedesktop.secrets, so
 # Plasma's is left to do it where it is installed.
 Recommends:     (gnome-keyring or kf6-kwallet)

@@ -19,6 +19,10 @@ Item {
     property var themes: []
     /*! What is known of the computer, as SystemFacts has it. */
     property var facts: ({})
+    /*! The keyboard of the computer, as Keyboard.computer returns it. */
+    property var computer: Keyboard.computer("", "")
+    /*! The layouts there are, as Keyboard.known returns them. */
+    property var layouts: []
     /*! Why something could not be saved, or empty. */
     property string notice
     property PixelGrid pixels: PixelGrid {}
@@ -29,6 +33,8 @@ Item {
     signal changed(changes: var)
     /*! The font's button was pressed. */
     signal fontRequested
+    /*! Another layout for the keyboard is to be chosen from the list. */
+    signal layoutRequested
     /*! A folder with pictures is to be shown, to choose a wallpaper from. */
     signal picturesRequested
     signal saved
@@ -103,6 +109,9 @@ Item {
             visible: panel.current === 3
             width: place.width
             values: panel.values
+            computer: panel.computer
+            known: panel.layouts
+            onLayoutRequested: panel.layoutRequested()
             pixels: panel.pixels
             onChanged: changes => panel.changed(changes)
         }

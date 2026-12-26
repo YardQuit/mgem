@@ -9,6 +9,8 @@ SettingLine {
 
     /*! The name of the setting. */
     required property string setting
+    /*! The value that is shown as chosen. */
+    property var chosen: page.values[setting]
     /*! The choices, each with its \c name on the button and its \c value. */
     property var choices: [{ name: qsTr("On"), value: true }, { name: qsTr("Off"), value: false }]
 
@@ -18,7 +20,7 @@ SettingLine {
             required property var modelData
             objectName: line.setting + "-" + modelData.value
             text: modelData.name
-            checked: line.page.values[line.setting] === modelData.value
+            checked: line.chosen === modelData.value
             pixels: line.page.pixels
             onClicked: line.page.changed({ [line.setting]: modelData.value })
         }

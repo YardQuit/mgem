@@ -2,6 +2,7 @@
 import QtCore
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Mgem.Files
 import Mgem.Settings
 import Mgem.Toolkit
@@ -24,7 +25,26 @@ FrameWindow {
     property var waiting: ({})
     /*! Why the last change could not be saved, or empty. */
     property string problem: ""
-    property bool choosingFont: false
+    /*! What is being chosen from a list, "font" or "layout", or empty. */
+    property string choosing: ""
+    readonly property var fonts: Qt.fontFamilies().map(name => ({ name: name, value: name, family: name }))
+    readonly property var layouts: Keyboard.known(rules.text())
+
+    function choose(what: string) {
+        choosing = what;
+        picker.showCurrent();
+    }
+
+    function pick(value: string) {
+        if (choosing === "font") {
+            change({ font: value });
+            return;
+        }
+        const layouts = Keyboard.inUse(panel.values, computer.keyboard).layouts;
+        if (!layouts.includes(value))
+            change({ layouts: layouts.concat(value).join(",") });
+        choosing = "";
+    }
 
     function change(changes: var) {
         waiting = Object.assign({}, waiting, changes);
@@ -55,21 +75,21 @@ FrameWindow {
     }
 
     function back() {
-        if (choosingFont)
-            choosingFont = false;
+        if (choosing !== "")
+            choosing = "";
         else
             finish(false);
     }
 
-    title: choosingFont ? qsTr("Control Panel/Font/") : qsTr("Control Panel")
+    title: choosing === "font" ? qsTr("Control Panel/Font/")
+        : choosing === "layout" ? qsTr("Control Panel/Layout/") : qsTr("Control Panel")
     form: Frame.Accessory
-    flickable: choosingFont ? fonts : page
+    flickable: choosing !== "" ? picker : page
     implicitWidth: Theme.fontSize * 46
     implicitHeight: panel.implicitHeight + Theme.fontSize + 16
     minimumSize: Qt.size(360, 240)
     onCloseRequested: back()
     onClosed: finish(false)
-    onChoosingFontChanged: if (choosingFont) fonts.showCurrent()
 
     Component.onCompleted: before = settings.snapshot()
 
@@ -81,7 +101,7 @@ FrameWindow {
     Flickable {
         id: page
         anchors.fill: parent
-        visible: !win.choosingFont
+        visible: win.choosing === ""
         contentWidth: width
         contentHeight: panel.implicitHeight
         acceptedButtons: Qt.NoButton
@@ -96,10 +116,13 @@ FrameWindow {
             colours: win.settings.colours
             themes: list.items
             facts: system.facts
+            computer: computer.keyboard
+            layouts: win.layouts
             notice: win.problem
             pixels: win.pixels
             onChanged: changes => win.change(changes)
-            onFontRequested: win.choosingFont = true
+            onFontRequested: win.choose("font")
+            onLayoutRequested: win.choose("layout")
             onPicturesRequested: Quickshell.execDetached(["sh", "-c", '[ -d "$1" ] || set --; exec mgem-files "$@"',
                 "sh", Listing.pathOf(StandardPaths.writableLocation(StandardPaths.PicturesLocation).toString())])
             onSaved: win.finish(true)
@@ -107,14 +130,23 @@ FrameWindow {
         }
     }
 
-    FontList {
-        id: fonts
+    PickList {
+        id: picker
         anchors.fill: parent
-        visible: win.choosingFont
+        visible: win.choosing !== ""
         clip: true
-        font: panel.values.font
+        items: win.choosing === "font" ? win.fonts : win.layouts
+        current: win.choosing === "font" ? panel.values.font : ""
         pixels: win.pixels
-        onChosen: name => win.change({ font: name })
+        onChosen: value => win.pick(value)
+    }
+
+    ComputerKeyboard { id: computer }
+
+    FileView {
+        id: rules
+        path: "/usr/share/X11/xkb/rules/evdev.lst"
+        blockAllReads: true
     }
 
     SystemFacts { id: system }

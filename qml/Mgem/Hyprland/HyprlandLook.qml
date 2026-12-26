@@ -16,9 +16,11 @@ Scope {
     required property var values
     required property var colours
 
+    ComputerKeyboard { id: computer }
+
     GeneratedFile {
         name: "hyprland-look.lua"
-        text: Config.look(look.values, look.colours)
+        text: Config.look(look.values, look.colours, computer.keyboard)
         onWritten: apply.running = true
     }
 

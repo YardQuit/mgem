@@ -18,6 +18,7 @@ local look = {
     hide_pointer = 0, hide_pointer_typing = false, mouse_natural = false,
     pad_natural = true, pad_tap = true, pad_drag = true, pad_drag_lock = false, pad_off_typing = true,
     repeat_delay = 600, repeat_rate = 25,
+    layouts = "us", variants = "", key_options = "",
 }
 local state = (os.getenv("XDG_STATE_HOME") or os.getenv("HOME") .. "/.local/state") .. "/mgem"
 local found, saved = pcall(dofile, state .. "/hyprland-look.lua")
@@ -77,6 +78,9 @@ hl.config({
         accel_profile = look.pointer_acceleration and "adaptive" or "flat",
         left_handed = look.left_handed,
         natural_scroll = look.mouse_natural,
+        kb_layout = look.layouts,
+        kb_variant = look.variants,
+        kb_options = look.key_options,
         repeat_delay = look.repeat_delay,
         repeat_rate = look.repeat_rate,
         touchpad = {
