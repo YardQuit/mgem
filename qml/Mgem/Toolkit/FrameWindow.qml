@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import Quickshell
+
+/*!
+    A window with MGEM's frame. It moves, changes size and fills the screen by
+    itself. What its close box does is left to the program: a file window goes
+    up a folder first.
+*/
+FloatingWindow {
+    id: win
+
+    /*! What is shown inside the frame. */
+    default property alias contents: frame.contents
+    /*! How much of the frame is shown, a value of Frame.Form. */
+    property alias form: frame.form
+    /*! Text of the line under the title. */
+    property alias info: frame.info
+    /*! What the scroll bars scroll. */
+    property alias flickable: frame.flickable
+    /*! Whether the frame draws the window's outer line. */
+    property alias outlined: frame.outlined
+    /*! Radius of the corners. */
+    property alias corner: frame.corner
+    /*! The pixels of the screen the window is on. */
+    readonly property alias pixels: frame.pixels
+
+    /*! The close box was clicked. */
+    signal closeRequested
+
+    color: "transparent"
+    minimumSize: Qt.size(200, 150)
+
+    Frame {
+        id: frame
+        anchors.fill: parent
+        title: win.title
+        focused: Window.active
+        // The screen's own devicePixelRatio is rounded up at 1.25 and 1.5.
+        ratio: win.devicePixelRatio
+        onCloseRequested: win.closeRequested()
+        onFullRequested: win.maximized = !win.maximized
+        onMoveRequested: win.startSystemMove()
+        onResizeRequested: win.startSystemResize(Qt.RightEdge | Qt.BottomEdge)
+    }
+}
