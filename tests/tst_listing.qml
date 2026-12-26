@@ -62,6 +62,10 @@ TestCase {
         compare(Listing.titleOf("file:///home/kimberley", home), "System/home/kimberley/");
         compare(Listing.titleOf("file:///", home), "System/");
         compare(Listing.titleOf("trash:///old", home), "Trash/old/");
+        compare(Listing.titleOf("file:///run/media/me/MY%20STICK", home), "MY STICK/");
+        compare(Listing.titleOf("file:///run/media/me/MY%20STICK/a", home), "MY STICK/a/");
+        compare(Listing.titleOf("file:///run/media/me/Home/Documents", home), "Home (drive)/Documents/");
+        compare(Listing.titleOf("file:///run/media/me", home), "System/run/media/me/");
     }
 
     function test_marks_data() {

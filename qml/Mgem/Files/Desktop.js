@@ -10,11 +10,12 @@ function place(uri, name, icon) {
 
 /**
  * Returns the desktop's items from the top down, column by column: the system and
- * the home folder, then `files`, and the trash at the foot of the first column.
+ * the home folder, then `drives` and `files`, and the trash at the foot of the first column.
  * `rows` is how many fit in a column. A gap is null.
  */
-function arrange(places, files, trashFull, rows) {
-    const items = [place(places.system, "System", "drive-harddisk"), place(places.home, "Home", "user-home"), ...files];
+function arrange(places, drives, files, trashFull, rows) {
+    const items = [place(places.system, "System", "drive-harddisk"), place(places.home, "Home", "user-home"),
+        ...drives, ...files];
     const foot = Math.max(rows - 1, 2);
     while (items.length < foot)
         items.push(null);

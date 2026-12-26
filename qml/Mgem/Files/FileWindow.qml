@@ -18,7 +18,7 @@ FrameWindow {
     signal finished
 
     readonly property string home: places.home
-    readonly property bool atTop: folder === home || Listing.parentOf(folder) === ""
+    readonly property bool atTop: folder === home || folder.replace(/\/$/, "") === Listing.driveOf(folder) || Listing.parentOf(folder) === ""
     property string order: "name"
     /*! What to select once the folder is read. */
     property string wanted: ""

@@ -50,15 +50,29 @@ function parentOf(uri) {
     return start + (path.replace(/\/+$/, "").replace(/\/[^/]*$/, "") || "/");
 }
 
+/** Returns the folder of the drive that `uri` is on, where UDisks mounts drives, or "". */
+function driveOf(uri) {
+    return /^file:\/\/\/run\/media\/[^\/]+\/[^\/]+/.exec(uri)?.[0] ?? "";
+}
+
+/** Returns the name a drive is shown with. A label that imitates a place on the desktop is marked. */
+function driveName(label) {
+    const name = shown(label.trim());
+    // Signs that take no room would make it look the same without being the same.
+    const seen = name.replace(/[\u200b-\u200f\u2060\ufe00-\ufe0f\ufeff]/g, "").trim();
+    return /^(home|system|trash)$/i.test(seen) ? name + " (drive)" : name;
+}
+
 /** Whether `uri` is `folder` or lies in it. */
 function within(uri, folder) {
     return uri === folder || uri.startsWith(folder.replace(/\/$/, "") + "/");
 }
 
-/** Returns a folder's title, such as "Home/letters/" or "Trash/". */
+/** Returns a folder's title, such as "Home/letters/", "Trash/" or "STICK/letters/" for a drive. */
 function titleOf(uri, home) {
-    const inHome = within(uri, home), top = uri.startsWith("trash:") ? "Trash" : "System";
-    const rest = uri.slice(inHome ? home.length : uri.replace(/^([^:]*:\/\/[^/]*).*$/, "$1").length);
+    const drive = driveOf(uri), inHome = within(uri, home);
+    const top = drive ? driveName(nameOf(drive)) : uri.startsWith("trash:") ? "Trash" : "System";
+    const rest = uri.slice(inHome ? home.length : drive ? drive.length : uri.replace(/^([^:]*:\/\/[^/]*).*$/, "$1").length);
     const parts = rest.split("/").filter(part => part !== "").map(part => shown(nameOf(part)));
     return [inHome ? "Home" : top, ...parts, ""].join("/");
 }

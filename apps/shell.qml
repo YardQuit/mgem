@@ -33,15 +33,15 @@ ShellRoot {
     }
 
     DesktopWindow {
-        onRefused: reason => {
-            refusal.text = reason;
-            refusal.visible = true;
+        onTold: (title, text) => {
+            message.title = title;
+            message.text = text;
+            message.visible = true;
         }
     }
 
     Question {
-        id: refusal
-        title: qsTr("Not opened")
+        id: message
         cancellable: false
     }
 

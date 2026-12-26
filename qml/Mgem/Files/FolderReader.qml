@@ -97,16 +97,11 @@ Scope {
         }
     }
 
-    Process {
+    Watcher {
         id: watch
-        // The input closes when this program ends, however it ends. The watching
-        // then ends too; "gio monitor" alone would stay behind.
-        command: ["sh", "-c", 'exec 3<&0; gio monitor --dir="$1" 3<&- & watch=$!; '
-            + '{ read -r _ <&3; kill $watch; } & input=$!; trap "kill $watch" TERM; '
-            + 'wait $watch; kill $input', "sh", reader.folder]
-        stdinEnabled: true
+        watching: ["gio", "monitor", "--dir=" + reader.folder]
         running: reader.folder !== "" && !reader.loading && reader.error === ""
-        stdout: SplitParser { onRead: settle.start() }
+        onNoticed: settle.start()
     }
 
     // The system allows each person a number of watches. Without one, look now and then.

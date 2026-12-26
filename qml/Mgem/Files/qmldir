@@ -4,5 +4,6 @@ DesktopIcons 1.0 DesktopIcons.qml
 FileGrid 1.0 FileGrid.qml
 FolderReader 1.0 FolderReader.qml
 FileWindow 1.0 FileWindow.qml
+Watcher 1.0 Watcher.qml
 internal Opener Opener.qml
 internal Places Places.qml

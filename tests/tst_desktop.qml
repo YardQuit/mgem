@@ -9,7 +9,7 @@ TestCase {
     readonly property var places: ({ system: "file:///", home: "file:///home/me", trash: "trash:///" })
 
     function names(files, rows) {
-        return Desktop.arrange(places, files.map(name => ({ name })), false, rows).map(item => item?.name ?? "-").join(" ");
+        return Desktop.arrange(places, [], files.map(name => ({ name })), false, rows).map(item => item?.name ?? "-").join(" ");
     }
 
     function test_trash_is_at_the_foot() {
@@ -19,8 +19,13 @@ TestCase {
         compare(names(["a"], 1), "System Home Trash a", "a very low screen");
     }
 
+    function test_drives_come_before_files() {
+        const found = Desktop.arrange(places, [{ name: "Stick" }], [{ name: "a" }], false, 5);
+        compare(found.map(item => item.name).join(" "), "System Home Stick a Trash");
+    }
+
     function test_trash_shows_whether_it_is_full() {
-        const icon = full => Desktop.arrange(places, [], full, 4).pop().icon;
+        const icon = full => Desktop.arrange(places, [], [], full, 4).pop().icon;
         compare(icon(false), "user-trash");
         compare(icon(true), "user-trash-full");
     }

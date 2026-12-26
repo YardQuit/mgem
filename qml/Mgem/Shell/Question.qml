@@ -29,6 +29,8 @@ FrameWindow {
     minimumSize: Qt.size(implicitWidth, implicitHeight)
     maximumSize: minimumSize
     onCloseRequested: visible = false
+    // Closed from outside, such as by a key of the desktop.
+    onClosed: visible = false
 
     Shortcut { sequences: [StandardKey.Cancel]; onActivated: question.visible = false }
     Shortcut {
