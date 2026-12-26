@@ -1,5 +1,6 @@
 module Mgem.Programs
 Colours 1.0 Colours.js
 Gtk 1.0 Gtk.js
+Icons 1.0 Icons.js
 Kitty 1.0 Kitty.js
 ProgramsLook 1.0 ProgramsLook.qml

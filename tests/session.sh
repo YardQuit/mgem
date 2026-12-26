@@ -25,7 +25,7 @@ EOF
 # Changes the look as mgem-shell would, then runs until the time is up or it is stopped.
 cat > "$WORK/bin/start-hyprland" <<'EOF'
 #!/usr/bin/sh
-for key in gtk-theme color-scheme font-name monospace-font-name; do
+for key in gtk-theme icon-theme color-scheme font-name monospace-font-name; do
     gsettings set org.gnome.desktop.interface "$key" "of MGEM"
 done
 trap 'sleep 0.2; echo ended > "$HOME/ended"; exit' TERM

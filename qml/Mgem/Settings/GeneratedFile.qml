@@ -4,8 +4,8 @@ import Quickshell
 import Quickshell.Io
 
 /*!
-    A file made from the settings, in ~/.local/state/mgem unless another folder is
-    given. It is written when its text changes, and stays for the next session.
+    A file made from the settings, in ~/.local/state/mgem. It is written when its
+    text changes, and stays for the next session.
 */
 Scope {
     id: generated
@@ -14,8 +14,8 @@ Scope {
     required property string name
     /*! What is to be in it. */
     required property string text
-    property string folder: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/mgem"
-    readonly property string path: folder + "/" + name
+    readonly property string path:
+        (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/mgem/" + name
 
     /*! The file has been changed. */
     signal written

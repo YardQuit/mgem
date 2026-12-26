@@ -59,4 +59,21 @@ TestCase {
         verify(Gtk.nameFor(light) !== Gtk.nameFor(dark));
         verify(/^MGEM-[0-9a-f]{8}$/.test(Gtk.nameFor(light)), Gtk.nameFor(light));
     }
+
+    function test_icons() {
+        const start = Date.now(), files = Icons.files({ sheets: 2 }, night);
+        const name = Gtk.nameFor(files.map(file => file.text).join(""));
+        console.info(`${files.length} icons took ${Date.now() - start} ms`);
+        const paths = files.map(file => file.path);
+        compare(new Set(paths).size, paths.length);
+        for (const wanted of ["16/folder.svg", "48/folder-open.svg", "96/application-pdf.svg"])
+            verify(paths.includes(wanted), wanted);
+        for (const file of files) {
+            verify(/^[0-9]+\/[a-z0-9+-]+\.svg$/.test(file.path), file.path);
+            verify(/^<svg .*<\/svg>$/.test(file.text), file.path);
+            verify(!file.text.includes("undefined"), file.path);
+        }
+        verify(Icons.index(night).includes("breeze-dark"));
+        verify(!Icons.index(day).includes("breeze-dark"));
+    }
 }

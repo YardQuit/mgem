@@ -12,7 +12,7 @@ mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/mgem" "$state"
 saved="$state/interface.before"
 schema=org.gnome.desktop.interface
 if [ ! -s "$saved" ]; then
-    for key in gtk-theme color-scheme font-name monospace-font-name; do
+    for key in gtk-theme icon-theme color-scheme font-name monospace-font-name; do
         value=$(gsettings get "$schema" "$key") && echo "$key $value"
     done > "$saved"
 fi
