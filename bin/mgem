@@ -6,6 +6,9 @@
 #   mgem theme NAME     use a theme
 #   mgem light          light windows, in other programs too
 #   mgem dark           dark ones
+#   mgem wallpaper FILE show a JPEG or PNG picture behind the icons, or "none"
+#   mgem wallpaper-colours own|theme
+#                       show it in its own colours or in the theme's
 #   mgem mode           print the mode of the workspace in use
 #   mgem mode NAME      change it to desktop, strip or grid
 #   mgem titles         show or hide title bars in this mode
@@ -13,7 +16,7 @@ own="${XDG_DATA_HOME:-$HOME/.local/share}/mgem/themes"
 shipped=/usr/share/mgem/themes
 
 usage() {
-    sed -n '4,11s/^# //p' "$0" >&2
+    sed -n '4,14s/^# //p' "$0" >&2
     exit 2
 }
 
@@ -52,6 +55,23 @@ case "$1:$#" in
         tell settings setTheme "$2" ;;
     light:1) tell settings setDark false ;;
     dark:1) tell settings setDark true ;;
+    wallpaper:2)
+        if [ "$2" = none ]; then
+            tell settings setWallpaper ""
+            exit
+        fi
+        file=$(realpath -e -- "$2" 2>/dev/null) && [ -r "$file" ] || fail "\"$2\" cannot be read"
+        case $(gio info --attributes=standard::content-type "$file" | sed -n 's/.*content-type: //p') in
+            image/jpeg | image/png) ;;
+            *) fail "\"$2\" is no JPEG or PNG picture" ;;
+        esac
+        tell settings setWallpaper "$file" ;;
+    wallpaper-colours:2)
+        case "$2" in
+            own) tell settings setWallpaperToned false ;;
+            theme) tell settings setWallpaperToned true ;;
+            *) usage ;;
+        esac ;;
     mode:1) ask mode get ;;
     mode:2) tell mode set "$2" ;;
     titles:1) tell mode toggleTitles ;;

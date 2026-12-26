@@ -3,5 +3,7 @@ DesktopWindow 1.0 DesktopWindow.qml
 MenuBar 1.0 MenuBar.qml
 MenuBars 1.0 MenuBars.qml
 Question 1.0 Question.qml
+Tones 1.0 Tones.js
 internal BarWindow BarWindow.qml
 internal Status Status.qml
+internal Wallpaper Wallpaper.qml

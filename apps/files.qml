@@ -15,6 +15,7 @@ ShellRoot {
         form: mode.form
         corner: mode.corner
         folder: Quickshell.env("MGEM_FOLDER")
+        onWallpaperChosen: path => notice = settings.save({ wallpaper: path })
         onFinished: Qt.quit()
     }
 }

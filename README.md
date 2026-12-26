@@ -9,7 +9,8 @@ It is at an early stage. There is a menu bar, a desktop with icons, and a file w
 `mgem-files`, that shows folders and opens files. It cannot copy, rename or
 delete yet. Sticks, cards, discs and floppies have an icon on the desktop: open
 it to see what is on them, and right-click to release them before you take them
-out. In a session, `mgem-demo frame`, `mgem-demo icons` and `mgem-demo controls`
+out. A picture can be the wallpaper, in its own colours or in the theme's: choose
+it with a right-click in a file window, or with `mgem wallpaper`. In a session, `mgem-demo frame`, `mgem-demo icons` and `mgem-demo controls`
 show the parts it is made of.
 [uri](https://github.com/YardQuit/uri) is a Fedora image with MGEM installed, for
 testing. `packaging/build-rpm.sh` builds the package.

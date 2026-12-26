@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import QtCore
 import QtQuick
+import Quickshell
+import Mgem.Files
 import Mgem.Settings
 import Mgem.Toolkit
 
@@ -96,6 +99,8 @@ FrameWindow {
             pixels: win.pixels
             onChanged: changes => win.change(changes)
             onFontRequested: win.choosingFont = true
+            onPicturesRequested: Quickshell.execDetached(["sh", "-c", '[ -d "$1" ] || set --; exec mgem-files "$@"',
+                "sh", Listing.pathOf(StandardPaths.writableLocation(StandardPaths.PicturesLocation).toString())])
             onSaved: win.finish(true)
             onCancelled: win.finish(false)
         }

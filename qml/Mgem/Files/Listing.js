@@ -50,6 +50,20 @@ function parentOf(uri) {
     return start + (path.replace(/\/+$/, "").replace(/\/[^/]*$/, "") || "/");
 }
 
+/** Whether a file of this type is a picture that MGEM can show itself. */
+function isPicture(type) {
+    return ["image/jpeg", "image/png"].includes(type);
+}
+
+/** Returns the path of a file's URI, or "" when it has none that can be written as text. */
+function pathOf(uri) {
+    try {
+        return uri.startsWith("file:///") ? decodeURIComponent(uri.slice(7)) : "";
+    } catch (error) {
+        return "";
+    }
+}
+
 /** Returns the folder of the drive that `uri` is on, where UDisks mounts drives, or "". */
 function driveOf(uri) {
     return /^file:\/\/\/run\/media\/[^\/]+\/[^\/]+/.exec(uri)?.[0] ?? "";

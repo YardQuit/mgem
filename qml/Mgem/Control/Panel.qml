@@ -25,6 +25,8 @@ Item {
     signal changed(changes: var)
     /*! The font's button was pressed. */
     signal fontRequested
+    /*! A folder with pictures is to be shown, to choose a wallpaper from. */
+    signal picturesRequested
     signal saved
     signal cancelled
 
@@ -116,6 +118,48 @@ Item {
                         checked: panel.values.dark === dark
                         pixels: panel.pixels
                         onClicked: panel.changed({ dark: dark })
+                    }
+                }
+            }
+        }
+
+        Line {
+            label: qsTr("Wallpaper")
+            Row {
+                x: panel.labelWidth
+                spacing: 10
+                Button {
+                    objectName: "wallpaper"
+                    text: qsTr("Choose...")
+                    pixels: panel.pixels
+                    onClicked: panel.picturesRequested()
+                }
+                Button {
+                    objectName: "noWallpaper"
+                    text: qsTr("None")
+                    checked: panel.values.wallpaper === ""
+                    pixels: panel.pixels
+                    onClicked: panel.changed({ wallpaper: "" })
+                }
+            }
+        }
+
+        Line {
+            label: qsTr("Its colours")
+            Row {
+                x: panel.labelWidth
+                spacing: 10
+                Repeater {
+                    model: [qsTr("Its own"), qsTr("The theme's")]
+                    Button {
+                        required property int index
+                        required property string modelData
+                        readonly property bool toned: index === 1
+                        objectName: toned ? "toned" : "ownColours"
+                        text: modelData
+                        checked: panel.values.wallpaperToned === toned
+                        pixels: panel.pixels
+                        onClicked: panel.changed({ wallpaperToned: toned })
                     }
                 }
             }

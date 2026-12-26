@@ -32,11 +32,18 @@ ShellRoot {
         onLogoutRequested: logout.visible = true
     }
 
-    DesktopWindow {
-        onTold: (title, text) => {
-            message.title = title;
-            message.text = text;
-            message.visible = true;
+    Variants {
+        model: Quickshell.screens
+
+        DesktopWindow {
+            required property ShellScreen modelData
+            screen: modelData
+            settings: config
+            onTold: (title, text) => {
+                message.title = title;
+                message.text = text;
+                message.visible = true;
+            }
         }
     }
 
@@ -93,6 +100,15 @@ ShellRoot {
 
         function setDark(dark: bool): string {
             return config.save({ dark: dark }) || "ok";
+        }
+
+        // An empty path stands for no wallpaper.
+        function setWallpaper(path: string): string {
+            return config.save({ wallpaper: path }) || "ok";
+        }
+
+        function setWallpaperToned(toned: bool): string {
+            return config.save({ wallpaperToned: toned }) || "ok";
         }
     }
 }

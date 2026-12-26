@@ -62,6 +62,9 @@ TestCase {
         compare(Listing.titleOf("file:///home/kimberley", home), "System/home/kimberley/");
         compare(Listing.titleOf("file:///", home), "System/");
         compare(Listing.titleOf("trash:///old", home), "Trash/old/");
+        compare(Listing.pathOf("file:///a%20b/%C3%A9.png"), "/a b/é.png");
+        compare(Listing.pathOf("file:///a/%FF.png"), "", "a name that is no text");
+        compare(Listing.pathOf("trash:///a.png"), "");
         compare(Listing.titleOf("file:///run/media/me/MY%20STICK", home), "MY STICK/");
         compare(Listing.titleOf("file:///run/media/me/MY%20STICK/a", home), "MY STICK/a/");
         compare(Listing.titleOf("file:///run/media/me/Home/Documents", home), "Home (drive)/Documents/");

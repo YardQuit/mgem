@@ -7,6 +7,7 @@
 const colour = /^#[0-9a-fA-F]{6}$/;
 const frameColour = /^(theme|ink|#[0-9a-fA-F]{6})$/;
 const themeId = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const path = /^(\/[^\x00-\x1f\x7f]{1,4000})?$/;
 const plain = /^[^\x00-\x1f\x7f"\\]{1,100}$/;
 
 const settingRules = {
@@ -22,7 +23,9 @@ const settingRules = {
     gridTitles: { value: true },
     activeFrame: { value: true },
     frameColour: { value: "theme", form: frameColour },
-    frameWidth: { value: 3, from: 1, to: 8 }
+    frameWidth: { value: 3, from: 1, to: 8 },
+    wallpaper: { value: "", form: path },
+    wallpaperToned: { value: false }
 };
 
 // The colours of a theme by day and by night.

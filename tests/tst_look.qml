@@ -11,7 +11,7 @@ TestCase {
         const found = Look.settings("{}");
         compare(found.values, { theme: "st-green", dark: false, font: "Cascadia Mono NF", fontSize: 14, corners: 9, shadow: 22,
             sheets: 2, gap: 10, stripTitles: true, gridTitles: true, activeFrame: true, frameColour: "theme",
-            frameWidth: 3 });
+            frameWidth: 3, wallpaper: "", wallpaperToned: false });
         compare(found.problems.length, 0);
         verify(!found.broken);
     }

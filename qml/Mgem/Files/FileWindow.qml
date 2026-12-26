@@ -16,6 +16,8 @@ FrameWindow {
 
     /*! The close box was clicked at the top. */
     signal finished
+    /*! A picture, by its path, is to be the wallpaper. */
+    signal wallpaperChosen(path: string)
 
     readonly property string home: places.home
     readonly property bool atTop: folder === home || folder.replace(/\/$/, "") === Listing.driveOf(folder) || Listing.parentOf(folder) === ""
@@ -93,6 +95,12 @@ FrameWindow {
         id: menu
 
         MenuItem { text: "Open"; keys: "Enter"; enabled: grid.selected !== null; onTriggered: win.open(grid.selected) }
+        MenuItem {
+            readonly property string path: grid.selected ? Listing.pathOf(grid.selected.uri) : ""
+            text: "Use as wallpaper"
+            enabled: path !== "" && Listing.isPicture(grid.selected.type) && grid.selected.readable
+            onTriggered: win.wallpaperChosen(path)
+        }
         MenuItem { text: "Go up"; keys: "Backspace"; enabled: Listing.parentOf(win.folder) !== ""; onTriggered: win.up() }
         MenuItem { line: true }
         MenuItem { text: "Sort by name"; checked: win.order === "name"; onTriggered: win.order = "name" }
