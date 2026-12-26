@@ -15,7 +15,9 @@ Requires:       kitty
 Requires:       qt6-qtwayland
 Requires:       quickshell >= 0.3.2
 Requires:       xdg-desktop-portal-gtk
-Recommends:     gnome-keyring
+# Two stores for passwords would both answer for org.freedesktop.secrets, so
+# Plasma's is left to do it where it is installed.
+Recommends:     (gnome-keyring or kf6-kwallet)
 Recommends:     hyprland-guiutils
 Recommends:     xdg-desktop-portal-hyprland
 
