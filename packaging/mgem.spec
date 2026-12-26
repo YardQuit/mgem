@@ -1,0 +1,48 @@
+# Built by packaging/build-rpm.sh, which sets snapshot for a build between
+# releases.
+Name:           mgem
+Version:        0.0.1%{?snapshot}
+Release:        1%{?dist}
+Summary:        Desktop for Hyprland with the character of GEM
+License:        GPL-3.0-or-later
+Source0:        mgem.tar.gz
+BuildArch:      noarch
+
+Requires:       cascadia-mono-nf-fonts
+Requires:       dbus-tools
+Requires:       hyprland >= 0.57
+Requires:       kitty
+Requires:       qt6-qtwayland
+Requires:       quickshell >= 0.3.2
+Requires:       xdg-desktop-portal-gtk
+Recommends:     gnome-keyring
+Recommends:     hyprland-guiutils
+Recommends:     xdg-desktop-portal-hyprland
+
+%description
+MGEM (Modern Graphics Environment Manager) is a desktop for Hyprland that takes
+its character from GEM, the desktop of the Atari ST. This is an early version
+with the window frame and scroll bars only.
+
+%prep
+%autosetup -c
+
+%build
+
+%install
+install -d %{buildroot}%{_datadir}/mgem/qml
+cp -r qml/Mgem %{buildroot}%{_datadir}/mgem/qml/
+install -Dpm 0644 tests/visual/frame.qml %{buildroot}%{_datadir}/mgem/demo/frame.qml
+install -Dpm 0644 hyprland/mgem.lua %{buildroot}%{_datadir}/mgem/hypr/mgem.lua
+install -Dpm 0644 session/mgem.desktop %{buildroot}%{_datadir}/wayland-sessions/mgem.desktop
+install -Dpm 0644 session/mgem-portals.conf %{buildroot}%{_datadir}/xdg-desktop-portal/mgem-portals.conf
+install -Dpm 0755 -t %{buildroot}%{_bindir} bin/mgem-session bin/mgem-demo
+
+%files
+%license LICENSE
+%doc README.md
+%{_bindir}/mgem-demo
+%{_bindir}/mgem-session
+%{_datadir}/mgem/
+%{_datadir}/wayland-sessions/mgem.desktop
+%{_datadir}/xdg-desktop-portal/mgem-portals.conf

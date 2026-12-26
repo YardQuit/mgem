@@ -1,3 +1,4 @@
+//@ pragma AppId mgem-demo
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Every form of the frame side by side, with and without focus, for checking by
 // eye. The window itself has a frame that works.

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=MGEM
+Comment=A desktop with the character of GEM
+Exec=/usr/bin/mgem-session
+Type=Application
+DesktopNames=MGEM;Hyprland

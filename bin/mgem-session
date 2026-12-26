@@ -1,0 +1,5 @@
+#!/usr/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Starts the MGEM desktop. The login screen runs this.
+exec start-hyprland -- --config /usr/share/mgem/hypr/mgem.lua
