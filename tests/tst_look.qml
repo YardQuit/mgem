@@ -10,7 +10,8 @@ TestCase {
     function test_empty_settings_are_the_usual_ones() {
         const found = Look.settings("{}");
         compare(found.values, { theme: "st-green", dark: false, font: "Cascadia Mono NF", fontSize: 14, corners: 9, shadow: 22,
-            sheets: 2, gap: 10 });
+            sheets: 2, gap: 10, stripTitles: true, gridTitles: true, activeFrame: true, frameColour: "theme",
+            frameWidth: 3 });
         compare(found.problems.length, 0);
         verify(!found.broken);
     }
@@ -36,6 +37,8 @@ TestCase {
             { tag: "an empty theme", key: "theme", given: "", value: "st-green" },
             { tag: "a list as a theme", key: "theme", given: ["night"], value: "st-green" },
             { tag: "a line break in a font", key: "font", given: "A\nB", value: "Cascadia Mono NF" },
+            { tag: "a colour that is none", key: "frameColour", given: "red", value: "theme" },
+            { tag: "code for a colour", key: "frameColour", given: "#000000\"", value: "theme" },
             { tag: "a quote in a font", key: "font", given: "A\"B", value: "Cascadia Mono NF" }
         ];
     }
@@ -87,6 +90,7 @@ TestCase {
         const text = Config.look(Look.settings('{"gap": 3}').values, Look.theme('{"light": {"desk": "#23303a"}}', false).values);
         verify(text.includes('    desk = "23303a",\n'));
         verify(text.includes("    gap = 3,\n"));
+        verify(text.includes("    strip_titles = true,\n"));
         verify(text.endsWith("}\n"));
     }
 
@@ -95,6 +99,15 @@ TestCase {
         const text = Config.look(Look.settings(JSON.stringify({ gap: bad, corners: bad })).values,
             Look.theme(JSON.stringify({ light: { ink: bad, desk: "#00000\n" } }), false).values);
         verify(!text.includes("execute"));
-        compare(text.split("\n").length, 9);
+        compare(text.split("\n").length, 15);
+    }
+
+    function test_frame_colour() {
+        const colours = Look.theme('{"light": {"frame": "#123456", "ink": "#654321"}}', false).values;
+        const frame = choice => Config.look(Look.settings(JSON.stringify({ frameColour: choice })).values, colours)
+            .match(/ frame = "(.*)"/)[1];
+        compare(frame("theme"), "123456");
+        compare(frame("ink"), "654321");
+        compare(frame("#abcdef"), "abcdef");
     }
 }

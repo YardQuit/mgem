@@ -3,3 +3,4 @@ ControlWindow 1.0 ControlWindow.qml
 FontList 1.0 FontList.qml
 Panel 1.0 Panel.qml
 internal Swatch Swatch.qml
+internal Dot Dot.qml

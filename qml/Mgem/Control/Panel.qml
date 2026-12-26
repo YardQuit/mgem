@@ -13,6 +13,8 @@ Item {
 
     /*! The settings, as Look.settings returns them. */
     property var values: Look.settings("{}").values
+    /*! The colours of the theme in use, as Look.theme returns them. */
+    property var colours: Look.theme("{}", false).values
     /*! The themes to choose from, as ThemeList has them. */
     property var themes: []
     /*! Why something could not be saved, or empty. */
@@ -162,6 +164,62 @@ Item {
         }
 
         SliderRow { label: qsTr("Gap"); setting: "gap" }
+
+        Line {
+            label: qsTr("Title bars")
+            Row {
+                x: panel.labelWidth
+                spacing: 10
+                Repeater {
+                    model: [
+                        { name: qsTr("Strip"), setting: "stripTitles" },
+                        { name: qsTr("Grid"), setting: "gridTitles" }
+                    ]
+                    Button {
+                        required property var modelData
+                        objectName: modelData.setting
+                        text: modelData.name
+                        checked: panel.values[modelData.setting]
+                        pixels: panel.pixels
+                        onClicked: panel.changed({ [modelData.setting]: !checked })
+                    }
+                }
+            }
+        }
+
+        // Around the active window where there are no title bars.
+        Line {
+            label: qsTr("Active frame")
+            Row {
+                x: panel.labelWidth
+                spacing: 10
+                Button {
+                    objectName: "activeFrame"
+                    text: checked ? qsTr("On") : qsTr("Off")
+                    checked: panel.values.activeFrame
+                    pixels: panel.pixels
+                    onClicked: panel.changed({ activeFrame: !checked })
+                }
+                Repeater {
+                    model: [
+                        { name: qsTr("The theme's colour"), value: "theme" }, { name: qsTr("Ink"), value: "ink" },
+                        { name: qsTr("Blue"), value: "#2f6bff" }, { name: qsTr("Red"), value: "#d6336c" },
+                        { name: qsTr("Yellow"), value: "#f2b705" }
+                    ]
+                    Dot {
+                        required property var modelData
+                        objectName: "frame-" + modelData.value
+                        name: modelData.name
+                        colour: Look.frameColourOf(modelData.value, panel.colours)
+                        chosen: panel.values.frameColour === modelData.value
+                        pixels: panel.pixels
+                        onClicked: panel.changed({ frameColour: modelData.value })
+                    }
+                }
+            }
+        }
+
+        SliderRow { label: qsTr("Frame width"); setting: "frameWidth" }
 
         Label {
             objectName: "notice"

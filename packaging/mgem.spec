@@ -39,7 +39,7 @@ with a file window and themes.
 install -d %{buildroot}%{_datadir}/mgem/qml
 cp -r qml/Mgem %{buildroot}%{_datadir}/mgem/qml/
 install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/demo tests/visual/*.qml
-install -Dpm 0644 hyprland/mgem.lua %{buildroot}%{_datadir}/mgem/hypr/mgem.lua
+install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/hypr hyprland/*.lua
 install -Dpm 0644 session/mgem.desktop %{buildroot}%{_datadir}/wayland-sessions/mgem.desktop
 install -Dpm 0644 session/mgem-portals.conf %{buildroot}%{_datadir}/xdg-desktop-portal/mgem-portals.conf
 install -Dpm 0755 -t %{buildroot}%{_bindir} bin/mgem bin/mgem-*

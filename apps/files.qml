@@ -4,12 +4,16 @@
 import QtQuick
 import Quickshell
 import Mgem.Files
+import Mgem.Hyprland
 import Mgem.Settings
 
 ShellRoot {
-    Settings {}
+    Settings { id: settings }
+    WindowMode { id: mode; values: settings.values }
 
     FileWindow {
+        form: mode.form
+        corner: mode.corner
         folder: Quickshell.env("MGEM_FOLDER")
         onFinished: Qt.quit()
     }

@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// What the modes of the workspaces mean for a window.
+.pragma library
+
+const names = ["desktop", "strip", "grid"];
+
+/** Whether there is a mode with this name. */
+function isMode(name) {
+    return names.includes(name);
+}
+
+/**
+ * Returns the mode of each workspace, by its name, from the text of the file that
+ * hyprland/modes.lua keeps. What is no mode is left out.
+ */
+function read(text) {
+    const modes = {};
+    try {
+        for (const [workspace, mode] of Object.entries(JSON.parse(text) ?? {})) {
+            if (isMode(mode))
+                modes[workspace] = mode;
+        }
+    } catch (error) {
+        return {};
+    }
+    return modes;
+}
+
+/** Returns the setting that says whether windows have title bars in a mode, or "" on a desktop. */
+function titleSetting(mode) {
+    return { strip: "stripTitles", grid: "gridTitles" }[mode] ?? "";
+}
+
+/** Whether windows in this mode are without title bars. `values` are the settings. */
+function isClean(mode, values) {
+    const setting = titleSetting(mode);
+    return setting !== "" && !values[setting];
+}
+
+/** Returns the radius of a window's corners. Windows that meet have square ones. */
+function corner(mode, values) {
+    return mode !== "desktop" && values.gap === 0 ? 0 : values.corners;
+}

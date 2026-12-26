@@ -5,6 +5,7 @@
 .pragma library
 
 const colour = /^#[0-9a-fA-F]{6}$/;
+const frameColour = /^(theme|ink|#[0-9a-fA-F]{6})$/;
 const themeId = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const plain = /^[^\x00-\x1f\x7f"\\]{1,100}$/;
 
@@ -16,7 +17,12 @@ const settingRules = {
     corners: { value: 9, from: 0, to: 20 },
     shadow: { value: 22, from: 0, to: 60 },
     sheets: { value: 2, from: 1, to: 3 },
-    gap: { value: 10, from: 0, to: 32 }
+    gap: { value: 10, from: 0, to: 32 },
+    stripTitles: { value: true },
+    gridTitles: { value: true },
+    activeFrame: { value: true },
+    frameColour: { value: "theme", form: frameColour },
+    frameWidth: { value: 3, from: 1, to: 8 }
 };
 
 // The colours of a theme by day and by night.
@@ -97,6 +103,11 @@ function theme(text, dark) {
         problems: title.problems.concat(colours.problems),
         broken: colours.broken
     };
+}
+
+/** Returns the colour that a value of the setting frameColour stands for in a theme. */
+function frameColourOf(choice, colours) {
+    return { theme: colours.frame, ink: colours.ink }[choice] ?? choice;
 }
 
 /** Returns the limits, `from` and `to`, of a setting that is a number. */

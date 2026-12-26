@@ -4,12 +4,16 @@
 -- ~/.config/hypr alone, so a Hyprland session of your own stays as it is.
 -- Settings of your own go in ~/.config/mgem/hyprland.lua, which is read last.
 --
--- Until windows can be switched between modes, each of the first three
--- workspaces has one: 1 is Desktop, 2 is Strip and 3 is Grid.
+-- The global `mgem` has the modes: mgem.set("grid"), mgem.next() and what else is in
+-- modes.lua. A key of your own can use it.
 
 -- mgem-shell keeps the look in this file, made from MGEM's settings. These are the
 -- usual values, for a first start.
-local look = { ink = "000000", desk = "4fc36b", corners = 9, gap = 10, shadow = 22 }
+local look = {
+    ink = "000000", desk = "4fc36b", dim = "767676", frame = "ff5a1f",
+    corners = 9, gap = 10, shadow = 22,
+    strip_titles = true, grid_titles = true, active_frame = true, frame_width = 3,
+}
 local state = (os.getenv("XDG_STATE_HOME") or os.getenv("HOME") .. "/.local/state") .. "/mgem"
 local found, saved = pcall(dofile, state .. "/hyprland-look.lua")
 if found and type(saved) == "table" then
@@ -58,19 +62,14 @@ hl.config({
     input = { touchpad = { natural_scroll = true } },
 })
 
--- Nothing is laid out on 1, but Hyprland gives a new window the size its layout
--- expects, before it knows that the window floats. "scrolling" expects none, so
--- the window opens at its own size.
-hl.workspace_rule({ workspace = "1", layout = "scrolling", default = true, persistent = true })
-hl.workspace_rule({ workspace = "2", layout = "scrolling", persistent = true })
-hl.workspace_rule({ workspace = "3", layout = "dwindle", persistent = true })
-hl.window_rule({ name = "desktop-mode", match = { workspace = "1" }, float = true })
-
 -- MGEM's own windows draw their outer line themselves.
 hl.window_rule({ name = "own-line", match = { class = "^mgem-.*" }, border_size = 0 })
 
--- Small windows float in every mode.
-hl.window_rule({ name = "accessories", match = { class = "^mgem-control$" }, float = true })
+-- Accessories float in every mode, as dialogs do.
+hl.window_rule({ name = "accessories", match = { class = "^mgem-control$" }, float = true, tag = "+mgem-small" })
+
+mgem = dofile("/usr/share/mgem/hypr/modes.lua")
+mgem.start(state .. "/modes.json", look)
 
 local super = "SUPER + "
 hl.bind(super .. "Return", hl.dsp.exec_cmd("kitty"))
@@ -79,10 +78,16 @@ hl.bind(super .. "C", hl.dsp.exec_cmd("mgem-control"))
 hl.bind(super .. "D", hl.dsp.exec_cmd("mgem-demo"))
 hl.bind(super .. "Q", hl.dsp.window.close())
 hl.bind(super .. "SHIFT + E", hl.dsp.exit())
-for _, side in ipairs({ "left", "right", "up", "down" }) do
+hl.bind(super .. "M", function() mgem.next() end)
+hl.bind(super .. "B", hl.dsp.exec_cmd("mgem titles"))
+local steps = { left = { -40, 0 }, right = { 40, 0 }, up = { 0, -40 }, down = { 0, 40 } }
+for side, step in pairs(steps) do
     hl.bind(super .. side, hl.dsp.focus({ direction = side }))
+    hl.bind(super .. "SHIFT + " .. side, hl.dsp.window.move({ direction = side }))
+    hl.bind(super .. "CTRL + " .. side, hl.dsp.window.resize({ x = step[1], y = step[2], relative = true }),
+        { repeating = true })
 end
-for workspace = 1, 3 do
+for workspace = 1, 9 do
     hl.bind(super .. workspace, hl.dsp.focus({ workspace = workspace }))
     hl.bind(super .. "SHIFT + " .. workspace, hl.dsp.window.move({ workspace = workspace }))
 end

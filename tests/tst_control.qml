@@ -29,7 +29,7 @@ Item {
 
     FontList {
         id: fonts
-        y: 600
+        y: 700
         width: 400
         height: 200
         fonts: ["Alpha", "Beta", "Gamma"]
@@ -48,6 +48,7 @@ Item {
         function init() {
             slider.value = 10;
             scene.asked = {};
+            panel.values = Look.settings("{}").values;
         }
 
         function test_slider_keys() {
@@ -97,8 +98,28 @@ Item {
             verify(findChild(panel, "sheets3").checked);
         }
 
+        function test_title_bars_and_frame() {
+            mouseClick(findChild(panel, "gridTitles"));
+            compare(scene.asked, { gridTitles: false });
+            verify(!findChild(panel, "gridTitles").checked);
+            verify(findChild(panel, "stripTitles").checked);
+            mouseClick(findChild(panel, "activeFrame"));
+            compare(scene.asked, { activeFrame: false });
+            verify(findChild(panel, "frame-theme").chosen);
+            mouseClick(findChild(panel, "frame-ink"));
+            compare(scene.asked, { frameColour: "ink" });
+            verify(!findChild(panel, "frame-theme").chosen);
+        }
+
+        function test_frame_colours_are_allowed() {
+            for (const name of ["theme", "ink", "#2f6bff", "#d6336c", "#f2b705"]) {
+                mouseClick(findChild(panel, "frame-" + name));
+                compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0, name);
+            }
+        }
+
         function test_sliders_know_their_limits_data() {
-            return ["fontSize", "corners", "shadow", "gap"].map(name => ({ tag: name }));
+            return ["fontSize", "corners", "shadow", "gap", "frameWidth"].map(name => ({ tag: name }));
         }
 
         function test_sliders_know_their_limits(row) {

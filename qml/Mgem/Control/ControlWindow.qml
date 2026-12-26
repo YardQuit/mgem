@@ -90,6 +90,7 @@ FrameWindow {
             width: page.width
             height: implicitHeight
             values: Object.assign({}, win.settings.values, win.waiting)
+            colours: win.settings.colours
             themes: list.items
             notice: win.problem
             pixels: win.pixels

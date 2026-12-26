@@ -12,10 +12,32 @@ is made of.
 [uri](https://github.com/YardQuit/uri) is a Fedora image with MGEM installed, for
 testing. `packaging/build-rpm.sh` builds the package.
 
+## Modes
+
+Each workspace has a mode, which is kept for the next session:
+
+- Desktop: windows float.
+- Strip: windows stand in a row that scrolls.
+- Grid: windows share the screen.
+
+Workspace 1 starts as a desktop, 2 as a strip, 3 as a grid and the others, up to 9,
+as desktops. Super+M goes to the next mode, and so does `mgem mode grid` in a
+terminal. Super+B or `mgem titles` hides the title bars in a strip or a grid; the
+active window then has a coloured frame.
+
+| Keys                | What they do                    |
+|---------------------|---------------------------------|
+| Super+1 to 9        | Go to a workspace               |
+| Super+Shift+1 to 9  | Send the window there           |
+| Super+arrows        | Go to the window on that side   |
+| Super+Shift+arrows  | Move the window                 |
+| Super+Ctrl+arrows   | Change its size                 |
+| Super+Q             | Close it                        |
+
 ## Settings
 
 The Control Panel, Super+C or `mgem-control`, sets the theme, light or dark mode,
-font, corners, shadow and gap. The terminal and most GTK and Qt programs take on the
+font, corners, shadow, gap, title bars and the frame of the active window. The terminal and most GTK and Qt programs take on the
 same look. In a terminal, `mgem theme` lists the themes, `mgem theme clay`
 changes to one, and `mgem dark` and `mgem light` switch the mode.
 

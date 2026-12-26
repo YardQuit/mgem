@@ -22,10 +22,34 @@ ShellRoot {
         colours: settings.colours
     }
 
+    Modes { id: modes }
+
+    // Each function returns "ok", or why it cannot be done.
+    IpcHandler {
+        target: "mode"
+
+        function get(): string {
+            return modes.current;
+        }
+
+        function set(name: string): string {
+            if (!ModeRules.isMode(name))
+                return `There is no mode "${name}".`;
+            modes.set(name);
+            return "ok";
+        }
+
+        function toggleTitles(): string {
+            const setting = ModeRules.titleSetting(modes.current);
+            if (setting === "")
+                return "Windows on a desktop always have title bars.";
+            return settings.save({ [setting]: !settings.values[setting] }) || "ok";
+        }
+    }
+
     IpcHandler {
         target: "settings"
 
-        // Each returns "ok", or why it cannot be done.
         function setTheme(id: string): string {
             return Look.isThemeId(id) ? settings.save({ theme: id }) || "ok" : "That is no name of a theme.";
         }

@@ -4,14 +4,18 @@
 // eye. The window itself has a frame that works.
 import QtQuick
 import Quickshell
+import Mgem.Hyprland
 import Mgem.Settings
 import Mgem.Toolkit
 
 ShellRoot {
-    Settings {}
+    Settings { id: settings }
+    WindowMode { id: mode; values: settings.values }
 
     FrameWindow {
         id: win
+        form: mode.form
+        corner: mode.corner
         title: "Home/library/"
         info: "3.2 GB used in 70 items."
         implicitWidth: 1000
