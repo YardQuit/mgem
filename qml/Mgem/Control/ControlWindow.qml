@@ -6,11 +6,13 @@ import Quickshell.Io
 import Mgem.Files
 import Mgem.Hyprland
 import Mgem.Settings
+import Mgem.Sound
 import Mgem.Toolkit
 
 /*!
     The Control Panel. A change is saved at once, so that the whole desktop shows
-    it. Save keeps it; Cancel and the close box put back what was there before.
+    it. Save keeps it; Cancel and the close box put back what was there before. The
+    screens and the sound are not among the settings and stay as they were made.
 */
 FrameWindow {
     id: win
@@ -26,11 +28,12 @@ FrameWindow {
     property var waiting: ({})
     /*! Why the last change could not be saved, or empty. */
     property string problem: ""
-    /*! What is being chosen from a list, "font", "layout" or "mode", or empty. */
+    /*! What is being chosen from a list, "font", "layout", "mode", "output" or "input", or empty. */
     property string choosing: ""
     readonly property var fonts: Qt.fontFamilies().map(name => ({ name: name, value: name, family: name }))
     readonly property var modes: [{ name: qsTr("Automatic"), value: "preferred" }]
         .concat((panel.screen?.modes ?? []).map(mode => ({ name: ScreenRules.modeName(mode), value: mode })))
+    readonly property bool choosingDevice: choosing === "output" || choosing === "input"
     readonly property var layouts: Keyboard.known(rules.text())
 
     function choose(what: string) {
@@ -45,6 +48,11 @@ FrameWindow {
         }
         if (choosing === "mode") {
             panel.setMode(value);
+            choosing = "";
+            return;
+        }
+        if (choosingDevice) {
+            sound.use(Number(value));
             choosing = "";
             return;
         }
@@ -91,7 +99,9 @@ FrameWindow {
 
     title: choosing === "font" ? qsTr("Control Panel/Font/")
         : choosing === "layout" ? qsTr("Control Panel/Layout/")
-        : choosing === "mode" ? qsTr("Control Panel/Resolution/") : qsTr("Control Panel")
+        : choosing === "mode" ? qsTr("Control Panel/Resolution/")
+        : choosing === "output" ? qsTr("Control Panel/Output/")
+        : choosing === "input" ? qsTr("Control Panel/Input/") : qsTr("Control Panel")
     form: Frame.Accessory
     flickable: choosing !== "" ? picker : page
     implicitWidth: Theme.fontSize * 46
@@ -133,7 +143,10 @@ FrameWindow {
             onFontRequested: win.choose("font")
             onLayoutRequested: win.choose("layout")
             screens: screenList.screens
+            sound: sound
             onModeRequested: win.choose("mode")
+            onDeviceRequested: kind => win.choose(kind)
+            onSoundAsked: (id, changes) => sound.change(id, changes)
             onScreensApplied: text => trial.exec(["quickshell", "ipc", "--path", "/usr/share/mgem/apps/shell.qml",
                 "call", "screens", "attempt", text])
             onPicturesRequested: Quickshell.execDetached(["sh", "-c", '[ -d "$1" ] || set --; exec mgem-files "$@"',
@@ -148,14 +161,23 @@ FrameWindow {
         anchors.fill: parent
         visible: win.choosing !== ""
         clip: true
-        items: ({ font: win.fonts, layout: win.layouts, mode: win.modes })[win.choosing] ?? []
-        current: ({ font: panel.values.font, mode: panel.screen?.wanted.mode })[win.choosing] ?? ""
+        items: win.choosingDevice
+            ? sound[win.choosing + "s"].map(device => ({ name: device.title, value: String(device.id) }))
+            : ({ font: win.fonts, layout: win.layouts, mode: win.modes })[win.choosing] ?? []
+        current: win.choosingDevice ? String(sound[win.choosing]?.id ?? "")
+            : ({ font: panel.values.font, mode: panel.screen?.wanted.mode })[win.choosing] ?? ""
         pixels: win.pixels
         onChosen: value => win.pick(value)
     }
 
     ComputerKeyboard { id: computer }
     ScreenList { id: screenList }
+    Sound {
+        id: sound
+        whole: true
+        // The microphone is open only while its level is seen.
+        listening: win.visible && win.choosing === "" && panel.soundShown
+    }
 
     // Asks mgem-shell, which outlasts this window. Its answer is in the last line.
     Process {

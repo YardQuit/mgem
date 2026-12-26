@@ -27,6 +27,7 @@ Requires:       xkeyboard-config
 Recommends:     (gnome-keyring or kf6-kwallet)
 Recommends:     homeport
 Recommends:     hyprland-guiutils
+Recommends:     wireplumber
 Recommends:     xdg-desktop-portal-hyprland
 
 %description

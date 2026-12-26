@@ -70,7 +70,7 @@ Item {
         radius: width / 2
         color: area.pressed || slider.activeFocus ? Theme.ink : Theme.paper
         border.width: slider.pixels.line
-        border.color: Theme.ink
+        border.color: slider.enabled ? Theme.ink : Theme.dim
     }
 
     MouseArea {

@@ -14,7 +14,12 @@ Item {
     width: page.width
     height: page.pixels.snap(Theme.fontSize + 14)
 
-    Label { y: line.page.pixels.snap((parent.height - height) / 2); text: line.label }
+    Label {
+        y: line.page.pixels.snap((parent.height - height) / 2)
+        width: line.page.labelWidth - 4
+        text: line.label
+        elide: Text.ElideRight
+    }
 
     Row {
         id: row

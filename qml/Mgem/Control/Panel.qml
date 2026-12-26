@@ -29,6 +29,10 @@ Item {
     property string screenProblem
     /*! The screen that is chosen on the page for them, or null. */
     readonly property alias screen: displays.screen
+    /*! The devices and programs with sound, in the form of the properties of Sound. */
+    property var sound: ({})
+    /*! Whether the page for the sound is shown. */
+    readonly property alias soundShown: sounds.visible
     /*! Why something could not be saved, or empty. */
     property string notice
     property PixelGrid pixels: PixelGrid {}
@@ -47,6 +51,10 @@ Item {
     signal modeRequested
     /*! The screens are to be tried like this, in the form of screens.json. */
     signal screensApplied(text: string)
+    /*! Another device is to be chosen from the list, for "output" or "input". */
+    signal deviceRequested(kind: string)
+    /*! The \c volume or \c muted of the device or program with this \a id was asked for. */
+    signal soundAsked(id: int, changes: var)
     signal saved
     signal cancelled
 
@@ -55,7 +63,7 @@ Item {
         displays.setMode(mode);
     }
 
-    readonly property var pages: [look, windows, pointer, keyboard, displays, about]
+    readonly property var pages: [look, windows, pointer, keyboard, displays, sounds, about]
     readonly property real pagesHeight: Math.max(list.height, ...pages.map(page => page.implicitHeight))
 
     implicitHeight: pixels.snap(foot.y + foot.height) + 18
@@ -142,9 +150,19 @@ Item {
             onApplied: text => panel.screensApplied(text)
         }
 
+        SoundPage {
+            id: sounds
+            visible: panel.current === 5
+            width: place.width
+            sound: panel.sound
+            pixels: panel.pixels
+            onDeviceRequested: kind => panel.deviceRequested(kind)
+            onAsked: (id, changes) => panel.soundAsked(id, changes)
+        }
+
         AboutPage {
             id: about
-            visible: panel.current === 5
+            visible: panel.current === 6
             width: place.width
             facts: panel.facts
             pixels: panel.pixels

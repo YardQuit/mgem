@@ -42,6 +42,8 @@ Item {
     SignalSpy { id: cancels; target: panel; signalName: "cancelled" }
     SignalSpy { id: applies; target: panel; signalName: "screensApplied" }
     SignalSpy { id: modeAsks; target: panel; signalName: "modeRequested" }
+    SignalSpy { id: soundAsks; target: panel; signalName: "soundAsked" }
+    SignalSpy { id: deviceAsks; target: panel; signalName: "deviceRequested" }
     SignalSpy { id: layoutAsks; target: panel; signalName: "layoutRequested" }
     SignalSpy { id: fontAsks; target: panel; signalName: "fontRequested" }
 
@@ -145,7 +147,7 @@ Item {
 
         function test_facts() {
             panel.facts = { system: "Some Linux 1" };
-            panel.current = 5;
+            panel.current = 6;
             compare(findChild(panel, "fact-system").text, "Some Linux 1");
             verify(!findChild(panel, "fact-kernel"), "what is not known is left out");
         }
@@ -269,6 +271,40 @@ Item {
             mouseMove(box, -200, 10);
             mouseRelease(box, 10, 10);
             compare([panel.screen.wanted.x, findChild(panel, "apply").enabled], [0, true], "dragged to the other side");
+        }
+
+        function test_sound() {
+            const entry = (id, volume, muted) =>
+                ({ id: id, name: "n" + id, title: "Title " + id, volume: volume, muted: muted });
+            const speakers = entry(40, 50.4, false), microphone = entry(41, 130, true);
+            panel.current = 5;
+            verify(!findChild(panel, "output").enabled, "without a device there is nothing to choose");
+            verify(!findChild(panel, "outputVolume").enabled);
+            panel.sound = { output: speakers, outputs: [speakers], input: microphone, inputs: [microphone],
+                programs: [entry(50, 100, false), entry(51, 20, false)], level: 0.5 };
+            compare(findChild(panel, "output").text, "Title 40");
+            compare(findChild(panel, "outputVolume").value, 50);
+            compare(findChild(panel, "inputVolume").value, 100, "the knob stays on the slider");
+            verify(findChild(panel, "inputMute").checked);
+            const level = findChild(panel, "level");
+            fuzzyCompare(level.width, level.parent.width / 2, 1);
+            const top = name => findChild(panel, name).mapToItem(panel, 0, 0).y;
+            tryVerify(() => top("program1Volume") > top("program0Volume"));
+
+            const asked = () => soundAsks.signalArguments[soundAsks.count - 1];
+            findChild(panel, "outputVolume").forceActiveFocus();
+            keyClick(Qt.Key_Right);
+            compare([asked()[0], asked()[1]], [40, { volume: 51 }]);
+            mouseClick(findChild(panel, "inputMute"));
+            compare([asked()[0], asked()[1]], [41, { muted: false }]);
+            mouseClick(findChild(panel, "program1Mute"));
+            compare([asked()[0], asked()[1]], [51, { muted: true }]);
+            const slider = findChild(panel, "program1Volume");
+            panel.sound = Object.assign({}, panel.sound, { programs: [entry(50, 100, false), entry(51, 30, false)] });
+            compare(findChild(panel, "program1Volume"), slider, "a slider stays while it is moved");
+            mouseClick(findChild(panel, "input"));
+            compare(deviceAsks.signalArguments[0][0], "input");
+            panel.sound = {};
         }
 
         function test_special_keys_data() {
