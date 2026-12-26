@@ -36,6 +36,7 @@ hl.config({
     misc = {
         force_default_wallpaper = 0,
         disable_hyprland_logo = true,
+        disable_splash_rendering = true,
         background_color = desk,
         disable_xdg_env_checks = true, -- the desktop's name above is meant
     },
@@ -43,7 +44,10 @@ hl.config({
     input = { touchpad = { natural_scroll = true } },
 })
 
-hl.workspace_rule({ workspace = "1", default = true, persistent = true })
+-- Nothing is laid out on 1, but Hyprland gives a new window the size its layout
+-- expects, before it knows that the window floats. "scrolling" expects none, so
+-- the window opens at its own size.
+hl.workspace_rule({ workspace = "1", layout = "scrolling", default = true, persistent = true })
 hl.workspace_rule({ workspace = "2", layout = "scrolling", persistent = true })
 hl.workspace_rule({ workspace = "3", layout = "dwindle", persistent = true })
 hl.window_rule({ name = "desktop-mode", match = { workspace = "1" }, float = true })
