@@ -23,6 +23,7 @@ hl.env("XDG_CURRENT_DESKTOP", "MGEM:Hyprland")
 hl.env("XDG_SESSION_DESKTOP", "MGEM")
 hl.env("QT_QPA_PLATFORM", "wayland;xcb")
 hl.env("KITTY_CONFIG_DIRECTORY", state .. "/kitty") -- mgem-shell writes it; it reads your own too
+hl.env("QT_QPA_PLATFORMTHEME", "gtk3") -- colours and font as in GTK
 hl.env("XCURSOR_SIZE", "24")
 
 hl.config({

@@ -44,4 +44,19 @@ TestCase {
         verify(lines.includes("background " + night.paper));
         compare(lines[lines.length - 1], "include /home/kim/.config/kitty/kitty.conf");
     }
+
+    function test_gtk() {
+        const values = Look.settings('{"corners": 4}').values;
+        const light = Gtk.css(3, values, day), dark = Gtk.css(4, values, night);
+        verify(light.includes("Adwaita/gtk-contained.css"));
+        verify(dark.includes("Default/Default-dark.css"));
+        verify(dark.includes(`@define-color theme_bg_color ${night.paper};`));
+        for (const text of [light, dark]) {
+            verify(/^button:active:not\(#mgem\), button:checked:not\(#mgem\) \{/m.test(text), "weighs more than GTK's own");
+            verify(!/undefined|NaN|null/.test(text));
+            compare(text.split("{").length, text.split("}").length);
+        }
+        verify(Gtk.nameFor(light) !== Gtk.nameFor(dark));
+        verify(/^MGEM-[0-9a-f]{8}$/.test(Gtk.nameFor(light)), Gtk.nameFor(light));
+    }
 }

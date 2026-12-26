@@ -6,20 +6,24 @@ state="${XDG_STATE_HOME:-$HOME/.local/state}/mgem"
 # The folders are there from the start, so that a file made in them is noticed.
 mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/mgem" "$state"
 
-# Other desktops keep light or dark in the same place as MGEM. What they had is saved
-# and put back at the end. A file that is still there is from a session that was cut
-# off, and has the right value.
-saved="$state/color-scheme.before"
-scheme() { gsettings "$1" org.gnome.desktop.interface color-scheme $2; }
-[ -s "$saved" ] || scheme get > "$saved"
+# MGEM tells programs its look in the place where GNOME keeps its own. What was there
+# is saved and put back at the end. A file that is still there is from a session that
+# was cut off, and has the right values.
+saved="$state/interface.before"
+schema=org.gnome.desktop.interface
+if [ ! -s "$saved" ]; then
+    for key in gtk-theme color-scheme font-name monospace-font-name; do
+        value=$(gsettings get "$schema" "$key") && echo "$key $value"
+    done > "$saved"
+fi
 
+# A value that was never chosen is taken away again, not set.
 put_back() {
-    [ -s "$saved" ] || return
-    case "$(cat "$saved")" in
-        "'prefer-dark'") scheme set prefer-dark ;;
-        "'prefer-light'") scheme set prefer-light ;;
-        *) scheme reset ;;
-    esac && rm -f "$saved"
+    while read -r key value; do
+        gsettings reset "$schema" "$key"
+        [ "$(gsettings get "$schema" "$key")" = "$value" ] || gsettings set "$schema" "$key" "$value"
+    done < "$saved"
+    rm -f "$saved"
 }
 
 # Told to stop, the shell still waits for Hyprland to end.
