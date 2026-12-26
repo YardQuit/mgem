@@ -91,6 +91,9 @@ hl.config({
         disable_splash_rendering = true,
         background_color = "rgb(" .. look.desk .. ")",
         disable_xdg_env_checks = true, -- the desktop's name above is meant
+        -- mgem-shell switches the screens on again. This is for the case that it has ended.
+        key_press_enables_dpms = true,
+        mouse_move_enables_dpms = true,
     },
     ecosystem = { no_update_news = true, no_donation_nag = true },
     cursor = {
@@ -160,6 +163,8 @@ own_key("AudioMicMute", "wpctl set-mute " .. input .. " toggle", false)
 -- Even steps for the eye. The lowest is very dim, but not off.
 own_key("MonBrightnessUp", "brightnessctl --class=backlight --exponent=4 --min-value=2 set 5%+", true)
 own_key("MonBrightnessDown", "brightnessctl --class=backlight --exponent=4 --min-value=2 set 5%-", true)
+-- What it does is set in the Control Panel. Without that logind sees to it, and this does nothing.
+own_key("PowerOff", "quickshell ipc --path /usr/share/mgem/apps/shell.qml call power key", false)
 
 hl.bind(super .. "mouse:272", hl.dsp.window.drag(), { mouse = true })
 hl.bind(super .. "mouse:273", hl.dsp.window.resize(), { mouse = true })

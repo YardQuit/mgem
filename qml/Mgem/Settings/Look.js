@@ -45,7 +45,16 @@ const settingRules = {
     layouts: { value: "", form: layouts },
     layoutSwitch: { value: "", form: /^(|grp:(alt_shift|ctrl_shift|caps)_toggle)$/ },
     capsLock: { value: "", form: /^(|none|ctrl:nocaps|caps:escape)$/ },
-    composeKey: { value: "", form: /^(|none|compose:(ralt|menu))$/ }
+    composeKey: { value: "", form: /^(|none|compose:(ralt|menu))$/ },
+    // In minutes, 0 for never.
+    mainsDim: { value: 10, from: 0, to: 60 },
+    mainsOff: { value: 15, from: 0, to: 60 },
+    mainsSleep: { value: 0, from: 0, to: 120 },
+    batteryDim: { value: 3, from: 0, to: 60 },
+    batteryOff: { value: 5, from: 0, to: 60 },
+    batterySleep: { value: 15, from: 0, to: 120 },
+    powerKey: { value: "", form: /^(|sleep|none)$/ },
+    lid: { value: "", form: /^(|none)$/ }
 };
 
 // The colours of a theme by day and by night.

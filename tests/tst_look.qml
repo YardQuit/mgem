@@ -15,7 +15,9 @@ TestCase {
             frameWidth: 3, wallpaper: "", wallpaperToned: false, clickFocus: false, dimOthers: 0, pointerSpeed: 0,
             pointerAcceleration: true, leftHanded: false, hidePointer: 0, hidePointerTyping: false, mouseNatural: false,
             padNatural: true, padTap: true, padDrag: true, padDragLock: false, padOffTyping: true, repeatDelay: 600,
-            repeatRate: 25, layouts: "", layoutSwitch: "", capsLock: "", composeKey: "" });
+            repeatRate: 25, layouts: "", layoutSwitch: "", capsLock: "", composeKey: "",
+            mainsDim: 10, mainsOff: 15, mainsSleep: 0, batteryDim: 3, batteryOff: 5, batterySleep: 15,
+            powerKey: "", lid: "" });
         compare(found.problems.length, 0);
         verify(!found.broken);
     }

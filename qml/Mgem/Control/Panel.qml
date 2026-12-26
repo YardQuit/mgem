@@ -33,6 +33,10 @@ Item {
     property var sound: ({})
     /*! Whether the page for the sound is shown. */
     readonly property alias soundShown: sounds.visible
+    /*! The battery and the power profiles, in the form of the properties of Power. */
+    property var power: ({})
+    /*! Whether the page for the power is shown. */
+    readonly property alias powerShown: powers.visible
     /*! Why something could not be saved, or empty. */
     property string notice
     property PixelGrid pixels: PixelGrid {}
@@ -55,6 +59,8 @@ Item {
     signal deviceRequested(kind: string)
     /*! The \c volume or \c muted of the device or program with this \a id was asked for. */
     signal soundAsked(id: int, changes: var)
+    /*! Another power profile was asked for. */
+    signal profileAsked(name: string)
     signal saved
     signal cancelled
 
@@ -63,7 +69,7 @@ Item {
         displays.setMode(mode);
     }
 
-    readonly property var pages: [look, windows, pointer, keyboard, displays, sounds, about]
+    readonly property var pages: [look, windows, pointer, keyboard, displays, sounds, powers, about]
     readonly property real pagesHeight: Math.max(list.height, ...pages.map(page => page.implicitHeight))
 
     implicitHeight: pixels.snap(foot.y + foot.height) + 18
@@ -160,9 +166,20 @@ Item {
             onAsked: (id, changes) => panel.soundAsked(id, changes)
         }
 
+        PowerPage {
+            id: powers
+            visible: panel.current === 6
+            width: place.width
+            values: panel.values
+            power: panel.power
+            pixels: panel.pixels
+            onChanged: changes => panel.changed(changes)
+            onProfileAsked: name => panel.profileAsked(name)
+        }
+
         AboutPage {
             id: about
-            visible: panel.current === 6
+            visible: panel.current === 7
             width: place.width
             facts: panel.facts
             pixels: panel.pixels

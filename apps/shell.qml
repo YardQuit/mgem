@@ -6,6 +6,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Mgem.Hyprland
+import Mgem.Power
 import Mgem.Programs
 import Mgem.Settings
 import Mgem.Shell
@@ -25,6 +26,24 @@ ShellRoot {
 
     Modes { id: workspaceModes }
     Screens { id: screenSetup }
+
+    Power { id: power }
+
+    Idle {
+        id: idle
+        values: config.values
+        onBattery: power.onBattery
+        onScreensAsked: on => screenSetup.light(on)
+    }
+
+    Variants {
+        model: idle.dimmed ? Quickshell.screens : []
+
+        DimWindow {
+            required property ShellScreen modelData
+            screen: modelData
+        }
+    }
 
     MenuBars {
         settings: config
@@ -113,6 +132,15 @@ ShellRoot {
             if (setting === "")
                 return "Windows on a desktop always have title bars.";
             return config.save({ [setting]: !config.values[setting] }) || "ok";
+        }
+    }
+
+    IpcHandler {
+        target: "power"
+
+        function key(): string {
+            idle.powerKey();
+            return "ok";
         }
     }
 

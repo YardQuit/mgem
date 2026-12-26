@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Io
 import Mgem.Files
 import Mgem.Hyprland
+import Mgem.Power
 import Mgem.Settings
 import Mgem.Sound
 import Mgem.Toolkit
@@ -12,7 +13,7 @@ import Mgem.Toolkit
 /*!
     The Control Panel. A change is saved at once, so that the whole desktop shows
     it. Save keeps it; Cancel and the close box put back what was there before. The
-    screens and the sound are not among the settings and stay as they were made.
+    screens, the sound and the power profile are not among the settings and stay as they were made.
 */
 FrameWindow {
     id: win
@@ -144,9 +145,11 @@ FrameWindow {
             onLayoutRequested: win.choose("layout")
             screens: screenList.screens
             sound: sound
+            power: power
             onModeRequested: win.choose("mode")
             onDeviceRequested: kind => win.choose(kind)
             onSoundAsked: (id, changes) => sound.change(id, changes)
+            onProfileAsked: name => power.use(name)
             onScreensApplied: text => trial.exec(["quickshell", "ipc", "--path", "/usr/share/mgem/apps/shell.qml",
                 "call", "screens", "attempt", text])
             onPicturesRequested: Quickshell.execDetached(["sh", "-c", '[ -d "$1" ] || set --; exec mgem-files "$@"',
@@ -178,6 +181,8 @@ FrameWindow {
         // The microphone is open only while its level is seen.
         listening: win.visible && win.choosing === "" && panel.soundShown
     }
+
+    Power { id: power; whole: panel.powerShown }
 
     // Asks mgem-shell, which outlasts this window. Its answer is in the last line.
     Process {

@@ -43,6 +43,7 @@ Item {
     SignalSpy { id: applies; target: panel; signalName: "screensApplied" }
     SignalSpy { id: modeAsks; target: panel; signalName: "modeRequested" }
     SignalSpy { id: soundAsks; target: panel; signalName: "soundAsked" }
+    SignalSpy { id: profileAsks; target: panel; signalName: "profileAsked" }
     SignalSpy { id: deviceAsks; target: panel; signalName: "deviceRequested" }
     SignalSpy { id: layoutAsks; target: panel; signalName: "layoutRequested" }
     SignalSpy { id: fontAsks; target: panel; signalName: "fontRequested" }
@@ -147,7 +148,7 @@ Item {
 
         function test_facts() {
             panel.facts = { system: "Some Linux 1" };
-            panel.current = 6;
+            panel.current = 7;
             compare(findChild(panel, "fact-system").text, "Some Linux 1");
             verify(!findChild(panel, "fact-kernel"), "what is not known is left out");
         }
@@ -305,6 +306,38 @@ Item {
             mouseClick(findChild(panel, "input"));
             compare(deviceAsks.signalArguments[0][0], "input");
             panel.sound = {};
+        }
+
+        function test_power() {
+            panel.current = 6;
+            verify(!findChild(panel, "battery").visible);
+            verify(!findChild(panel, "source-battery").visible, "without a battery there is one set of times");
+            verify(!findChild(panel, "lid-none").visible);
+            verify(!findChild(panel, "profile-saver"));
+            findChild(panel, "mainsSleep").forceActiveFocus();
+            keyClick(Qt.Key_Right);
+            compare(scene.asked, { mainsSleep: 5 });
+
+            panel.power = { battery: { percent: 63, charging: false, seconds: 7500 }, onBattery: true,
+                profiles: ["saver", "balanced"], profile: "balanced" };
+            compare(findChild(panel, "battery").text, "63%, 2 h 5 min left");
+            verify(findChild(panel, "profile-balanced").checked);
+            verify(!findChild(panel, "profile-performance"));
+            const top = name => findChild(panel, name).mapToItem(panel, 0, 0).y;
+            tryVerify(() => top("lid-none") > top("powerKey-none") && top("batteryDim") > top("source-battery"));
+            mouseClick(findChild(panel, "profile-saver"));
+            compare(profileAsks.signalArguments[0][0], "saver");
+            findChild(panel, "batteryOff").forceActiveFocus();
+            keyClick(Qt.Key_Home);
+            compare(scene.asked, { batteryOff: 0 });
+            mouseClick(findChild(panel, "source-mains"));
+            verify(findChild(panel, "mainsOff"), "the other times are shown");
+            for (const name of ["powerKey-sleep", "powerKey-none", "lid-none"]) {
+                mouseClick(findChild(panel, name));
+                compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0, name);
+                verify(findChild(panel, name).checked);
+            }
+            panel.power = {};
         }
 
         function test_special_keys_data() {

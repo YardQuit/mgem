@@ -28,6 +28,8 @@ Recommends:     (gnome-keyring or kf6-kwallet)
 Recommends:     brightnessctl
 Recommends:     homeport
 Recommends:     hyprland-guiutils
+Recommends:     (tuned-ppd or power-profiles-daemon)
+Recommends:     upower
 Recommends:     wireplumber
 Recommends:     xdg-desktop-portal-hyprland
 

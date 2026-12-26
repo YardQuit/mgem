@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Mgem.Settings
 import "ScreenRules.js" as Rules
@@ -52,6 +53,11 @@ Scope {
         trial = false;
         list.save(old || "{}\n");
         before.setText("");
+    }
+
+    /*! Switches all screens on, or off until they are used again. Nothing about them is changed. */
+    function light(on: bool) {
+        Hyprland.dispatch(`hl.dsp.dpms({ action = "${on ? "on" : "off"}" })`);
     }
 
     Component.onCompleted: if (before.text() !== "") undo()

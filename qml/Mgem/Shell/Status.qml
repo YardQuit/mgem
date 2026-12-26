@@ -2,7 +2,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import Quickshell.Services.UPower
+import Mgem.Power
 import Mgem.Sound
 
 /*! What the computer has to tell in the menu bar. A text is empty when there is nothing to tell. */
@@ -16,15 +16,13 @@ Scope {
     }
     readonly property string volume: !output ? "" : output.muted ? qsTr("Mute")
         : qsTr("Vol %1%").arg(Math.round(output.volume))
-    readonly property string battery: !cell?.isLaptopBattery ? ""
-        : (cell.state === UPowerDeviceState.Charging ? qsTr("Chg %1%") : qsTr("Bat %1%"))
-            .arg(Math.round(cell.percentage * 100))
+    readonly property string battery: !power.battery ? ""
+        : (power.battery.charging ? qsTr("Chg %1%") : qsTr("Bat %1%")).arg(power.battery.percent)
 
     /*! Whether Homeport, which the Drives window shows, is installed. */
     property bool hasHomeport: false
 
     readonly property var output: sound.output
-    readonly property UPowerDevice cell: UPower.displayDevice
 
     function toggleMute() {
         if (output)
@@ -45,4 +43,5 @@ Scope {
 
     SystemClock { id: time; precision: SystemClock.Minutes }
     Sound { id: sound }
+    Power { id: power }
 }

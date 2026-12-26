@@ -14,7 +14,8 @@ choose it with a right-click in a file window, or with `mgem wallpaper`. The
 Control Panel sets the look, the windows, the pointer and the keyboard with its
 layouts. It also sets up the screens: a change goes back by itself unless it is
 kept. The Sound page has the devices, the microphone and the volume of each program
-that plays. Where [Homeport](https://github.com/YardQuit/homeport) is installed, the
+that plays. The Power page has the battery, the power profile, and when the screens go
+off and the computer sleeps. Where [Homeport](https://github.com/YardQuit/homeport) is installed, the
 Desk menu shows the computer's drives and where they are mounted. In a session,
 `mgem-demo frame`, `mgem-demo icons` and `mgem-demo controls` show the parts it
 is made of. [uri](https://github.com/YardQuit/uri) is a Fedora image with MGEM
