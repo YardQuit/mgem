@@ -15,6 +15,7 @@ ShellRoot {
         implicitHeight: 640
         flickable: page
         onCloseRequested: Qt.quit()
+        onClosed: Qt.quit()
 
         component Sample: Frame {
             id: sample

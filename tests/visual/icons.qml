@@ -14,6 +14,7 @@ ShellRoot {
         implicitHeight: 790
         flickable: page
         onCloseRequested: Qt.quit()
+        onClosed: Qt.quit()
 
         component Sample: Column {
             id: sample

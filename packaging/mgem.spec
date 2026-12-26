@@ -10,6 +10,8 @@ BuildArch:      noarch
 
 Requires:       cascadia-mono-nf-fonts
 Requires:       dbus-tools
+Requires:       glib2
+Requires:       gvfs
 Requires:       hyprland >= 0.57
 Requires:       kitty
 Requires:       qt6-qtsvg
@@ -39,12 +41,14 @@ install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/demo tests/visual/*.qml
 install -Dpm 0644 hyprland/mgem.lua %{buildroot}%{_datadir}/mgem/hypr/mgem.lua
 install -Dpm 0644 session/mgem.desktop %{buildroot}%{_datadir}/wayland-sessions/mgem.desktop
 install -Dpm 0644 session/mgem-portals.conf %{buildroot}%{_datadir}/xdg-desktop-portal/mgem-portals.conf
-install -Dpm 0755 -t %{buildroot}%{_bindir} bin/mgem-session bin/mgem-demo
+install -Dpm 0755 -t %{buildroot}%{_bindir} bin/mgem-session bin/mgem-demo bin/mgem-files
+install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/apps apps/*.qml
 
 %files
 %license LICENSE
 %doc README.md
 %{_bindir}/mgem-demo
+%{_bindir}/mgem-files
 %{_bindir}/mgem-session
 %{_datadir}/mgem/
 %{_datadir}/wayland-sessions/mgem.desktop

@@ -57,6 +57,7 @@ hl.window_rule({ name = "own-line", match = { class = "^mgem-.*" }, border_size 
 
 local super = "SUPER + "
 hl.bind(super .. "Return", hl.dsp.exec_cmd("kitty"))
+hl.bind(super .. "F", hl.dsp.exec_cmd("mgem-files"))
 hl.bind(super .. "D", hl.dsp.exec_cmd("mgem-demo"))
 hl.bind(super .. "Q", hl.dsp.window.close())
 hl.bind(super .. "SHIFT + E", hl.dsp.exit())
@@ -73,8 +74,8 @@ hl.bind(super .. "mouse:273", hl.dsp.window.resize(), { mouse = true })
 hl.on("hyprland.start", function()
     hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP "
         .. "XDG_SESSION_DESKTOP HYPRLAND_INSTANCE_SIGNATURE && systemctl --user start hyprland-session.target")
-    -- Something to look at until there is a menu bar.
-    hl.exec_cmd("mgem-demo")
+    -- Until there are desktop icons to open it from.
+    hl.exec_cmd("mgem-files")
 end)
 
 local own = (os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/mgem/hyprland.lua"

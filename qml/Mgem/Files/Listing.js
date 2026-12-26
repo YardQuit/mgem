@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Turns what GIO's command "gio list" prints into the items of a file window,
+// and says how folders, sizes and names are shown.
+.pragma library
+
+const attributes = ["standard::fast-content-type", "standard::is-symlink", "access::can-read",
+                    "access::can-execute", "time::modified"];
+
+/** Returns the command that lists `folder`, a URI. GIO goes by names alone and opens no files. */
+function command(folder, hidden) {
+    return ["gio", "list", "--print-uris", ...(hidden ? ["--hidden"] : []),
+            "--attributes=" + attributes.join(), folder];
+}
+
+/** Returns the last part of a URI as text. Bytes that are no text become the replacement character. */
+function nameOf(uri) {
+    const last = uri.replace(/\/+$/, "").replace(/^.*\//, "");
+    try {
+        return decodeURIComponent(last);
+    } catch (error) {
+        return last.replace(/(%[0-9a-f]{2})+/gi, bytes => {
+            try {
+                return decodeURIComponent(bytes);
+            } catch (error) {
+                return bytes.replace(/%[89a-f][0-9a-f]/gi, "\ufffd").replace(/%[0-7][0-9a-f]/gi, decodeURIComponent);
+            }
+        });
+    }
+}
+
+/**
+ * Returns a name as it is shown, on one line. Characters that cannot be seen but
+ * change how the rest reads, such as those that turn the direction of the text,
+ * could make a program look like a letter, so they are shown as a mark.
+ */
+function shown(name) {
+    return name.replace(/[\x00-\x1f\x7f-\x9f\xad\u034f\u061c\u115f\u1160\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\u2800\u3164\ufeff\uffa0]|\udb40[\udc00-\udc7f]/g, "\ufffd");
+}
+
+/** Returns the URI of a path in the file system, spelled as GIO spells it. */
+function uriOf(path) {
+    return "file://" + encodeURIComponent(path).replace(/%(2F|24|26|2B|2C|3A|3D|40)/g, decodeURIComponent);
+}
+
+/** Returns the folder that holds `uri`, or "" for the top. */
+function parentOf(uri) {
+    const [, start, path] = /^([^:]*:\/\/[^/]*)(\/.*)$/.exec(uri) ?? [];
+    if (!path || path === "/")
+        return "";
+    return start + (path.replace(/\/+$/, "").replace(/\/[^/]*$/, "") || "/");
+}
+
+/** Whether `uri` is `folder` or lies in it. */
+function within(uri, folder) {
+    return uri === folder || uri.startsWith(folder.replace(/\/$/, "") + "/");
+}
+
+/** Returns a folder's title, such as "Home/letters/". */
+function titleOf(uri, home) {
+    const inHome = within(uri, home);
+    const rest = uri.slice(inHome ? home.length : uri.replace(/^([^:]*:\/\/[^/]*).*$/, "$1").length);
+    const parts = rest.split("/").filter(part => part !== "").map(part => shown(nameOf(part)));
+    return [inHome ? "Home" : "System", ...parts, ""].join("/");
+}
+
+// The first that fits decides. The names are those of the toolkit's icons.
+const kinds = [
+    // By its name an OpenType font, .otf, is also a template for formulas.
+    [/^(font\/|application\/(x-font|vnd\.ms-opentype))|formula-template$/, "font-x-generic"],
+    [/^application\/pdf$/, "application-pdf"],
+    [/^(text\/html|application\/xhtml)/, "text-html"],
+    [/^application\/epub/, "application-epub+zip"],
+    [/^message\//, "message-rfc822"],
+    [/rpm|debian.*package|vnd\.debian|flatpak/, "application-x-rpm"],
+    [/cd-image|iso9660|efi\.iso|raw-disk-image|qemu-disk/, "application-x-cd-image"],
+    [/spreadsheet|ms-excel|text\/(csv|tab-separated)/, "x-office-spreadsheet"],
+    [/presentation|powerpoint/, "x-office-presentation"],
+    [/opendocument\.(text|graphics|formula)|wordprocessing|msword|rtf|\/postscript/, "text-x-generic"],
+    [/^image\//, "image-x-generic"],
+    [/^(audio\/|application\/ogg)/, "audio-x-generic"],
+    [/^video\//, "video-x-generic"],
+    [/zip|tar$|compress|\/x-7z|\/(x-|vnd\.)?rar|xz|zstd|\/x-(ar|cpio|lz\w*)$|java-archive/, "package-x-generic"],
+    [/x-(ms-dos-)?executable|x-pie-executable|appimage|x-desktop|portable-executable/, "application-x-executable"],
+    [/^application\/x-zerosize$|^text\/(plain|markdown|org|x-(log|readme|copying|authors|changelog|install|tex|bibtex|todo-txt|credits|news))/, "text-x-generic"],
+    [/^text\/|json|xml|yaml|toml|javascript|script|sql|\/x-(perl|php|ruby|awk)/, "text-x-script"]
+];
+
+// Icons by type, since a folder holds many files of few types.
+const known = new Map();
+
+/** Returns the icon for a file of the content type `type`. */
+function iconFor(type, executable) {
+    if (!known.has(type))
+        known.set(type, kinds.find(([pattern]) => pattern.test(type))?.[1] ?? "");
+    return known.get(type) || (executable ? "application-x-executable" : "unknown");
+}
+
+// Types that some program on a desktop runs, or that hold code for one.
+const programs = new RegExp("executable|appimage|sharedlib|x-desktop|x-bat|ms-(dos|win|installer|shortcut)|\\/x-ms|microsoft"
+    + "|windows|java|jnlp|python-bytecode|\\/hta$|vbs|jscript|powershell|x-shar$|x-(elf|core|object)|mswinurl");
+// Documents whose types look like the above.
+const documents = /^(image|audio|video|font)\/|^text\/x-java$|officedocument|ms-(excel|word|powerpoint|opentype|fontobject)|javascript/;
+const scripts = /^text\/x-|script|\/x-(perl|php|ruby|awk)/;
+
+/**
+ * Whether opening a file of the content type `type` could start a program. Such
+ * files are not opened: a folder may hold files from anywhere. A script counts
+ * when it is marked as one that may be run.
+ */
+function isProgram(type, executable) {
+    if (programs.test(type) && !documents.test(type))
+        return true;
+    return executable && (scripts.test(type) || type === "" || type === "application/octet-stream");
+}
+
+/** Returns the command that finds out what a file really is, from its contents. */
+function checkCommand(uri) {
+    return ["gio", "info", "--attributes=standard::type,standard::content-type,access::can-execute", uri];
+}
+
+/** Whether the file may be opened, by what `checkCommand` printed. */
+function mayOpen(output) {
+    // The path comes first and could hold lines that look like answers, so the last ones count.
+    const last = label => output.split("\n").filter(line => line.startsWith("  " + label + ": ")).pop()?.slice(label.length + 4);
+    const type = last("standard::content-type");
+    return !!type && !isProgram(type, last("access::can-execute") !== "FALSE");
+}
+
+/** Returns the command that opens a file. What the opened program prints goes nowhere, not to the window. */
+function openCommand(uri) {
+    return ["sh", "-c", 'exec gio open "$1" >/dev/null 2>&1', "sh", uri];
+}
+
+// Returns what stands between `label` and the next space.
+function valueOf(text, label) {
+    const at = text.indexOf(label);
+    if (at < 0)
+        return "";
+    const start = at + label.length, end = text.indexOf(" ", start);
+    return text.slice(start, end < 0 ? undefined : end);
+}
+
+/**
+ * Returns the items in what `command` printed. `places` maps the URI of a folder
+ * with a purpose, such as the one for music, to its icon.
+ */
+function parse(output, places) {
+    const items = [];
+    for (const line of output.split("\n")) {
+        const parts = line.split("\t");
+        if (parts.length < 4)
+            continue;
+        const [uri, size, kind, rest] = parts;
+        const folder = kind === "(directory)", link = rest.includes("::is-symlink=TRUE");
+        const readable = !rest.includes("::can-read=FALSE"), executable = rest.includes("::can-execute=TRUE");
+        const type = valueOf(rest, "content-type="), name = nameOf(uri);
+        items.push({
+            uri, name, folder, type, link, readable, executable,
+            size: folder ? 0 : Number(size),
+            modified: Number(valueOf(rest, "::modified=")),
+            icon: folder ? places?.[uri] ?? "folder" : iconFor(type, executable),
+            emblem: link ? "link" : readable && (executable || !folder) ? "" : "lock",
+            key: name.replace(/^\.+/, "").toLowerCase().replace(/\d+/g, digits => digits.padStart(12, "0"))
+        });
+    }
+    return items;
+}
+
+const orders = {
+    name: () => 0,
+    date: (a, b) => b.modified - a.modified,
+    size: (a, b) => b.size - a.size
+};
+
+/** Returns the items in the order "name", "date" or "size", folders first. The newest and largest come first. */
+function sorted(items, order) {
+    return [...items].sort((a, b) => b.folder - a.folder || orders[order](a, b) || a.key.localeCompare(b.key)
+        || (a.uri < b.uri ? -1 : 1));
+}
+
+/** Returns a size as text: "48,213 bytes" or "3.2 GB". */
+function sizeText(bytes) {
+    if (bytes < 1e6)
+        return Number(bytes).toLocaleString(Qt.locale(), "f", 0) + (bytes === 1 ? " byte" : " bytes");
+    const [unit, name] = [[1e12, "TB"], [1e9, "GB"], [1e6, "MB"]].find(([least]) => bytes >= least);
+    return (bytes / unit).toLocaleString(Qt.locale(), "f", 1) + " " + name;
+}
+
+/** Returns the info line of a folder. Folders in it count as items, not with their contents. */
+function summary(items) {
+    if (items.length === 0)
+        return "No items.";
+    const bytes = items.reduce((sum, item) => sum + item.size, 0);
+    return `${sizeText(bytes)} used in ${Number(items.length).toLocaleString(Qt.locale(), "f", 0)} item${items.length === 1 ? "" : "s"}.`;
+}

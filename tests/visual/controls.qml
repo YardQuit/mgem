@@ -13,6 +13,7 @@ ShellRoot {
         implicitWidth: 760
         implicitHeight: 460
         onCloseRequested: Qt.quit()
+        onClosed: Qt.quit()
 
         component Choice: MenuItem { onTriggered: win.info = "Chosen: " + text }
 

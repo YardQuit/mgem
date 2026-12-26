@@ -1,0 +1,5 @@
+module Mgem.Files
+Listing 1.0 Listing.js
+FileGrid 1.0 FileGrid.qml
+FolderReader 1.0 FolderReader.qml
+FileWindow 1.0 FileWindow.qml

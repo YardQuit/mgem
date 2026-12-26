@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtTest
+import Mgem.Toolkit
+import Mgem.Files
+
+TestCase {
+    name: "Listing"
+
+    // As "gio list" printed it for folders made for the purpose.
+    function line(uri, size, kind, type, link, readable, executable, modified): string {
+        const flag = value => value ? "TRUE" : "FALSE";
+        return `${uri}\t${size}\t(${kind})\tstandard::is-symlink=${flag(link)} standard::fast-content-type=${type} `
+            + `access::can-read=${flag(readable)} access::can-execute=${flag(executable)} time::modified=${modified}\n`;
+    }
+
+    function file(name, type, options): var {
+        const has = Object.assign({ size: 3, kind: "regular", link: false, read: true, run: false, time: 5 }, options);
+        return Listing.parse(line("file:///tmp/odd/" + name, has.size, has.kind, type, has.link, has.read, has.run,
+            has.time), {})[0];
+    }
+
+    function test_names_data() {
+        return [
+            { tag: "space", uri: "file:///tmp/a%20b.txt", name: "a b.txt" },
+            { tag: "line break", uri: "file:///tmp/new%0Aline", name: "new\nline" },
+            { tag: "percent", uri: "file:///tmp/100%25%20%C3%A9.odt", name: "100% é.odt" },
+            { tag: "no text", uri: "file:///tmp/bad%FF%20%C3%A9.txt", name: "bad\ufffd \ufffd\ufffd.txt" },
+            { tag: "folder", uri: "file:///tmp/sub/", name: "sub" }
+        ];
+    }
+
+    function test_names(row) {
+        compare(Listing.nameOf(row.uri), row.name);
+    }
+
+    function test_hidden_characters_are_shown() {
+        compare(Listing.shown("a\nb\tc"), "a\ufffdb\ufffdc");
+        compare(Listing.shown("letter\u202etxt.exe"), "letter\ufffdtxt.exe");
+        compare(Listing.shown("a.pdf\u00ad\u3164\u2800.exe"), "a.pdf\ufffd\ufffd\ufffd.exe");
+        compare(Listing.shown("é 日本 ☃ ❤️ 👩‍💻"), "é 日本 ☃ ❤️ 👩‍💻");
+        compare(Listing.titleOf("file:///a%E2%80%AEb", "file:///home"), "System/a\ufffdb/");
+    }
+
+    function test_uri_as_gio_spells_it() {
+        compare(Listing.uriOf("/tmp/a;b/x !$&'()*+,:=@~_.-#?[]%é"),
+            "file:///tmp/a%3Bb/x%20!$&'()*+,:=@~_.-%23%3F%5B%5D%25%C3%A9");
+    }
+
+    function test_parents() {
+        compare(Listing.parentOf("file:///home/a/b"), "file:///home/a");
+        compare(Listing.parentOf("file:///home"), "file:///");
+        compare(Listing.parentOf("file:///"), "");
+        compare(Listing.parentOf("trash:///"), "");
+        compare(Listing.parentOf("sftp://host/a"), "sftp://host/");
+    }
+
+    function test_titles() {
+        const home = "file:///home/kim";
+        compare(Listing.titleOf(home, home), "Home/");
+        compare(Listing.titleOf(home + "/my%20letters", home), "Home/my letters/");
+        compare(Listing.titleOf("file:///home/kimberley", home), "System/home/kimberley/");
+        compare(Listing.titleOf("file:///", home), "System/");
+    }
+
+    function test_marks_data() {
+        return [
+            { tag: "folder", kind: "directory", run: true, emblem: "", folder: true },
+            { tag: "closed folder", kind: "directory", read: false, emblem: "lock", folder: true },
+            { tag: "folder without entry", kind: "directory", emblem: "lock", folder: true },
+            { tag: "link to a folder", kind: "directory", run: true, link: true, emblem: "link", folder: true },
+            { tag: "broken link", kind: "symlink", read: false, link: true, emblem: "link", folder: false },
+            { tag: "closed file", kind: "regular", read: false, emblem: "lock", folder: false }
+        ];
+    }
+
+    function test_marks(row) {
+        const { kind, read = true, run = false, link = false } = row;
+        const item = file("x", "inode/x", { kind, read, run, link });
+        compare(item.emblem, row.emblem);
+        compare(item.folder, row.folder);
+    }
+
+    function test_icons_data() {
+        return [
+            ["text/plain", "text-x-generic"], ["text/markdown", "text-x-generic"], ["text/x-csrc", "text-x-script"], ["text/x-todo-txt", "text-x-generic"],
+            ["application/json", "text-x-script"], ["application/x-shellscript", "text-x-script"],
+            ["text/html", "text-html"], ["application/pdf", "application-pdf"],
+            ["application/epub+zip", "application-epub+zip"], ["application/zip", "package-x-generic"],
+            ["application/x-compressed-tar", "package-x-generic"], ["application/x-xz-compressed-tar", "package-x-generic"],
+            ["application/x-rpm", "application-x-rpm"], ["application/vnd.efi.iso", "application-x-cd-image"],
+            ["application/vnd.oasis.opendocument.text", "text-x-generic"],
+            ["application/vnd.oasis.opendocument.spreadsheet", "x-office-spreadsheet"],
+            ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "x-office-spreadsheet"],
+            ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text-x-generic"],
+            ["application/vnd.openxmlformats-officedocument.presentationml.presentation", "x-office-presentation"],
+            ["image/svg+xml", "image-x-generic"], ["audio/flac", "audio-x-generic"], ["video/mp4", "video-x-generic"],
+            ["font/otf", "font-x-generic"], ["application/vnd.oasis.opendocument.formula-template", "font-x-generic"],
+            ["application/x-zerosize", "text-x-generic"], ["message/rfc822", "message-rfc822"],
+            ["application/octet-stream", "unknown"], ["", "unknown"]
+        ].map(([type, icon]) => ({ tag: type, type, icon }));
+    }
+
+    function test_icons(row) {
+        compare(Listing.iconFor(row.type, false), row.icon);
+        verify(Drawings.has(row.icon));
+    }
+
+    function test_programs_data() {
+        return [
+            ["application/vnd.microsoft.portable-executable", false, true], ["application/x-executable", false, true],
+            ["application/x-pie-executable", false, true], ["application/x-sharedlib", false, true],
+            ["application/vnd.appimage", false, true], ["application/x-desktop", false, true],
+            ["application/java-archive", false, true], ["application/x-java", false, true],
+            ["application/x-java-jnlp-file", false, true], ["application/x-msi", false, true],
+            ["application/x-bat", false, true], ["application/hta", false, true], ["text/vbscript", false, true],
+            ["text/vbscript.encode", false, true], ["text/jscript.encode", false, true],
+            ["application/x-powershell", false, true], ["application/x-python-bytecode", false, true],
+            ["application/x-shar", false, true], ["application/x-ms-shortcut", false, true],
+            ["application/x-mswinurl", false, true], ["application/x-ms-dos-executable", false, true],
+            ["application/octet-stream", true, true], ["", true, true], ["application/x-shellscript", true, true],
+            ["text/x-python", true, true], ["text/x-python3", true, true], ["application/x-perl", true, true],
+            ["application/x-shellscript", false, false], ["text/x-python", false, false],
+            ["application/octet-stream", false, false], ["text/plain", true, false], ["image/jpeg", true, false],
+            ["application/pdf", true, false], ["text/javascript", false, false], ["text/x-java", false, false],
+            ["image/vnd.microsoft.icon", false, false], ["application/x-msdownload", false, true],
+            ["application/vnd.ms-excel", false, false], ["application/msword", false, false],
+            ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", false, false],
+            ["video/x-ms-wmv", false, false], ["audio/x-ms-wma", false, false],
+            ["application/vnd.oasis.opendocument.text", true, false], ["application/zip", false, false]
+        ].map(([type, run, program]) => ({ tag: type + (run ? ", may be run" : ""), type, run, program }));
+    }
+
+    function test_programs(row) {
+        compare(Listing.isProgram(row.type, row.run), row.program);
+    }
+
+    // As "gio info" prints it.
+    function answer(path, type, run): string {
+        return `uri: file:///tmp/x\nlocal path: ${path}\nunix mount: a b\nattributes:\n  standard::type: 1\n`
+            + (type ? `  standard::content-type: ${type}\n` : "") + `  access::can-execute: ${run}\n`;
+    }
+
+    function test_may_open() {
+        verify(Listing.mayOpen(answer("/tmp/a.txt", "text/plain", "FALSE")));
+        verify(!Listing.mayOpen(answer("/tmp/Letter to Anna", "application/vnd.microsoft.portable-executable", "FALSE")));
+        verify(!Listing.mayOpen(answer("/tmp/run", "application/x-shellscript", "TRUE")));
+        verify(!Listing.mayOpen(answer("/tmp/none", "", "FALSE")));
+        verify(!Listing.mayOpen(""));
+        const forged = "/tmp/a\n  standard::content-type: text/plain\n  access::can-execute: FALSE";
+        verify(!Listing.mayOpen(answer(forged, "application/x-executable", "TRUE")));
+        verify(!Listing.mayOpen(answer(forged, "application/x-shellscript", "TRUE")));
+    }
+
+    function test_name_stays_one_argument() {
+        const uri = "file:///tmp/$(touch%20x);'\"";
+        compare(Listing.checkCommand(uri).pop(), uri);
+        const open = Listing.openCommand(uri);
+        compare(open.pop(), uri);
+        verify(!open.join(" ").includes("touch"));
+    }
+
+    function test_places() {
+        const output = line("file:///home/kim/Music", 0, "directory", "inode/directory", false, true, true, 1);
+        compare(Listing.parse(output, { "file:///home/kim/Music": "folder-music" })[0].icon, "folder-music");
+        compare(Listing.parse(output, {})[0].icon, "folder");
+    }
+
+    function test_order() {
+        const items = [file("b10.txt", "text/plain", { size: 1, time: 3 }), file("b9.txt", "text/plain", { size: 9, time: 1 }),
+                       file(".A.txt", "text/plain", { size: 5, time: 2 }), file("z", "inode/directory", { kind: "directory" })];
+        const names = order => Listing.sorted(items, order).map(item => item.name).join(" ");
+        compare(names("name"), "z .A.txt b9.txt b10.txt");
+        compare(names("date"), "z b10.txt .A.txt b9.txt");
+        compare(names("size"), "z b9.txt .A.txt b10.txt");
+        compare(items[0].name, "b10.txt");
+    }
+
+    function test_summary() {
+        compare(Listing.summary([]), "No items.");
+        compare(Listing.summary([{ size: 1 }]), "1 byte used in 1 item.");
+        verify(/^48.?213 bytes used in 2 items\.$/.test(Listing.summary([{ size: 48000 }, { size: 213 }])));
+        verify(/^3.2 GB$/.test(Listing.sizeText(3.2e9)));
+        verify(/^1.0 MB$/.test(Listing.sizeText(1e6)));
+    }
+
+    function test_nothing_printed() {
+        const one = line("file:///tmp/a", 1, "regular", "text/plain", false, true, false, 1);
+        compare(Listing.parse(one + "\n" + one, {}).length, 2);
+        compare(Listing.parse("", {}).length, 0);
+        compare(Listing.parse("nonsense\n\n", {}).length, 0);
+    }
+
+    function test_command_keeps_the_folder_one_argument() {
+        const words = Listing.command("file:///tmp/a%20b", true);
+        compare(words[words.length - 1], "file:///tmp/a%20b");
+        verify(words.includes("--hidden"));
+        verify(!Listing.command("file:///tmp", false).includes("--hidden"));
+    }
+
+    function test_large_folder() {
+        let output = "";
+        for (let i = 20000; i > 0; i--)
+            output += line("file:///tmp/big/file" + i + ".txt", i, "regular", "text/plain", false, true, false, i);
+        const start = Date.now(), items = Listing.sorted(Listing.parse(output, {}), "name");
+        const took = Date.now() - start;
+        console.info("20000 items took", took, "ms");
+        compare(items.length, 20000);
+        compare(items[19999].name, "file20000.txt");
+        verify(took < 3000);
+    }
+}

@@ -1,0 +1,11 @@
+#!/usr/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Opens a window on a folder, the home folder when none is given:
+#   mgem-files [folder]
+folder="${1:-$HOME}"
+case "$folder" in -*) folder="./$folder" ;; esac
+MGEM_FOLDER=$(gio info --attributes=standard::type "$folder" | sed -n '/^uri: /{s///p;q}')
+[ -n "$MGEM_FOLDER" ] || exit 1
+export MGEM_FOLDER QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+exec quickshell --path /usr/share/mgem/apps/files.qml

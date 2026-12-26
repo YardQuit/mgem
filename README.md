@@ -5,9 +5,10 @@ its character from GEM, the desktop of the Atari ST: flat black on white, a menu
 bar, icons on the desktop and small accessories. It adds what a desktop has
 learned since: windows can float, scroll in a strip or tile in a grid.
 
-It is at an early stage: the window frame, scroll bars, icons, buttons and menus
-are there, and the menu bar, desktop icons and file window are not. In a session,
-`mgem-demo frame`, `mgem-demo icons` and `mgem-demo controls` show them.
+It is at an early stage. There is a file window that shows folders and opens
+files, `mgem-files`, but no menu bar and no desktop icons. In a session,
+`mgem-demo frame`, `mgem-demo icons` and `mgem-demo controls` show the parts it
+is made of.
 [uri](https://github.com/YardQuit/uri) is a Fedora image with MGEM installed, for
 testing. `packaging/build-rpm.sh` builds the package.
 
