@@ -93,6 +93,7 @@ PanelWindow {
         MenuItem { text: qsTr("About MGEM..."); onTriggered: win.aboutRequested() }
         MenuItem { line: true }
         MenuItem { text: qsTr("Control Panel..."); keys: "Super+C"; onTriggered: win.start("mgem-control") }
+        MenuItem { text: qsTr("Drives..."); present: win.status.hasHomeport; onTriggered: win.start("mgem-drives") }
         MenuItem { line: true }
         MenuItem { text: qsTr("Log out..."); onTriggered: win.logoutRequested() }
     }

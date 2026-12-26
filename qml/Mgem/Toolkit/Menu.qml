@@ -39,7 +39,7 @@ Item {
     implicitWidth: {
         let widest = 0;
         for (const item of items)
-            if (!item.line)
+            if (!item.line && item.present)
                 widest = Math.max(widest, textWidth(item.text)
                     + (item.keys ? textWidth("  " + item.keys) : 0));
         return pixels.snap(Math.max(minimumWidth, Math.ceil(widest + indent) + 9 + 2 * (padding + edge)));
@@ -59,7 +59,8 @@ Item {
     }
 
     function usable(index: int): bool {
-        return index >= 0 && index < items.length && !items[index].line && items[index].enabled;
+        return index >= 0 && index < items.length && !items[index].line && items[index].enabled
+            && items[index].present;
     }
 
     function textWidth(text: string): real {
@@ -68,7 +69,7 @@ Item {
     }
 
     function heightOf(item: MenuItem): real {
-        return pixels.snap(item.line ? 11 : Theme.fontSize + 12);
+        return !item.present ? 0 : pixels.snap(item.line ? 11 : Theme.fontSize + 12);
     }
 
     /*! Position of the item that can be chosen at the height \a y, or -1. */
@@ -149,6 +150,7 @@ Item {
             id: row
             required property int index
             readonly property MenuItem item: menu.items[index]
+            visible: item.present
             readonly property bool lit: menu.current === index
             readonly property color ink: !item.enabled ? Theme.dim : lit ? Theme.paper : Theme.ink
 

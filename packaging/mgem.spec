@@ -25,6 +25,7 @@ Requires:       xkeyboard-config
 # Two stores for passwords would both answer for org.freedesktop.secrets, so
 # Plasma's is left to do it where it is installed.
 Recommends:     (gnome-keyring or kf6-kwallet)
+Recommends:     homeport
 Recommends:     hyprland-guiutils
 Recommends:     xdg-desktop-portal-hyprland
 
@@ -55,6 +56,7 @@ install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/themes themes/*.json
 %{_bindir}/mgem
 %{_bindir}/mgem-control
 %{_bindir}/mgem-demo
+%{_bindir}/mgem-drives
 %{_bindir}/mgem-files
 %{_bindir}/mgem-session
 %{_bindir}/mgem-shell

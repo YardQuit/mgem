@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Services.Pipewire
 import Quickshell.Services.UPower
 
@@ -19,6 +20,9 @@ Scope {
         : (cell.state === UPowerDeviceState.Charging ? qsTr("Chg %1%") : qsTr("Bat %1%"))
             .arg(Math.round(cell.percentage * 100))
 
+    /*! Whether Homeport, which the Drives window shows, is installed. */
+    property bool hasHomeport: false
+
     readonly property PwNodeAudio sound: Pipewire.defaultAudioSink?.ready ? Pipewire.defaultAudioSink.audio : null
     readonly property UPowerDevice cell: UPower.displayDevice
 
@@ -31,6 +35,12 @@ Scope {
     function changeVolume(steps: real) {
         if (sound)
             sound.volume = Math.max(0, Math.min(1, sound.volume + steps * 0.05));
+    }
+
+    Process {
+        command: ["sh", "-c", "command -v homeport"]
+        running: true
+        onExited: code => status.hasHomeport = code === 0
     }
 
     SystemClock { id: time; precision: SystemClock.Minutes }

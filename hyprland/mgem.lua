@@ -97,7 +97,7 @@ hl.config({
 hl.window_rule({ name = "own-line", match = { class = "^mgem-.*" }, border_size = 0 })
 
 -- Accessories float in every mode, as dialogs do.
-hl.window_rule({ name = "accessories", match = { class = "^mgem-(control|shell)$" }, float = true, tag = "+mgem-small" })
+hl.window_rule({ name = "accessories", match = { class = "^mgem-(control|drives|shell)$" }, float = true, tag = "+mgem-small" })
 
 mgem = dofile("/usr/share/mgem/hypr/modes.lua")
 mgem.start(state .. "/modes.json", look)

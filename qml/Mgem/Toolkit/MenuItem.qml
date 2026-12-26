@@ -10,6 +10,8 @@ QtObject {
     property bool checked: false
     /*! Whether it can be chosen. */
     property bool enabled: true
+    /*! Whether it is in the menu at all. */
+    property bool present: true
     /*! A line between choices. The other properties are then not used. */
     property bool line: false
 

@@ -64,6 +64,18 @@ Item {
             compare(sides.signalArguments.map(found => found[0]), [1, -1]);
         }
 
+        function test_left_out() {
+            const height = menu.implicitHeight, item = menu.items[3];
+            item.present = false;
+            verify(menu.implicitHeight < height);
+            verify(!findChild(menu, "row3").visible);
+            keyClick(Qt.Key_Down);
+            keyClick(Qt.Key_Down);
+            compare(menu.current, 4, "the keys pass over it");
+            item.present = true;
+            compare(menu.implicitHeight, height);
+        }
+
         function test_click_closes_first() {
             mouseClick(menu, 50, rowMiddle(3));
             compare(scene.log.join(), "close,Sort by name");
