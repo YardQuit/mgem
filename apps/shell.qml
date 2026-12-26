@@ -34,6 +34,11 @@ ShellRoot {
         values: config.values
         onBattery: power.onBattery
         onScreensAsked: on => screenSetup.light(on)
+        onLockFailed: {
+            message.title = qsTr("Not locked");
+            message.text = qsTr("The screen could not be locked. The journal says more: journalctl -t mgem-lock");
+            message.visible = true;
+        }
     }
 
     Variants {
@@ -42,6 +47,7 @@ ShellRoot {
         DimWindow {
             required property ShellScreen modelData
             screen: modelData
+            black: idle.black
         }
     }
 
@@ -49,6 +55,7 @@ ShellRoot {
         settings: config
         modes: workspaceModes
         onAboutRequested: about.visible = true
+        onLockRequested: idle.lock()
         onLogoutRequested: logout.visible = true
     }
 

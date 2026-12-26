@@ -97,6 +97,8 @@ Page {
 
     Rule { page: page }
 
+    Wait { label: qsTr("Lock after"); setting: "lockAfter" }
+    SettingChoice { page: page; label: qsTr("Lock at sleep"); setting: "sleepLocks" }
     SettingChoice {
         page: page
         label: qsTr("Power button")

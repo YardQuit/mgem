@@ -36,6 +36,8 @@ Item {
     property Flickable flickable: null
     /*! Screen pixels to one unit of length. */
     property real ratio: 1
+    /*! Whether there is a close box, in the forms that have one. */
+    property bool closable: true
     /*! Whether the frame draws the window's outer line. False where the compositor draws one. */
     property bool outlined: form !== Frame.Clean
     /*! Radius of the corners. The compositor cuts the contents to it. */
@@ -96,7 +98,7 @@ Item {
                 objectName: "closeBox"
                 width: visible ? titleBar.height : 0
                 height: titleBar.height - frame.pixels.line
-                visible: frame.form !== Frame.Thin
+                visible: frame.closable && frame.form !== Frame.Thin
                 mark: "close"
                 label: qsTr("Close")
                 pixels: frame.pixels
@@ -107,9 +109,9 @@ Item {
 
             Item {
                 id: middle
-                x: closeBox.width
+                x: closeBox.visible ? closeBox.width : frame.pixels.snap(10)
                 y: frame.pixels.snap((titleBar.height - frame.pixels.line - height) / 2)
-                width: parent.width - closeBox.width - fullBox.width
+                width: parent.width - x - fullBox.width
                        - (frame.form === Frame.Accessory ? frame.pixels.snap(10) : 0)
                 height: frame.pixels.snap(12) + frame.pixels.line
 

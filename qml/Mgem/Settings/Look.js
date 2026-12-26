@@ -54,6 +54,9 @@ const settingRules = {
     batteryOff: { value: 5, from: 0, to: 60 },
     batterySleep: { value: 15, from: 0, to: 120 },
     powerKey: { value: "", form: /^(|sleep|none)$/ },
+    // In minutes, on mains and on battery alike.
+    lockAfter: { value: 15, from: 0, to: 120 },
+    sleepLocks: { value: true },
     lid: { value: "", form: /^(|none)$/ }
 };
 

@@ -94,6 +94,7 @@ hl.config({
         -- mgem-shell switches the screens on again. This is for the case that it has ended.
         key_press_enables_dpms = true,
         mouse_move_enables_dpms = true,
+        allow_session_lock_restore = true, -- a new lock screen may take over from one that crashed
     },
     ecosystem = { no_update_news = true, no_donation_nag = true },
     cursor = {
@@ -151,6 +152,8 @@ for workspace = 1, 9 do
     hl.bind(super .. workspace, hl.dsp.focus({ workspace = workspace }))
     hl.bind(super .. "SHIFT + " .. workspace, hl.dsp.window.move({ workspace = workspace }))
 end
+-- On a locked screen too: it brings back a lock screen that has gone.
+hl.bind(super .. "Escape", hl.dsp.exec_cmd("mgem-lock"), { locked = true })
 -- The keys for sound and brightness work on a locked screen too.
 local function own_key(key, command, repeating)
     hl.bind("XF86" .. key, hl.dsp.exec_cmd(command), { locked = true, repeating = repeating })
@@ -159,7 +162,8 @@ local output, input = "@DEFAULT_AUDIO_SINK@", "@DEFAULT_AUDIO_SOURCE@"
 own_key("AudioRaiseVolume", "wpctl set-mute " .. output .. " 0; wpctl set-volume -l 1 " .. output .. " 5%+", true)
 own_key("AudioLowerVolume", "wpctl set-volume " .. output .. " 5%-", true)
 own_key("AudioMute", "wpctl set-mute " .. output .. " toggle", false)
-own_key("AudioMicMute", "wpctl set-mute " .. input .. " toggle", false)
+-- Nobody opens the microphone of a locked computer.
+own_key("AudioMicMute", "wpctl set-mute " .. input .. ' $(hyprctl -j locked | grep -q true && echo 1 || echo toggle)', false)
 -- Even steps for the eye. The lowest is very dim, but not off.
 own_key("MonBrightnessUp", "brightnessctl --class=backlight --exponent=4 --min-value=2 set 5%+", true)
 own_key("MonBrightnessDown", "brightnessctl --class=backlight --exponent=4 --min-value=2 set 5%-", true)

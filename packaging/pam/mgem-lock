@@ -1,0 +1,4 @@
+#%PAM-1.0
+# MGEM's lock screen: the password of the account, as the system checks it where there
+# is no fingerprint reader to wait for. Only "auth" is asked.
+auth       include      password-auth

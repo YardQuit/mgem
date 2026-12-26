@@ -1,0 +1,3 @@
+module Mgem.Lock
+LockAuth 1.0 LockAuth.qml
+LockDialog 1.0 LockDialog.qml

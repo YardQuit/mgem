@@ -15,7 +15,7 @@ Control Panel sets the look, the windows, the pointer and the keyboard with its
 layouts. It also sets up the screens: a change goes back by itself unless it is
 kept. The Sound page has the devices, the microphone and the volume of each program
 that plays. The Power page has the battery, the power profile, and when the screens go
-off and the computer sleeps. Where [Homeport](https://github.com/YardQuit/homeport) is installed, the
+off, the computer sleeps and the screen is locked. Where [Homeport](https://github.com/YardQuit/homeport) is installed, the
 Desk menu shows the computer's drives and where they are mounted. In a session,
 `mgem-demo frame`, `mgem-demo icons` and `mgem-demo controls` show the parts it
 is made of. [uri](https://github.com/YardQuit/uri) is a Fedora image with MGEM
@@ -42,6 +42,7 @@ active window then has a coloured frame.
 | Super+Shift+arrows  | Move the window                 |
 | Super+Ctrl+arrows   | Change its size                 |
 | Super+Q             | Close it                        |
+| Super+Escape        | Lock the screen                 |
 
 The keys for volume, mute, the microphone and brightness work too.
 
@@ -61,6 +62,16 @@ and is followed while the session runs:
 
 A theme is a small file; `themes/` has the ones that come with MGEM. Your own go in
 `~/.local/share/mgem/themes`.
+
+## Locking the screen
+
+Super+Escape, the Desk menu, `mgem-lock` and `loginctl lock-session` lock the screen. It is
+also locked before the computer sleeps and after 15 minutes without use; the Power page
+changes both. Your password opens it, checked by the system through `/etc/pam.d/mgem-lock`.
+
+If the lock screen crashes, the session stays hidden and a new one appears within a second or
+two. If it does not, press Super+Escape. If that does not help either, press Ctrl+Alt+F3, log
+in there and run `pkill -KILL -f apps/lock.qml`: a new lock screen starts.
 
 ## License
 

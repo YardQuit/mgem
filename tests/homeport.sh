@@ -32,8 +32,8 @@ check() {
 }
 titles() { hyprctl -j clients | jq -r '[.[].title] | sort | join(" ")'; }
 
-# The fourth line of the Desk menu is "Drives..." or, without Homeport, "Log out...".
-point 30 14; click; point 60 119; click; sleep 0.8
+# The last line of the Desk menu, "Log out...", is further down when there is "Drives...".
+point 30 14; click; point 60 145; click; sleep 0.8
 check "without Homeport the menu has no Drives" "$(titles)" "Log out"
 type -k Escape; sleep 0.3
 

@@ -7,4 +7,4 @@ Question 1.0 Question.qml
 Tones 1.0 Tones.js
 internal BarWindow BarWindow.qml
 internal Status Status.qml
-internal Wallpaper Wallpaper.qml
+Wallpaper 1.0 Wallpaper.qml

@@ -1,0 +1,98 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Locks the screen:
+#   mgem-lock                  lock it, and end when it is unlocked
+#   mgem-lock wait [SECONDS]   lock it, and end as soon as Hyprland has hidden the
+#                              session, or fail after so many seconds, 4 unless given
+#
+# One lock screen runs at a time. If it crashes, Hyprland keeps the session hidden and
+# a new one is started. Super+Escape does that too, when this script is gone as well.
+set -uo pipefail
+guard="${XDG_RUNTIME_DIR:?}/mgem-lock.guard"
+locked="$XDG_RUNTIME_DIR/mgem-locked"
+
+say() { logger -t mgem-lock "$1"; }
+is_hidden() { hyprctl -j locked 2> /dev/null | grep -q '"locked": *true'; }
+
+if [ "${1:-}" = wait ]; then
+    # Without a lock screen the file is left from one that was killed.
+    flock -n "$guard" rm -f "$locked"
+    setsid --fork "$0" > /dev/null 2>&1 < /dev/null
+    end=$((SECONDS + ${2:-4}))
+    while [ "$SECONDS" -lt "$end" ]; do
+        # The file counts only while a lock screen runs and Hyprland agrees.
+        [ -s "$locked" ] && ! flock -n "$guard" true && is_hidden && exit 0
+        sleep 0.1
+    done
+    say "Hyprland has not confirmed the lock in time"
+    exit 1
+fi
+
+# The lock screen inherits this, so the guard holds also without this script.
+# "mgem-lock wait" takes the guard for a moment to look at it.
+exec 9>> "$guard"
+if ! flock -w 1 9; then
+    for _ in 1 2 3 4; do
+        is_hidden && exit 0
+        sleep 1
+    done
+    # A lock screen that had its password, and so emptied the file, but hangs as it ends would
+    # keep the screen from being locked again. One that is only slow to start is left alone.
+    old="$(cat "$guard")"
+    if [ -e "$locked" ] && [ ! -s "$locked" ] && [[ $old =~ ^[0-9]+$ ]] && [ "$(cat "/proc/$old/comm" 2> /dev/null)" = quickshell ]; then
+        say "A lock screen that hides nothing is ended"
+        kill -KILL "$old"
+    fi
+    flock -w 2 9 || { say "Another lock screen is in the way"; exit 1; }
+fi
+: > "$guard"
+
+export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+# A window with a crash report could not be seen, and an update must not reload a lock.
+export QS_DISABLE_CRASH_HANDLER=1 QS_DISABLE_FILE_WATCHER=1
+export QT_QPA_PLATFORM=wayland
+unset QT_QPA_PLATFORMTHEME
+# What a crash leaves on the disk could have the password in it.
+ulimit -c 0
+
+finish() {
+    rm -f "$locked"
+    hyprctl eval 'hl.config({ misc = { lockdead_screen_delay = 1000 } })' > /dev/null 2>&1
+    exit "$1"
+}
+held=no
+tries=0
+while true; do
+    if is_hidden; then
+        held=yes
+        # Hyprland shows the session for this long while a new lock screen takes over.
+        hyprctl eval 'hl.config({ misc = { lockdead_screen_delay = 0 } })' > /dev/null 2>&1
+    fi
+    rm -f "$locked"
+    quickshell --path /usr/share/mgem/apps/lock.qml &
+    echo "$!" > "$guard"
+    wait "$!"
+    code=$?
+    # It crashed after the password was right and Hyprland had opened the session.
+    [ -e "$locked" ] && [ ! -s "$locked" ] && ! is_hidden && finish 0
+    [ -e "$locked" ] && held=yes
+    rm -f "$locked"
+    [ "$code" = 10 ] && finish 0
+    if [ "$code" = 11 ] && [ "$held" = no ]; then
+        say "Hyprland has refused the lock"
+        finish 1
+    fi
+    say "The lock screen has ended with $code"
+    # Hyprland is gone after a logout. A single failure to answer is no proof of that.
+    for _ in $(seq 10); do hyprctl -j version > /dev/null 2>&1 && break; sleep 0.5; done
+    hyprctl -j version > /dev/null 2>&1 || exit 1
+    tries=$((tries + 1))
+    if [ "$held" = no ] && [ "$tries" -ge 5 ]; then
+        say "The lock screen does not start"
+        finish 1
+    fi
+    # A picture that cannot be read must not keep the lock screen away.
+    export MGEM_LOCK_PLAIN=1
+    sleep 0.3
+done

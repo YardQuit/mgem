@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Checks in a real MGEM session what happens when nobody uses the computer: "power.sh idle"
-# the times, "power.sh keys" the power button and the lid. A minute lasts a second here, and
+# the times, "power.sh keys" the power button and the lid, "power.sh lock" when the screen is locked,
+# "power.sh asleep" that it is locked before the computer sleeps by itself. A minute lasts a second here, and
 # systemctl, busctl, gdbus and systemd-inhibit are stand-ins: nothing goes to sleep. Runs
 # inside a session on a screen of 1280 x 720 at scale 1, started by "dev session".
 set -uo pipefail
@@ -43,7 +44,14 @@ check() {
 set_to() { echo "$1" > ~/.config/mgem/settings.json; sleep 0.4; }
 lit() { hyprctl -j monitors | jq -r '.[0].dpmsStatus'; }
 dim() { hyprctl -j layers | jq '[.. | objects | select(.namespace? == "mgem-dim")] | length'; }
+screen() { echo "$(lit) $(dim)"; }
 sleeps() { grep -c suspend "$POWER/calls"; }
+# Waits up to five seconds for what a command prints to become this.
+soon() { # what is checked, what is expected, command
+    local found
+    for _ in $(seq 50); do found="$("$3")"; [ "$found" = "$2" ] && break; sleep 0.1; done
+    check "$1" "$found" "$2"
+}
 held() { (cd "$POWER" && ls -d held-* 2> /dev/null | sed 's/held-//' | xargs); }
 shell() {
     for process in /proc/[0-9]*; do
@@ -53,8 +61,8 @@ shell() {
 }
 
 shell -TERM
-set_to '{ "mainsDim": 0, "mainsOff": 0 }'
-hyprctl eval "hl.exec_cmd('env PATH=$POWER/bin:$PATH POWER=$POWER MGEM_MINUTE=1 mgem-shell > /tmp/shell.log 2>&1')" > /dev/null
+set_to '{ "mainsDim": 0, "mainsOff": 0, "lockAfter": 0, "sleepLocks": false }'
+hyprctl eval "hl.exec_cmd('env XDG_SESSION_ID=22 PATH=$POWER/bin:$PATH POWER=$POWER MGEM_MINUTE=1 mgem-shell > /tmp/shell.log 2>&1')" > /dev/null
 sleep 2
 
 if [ "$1" = keys ]; then
@@ -62,41 +70,88 @@ if [ "$1" = keys ]; then
     check "at first the button and the lid are the system's" "$(held)" ""
     type -k XF86PowerOff; sleep 0.5
     check "and the button does nothing here" "$(sleeps)" 0
-    set_to '{ "mainsDim": 0, "mainsOff": 0, "powerKey": "sleep", "lid": "none" }'
-    check "both are taken" "$(held)" "handle-lid-switch handle-power-key"
+    set_to '{ "mainsDim": 0, "mainsOff": 0, "powerKey": "sleep", "lid": "none", "lockAfter": 0, "sleepLocks": false }'
+    soon "both are taken" "handle-lid-switch handle-power-key" held
     type -k XF86PowerOff; sleep 0.5
     check "the button sends it to sleep" "$(sleeps)" 1
     echo "/org/freedesktop/login1: org.freedesktop.login1.Manager.PrepareForSleep (false,)" >> "$POWER/login"
     sleep 0.3
     type -k XF86PowerOff; sleep 0.5
     check "the press that wakes it does not" "$(sleeps)" 1
-    set_to '{ "mainsDim": 0, "mainsOff": 0, "powerKey": "none" }'
-    check "the lid is given back" "$(held)" "handle-power-key"
+    set_to '{ "mainsDim": 0, "mainsOff": 0, "powerKey": "none", "lockAfter": 0, "sleepLocks": false }'
+    soon "the lid is given back" "handle-power-key" held
     sleep 3
     type -k XF86PowerOff; sleep 0.5
     check "the button does nothing" "$(sleeps)" 1
     shell -KILL
-    check "nothing is held after the shell" "$(held)" ""
+    soon "nothing is held after the shell" "" held
+    exit "$failed"
+fi
+
+is_locked() { hyprctl -j locked | jq -r .locked; }
+unlock() { type "open sesame" -k Return; sleep 1.5; }
+if [ "$1" = asleep ]; then
+    : > "$POWER/calls"
+    set_to '{ "mainsDim": 0, "mainsOff": 0, "lockAfter": 0, "mainsSleep": 2 }'
+    asleep() { sleeps | sed 's/^[1-9][0-9]*$/yes/'; }
+    soon "it goes to sleep by itself" yes asleep
+    check "and is locked by then" "$(is_locked)" true
+    set_to '{ "mainsDim": 0, "mainsOff": 0, "lockAfter": 0 }'
+    unlock
+    printf '#!/bin/sh\nexit 1\n' > "$POWER/bin/mgem-lock"; chmod +x "$POWER/bin/mgem-lock"
+    : > "$POWER/calls"
+    set_to '{ "mainsDim": 0, "mainsOff": 0, "lockAfter": 0, "mainsSleep": 2 }'
+    told() { hyprctl -j clients | jq -r '.[].title' | grep -x "Not locked"; }
+    soon "a lock that fails is told of" "Not locked" told
+    check "and there is no sleep without it" "$(sleeps)" 0
+    set_to '{ "mainsDim": 0, "mainsOff": 0, "lockAfter": 0 }'
+    rm "$POWER/bin/mgem-lock"
+    exit "$failed"
+fi
+
+if [ "$1" = lock ]; then
+    login() { echo "/org/freedesktop/login1$1" >> "$POWER/login"; }
+    set_to '{ "mainsDim": 0, "mainsOff": 0, "lockAfter": 0 }'
+    soon "sleep is held up from the start" sleep held
+    login ": org.freedesktop.login1.Manager.PrepareForSleep (true,)"
+    for _ in $(seq 40); do [ -z "$(held)" ] && break; sleep 0.1; done
+    check "it goes on once the screen is locked" "$(held) $(is_locked) $([ -e "$XDG_RUNTIME_DIR/mgem-locked" ] && echo sign)" " true sign"
+    login ": org.freedesktop.login1.Manager.PrepareForSleep (false,)"; sleep 0.5
+    unlock
+    shell -KILL; sleep 2.5
+    soon "the next sleep is held up again, also after a crash of the shell" sleep held
+    login "/session/_322: org.freedesktop.login1.Session.Lock ()"; sleep 1.5
+    unlock
+    check "the password opens it" "$(is_locked)" false
+    login "/session/_31: org.freedesktop.login1.Session.Lock ()"; sleep 1.5
+    check "another session's lock is not ours" "$(is_locked)" false
+    login "/session/_322: org.freedesktop.login1.Session.Lock ()"; sleep 1.5
+    check "loginctl lock-session locks" "$(is_locked)" true
+    unlock
+    point 640 360
+    set_to '{ "mainsDim": 0, "mainsOff": 0, "lockAfter": 3, "sleepLocks": false }'
+    soon "sleep is not held up when it does not lock" "" held
+    sleep 4
+    check "it locks when nobody uses it" "$(is_locked)" true
+    unlock
+    check "and opens" "$(is_locked)" false
     exit "$failed"
 fi
 
 sleep 1
 check "with no times nothing happens" "$(lit) $(dim) $(sleeps)" "true 0 0"
 point 640 360
-set_to '{ "mainsDim": 2, "mainsOff": 5 }'
-sleep 2.5
-check "the screen gets dark" "$(lit) $(dim)" "true 1"
-sleep 2.5
-check "then it goes off" "$(lit) $(dim)" "false 0"
+set_to '{ "mainsDim": 2, "mainsOff": 5, "lockAfter": 0, "sleepLocks": false }'
+soon "the screen gets dark" "true 1" screen
+soon "then it goes off, all black" "false 1" screen
 point 600 300; sleep 0.3
 check "the pointer brings it back" "$(lit) $(dim)" "true 0"
-sleep 2.2
-check "it gets dark again" "$(dim)" 1
+soon "it gets dark again" 1 dim
 type a; sleep 0.2
 check "a key ends that too" "$(dim)" 0
 
 echo "sleep:idle" > "$POWER/blocked"
-set_to '{ "mainsDim": 0, "mainsOff": 2, "mainsSleep": 3 }'
+set_to '{ "mainsDim": 0, "mainsOff": 2, "mainsSleep": 3, "lockAfter": 0, "sleepLocks": false }'
 sleep 4
 check "what forbids being idle keeps it awake" "$(lit) $(sleeps)" "false 0"
 rm "$POWER/blocked"; sleep 1.5
@@ -105,8 +160,7 @@ check "and asks what else forbids it" "$(tail -n 1 "$POWER/calls" | grep -c -- -
 echo "/org/freedesktop/login1: org.freedesktop.login1.Manager.PrepareForSleep (false,)" >> "$POWER/login"
 sleep 0.5
 check "waking lights the screen" "$(lit)" true
-sleep 2.3
-check "and the times begin again" "$(lit)" false
+soon "and the times begin again" false lit
 shell -KILL
 point 640 360; sleep 0.3
 check "the screen comes back without the shell" "$(lit)" true

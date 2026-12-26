@@ -15,11 +15,13 @@ Requires:       gsettings-desktop-schemas
 Requires:       gvfs
 Requires:       hyprland >= 0.57
 Requires:       kitty
+Requires:       pam
 Requires:       qt6-qtsvg
 Requires:       qt6-qtwayland
 Requires:       quickshell >= 0.3.2
 Requires:       systemd
 Requires:       udisks2
+Requires:       util-linux
 Requires:       xdg-desktop-portal-gtk
 Requires:       xkeyboard-config
 # Two stores for passwords would both answer for org.freedesktop.secrets, so
@@ -48,6 +50,7 @@ install -d %{buildroot}%{_datadir}/mgem/qml
 cp -r qml/Mgem %{buildroot}%{_datadir}/mgem/qml/
 install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/demo tests/visual/*.qml
 install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/hypr hyprland/*.lua
+install -Dpm 0644 packaging/pam/mgem-lock %{buildroot}%{_sysconfdir}/pam.d/mgem-lock
 install -Dpm 0644 session/mgem.desktop %{buildroot}%{_datadir}/wayland-sessions/mgem.desktop
 install -Dpm 0644 session/mgem-portals.conf %{buildroot}%{_datadir}/xdg-desktop-portal/mgem-portals.conf
 install -Dpm 0755 -t %{buildroot}%{_bindir} bin/mgem bin/mgem-*
@@ -62,8 +65,10 @@ install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/themes themes/*.json
 %{_bindir}/mgem-demo
 %{_bindir}/mgem-drives
 %{_bindir}/mgem-files
+%{_bindir}/mgem-lock
 %{_bindir}/mgem-session
 %{_bindir}/mgem-shell
+%config(noreplace) %{_sysconfdir}/pam.d/mgem-lock
 %{_datadir}/mgem/
 %{_datadir}/wayland-sessions/mgem.desktop
 %{_datadir}/xdg-desktop-portal/mgem-portals.conf

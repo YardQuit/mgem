@@ -18,6 +18,8 @@ PanelWindow {
 
     /*! "About MGEM" was chosen. */
     signal aboutRequested
+    /*! "Lock screen" was chosen. */
+    signal lockRequested
     /*! "Log out" was chosen. */
     signal logoutRequested
 
@@ -102,6 +104,7 @@ PanelWindow {
         MenuItem { text: qsTr("Control Panel..."); keys: "Super+C"; onTriggered: win.start("mgem-control") }
         MenuItem { text: qsTr("Drives..."); present: win.status.hasHomeport; onTriggered: win.start("mgem-drives") }
         MenuItem { line: true }
+        MenuItem { text: qsTr("Lock screen"); keys: "Super+Escape"; onTriggered: win.lockRequested() }
         MenuItem { text: qsTr("Log out..."); onTriggered: win.logoutRequested() }
     }
 

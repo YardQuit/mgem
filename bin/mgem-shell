@@ -2,6 +2,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Runs beside Hyprland for as long as the session lasts, and passes changed
-# settings on to it. The session starts this.
+# settings on to it. The session starts this. After a crash it starts again, since
+# it also locks the screen; told to stop, it stops.
 export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
-exec quickshell --path /usr/share/mgem/apps/shell.qml
+# Quickshell would start itself again too, but not after a crash soon after the start.
+export QS_DISABLE_CRASH_HANDLER=1
+while true; do
+    quickshell --path /usr/share/mgem/apps/shell.qml
+    code=$?
+    case "$code" in 0 | 143) exit 0 ;; esac
+    logger -t mgem-shell "mgem-shell has ended with $code"
+    sleep 1
+    hyprctl -j version > /dev/null 2>&1 || exit 1
+done
