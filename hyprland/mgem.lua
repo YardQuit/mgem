@@ -127,53 +127,14 @@ hl.config({
 hl.window_rule({ name = "own-line", match = { class = "^mgem-.*" }, border_size = 0 })
 
 -- Accessories float in every mode, as dialogs do.
-hl.window_rule({ name = "accessories", match = { class = "^mgem-(bluetooth|control|drives|firewall|network|shell|ssh|users)$" }, float = true, tag = "+mgem-small" })
+hl.window_rule({ name = "accessories", match = { class = "^mgem-(bluetooth|control|drives|firewall|network|shell|shortcuts|ssh|users)$" }, float = true, tag = "+mgem-small" })
 
 mgem = dofile("/usr/share/mgem/hypr/modes.lua")
 mgem.start(state .. "/modes.json", look)
 
-local super = "SUPER + "
-hl.bind(super .. "Return", hl.dsp.exec_cmd("kitty"))
-hl.bind(super .. "Space", hl.dsp.exec_cmd("mgem launch"))
-hl.bind(super .. "A", hl.dsp.exec_cmd("mgem-programs"))
-hl.bind(super .. "F", hl.dsp.exec_cmd("mgem-files"))
-hl.bind(super .. "C", hl.dsp.exec_cmd("mgem-control"))
-hl.bind(super .. "D", hl.dsp.exec_cmd("mgem-demo"))
-hl.bind(super .. "Q", hl.dsp.window.close())
-hl.bind(super .. "SHIFT + E", hl.dsp.exit())
-hl.bind(super .. "M", function() mgem.next() end)
-hl.bind(super .. "B", hl.dsp.exec_cmd("mgem titles"))
-local steps = { left = { -40, 0 }, right = { 40, 0 }, up = { 0, -40 }, down = { 0, 40 } }
-for side, step in pairs(steps) do
-    hl.bind(super .. side, hl.dsp.focus({ direction = side }))
-    hl.bind(super .. "SHIFT + " .. side, hl.dsp.window.move({ direction = side }))
-    hl.bind(super .. "CTRL + " .. side, hl.dsp.window.resize({ x = step[1], y = step[2], relative = true }),
-        { repeating = true })
-end
-for workspace = 1, 9 do
-    hl.bind(super .. workspace, hl.dsp.focus({ workspace = workspace }))
-    hl.bind(super .. "SHIFT + " .. workspace, hl.dsp.window.move({ workspace = workspace }))
-end
--- On a locked screen too: it brings back a lock screen that has gone.
-hl.bind(super .. "Escape", hl.dsp.exec_cmd("mgem-lock"), { locked = true })
--- The keys for sound and brightness work on a locked screen too.
-local function own_key(key, command, repeating)
-    hl.bind("XF86" .. key, hl.dsp.exec_cmd(command), { locked = true, repeating = repeating })
-end
-local output, input = "@DEFAULT_AUDIO_SINK@", "@DEFAULT_AUDIO_SOURCE@"
-own_key("AudioRaiseVolume", "wpctl set-mute " .. output .. " 0; wpctl set-volume -l 1 " .. output .. " 5%+", true)
-own_key("AudioLowerVolume", "wpctl set-volume " .. output .. " 5%-", true)
-own_key("AudioMute", "wpctl set-mute " .. output .. " toggle", false)
--- Nobody opens the microphone of a locked computer.
-own_key("AudioMicMute", "wpctl set-mute " .. input .. ' $(hyprctl -j locked | grep -q true && echo 1 || echo toggle)', false)
--- Even steps for the eye. The lowest is very dim, but not off.
-own_key("MonBrightnessUp", "brightnessctl --class=backlight --exponent=4 --min-value=2 set 5%+", true)
-own_key("MonBrightnessDown", "brightnessctl --class=backlight --exponent=4 --min-value=2 set 5%-", true)
--- What it does is set in the Control Panel. Without that logind sees to it, and this does nothing.
-own_key("PowerOff", "quickshell ipc --path /usr/share/mgem/apps/shell.qml call power key", false)
-
-hl.bind(super .. "mouse:272", hl.dsp.window.drag(), { mouse = true })
-hl.bind(super .. "mouse:273", hl.dsp.window.resize(), { mouse = true })
+-- The keys that were chosen in the Shortcuts window.
+local bound, chosen = pcall(dofile, state .. "/hyprland-keys.lua")
+dofile("/usr/share/mgem/hypr/keys.lua").start(bound and type(chosen) == "table" and chosen or {})
 
 -- Hyprland leaves the keyboard with the desktop when a window is opened from there, and
 -- still calls the window used before the active one. mgem-shell sets desktop_used.

@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Mgem.Settings
+import "ShortcutRules.js" as Rules
+
+/*! Gives Hyprland the shortcuts that are saved, in mgem-shell. They are kept in a file for the next session. */
+Scope {
+    id: shortcuts
+
+    property var saved: Rules.read("")
+    /*! Whether the file could be read once. Until then Hyprland keeps the keys that it has. */
+    property bool known: false
+    /*! The keys as they are shown to people, by the name of what they do. */
+    readonly property var spoken: {
+        const found = {};
+        for (const name of Object.keys(Rules.usual))
+            found[name] = Rules.spoken(saved.keys[name] ?? Rules.usual[name]);
+        return found;
+    }
+
+    function read() {
+        const found = Rules.read(file.text());
+        if (found.broken)
+            console.warn(file.path + " is not valid JSON and is not used.");
+        else {
+            saved = found;
+            known = true;
+        }
+    }
+
+    Component.onCompleted: read()
+
+    WatchedFile {
+        id: file
+        place: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/mgem/shortcuts.json"
+        onChanged: shortcuts.read()
+    }
+
+    LazyLoader {
+        active: shortcuts.known
+
+        GeneratedFile {
+            name: "hyprland-keys.lua"
+            text: Rules.lua(shortcuts.saved)
+            onWritten: apply.running = true
+        }
+    }
+
+    Process {
+        id: apply
+        command: ["hyprctl", "reload", "config-only"]
+    }
+}

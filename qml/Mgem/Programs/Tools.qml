@@ -15,7 +15,8 @@ Scope {
         { name: qsTr("Remote"), program: "gliff", needs: "gliff" },
         { name: qsTr("Firewall"), program: "mgem-firewall", needs: "firewall-cmd" },
         { name: qsTr("SSH"), program: "mgem-ssh", needs: "ssh-keygen" },
-        { name: qsTr("Users"), program: "mgem-users", needs: "/usr/share/dbus-1/system-services/org.freedesktop.Accounts.service" }
+        { name: qsTr("Users"), program: "mgem-users", needs: "/usr/share/dbus-1/system-services/org.freedesktop.Accounts.service" },
+        { name: qsTr("Shortcuts"), program: "mgem-shortcuts", needs: "hyprctl" }
     ]
 
     /*! Those that have what they need, each with its \c name and \c program. */

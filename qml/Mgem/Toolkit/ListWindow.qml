@@ -11,6 +11,11 @@ FrameWindow {
     /*! The window is done with. */
     signal finished
 
+    /*! Goes back a step, for Escape. Returns whether there was one; if not, the window is done with. */
+    function back(): bool {
+        return inside.endSearch();
+    }
+
     form: Frame.Accessory
     resizable: true
     implicitWidth: Theme.fontSize * 36
@@ -20,7 +25,7 @@ FrameWindow {
     onClosed: finished()
 
     Shortcut { sequences: [StandardKey.Close]; onActivated: win.finished() }
-    Shortcut { sequences: [StandardKey.Cancel]; onActivated: if (!inside.endSearch()) win.finished() }
+    Shortcut { sequences: [StandardKey.Cancel]; onActivated: if (!win.back()) win.finished() }
     Shortcut { sequences: [StandardKey.Find]; onActivated: inside.find() }
 
     ListPanel {

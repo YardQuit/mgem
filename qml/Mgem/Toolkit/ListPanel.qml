@@ -71,6 +71,16 @@ Item {
         return true;
     }
 
+    /*! Gives the list the keyboard. */
+    function takeFocus() {
+        list.forceActiveFocus();
+    }
+
+    /*! Brings the chosen one into view and lights it. */
+    function reveal() {
+        list.showCurrent();
+    }
+
     function matches(item: var): bool {
         const text = [item.name, item.detail, item.words].join("\n").toLowerCase();
         return search.toLowerCase().split(/\s+/).every(word => text.includes(word));

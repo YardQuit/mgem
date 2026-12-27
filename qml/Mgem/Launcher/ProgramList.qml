@@ -15,16 +15,17 @@ Scope {
     */
     property var items: []
 
-    /*! Starts the program with this id, in a terminal if it needs one. */
-    function start(id: string) {
+    /*! Starts the program with this id, in a terminal if it needs one. Returns whether there is one. */
+    function start(id: string): bool {
         const entry = DesktopEntries.applications.values.find(entry => entry.id === id);
         if (!entry)
-            return;
+            return false;
         const command = Array.from(entry.command);
         Quickshell.execDetached({
             command: ["sh", script("start.sh"), ...(entry.runInTerminal ? ["kitty", "--"] : []), ...command],
             workingDirectory: entry.workingDirectory
         });
+        return true;
     }
 
     function script(name: string): string {

@@ -49,6 +49,12 @@ active window then has a coloured frame.
 | Super+A             | Show all programs in a window   |
 | Super+Escape        | Lock the screen                 |
 
+The Shortcuts window, `mgem-shortcuts` or in the Control Panel's list, shows all of them and
+gives them other keys: choose one, press Change... and then the new keys. Keys that something
+else has are not taken from it before you say so, and Usual gives the usual ones back. "Add a
+shortcut..." makes one for a program or a command of your own. They are kept in
+`~/.config/mgem/shortcuts.json`.
+
 The keys for volume, mute, the microphone and brightness work too.
 
 ## Programs

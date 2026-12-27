@@ -93,6 +93,7 @@ install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/themes themes/*.json
 %{_bindir}/mgem-programs
 %{_bindir}/mgem-session
 %{_bindir}/mgem-shell
+%{_bindir}/mgem-shortcuts
 %{_bindir}/mgem-ssh
 %{_bindir}/mgem-text
 %{_bindir}/mgem-users

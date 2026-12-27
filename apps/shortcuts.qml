@@ -1,0 +1,14 @@
+//@ pragma AppId mgem-shortcuts
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The Shortcuts window as a program. bin/mgem-shortcuts starts it.
+import QtQuick
+import Quickshell
+import Mgem.Settings
+import Mgem.Shortcuts
+
+ShellRoot {
+    // Dresses the window as the settings say.
+    Settings {}
+
+    ShortcutsWindow { onFinished: Qt.quit() }
+}

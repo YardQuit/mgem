@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Shortcuts
+Comment=Keyboard shortcuts
+Keywords=keys;keyboard;hotkeys;bindings;
+Icon=application-x-executable
+Exec=mgem-shortcuts
+TryExec=hyprctl
+OnlyShowIn=MGEM;
+Categories=Settings;

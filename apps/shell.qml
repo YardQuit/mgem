@@ -21,6 +21,8 @@ ShellRoot {
         colours: config.colours
     }
 
+    Shortcuts { id: shortcuts }
+
     ProgramsLook {
         values: config.values
         colours: config.colours
@@ -57,6 +59,7 @@ ShellRoot {
         id: menuBars
         settings: config
         modes: workspaceModes
+        keysOf: shortcuts.spoken
         onAboutRequested: about.visible = true
         onLauncherRequested: launcher.show(true)
         onLockRequested: idle.lock()
@@ -202,6 +205,10 @@ ShellRoot {
         function toggle(): string {
             launcher.show(!launcher.shown);
             return "ok";
+        }
+
+        function start(id: string): string {
+            return programs.start(id) ? "ok" : `There is no program "${id}".`;
         }
     }
 

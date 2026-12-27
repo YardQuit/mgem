@@ -12,6 +12,8 @@ Scope {
 
     required property Settings settings
     required property Modes modes
+    /*! The keys of the shortcuts, as Shortcuts has them \c spoken. */
+    required property var keysOf
     /*! What the desktop is doing with files, or empty. */
     property string doing
     /*! Whether the computer is kept awake. */
@@ -49,6 +51,7 @@ Scope {
             screen: modelData
             settings: root.settings
             modes: root.modes
+            keysOf: root.keysOf
             status: computer
             layouts: keyboardLayouts
             onAboutRequested: root.aboutRequested()

@@ -15,6 +15,8 @@ PanelWindow {
     required property Modes modes
     required property Status status
     required property Layouts layouts
+    /*! The keys of the shortcuts, as Shortcuts has them \c spoken. */
+    required property var keysOf
     /*! What the desktop is doing with files, or empty. */
     property string doing
     /*! Whether the computer is kept awake. */
@@ -139,7 +141,7 @@ PanelWindow {
 
         MenuItem { text: qsTr("About MGEM..."); onTriggered: win.aboutRequested() }
         MenuItem { line: true }
-        MenuItem { text: qsTr("Control Panel..."); keys: "Super+C"; onTriggered: win.start("mgem-control") }
+        MenuItem { text: qsTr("Control Panel..."); keys: win.keysOf.control; onTriggered: win.start("mgem-control") }
         ToolItem { text: qsTr("Network..."); program: "mgem-network" }
         ToolItem { text: qsTr("Bluetooth..."); program: "mgem-bluetooth" }
         ToolItem { text: qsTr("Drives..."); program: "mgem-drives" }
@@ -147,9 +149,10 @@ PanelWindow {
         ToolItem { text: qsTr("Firewall..."); program: "mgem-firewall" }
         ToolItem { text: qsTr("SSH..."); program: "mgem-ssh" }
         ToolItem { text: qsTr("Users..."); program: "mgem-users" }
+        ToolItem { text: qsTr("Shortcuts..."); program: "mgem-shortcuts" }
         MenuItem { line: true }
         MenuItem { text: qsTr("Stay awake"); checked: win.awake; onTriggered: win.awakeRequested(!checked) }
-        MenuItem { text: qsTr("Lock screen"); keys: "Super+Escape"; onTriggered: win.lockRequested() }
+        MenuItem { text: qsTr("Lock screen"); keys: win.keysOf.lock; onTriggered: win.lockRequested() }
         MenuItem { text: qsTr("Log out..."); onTriggered: win.logoutRequested() }
     }
 
@@ -157,15 +160,15 @@ PanelWindow {
         id: fileMenu
         place: 1
 
-        MenuItem { text: qsTr("Start a program..."); keys: "Super+Space"; onTriggered: win.launcherRequested() }
-        MenuItem { text: qsTr("Programs"); keys: "Super+A"; onTriggered: win.start("mgem-programs") }
+        MenuItem { text: qsTr("Start a program..."); keys: win.keysOf.launch; onTriggered: win.launcherRequested() }
+        MenuItem { text: qsTr("Programs"); keys: win.keysOf.programs; onTriggered: win.start("mgem-programs") }
         MenuItem { line: true }
-        MenuItem { text: qsTr("New file window"); keys: "Super+F"; onTriggered: win.start("mgem-files") }
-        MenuItem { text: qsTr("New terminal"); keys: "Super+Return"; onTriggered: win.start("kitty") }
+        MenuItem { text: qsTr("New file window"); keys: win.keysOf.files; onTriggered: win.start("mgem-files") }
+        MenuItem { text: qsTr("New terminal"); keys: win.keysOf.terminal; onTriggered: win.start("kitty") }
         MenuItem { line: true }
         MenuItem {
             text: qsTr("Close window")
-            keys: "Super+Q"
+            keys: win.keysOf.close
             enabled: workspaces.hasWindow
             onTriggered: workspaces.closeWindow()
         }
@@ -195,7 +198,7 @@ PanelWindow {
         MenuItem { line: true }
         MenuItem {
             text: qsTr("Title bars")
-            keys: "Super+B"
+            keys: win.keysOf.titles
             enabled: win.titleSetting !== ""
             checked: !ModeRules.isClean(win.mode, win.settings.values)
             onTriggered: win.settings.save({ [win.titleSetting]: !checked })
