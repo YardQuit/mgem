@@ -71,6 +71,12 @@ Scope {
 
     ScreenList { id: list }
 
+    // In a virtual machine the screen is as large as its window. Elsewhere this ends at once.
+    Process {
+        running: true
+        command: ["/usr/bin/bash", Qt.resolvedUrl("guest.sh").toString().replace("file://", "")]
+    }
+
     FileView {
         id: before
         path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")

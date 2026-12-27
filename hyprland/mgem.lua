@@ -31,15 +31,31 @@ local ink = "rgb(" .. look.ink .. ")"
 
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
 
+-- In a virtual machine the size of its window, from mgem-shell's guest.sh, for each screen that
+-- has none from the Control Panel. `mgem.fit` is this.
+local chosen_screens = {}
+local function fit()
+    local found_sizes, sizes = pcall(dofile, (os.getenv("XDG_RUNTIME_DIR") or "") .. "/mgem-guest.lua")
+    if not found_sizes or type(sizes) ~= "table" then return end
+    for _, screen in ipairs(sizes) do
+        if not chosen_screens[screen.output] then
+            hl.monitor({ output = screen.output, mode = screen.mode, position = "auto", scale = "auto" })
+        end
+    end
+end
+
 -- The screens that have been set up in the Control Panel.
 local off = {}
 local known, screens = pcall(dofile, state .. "/hyprland-screens.lua")
 if known and type(screens) == "table" then
     for _, screen in ipairs(screens) do
+        chosen_screens[screen.output] = true
         hl.monitor(screen)
         if screen.disabled then off[#off + 1] = screen end
     end
 end
+
+fit()
 
 -- With the last screen gone, those that were switched off come on again: a laptop's own,
 -- say, when the big one is pulled out.
@@ -148,6 +164,7 @@ hl.window_rule({ name = "accessories", match = { class = "^mgem-(bluetooth|contr
 
 mgem = dofile("/usr/share/mgem/hypr/modes.lua")
 mgem.start(state .. "/modes.json", look)
+mgem.fit = fit
 
 -- The keys that were chosen in the Shortcuts window.
 local bound, chosen = pcall(dofile, state .. "/hyprland-keys.lua")

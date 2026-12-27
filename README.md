@@ -13,7 +13,8 @@ all at once. A picture can be the wallpaper, in its own colours or in the theme'
 it with a right-click in a file window, or with `mgem wallpaper`. The Control Panel sets
 the look, the windows, the pointer and the keyboard with its layouts. It also sets up the
 screens and which of them is the main one, with the desktop icons: a change goes back by
-itself unless it is kept. Sound has the devices, the microphone, the volume of each
+itself unless it is kept. In a virtual machine the screen is as large as the machine's
+window, unless a size was chosen. Sound has the devices, the microphone, the volume of each
 program that plays, and how much a step of the wheel over the volume in the menu bar
 changes. A click there opens a slider, and the right button mutes. Power has the battery, the power profile, and when the screens go off,
 the computer sleeps and the screen is locked. Stay awake in the Desk menu holds all of
