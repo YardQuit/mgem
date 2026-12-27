@@ -13,8 +13,9 @@ all at once. A picture can be the wallpaper, in its own colours or in the theme'
 it with a right-click in a file window, or with `mgem wallpaper`. The Control Panel sets
 the look, the windows, the pointer and the keyboard with its layouts. It also sets up the
 screens and which of them is the main one, with the desktop icons: a change goes back by
-itself unless it is kept. Sound has the devices, the microphone and the volume of each
-program that plays. Power has the battery, the power profile, and when the screens go off,
+itself unless it is kept. Sound has the devices, the microphone, the volume of each
+program that plays, and how much a step of the wheel over the volume in the menu bar
+changes. A click there opens a slider, and the right button mutes. Power has the battery, the power profile, and when the screens go off,
 the computer sleeps and the screen is locked. Stay awake in the Desk menu holds all of
 that off until it is switched off or you log out. Where
 [Homeport](https://github.com/YardQuit/homeport) is installed, Drives shows the computer's
@@ -129,8 +130,8 @@ first. The arrows, or H, J, K and L, choose one. Return or a double click shows 
 them. The right button has Use as wallpaper here too.
 
 A picture opens in `mgem-pictures`, unless you have chosen another program for its kind. The
-arrows, or H, J, K and L, go to the next one in the folder and the one before, `+` and `-` or Ctrl and the wheel
-change the size, `0` fits it to the window and `1` shows it at its own size, as does a double
+arrows, or H, J, K and L, go to the next one in the folder and the one before, `+` and `-` or the wheel
+zoom in and out, `0` fits it to the window and `1` shows it at its own size, as does a double
 click. Ctrl+L turns it to the right and Ctrl+H to the left. The right button has all of these, and Use as wallpaper. The files
 are not changed. Of an animation the first picture is shown.
 
@@ -223,8 +224,10 @@ well, at any time while the question is shown. Locking the screen refuses what i
 
 ## License
 
+Copyright (C) 2026 Michael A Jones.
+
 MGEM is free software under the [GNU General Public License](LICENSE), version 3
-or any later version.
+or any later version. It comes with absolutely no warranty.
 
 MGEM is inspired by GEM and contains none of its code or artwork. It is not connected
 with Digital Research, Atari or their successors.
