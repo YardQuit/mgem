@@ -23,6 +23,13 @@ Page {
     property int current: 0
     /*! The screen that is chosen, or null. */
     readonly property var screen: draft[current] ?? null
+    /*! The name of the main screen. */
+    readonly property string main: {
+        const values = {};
+        for (const screen of draft)
+            values[screen.name] = screen.wanted;
+        return ScreenRules.mainOf(draft.filter(screen => screen.wanted.on).map(screen => screen.name), values);
+    }
 
     function want(changes: var) {
         draft = draft.map((screen, index) => index !== current ? screen
@@ -37,6 +44,13 @@ Page {
         if (!scales.includes(screen.wanted.scale))
             want({ scale: scales.reduce((best, scale) =>
                 Math.abs(scale - screen.wanted.scale) < Math.abs(best - screen.wanted.scale) ? scale : best, 1) });
+    }
+
+    /*! Makes the chosen screen the main one. */
+    function makeMain() {
+        draft = draft.map((screen, index) => Object.assign({}, screen,
+            { wanted: Object.assign({}, screen.wanted, { main: index === current }) }));
+        edited = true;
     }
 
     function apply() {
@@ -64,6 +78,7 @@ Page {
         height: page.pixels.snap(130)
         screens: page.draft
         current: page.current
+        main: page.main
         pixels: page.pixels
         onChosen: index => page.current = index
         onMoved: (index, x, y) => {
@@ -97,8 +112,22 @@ Page {
                 // The last one stays on.
                 enabled: modelData.value || page.draft.some((other, index) => index !== page.current && other.wanted.on)
                 pixels: page.pixels
-                onClicked: page.want(modelData.value ? { on: true } : { on: false, x: null, y: null })
+                onClicked: page.want(modelData.value ? { on: true } : { on: false, x: null, y: null, main: false })
             }
+        }
+    }
+
+    SettingLine {
+        page: page
+        visible: page.draft.length > 1
+        label: qsTr("Main screen")
+        Button {
+            objectName: "main"
+            text: qsTr("Has the icons")
+            checked: page.screen !== null && page.screen.name === page.main
+            enabled: page.screen?.wanted.on ?? false
+            pixels: page.pixels
+            onClicked: page.makeMain()
         }
     }
 

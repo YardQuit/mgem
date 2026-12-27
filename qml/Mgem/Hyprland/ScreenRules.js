@@ -2,7 +2,7 @@
 // The screens: what is connected, what is wanted of each, and the lines that tell
 // Hyprland. What is wanted of a screen is `on`, its `mode`, such as "1920x1080@60.00" or
 // "preferred", its `scale`, how far it is `turn`ed, in quarters, and its place, `x` and `y`,
-// or null where Hyprland is to choose.
+// or null where Hyprland is to choose. `main` is there and true for the one that has the desktop icons.
 .pragma library
 
 const nameForm = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -31,7 +31,8 @@ function connected(answer, saved) {
         wanted: {
             on: !screen.disabled, mode: saved?.[screen.name]?.mode ?? "preferred",
             scale: screen.scale > 0 ? screen.scale : 1, turn: (screen.transform ?? 0) % 4,
-            x: screen.disabled ? null : screen.x, y: screen.disabled ? null : screen.y
+            x: screen.disabled ? null : screen.x, y: screen.disabled ? null : screen.y,
+            main: saved?.[screen.name]?.main === true
         }
     }));
 }
@@ -54,13 +55,34 @@ function checked(text) {
         const isPlace = value => value === null || (Number.isInteger(value) && isBetween(value, -100000, 100000));
         if (!nameForm.test(name) || typeof screen?.on !== "boolean" || !modeForm.test(screen.mode)
                 || !isBetween(screen.scale, 0.5, 4) || ![0, 1, 2, 3].includes(screen.turn)
-                || !isPlace(screen.x) || !isPlace(screen.y))
+                || !isPlace(screen.x) || !isPlace(screen.y) || !["boolean", "undefined"].includes(typeof screen.main))
             return null;
         values[name] = {
             on: screen.on, mode: screen.mode, scale: screen.scale, turn: screen.turn, x: screen.x, y: screen.y
         };
+        if (screen.main)
+            values[name].main = true;
     }
     return values;
+}
+
+/** Returns what is wanted of the screens after `changes`. A main screen in them is the only one from then on. */
+function merged(saved, changes) {
+    const all = {}, isChosen = Object.values(changes).some(screen => screen.main);
+    for (const [name, screen] of Object.entries(Object.assign({}, saved, changes))) {
+        all[name] = Object.assign({}, screen);
+        if (isChosen && !changes[name]?.main)
+            delete all[name].main;
+    }
+    return all;
+}
+
+/**
+ * Returns the name of the main screen among those in use, `names`, or "" when there is none. Without the
+ * one that was chosen it is the first.
+ */
+function mainOf(names, values) {
+    return names.find(name => values?.[name]?.main) ?? names[0] ?? "";
 }
 
 /** Whether at least one of the connected screens, given by name, stays on. */

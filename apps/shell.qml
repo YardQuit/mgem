@@ -32,6 +32,22 @@ ShellRoot {
     Modes { id: workspaceModes }
     Screens { id: screenSetup }
 
+    // The icons go to another screen, unless they are copying files: that would break it off.
+    QtObject {
+        id: mainScreen
+        property string name
+        readonly property string wanted: screenSetup.main
+        readonly property bool held: menuBars.desktop?.copying ?? false
+
+        function follow() {
+            if (!held || !Quickshell.screens.some(screen => screen.name === name))
+                name = wanted;
+        }
+        onWantedChanged: follow()
+        onHeldChanged: Qt.callLater(follow)
+        Component.onCompleted: follow()
+    }
+
     Power { id: power }
 
     Idle {
@@ -72,7 +88,7 @@ ShellRoot {
         onEjectRequested: drives => desktop?.eject(drives)
 
         // The one with the icons, which changes files.
-        readonly property DesktopWindow desktop: desktops.instances.find(window => window.first) ?? null
+        readonly property DesktopWindow desktop: desktops.instances.find(window => window.main) ?? null
     }
 
     Variants {
@@ -82,6 +98,7 @@ ShellRoot {
         DesktopWindow {
             required property ShellScreen modelData
             screen: modelData
+            main: modelData.name === mainScreen.name
             settings: config
             onTold: (title, text, about) => message.say(title, text, about)
         }

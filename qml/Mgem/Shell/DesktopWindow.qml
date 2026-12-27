@@ -9,12 +9,13 @@ import Mgem.Hyprland
 import Mgem.Settings
 import Mgem.Toolkit
 
-/*! The desktop of one screen, below all windows: the wallpaper, and on the first screen the icons. */
+/*! The desktop of one screen, below all windows: the wallpaper, and on the main screen the icons. */
 PanelWindow {
     id: win
 
     required property Settings settings
-    readonly property bool first: screen === Quickshell.screens[0]
+    /*! Whether this is the main screen. */
+    required property bool main
 
     /*!
         The desktop was clicked and has not lost the keyboard since. Without a click it takes
@@ -58,7 +59,7 @@ PanelWindow {
     color: "transparent"
     WlrLayershell.namespace: "mgem-desktop"
     WlrLayershell.layer: WlrLayer.Background
-    WlrLayershell.keyboardFocus: !first ? WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: !main ? WlrKeyboardFocus.None
         : asking ? WlrKeyboardFocus.Exclusive
         : clicked || !workspaces.hasWindow ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
@@ -78,7 +79,7 @@ PanelWindow {
         Component.onCompleted: known = path
         onFailed: {
             console.warn("The wallpaper cannot be read: " + path);
-            if (win.first && path !== known)
+            if (win.main && path !== known)
                 win.told(qsTr("Wallpaper"), qsTr("This picture cannot be shown. It may be damaged or too large."),
                     "wallpaper");
         }
@@ -87,7 +88,7 @@ PanelWindow {
     Loader {
         id: icons
         anchors.fill: parent
-        active: win.first
+        active: win.main
         focus: true
         sourceComponent: FocusScope {
             id: contents

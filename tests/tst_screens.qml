@@ -41,6 +41,21 @@ TestCase {
         compare(Rules.checked("[]"), null);
     }
 
+    function test_main() {
+        const one = main => Object.assign({}, screen(1, 1).wanted, main === undefined ? {} : { main: main });
+        compare(Rules.mainOf(["A", "B"], {}), "A", "the first, until one is chosen");
+        compare(Rules.mainOf(["A", "B"], { B: one(true) }), "B");
+        compare(Rules.mainOf(["A"], { B: one(true) }), "A", "the chosen one is not there");
+        compare(Rules.mainOf([], null), "");
+        const read = Rules.checked(JSON.stringify({ A: one(false), B: one(true) }));
+        compare([read.A.main, read.B.main], [undefined, true]);
+        compare(Rules.checked(JSON.stringify({ A: one("yes") })), null);
+        const dock = Rules.merged({ A: one(), B: one(true) }, { A: one(true) });
+        compare([dock.A.main, dock.B.main], [true, undefined], "there is one, also when the other is not connected");
+        verify(Rules.merged({ B: one(true) }, { A: one() }).B.main, "another change leaves it");
+        compare(Rules.connected('[{"name": "B", "scale": 1}]', { B: one(true) })[0].wanted.main, true);
+    }
+
     function test_one_stays_on() {
         verify(!Rules.leavesOne({ A: { on: false } }, ["A"]));
         verify(!Rules.leavesOne({ A: { on: false }, B: { on: true } }, ["A"]), "B is not connected");

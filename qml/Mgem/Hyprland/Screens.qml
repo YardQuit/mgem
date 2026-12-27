@@ -18,6 +18,8 @@ Scope {
     property bool trial: false
     /*! How long it still waits. */
     property int seconds: 0
+    /*! The name of the main screen, which has the desktop icons. */
+    readonly property string main: Rules.mainOf(Quickshell.screens.map(screen => screen.name), list.saved)
 
     /*! Tries what \a text says, in the form of screens.json. Returns why it cannot, or an empty text. */
     function attempt(text: string): string {
@@ -32,7 +34,7 @@ Scope {
         seconds = 15;
         trial = true;
         // Screens that are not connected now keep what they had.
-        list.save(JSON.stringify(Object.assign({}, list.saved, values), null, 4) + "\n");
+        list.save(JSON.stringify(Rules.merged(list.saved, values), null, 4) + "\n");
         return "";
     }
 

@@ -6,6 +6,8 @@
 # started by "dev session", which gives it "point", "click" and "type". The parts can run
 # in sessions side by side:
 #   screens.sh trial     trying, keeping and going back
+#   screens.sh main      which screen has the icons
+#   screens.sh locked    that the lock screen can be used on both
 #   screens.sh lost      a screen that is pulled out, and a shell that ends in a trial
 set -uo pipefail
 failed=0
@@ -41,6 +43,39 @@ trial() {
     check "without an answer it comes back" "$(screens) $(titles)" "SECOND 1.5 0, WAYLAND-1 1 0 "
 }
 
+# Tells on which screens there are icons at the top left.
+icons() {
+    hyprctl -j monitors | jq -r '.[] | "\(.name) \(.x) \(.y)"' | sort | while read -r name x y; do
+        [ "$(colours "$((x + 20)),$((y + 40)) 90x70")" -gt 1 ] && echo "$name"
+    done | paste -sd,
+}
+# Tells how many colours there are in a part of the screens, "X,Y WIDTHxHEIGHT".
+colours() { grim -s 1 -g "$1" -t ppm - | tail -c "$((3 * $(tr x "*" <<< "${1##* }")))" | od -An -v -tx1 -w3 | sort -u | wc -l; }
+
+main() {
+    check "the first screen has the icons" "$(icons)" WAYLAND-1
+    local second="{\"SECOND\": $(wanted true 1 0 | sed 's/}$/, "main": true}/')}"
+    ask "$second" > /dev/null; sleep 1.6; type -k Return; sleep 1
+    check "the one that was chosen has them" "$(icons)" SECOND
+    grim /mgem/.project/tools/check/tmp-main.png 2> /dev/null
+    ask "{\"WAYLAND-1\": $(wanted true 1.25 0)}" > /dev/null; sleep 1.6; type -k Return; sleep 1
+    check "another change leaves them there" "$(icons)" SECOND
+    hyprctl output remove SECOND > /dev/null; sleep 1.5
+    check "without it they come back" "$(icons)" WAYLAND-1
+    hyprctl output create headless SECOND > /dev/null; sleep 2
+    check "and with it they return" "$(icons)" SECOND
+}
+
+locked() {
+    mgem-lock wait; sleep 1; type abc
+    grim /mgem/.project/tools/check/tmp-locked.png 2> /dev/null
+    local name x y wide high
+    while read -r name x y wide high; do
+        check "$name can be unlocked" \
+            "$([ "$(colours "$((x + wide / 2 - 100)),$((y + high / 2 - 60)) 200x120")" -gt 1 ] && echo yes)" yes
+    done < <(hyprctl -j monitors | jq -r '.[] | "\(.name) \(.x) \(.y) \(.width / .scale | floor) \(.height / .scale | floor)"')
+}
+
 lost() {
     ask "{\"WAYLAND-1\": $(wanted true 1.6 0)}" > /dev/null; sleep 1
     for process in /proc/[0-9]*; do
@@ -54,7 +89,7 @@ lost() {
     read -r x y < <(hyprctl -j clients | jq -r '.[0].at | "\(.[0]) \(.[1])"')
     press() { point $((x + $1)) $((y + $2)); click; sleep "$3"; }
     press 70 204 0.5; grim -o WAYLAND-1 /tmp/displays.png
-    press 441 111 0.3; press 369 363 0.3; press 325 403 2
+    press 441 111 0.3; press 369 403 0.3; press 325 443 2
     check "the page has a change tried" "$(screens) $(titles)" "SECOND 1 1, WAYLAND-1 1 0 Control Panel Screens"
     hyprctl dispatch 'hl.dsp.window.close({ window = "title:^Screens$" })' > /dev/null; sleep 1.5
     check "and it goes back" "$(screens) $(titles)" "SECOND 1 0, WAYLAND-1 1 0 Control Panel"
@@ -68,7 +103,7 @@ lost() {
 }
 
 case "${1:-}" in
-    trial | lost) "$1" ;;
+    trial | main | locked | lost) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"

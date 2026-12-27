@@ -326,8 +326,12 @@ Item {
             const wanted = JSON.parse(applies.signalArguments[0][0]);
             compare([wanted.A.turn, wanted.B.turn, wanted.B.mode], [0, 1, "1280x720@60.00"]);
             verify(ScreenRules.checked(applies.signalArguments[0][0]), "the shell takes it");
+            compare(findChild(panel, "map").main, "A", "the first, until one is chosen");
+            mouseClick(findChild(panel, "main"));
+            compare(findChild(panel, "map").main, "B");
             mouseClick(findChild(panel, "screen-false"));
             verify(!panel.screen.wanted.on);
+            compare(findChild(panel, "map").main, "A", "one that is off is not the main one");
             mouseClick(findChild(panel, "undoScreens"));
             verify(panel.screen.wanted.on);
             mouseClick(findChild(panel, "mode"));

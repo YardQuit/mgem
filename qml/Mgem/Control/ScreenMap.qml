@@ -11,6 +11,8 @@ Rectangle {
     /*! The screens, as ScreenRules.connected returns them. */
     property var screens: []
     property int current: 0
+    /*! The name of the main screen, which is marked. */
+    property string main: ""
     property PixelGrid pixels: PixelGrid {}
 
     /*! The screen at \a index was clicked. */
@@ -60,7 +62,9 @@ Rectangle {
             Label {
                 anchors.centerIn: parent
                 width: Math.min(implicitWidth, parent.width - 8)
-                text: map.screens[box.index]?.name ?? ""
+                readonly property string name: map.screens[box.index]?.name ?? ""
+                text: name === map.main ? qsTr("%1\nMain").arg(name) : name
+                horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
                 color: box.lit ? Theme.paper : Theme.ink
             }
