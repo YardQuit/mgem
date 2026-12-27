@@ -84,6 +84,17 @@ Item {
 
     implicitHeight: pixels.snap(place.y + place.height + 14 + foot.height) + 18
 
+    component PageButton: Button {
+        required property int index
+        objectName: "page" + index
+        visible: panel.pages[index].offered
+        width: list.width
+        text: panel.pages[index].title
+        checked: panel.current === index
+        pixels: panel.pixels
+        onClicked: panel.current = index
+    }
+
     Column {
         id: list
         x: 18
@@ -92,17 +103,8 @@ Item {
         spacing: 8
 
         Repeater {
-            model: panel.pages.length
-            Button {
-                required property int index
-                objectName: "page" + index
-                visible: panel.pages[index].offered
-                width: list.width
-                text: panel.pages[index].title
-                checked: panel.current === index
-                pixels: panel.pixels
-                onClicked: panel.current = index
-            }
+            model: panel.pages.length - 1
+            PageButton {}
         }
         // These are windows of their own.
         Repeater {
@@ -116,6 +118,8 @@ Item {
                 onClicked: panel.toolAsked(modelData.program)
             }
         }
+        // About is always the last.
+        PageButton { index: panel.pages.length - 1 }
     }
 
     Item {

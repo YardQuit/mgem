@@ -119,6 +119,19 @@ Item {
             }
         }
 
+        function test_about_is_the_last() {
+            panel.tools = [{ name: "Network", program: "mgem-network" }, { name: "Users", program: "mgem-users" }];
+            wait(0);
+            waitForRendering(panel);
+            const top = name => findChild(panel, name).mapToItem(panel, 0, 0).y;
+            verify(top("mgem-network") > top("page6"));
+            verify(top("page8") > top("mgem-users"));
+            mouseClick(findChild(panel, "page8"));
+            compare(panel.current, 8);
+            panel.tools = [];
+            panel.current = 0;
+        }
+
         function test_focus() {
             panel.current = 1;
             mouseClick(findChild(panel, "clickFocus-true"));
