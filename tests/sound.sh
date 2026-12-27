@@ -89,34 +89,38 @@ if [ "$1" = bar ]; then
 fi
 
 listeners() { pw-dump 2> /dev/null | jq '[.[] | select(.info.props["media.class"] == "Stream/Input/Audio")] | length'; }
+# The places below are those of a Control Panel whose top is at 98. It is in the middle of the
+# screen, so it starts higher when a page gets another line.
+panel_down() { hyprctl -j clients | jq '.[] | select(.class == "mgem-control") | .at[1] - 98'; }
 # How many dots of the level are black.
-level() { grim -t ppm -g "611,331 324x1" - | tail -c 972 | od -An -v -tx1 -w3 | grep -c "00 00 00"; }
+level() { grim -t ppm -g "611,$((331 + down)) 324x1" - | tail -c 972 | od -An -v -tx1 -w3 | grep -c "00 00 00"; }
 
 mgem-control > /tmp/control.log 2>&1 &
 sleep 2
+down="$(panel_down)"
 check "the microphone is not opened for the other pages" "$(listeners)" 0
-point 392 340; click; sleep 0.7
+point 392 $((340 + down)); click; sleep 0.7
 check "the page for the sound opens it" "$(listeners)" 1
 check "its level is shown" "$([ "$(level)" -gt 50 ] && echo yes)" yes
-point 916 292; click; sleep 0.5
+point 916 $((292 + down)); click; sleep 0.5
 check "the input is muted" "$(volume microphone)" "Volume: 1.00 [MUTED]"
 check "and its level is nothing" "$(level)" 0
 
-point 713 199; click; sleep 0.3
+point 713 $((199 + down)); click; sleep 0.3
 check "the slider sets the output" "$(volume speakers)" "Volume: 0.50"
-point 916 199; click; sleep 0.3
+point 916 $((199 + down)); click; sleep 0.3
 check "Mute mutes it" "$(volume speakers)" "Volume: 0.50 [MUTED]"
-point 713 412; click; sleep 0.3
+point 713 $((412 + down)); click; sleep 0.3
 check "a program has its own volume" "$(volume player)" "Volume: 0.50"
 wpctl set-volume "$(id speakers)" 0.2 2> /dev/null
 wpctl set-mute "$(id speakers)" 0 2> /dev/null
 sleep 0.4
 check "a change from elsewhere moves the slider" \
-    "$(grim -t ppm -g "652,199 1x1" - | tail -c 3 | od -An -tx1)" " ff ff ff"
+    "$(grim -t ppm -g "652,$((199 + down)) 1x1" - | tail -c 3 | od -An -tx1)" " ff ff ff"
 
-point 760 159; click; sleep 0.5
+point 760 $((159 + down)); click; sleep 0.5
 check "the list keeps the microphone closed" "$(listeners)" 0
-point 420 172; click; sleep 0.5
+point 420 $((172 + down)); click; sleep 0.5
 check "another output is used" "$(default SINK)" phones
 grim /tmp/sound-page.png
 type -k Escape; sleep 0.5
