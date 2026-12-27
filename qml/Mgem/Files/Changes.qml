@@ -106,7 +106,7 @@ Scope {
 
     /*! Stops copying. What was copied in part is taken away again; whole files stay. */
     function stop() {
-        if (!copying)
+        if (!copying || current.stopped)
             return;
         current.stopped = true;
         job.signal(15);

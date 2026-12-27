@@ -16,6 +16,8 @@ join() { # the account and the groups, which are added to those it is in
     shift
     [[ "$user" =~ ^[a-z_][a-z0-9_-]{0,30}$ ]] && id="$(id -u "$user" 2> /dev/null)" && ((id >= 1000 && id < 60000)) \
         || refuse "There is no such account"
+    # The prompt shows them all, which it could not with a long list.
+    (($# <= 12)) && [ -z "$(printf '%s\n' "$@" | sort | uniq -d)" ] || refuse "These are too many groups"
     for group; do
         # Administrators are made by AccountsService, which asks for that by its name. polkit
         # lets those in empower do everything without a password. A group can have two names.

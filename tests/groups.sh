@@ -39,7 +39,8 @@ check "it waits for others that change accounts" "$((SECONDS - start >= 1)) $?" 
 
 before="$(md5sum /etc/group)"
 for wrong in "root audio" "helper audio" "nobody audio" "none audio" "--root audio" "anna wheel" "anna root" "anna empower" "anna boss" "anna none" \
-        "anna audio,wheel" "anna 0" "anna audio wheel" "anna"; do
+        "anna audio,wheel" "anna 0" "anna audio wheel" "anna" "anna audio audio" \
+        "anna adm audio cdrom dialout disk floppy games input kvm lock tape users video"; do
     # The words are apart.
     bash "$service" user-groups $wrong > /dev/null 2>&1
     check "refused: $wrong" "$?" 2

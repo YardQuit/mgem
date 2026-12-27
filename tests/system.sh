@@ -6,6 +6,7 @@
 #   system.sh firewall
 #   system.sh ssh
 #   system.sh users
+#   system.sh leaving     the Users window, closed while it makes an account
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click" and "type".
 set -uo pipefail
@@ -39,13 +40,14 @@ cat > "$state/bin/pkexec" <<SH
 #!/bin/sh
 echo "\$*" >> "$state/told"
 [ -e "$state/refuse" ] && exit 126
-case "\$*" in *user-groups*) [ -e "$state/no-groups" ] && exit 126; exit 0 ;; esac
+case "\$*" in *user-groups*) [ -e "$state/slow" ] && sleep 2; [ -e "$state/no-groups" ] && exit 126; exit 0 ;; esac
 case "\$*" in *-on) echo active ;; *) echo inactive ;; esac > "$state/unit"
 SH
 chmod +x "$state"/bin/*
 told registered > /dev/null; rm -f "$state/told"
 all() { paste -sd, "$state/told" 2> /dev/null; }
-PATH="$state/bin:$PATH" "mgem-$1" > "$state/window" 2>&1 &
+program="$1"; [ "$1" = leaving ] && program=users
+PATH="$state/bin:$PATH" "mgem-$program" > "$state/window" 2>&1 &
 sleep 2.3; picture "$1"
 read -r x y < <(hyprctl -j clients | jq -r '.[] | select(.class | startswith("mgem-")) | .at | join(" ")')
 
@@ -123,6 +125,15 @@ print(library.crypt(b"long enough", sys.argv[1].encode()).decode() == sys.argv[1
     grim -g "$((x + 18)),$((y + 380)) 460x20" -t ppm "$state/words.ppm"
     check "and the window says so" "$(tail -c $((460 * 20 * 3)) "$state/words.ppm" | od -An -v -tu1 -w3 |
         awk '$1 < 100 && (NR - 1) % 460 > 300 {found = 1} END {print found + 0}')" 1 ;;
+leaving)
+    top=45
+    touch "$state/slow" "$state/no-groups"; row 2
+    type "Cy" -k Return; type -k Return; type "long enough" -k Return; type "long enough" -k Return
+    main; sleep 0.4; type "dial" -k Return; main; sleep 0.4; type -k Escape
+    check "closed meanwhile, it is gone" "$(titles)" ""
+    soon "and comes back when something went wrong" Users titles
+    type -k Escape; sleep 0.5
+    check "after which it closes" "$(titles) $(grep -c 'apps/[u]sers.qml' /proc/[0-9]*/cmdline 2> /dev/null | grep -vc ':0$')" " 0" ;;
 esac
 cat "$state/window" "$state/services" > /mgem/.project/tools/check/tmp-window-$1.log
 exit "$failed"

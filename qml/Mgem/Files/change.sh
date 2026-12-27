@@ -105,6 +105,8 @@ errors="$notes/errors" watcher="" index=0
 # Works in the folder that was entered and not by its name, which someone else may have given
 # to another one meanwhile.
 clean() {
+    # Being told twice to stop must not end this in the middle.
+    trap '' TERM HUP INT
     [ -z "$watcher" ] || kill "$watcher" 2> /dev/null
     rm -rf -- "$notes"
     [ -n "$part" ] && [ . -ef "$own" ] || return
@@ -114,7 +116,7 @@ clean() {
     rmdir -- "$part" 2> /dev/null
 }
 trap clean EXIT
-trap '[ -z "$work" ] || { kill "$work"; wait "$work"; } 2> /dev/null; exit 1' TERM HUP INT
+trap 'trap "" TERM HUP INT; [ -z "$work" ] || { kill "$work"; wait "$work"; } 2> /dev/null; exit 1' TERM HUP INT
 # Makes a hidden folder in "$folder" and enters it. "$part" is set last: what it names is emptied
 # when the script is stopped, so it must be known to be our own.
 enter_part() {
@@ -155,8 +157,12 @@ watch() {
         sizes+=("${size:-0}")
         total=$((total + ${size:-0}))
     done
-    while sleep 1 3>&- & wait $!; do
-        read -r at pid < "$notes/at" && written="$(sed -n 's/^wchar: //p' "/proc/$pid/io" 3>&-)"
+    # Killed outright, the script cannot end this one, so it looks for itself.
+    while kill -0 $$; do
+        sleep 1 3>&- & wait $!
+        # It can be read while it is being written.
+        read -r at pid < "$notes/at" && [ -n "$pid" ] || continue
+        written="$(sed -n 's/^wchar: //p' "/proc/$pid/io" 3>&-)"
         [ -n "$written" ] && [ "$total" -gt 0 ] || continue
         before=0
         for size in "${sizes[@]:0:at-1}"; do before=$((before + size)); done

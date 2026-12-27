@@ -10,5 +10,27 @@ ShellRoot {
     // Dresses the window as the settings say.
     Settings {}
 
-    UsersWindow { onFinished: Qt.quit() }
+    UsersWindow {
+        id: window
+        // An account is made to its end without the window, which comes back if something went wrong.
+        property bool leaving: false
+        function endIfDone() {
+            if (!leaving || busy)
+                return;
+            leaving = false;
+            if (trouble === "")
+                Qt.quit();
+            else
+                visible = true;
+        }
+        onFinished: {
+            if (!busy) {
+                Qt.quit();
+                return;
+            }
+            leaving = true;
+            visible = false;
+        }
+        onBusyChanged: Qt.callLater(endIfDone)
+    }
 }

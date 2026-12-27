@@ -8,6 +8,11 @@ import "UserRules.js" as Rules
 ListWindow {
     id: win
 
+    /*! Whether something is being done. The program must not end before that is over. */
+    readonly property alias busy: accounts.busy
+    /*! Why something was not done, or empty. */
+    readonly property alias trouble: accounts.trouble
+
     readonly property string fresh: "+"
     readonly property bool adding: panel.chosen === fresh
     readonly property var chosen: accounts.list.find(one => one.path === panel.chosen) ?? null
@@ -51,11 +56,15 @@ ListWindow {
 
     function toggle(group: string) {
         const others = person.groups.filter(one => one !== group);
-        person = Object.assign({}, person, { groups: others.length < person.groups.length ? others : others.concat(group) });
+        const more = others.length === person.groups.length;
+        // mgem-service takes no more at once.
+        note = more && others.length >= 12 ? qsTr("No more than 12 groups can be chosen.") : "";
+        if (note === "")
+            person = Object.assign({}, person, { groups: more ? others.concat(group) : others });
     }
 
     // The new account is forgotten, with its password.
-    function leave() {
+    function forget() {
         begin("");
         person = {};
         panel.chosen = "";
@@ -99,7 +108,7 @@ ListWindow {
     Accounts {
         id: accounts
         onMade: path => {
-            win.leave();
+            win.forget();
             win.panel.chosen = path;
             win.note = qsTr("The account is made.");
         }
@@ -144,7 +153,7 @@ ListWindow {
                 win.toggle(value);
                 return;
             }
-            win.leave();
+            win.forget();
             accounts.trouble = "";
             panel.chosen = value;
             if (win.adding) {
@@ -165,7 +174,7 @@ ListWindow {
             else if (id === "add")
                 accounts.add(win.person);
             else if (id === "stop" && win.adding)
-                win.leave();
+                win.forget();
             else if (id === "password" || id === "stop")
                 win.begin(id === "stop" ? "" : "password");
             else if (id === "type")

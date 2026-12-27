@@ -156,6 +156,13 @@ seen="$(ls -A "$here/b" | grep -c part)"
 kill "$job"; wait "$job" 2> /dev/null; sleep 0.3
 check "a copy that is stopped leaves nothing" "$seen $(ls -A "$here/b") $(stat -c %s "$here/a/big")" "1  1572864000"
 
+mkdir "$here/a/many"; (cd "$here/a/many" && seq 40000 | xargs touch)
+bash "$change" copy "$(uri "$here/b")" "$(uri "$here/a/many")" 2> /dev/null & job=$!
+for _ in $(seq 200); do [ "$(find "$here/b" 2> /dev/null | wc -l)" -gt 15000 ] && break; sleep 0.01; done
+kill "$job"; sleep 0.02; kill "$job" 2> /dev/null; wait "$job" 2> /dev/null
+check "nor one that is stopped twice" "$(find "$here/b" -mindepth 1 | wc -l)" 0
+rm -rf "$here/a/many" "$here/b"; mkdir "$here/b"
+
 # A cp that writes as slowly as a stick does.
 mkdir "$here/bin"
 cat > "$here/bin/cp" <<'SH'
@@ -170,5 +177,8 @@ grep -o '^% [0-9]*' "$here/progress" | cut -c3- > "$here/percent"
 check "a long copy says how far it is" "$([ "$(wc -l < "$here/percent")" -ge 3 ] && sort -nc "$here/percent" && [ "$(tail -n 1 "$here/percent")" -le 99 ] && echo yes)" yes
 check "apart from the files it has made" "$(wc -l < "$here/said") $(tail -n 1 "$here/said")" "2 file://$here/b/two"
 check "and leaves no notes and no watcher" "$(ls -d /tmp/tmp.*/errors 2> /dev/null) $(cat /proc/[0-9]*/cmdline 2> /dev/null | tr '\0' ' ' | grep -c 'Files/[c]hange.sh')" " 0"
+PATH="$here/bin:$PATH" bash "$change" copy "$(uri "$here/a")" "$(uri "$here/a/one")" > /dev/null 2>&1 & job=$!
+sleep 1.5; kill -9 "$job"; wait "$job" 2> /dev/null; sleep 3
+check "nor a watcher when it is killed outright" "$(cat /proc/[0-9]*/cmdline 2> /dev/null | tr '\0' ' ' | grep -c 'Files/[c]hange.sh')" 0
 rm -rf "$here" "$away"
 exit "$failed"

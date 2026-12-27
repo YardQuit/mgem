@@ -65,7 +65,8 @@ Scope {
             });
             bus.call(name, place, name + ".User", "SetPassword", "ss", [{ crypt: person.password }, ""], (result, error) => {
                 if (error) {
-                    done(qsTr("The account is made, but has no password yet."));
+                    done(person.groups.length > 0 ? qsTr("The account is made, but has no password yet and is not in the groups.")
+                        : qsTr("The account is made, but has no password yet."));
                 } else if (person.groups.length === 0) {
                     done("");
                 } else {
