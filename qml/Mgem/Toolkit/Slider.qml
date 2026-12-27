@@ -17,6 +17,8 @@ Item {
     property string label
     /*! The pixels of the screen the slider is on. */
     property PixelGrid pixels: PixelGrid {}
+    /*! Shades to show along the slider, for one that sets a colour. */
+    property Gradient gradient: null
 
     /*! Another \a value was asked for. */
     signal moved(value: int)
@@ -54,10 +56,13 @@ Item {
     Rectangle {
         y: slider.pixels.snap((slider.height - height) / 2)
         width: slider.width
-        height: slider.pixels.snap(4)
+        height: slider.pixels.snap(slider.gradient ? 12 : 4)
         radius: height / 2
         color: Theme.ink
-        opacity: 0.25
+        gradient: slider.gradient
+        opacity: slider.gradient ? 1 : 0.25
+        border.width: slider.gradient ? slider.pixels.line : 0
+        border.color: Theme.ink
     }
 
     Rectangle {

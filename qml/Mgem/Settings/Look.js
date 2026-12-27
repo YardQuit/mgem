@@ -6,6 +6,7 @@
 
 const colour = /^#[0-9a-fA-F]{6}$/;
 const frameColour = /^(theme|ink|#[0-9a-fA-F]{6})$/;
+const deskColour = /^(theme|#[0-9a-fA-F]{6})$/;
 const themeId = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const path = /^(\/[^\x00-\x1f\x7f]{1,4000})?$/;
 const layouts = /^([A-Za-z0-9_-]+(\([A-Za-z0-9_-]+\))?(,(?=.)|$)){0,4}$/;
@@ -14,6 +15,7 @@ const plain = /^[^\x00-\x1f\x7f"\\]{1,100}$/;
 const settingRules = {
     theme: { value: "st-green", form: themeId },
     dark: { value: false },
+    deskColour: { value: "theme", form: deskColour },
     font: { value: "Cascadia Mono NF", form: plain },
     fontSize: { value: 14, from: 10, to: 20 },
     corners: { value: 9, from: 0, to: 20 },
@@ -147,6 +149,11 @@ function theme(text, dark) {
 /** Returns the colour that a value of the setting frameColour stands for in a theme. */
 function frameColourOf(choice, colours) {
     return { theme: colours.frame, ink: colours.ink }[choice] ?? choice;
+}
+
+/** Returns a theme's colours, as `theme` has them, with what the settings put in their place. */
+function dressed(colours, values) {
+    return values.deskColour === "theme" ? colours : Object.assign({}, colours, { desk: values.deskColour });
 }
 
 /** Returns the limits, `from` and `to`, of a setting that is a number. */

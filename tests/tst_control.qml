@@ -8,7 +8,7 @@ import Mgem.Toolkit
 
 Item {
     id: scene
-    width: 680
+    width: 1200
     height: 900
 
     property var asked: ({})
@@ -38,6 +38,9 @@ Item {
         onChosen: value => scene.picked = value
     }
 
+    ColourPicker { id: colours; x: 700; width: 500; onChosen: colour => colours.colour = colour }
+
+    SignalSpy { id: colourAsks; target: panel; signalName: "colourRequested" }
     SignalSpy { id: saves; target: panel; signalName: "saved" }
     SignalSpy { id: cancels; target: panel; signalName: "cancelled" }
     SignalSpy { id: applies; target: panel; signalName: "screensApplied" }
@@ -177,18 +180,65 @@ Item {
             verify(findChild(panel, "stripTitles").checked);
             mouseClick(findChild(panel, "activeFrame-false"));
             compare(scene.asked, { activeFrame: false });
-            verify(findChild(panel, "frame-theme").chosen);
-            mouseClick(findChild(panel, "frame-ink"));
+            verify(findChild(panel, "frameColour-theme").chosen);
+            mouseClick(findChild(panel, "frameColour-ink"));
             compare(scene.asked, { frameColour: "ink" });
-            verify(!findChild(panel, "frame-theme").chosen);
+            verify(!findChild(panel, "frameColour-theme").chosen);
         }
 
         function test_frame_colours_are_allowed() {
             panel.current = 1;
             for (const name of ["theme", "ink", "#2f6bff", "#d6336c", "#f2b705"]) {
-                mouseClick(findChild(panel, "frame-" + name));
+                mouseClick(findChild(panel, "frameColour-" + name));
                 compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0, name);
             }
+        }
+
+        function test_own_colours() {
+            for (const [page, setting] of [[0, "deskColour"], [1, "frameColour"]]) {
+                panel.current = page;
+                colourAsks.clear();
+                mouseClick(findChild(panel, setting + "-own"));
+                compare(colourAsks.signalArguments[0][0], setting);
+                panel.values = Object.assign({}, panel.values, { [setting]: "#102030" });
+                verify(findChild(panel, setting + "-#102030").chosen, "it has a dot of its own");
+                waitForRendering(panel);
+                mouseClick(findChild(panel, setting + "-theme"));
+                compare(scene.asked, { [setting]: "theme" });
+                verify(!findChild(panel, setting + "-#102030"));
+            }
+        }
+
+        function test_colour_by_its_sliders() {
+            colours.colour = "#2f6bff";
+            const at = name => findChild(colours, name).value;
+            compare([at("hue"), at("saturation"), at("brightness")], [223, 82, 100]);
+            compare(findChild(colours, "sample").color, Qt.color("#2f6bff"));
+            findChild(colours, "brightness").forceActiveFocus();
+            keyClick(Qt.Key_Home);
+            compare(colours.colour, "#000000");
+            keyClick(Qt.Key_End);
+            compare([at("hue"), at("saturation")], [223, 82], "black does not lose the hue");
+            findChild(colours, "saturation").forceActiveFocus();
+            keyClick(Qt.Key_Home);
+            compare(colours.colour, "#ffffff");
+            compare(at("hue"), 223, "nor does white");
+        }
+
+        function test_colour_by_its_code() {
+            const code = findChild(colours, "code");
+            colours.colour = "#000000";
+            compare(code.text, "#000000");
+            code.takeFocus();
+            code.select(7);
+            for (const letter of "4FC36b")
+                keyClick(letter);
+            compare(colours.colour, "#4fc36b", "just as it was typed");
+            compare(findChild(colours, "hue").value, 134);
+            keyClick(Qt.Key_Backspace);
+            compare(colours.colour, "#4fc36b", "half a code changes nothing");
+            keyClick(Qt.Key_Return);
+            compare(code.text, "#4fc36b");
         }
 
         function test_sliders_know_their_limits_data() {

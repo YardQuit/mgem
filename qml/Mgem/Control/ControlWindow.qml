@@ -32,8 +32,12 @@ FrameWindow {
     property var waiting: ({})
     /*! Why the last change could not be saved, or empty. */
     property string problem: ""
-    /*! What is being chosen from a list, "font", "layout", "mode", "output" or "input", or empty. */
+    /*!
+        What is being chosen in place of the pages: "font", "layout", "mode", "output" or "input" from a
+        list, or the "colour" for the setting \l colouring, or empty.
+    */
     property string choosing: ""
+    property string colouring: "frameColour"
     readonly property var fonts: Qt.fontFamilies().map(name => ({ name: name, value: name, family: name }))
     readonly property var modes: [{ name: qsTr("Automatic"), value: "preferred" }]
         .concat((panel.screen?.modes ?? []).map(mode => ({ name: ScreenRules.modeName(mode), value: mode })))
@@ -42,7 +46,10 @@ FrameWindow {
 
     function choose(what: string) {
         choosing = what;
-        picker.showCurrent();
+        if (what === "colour")
+            colours.takeFocus();
+        else
+            picker.showCurrent();
     }
 
     function pick(value: string) {
@@ -102,13 +109,14 @@ FrameWindow {
     }
 
     title: choosing === "font" ? qsTr("Control Panel/Font/")
+        : choosing === "colour" ? qsTr("Control Panel/Colour/")
         : choosing === "layout" ? qsTr("Control Panel/Layout/")
         : choosing === "mode" ? qsTr("Control Panel/Resolution/")
         : choosing === "output" ? qsTr("Control Panel/Output/")
         : choosing === "input" ? qsTr("Control Panel/Input/") : qsTr("Control Panel")
     form: Frame.Accessory
     resizable: true
-    flickable: choosing !== "" ? picker : page
+    flickable: choosing === "colour" ? null : choosing !== "" ? picker : page
     implicitWidth: Theme.fontSize * 46
     implicitHeight: panel.implicitHeight + Theme.fontSize + 16
     // Everything is in view without scrolling, unless the screen itself has no room for it.
@@ -147,6 +155,10 @@ FrameWindow {
             pixels: win.pixels
             onChanged: changes => win.change(changes)
             onFontRequested: win.choose("font")
+            onColourRequested: setting => {
+                win.colouring = setting;
+                win.choose("colour");
+            }
             onLayoutRequested: win.choose("layout")
             screens: screenList.screens
             sound: sound
@@ -174,7 +186,7 @@ FrameWindow {
     PickList {
         id: picker
         anchors.fill: parent
-        visible: win.choosing !== ""
+        visible: win.choosing !== "" && win.choosing !== "colour"
         clip: true
         items: win.choosingDevice
             ? sound[win.choosing + "s"].map(device => ({ name: device.title, value: String(device.id) }))
@@ -183,6 +195,18 @@ FrameWindow {
             : ({ font: panel.values.font, mode: panel.screen?.wanted.mode })[win.choosing] ?? ""
         pixels: win.pixels
         onChosen: value => win.pick(value)
+    }
+
+    ColourPicker {
+        id: colours
+        readonly property string value: panel.values[win.colouring]
+        anchors.fill: parent
+        visible: win.choosing === "colour"
+        colour: value.startsWith("#") ? value
+            : win.colouring === "deskColour" ? win.settings.colours.desk : Look.frameColourOf(value, win.settings.colours)
+        pixels: win.pixels
+        onChosen: colour => win.change({ [win.colouring]: colour })
+        onFinished: win.choosing = ""
     }
 
     ComputerKeyboard { id: computer }

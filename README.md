@@ -68,6 +68,10 @@ font, the size of icons, corners, shadow, gap, title bars and the frame of the a
 same look. In a terminal, `mgem theme` lists the themes, `mgem theme clay`
 changes to one, and `mgem dark` and `mgem light` switch the mode.
 
+The desk and the frame of the active window can have a colour of your own: press Own... beside
+them, and set it with the sliders or type a code such as `#2f6bff`. It stays when you change
+the theme, until you choose the theme's colour again.
+
 All of it is kept in `~/.config/mgem/settings.json`, which can also be edited by hand
 and is followed while the session runs:
 

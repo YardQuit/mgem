@@ -15,7 +15,7 @@ Scope {
 
     /*! The settings, as Look.settings returns them. */
     property var values: Look.settings("{}").values
-    /*! The name and colours of the theme, as Look.theme returns them. */
+    /*! The name and colours of the theme, as Look.dressed returns them. */
     property var colours: Look.theme("{}", false).values
 
     /*! Changes some settings, by name, and saves them. Returns why it cannot, or an empty text. */
@@ -51,20 +51,20 @@ Scope {
         }
         for (const problem of found.problems)
             console.warn(file.path + ": " + problem + ".");
-        readTheme(found.values.theme, found.values.dark);
+        readTheme(found.values);
         values = found.values;
         dress();
     }
 
-    function readTheme(id: string, dark: bool) {
-        const found = themes.read(id, dark);
+    function readTheme(values: var) {
+        const id = values.theme, found = themes.read(id, values.dark);
         if (found.broken) {
             console.warn(`The theme "${id}" is missing or not valid JSON.`);
             return;
         }
         for (const problem of found.problems)
             console.warn(`Theme "${id}": ${problem}.`);
-        colours = found.values;
+        colours = Look.dressed(found.values, values);
     }
 
     function dress() {

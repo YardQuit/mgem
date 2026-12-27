@@ -42,25 +42,15 @@ Page {
     // Around the active window where there are no title bars.
     SettingChoice { page: page; label: qsTr("Active frame"); setting: "activeFrame" }
 
-    SettingLine {
+    SettingColour {
         page: page
         label: qsTr("Its colour")
-        Repeater {
-            model: [
-                { name: qsTr("The theme's colour"), value: "theme" }, { name: qsTr("Ink"), value: "ink" },
-                { name: qsTr("Blue"), value: "#2f6bff" }, { name: qsTr("Red"), value: "#d6336c" },
-                { name: qsTr("Yellow"), value: "#f2b705" }
-            ]
-            Dot {
-                required property var modelData
-                objectName: "frame-" + modelData.value
-                name: modelData.name
-                colour: Look.frameColourOf(modelData.value, page.colours)
-                chosen: page.values.frameColour === modelData.value
-                pixels: page.pixels
-                onClicked: page.changed({ frameColour: modelData.value })
-            }
-        }
+        setting: "frameColour"
+        choices: [
+            { name: qsTr("The theme's colour"), value: "theme" }, { name: qsTr("Ink"), value: "ink" },
+            { name: qsTr("Blue"), value: "#2f6bff" }, { name: qsTr("Red"), value: "#d6336c" },
+            { name: qsTr("Yellow"), value: "#f2b705" }
+        ].map(choice => Object.assign(choice, { colour: Look.frameColourOf(choice.value, page.colours) }))
     }
 
     SettingSlider { page: page; label: qsTr("Its width"); setting: "frameWidth" }

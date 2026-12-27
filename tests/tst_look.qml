@@ -11,7 +11,7 @@ TestCase {
     function test_empty_settings_are_the_usual_ones() {
         const found = Look.settings("{}");
         compare(found.values, { theme: "st-green", dark: false, font: "Cascadia Mono NF", fontSize: 14, corners: 9, shadow: 22,
-            iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, activeFrame: true, frameColour: "theme",
+            iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, activeFrame: true, frameColour: "theme", deskColour: "theme",
             frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", oneClick: false, clickFocus: false, dimOthers: 0, pointerSpeed: 0,
             pointerAcceleration: true, leftHanded: false, hidePointer: 0, hidePointerTyping: false, mouseNatural: false,
             padNatural: true, padTap: true, padDrag: true, padDragLock: false, padOffTyping: true, repeatDelay: 600,
@@ -44,6 +44,7 @@ TestCase {
             { tag: "a list as a theme", key: "theme", given: ["night"], value: "st-green" },
             { tag: "a line break in a font", key: "font", given: "A\nB", value: "Cascadia Mono NF" },
             { tag: "a colour that is none", key: "frameColour", given: "red", value: "theme" },
+            { tag: "a desk of ink", key: "deskColour", given: "ink", value: "theme" },
             { tag: "code for a colour", key: "frameColour", given: "#000000\"", value: "theme" },
             { tag: "a quote in a font", key: "font", given: "A\"B", value: "Cascadia Mono NF" }
         ];
@@ -106,6 +107,15 @@ TestCase {
             Look.theme(JSON.stringify({ light: { ink: bad, desk: "#00000\n" } }), false).values, computer);
         verify(!text.includes("execute"));
         compare(text.split("\n").length, 33);
+    }
+
+    function test_desk_colour() {
+        const colours = Look.theme('{"light": {"desk": "#123456", "ink": "#654321"}}', false).values;
+        compare(Look.dressed(colours, Look.settings("{}").values).desk, "#123456");
+        const own = Look.dressed(colours, Look.settings('{"deskColour": "#abcdef"}').values);
+        compare(own.desk, "#abcdef");
+        compare(own.ink, "#654321", "the rest is the theme's");
+        compare(colours.desk, "#123456");
     }
 
     function test_frame_colour() {

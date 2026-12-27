@@ -13,6 +13,7 @@ internal PowerPage PowerPage.qml
 internal Rule Rule.qml
 internal ScreenMap ScreenMap.qml
 internal SettingChoice SettingChoice.qml
+internal SettingColour SettingColour.qml
 internal SettingLine SettingLine.qml
 internal SettingSlider SettingSlider.qml
 internal SystemFacts SystemFacts.qml

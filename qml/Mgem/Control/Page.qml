@@ -16,6 +16,8 @@ Column {
 
     /*! Some settings, by name, were asked for. */
     signal changed(changes: var)
+    /*! A colour of one's own is to be chosen for a \a setting. */
+    signal colourRequested(setting: string)
 
     spacing: 12
 }

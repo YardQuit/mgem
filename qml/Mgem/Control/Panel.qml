@@ -51,6 +51,8 @@ Item {
     signal changed(changes: var)
     /*! The font's button was pressed. */
     signal fontRequested
+    /*! A colour of one's own is to be chosen for a \a setting. */
+    signal colourRequested(setting: string)
     /*! Another layout for the keyboard is to be chosen from the list. */
     signal layoutRequested
     /*! A folder with pictures is to be shown, to choose a wallpaper from. */
@@ -136,6 +138,7 @@ Item {
             values: panel.values
             themes: panel.themes
             pixels: panel.pixels
+            onColourRequested: setting => panel.colourRequested(setting)
             onChanged: changes => panel.changed(changes)
             onFontRequested: panel.fontRequested()
             onPicturesRequested: panel.picturesRequested()
@@ -148,6 +151,7 @@ Item {
             values: panel.values
             colours: panel.colours
             pixels: panel.pixels
+            onColourRequested: setting => panel.colourRequested(setting)
             onChanged: changes => panel.changed(changes)
         }
 

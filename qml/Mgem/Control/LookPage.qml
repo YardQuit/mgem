@@ -50,6 +50,14 @@ Page {
         choices: [{ name: qsTr("Light"), value: false }, { name: qsTr("Dark"), value: true }]
     }
 
+    SettingColour {
+        page: page
+        label: qsTr("Desk colour")
+        setting: "deskColour"
+        choices: [{ name: qsTr("The theme's colour"), value: "theme",
+            colour: page.themes.find(theme => theme.id === page.values.theme)?.desk ?? Theme.accent }]
+    }
+
     SettingLine {
         page: page
         label: qsTr("Wallpaper")
