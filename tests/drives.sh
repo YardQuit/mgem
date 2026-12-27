@@ -6,6 +6,9 @@
 # screen of 1280 x 720 at scale 1, started by "dev session", which gives it "point",
 # "click", "double" and "type". The parts can run in sessions side by side:
 #   drives.sh use         opening and releasing
+#   drives.sh drop        dropping files on the icon of a drive
+#   drives.sh waiting     the same when the drive is released, or another one is there by then
+#   drives.sh changed     the same when the disk was changed
 #   drives.sh unanswered  what is said when the disk service does not answer
 set -uo pipefail
 failed=0
@@ -13,7 +16,7 @@ failed=0
 export DRIVES=/tmp/drives
 mkdir -p "$DRIVES/bin" /run/media/dev/STICK/letters /run/media/dev/DISK
 
-# What is there is told by files: stick, disk (in the floppy drive), and one for each
+# What is there is told by files: stick, disk (in the floppy drive, with its label), and one for each
 # mount. Unmounting lasts while there is one called writing. The floppy drive tells of its disk only after a Rescan, as the Mitsumi does.
 cat > "$DRIVES/bin/busctl" <<'PY'
 #!/usr/bin/python3 -I
@@ -52,16 +55,17 @@ if method == "GetManagedObjects":
         found |= drive("stick", MediaCompatibility=["thumb"], MediaAvailable=True, MediaChangeDetected=True, Ejectable=True,
                        CanPowerOff=True, SiblingId="")
         found |= block("sdb", "stick", IdUsage="", IdLabel="", Size=8 * 10**9)
-        found |= block("sdb1", "stick", mounts["sdb1"], IdUsage="filesystem", IdLabel="STICK", Size=8 * 10**9)
+        found |= block("sdb1", "stick", mounts["sdb1"], IdUsage="filesystem", IdLabel="STICK", IdUUID="57-1C", Size=8 * 10**9)
     disk = is_there("noticed")
+    label = open(f"{state}/noticed").read().strip() if disk else ""
     found |= drive("mitsumi", MediaCompatibility=["floppy"], MediaAvailable=disk, MediaChangeDetected=False,
                    Ejectable=False, CanPowerOff=True, SiblingId="")
-    found |= block("sdc", "mitsumi", mounts["sdc"] if disk else None, IdUsage="filesystem" if disk else "", IdLabel="",
+    found |= block("sdc", "mitsumi", mounts["sdc"] if disk else None, IdUsage="filesystem" if disk else "", IdLabel=label, IdUUID=label,
                    Size=1474560 if disk else 0)
     print(json.dumps({"type": "a{oa{sa{sv}}}", "data": [found]}))
 elif method == "Rescan":
     if is_there("disk"):
-        open(f"{state}/noticed", "w")
+        open(f"{state}/noticed", "w").write(open(f"{state}/disk").read())
     elif is_there("noticed"):
         os.remove(f"{state}/noticed")
 elif method == "Mount":
@@ -84,6 +88,21 @@ cat > "$DRIVES/bin/gdbus" <<'SH'
 touch "$DRIVES/changes"
 exec tail -n 0 -s 0.2 -F "$DRIVES/changes"
 SH
+# Another stick is in the place of the first while there is a file called other.
+cat > "$DRIVES/bin/findmnt" <<'SH'
+#!/usr/bin/sh
+for folder; do :; done
+case "$folder" in
+    */STICK) [ -e "$DRIVES/mounted_sdb1" ] && if [ -e "$DRIVES/other" ]; then echo 0-0; else echo 57-1C; fi ;;
+    */DISK) [ -e "$DRIVES/mounted_sdc" ] && cat "$DRIVES/noticed" ;;
+esac
+SH
+# A copy lasts while there is a file called slow.
+cat > "$DRIVES/bin/cp" <<'SH'
+#!/usr/bin/sh
+while [ -e "$DRIVES/slow" ]; do sleep 0.1; done
+exec /usr/bin/cp "$@"
+SH
 chmod +x "$DRIVES"/bin/*
 
 check() {
@@ -92,6 +111,15 @@ check() {
 titles() { hyprctl -j clients | jq -r '[.[].title] | sort | join(" ")'; }
 close() { hyprctl dispatch 'hl.dsp.window.close()' > /dev/null; sleep 0.4; }
 calls() { paste -sd, "$DRIVES/calls" 2>/dev/null; rm -f "$DRIVES/calls"; }
+# Waits up to six seconds for an icon where there was none at first.
+icon() { # its height
+    for _ in $(seq 30); do
+        [ "$(grim -g "20,$(($1 - 35)) 86x70" -t ppm - | md5sum)" = "$(grim_empty "$1")" ] || break; sleep 0.2
+    done
+    sleep 0.5
+}
+# The part of the desktop to the right, which has no icons.
+grim_empty() { grim -g "600,$(($1 - 35)) 86x70" -t ppm - | md5sum; }
 plug() { touch "$DRIVES/stick"; echo plugged >> "$DRIVES/changes"; sleep 1; }
 
 # The session's own mgem-shell knows nothing of the stand-ins.
@@ -142,6 +170,61 @@ use() {
     check "then it is released" "$(titles) $(calls)" "Released sdb1 Unmount,stick PowerOff"
 }
 
+# With the stick in, it comes before the floppy drive, and the file on the desktop after both.
+drop() {
+    local stick=/run/media/dev/STICK
+    on() { ls "$1" | paste -sd,; }
+    mkdir -p ~/Desktop; echo one > ~/Desktop/letter.txt
+    plug; icon 415; grim /tmp/drop.png
+    drag 63 415 63 330; sleep 1.5
+    check "an empty floppy drive takes nothing and says so" "$(titles) $(calls)" "Not copied sdc Rescan"
+    close
+    drag 63 415 63 245; sleep 2; grim /tmp/dropped.png
+    check "a stick is mounted for what is dropped on it" "$(titles) $(calls)" " sdb1 Mount"
+    check "and gets a copy" "$(on "$stick") $(cat "$stick/letter.txt") $(on ~/Desktop)" "letter.txt,letters one letter.txt"
+    echo two > ~/Desktop/letter.txt; sleep 0.5
+    drag 63 415 63 245; sleep 2
+    check "nothing is written over" "$(cat "$stick/letter.txt") $(titles | grep -c .)" "one 1"
+    close
+    rm "$stick/letter.txt"; rm "$DRIVES/mounted_sdb1"; touch "$DRIVES/silent"
+    drag 63 415 63 245; sleep 2
+    check "without an answer nothing is copied" "$(titles) $(on "$stick")" "Not copied letters"
+    close
+}
+
+waiting() {
+    local stick=/run/media/dev/STICK
+    mkdir -p ~/Desktop; echo one > ~/Desktop/letter.txt
+    echo two > ~/Desktop/page.txt
+    plug; icon 500
+    touch "$DRIVES/slow"
+    drag 63 415 63 330; sleep 1; close; calls > /dev/null
+    drag 63 415 63 245; sleep 1.5
+    point 63 245; click right; sleep 0.4; type -k Down -k Down -k Return; sleep 1.5
+    check "a drive is not released before the copy is there" "$(titles) $(calls)" "Not yet sdb1 Mount"
+    grim /tmp/not-yet.png
+    close
+    # This one waits for the first, and the stick is another one by then.
+    drag 63 500 63 245; sleep 1
+    touch "$DRIVES/other"; rm "$DRIVES/slow"; sleep 2.5
+    check "another stick in its place gets nothing" "$(titles) $(ls "$stick" | paste -sd,)" "Not opened letter.txt,letters"
+    close; rm "$DRIVES/other"; calls > /dev/null
+    point 63 245; click right; sleep 0.4; type -k Down -k Down -k Return; sleep 2
+    check "then it is released" "$(titles) $(calls)" "Released sdb1 Unmount,stick PowerOff"
+}
+
+# Without the stick the floppy drive is at 245 and the file at 330.
+changed() {
+    local floppy=/run/media/dev/DISK
+    mkdir -p ~/Desktop; echo one > ~/Desktop/letter.txt; icon 330
+    echo LETTERS > "$DRIVES/noticed"; echo BACKUP > "$DRIVES/disk"; echo changed >> "$DRIVES/changes"; sleep 1
+    drag 63 330 63 245; sleep 1.5
+    check "another disk gets nothing" "$(titles) $(calls) $(ls "$floppy")" "Not copied sdc Rescan "
+    close
+    drag 63 330 63 245; sleep 2; grim /tmp/backup.png
+    check "under its own name it does" "$(titles) $(calls) $(ls "$floppy")" " sdc Rescan,sdc Mount letter.txt"
+}
+
 unanswered() {
     touch "$DRIVES/disk"
     point 63 245; double; sleep 2; close; calls > /dev/null
@@ -162,7 +245,7 @@ unanswered() {
 }
 
 case "${1:-}" in
-    use | unanswered) "$1" ;;
+    use | drop | waiting | changed | unanswered) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"

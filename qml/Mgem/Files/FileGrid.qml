@@ -50,15 +50,10 @@ GridView {
     */
     signal dropped(uris: var, item: var, copy: bool)
 
-    /*! Something was dropped on an item that \l refuses it. */
-    signal dropRefused(item: var)
-
     /*! Whether the item can be dragged away. */
     property var movable: item => item.uri.startsWith("file:///")
     /*! Whether something can be dropped on the item. */
     property var takes: item => item.folder
-    /*! Whether a drop on the item is an error and not one beside the items. */
-    property var refuses: item => false
     /*! What a list of files is called between MGEM's windows. */
     readonly property string ownType: "application/x-mgem-files"
     /*! The item under what is being dragged, or -1. */
@@ -393,10 +388,7 @@ GridView {
     // Files came down at a place of the grid. Without \a movable they stay where they are too.
     function land(uris: var, x: real, y: real, movable: bool) {
         const under = items[indexAt(x + contentX, y + contentY)] ?? null;
-        if (under && refuses(under))
-            dropRefused(under);
-        else
-            dropped(uris, under && takes(under) && !uris.some(uri => Listing.same(uri, under.uri)) ? under : null, !movable);
+        dropped(uris, under && takes(under) && !uris.some(uri => Listing.same(uri, under.uri)) ? under : null, !movable);
     }
 
     DropArea {

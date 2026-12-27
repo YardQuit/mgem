@@ -24,7 +24,6 @@ Item {
     SignalSpy { id: menus; target: grid; signalName: "menuRequested" }
     SignalSpy { id: renames; target: grid; signalName: "renameRequested" }
     SignalSpy { id: drops; target: grid; signalName: "dropped" }
-    SignalSpy { id: refusals; target: grid; signalName: "dropRefused" }
     SignalSpy { id: copies; target: grid; signalName: "copyRequested" }
     SignalSpy { id: pastes; target: grid; signalName: "pasteRequested" }
     SignalSpy { id: trashes; target: grid; signalName: "trashRequested" }
@@ -107,24 +106,20 @@ Item {
         }
 
         function test_where_files_land() {
-            const items = parent.entries(["box", "letter", "stick"]);
+            const items = parent.entries(["box", "letter"]);
             items[0].folder = true;
-            items[2].drive = true;
             grid.items = items;
             grid.takes = item => item.folder;
-            grid.refuses = item => !!item.drive;
             wait(0);
             const land = (index, uris, movable) => {
                 drops.clear();
-                refusals.clear();
                 grid.land(uris, middle(index).x, middle(index).y, movable);
-                return drops.count > 0 ? [drops.signalArguments[0][1]?.name ?? "", drops.signalArguments[0][2]] : refusals.count;
+                return [drops.signalArguments[0][1]?.name ?? "", drops.signalArguments[0][2]];
             };
             compare(land(0, ["file:///a"], true), ["box", false]);
             compare(land(0, ["file:///a"], false), ["box", true], "what another program gives is copied");
             compare(land(1, ["file:///a"], true), ["", false], "a file takes nothing");
             compare(land(0, [items[0].uri], true), ["", false], "nor does a folder take itself");
-            compare(land(2, ["file:///a"], true), 1, "a drive that refuses gets nothing, and neither does the grid");
         }
 
         function test_keys_for_changes() {

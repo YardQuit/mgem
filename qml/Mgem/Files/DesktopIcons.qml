@@ -26,6 +26,8 @@ Item {
     signal refused(reason: string)
     /*! A drive, one of \l drives, was opened. */
     signal driveOpened(drive: var)
+    /*! Files were dropped on a drive, by \a uris. \l bring takes them there once it is mounted. */
+    signal droppedOnDrive(uris: var, drive: var, copy: bool)
     /*! A drive is to be released. */
     signal driveReleased(drive: var)
     /*! What cannot be noticed by itself is to be looked at again. */
@@ -41,12 +43,33 @@ Item {
         changes.stop();
     }
 
+    /*!
+        Brings files to \a folder, where \a item, a drive, is mounted. They are copied, or moved
+        when they are on that drive already and \a copy is not set. \a over is called when
+        nothing more is done with the drive.
+    */
+    function bring(uris: var, folder: string, item: var, copy: bool, over: var) {
+        changes.bring(uris, folder, copy, {
+            uuid: item.drive.uuid,
+            over: arrived => {
+                over();
+                // No window shows it.
+                if (arrived)
+                    say(qsTr("Now on \"%1\".").arg(item.name));
+            }
+        });
+    }
+
     readonly property int rows: grid.perLine
     readonly property bool working: changes.doing !== ""
     property bool lasting: false
     // It may have been in a folder that is not seen.
     property string note
     Timer { id: noteShown; interval: 4000; onTriggered: root.note = "" }
+    function say(text: string) {
+        note = text;
+        noteShown.restart();
+    }
     onWorkingChanged: lasting = false
     Timer { running: root.working; interval: 1000; onTriggered: root.lasting = true }
 
@@ -105,10 +128,7 @@ Item {
     Changes {
         id: changes
         onTold: reason => root.refused(reason)
-        onUndone: text => {
-            root.note = text;
-            noteShown.restart();
-        }
+        onUndone: text => root.say(text)
         onMade: uris => {
             files.refresh();
             root.made = uris;
@@ -123,15 +143,18 @@ Item {
         id: grid
         // System, Home, the drives and Trash stay where they are.
         movable: item => root.isFile(item)
-        takes: item => item.folder && !item.drive
-        refuses: item => !!item.drive
-        onDropRefused: root.refused(qsTr("Open the drive and drop the files in its window."))
         onRenameRequested: item => { if (root.isFile(item)) changes.rename(item); }
         onTrashRequested: items => { if (root.chosen.length > 0) changes.trash(root.chosen); }
         onCopyRequested: (items, cut) => { if (root.chosen.length > 0) changes.copy(root.chosen, cut); }
         onPasteRequested: changes.paste(places.desktop)
         onUndoRequested: changes.undo()
-        onDropped: (uris, item, copy) => changes.bring(uris, item?.uri ?? places.desktop, copy)
+        onDropped: (uris, item, copy) => {
+            // A drive is not mounted for what is no file.
+            if (item?.drive && uris.length > 0)
+                root.droppedOnDrive(uris, item, copy);
+            else
+                changes.bring(uris, item?.uri ?? places.desktop, copy);
+        }
         anchors.fill: parent
         flow: GridView.FlowTopToBottom
         cellWidth: pixels.snap(110 * Theme.smallFontSize / 13)

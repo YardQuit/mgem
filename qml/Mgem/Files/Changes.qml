@@ -72,23 +72,30 @@ Scope {
     /*!
         Brings files that were dropped to a folder, or to the trash. On the same drive they are
         moved, and to another one copied; with \a copy they are copied in any case.
+
+        When \a folder is the top of a drive that may be taken out, \a drive has its \c uuid and
+        \c over, a function. It is called when nothing more is done with the drive, with whether
+        files have come to it. \l made is not emitted then.
     */
-    function bring(uris: var, folder: string, copy: bool) {
-        carry(uris, folder, copy, false);
+    function bring(uris: var, folder: string, copy: bool, drive = null) {
+        if (!carry(uris, folder, copy, false, drive))
+            drive?.over(false);
     }
 
-    // With \a cut the files are those that were cut, which is over once they are moved.
-    function carry(uris: var, folder: string, copy: bool, cut: bool) {
+    // With \a cut the files are those that were cut, which is over once they are moved. Returns
+    // whether it was taken on.
+    function carry(uris: var, folder: string, copy: bool, cut: bool, drive = null): bool {
         if (uris.length === 0)
             told(qsTr("Only files on this computer and its drives can be put here."));
-        else if (!fits(uris))
-            return;
-        else if (folder.startsWith("trash:") && copy)
+        if (uris.length === 0 || !fits(uris))
+            return false;
+        if (folder.startsWith("trash:") && copy)
             throwing.ask(uris);
         else if (folder.startsWith("trash:"))
             trash(uris);
         else
-            start([copy ? "copy" : "bring", folder, ...uris], qsTr("Copying..."), cut);
+            start([copy ? "copy" : "bring", folder, ...uris], qsTr("Copying..."), cut, drive);
+        return true;
     }
 
     /*! Offers files on the clipboard. When they are \a cut, \l paste moves them. */
@@ -169,8 +176,8 @@ Scope {
         }
     }
 
-    function start(work: var, doing: string, cut = false) {
-        waiting = waiting.concat({ work: work, doing: doing, cut: cut });
+    function start(work: var, doing: string, cut = false, drive = null) {
+        waiting = waiting.concat({ work: work, doing: doing, cut: cut, drive: drive });
         next();
     }
 
@@ -185,7 +192,8 @@ Scope {
             return;
         }
         job.left = 3;
-        job.exec(["bash", Listing.pathOf(Qt.resolvedUrl("change.sh").toString()), ...current.work]);
+        job.exec(["bash", Listing.pathOf(Qt.resolvedUrl("change.sh").toString()),
+            ...(current.drive ? ["on", current.drive.uuid] : []), ...current.work]);
     }
 
     Process {
@@ -206,8 +214,11 @@ Scope {
             const undid = changes.current.work[0] === "undo" ? said.find(line => line.startsWith("= "))?.slice(2) : undefined;
             if (changes.current.cut && uris.length > 0)
                 Quickshell.execDetached(["bash", clipboard.script, "used"]);
+            const drive = changes.current.drive;
             changes.current = null;
-            if (uris.length > 0)
+            if (drive)
+                drive.over(uris.length > 0);
+            else if (uris.length > 0)
                 changes.made(uris);
             changes.done();
             if (undid)

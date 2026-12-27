@@ -132,6 +132,8 @@ PanelWindow {
                 onFolderOpened: uri => win.show(uri)
                 onRefused: reason => win.told(qsTr("Not opened"), reason)
                 onDriveOpened: item => disks.open(item)
+                onDroppedOnDrive: (uris, item, copy) => disks.use(item, qsTr("Not copied"),
+                    (folder, now, over) => files.bring(uris, folder, now, copy, over))
                 onDriveReleased: item => disks.release(item)
                 onRefreshed: disks.refresh()
             }

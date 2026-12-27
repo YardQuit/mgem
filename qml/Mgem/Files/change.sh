@@ -8,6 +8,8 @@
 #   change.sh restore FILE...             puts files of the trash back where they were
 #   change.sh empty                       empties the trash
 #   change.sh copy|bring FOLDER FILE...   "bring" moves within a drive and copies to another
+#   change.sh on UUID copy|bring ...      the same, only while FOLDER is the top of the drive with
+#                                         this UUID; its files are named once they are written out
 #   change.sh tidy                        takes away what copies have left that were killed
 #   change.sh undo                        takes back the last change of this login session
 # It prints the URI of each file it has made or put back. When something is not done it ends with 1, and
@@ -212,6 +214,12 @@ tidy() {
     done
 }
 
+onto="" drive=""
+if [ "${1:-}" = on ]; then
+    onto=yes drive="$2"
+    shift 2
+    [[ ${1:-} == copy || ${1:-} == bring ]] || fail "Nothing to do"
+fi
 case "${1:-}" in
 rename)
     [[ -n $3 && $3 != . && $3 != .. && $3 != */* ]] || fail "That is no name for a file"
@@ -264,12 +272,21 @@ how="$1"
 to_path "$2"
 folder="$path"
 [ -d "$folder" ] || fail "The folder is gone"
+# A drive can be taken out, or another one come in its place, while a copy waits for its turn. Held
+# open, it is not unmounted between two files; one that is pulled out goes all the same.
+if [ -n "$onto" ]; then
+    { exec 6< "$folder/"; } 2> /dev/null || fail "The drive cannot be used"
+    mounted="$(findmnt --noheadings --output UUID --mountpoint "$folder" 2> /dev/null)" \
+        && [ "$(tail -n 1 <<< "$mounted")" = "$drive" ] || fail "The drive is no longer there"
+fi
+on_drive() { [ -z "$onto" ] || [ "$folder/" -ef "/proc/$$/fd/6" ] || fail "The drive is no longer there"; }
 shift 2
 part="" record=""
 work=""
 many=$# left=0 first="" why=""
 notes="$(mktemp -d)" || fail "There is no room for notes"
 errors="$notes/errors" watcher="" index=0
+[ -z "$onto" ] || exec 5>&1 > "$notes/made"
 # Works in the folder that was entered and not by its name, which someone else may have given
 # to another one meanwhile.
 clean() {
@@ -298,6 +315,8 @@ enter_part() {
     # In a folder that others can write to, another one could be in its place by now. A drive
     # without owners shows every folder as the person's own and open to all.
     [ -O . ] && [ -z "$(ls -A)" ] && [ ! -L "$made" ] && [ . -ef "$made" ] || fail "Somebody else is changing this folder"
+    # The drive may have gone since it was looked at, and the plain folder under it is no drive.
+    [ -z "$onto" ] || [ .. -ef "/proc/$$/fd/6" ] || { cd /; rmdir -- "$made"; fail "The drive is no longer there"; }
     # cp holds it too, so it is not taken for left over while one still writes.
     local held=yes
     flock --nonblock 8 || held=""
@@ -358,6 +377,7 @@ skip() {
 
 for uri in "$@"; do
     index=$((index + 1))
+    on_drive
     to_path "$uri"
     from="$path"
     name="${from##*/}"
@@ -387,13 +407,14 @@ for uri in "$@"; do
     fi
     if [ "$does" = move ]; then
         did+=(move "$(place_of "$from")" "$from" "$to")
+        on_drive
         put "$from" "$to"
         uri_of "$to"
         continue
     fi
     if [ -z "$watcher" ]; then
         tidy
-        watch "$@" &
+        watch "$@" 5>&- 6<&- &
         watcher=$!
         { exec 9> "${XDG_RUNTIME_DIR:-/nowhere}/mgem-copying"; } 2> /dev/null && flock --shared --timeout 1 9
     fi
@@ -419,5 +440,14 @@ for uri in "$@"; do
     rmdir -- "$part" && part="" && forget
     uri_of "$to"
 done
+if [ -n "$onto" ]; then
+    # Until then a stick that is pulled out has only half of them.
+    sync --file-system "/proc/$$/fd/6" 2> /dev/null &
+    work=$!
+    wait "$work" || fail "The drive could not be written to"
+    work=""
+    on_drive
+    cat "$notes/made" >&5
+fi
 [ "$left" = 0 ] || fail "$left of $many were left out, such as ${first//$'\n'/ }: $why"
 exit 0

@@ -44,6 +44,37 @@ check "nor by a link" "$(try bring "$(uri "$here/way")" "$(uri "$away/box")")" "
 mkdir "$away/box2"
 check "a name that only begins the same is no hindrance" "$(try bring "$(uri "$away/box2")" "$(uri "$away/box")")" 0
 
+# /run/user/dev and /dev/shm are mounted in the container, without a UUID.
+fresh
+echo one > "$here/a/letter.txt"; top=/dev/shm
+check "a folder where no drive is mounted gets nothing" \
+    "$(try on "" bring "$(uri "$here/b")" "$(uri "$here/a/letter.txt")") $(ls "$here/a" "$here/b" | xargs)" \
+    "1 The drive is no longer there $here/a: letter.txt $here/b:"
+check "nor does another drive" "$(try on 12AB-34CD bring "$(uri "$top")" "$(uri "$here/a/letter.txt")") $(ls "$top" | grep -c letter)" \
+    "1 The drive is no longer there 0"
+check "the right one does" "$(try on "" bring "$(uri "$top")" "$(uri "$here/a/letter.txt")") $(cat "$top/letter.txt" /tmp/made | xargs)" \
+    "0 one file://$top/letter.txt"
+check "without hidden folders" "$(ls -A "$top" | grep -c mgem-part)" 0
+rm "$top/letter.txt"; mkdir "$here/bin"; printf '#!/bin/sh\nexit 1\n' > "$here/bin/sync"; chmod +x "$here/bin/sync"
+check "what is not written out is not said to be there" \
+    "$(PATH="$here/bin:$PATH" try on "" bring "$(uri "$top")" "$(uri "$here/a/letter.txt")") $(wc -c < /tmp/made)" \
+    "1 The drive could not be written to 0"
+rm "$top/letter.txt"
+
+# A drive that is pulled out in the middle: another folder is there in its place.
+for how in bring copy; do
+    fresh
+    echo one > "$here/a/letter.txt"; mkdir "$here/bin"
+    printf '#!/bin/sh\necho\n' > "$here/bin/findmnt"
+    printf '#!/bin/sh\ncase "$*" in *%s*) [ -e "$HERE/gone" ] || { mv "$HERE/b" "$HERE/gone"; mkdir "$HERE/b"; } ;; esac\nexec /usr/bin/%s "$@"\n' \
+        "$([ "$how" = bring ] && echo '%w' || echo mgem-part)" "$([ "$how" = bring ] && echo stat || echo mktemp)" \
+        > "$here/bin/$([ "$how" = bring ] && echo stat || echo mktemp)"
+    chmod +x "$here"/bin/*
+    check "a drive pulled out in the middle of $how leaves the file" \
+        "$(HERE="$here" PATH="$here/bin:$PATH" try on "" "$how" "$(uri "$here/b")" "$(uri "$here/a/letter.txt")") $(ls "$here/a") $(ls -A "$here/b" "$here/gone" | grep -vc ':$\|^$')" \
+        "1 The drive is no longer there letter.txt 0"
+done
+
 fresh
 echo one > "$here/a/letter.txt"; mkdir "$here/a/v1.2"
 check "in its own folder it stays" "$(try bring "$(uri "$here/a")" "$(uri "$here/a/letter.txt")") $(ls "$here/a" | xargs)" "0 letter.txt v1.2"

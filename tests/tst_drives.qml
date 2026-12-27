@@ -79,6 +79,16 @@ TestCase {
         verify(Rules.releasedText(item).includes("button"));
     }
 
+    function test_another_disk_is_not_the_same() {
+        const disk = (label, uuid) => found(MadeUp.floppy([]).slice(0, 1), MadeUp.block("sdc", "mitsumi",
+            { IdLabel: label, IdUUID: uuid, Size: 1474560 }, []))[0];
+        verify(Rules.isSame(disk("LETTERS", "1"), disk("LETTERS", "1")));
+        verify(!Rules.isSame(disk("LETTERS", "1"), disk("LETTERS", "2")));
+        verify(!Rules.isSame(disk("LETTERS", ""), disk("BACKUP", "")));
+        verify(Rules.isSame(found(MadeUp.floppy(null))[0], disk("LETTERS", "1")), "a disk put in since");
+        verify(!Rules.isSame(found(MadeUp.stick())[0], disk("STICK", "")));
+    }
+
     function test_disc() {
         compare(found(MadeUp.disc(false)).length, 0, "an empty drive tells when there is a disc");
         const [item] = found(MadeUp.disc(true));

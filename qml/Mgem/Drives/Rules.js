@@ -149,6 +149,7 @@ function parse(text) {
                     ? `${names[kind]} ${Files.Listing.sizeText(size)}` : names[kind]),
                 drive: {
                     kind, stays, mount, locked, block: found.path, whole: whole.path, path,
+                    uuid: found.block.IdUUID ?? "",
                     usable: found.block.IdUsage === "filesystem",
                     looks: !drive.MediaChangeDetected,
                     ejects: !stays && !!drive.Ejectable,
@@ -161,6 +162,15 @@ function parse(text) {
         }
     }
     return items.sort((a, b) => a.uri < b.uri ? -1 : 1);
+}
+
+/**
+ * Whether `now` is the drive that `item` was, both from `parse`, with the same disk in it. A drive
+ * that had none, or one that cannot be read, may have got one since.
+ */
+function isSame(item, now) {
+    return item.uri === now.uri && item.drive.path === now.drive.path
+        && (!item.drive.usable || (item.drive.uuid === now.drive.uuid && item.name === now.name));
 }
 
 /** Returns the command that has a drive look whether there is a disk in it. */

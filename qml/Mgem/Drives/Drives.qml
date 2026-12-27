@@ -22,43 +22,72 @@ Scope {
     signal told(title: string, text: string)
 
     readonly property string unanswered: "The disk service does not answer. Try again in a moment."
+    readonly property string notYet: "Something is still being done with this drive. Do not take it out yet."
     // The last answer, or empty when there was none.
     property string seen: ""
     // The drives that something is being done with, by path. One thing at a time, also
     // when a drive has several file systems.
     property var busy: ({})
+    // How many users each drive has that called for it with use(), by path.
+    property var used: ({})
     property bool reading: false
     property bool failed: false
     property var waiting: []
 
     /*! Opens a drive, one of \l items, and mounts it when it is not. */
     function open(item: var) {
+        reach(item, "Not opened", false, uri => opened(uri));
+    }
+
+    /*!
+        Mounts a drive, one of \l items, when it is not, and calls \a work with the URI of its
+        folder, the drive as it is now, and a function. The drive is not released before
+        that function has been called. When the drive cannot be used, or has another disk in
+        it than \a item, the reason is told under \a title.
+    */
+    function use(item: var, title: string, work: var) {
+        const path = item.drive.path;
+        reach(item, title, true, (uri, now) => {
+            used[path] = (used[path] ?? 0) + 1;
+            let over = false;
+            work(uri, now, () => {
+                if (!over)
+                    used[path]--;
+                over = true;
+            });
+        });
+    }
+
+    // Calls \a done with the URI of the folder and the drive. With \a exact another file system
+    // on the same drive will not do.
+    function reach(item: var, title: string, exact: bool, done: var) {
         const path = item.drive.path;
         if (!begin(path, true))
             return;
         // The disk may have been changed since. Whether looking works does not matter, only what is there after it.
         work(item.drive.looks && item.drive.mount === "" ? [Rules.lookCommand(item.drive)] : [], () => read(worked => {
-            const now = worked && (items.find(other => other.uri === item.uri && other.drive.path === path)
-                ?? items.find(other => other.drive.path === path));
+            const here = items.filter(other => other.drive.path === path);
+            const now = worked && (exact ? here.find(other => Rules.isSame(item, other))
+                : here.find(other => other.uri === item.uri) ?? here[0]);
             if (now) {
-                mount(now);
+                mount(now, title, done);
                 return;
             }
             delete busy[path];
-            told("Not opened", worked ? `"${item.name}" is no longer there.` : unanswered);
+            told(title, worked ? `"${item.name}" is no longer there.` : unanswered);
         }));
     }
 
-    function mount(item: var) {
+    function mount(item: var, title: string, done: var) {
         const drive = item.drive;
         const end = () => delete busy[drive.path];
         const refuse = text => {
             end();
-            told("Not opened", text);
+            told(title, text);
         };
         if (drive.mount !== "") {
             end();
-            opened(drive.mount);
+            done(drive.mount, item);
         } else if (drive.locked)
             refuse(`"${item.name}" is encrypted. MGEM cannot unlock it yet.`);
         else if (!drive.usable)
@@ -69,13 +98,19 @@ Scope {
                 end();
                 const uri = Rules.mountedAt(answer);
                 if (uri !== "")
-                    opened(uri);
+                    done(uri, item);
+                else
+                    told(title, unanswered);
             }, message => refuse(Rules.reasonFor(message, item.name)));
     }
 
     /*! Writes what is left, unmounts a drive and lets it go, so that it can be taken out. */
     function release(item: var) {
         const path = item.drive.path;
+        if (used[path] > 0) {
+            told("Not yet", notYet);
+            return;
+        }
         if (!begin(path, true))
             return;
         const end = (title, text) => {
@@ -115,7 +150,7 @@ Scope {
     function begin(path: string, asked: bool): bool {
         if (busy[path]) {
             if (asked)
-                told("Not yet", "Something is still being done with this drive. Do not take it out yet.");
+                told("Not yet", notYet);
             return false;
         }
         busy[path] = true;
