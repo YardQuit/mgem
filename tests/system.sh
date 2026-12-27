@@ -4,6 +4,7 @@
 # Checks the windows for what holds for the whole computer in a real MGEM session. The
 # services are made up, and so are systemctl and pkexec:
 #   system.sh firewall
+#   system.sh zone
 #   system.sh ssh
 #   system.sh users
 #   system.sh leaving     the Users window, closed while it makes an account
@@ -43,17 +44,24 @@ echo "\$*" >> "$state/told"
 case "\$*" in *user-groups*) [ -e "$state/slow" ] && sleep 2; [ -e "$state/no-groups" ] && exit 126; exit 0 ;; esac
 case "\$*" in *-on) echo active ;; *) echo inactive ;; esac > "$state/unit"
 SH
+cat > "$state/bin/nmcli" <<SH
+#!/bin/sh
+case "\$*" in
+*--active*) echo '1-a:tun:tun0:tun0'; echo '2-b:802-11-wireless:wlan0:Caf\: 5' ;;
+*) [ -e "$state/refuse" ] && { echo "Error: Insufficient privileges" >&2; exit 4; }; echo "nmcli \$*" >> "$state/told"; for zone; do :; done; [ -e "$state/stays" ] || echo "\$zone" > "$state/zone" ;;
+esac
+SH
 chmod +x "$state"/bin/*
 told registered > /dev/null; rm -f "$state/told"
 all() { paste -sd, "$state/told" 2> /dev/null; }
-program="$1"; [ "$1" = leaving ] && program=users
+program="$1"; case "$1" in leaving) program=users ;; zone) program=firewall ;; esac
 PATH="$state/bin:$PATH" "mgem-$program" > "$state/window" 2>&1 &
 sleep 2.3; picture "$1"
 read -r x y < <(hyprctl -j clients | jq -r '.[] | select(.class | startswith("mgem-")) | .at | join(" ")')
 
 case "$1" in
 firewall)
-    top=130
+    top=184
     size() { hyprctl -j clients | jq -r '.[] | select(.class == "mgem-firewall") | .size | join(" ")'; }
     pull() { # the sizer, by so much
         read -r width height < <(size)
@@ -78,6 +86,31 @@ firewall)
     check "switching it off asks first" "$(titles) $(all)" "Firewall,Firewall "
     type -k Return
     soon "and is done then" "/usr/libexec/mgem-service firewall-off" all ;;
+zone)
+    top=184
+    main; sleep 0.6; picture zone-list
+    # The first is airport, then home, public and trusted.
+    row 2; sleep 0.4; picture zone-chosen; main
+    soon "this network gets a zone" "nmcli connection modify uuid 2-b connection.zone public" all
+    sleep 1.2; picture zone-changed; rm "$state/told"
+    main; sleep 0.4; row 3; sleep 0.4; main; sleep 0.6; picture zone-open
+    check "one that lets everything in is asked about first" "$(titles) $(all)" "Firewall,Firewall "
+    type -k Escape; sleep 0.4
+    check "and is not taken without an answer" "$(titles) $(all)" "Firewall "
+    at 290 501; sleep 0.6
+    check "so is another usual one" "$(titles) $(all)" "Firewall,Firewall "
+    type -k Return
+    soon "which is taken with an answer" "setDefaultZone trusted" all
+    rm "$state/told"; sleep 1; touch "$state/refuse"
+    main; sleep 0.4; row 2; sleep 0.4; main; sleep 1.2; picture zone-refused
+    check "without the password nothing changes" "$(cat "$state/zone") $(all)" "public "
+    rm "$state/refuse"
+    # NetworkManager can keep a zone for the next time.
+    touch "$state/stays"; main; sleep 0.4; row 1; sleep 0.4; main; sleep 0.4; type -k Return
+    soon "a zone can be for later" "nmcli connection modify uuid 2-b connection.zone home" all
+    sleep 2.8; picture zone-later
+    type -k Escape; sleep 0.4
+    check "Escape closes it" "$(titles)" "" ;;
 ssh)
     top=145
     for name in one two; do ssh-keygen -q -t ed25519 -N "" -C "$name" -f "$state/$name"; done

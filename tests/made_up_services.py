@@ -18,15 +18,16 @@ def method(name, given="", result=""):
 
 
 XML = f"""<node><interface name="{FIREWALL}">{method("getDefaultZone", "", "s")}{method("listServices", "", "as")}
-{method("getServiceSettings2", "s", "a{sv}")}</interface>
+{method("getServiceSettings2", "s", "a{sv}")}{method("setDefaultZone", "s")}</interface>
 <interface name="{FIREWALL}.zone">{method("getActiveZones", "", "a{sa{sas}}")}{method("getZoneSettings2", "s", "a{sv}")}{method("addService", "s s i", "s")}{method("removeService", "s s", "s")}
-{method("removePort", "s s s", "s")}</interface>
+{method("removePort", "s s s", "s")}{method("getZones", "", "as")}</interface>
 <interface name="{FIREWALL}.config">{method("getZoneByName", "s", "o")}</interface>
 <interface name="{FIREWALL}.config.zone">{method("getSettings2", "", "a{sv}")}{method("addService", "s")}{method("removeService", "s")}{method("removePort", "s s")}</interface>
 <interface name="{ACCOUNTS}">{method("ListCachedUsers", "", "ao")}{method("CreateUser", "s s i", "o")}{method("DeleteUser", "x b")}</interface>
 <interface name="{ACCOUNTS}.User">{method("SetPassword", "s s")}{method("SetAccountType", "i")}</interface>
 <interface name="org.freedesktop.DBus.Properties">{method("GetAll", "s", "a{sv}")}</interface></node>"""
 INTERFACES = {one.name: one for one in Gio.DBusNodeInfo.new_for_xml(XML).interfaces}
+usual = "public"
 services, ports = ["ssh"], [("1025-65535", "tcp")]
 later_services, later_ports = ["ssh"], [("1025-65535", "tcp")]
 users = {}
@@ -47,16 +48,31 @@ def told(text):
         print(text, file=file)
 
 
+def zone_in_use():
+    """The one nmcli's stand-in has given the network, or home."""
+    try:
+        with open(f"{STATE}/zone") as file:
+            return file.read().strip()
+    except OSError:
+        return "home"
+
+
 def called(_bus, _sender, path, interface, name, given, invocation):
+    global usual
     given = given.unpack()
     later = path.endswith("/zone") or path.endswith("/config")
     settings = lambda names, open: ("a{sv}", {"target": GLib.Variant("s", "default"), "services": GLib.Variant("as", names),
                                               "ports": GLib.Variant("a(ss)", open)})
-    reads = {"getDefaultZone": ("s", "public"), "listServices": ("as", ["http", "samba", "ssh"]),
-             "getActiveZones": ("a{sa{sas}}", {"home": {"interfaces": ["wlan0"]}}), 
+    reads = {"getDefaultZone": ("s", usual), "listServices": ("as", ["http", "samba", "ssh"]),
+             "getActiveZones": ("a{sa{sas}}", {zone_in_use(): {"interfaces": ["wlan0"]}, "airport": {"interfaces": ["virbr0"]}}),
+             "getZones": ("as", ["trusted", "public", "home", "airport"]),
              "getZoneSettings2": settings(services, ports), "getSettings2": settings(later_services, later_ports),
              "getServiceSettings2": settings([], [("8080", "tcp")]), "getZoneByName": ("o", "/org/fedoraproject/FirewallD1/config/zone"),
              "ListCachedUsers": ("ao", list(users)), "GetAll": ("a{sv}", users.get(path, {}))}
+    if name == "getZoneSettings2" and given[0] == "trusted":
+        reads[name][1]["target"] = GLib.Variant("s", "ACCEPT")
+    if name == "getZoneSettings2" and given[0] == "public":
+        reads[name] = settings(["ssh"], [])
     if name in reads:
         kind, value = reads[name]
         invocation.return_value(GLib.Variant(f"({kind})", (value,)))
@@ -66,6 +82,8 @@ def called(_bus, _sender, path, interface, name, given, invocation):
         return
     told(f"{'later ' if later else ''}{name} {' '.join(map(str, given))}")
     result = None
+    if name == "setDefaultZone":
+        usual = given[0]
     if interface == f"{FIREWALL}.zone":
         if name == "addService":
             services.append(given[1])

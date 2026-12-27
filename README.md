@@ -181,7 +181,10 @@ These are windows of their own too, in the Control Panel under Security. Changes
 are made at once, after an administrator's password.
 
 - `mgem-firewall` shows the services and ports that other computers can reach in the zone in
-  use, and allows or closes them, now and after a restart. It needs firewalld.
+  use, and allows or closes them, now and after a restart. "Change zone..." gives the network you
+  are on another zone, which NetworkManager remembers for that network, or changes the usual zone
+  of all networks without one. It asks first when a zone is wide open. NetworkManager lets an
+  administrator change the zone of a network without the password. It needs firewalld.
 - `mgem-ssh` switches remote login on and off, and lists the keys that may log in to your
   account. Add a key by pasting the line of the other computer's `.pub` file. Search
   finds a key by its name, kind or fingerprint; Ctrl+F goes there.

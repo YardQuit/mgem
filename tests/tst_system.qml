@@ -14,6 +14,56 @@ TestCase {
         compare(FirewallRules.zoneOf("home", active), "home");
         compare(FirewallRules.zoneOf("public", active), "home", "the usual one is not in use");
         compare(FirewallRules.zoneOf("public", {}), "public");
+        compare(FirewallRules.zoneOf("home", active, "eth0"), "lab", "that of the network goes first");
+        compare(FirewallRules.zoneOf("public", active, "tun0"), "home");
+    }
+
+    function test_network() {
+        const head = "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n";
+        const read = (lines, routes = []) => FirewallRules.network(head
+            + routes.map(([device, metric]) => `${device}\t00000000\t0100A8C0\t0003\t0\t0\t${metric}\t00000000\t0\t0\t0\n`).join("")
+            + "\n" + lines.join("\n") + "\n");
+        compare(read([]), null);
+        compare(read(["1-a:tun:tailscale0:tailscale0", "2-b:loopback:lo:lo"]), null);
+        const wifi = "3-c:802-11-wireless:wlan0:Caf\\: 5\\\\6";
+        compare(read(["1-a:tun:tun0:tun0", wifi]), { uuid: "3-c", device: "wlan0", name: "Caf: 5\\6" });
+        compare(read([wifi, "4-d:802-3-ethernet:eth0:Wired"]).uuid, "4-d", "without a route, a cable goes first");
+        const several = [wifi, "4-d:802-3-ethernet:eth0:Wired", "5-e:bridge:br0:br0", "6-f:tun:tun0:tun0"];
+        compare(read(several, [["eth0", 700], ["wlan0", 600]]).device, "wlan0", "the one that leads out goes first");
+        compare(read(several, [["tun0", 50], ["br0", 425]]).device, "br0", "and never a tunnel");
+    }
+
+    function test_zones() {
+        const items = FirewallRules.zoneItems(["work", "drop", "home"], "home", "drop");
+        compare(items.map(item => [item.name, item.detail, item.marked]), [["drop", "Usual", false], ["home", "In use", true], ["work", "", false]]);
+        compare(FirewallRules.allows({ target: "ACCEPT", services: ["ssh"], ports: [["1-65535", "tcp"]] }), "Lets in everything.");
+        compare(FirewallRules.allows({ target: "default" }), "Answers only to ping.");
+        compare(FirewallRules.allows({ target: "DROP" }), "Lets nothing in.");
+        compare(FirewallRules.allows({ target: "default", services: ["ssh", "mdns"], ports: [["80", "tcp"]] }), "Allows mdns, ssh, port 80/tcp.");
+        compare(FirewallRules.allows({ target: "DROP", rules_str: ["rule"] }), "It has rules that are not shown here.");
+        compare(FirewallRules.allows({ target: "default", services: ["ssh"], ports: [["1025-65535", "udp"]] }),
+            "Lets in ports 1025-65535/udp. Allows ssh.");
+    }
+
+    function test_open_zones_data() {
+        const rule = text => ({ rules_str: [text] });
+        return [
+            { tag: "target", settings: { target: "ACCEPT" }, open: true },
+            { tag: "protocol", settings: { protocols: ["tcp"] }, open: true },
+            { tag: "gre", settings: { protocols: ["gre"] }, open: false },
+            { tag: "all ports", settings: { ports: [["1-65535", "tcp"]] }, open: true },
+            { tag: "a few ports", settings: { ports: [["22", "tcp"], ["6000-6010", "tcp"]] }, open: false },
+            { tag: "rule for all", settings: rule('rule family="ipv4" source address="0.0.0.0/0" accept'), open: true },
+            { tag: "short rule", settings: rule('rule priority="1" accept'), open: true },
+            { tag: "source port", settings: rule('rule source-port port="1-65535" protocol="tcp" accept'), open: true },
+            { tag: "rule for a service", settings: rule('rule service name="ssh" accept'), open: false },
+            { tag: "rule for a port", settings: rule('rule port port="22" protocol="tcp" accept'), open: false },
+            { tag: "refusal", settings: rule('rule family="ipv4" reject'), open: false }
+        ];
+    }
+
+    function test_open_zones(data) {
+        compare(FirewallRules.openings(data.settings).length > 0, data.open);
     }
 
     function test_firewall_list() {
