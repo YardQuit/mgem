@@ -19,7 +19,7 @@ Rectangle {
     readonly property real edge: 12
 
     // It keeps its height, so that nothing jumps while someone types.
-    implicitHeight: list.y + list.height + pixels.line
+    implicitHeight: list.y + list.height + pixels.snap(edge)
     radius: Theme.corner
     color: Theme.paper
     border.width: pixels.line
@@ -52,7 +52,7 @@ Rectangle {
         x: box.pixels.line
         y: box.pixels.snap(entry.y + entry.height + box.edge)
         width: parent.width - 2 * x
-        height: 8 * box.pixels.snap(Theme.fontSize + 16) + box.edge
+        height: 8 * rowHeight
         clip: true
         first: true
         items: ProgramRules.ranked(box.programs, box.text)

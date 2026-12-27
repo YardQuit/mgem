@@ -20,6 +20,8 @@ ListView {
     /*! Whether the first one is selected each time the items change, as for what is searched for. */
     property bool first: false
     property PixelGrid pixels: PixelGrid {}
+    /*! The height of one row, for a list that is to show whole ones. */
+    readonly property real rowHeight: pixels.snap(Theme.fontSize + 16)
 
     /*! Another \a value was asked for. */
     signal chosen(value: string)
@@ -78,6 +80,7 @@ ListView {
     // The bars of the window scroll; dragging does not.
     acceptedButtons: Qt.NoButton
     boundsBehavior: Flickable.StopAtBounds
+    snapMode: ListView.SnapToItem
     highlightMoveDuration: 0
     keyNavigationEnabled: true
 
@@ -107,7 +110,7 @@ ListView {
 
         objectName: "item" + index
         width: list.width
-        height: list.pixels.snap(Theme.fontSize + 16)
+        height: list.rowHeight
         color: lit ? Theme.ink : Theme.paper
 
         Accessible.role: Accessible.ListItem

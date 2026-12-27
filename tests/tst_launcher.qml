@@ -91,6 +91,22 @@ Item {
             compare(findChild(box, "list").currentIndex, 5);
         }
 
+        function test_whole_rows() {
+            const list = findChild(box, "list");
+            box.programs = Array.from({ length: 30 }, (_, i) => scene.program("Program " + i, "", ""));
+            tryCompare(list, "count", 30);
+            const row = findChild(box, "item0").height;
+            compare(list.height, 8 * row);
+            verify(box.height - list.y - list.height >= 8, "there is a margin below the last one");
+            for (let i = 0; i < 11; i++)
+                keyClick(Qt.Key_Down);
+            compare(list.contentY % row, 0);
+            mouseWheel(list, 50, 50, 0, -50);
+            tryVerify(() => !list.moving && list.contentY % row === 0);
+            box.programs = Qt.binding(() => scene.programs);
+            tryCompare(list, "count", 6);
+        }
+
         function test_nothing_found() {
             for (const letter of "zzz")
                 keyClick(letter);
