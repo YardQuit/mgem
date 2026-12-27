@@ -32,9 +32,9 @@ check() {
 }
 titles() { hyprctl -j clients | jq -r '[.[].title] | sort | join(" ")'; }
 
-# The last line of the Desk menu, "Log out...", is further down when there is "Drives...".
-point 30 14; click; point 60 145; click; sleep 0.8
-check "without Homeport the menu has no Drives" "$(titles)" "Log out"
+# A letter goes to the next line that begins with it, and Return on no line does nothing.
+point 30 14; click; sleep 0.3; type d; type -k Return; sleep 1
+check "without Homeport the menu has no Drives" "$(titles)" ""
 type -k Escape; sleep 0.3
 
 for process in /proc/[0-9]*; do
@@ -44,7 +44,7 @@ sleep 0.5
 hyprctl eval "hl.exec_cmd('env PATH=$BIN:$PATH mgem-shell')" > /dev/null
 sleep 2
 point 30 14; click; sleep 0.3; grim /tmp/desk-menu.png
-point 60 108; click; sleep 1.5
+type d; type -k Return; sleep 1.5
 check "with it, the window opens" "$(titles)" Drives
 check "and floats" "$(hyprctl -j clients | jq '.[0].floating')" true
 grim /tmp/drives-window.png

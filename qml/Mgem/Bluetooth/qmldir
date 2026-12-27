@@ -1,0 +1,4 @@
+module Mgem.Bluetooth
+BluetoothWindow 1.0 BluetoothWindow.qml
+PairingRules 1.0 PairingRules.js
+internal Pairs Pairs.qml

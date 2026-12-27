@@ -95,6 +95,12 @@ PanelWindow {
         }
     }
 
+    component ToolItem: MenuItem {
+        required property string program
+        present: win.status.tools.some(tool => tool.program === program)
+        onTriggered: win.start(program)
+    }
+
     BarMenu {
         id: deskMenu
         place: 0
@@ -102,7 +108,9 @@ PanelWindow {
         MenuItem { text: qsTr("About MGEM..."); onTriggered: win.aboutRequested() }
         MenuItem { line: true }
         MenuItem { text: qsTr("Control Panel..."); keys: "Super+C"; onTriggered: win.start("mgem-control") }
-        MenuItem { text: qsTr("Drives..."); present: win.status.hasHomeport; onTriggered: win.start("mgem-drives") }
+        ToolItem { text: qsTr("Network..."); program: "mgem-network" }
+        ToolItem { text: qsTr("Bluetooth..."); program: "mgem-bluetooth" }
+        ToolItem { text: qsTr("Drives..."); program: "mgem-drives" }
         MenuItem { line: true }
         MenuItem { text: qsTr("Lock screen"); keys: "Super+Escape"; onTriggered: win.lockRequested() }
         MenuItem { text: qsTr("Log out..."); onTriggered: win.logoutRequested() }

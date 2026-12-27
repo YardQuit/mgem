@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma ComponentBehavior: Bound
 import QtQuick
-import Mgem.Toolkit
 
 /*!
     A long list to choose one from. Typing the beginning of a name goes to it.
@@ -11,7 +10,8 @@ ListView {
 
     /*!
         The choices, each with its \c name and \c value. One with a \c family shows a few
-        letters of that font.
+        letters of that font, one with a \c detail that text at the right. A mark stands
+        before the one in use, or before those that are \c marked where items say so.
     */
     property var items: []
     /*! The value in use. */
@@ -22,9 +22,23 @@ ListView {
     signal chosen(value: string)
 
     property string typed: ""
+    // The selected value stays selected when the items get another order.
+    property var before: []
+    property string kept
+
+    onCurrentIndexChanged: if (items === before) kept = items[currentIndex]?.value ?? ""
+    // Later, since the view goes to another row by itself when the number of items changes.
+    onItemsChanged: Qt.callLater(settle)
+
+    function settle() {
+        const value = kept;
+        before = items;
+        currentIndex = items.findIndex(item => item.value === value);
+    }
 
     /*! Selects the value in use and brings it into view. */
     function showCurrent() {
+        before = items;
         currentIndex = items.findIndex(item => item.value === current);
         positionViewAtIndex(Math.max(0, currentIndex), ListView.Center);
         forceActiveFocus();
@@ -81,15 +95,15 @@ ListView {
         color: lit ? Theme.ink : Theme.paper
 
         Accessible.role: Accessible.ListItem
-        Accessible.name: item.name
+        Accessible.name: [item.name, item.detail].filter(part => part).join(", ")
         Accessible.selected: lit
 
         Label {
             x: 18
             y: list.pixels.snap((row.height - height) / 2)
-            width: (sample.visible ? sample.x : row.width) - x - 10
+            width: (sample.visible ? sample.x : side.visible ? side.x : row.width) - x - 10
             // The one in use is marked as in a menu.
-            text: (row.item.value === list.current ? "* " : "  ") + row.item.name
+            text: ((row.item.marked ?? row.item.value === list.current) ? "* " : "  ") + row.item.name
             elide: Text.ElideRight
             color: row.ink
         }
@@ -104,6 +118,17 @@ ListView {
             elide: Text.ElideRight
             color: row.ink
             font.family: row.item.family ?? Theme.fontFamily
+        }
+
+        Label {
+            id: side
+            visible: text !== ""
+            x: row.width - width - 18
+            y: list.pixels.snap((row.height - height) / 2)
+            width: Math.min(implicitWidth, row.width / 2)
+            text: row.item.detail ?? ""
+            elide: Text.ElideRight
+            color: row.ink
         }
 
         MouseArea {

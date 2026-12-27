@@ -72,6 +72,15 @@ drag to copy in any case. Files from other programs are always copied. MGEM neve
 a file: when the name is taken it says so and does nothing. In the Trash, Put back and Empty
 Trash are under the right button.
 
+## Network and Bluetooth
+
+`mgem-network` and `mgem-bluetooth`, also in the Desk menu and in the Control Panel's list,
+show what is connected and what is near. Choose a network and type its password; it is kept by
+NetworkManager. Put a Bluetooth device in pairing mode, choose it and press Pair. When both
+show a number, compare them before you press Yes. A network that wants a name as well as a
+password is set up with `nmtui`. The windows need NetworkManager and BlueZ, and pairing
+needs `python3-gobject-base`.
+
 ## Locking the screen
 
 Super+Escape, the Desk menu, `mgem-lock` and `loginctl lock-session` lock the screen. It is

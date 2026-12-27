@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
+import QtQuick
+
+/*!
+    The inside of a window for something that is switched on and off and has a list, such as
+    networks: a switch at the top, the list, and below it what can be done with the chosen
+    one. It says what was asked for; whoever uses it does it.
+*/
+Item {
+    id: panel
+
+    /*! What is switched on and off, or empty for no switch. */
+    property string label
+    property bool on: false
+    property bool switchable: true
+    /*! Lines above the list, each with a \c name and a \c detail. */
+    property var lines: []
+    /*! The list, in the form that PickList has it. */
+    property alias items: list.items
+    /*! The value of the chosen one. */
+    property alias chosen: list.current
+    /*! What the list says when it is empty. */
+    property string empty
+    /*! The name of the chosen one, which is not always the lit one. */
+    readonly property string heading: list.items.find(item => item.value === chosen)?.name ?? ""
+    /*! What is to be said about the chosen one, or of what came of the last wish. */
+    property string words
+    /*! What is to be typed, such as "Password", or empty for nothing. */
+    property string asked
+    /*! Whether what is typed is hidden. */
+    property bool secret: false
+    /*! What is typed. */
+    property alias entry: box.text
+    /*! The buttons, each with its \c name, its \c id, and whether it is \c primary or \c off. */
+    property var actions: []
+    property PixelGrid pixels: PixelGrid {}
+
+    /*! It is to be switched on or off. */
+    signal switched(on: bool)
+    /*! One of the list was chosen. */
+    signal picked(value: string)
+    /*! A button was pressed, or Return in the box, which stands for the primary one. */
+    signal acted(id: string)
+
+    function answer() {
+        const first = actions.find(action => action.primary && !action.off);
+        if (first)
+            act(first.id);
+    }
+
+    function act(id: string) {
+        acted(id);
+        // A password does not stay on the screen, whatever comes of it.
+        if (secret)
+            entry = "";
+    }
+
+    onAskedChanged: {
+        entry = "";
+        if (asked !== "")
+            box.takeFocus();
+    }
+    onChosenChanged: entry = ""
+
+    Column {
+        id: head
+        x: 18
+        y: 18
+        width: parent.width - 36
+        spacing: 10
+
+        Row {
+            visible: panel.label !== ""
+            spacing: 10
+            Label {
+                width: panel.pixels.snap(Theme.fontSize * 10)
+                height: on.height
+                verticalAlignment: Text.AlignVCenter
+                text: panel.label
+                elide: Text.ElideRight
+            }
+            Button {
+                id: on
+                objectName: "on"
+                text: qsTr("On")
+                checked: panel.on
+                enabled: panel.switchable
+                pixels: panel.pixels
+                onClicked: panel.switched(true)
+            }
+            Button {
+                objectName: "off"
+                text: qsTr("Off")
+                checked: !panel.on
+                enabled: panel.switchable
+                pixels: panel.pixels
+                onClicked: panel.switched(false)
+            }
+        }
+        Repeater {
+            model: panel.lines
+            Row {
+                id: line
+                required property var modelData
+                spacing: 10
+                Label {
+                    width: panel.pixels.snap(Theme.fontSize * 10)
+                    text: line.modelData.name
+                    elide: Text.ElideRight
+                }
+                Label {
+                    width: head.width - panel.pixels.snap(Theme.fontSize * 10) - 10
+                    text: line.modelData.detail
+                    elide: Text.ElideRight
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        id: edge
+        y: panel.pixels.snap(head.height > 0 ? head.y + head.height + 14 : 0)
+        width: parent.width
+        height: panel.pixels.line
+        color: Theme.ink
+        visible: y > 0
+    }
+
+    PickList {
+        id: list
+        objectName: "list"
+        y: edge.y + edge.height
+        width: parent.width
+        height: Math.max(0, foot.y - y)
+        clip: true
+        focus: true
+        pixels: panel.pixels
+        onChosen: value => panel.picked(value)
+
+        Label {
+            x: 18
+            y: 14
+            width: parent.width - 36
+            visible: list.count === 0
+            text: panel.empty
+            wrapMode: Text.Wrap
+        }
+    }
+
+    ScrollBar {
+        x: parent.width - width - 5
+        y: list.y + 5
+        height: Math.max(0, list.height - 10)
+        overlay: true
+        flickable: list
+        pixels: panel.pixels
+    }
+
+    // Its height does not depend on what is chosen, so that the list does not jump.
+    Item {
+        id: foot
+        y: panel.pixels.snap(parent.height - height)
+        width: parent.width
+        height: panel.pixels.snap(Theme.fontSize * 9.6 + 46)
+
+        Rectangle { width: parent.width; height: panel.pixels.line; color: Theme.ink }
+
+        Label {
+            objectName: "heading"
+            x: 18
+            y: 12
+            width: parent.width - 36
+            text: panel.heading
+            elide: Text.ElideRight
+            font.bold: true
+        }
+        Label {
+            objectName: "words"
+            x: 18
+            y: panel.pixels.snap(Theme.fontSize * 1.4 + 12)
+            width: parent.width - 36
+            height: Theme.fontSize * 2.8
+            text: panel.words
+            wrapMode: Text.Wrap
+            elide: Text.ElideRight
+            maximumLineCount: 2
+        }
+        TextBox {
+            id: box
+            objectName: "entry"
+            x: 18
+            y: panel.pixels.snap(Theme.fontSize * 4.2 + 18)
+            width: parent.width - 36
+            visible: panel.asked !== ""
+            label: panel.asked
+            secret: panel.secret
+            pixels: panel.pixels
+            onAccepted: panel.answer()
+        }
+        Row {
+            anchors.right: parent.right
+            anchors.rightMargin: 21
+            y: panel.pixels.snap(parent.height - Theme.fontSize - 14 - 16)
+            spacing: 14
+            Repeater {
+                model: panel.actions
+                Button {
+                    required property var modelData
+                    objectName: "act-" + modelData.id
+                    text: modelData.name
+                    primary: modelData.primary ?? false
+                    enabled: !(modelData.off ?? false)
+                    pixels: panel.pixels
+                    onClicked: panel.act(modelData.id)
+                }
+            }
+        }
+    }
+}

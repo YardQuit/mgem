@@ -1,0 +1,4 @@
+module Mgem.Network
+NetworkRules 1.0 NetworkRules.js
+NetworkWindow 1.0 NetworkWindow.qml
+internal Networks Networks.qml

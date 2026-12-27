@@ -39,6 +39,8 @@ Item {
     readonly property alias powerShown: powers.visible
     /*! The reader and the stored fingers, in the form of the properties of Fingers. */
     property var fingers: ({})
+    /*! The programs that look after the computer, as Tools has them. */
+    property var tools: []
     /*! Why something could not be saved, or empty. */
     property string notice
     property PixelGrid pixels: PixelGrid {}
@@ -67,6 +69,8 @@ Item {
     signal fingerAsked(finger: string)
     /*! A stored finger is to be removed. */
     signal fingerRemoved(finger: string)
+    /*! One of \l tools is to be opened. */
+    signal toolAsked(program: string)
     signal saved
     signal cancelled
 
@@ -98,6 +102,18 @@ Item {
                 checked: panel.current === index
                 pixels: panel.pixels
                 onClicked: panel.current = index
+            }
+        }
+        // These are windows of their own.
+        Repeater {
+            model: panel.tools
+            Button {
+                required property var modelData
+                objectName: modelData.program
+                width: list.width
+                text: modelData.name + "..."
+                pixels: panel.pixels
+                onClicked: panel.toolAsked(modelData.program)
             }
         }
     }

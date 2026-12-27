@@ -66,7 +66,7 @@ choices() {
     point 30 14; click; point 60 45; click; sleep 0.8
     check "closed from outside, it opens again" "$(titles)" "About MGEM Home/"
     type -k Escape; sleep 0.3
-    point 30 14; click; point 60 145; click; sleep 0.8
+    point 30 14; click; sleep 0.3; type -k Up; type -k Return; sleep 0.8
     check "logging out asks first" "$(titles)" "Home/ Log out"
     grim /tmp/logout.png
     type -k Return; sleep 1.5

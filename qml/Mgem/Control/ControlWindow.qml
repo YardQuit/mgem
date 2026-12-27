@@ -7,6 +7,7 @@ import Mgem.Files
 import Mgem.Fingers
 import Mgem.Hyprland
 import Mgem.Power
+import Mgem.Programs
 import Mgem.Settings
 import Mgem.Sound
 import Mgem.Toolkit
@@ -159,10 +160,14 @@ FrameWindow {
                 "call", "screens", "attempt", text])
             onPicturesRequested: Quickshell.execDetached(["sh", "-c", '[ -d "$1" ] || set --; exec mgem-files "$@"',
                 "sh", Listing.pathOf(StandardPaths.writableLocation(StandardPaths.PicturesLocation).toString())])
+            tools: tools.items
+            onToolAsked: program => Quickshell.execDetached([program])
             onSaved: win.finish(true)
             onCancelled: win.finish(false)
         }
     }
+
+    Tools { id: tools }
 
     PickList {
         id: picker

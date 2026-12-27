@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Mgem.Power
+import Mgem.Programs
 import Mgem.Sound
 
 /*! What the computer has to tell in the menu bar. A text is empty when there is nothing to tell. */
@@ -19,8 +19,8 @@ Scope {
     readonly property string battery: !power.battery ? ""
         : (power.battery.charging ? qsTr("Chg %1%") : qsTr("Bat %1%")).arg(power.battery.percent)
 
-    /*! Whether Homeport, which the Drives window shows, is installed. */
-    property bool hasHomeport: false
+    /*! The programs that look after the computer, as Tools has them. */
+    readonly property alias tools: looking.items
 
     readonly property var output: sound.output
 
@@ -35,13 +35,8 @@ Scope {
             sound.change(output.id, { volume: output.volume + steps * 5 });
     }
 
-    Process {
-        command: ["sh", "-c", "command -v homeport"]
-        running: true
-        onExited: code => status.hasHomeport = code === 0
-    }
-
     SystemClock { id: time; precision: SystemClock.Minutes }
     Sound { id: sound }
     Power { id: power }
+    Tools { id: looking }
 }

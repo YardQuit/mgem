@@ -28,8 +28,10 @@ Requires:       xkeyboard-config
 # Two stores for passwords would both answer for org.freedesktop.secrets, so
 # Plasma's is left to do it where it is installed.
 Recommends:     (gnome-keyring or kf6-kwallet)
+Recommends:     (bluez and python3-gobject-base)
 Recommends:     brightnessctl
 Recommends:     (fprintd and fprintd-pam)
+Recommends:     NetworkManager
 Recommends:     homeport
 Recommends:     hyprland-guiutils
 Recommends:     (tuned-ppd or power-profiles-daemon)
@@ -63,11 +65,13 @@ install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/themes themes/*.json
 %license LICENSE
 %doc README.md
 %{_bindir}/mgem
+%{_bindir}/mgem-bluetooth
 %{_bindir}/mgem-control
 %{_bindir}/mgem-demo
 %{_bindir}/mgem-drives
 %{_bindir}/mgem-files
 %{_bindir}/mgem-lock
+%{_bindir}/mgem-network
 %{_bindir}/mgem-session
 %{_bindir}/mgem-shell
 %config(noreplace) %{_sysconfdir}/pam.d/mgem-lock

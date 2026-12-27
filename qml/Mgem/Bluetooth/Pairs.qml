@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import Quickshell
+import Quickshell.Bluetooth
+import Quickshell.Io
+import Mgem.Files
+import "PairingRules.js" as Rules
+
+/*! The Bluetooth devices, through BlueZ, as plain values. */
+Scope {
+    id: pairs
+
+    /*! Whether devices around are looked for. */
+    property bool looking: false
+
+    readonly property var adapter: Bluetooth.defaultAdapter
+    readonly property bool present: adapter !== null
+    readonly property bool on: adapter?.enabled ?? false
+    /*! Whether Bluetooth is held off by a switch or a key. */
+    readonly property bool blocked: adapter?.state === BluetoothAdapterState.Blocked
+
+    /*! The devices, as PairingRules.sorted returns them. */
+    readonly property var list: Rules.sorted((adapter?.devices.values ?? []).map(device => ({
+        key: device.dbusPath,
+        address: device.address,
+        icon: device.icon,
+        name: Listing.shown(device.name || device.deviceName),
+        connected: device.connected,
+        paired: device.paired,
+        changing: device.dbusPath === pairing || device.state === BluetoothDeviceState.Connecting
+            || device.state === BluetoothDeviceState.Disconnecting,
+        battery: device.batteryAvailable ? device.battery : -1
+    })))
+
+    /*! The \c key of the device that is being paired, or empty. */
+    property string pairing
+    /*! What it asks, as PairingRules.question returns it, or null. */
+    property var question: null
+    /*! What went wrong last, as a sentence, or empty. */
+    property string trouble
+
+    function find(key: string): var {
+        return adapter?.devices.values.find(device => device.dbusPath === key) ?? null;
+    }
+
+    function setOn(on: bool) {
+        if (adapter)
+            adapter.enabled = on;
+    }
+
+    function connect(key: string) {
+        trouble = "";
+        find(key)?.connect();
+    }
+
+    function disconnect(key: string) {
+        find(key)?.disconnect();
+    }
+
+    function forget(key: string) {
+        trouble = "";
+        find(key)?.forget();
+    }
+
+    /*! Pairs with a new device and connects to it. */
+    function pair(key: string) {
+        const device = find(key);
+        if (pairing !== "" || !device)
+            return;
+        trouble = "";
+        pairing = key;
+        helper.running = true;
+    }
+
+    /*! Gives up pairing. */
+    function stop() {
+        helper.stopped = helper.running;
+        helper.running = false;
+    }
+
+    /*! Answers \l question with "yes", "no", or what was typed. */
+    function answer(text: string) {
+        if (!question || !Rules.fits(question.kind, text))
+            return;
+        helper.write(question.id + " " + text + "\n");
+        question = null;
+    }
+
+    // A device cannot be paired well while others are looked for.
+    Binding {
+        target: pairs.adapter
+        property: "discovering"
+        value: pairs.looking && pairs.on && pairs.pairing === ""
+        when: pairs.present
+        restoreMode: Binding.RestoreNone
+    }
+
+    // It can have been paired in the moment in which it was stopped.
+    Timer {
+        id: late
+        // How often each was looked at, by its key.
+        property var left: ({})
+        function watch(key: string) {
+            left[key] = 20;
+            start();
+        }
+        interval: 300
+        repeat: true
+        onTriggered: {
+            for (const key of Object.keys(left)) {
+                const device = pairs.find(key), paired = device?.paired ?? false;
+                // Someone may want it after all.
+                if (paired && pairs.pairing !== key)
+                    device.forget();
+                if (paired || pairs.pairing === key || --left[key] <= 0)
+                    delete left[key];
+            }
+            if (Object.keys(left).length === 0)
+                stop();
+        }
+    }
+
+    Process {
+        id: helper
+        property bool stopped: false
+        property int code: 1
+        command: ["/usr/bin/python3", "-I", Qt.resolvedUrl("pair.py").toString().replace("file://", ""), pairs.pairing]
+        stdinEnabled: true
+        stdout: SplitParser { onRead: line => pairs.question = Rules.question(line) }
+        onStarted: code = 1
+        onExited: code => helper.code = code
+        // Python can be missing, and then nothing exits.
+        onRunningChanged: {
+            if (running)
+                return;
+            const device = pairs.find(pairs.pairing);
+            if (stopped) {
+                late.watch(pairs.pairing);
+            } else if (code === 0 && device) {
+                // So that it may come back by itself later.
+                device.trusted = true;
+                device.connect();
+            } else {
+                pairs.trouble = qsTr("It could not be paired. Is it still in pairing mode?");
+            }
+            stopped = false;
+            code = 1;
+            pairs.question = null;
+            pairs.pairing = "";
+        }
+    }
+}
