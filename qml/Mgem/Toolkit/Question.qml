@@ -2,7 +2,7 @@
 import QtQuick
 
 /*!
-    A small window with a text and one or two buttons, and a box to type in when it asks for
+    A small window with a text and up to three buttons, and a box to type in when it asks for
     a name. Return gives the answer, Escape and the close box do not.
 */
 FrameWindow {
@@ -14,12 +14,17 @@ FrameWindow {
     /*! Whether there is a button to cancel. */
     property bool cancellable: true
 
+    /*! Text of a button for another answer, or empty for none. */
+    property string other: ""
+
     /*! Whether something is to be typed. */
     property bool typing: false
     /*! What is in the box. */
     property alias entry: box.text
 
     signal answered
+    /*! The \l other answer was given. */
+    signal othered
 
     /*! Shows the window with \a text in the box, of which the first \a selected letters are selected. */
     function askFor(text: string, selected: int) {
@@ -48,7 +53,7 @@ FrameWindow {
     Shortcut { sequences: [StandardKey.Cancel]; onActivated: question.visible = false }
     Shortcut {
         sequences: ["Return", "Enter"]
-        enabled: ok.enabled && !cancel.activeFocus
+        enabled: ok.enabled && !cancel.activeFocus && !another.activeFocus
         onActivated: question.give()
     }
 
@@ -80,6 +85,20 @@ FrameWindow {
         text: qsTr("Cancel")
         pixels: question.pixels
         onClicked: question.visible = false
+    }
+
+    Button {
+        id: another
+        objectName: "other"
+        x: 21
+        y: ok.y
+        visible: question.other !== ""
+        text: question.other
+        pixels: question.pixels
+        onClicked: {
+            question.visible = false;
+            question.othered();
+        }
     }
 
     Button {

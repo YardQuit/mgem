@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Text
+Comment=Writes and changes texts
+Keywords=editor;notes;write;plain;
+Icon=text-x-generic
+Exec=mgem-text %u
+OnlyShowIn=MGEM;
+Categories=Utility;TextEditor;
+MimeType=text/plain;application/json;application/toml;application/yaml;application/x-zerosize;

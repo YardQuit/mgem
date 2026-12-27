@@ -43,6 +43,7 @@ Recommends:     NetworkManager
 Recommends:     gliff
 Recommends:     homeport
 Recommends:     hyprland-guiutils
+Recommends:     kf6-syntax-highlighting
 Recommends:     openssh-server
 Recommends:     (tuned-ppd or power-profiles-daemon)
 Recommends:     tailscale
@@ -93,6 +94,7 @@ install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/themes themes/*.json
 %{_bindir}/mgem-session
 %{_bindir}/mgem-shell
 %{_bindir}/mgem-ssh
+%{_bindir}/mgem-text
 %{_bindir}/mgem-users
 %config(noreplace) %{_sysconfdir}/pam.d/mgem-lock
 %config(noreplace) %{_sysconfdir}/pam.d/mgem-lock-finger

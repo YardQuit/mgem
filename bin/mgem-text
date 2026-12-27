@@ -1,0 +1,11 @@
+#!/usr/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Opens a text to edit it, or an empty one. A file that is not there is made when it is saved:
+#   mgem-text [file]
+case "${1:-}" in
+    "" | /* | *://*) file="${1:-}" ;;
+    *) file="$PWD/$1" ;;
+esac
+export MGEM_TEXT="$file" QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+exec quickshell --path /usr/share/mgem/apps/text.qml
