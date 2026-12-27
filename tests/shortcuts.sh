@@ -6,6 +6,7 @@
 #   shortcuts.sh stop      ways to leave the change of one
 #   shortcuts.sh add       a shortcut for a command
 #   shortcuts.sh program   and one for a program
+#   shortcuts.sh letters   the letters beside the arrows
 #   shortcuts.sh files     what is written in the files by hand
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click" and "type".
@@ -74,9 +75,9 @@ add)
     check "Escape goes back and not away" "$(windows)" mgem-shortcuts
     choose "add a shortcut"; type -M ctrl f -m ctrl; type "a command" -k Return -k Return; sleep 0.4
     type 'echo "it worked" > /tmp/worked' -k Return; sleep 0.4
-    type -M logo -M shift -k k -m shift -m logo; sleep 0.8; picture shortcuts-own
-    check "a command is kept" "$(jq -c '.own[]' $saved)" '{"keys":"SUPER + SHIFT + K","command":"echo \"it worked\" > /tmp/worked"}'
-    type -M logo -M shift -k k -m shift -m logo; sleep 0.5
+    type -M logo -M shift -k y -m shift -m logo; sleep 0.8; picture shortcuts-own
+    check "a command is kept" "$(jq -c '.own[]' $saved)" '{"keys":"SUPER + SHIFT + Y","command":"echo \"it worked\" > /tmp/worked"}'
+    type -M logo -M shift -k y -m shift -m logo; sleep 0.5
     check "and run by its keys" "$(cat /tmp/worked)" "it worked" ;;
 program)
     open
@@ -88,6 +89,23 @@ program)
     super q
     at 285 501; sleep 0.8
     check "one can be removed" "$(jq -c .own $saved) $(bound own)" "[] " ;;
+letters)
+    hyprctl eval 'hl.dispatch(hl.dsp.focus({ workspace = 3 }))' > /dev/null
+    kitty --title One > /dev/null 2>&1 & sleep 1.2
+    kitty --title Two > /dev/null 2>&1 & sleep 1.2
+    at_left() { hyprctl -j clients | jq -r 'min_by(.at[0]).title'; }
+    active() { hyprctl -j activewindow | jq -r .title; }
+    wide() { hyprctl -j activewindow | jq '.size[0]'; }
+    left=$(at_left); right=$([ "$left" = One ] && echo Two || echo One)
+    # From the edge Hyprland goes round to the other side.
+    hyprctl eval "hl.dispatch(hl.dsp.focus({ window = 'title:^$right\$' }))" > /dev/null; sleep 0.3
+    super h; check "H goes to the window on the left" "$(active)" "$left"
+    super l; check "L to the one on the right" "$(active)" "$right"
+    before=$(wide); type -M logo -M ctrl -k h -m ctrl -m logo; sleep 0.5
+    check "with Ctrl it changes the size" "$([ "$(wide)" != "$before" ] && echo yes)" yes
+    type -M logo -M shift -k h -m shift -m logo; sleep 0.5
+    check "with Shift the window moves" "$(at_left)" "$right"
+    super right; check "the arrows do what they did" "$(active)" "$left" ;;
 files)
     check "both lists of the usual keys are the same" "$(hyprctl eval "
         local usual, made = dofile('/usr/share/mgem/hypr/keys.lua').usual, dofile('$HOME/.local/state/mgem/hyprland-keys.lua').keys

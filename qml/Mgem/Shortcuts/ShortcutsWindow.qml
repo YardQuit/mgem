@@ -51,6 +51,8 @@ ListWindow {
             return Listing.shown(one.said) || qsTr("From your hyprland.lua");
         if (one.kind === "own")
             return nameOf(one.command);
+        if (one.name.endsWith("_too"))
+            return qsTr("%1, second keys").arg(titles[one.name.slice(0, -4)]);
         const [family, number] = one.name.split("_");
         return titles[one.name] ?? (family === "go" ? qsTr("Go to workspace %1") : qsTr("Send the window to workspace %1")).arg(number);
     }

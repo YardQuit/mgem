@@ -47,13 +47,18 @@ local actions = {
 }
 
 local steps = { left = { -40, 0 }, right = { 40, 0 }, up = { 0, -40 }, down = { 0, 40 } }
+-- Each has a letter beside its arrow, as in vi. The name of that shortcut ends in "too".
+local letters = { left = "H", down = "J", up = "K", right = "L" }
 for side, step in pairs(steps) do
-    keys.usual["focus_" .. side] = "SUPER + " .. side
-    actions["focus_" .. side] = { hl.dsp.focus({ direction = side }) }
-    keys.usual["move_" .. side] = "SUPER + SHIFT + " .. side
-    actions["move_" .. side] = { hl.dsp.window.move({ direction = side }) }
-    keys.usual["size_" .. side] = "SUPER + CTRL + " .. side
-    actions["size_" .. side] = { hl.dsp.window.resize({ x = step[1], y = step[2], relative = true }), { repeating = true } }
+    for ending, key in pairs({ [side] = side, [side .. "_too"] = letters[side] }) do
+        keys.usual["focus_" .. ending] = "SUPER + " .. key
+        actions["focus_" .. ending] = { hl.dsp.focus({ direction = side }) }
+        keys.usual["move_" .. ending] = "SUPER + SHIFT + " .. key
+        actions["move_" .. ending] = { hl.dsp.window.move({ direction = side }) }
+        keys.usual["size_" .. ending] = "SUPER + CTRL + " .. key
+        actions["size_" .. ending] = { hl.dsp.window.resize({ x = step[1], y = step[2], relative = true }),
+            { repeating = true } }
+    end
 end
 for workspace = 1, 9 do
     keys.usual["go_" .. workspace] = "SUPER + " .. workspace

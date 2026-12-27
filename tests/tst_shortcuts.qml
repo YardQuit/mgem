@@ -46,6 +46,14 @@ TestCase {
         compare([again.keys, again.own], [found.keys, found.own]);
     }
 
+    function test_new_usual_keys_take_nothing_away() {
+        const found = Rules.read(JSON.stringify({ keys: { files: "SUPER + L" }, own: [{ keys: "SUPER + H", command: "mine" }] }));
+        compare(found.keys, { files: "SUPER + L", focus_left_too: "", focus_right_too: "" });
+        compare(Rules.usual.move_down_too, "SUPER + SHIFT + J");
+        compare(Rules.read('{"keys": {"focus_up_too": "SUPER + K"}, "own": [{"keys": "SUPER + K", "command": "x"}]}').keys, {},
+            "but what the file says of both is left as it is");
+    }
+
     function test_no_code_gets_into_the_lua() {
         const text = Rules.lua(Rules.read(JSON.stringify({ keys: { files: '", x = "' }, own: [{ keys: "SUPER + T", command: 'a "b" \\' }] })));
         verify(text.includes('files = "SUPER + F",'));

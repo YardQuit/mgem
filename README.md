@@ -49,6 +49,8 @@ active window then has a coloured frame.
 | Super+A             | Show all programs in a window   |
 | Super+Escape        | Lock the screen                 |
 
+H, J, K and L do the same as the arrows: left, down, up and right.
+
 The Shortcuts window, `mgem-shortcuts` or in the Control Panel under Keyboard and mouse,
 shows all of them and gives them other keys: choose one, press Change... and then the new
 keys. Keys that something else has are not taken from it before you say so, and Usual

@@ -4,7 +4,9 @@
 .pragma library
 
 const modifiers = [["SUPER", 64, "Super"], ["CTRL", 4, "Ctrl"], ["ALT", 8, "Alt"], ["SHIFT", 1, "Shift"]];
-const sides = ["left", "right", "up", "down"], numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+const sides = { left: "left", right: "right", up: "up", down: "down",
+    left_too: "H", right_too: "L", up_too: "K", down_too: "J" };
+const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9].reduce((all, one) => Object.assign(all, { [one]: one }), {});
 
 /** The usual keys, by the name of what they do, in the order of the list. hyprland/keys.lua has the same. */
 const usual = Object.assign({
@@ -17,8 +19,9 @@ const usual = Object.assign({
 }, family("focus", "SUPER", sides), family("move", "SUPER + SHIFT", sides), family("size", "SUPER + CTRL", sides),
     family("go", "SUPER", numbers), family("send", "SUPER + SHIFT", numbers));
 
+// Shortcuts of one kind: `last` has the key for the end of each name. Those in "too" are a second way to the same.
 function family(name, held, last) {
-    return last.reduce((all, key) => Object.assign(all, { [`${name}_${key}`]: `${held} + ${key}` }), {});
+    return Object.keys(last).reduce((all, end) => Object.assign(all, { [`${name}_${end}`]: `${held} + ${last[end]}` }), {});
 }
 
 /** Returns keys in their one form, an empty text for none, or null for what cannot be keys. */
@@ -70,7 +73,7 @@ function spoken(keys) {
 /**
  * Returns what a shortcuts.json says: `keys`, those that are not the usual ones, by name, `own`, a list with
  * `keys` and `command`, and `broken`, whether it cannot be read. What is wrong in it does nothing, but stays in
- * the file: `odd` has it.
+ * the file: `odd` has it. Usual keys that the file gives to something else are not those of the usual shortcut.
  */
 function read(text) {
     let found = {};
@@ -87,6 +90,11 @@ function read(text) {
     }
     const fits = one => canonical(one?.keys) !== null && isCommand(one.command);
     const given = Array.isArray(found?.own) ? found.own : [], oddKeys = {};
+    // Keys that were given to something before MGEM had a use for them stay with that.
+    const taken = Object.values(keys).concat(given.filter(fits).map(one => canonical(one.keys)));
+    for (const name of Object.keys(usual))
+        if (canonical(found?.keys?.[name]) === null && taken.some(one => same(one, usual[name])))
+            keys[name] = "";
     for (const name of Object.keys(found?.keys ?? {}))
         if (!has(usual, name) || canonical(found.keys[name]) === null)
             oddKeys[name] = found.keys[name];
