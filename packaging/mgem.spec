@@ -29,6 +29,7 @@ Requires:       xkeyboard-config
 # Plasma's is left to do it where it is installed.
 Recommends:     (gnome-keyring or kf6-kwallet)
 Recommends:     brightnessctl
+Recommends:     (fprintd and fprintd-pam)
 Recommends:     homeport
 Recommends:     hyprland-guiutils
 Recommends:     (tuned-ppd or power-profiles-daemon)
@@ -51,7 +52,7 @@ install -d %{buildroot}%{_datadir}/mgem/qml
 cp -r qml/Mgem %{buildroot}%{_datadir}/mgem/qml/
 install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/demo tests/visual/*.qml
 install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/hypr hyprland/*.lua
-install -Dpm 0644 packaging/pam/mgem-lock %{buildroot}%{_sysconfdir}/pam.d/mgem-lock
+install -Dpm 0644 -t %{buildroot}%{_sysconfdir}/pam.d packaging/pam/*
 install -Dpm 0644 session/mgem.desktop %{buildroot}%{_datadir}/wayland-sessions/mgem.desktop
 install -Dpm 0644 session/mgem-portals.conf %{buildroot}%{_datadir}/xdg-desktop-portal/mgem-portals.conf
 install -Dpm 0755 -t %{buildroot}%{_bindir} bin/mgem bin/mgem-*
@@ -70,6 +71,7 @@ install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/themes themes/*.json
 %{_bindir}/mgem-session
 %{_bindir}/mgem-shell
 %config(noreplace) %{_sysconfdir}/pam.d/mgem-lock
+%config(noreplace) %{_sysconfdir}/pam.d/mgem-lock-finger
 %{_datadir}/mgem/
 %{_datadir}/wayland-sessions/mgem.desktop
 %{_datadir}/xdg-desktop-portal/mgem-portals.conf

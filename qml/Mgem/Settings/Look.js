@@ -57,6 +57,7 @@ const settingRules = {
     // In minutes, on mains and on battery alike.
     lockAfter: { value: 15, from: 0, to: 120 },
     sleepLocks: { value: true },
+    fingerUnlock: { value: true },
     lid: { value: "", form: /^(|none)$/ }
 };
 

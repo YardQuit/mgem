@@ -7,6 +7,8 @@
 export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
 # Quickshell would start itself again too, but not after a crash soon after the start.
 export QS_DISABLE_CRASH_HANDLER=1
+# An update must not reload it in the middle of a question for a password.
+export QS_DISABLE_FILE_WATCHER=1
 # It asks for passwords, which must not end up in what a crash leaves on the disk.
 ulimit -c 0
 while true; do

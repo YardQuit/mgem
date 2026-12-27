@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.Polkit
 import Quickshell.Wayland
+import Mgem.Files
 
 /*!
     Answers polkit, which asks for a password when a program wants to do something for the
@@ -24,10 +25,29 @@ Scope {
         // answered. The question must not change under someone who types, so the new one is
         // refused, and the program can ask again.
         onAuthenticationRequestStarted: {
-            if (prompt.flow !== null && !prompt.flow.isCompleted)
+            if (prompt.flow !== null && !prompt.flow.isCompleted) {
                 flow.cancelAuthenticationRequest();
-            else
+                prompt.adrift = true;
+            } else {
+                prompt.adrift = false;
+                prompt.tried = false;
                 prompt.flow = flow;
+            }
+        }
+    }
+
+    // After such a refusal Quickshell does not hear when polkit gives up the first one, whose
+    // password would then be wrong for ever. So it has one try left.
+    property bool adrift: false
+    /*! Whether an answer was given to the person who is asked now. */
+    property bool tried: false
+
+    Connections {
+        target: prompt.flow
+        function onAuthenticationFailed() {
+            const flow = prompt.flow;
+            if (prompt.adrift && prompt.tried)
+                Qt.callLater(() => flow.cancelAuthenticationRequest());
         }
     }
 
@@ -59,24 +79,27 @@ Scope {
                 width: implicitWidth
                 height: implicitHeight
                 ratio: win.devicePixelRatio
-                message: prompt.flow?.message ?? ""
+                // It can hold a name that some program chose.
+                message: Listing.shown(prompt.flow?.message ?? "")
                 action: prompt.flow?.actionId ?? ""
                 person: prompt.flow?.selectedIdentity?.displayName ?? ""
                 others: people.length > 1
                 question: prompt.flow?.inputPrompt ?? ""
                 notice: prompt.flow?.supplementaryMessage
-                    || (prompt.flow?.failed ? qsTr("Not the password. Try again.") : "")
+                    || (prompt.tried && prompt.flow?.failed ? qsTr("Not the password. Try again.") : "")
                 secret: !(prompt.flow?.responseVisible ?? false)
                 ready: win.settled && (prompt.flow?.isResponseRequired ?? false)
                 onTypedChanged: win.typedAt = Date.now()
                 onAccepted: {
                     const text = typed;
                     typed = "";
+                    prompt.tried = true;
                     prompt.flow.submit(text);
                 }
                 onCancelled: prompt.flow.cancelAuthenticationRequest()
                 onPersonRequested: {
                     typed = "";
+                    prompt.tried = false;
                     const now = people.indexOf(prompt.flow.selectedIdentity);
                     prompt.flow.selectedIdentity = people[(now + 1) % people.length];
                 }

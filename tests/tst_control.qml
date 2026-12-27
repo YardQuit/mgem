@@ -107,6 +107,9 @@ Item {
         }
 
         function test_pages() {
+            verify(!findChild(panel, "page7").visible, "no reader, no page for fingers");
+            panel.fingers = { present: true, stored: ["right-thumb"] };
+            waitForPolish(panel.Window.window);
             const height = panel.implicitHeight;
             for (let i = 0; i < panel.pages.length; i++) {
                 mouseClick(findChild(panel, "page" + i));
@@ -148,7 +151,7 @@ Item {
 
         function test_facts() {
             panel.facts = { system: "Some Linux 1" };
-            panel.current = 7;
+            panel.current = 8;
             compare(findChild(panel, "fact-system").text, "Some Linux 1");
             verify(!findChild(panel, "fact-kernel"), "what is not known is left out");
         }

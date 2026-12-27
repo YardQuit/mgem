@@ -106,6 +106,14 @@ if [ "$1" = asleep ]; then
     check "and there is no sleep without it" "$(sleeps)" 0
     set_to '{ "mainsDim": 0, "mainsOff": 0, "lockAfter": 0 }'
     rm "$POWER/bin/mgem-lock"
+    type -k Return; sleep 0.3
+    login() { echo "/org/freedesktop/login1$1" >> "$POWER/login"; }
+    login ": org.freedesktop.login1.Manager.PrepareForSleep (true,)"; sleep 1.5
+    unlock
+    soon "opened on the way to sleep, it is locked again" true is_locked
+    login ": org.freedesktop.login1.Manager.PrepareForSleep (false,)"; sleep 1.5
+    check "and is so after it" "$(is_locked)" true
+    unlock
     exit "$failed"
 fi
 

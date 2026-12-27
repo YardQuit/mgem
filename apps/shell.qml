@@ -151,6 +151,11 @@ ShellRoot {
             idle.powerKey();
             return "ok";
         }
+
+        function unlocked(): string {
+            idle.wake();
+            return "ok";
+        }
     }
 
     IpcHandler {

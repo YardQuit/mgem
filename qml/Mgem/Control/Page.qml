@@ -7,6 +7,8 @@ import Mgem.Toolkit
 Column {
     /*! What the page is called in the list. */
     property string title
+    /*! Whether the page is in the list. */
+    property bool offered: true
     /*! The settings, as Look.settings returns them. */
     property var values: Look.settings("{}").values
     property PixelGrid pixels: PixelGrid {}

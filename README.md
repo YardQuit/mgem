@@ -69,6 +69,10 @@ Super+Escape, the Desk menu, `mgem-lock` and `loginctl lock-session` lock the sc
 also locked before the computer sleeps and after 15 minutes without use; the Power page
 changes both. Your password opens it, checked by the system through `/etc/pam.d/mgem-lock`.
 
+With a fingerprint reader, the Control Panel has a page Fingers: click a finger to add it. A
+stored finger then opens the screen too, if the system's sign-in takes fingers; the page says
+when it does not. The password always works.
+
 If the lock screen crashes, the session stays hidden and a new one appears within a second or
 two. If it does not, press Super+Escape. If that does not help either, press Ctrl+Alt+F3, log
 in there and run `pkill -KILL -f apps/lock.qml`: a new lock screen starts.

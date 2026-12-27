@@ -17,7 +17,7 @@ TestCase {
             padNatural: true, padTap: true, padDrag: true, padDragLock: false, padOffTyping: true, repeatDelay: 600,
             repeatRate: 25, layouts: "", layoutSwitch: "", capsLock: "", composeKey: "",
             mainsDim: 10, mainsOff: 15, mainsSleep: 0, batteryDim: 3, batteryOff: 5, batterySleep: 15,
-            powerKey: "", lockAfter: 15, sleepLocks: true, lid: "" });
+            powerKey: "", lockAfter: 15, sleepLocks: true, fingerUnlock: true, lid: "" });
         compare(found.problems.length, 0);
         verify(!found.broken);
     }

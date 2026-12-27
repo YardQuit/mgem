@@ -37,6 +37,8 @@ Item {
     property var power: ({})
     /*! Whether the page for the power is shown. */
     readonly property alias powerShown: powers.visible
+    /*! The reader and the stored fingers, in the form of the properties of Fingers. */
+    property var fingers: ({})
     /*! Why something could not be saved, or empty. */
     property string notice
     property PixelGrid pixels: PixelGrid {}
@@ -61,6 +63,10 @@ Item {
     signal soundAsked(id: int, changes: var)
     /*! Another power profile was asked for. */
     signal profileAsked(name: string)
+    /*! A finger is to be added, or, when it is empty, adding is to stop. */
+    signal fingerAsked(finger: string)
+    /*! A stored finger is to be removed. */
+    signal fingerRemoved(finger: string)
     signal saved
     signal cancelled
 
@@ -69,8 +75,8 @@ Item {
         displays.setMode(mode);
     }
 
-    readonly property var pages: [look, windows, pointer, keyboard, displays, sounds, powers, about]
-    readonly property real pagesHeight: Math.max(list.height, ...pages.map(page => page.implicitHeight))
+    readonly property var pages: [look, windows, pointer, keyboard, displays, sounds, powers, prints, about]
+    readonly property real pagesHeight: Math.max(list.height, ...pages.filter(page => page.offered).map(page => page.implicitHeight))
 
     implicitHeight: pixels.snap(foot.y + foot.height) + 18
 
@@ -86,6 +92,7 @@ Item {
             Button {
                 required property int index
                 objectName: "page" + index
+                visible: panel.pages[index].offered
                 width: list.width
                 text: panel.pages[index].title
                 checked: panel.current === index
@@ -177,9 +184,21 @@ Item {
             onProfileAsked: name => panel.profileAsked(name)
         }
 
+        FingersPage {
+            id: prints
+            visible: panel.current === 7
+            width: place.width
+            values: panel.values
+            fingers: panel.fingers
+            pixels: panel.pixels
+            onChanged: changes => panel.changed(changes)
+            onAddAsked: finger => panel.fingerAsked(finger)
+            onRemoveAsked: finger => panel.fingerRemoved(finger)
+        }
+
         AboutPage {
             id: about
-            visible: panel.current === 7
+            visible: panel.current === 8
             width: place.width
             facts: panel.facts
             pixels: panel.pixels

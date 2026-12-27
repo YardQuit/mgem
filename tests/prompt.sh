@@ -7,36 +7,14 @@
 set -uo pipefail
 failed=0
 [ -e /run/.containerenv ] || { echo "This is for the container, which has no polkit." >&2; exit 2; }
-state="$(mktemp -d)"
 
 check() {
     if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi
 }
-told() { # what the made-up polkit told since the last time, once it has told the last word given
-    for _ in $(seq 30); do tail -n 1 "$state/told" 2> /dev/null | grep -q "^$1" && break; sleep 0.1; done
-    paste -sd, "$state/told" 2> /dev/null; rm -f "$state/told"
-}
 shown() { hyprctl -j layers | grep -c '"namespace": "mgem-password"'; }
 ask() { echo "$1" > "$state/ask"; sleep 1.2; }
 
-dbus-daemon --session --nofork --print-address=3 3> "$state/address" > "$state/bus.log" 2>&1 &
-for _ in $(seq 30); do [ -s "$state/address" ] && break; sleep 0.1; done
-DBUS_SYSTEM_BUS_ADDRESS="$(cat "$state/address")"
-export DBUS_SYSTEM_BUS_ADDRESS
-# polkit wants to know the login that the prompt belongs to, and a container has none.
-echo 'int sd_pid_get_session(int pid, char **name) { extern char *strdup(const char *); *name = strdup("1"); return 0; }' \
-    | gcc -shared -fPIC -x c -o "$state/login.so" - || exit 2
-/mgem/tests/made_up_polkit.py "$state" > "$state/polkit.log" 2>&1 &
-
-# The session's own mgem-shell knows nothing of it.
-for process in /proc/[0-9]*; do
-    case "$(tr '\0' ' ' < "$process/cmdline" 2> /dev/null)" in *bin/mgem-shell*) kill "${process#/proc/}" ;; esac
-done
-for process in /proc/[0-9]*; do
-    case "$(tr '\0' ' ' < "$process/cmdline" 2> /dev/null)" in quickshell*apps/shell.qml*) kill "${process#/proc/}" ;; esac
-done
-sleep 0.5
-LD_PRELOAD="$state/login.so" mgem-shell > "$state/shell.log" 2>&1 &
+. /mgem/tests/made_up_system.sh
 check "it reports to polkit" "$(told registered)" registered
 
 hyprctl eval "hl.dispatch(hl.dsp.exec_cmd('kitty sh -c \"cat > /tmp/typed\"'))" > /dev/null
@@ -70,6 +48,11 @@ check "a second request is refused" "$(told refused | grep -c "refused Second") 
 type "ame" -k Return
 check "and the first is still the one answered" "$(told done)" "right,done First thing"
 sleep 0.3
+ask "Fourth thing"
+ask "Fifth thing"
+type "wrong" -k Return; sleep 1
+check "after a refusal the first has one try" "$(shown)" 0
+rm -f "$state/told"
 ask "Third thing"
 check "after that the next one is shown" "$(shown)" 1
 type -k Return

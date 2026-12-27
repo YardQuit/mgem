@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A polkit that does not exist, for the tests: the authority on the bus, and the helper that
 checks a password, on its socket. It asks for a password when there is a file called ask, with
-the message in it, and writes what came of it to the file told. The password is "open sesame"."""
+the message in it, and writes what came of it to the file told. A service on the bus that asks
+is told yes, for changes to fingerprints only after the password, which is "open sesame"."""
 import os
 import socket
 import sys
@@ -18,6 +19,10 @@ AUTHORITY = f"""<node><interface name="{NAME}.Authority">
 <arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{{sv}}" direction="in"/></method>
 <method name="RegisterAuthenticationAgent"><arg type="(sa{{sv}})" direction="in"/>
 <arg type="s" direction="in"/><arg type="s" direction="in"/></method>
+<method name="CheckAuthorization"><arg type="(sa{{sv}})" direction="in"/><arg type="s" direction="in"/>
+<arg type="a{{ss}}" direction="in"/><arg type="u" direction="in"/><arg type="s" direction="in"/>
+<arg type="(bba{{ss}})" direction="out"/></method>
+<method name="CancelCheckAuthorization"><arg type="s" direction="in"/></method>
 <method name="UnregisterAuthenticationAgent"><arg type="(sa{{sv}})" direction="in"/><arg type="s" direction="in"/></method>
 <property name="BackendName" type="s" access="read"/><property name="BackendVersion" type="s" access="read"/>
 <property name="BackendFeatures" type="u" access="read"/><signal name="Changed"/></interface></node>"""
@@ -61,15 +66,36 @@ def called(connection, sender, path, interface, method, values, invocation):
     if method.startswith("Register"):
         agent = (sender, values.unpack()[2])
         told("registered")
-    invocation.return_value(None)
+    if method != "CheckAuthorization":
+        invocation.return_value(None)
+        return
+
+    def give(allowed):
+        invocation.return_value(GLib.Variant("((bba{ss}))", ((allowed, False, {}),)))
+
+    action = values.unpack()[1]
+    if action.endswith(".enroll"):
+        begin(connection, action, give)
+    else:
+        give(True)
 
 
-def answered(connection, result, message):
-    try:
-        connection.call_finish(result)
+def begin(connection, message, give=lambda allowed: None):
+    """Has the agent ask for a password."""
+    def answered(connection, result):
+        try:
+            connection.call_finish(result)
+        except GLib.Error:
+            told(f"refused {message}")
+            give(False)
+            return
         told(f"done {message}")
-    except GLib.Error as error:
-        told(f"refused {message}")
+        give(True)
+
+    people = [("unix-user", {"uid": GLib.Variant("u", uid)}) for uid in (os.getuid(), 0)]
+    connection.call(agent[0], agent[1], f"{NAME}.AuthenticationAgent", "BeginAuthentication",
+                    GLib.Variant("(sssa{ss}sa(sa{sv}))", ("org.mgem.test", message, "", {}, f"cookie-{message[:5]}", people)),
+                    None, Gio.DBusCallFlags.NONE, 60000, None, answered)
 
 
 def look(connection):
@@ -78,10 +104,7 @@ def look(connection):
         with open(ask) as file:
             message = file.read().strip()
         os.remove(ask)
-        people = [("unix-user", {"uid": GLib.Variant("u", uid)}) for uid in (os.getuid(), 0)]
-        connection.call(agent[0], agent[1], f"{NAME}.AuthenticationAgent", "BeginAuthentication",
-                        GLib.Variant("(sssa{ss}sa(sa{sv}))", ("org.mgem.test", message, "", {}, f"cookie-{message[:5]}", people)),
-                        None, Gio.DBusCallFlags.NONE, 60000, None, answered, message)
+        begin(connection, message)
     return True
 
 

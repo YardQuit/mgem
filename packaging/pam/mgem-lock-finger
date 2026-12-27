@@ -1,0 +1,4 @@
+#%PAM-1.0
+# MGEM's lock screen: a finger, where the system's sign-in takes one. The password has a
+# check of its own, mgem-lock, beside this one. Only "auth" is asked.
+auth       include      fingerprint-auth

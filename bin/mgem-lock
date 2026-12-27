@@ -13,7 +13,12 @@ guard="${XDG_RUNTIME_DIR:?}/mgem-lock.guard"
 locked="$XDG_RUNTIME_DIR/mgem-locked"
 
 say() { logger -t mgem-lock "$1"; }
+# Without an answer from Hyprland both of these fail.
 is_hidden() { hyprctl -j locked 2> /dev/null | grep -q '"locked": *true'; }
+# Whether the lock screen in the guard file runs. One that has ended but that nobody has asked
+# about yet still has its number, though no command.
+is_alive() { [[ $(cat "$guard") =~ ^[0-9]+$ ]] && [ -n "$(tr -d '\0' 2> /dev/null < "/proc/$(cat "$guard")/cmdline")" ]; } 2> /dev/null
+is_open() { hyprctl -j locked 2> /dev/null | grep -q '"locked": *false'; }
 
 if [ "${1:-}" = wait ]; then
     # Without a lock screen the file is left from one that was killed.
@@ -32,6 +37,16 @@ fi
 # The lock screen inherits this, so the guard holds also without this script.
 # "mgem-lock wait" takes the guard for a moment to look at it.
 exec 9>> "$guard"
+if ! flock -n 9 && is_alive && [ -s "$locked" ] && is_hidden; then
+    # Locked already by a lock screen that is there, and nobody has opened it. Waiting here
+    # would lock it again after that.
+    exit 0
+fi
+if ! flock -w 1 9; then
+    # When this script and the lock screen were both killed, a check for a finger can be left.
+    old="$(cat "$guard")"
+    [[ $old =~ ^[0-9]+$ ]] && ! is_alive && kill -KILL -- "-$old" 2> /dev/null
+fi
 if ! flock -w 1 9; then
     for _ in 1 2 3 4; do
         is_hidden && exit 0
@@ -59,6 +74,9 @@ ulimit -c 0
 finish() {
     rm -f "$locked"
     hyprctl eval 'hl.config({ misc = { lockdead_screen_delay = 1000 } })' > /dev/null 2>&1
+    # The next lock need not wait for this.
+    exec 9>&-
+    [ "$1" = 0 ] && timeout 3 quickshell ipc --path /usr/share/mgem/apps/shell.qml call power unlocked > /dev/null 2>&1
     exit "$1"
 }
 held=no
@@ -70,12 +88,15 @@ while true; do
         hyprctl eval 'hl.config({ misc = { lockdead_screen_delay = 0 } })' > /dev/null 2>&1
     fi
     rm -f "$locked"
-    quickshell --path /usr/share/mgem/apps/lock.qml &
-    echo "$!" > "$guard"
-    wait "$!"
+    setsid quickshell --path /usr/share/mgem/apps/lock.qml &
+    shown=$!
+    echo "$shown" > "$guard"
+    wait "$shown"
     code=$?
+    # A check that still waits for a finger would hold the guard and the reader.
+    kill -KILL -- "-$shown" 2> /dev/null
     # It crashed after the password was right and Hyprland had opened the session.
-    [ -e "$locked" ] && [ ! -s "$locked" ] && ! is_hidden && finish 0
+    [ -e "$locked" ] && [ ! -s "$locked" ] && is_open && finish 0
     [ -e "$locked" ] && held=yes
     rm -f "$locked"
     [ "$code" = 10 ] && finish 0

@@ -8,6 +8,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import Mgem.Fingers
 import Mgem.Hyprland
 import Mgem.Lock
 import Mgem.Settings
@@ -32,18 +33,48 @@ ShellRoot {
 
     Settings { id: config }
     Layouts { id: layouts }
-    SystemClock { id: clock; precision: SystemClock.Minutes }
+    SystemClock { id: clock; precision: SystemClock.Minutes; onMinutesChanged: finger.nudge() }
 
-    LockAuth {
-        id: auth
-        onSucceeded: {
-            root.unlocking = true;
-            // Whoever locks again from now on has to wait for a new one.
-            sign.setText("");
-            lock.locked = false;
-            leave.start();
+    function open() {
+        if (unlocking)
+            return;
+        unlocking = true;
+        // Whoever locks again from now on has to wait for a new one.
+        sign.setText("");
+        lock.locked = false;
+        leave.start();
+    }
+
+    LockAuth { id: auth; onSucceeded: root.open() }
+
+    // An unlock before Hyprland has confirmed the lock is an error.
+    FingerAuth {
+        id: finger
+        wanted: lock.secure && !root.unlocking && config.values.fingerUnlock && fingers.stored.length > 0
+        onSucceeded: root.fingerAt = Date.now()
+    }
+
+    // Whoever is typing a password as the finger is read must not type the rest of it into a window.
+    property double fingerAt: 0
+    property double keyAt: 0
+    Timer {
+        interval: 100
+        repeat: true
+        triggeredOnStart: true
+        running: root.fingerAt > 0 && !root.unlocking
+        onTriggered: {
+            const now = Date.now();
+            root.typed = "";
+            if (now - root.keyAt > 1500 && now - root.fingerAt < 10000) {
+                root.open();
+            } else if (now - root.fingerAt >= 10000) {
+                root.fingerAt = 0;
+                finger.nudge();
+            }
         }
     }
+
+    Fingers { id: fingers; whole: true }
 
     WlSessionLock {
         id: lock
@@ -82,13 +113,20 @@ ShellRoot {
                 date: clock.date.toLocaleDateString(Qt.locale(), "dddd d MMMM")
                 name: person.name
                 layout: layouts.text
-                message: auth.message
+                message: auth.message || finger.message
                 typed: root.typed
                 secret: !auth.answerVisible
-                // An unlock before Hyprland has confirmed the lock is an error.
                 ready: lock.secure && !root.unlocking && (!auth.busy || auth.asking)
-                onEdited: text => root.typed = text
-                onAccepted: root.submit()
+                onEdited: text => {
+                    root.keyAt = Date.now();
+                    root.typed = text;
+                }
+                onAccepted: {
+                    if (root.fingerAt > 0)
+                        root.keyAt = Date.now();
+                    else
+                        root.submit();
+                }
                 onLayoutRequested: layouts.next()
             }
         }

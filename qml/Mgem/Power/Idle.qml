@@ -39,6 +39,18 @@ Scope {
         Qt.callLater(() => counting = true);
     }
 
+    /*!
+        The screen was unlocked, perhaps by a finger, which Hyprland takes for no sign of life:
+        without this the screens would stay off and nothing would lock again.
+    */
+    function wake() {
+        restart();
+        screensAsked(true);
+        // A finger on the power button can have opened it on the way to sleep.
+        if (sleeping && values.sleepLocks)
+            lock();
+    }
+
     /*! The power button was pressed. */
     function powerKey() {
         // The press that woke the computer is not meant to send it back.
@@ -189,8 +201,10 @@ Scope {
                 idle.sleeping = false;
                 idle.leaving = false;
                 woken.restart();
-                idle.restart();
-                idle.screensAsked(true);
+                idle.wake();
+                // The one before the sleep may have come too late.
+                if (idle.values.sleepLocks)
+                    idle.lock();
             }
         }
     }

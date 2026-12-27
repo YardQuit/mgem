@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Mgem.Files
+import Mgem.Fingers
 import Mgem.Hyprland
 import Mgem.Power
 import Mgem.Settings
@@ -13,7 +14,8 @@ import Mgem.Toolkit
 /*!
     The Control Panel. A change is saved at once, so that the whole desktop shows
     it. Save keeps it; Cancel and the close box put back what was there before. The
-    screens, the sound and the power profile are not among the settings and stay as they were made.
+    screens, the sound, the power profile and the fingers are not among the settings and
+    stay as they were made.
 */
 FrameWindow {
     id: win
@@ -146,10 +148,13 @@ FrameWindow {
             screens: screenList.screens
             sound: sound
             power: power
+            fingers: fingers
             onModeRequested: win.choose("mode")
             onDeviceRequested: kind => win.choose(kind)
             onSoundAsked: (id, changes) => sound.change(id, changes)
             onProfileAsked: name => power.use(name)
+            onFingerAsked: finger => finger === "" ? fingers.stop() : fingers.add(finger)
+            onFingerRemoved: finger => fingers.remove(finger)
             onScreensApplied: text => trial.exec(["quickshell", "ipc", "--path", "/usr/share/mgem/apps/shell.qml",
                 "call", "screens", "attempt", text])
             onPicturesRequested: Quickshell.execDetached(["sh", "-c", '[ -d "$1" ] || set --; exec mgem-files "$@"',
@@ -183,6 +188,7 @@ FrameWindow {
     }
 
     Power { id: power; whole: panel.powerShown }
+    Fingers { id: fingers; whole: win.visible }
 
     // Asks mgem-shell, which outlasts this window. Its answer is in the last line.
     Process {
