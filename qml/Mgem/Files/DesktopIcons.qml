@@ -33,8 +33,17 @@ Item {
 
     readonly property int rows: Math.max(1, Math.floor((height - grid.topMargin) / grid.cellHeight))
 
+    /*! A file that was just made and is to be selected. */
+    property string made: ""
+
+    function isFile(item: var): bool {
+        return files.items.some(file => file.uri === item?.uri);
+    }
+
     function arrange() {
-        const kept = grid.selected?.uri ?? "";
+        const kept = isFile({ uri: made }) ? made : grid.selected?.uri ?? "";
+        if (kept === made)
+            made = "";
         grid.items = Desktop.arrange(places, drives, Listing.sorted(files.items, "name"), trash.items.length > 0, rows);
         grid.select(kept);
     }
@@ -72,8 +81,29 @@ Item {
         onRefused: reason => root.refused(reason)
     }
 
+    Changes {
+        id: changes
+        onTold: reason => root.refused(reason)
+        onMade: uri => {
+            files.refresh();
+            root.made = uri;
+        }
+        onDone: {
+            files.refresh();
+            trash.refresh();
+        }
+    }
+
     FileGrid {
         id: grid
+        // System, Home, the drives and Trash stay where they are.
+        movable: item => root.isFile(item)
+        takes: item => item.folder && !item.drive
+        refuses: item => !!item.drive
+        onDropRefused: root.refused(qsTr("Open the drive and drop the files in its window."))
+        onRenameRequested: item => { if (root.isFile(item)) changes.rename(item); }
+        onTrashRequested: item => { if (root.isFile(item)) changes.trash([item.uri]); }
+        onDropped: (uris, item, copy) => changes.bring(uris, item?.uri ?? places.desktop, copy)
         anchors.fill: parent
         flow: GridView.FlowTopToBottom
         cellWidth: pixels.snap(110 * Theme.smallFontSize / 13)
@@ -92,6 +122,11 @@ Item {
             enabled: root.releaseName !== ""
             onTriggered: root.driveReleased(grid.selected)
         }
+        MenuItem { line: true }
+        MenuItem { text: "New folder..."; onTriggered: changes.newFolder(places.desktop) }
+        MenuItem { text: "Rename..."; keys: "F2"; enabled: root.isFile(grid.selected); onTriggered: changes.rename(grid.selected) }
+        MenuItem { text: "Move to Trash"; keys: "Del"; enabled: root.isFile(grid.selected); onTriggered: changes.trash([grid.selected.uri]) }
+        MenuItem { text: "Empty Trash..."; enabled: trash.items.length > 0; onTriggered: changes.emptyTrash() }
         MenuItem { line: true }
         MenuItem {
             text: "Refresh"

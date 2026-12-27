@@ -221,3 +221,20 @@ function summary(items) {
     const bytes = items.reduce((sum, item) => sum + item.size, 0);
     return `${sizeText(bytes)} used in ${Number(items.length).toLocaleString(Qt.locale(), "f", 0)} item${items.length === 1 ? "" : "s"}.`;
 }
+
+/** Returns the files in a "text/uri-list", or an empty list when something else is in it. */
+function filesIn(list) {
+    const uris = list.split(/\r?\n/).filter(line => line !== "" && !line.startsWith("#"));
+    return uris.every(uri => uri.startsWith("file:///")) ? uris : [];
+}
+
+/** Whether two URIs mean the same file. Programs differ in which letters they write as numbers. */
+function same(one, other) {
+    return one === other || pathOf(one) !== "" && pathOf(one) === pathOf(other);
+}
+
+/** Returns how many letters of a name come before the ending that tells its kind. */
+function stemLength(item) {
+    const dot = item.name.lastIndexOf(".");
+    return item.folder || dot <= 0 ? item.name.length : dot;
+}

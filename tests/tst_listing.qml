@@ -217,4 +217,23 @@ TestCase {
         compare(items[19999].name, "file20000.txt");
         verify(took < 3000);
     }
+
+    function test_files_in_a_list() {
+        compare(Listing.filesIn("# a list\r\nfile:///a%20b\r\nfile:///c\r\n"), ["file:///a%20b", "file:///c"]);
+        compare(Listing.filesIn("file:///a\nhttps://example.org/b\n"), [], "all or nothing");
+        compare(Listing.filesIn("file://host/a\n"), []);
+        compare(Listing.filesIn(""), []);
+    }
+
+    function test_same_file() {
+        verify(Listing.same("file:///a%28b%29", "file:///a(b)"));
+        verify(!Listing.same("file:///a", "file:///b"));
+        verify(!Listing.same("trash:///a", "trash:///b"));
+    }
+
+    function test_what_a_new_name_replaces() {
+        const length = (name, folder) => Listing.stemLength({ name: name, folder: !!folder });
+        compare(["letter.txt", "a.tar.gz", ".hidden", "none"].map(name => length(name)), [6, 5, 7, 4]);
+        compare(length("v1.2", true), 4);
+    }
 }

@@ -12,10 +12,29 @@ ShellRoot {
     WindowMode { id: mode; values: settings.values }
 
     FileWindow {
+        id: window
         form: mode.form
         corner: mode.corner
         folder: Quickshell.env("MGEM_FOLDER")
         onWallpaperChosen: path => notice = settings.save({ wallpaper: path })
-        onFinished: Qt.quit()
+        // A copy goes on without the window, which comes back if something is to be said.
+        property bool leaving: false
+        function leave() {
+            if (leaving && !busy && notice === "")
+                Qt.quit();
+        }
+        onFinished: {
+            leaving = true;
+            notice = "";
+            visible = false;
+            leave();
+        }
+        onBusyChanged: Qt.callLater(leave)
+        onNoticeChanged: {
+            if (leaving && notice !== "") {
+                leaving = false;
+                visible = true;
+            }
+        }
     }
 }

@@ -6,7 +6,7 @@ import "Listing.js" as Listing
 
 /*!
     A window on a folder. A folder in it opens in the same window; the close box
-    goes back up, and closes the window at the top. It changes nothing on disk.
+    goes back up, and closes the window at the top. Files are changed through Changes.
 */
 FrameWindow {
     id: win
@@ -50,8 +50,13 @@ FrameWindow {
         grid.select(keep);
     }
 
+    /*! Whether files are being changed. The program must not end before that is done. */
+    readonly property bool busy: changes.busy
+    readonly property bool inTrash: folder.startsWith("trash:")
+    readonly property bool ours: folder.startsWith("file:///")
+
     title: Listing.titleOf(folder, home)
-    info: notice || (reader.loading ? "Reading..." : reader.error ? "Cannot be read: " + reader.error + "."
+    info: notice || changes.doing || (reader.loading ? "Reading..." : reader.error ? "Cannot be read: " + reader.error + "."
         : Listing.summary(reader.items))
     implicitWidth: 700
     implicitHeight: 480
@@ -77,6 +82,20 @@ FrameWindow {
         onRefused: reason => win.notice = reason
     }
 
+    Changes {
+        id: changes
+        onTold: reason => win.notice = reason
+        onMade: uri => {
+            if (Listing.parentOf(uri) !== win.folder.replace(/(.)\/$/, "$1"))
+                return;
+            if (reader.items.some(item => item.uri === uri))
+                grid.select(uri);
+            else
+                win.wanted = uri;
+        }
+        onDone: reader.refresh()
+    }
+
     FileGrid {
         id: grid
         anchors.fill: parent
@@ -84,10 +103,14 @@ FrameWindow {
         onOpened: item => win.open(item)
         onSelectedChanged: win.notice = ""
         onMenuRequested: (x, y) => menu.openAt(grid, x, y)
+        onRenameRequested: item => { if (win.ours) changes.rename(item); }
+        onTrashRequested: item => { if (win.ours) changes.trash([item.uri]); }
+        onDropped: (uris, item, copy) => changes.bring(uris, item?.uri ?? win.folder, copy)
 
         Shortcut { sequences: ["Backspace", "Alt+Up"]; onActivated: win.up() }
         Shortcut { sequences: [StandardKey.Refresh]; onActivated: reader.refresh() }
         Shortcut { sequence: "Ctrl+H"; onActivated: reader.hidden = !reader.hidden }
+        Shortcut { sequence: "Ctrl+Shift+N"; enabled: win.ours; onActivated: changes.newFolder(win.folder) }
         Shortcut { sequences: [StandardKey.Close]; onActivated: win.finished() }
     }
 
@@ -102,6 +125,19 @@ FrameWindow {
             onTriggered: win.wallpaperChosen(path)
         }
         MenuItem { text: "Go up"; keys: "Backspace"; enabled: Listing.parentOf(win.folder) !== ""; onTriggered: win.up() }
+        MenuItem { line: true }
+        MenuItem { text: "New folder..."; present: win.ours; onTriggered: changes.newFolder(win.folder) }
+        MenuItem { text: "Rename..."; keys: "F2"; present: win.ours; enabled: grid.selected !== null; onTriggered: changes.rename(grid.selected) }
+        MenuItem { text: "Duplicate"; present: win.ours; enabled: grid.selected !== null; onTriggered: changes.bring([grid.selected.uri], win.folder, true) }
+        MenuItem { text: "Move to Trash"; keys: "Del"; present: win.ours; enabled: grid.selected !== null; onTriggered: changes.trash([grid.selected.uri]) }
+        MenuItem {
+            text: "Put back"
+            present: win.inTrash
+            // What is inside a folder there has no place of its own to go back to.
+            enabled: grid.selected !== null && Listing.parentOf(grid.selected.uri) === "trash:///"
+            onTriggered: changes.restore(grid.selected.uri)
+        }
+        MenuItem { text: "Empty Trash..."; present: win.inTrash; enabled: reader.items.length > 0; onTriggered: changes.emptyTrash() }
         MenuItem { line: true }
         MenuItem { text: "Sort by name"; checked: win.order === "name"; onTriggered: win.order = "name" }
         MenuItem { text: "Sort by date"; checked: win.order === "date"; onTriggered: win.order = "date" }

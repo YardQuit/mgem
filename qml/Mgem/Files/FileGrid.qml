@@ -24,6 +24,30 @@ GridView {
     signal opened(item: var)
     /*! The right button was pressed at \a x, \a y. The item there is then selected. */
     signal menuRequested(x: real, y: real)
+    /*! F2 was pressed on the item. */
+    signal renameRequested(item: var)
+    /*! Delete was pressed on the item. */
+    signal trashRequested(item: var)
+    /*!
+        Files, as URIs, or none that MGEM can use, were dropped on \a item, or beside the items when it is null. \a copy
+        says that they are to stay where they are too, and is always so for those that another
+        program gives: a page in a browser may offer something else than what is seen.
+    */
+    signal dropped(uris: var, item: var, copy: bool)
+
+    /*! Something was dropped on an item that \l refuses it. */
+    signal dropRefused(item: var)
+
+    /*! Whether the item can be dragged away. */
+    property var movable: item => item.uri.startsWith("file:///")
+    /*! Whether something can be dropped on the item. */
+    property var takes: item => item.folder
+    /*! Whether a drop on the item is an error and not one beside the items. */
+    property var refuses: item => false
+    /*! What a list of files is called between MGEM's windows. */
+    readonly property string ownType: "application/x-mgem-files"
+    /*! The item under what is being dragged, or -1. */
+    property int target: -1
 
     readonly property int columns: Math.max(1, Math.floor((width - 16) / (110 * Theme.smallFontSize / 13)))
     property string typed: ""
@@ -101,6 +125,10 @@ GridView {
             step(event.key);
         else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && selected)
             opened(selected);
+        else if (event.key === Qt.Key_F2 && selected)
+            renameRequested(selected);
+        else if (event.key === Qt.Key_Delete && selected)
+            trashRequested(selected);
         else if (event.key === Qt.Key_Escape)
             currentIndex = -1;
         else if ((typed ? /^[^\x00-\x1f\x7f]/ : /^[^\s\x00-\x1f\x7f]/).test(event.text) && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier))) {
@@ -131,11 +159,60 @@ GridView {
         }
     }
 
+    // What is dragged goes through the compositor, so it can be dropped on other programs too.
+    Item {
+        id: load
+        property var item: null
+        Drag.dragType: Drag.Automatic
+        // The other side does not hear of keys, so Ctrl counts as the drag begins.
+        property bool copy: false
+        Drag.supportedActions: copy ? Qt.CopyAction : Qt.CopyAction | Qt.MoveAction
+        Drag.proposedAction: copy ? Qt.CopyAction : Qt.MoveAction
+        readonly property string list: (item?.uri ?? "") + "\r\n"
+        // Qt sends the first through the desktop portal, and nothing arrives where that is amiss.
+        Drag.mimeData: ({ "text/uri-list": list, [grid.ownType]: list })
+        Drag.hotSpot: Qt.point(24, 24)
+        Drag.onDragFinished: item = null
+    }
+
+    // Files came down at a place of the grid. Without \a movable they stay where they are too.
+    function land(uris: var, x: real, y: real, movable: bool) {
+        const under = items[indexAt(x + contentX, y + contentY)] ?? null;
+        if (under && refuses(under))
+            dropRefused(under);
+        else
+            dropped(uris, under && takes(under) && !uris.some(uri => Listing.same(uri, under.uri)) ? under : null, !movable);
+    }
+
+    DropArea {
+        parent: grid
+        anchors.fill: parent
+
+        function look(drag) {
+            const uris = Listing.filesIn(drag.getDataAsString(drag.formats.includes(grid.ownType) ? grid.ownType : "text/uri-list"));
+            const index = grid.indexAt(drag.x + grid.contentX, drag.y + grid.contentY), item = grid.items[index];
+            grid.target = item && grid.takes(item) && !uris.some(uri => Listing.same(uri, item.uri)) ? index : -1;
+            return uris;
+        }
+
+        keys: ["text/uri-list"]
+        onEntered: drag => look(drag)
+        onPositionChanged: drag => look(drag)
+        onExited: grid.target = -1
+        onDropped: drop => {
+            const uris = look(drop);
+            grid.target = -1;
+            // Whoever gave the files is not to remove them: a move is made here.
+            drop.accept(Qt.CopyAction);
+            grid.land(uris, drop.x, drop.y, drop.formats.includes(grid.ownType) && (drop.supportedActions & Qt.MoveAction) !== 0);
+        }
+    }
+
     delegate: Item {
         id: cell
         required property int index
         readonly property var item: grid.items[index] ?? null
-        readonly property bool lit: GridView.isCurrentItem
+        readonly property bool lit: GridView.isCurrentItem || grid.target === index
 
         objectName: "cell" + index
         width: grid.cellWidth
@@ -191,8 +268,17 @@ GridView {
         }
 
         MouseArea {
+            id: area
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton | Qt.RightButton
+            drag.target: pressedButtons & Qt.LeftButton && cell.item && grid.movable(cell.item) ? load : null
+            drag.onActiveChanged: {
+                if (drag.active) {
+                    load.item = cell.item;
+                    load.Drag.imageSource = icon.source;
+                }
+                load.Drag.active = drag.active;
+            }
             onPressed: mouse => {
                 grid.forceActiveFocus();
                 grid.clicked = true;
@@ -203,6 +289,7 @@ GridView {
                     grid.menuRequested(at.x, at.y);
                 }
             }
+            onPositionChanged: mouse => { if (!drag.active) load.copy = (mouse.modifiers & Qt.ControlModifier) !== 0; }
             onDoubleClicked: mouse => {
                 if (mouse.button === Qt.LeftButton)
                     grid.opened(cell.item);

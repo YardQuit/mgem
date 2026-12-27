@@ -10,6 +10,7 @@ import Mgem.Power
 import Mgem.Programs
 import Mgem.Settings
 import Mgem.Shell
+import Mgem.Toolkit
 
 ShellRoot {
     Settings { id: config }

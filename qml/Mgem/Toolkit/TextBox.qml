@@ -23,6 +23,11 @@ Item {
         input.forceActiveFocus();
     }
 
+    /*! Selects the first \a count letters. */
+    function select(count: int) {
+        input.select(0, Math.min(count, input.length));
+    }
+
     implicitWidth: 200
     implicitHeight: pixels.snap(Theme.fontSize + 16)
 

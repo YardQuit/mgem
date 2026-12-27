@@ -19,6 +19,10 @@ Item {
 
     SignalSpy { id: opens; target: grid; signalName: "opened" }
     SignalSpy { id: menus; target: grid; signalName: "menuRequested" }
+    SignalSpy { id: renames; target: grid; signalName: "renameRequested" }
+    SignalSpy { id: drops; target: grid; signalName: "dropped" }
+    SignalSpy { id: refusals; target: grid; signalName: "dropRefused" }
+    SignalSpy { id: trashes; target: grid; signalName: "trashRequested" }
 
     TestCase {
         name: "FileGrid"
@@ -45,6 +49,38 @@ Item {
             compare(opens.count, 0);
             mouseClick(grid, 240, 290);
             compare(grid.selected, null);
+        }
+
+        function test_where_files_land() {
+            const items = parent.entries(["box", "letter", "stick"]);
+            items[0].folder = true;
+            items[2].drive = true;
+            grid.items = items;
+            grid.takes = item => item.folder;
+            grid.refuses = item => !!item.drive;
+            wait(0);
+            const land = (index, uris, movable) => {
+                drops.clear();
+                refusals.clear();
+                grid.land(uris, middle(index).x, middle(index).y, movable);
+                return drops.count > 0 ? [drops.signalArguments[0][1]?.name ?? "", drops.signalArguments[0][2]] : refusals.count;
+            };
+            compare(land(0, ["file:///a"], true), ["box", false]);
+            compare(land(0, ["file:///a"], false), ["box", true], "what another program gives is copied");
+            compare(land(1, ["file:///a"], true), ["", false], "a file takes nothing");
+            compare(land(0, [items[0].uri], true), ["", false], "nor does a folder take itself");
+            compare(land(2, ["file:///a"], true), 1, "a drive that refuses gets nothing, and neither does the grid");
+        }
+
+        function test_keys_for_changes() {
+            keyClick(Qt.Key_F2);
+            keyClick(Qt.Key_Delete);
+            compare([renames.count, trashes.count], [0, 0], "nothing is selected");
+            grid.currentIndex = 1;
+            keyClick(Qt.Key_F2);
+            keyClick(Qt.Key_Delete);
+            compare(renames.signalArguments[0][0].name, "banana");
+            compare(trashes.signalArguments[0][0].name, "banana");
         }
 
         function test_double_click() {

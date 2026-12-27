@@ -23,7 +23,8 @@ PanelWindow {
     */
     property bool clicked: false
     // "On demand" waits for the pointer to move, so a click asks for the keyboard outright.
-    // Not with the right button: that would take it from the menu that opens.
+    // Not with the right button: that would take it from the menu that opens. And only when
+    // the button is let go, since Hyprland tells of no movement after the change.
     property bool asking: false
 
     /*! Something is to be said, under \a title. */
@@ -86,11 +87,14 @@ PanelWindow {
 
                 PointHandler {
                     acceptedButtons: Qt.AllButtons
+                    property bool left: false
                     onActiveChanged: {
-                        if (!active)
-                            return;
-                        win.clicked = true;
-                        win.asking = !contents.active && point.pressedButtons === Qt.LeftButton;
+                        if (active) {
+                            win.clicked = true;
+                            left = point.pressedButtons === Qt.LeftButton;
+                        } else {
+                            win.asking = left && !contents.active;
+                        }
                     }
                 }
             }

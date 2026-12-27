@@ -1,0 +1,189 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Changes files for the file window and the desktop. Files and folders are given as URIs.
+#   change.sh rename FILE NAME
+#   change.sh folder FOLDER NAME          makes a folder; a number is added if there is one
+#   change.sh trash FILE...
+#   change.sh restore FILE...             puts files of the trash back where they were
+#   change.sh empty                       empties the trash
+#   change.sh copy|bring FOLDER FILE...   "bring" moves within a drive and copies to another
+# It prints the URI of each file it has made. When something is not done it ends with 1, and
+# the reason is the last line of the errors. Nothing is ever written over: a copy is made
+# under another name beside its place and gets its own only once it is whole.
+set -uo pipefail
+export LC_MESSAGES=C LANGUAGE=
+
+fail() { echo "$1" >&2; exit 1; }
+# GIO's message ends with the reason: "gio: URI: Error ...: Permission denied".
+gio_does() {
+    local said
+    said="$(gio "$@" 2>&1 > /dev/null)" || fail "${said##*: }"
+}
+# So none of them can be taken for an option.
+are_uris() {
+    local uri
+    for uri in "$@"; do [[ $uri =~ ^[a-z]+:/// ]] || fail "That is no file"; done
+}
+# Sets "path" to the path of a URI. A name can have any byte in it but the zero.
+to_path() {
+    [[ $1 == file:///* && $1 != *%00* ]] || fail "Only files on this computer and its drives can be changed"
+    local coded="${1#file://}"
+    printf -v path '%b' "$(sed 's/\\/\\\\/g; s/%\([0-9A-Fa-f][0-9A-Fa-f]\)/\\x\1/g' <<< "$coded")."
+    path="${path%.}"
+    [ "$path" = / ] || path="${path%/}"
+}
+there() { [ -e "$1" ] || [ -L "$1" ]; }
+# Puts a file in a place that is free on the same drive, or fails.
+put() {
+    local said
+    said="$(LC_ALL=C mv --no-copy --update=none-fail --no-target-directory -- "$1" "$2" 2>&1)" && return
+    there "$2" && fail "There is something with that name already"
+    fail "${said##*: }"
+}
+uri_of() { gio info --attributes=standard::name "$1" 2> /dev/null | sed -n '/^uri: /{s///p;q}'; }
+
+# A stick can bring a trash of its own that says of a file it came from anywhere, such as the
+# folder of programs that start at login. It may only go back to a place on its own drive.
+goes_home() {
+    local said real origin
+    said="$(gio info --attributes=trash::orig-path,standard::target-uri "$1" 2> /dev/null)"
+    to_path "$(sed -n 's/^  standard::target-uri: //p' <<< "$said" | tail -n 1)"
+    real="$path"
+    # GIO writes the letters that are not ASCII as \xc3\xa5.
+    printf -v origin '%b' "$(sed -n 's/^  trash::orig-path: //p' <<< "$said" | tail -n 1 \
+        | sed 's/\\/\\\\/g; s/\\\\x\([0-9a-f][0-9a-f]\)/\\x\1/g')"
+    [[ $origin == /* ]] || fail "It is not known where the file was"
+    origin="$(realpath -m -- "${origin%/*}/")"
+    while [ ! -d "$origin" ]; do origin="${origin%/*}/"; origin="${origin%/}"; origin="${origin:-/}"; done
+    [ "$(stat -c %d -- "$origin")" = "$(stat -c %d -- "$(dirname -- "$real")")" ] \
+        || fail "It says it was on another drive, so it is not put back"
+}
+
+case "${1:-}" in
+rename)
+    [[ -n $3 && $3 != . && $3 != .. && $3 != */* ]] || fail "That is no name for a file"
+    to_path "$2"
+    there "$path" || fail "The file is gone"
+    [ "${path##*/}" = "$3" ] || put "$path" "${path%/*}/$3"
+    uri_of "${path%/*}/$3"
+    exit 0 ;;
+folder)
+    [[ -n $3 && $3 != . && $3 != .. && $3 != */* ]] || fail "That is no name for a folder"
+    to_path "$2"
+    for number in "" $(seq 2 99); do
+        made="$path/$3${number:+ $number}"
+        there "$made" && continue
+        said="$(LC_ALL=C mkdir -- "$made" 2>&1)" || fail "${said##*: }"
+        uri_of "$made"
+        exit 0
+    done
+    fail "There are too many folders with that name" ;;
+trash) shift; are_uris "$@"; gio_does trash "$@"; exit 0 ;;
+restore)
+    shift
+    are_uris "$@"
+    for uri in "$@"; do goes_home "$uri"; done
+    gio_does trash --restore "$@"; exit 0 ;;
+empty) gio_does trash --empty; exit 0 ;;
+copy | bring) ;;
+*) fail "Nothing to do" ;;
+esac
+
+how="$1"
+to_path "$2"
+folder="$path"
+[ -d "$folder" ] || fail "The folder is gone"
+shift 2
+part=""
+work=""
+errors="$(mktemp)"
+# Works in the folder that was entered and not by its name, which someone else may have given
+# to another one meanwhile.
+clean() {
+    rm -f -- "$errors"
+    [ -n "$part" ] && [ . -ef "$own" ] || return
+    chmod -R u+rwX . 2> /dev/null
+    find . -mindepth 1 -maxdepth 1 -exec rm -rf --one-file-system -- {} +
+    cd /
+    rmdir -- "$part" 2> /dev/null
+}
+trap clean EXIT
+trap '[ -z "$work" ] || { kill "$work"; wait "$work"; } 2> /dev/null; exit 1' TERM HUP INT
+# Makes a hidden folder in "$folder" and enters it. "$part" is set last: what it names is emptied
+# when the script is stopped, so it must be known to be our own.
+enter_part() {
+    local made
+    part=""
+    made="$(LC_ALL=C mktemp -d -- "$folder/.mgem-part-XXXXXX" 2>&1)" || fail "${made##*: }"
+    exec 8< "$made" || fail "The folder cannot be used"
+    own="/proc/$$/fd/8"
+    cd -P -- "$own" || fail "The folder cannot be used"
+    # In a folder that others can write to, another one could be in its place by now. A drive
+    # without owners shows every folder as the person's own and open to all.
+    [ -O . ] && [ -z "$(ls -A)" ] && [ ! -L "$made" ] && [ . -ef "$made" ] || fail "Somebody else is changing this folder"
+    part="$made"
+}
+# Copies "$from" into the folder that was entered, in the background, or it could not be stopped
+# before it is done.
+copy_with() { # what is kept
+    LC_ALL=C cp --recursive --no-dereference --preserve="$1" --update=none-fail -- "$from" ./ 2> "$errors" &
+    work=$!
+    wait "$work"
+    local code=$?
+    work=""
+    return "$code"
+}
+
+for uri in "$@"; do
+    to_path "$uri"
+    from="$path"
+    name="${from##*/}"
+    [ -n "$name" ] && there "$from" || fail "The file is gone"
+    if [ -d "$from" ] && [ ! -L "$from" ]; then
+        inner="$(realpath -z -- "$folder" | tr '\0' '/'; echo .)" outer="$(realpath -z -- "$from" | tr '\0' '/'; echo .)"
+        [[ ${inner%.} != "${outer%.}"* ]] || fail "A folder cannot be put into itself"
+    fi
+    does=copy
+    [ "$how" = bring ] && [ "$(stat -c %d -- "$from")" = "$(stat -c %d -- "$folder/.")" ] && does=move
+    to="$folder/$name"
+    if there "$to"; then
+        if [ "${from%/*}/." -ef "$folder/." ]; then
+            [ "$does" = move ] && continue
+            # A copy beside the file: "letter (2).txt".
+            stem="$name" ending=""
+            [[ -f $from && $name == ?*.* ]] && stem="${name%.*}" ending=".${name##*.}"
+            for number in $(seq 2 99); do
+                to="$folder/$stem ($number)$ending"
+                there "$to" || break
+            done
+        fi
+        there "$to" && fail "There is something with that name already"
+    fi
+    if [ "$does" = move ]; then
+        put "$from" "$to"
+        uri_of "$to"
+        continue
+    fi
+    enter_part
+    # Rights are kept, since a copy must not be open to more people than the file, but not setuid
+    # and setgid. A drive that has no lists of who may gets a copy for its owner alone.
+    if ! copy_with mode,timestamps,links; then
+        grep -q "preserving permissions.*not supported" "$errors" || fail "$(head -n 1 "$errors" | sed 's/.*: //')"
+        find . -mindepth 1 -maxdepth 1 -exec rm -rf --one-file-system -- {} +
+        copy_with timestamps,links || fail "$(head -n 1 "$errors" | sed 's/.*: //')"
+        chmod -R go-rwx . 2> /dev/null
+    fi
+    find . -mindepth 1 -type f -perm /6000 -exec chmod ug-s {} +
+    [ "$(find . -mindepth 1 -maxdepth 1 -printf x)" = x ] || fail "The copy is not whole"
+    # A folder that may not be changed cannot get another place either.
+    exec 7< /dev/null
+    [ -d "./$name" ] && [ ! -L "./$name" ] && [ ! -w "./$name" ] && rights="$(stat -c %a -- "./$name")" \
+        && chmod u+rwx "./$name" && exec 7< "./$name" || rights=""
+    put "./$name" "$to"
+    [ -z "$rights" ] || chmod "$rights" "/proc/$$/fd/7"
+    cd /
+    rmdir -- "$part" && part=""
+    uri_of "$to"
+done
+exit 0

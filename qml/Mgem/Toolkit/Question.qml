@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
-import Mgem.Toolkit
 
 /*!
-    A small window with a text and one or two buttons. Return gives the answer,
-    Escape and the close box do not.
+    A small window with a text and one or two buttons, and a box to type in when it asks for
+    a name. Return gives the answer, Escape and the close box do not.
 */
 FrameWindow {
     id: question
@@ -15,7 +14,20 @@ FrameWindow {
     /*! Whether there is a button to cancel. */
     property bool cancellable: true
 
+    /*! Whether something is to be typed. */
+    property bool typing: false
+    /*! What is in the box. */
+    property alias entry: box.text
+
     signal answered
+
+    /*! Shows the window with \a text in the box, of which the first \a selected letters are selected. */
+    function askFor(text: string, selected: int) {
+        entry = text;
+        visible = true;
+        box.takeFocus();
+        box.select(selected);
+    }
 
     function give() {
         visible = false;
@@ -26,6 +38,7 @@ FrameWindow {
     form: Frame.Accessory
     implicitWidth: pixels.snap(Theme.fontSize * 30)
     implicitHeight: message.implicitHeight + ok.height + Theme.fontSize + 14 + 58
+        + (typing ? box.height + 14 : 0)
     minimumSize: Qt.size(implicitWidth, implicitHeight)
     maximumSize: minimumSize
     onCloseRequested: visible = false
@@ -35,7 +48,7 @@ FrameWindow {
     Shortcut { sequences: [StandardKey.Cancel]; onActivated: question.visible = false }
     Shortcut {
         sequences: ["Return", "Enter"]
-        enabled: !cancel.activeFocus
+        enabled: ok.enabled && !cancel.activeFocus
         onActivated: question.give()
     }
 
@@ -46,6 +59,17 @@ FrameWindow {
         width: parent.width - 36
         text: question.text
         wrapMode: Text.Wrap
+    }
+
+    TextBox {
+        id: box
+        objectName: "entry"
+        x: 18
+        y: question.pixels.snap(message.y + message.height + 14)
+        width: parent.width - 36
+        visible: question.typing
+        label: question.text
+        pixels: question.pixels
     }
 
     Button {
@@ -64,6 +88,7 @@ FrameWindow {
         y: question.pixels.snap(parent.height - height - 18)
         text: question.answer
         primary: true
+        enabled: !question.typing || question.entry.trim() !== ""
         pixels: question.pixels
         onClicked: question.give()
     }
