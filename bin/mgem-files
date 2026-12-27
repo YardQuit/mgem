@@ -5,7 +5,7 @@
 #   mgem-files [folder]
 folder="${1:-$HOME}"
 case "$folder" in -*) folder="./$folder" ;; esac
-MGEM_FOLDER=$(gio info --attributes=standard::type "$folder" | sed -n '/^uri: /{s///p;q}')
+MGEM_FOLDER=$(LC_ALL=C.UTF-8 gio info --attributes=standard::type "$folder" | sed -n '/^uri: /{s///p;q}')
 [ -n "$MGEM_FOLDER" ] || exit 1
 export MGEM_FOLDER QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
 exec quickshell --path /usr/share/mgem/apps/files.qml
