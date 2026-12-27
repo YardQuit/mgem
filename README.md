@@ -64,7 +64,7 @@ one, for files, the desktop and the programs. Ctrl, Shift and a frame then still
 ## Settings
 
 The Control Panel, Super+C or `mgem-control`, sets the theme, light or dark mode,
-font, corners, shadow, gap, title bars and the frame of the active window. The terminal and most GTK and Qt programs take on the
+font, the size of icons, corners, shadow, gap, title bars and the frame of the active window. The terminal and most GTK and Qt programs take on the
 same look. In a terminal, `mgem theme` lists the themes, `mgem theme clay`
 changes to one, and `mgem dark` and `mgem light` switch the mode.
 

@@ -18,6 +18,7 @@ const settingRules = {
     fontSize: { value: 14, from: 10, to: 20 },
     corners: { value: 9, from: 0, to: 20 },
     shadow: { value: 22, from: 0, to: 60 },
+    iconSize: { value: 48, from: 32, to: 96 },
     sheets: { value: 2, from: 1, to: 3 },
     gap: { value: 10, from: 0, to: 32 },
     stripTitles: { value: true },

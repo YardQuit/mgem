@@ -163,7 +163,7 @@ Item {
         }
         anchors.fill: parent
         flow: GridView.FlowTopToBottom
-        cellWidth: pixels.snap(110 * Theme.smallFontSize / 13)
+        cellWidth: pixels.snap(placeWidth)
         pixels: root.pixels
         backed: true
         onOpened: item => root.open(item)

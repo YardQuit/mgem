@@ -31,4 +31,6 @@ QtObject {
     property real shadow: 0.22
     /*! Sheets of paper in a document's icon: 1, 2 or 3. */
     property int iconSheets: 2
+    /*! Side of the icons on the desktop and in windows that show icons. Lists have small ones. */
+    property int iconSize: 48
 }

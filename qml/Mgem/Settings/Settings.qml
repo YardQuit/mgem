@@ -75,6 +75,7 @@ Scope {
         Theme.corner = values.corners;
         Theme.shadow = values.shadow / 100;
         Theme.iconSheets = values.sheets;
+        Theme.iconSize = values.iconSize;
     }
 
     // Read before the first window is drawn, so that it opens in the right colours.

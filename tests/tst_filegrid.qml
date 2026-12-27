@@ -88,6 +88,24 @@ Item {
             grid.oneClick = false;
         }
 
+        function test_icon_size_data() {
+            return [{ tag: "small", size: 32 }, { tag: "usual", size: 48 }, { tag: "large", size: 96 }];
+        }
+
+        function test_icon_size(row) {
+            Theme.iconSize = row.size;
+            grid.forceLayout();
+            const cell = grid.itemAtIndex(1), name = findChild(cell, "name");
+            verify(name.y >= row.size, "the name is below the icon");
+            verify(name.y + name.height <= cell.height);
+            verify(grid.cellWidth > row.size + 20);
+            mouseClick(grid, cell.x + cell.width / 2, cell.y - grid.contentY + row.size - 4);
+            compare(grid.selected.name, "banana");
+            grid.fileView = "list";
+            compare(grid.iconSize, 24, "a list keeps its own");
+            Theme.iconSize = 48;
+        }
+
         function test_list() {
             grid.fileView = "list";
             wait(0);

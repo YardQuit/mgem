@@ -63,7 +63,9 @@ GridView {
     property int target: -1
 
     readonly property bool inRows: fileView !== "icons"
-    readonly property real iconSize: inRows ? 24 : 48
+    readonly property real iconSize: inRows ? 24 : Theme.iconSize
+    /*! How wide a place in the icon view is at least, for the icon and a name of some length. */
+    readonly property real placeWidth: 110 * Theme.smallFontSize / 13 + Theme.iconSize - 48
     /*! Where names begin in a list. */
     readonly property real nameLeft: pixels.snap(iconSize + 14)
     /*! Width of the sizes in a list, or 0 when they are not shown. A narrow window leaves them out last. */
@@ -74,7 +76,7 @@ GridView {
     readonly property real dateNeed: textWidth(Listing.dateText(1798498680)) + 24
     readonly property real nameNeed: nameLeft + textWidth("a name of 20 letters")
 
-    readonly property int columns: inRows ? 1 : Math.max(1, Math.floor((width - 16) / (110 * Theme.smallFontSize / 13)))
+    readonly property int columns: inRows ? 1 : Math.max(1, Math.floor((width - 16) / placeWidth))
     property string typed: ""
     // The item, by its URI, from which Shift selects.
     property string anchor: ""
@@ -223,7 +225,7 @@ GridView {
     bottomMargin: 14
     // Beside a list there is room to begin a frame.
     cellWidth: pixels.snap((width - (inRows ? 32 : 16)) / columns - 0.5 / pixels.ratio)
-    cellHeight: pixels.snap(inRows ? Math.max(iconSize, Theme.smallFontSize + 6) + 6 : Theme.smallFontSize + 72)
+    cellHeight: pixels.snap(inRows ? Math.max(iconSize, Theme.smallFontSize + 6) + 6 : Theme.smallFontSize + iconSize + 24)
     // Dragging with the mouse is for files, not for scrolling.
     acceptedButtons: Qt.NoButton
     boundsBehavior: Flickable.StopAtBounds
@@ -472,7 +474,7 @@ GridView {
             // In a list only a single one is shown whole, since each covers the lines below it.
             readonly property bool whole: cell.lit && (!grid.inRows || grid.selected === cell.item)
             x: grid.inRows ? grid.nameLeft : grid.pixels.snap((cell.width - width) / 2)
-            y: grid.pixels.snap(grid.inRows ? (cell.height - height / lineCount) / 2 : 51)
+            y: grid.pixels.snap(grid.inRows ? (cell.height - height / lineCount) / 2 : grid.iconSize + 3)
             width: Math.min(implicitWidth, grid.inRows ? cell.width - x - grid.sizeWidth - grid.dateWidth - 6 : cell.width - 6)
             text: Listing.shown(cell.item?.name ?? "")
             horizontalAlignment: grid.inRows ? Text.AlignLeft : Text.AlignHCenter

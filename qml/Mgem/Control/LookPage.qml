@@ -88,6 +88,7 @@ Page {
     }
 
     SettingSlider { page: page; label: qsTr("Font size"); setting: "fontSize" }
+    SettingSlider { page: page; label: qsTr("Icon size"); setting: "iconSize"; step: 8 }
     SettingSlider { page: page; label: qsTr("Corners"); setting: "corners" }
     SettingSlider { page: page; label: qsTr("Shadow"); setting: "shadow"; unit: "%" }
 
