@@ -172,6 +172,14 @@ mgem.fit = fit
 local bound, chosen = pcall(dofile, state .. "/hyprland-keys.lua")
 dofile("/usr/share/mgem/hypr/keys.lua").start(bound and type(chosen) == "table" and chosen or {})
 
+-- Hyprland learns how far a window's shadow reaches by drawing it, and has marked only the window
+-- itself to be drawn until then. One of the pictures that the screen goes through stays without the
+-- shadow, which then flickers while the pointer moves. Setting the zoom draws the whole screen once.
+hl.on("window.open", function()
+    hl.timer(function() hl.config({ cursor = { zoom_factor = hl.get_config("cursor.zoom_factor") } }) end,
+        { timeout = 100, type = "oneshot" })
+end)
+
 -- Hyprland leaves the keyboard with the desktop when a window is opened from there, and
 -- still calls the window used before the active one. mgem-shell sets desktop_used.
 hl.on("window.open", function(window)
