@@ -80,18 +80,11 @@ Scope {
     // Read before the first window is drawn, so that it opens in the right colours.
     Component.onCompleted: read()
 
-    FileView {
+    // A program that ends right after a change has still saved it.
+    WatchedFile {
         id: file
-        path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/mgem/settings.json"
-        // A program that ends right after a change has still saved it.
-        blockWrites: true
-        blockAllReads: true
-        printErrors: false
-        watchChanges: true
-        onFileChanged: {
-            reload();
-            settings.read();
-        }
+        place: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/mgem/settings.json"
+        onChanged: settings.read()
     }
 
     ThemeFile { id: themes }

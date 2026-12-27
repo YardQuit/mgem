@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
+import Mgem.Settings
 import "ScreenRules.js" as Rules
 
 /*! The connected screens, also those that are switched off. It follows as they come and go. */
@@ -26,14 +27,9 @@ Scope {
         return file.text();
     }
 
-    FileView {
+    WatchedFile {
         id: file
-        path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/mgem/screens.json"
-        blockAllReads: true
-        blockWrites: true
-        printErrors: false
-        watchChanges: true
-        onFileChanged: reload()
+        place: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/mgem/screens.json"
     }
 
     Process {
