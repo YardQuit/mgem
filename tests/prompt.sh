@@ -39,7 +39,7 @@ fi
 
 touch_reader() { echo "$1" > "$state/new"; mv "$state/new" "$state/touch"; sleep 0.6; }
 if [ "${1:-}" = finger ]; then
-    touch "$state/reader"; sleep 0.3
+    touch "$state/has-reader"; sleep 0.3
     ask "Set the clock"
     grim /mgem/.project/tools/check/tmp-prompt-finger.png 2> /dev/null
     check "one check is begun" "$(told check | grep -o check | wc -l)" 1
@@ -68,7 +68,7 @@ agents() {
     done
 }
 if [ "${1:-}" = taken ]; then
-    touch "$state/reader"; sleep 0.3
+    touch "$state/has-reader"; sleep 0.3
     ask "Add a user"
     type "open sesame" -k Return
     told done > /dev/null
@@ -91,7 +91,7 @@ if [ "${1:-}" = taken ]; then
 fi
 
 if [ "${1:-}" = locked ]; then
-    touch "$state/reader"; sleep 0.3
+    touch "$state/has-reader"; sleep 0.3
     ask "Set the clock"
     mgem-lock wait; sleep 1
     check "what was asked is refused when the screen locks" "$(told refused | sed 's/.*,//')" "refused Set the clock"

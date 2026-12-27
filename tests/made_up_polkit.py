@@ -5,9 +5,9 @@ checks a password, on its socket. It asks for a password when there is a file ca
 the message in it, and writes what came of it to the file told. A service on the bus that asks
 is told yes, for changes to fingerprints only after the password, which is "open sesame".
 
-While there is a file called reader, it is fprintd as well, with a stored finger, and a check waits for a finger first, unless another one has the
-reader. The word in the file touch, "right" or "wrong", is a finger on it. As with the real one, a check
-that was left keeps the reader until it is touched."""
+While there is a file called has-reader, it is fprintd as well, with a stored finger, and a check waits for
+a finger first, unless another one has the reader. The word in the file touch, "right" or "wrong", is a
+finger on it. As with the real one, a check that was left keeps the reader until it is touched."""
 import os
 import socket
 import sys
@@ -60,7 +60,7 @@ def check(line):
     try:
         account, cookie = line.readline().strip(), line.readline().strip()
         told(f"check {account} {cookie}")
-        if os.path.exists(f"{STATE}/reader") and reader.acquire(blocking=False):
+        if os.path.exists(f"{STATE}/has-reader") and reader.acquire(blocking=False):
             try:
                 if touched(line):
                     line.write("SUCCESS\n")
@@ -146,7 +146,7 @@ def reader_called(connection, sender, path, interface, method, values, invocatio
 
 def look(connection):
     global has_reader
-    if not has_reader and os.path.exists(f"{STATE}/reader"):
+    if not has_reader and os.path.exists(f"{STATE}/has-reader"):
         has_reader = True
         manager, device = Gio.DBusNodeInfo.new_for_xml(FPRINT).interfaces
         connection.register_object("/net/reactivated/Fprint/Manager", manager, reader_called, None, None)
