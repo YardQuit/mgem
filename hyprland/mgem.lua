@@ -159,6 +159,17 @@ hl.on("window.open", function(window)
     if mgem.desktop_used or not hl.get_active_window() then hl.dispatch(hl.dsp.focus({ window = window })) end
 end)
 
+-- For the same reason a click in that window would leave the keyboard with the desktop. The
+-- click goes on to the window, or to whatever is over it there.
+for _, button in ipairs({ "mouse:272", "mouse:273", "mouse:274" }) do
+    hl.bind(button, function()
+        local window, place = hl.get_active_window(), hl.get_cursor_pos()
+        if not mgem.desktop_used or not window or not place then return end
+        local x, y = place.x - window.at.x, place.y - window.at.y
+        if x >= 0 and y >= 0 and x < window.size.x and y < window.size.y then hl.dispatch(hl.dsp.focus({ window = window })) end
+    end, { non_consuming = true })
+end
+
 hl.on("hyprland.start", function()
     hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP "
         .. "XDG_SESSION_DESKTOP HYPRLAND_INSTANCE_SIGNATURE && systemctl --user start hyprland-session.target")

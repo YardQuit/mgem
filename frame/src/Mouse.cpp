@@ -87,7 +87,8 @@ void down(const IPointer::SButtonEvent& event, Event::SCallbackInfo& info) {
     info.cancelled = true;
     held           = Press{FRAME, event.button == BTN_LEFT ? PART : Part::None, event.button};
     const auto WINDOW = FRAME->window();
-    if (Desktop::focusState()->window() != WINDOW)
+    // The desktop can have the keyboard while the window still counts as the one in use.
+    if (Desktop::focusState()->window() != WINDOW || Desktop::focusState()->surface() != WINDOW->backend().surface())
         Desktop::focusState()->fullWindowFocus(WINDOW, Desktop::FOCUS_REASON_CLICK);
     if (WINDOW->isFloating())
         Desktop::windowState()->raise(WINDOW);

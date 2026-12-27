@@ -1,0 +1,43 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Checks that a click gives a window the keyboard, whatever had it before: the desktop, the menu
+# bar or another window. Runs inside a session on a screen of 1280 x 720 at scale 1, started by
+# "dev session", which gives it "point", "click" and "type".
+#   click_focus.sh pointer    where the focus follows the pointer
+#   click_focus.sh click      where it goes by a click
+set -uo pipefail
+failed=0
+[ -e /run/.containerenv ] || { echo "This types into windows, so it runs only in the container." >&2; exit 2; }
+
+check() {
+    if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: '$2', not '$3'"; failed=1; fi
+}
+# Types and tells what reached the terminal.
+typed() { : > /tmp/keys; sleep 0.2; type abc; sleep 0.2; cat /tmp/keys; }
+
+mkdir -p ~/.config/mgem
+[ "$1" = click ] && echo '{"clickFocus": true}' > ~/.config/mgem/settings.json && sleep 1
+kitty --title terminal -o remember_window_size=no -o initial_window_width=500 -o initial_window_height=300 \
+    sh -c 'stty -icanon -echo; cat >> /tmp/keys' 2> /dev/null &
+sleep 2
+check "a new window has the keyboard" "$(typed)" abc
+point 1200 650; click
+check "the desktop takes it by a click" "$(typed)" ""
+point 640 380; click
+check "a click in the window gives it back" "$(typed)" abc
+point 1200 650; click; click right; type -k Escape; sleep 0.3
+point 640 380; click
+check "also after the desktop's menu" "$(typed)" abc
+point 30 14; click; sleep 0.3; type -k Escape; sleep 0.3
+point 640 380; click
+check "and after a menu of the bar" "$(typed)" abc
+point 1200 650; click; point 640 218; click
+check "a click on its title does the same" "$(typed)" abc
+
+# The menu of the desktop lies over the window, which must not take the click from it.
+point 370 200; click; click right; sleep 0.5; grim /mgem/.project/tools/check/tmp-click-menu.png 2> /dev/null
+point 450 527; click; sleep 1.8
+check "a menu over the window takes the click" "$(hyprctl -j clients | jq -r '.[].class' | grep -c mgem-control)" 1
+grim /mgem/.project/tools/check/tmp-click-$1.png 2> /dev/null
+exit "$failed"
