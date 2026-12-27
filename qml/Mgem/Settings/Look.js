@@ -74,7 +74,7 @@ const colourRules = {
         paper: { value: "#ffffff", form: colour },
         ink: { value: "#000000", form: colour },
         desk: { value: "#4fc36b", form: colour },
-        accent: { value: "#4fc36b", form: colour },
+        accent: { value: "#35a152", form: colour },
         accentInk: { value: "#000000", form: colour },
         dim: { value: "#767676", form: colour },
         frame: { value: "#ff5a1f", form: colour }

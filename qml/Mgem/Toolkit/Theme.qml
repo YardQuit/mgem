@@ -12,7 +12,7 @@ QtObject {
     /*! Lines, text and marks. Changes places with paper for a highlight. */
     property color ink: "#000000"
     /*! The one colour a theme adds. */
-    property color accent: "#4fc36b"
+    property color accent: "#35a152"
     /*! Text on the accent. */
     property color accentInk: "#000000"
     /*! Text of less weight, such as the title of a window without focus. */
