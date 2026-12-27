@@ -4,6 +4,7 @@
 # Checks changing files in a real MGEM session, with a mouse and a keyboard:
 #   files.sh window   in a file window: new folder, new name, delete
 #   files.sh trash    putting back and emptying
+#   files.sh undo     taking back a name, a copy and what was thrown away
 #   files.sh drag     dragging in a window, to the desktop and to the trash
 #   files.sh several  a frame, copying and pasting several files
 #   files.sh long     how far a long copy is, and stopping it
@@ -144,6 +145,31 @@ if [ "$1" = trash ]; then
     check "emptying asks first" "$(has ~/.local/share/Trash/files)" mail.txt
     type -k Return; sleep 1.5
     check "and then it is empty" "$(has ~/.local/share/Trash/files)" ""
+    exit "$failed"
+fi
+
+if [ "$1" = undo ]; then
+    undo() { type -M ctrl -k z -m ctrl; }
+    all() { has ~/work; }
+    type "letter"; type -k F2; sleep 0.8; type "mail" -k Return
+    soon "a new name" "box,mail.txt,note.txt" all
+    type -M ctrl -k a -m ctrl -k Delete
+    soon "all is thrown away" "" all
+    # Another one with the same name and place.
+    echo other > ~/work/mail.txt; gio trash ~/work/mail.txt; sleep 0.5
+    undo
+    soon "and is back" "box,mail.txt,note.txt" all
+    check "the right one" "$(cat ~/work/mail.txt)" one
+    picture undo
+    undo
+    soon "so is the old name" "box,letter.txt,note.txt" all
+    sleep 0.5; type "letter"; type -M ctrl -k c -m ctrl; sleep 0.5; type -M ctrl -k v -m ctrl
+    soon "a copy" "box,letter (2).txt,letter.txt,note.txt" all
+    hyprctl dispatch 'hl.dsp.window.close()' > /dev/null; sleep 0.5
+    point 700 500; click; undo
+    soon "the desktop takes back what a window did" "box,letter.txt,note.txt" all
+    picture undo-desktop
+    check "a copy goes to the trash" "$(has ~/.local/share/Trash/files | grep -c 'letter (2).txt')" 1
     exit "$failed"
 fi
 

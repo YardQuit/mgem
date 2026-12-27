@@ -9,9 +9,11 @@
 #   change.sh empty                       empties the trash
 #   change.sh copy|bring FOLDER FILE...   "bring" moves within a drive and copies to another
 #   change.sh tidy                        takes away what copies have left that were killed
-# It prints the URI of each file it has made. When something is not done it ends with 1, and
+#   change.sh undo                        takes back the last change of this login session
+# It prints the URI of each file it has made or put back. When something is not done it ends with 1, and
 # the reason is the last line of the errors. Among those are lines such as "% 40", how much of
-# a long copy is done; the first is always "% 0". Nothing is ever written over: a copy is made
+# a long copy is done; the first is always "% 0". "= move" is
+# what "undo" has taken back. Nothing is ever written over: a copy is made
 # under another name beside its place and gets its own only once it is whole.
 # While it copies it holds a lock on $XDG_RUNTIME_DIR/mgem-copying, for those who want to know.
 set -uo pipefail
@@ -45,6 +47,111 @@ put() {
     there "$2" && fail "There is something with that name already"
     fail "${said##*: }"
 }
+# What makes a file the same one under another name or in the trash.
+id_of() { stat -c '%d:%i %w' -- "$1" 2> /dev/null; }
+# The same, with the folder it is in.
+place_of() { echo "$(id_of "$1")|$(id_of "${1%/*}/")"; }
+
+# Each change is noted for "undo", oldest first, in a file of its own: for each file what was
+# done, which file it is and in which folder it was, where it was and where it is now. An empty one says that nothing
+# before it can be taken back.
+undos="${XDG_RUNTIME_DIR:-/nowhere}/mgem-undo"
+did=()
+undoing=""
+note_change() {
+    local new old
+    new="$(date +%s%N)"
+    (umask 077; mkdir -p -- "$undos" && { [ $# = 0 ] || printf '%s\0' "$@"; } > "$undos/.$new" \
+        && mv -- "$undos/.$new" "$undos/$new") 2> /dev/null
+    ls "$undos" 2> /dev/null | head -n -20 | while read -r old; do unlink "$undos/$old"; done
+}
+save() {
+    # What came before a change that could not be taken back rests on it.
+    [ -z "$undoing" ] || note_change
+    # Each is noted before it is done, so that one that is stopped is not forgotten. What did
+    # not come about is left out.
+    local place done=()
+    for ((place = 0; place < ${#did[@]}; place += 4)); do
+        if [ "${did[place]}" = trash ]; then
+            ! there "${did[place + 2]}" || continue
+        else
+            [ "$(id_of "${did[place + 3]}")" = "${did[place + 1]%%|*}" ] || continue
+        fi
+        done+=("${did[@]:place:4}")
+    done
+    [ "${#done[@]}" = 0 ] || note_change "${done[@]}"
+    did=()
+}
+trap save EXIT
+# A command that is running is waited for.
+trap 'exit 1' TERM HUP INT
+
+# Takes back one part of a change, or fails. What it moves is where the change has put it, or it
+# is left alone. Nothing is removed for good but a folder that is empty.
+take_back() { # what was done, which file, where it was, where it is
+    local file="${2%%|*}" folder="${2#*|}" from="$4" number=1
+    if [ "$1" = trash ]; then
+        # Two names of one file are the same file twice.
+        while from="${trashed[$file $number]:-}" && [ -n "$from" ] && ! there "$from"; do number=$((number + 1)); done
+        [ -n "$from" ] || fail "The file is no longer in the trash"
+    fi
+    there "$from" || fail "The file is gone"
+    [ "$(id_of "$from")" = "$file" ] || fail "There is another file in its place now"
+    case "$1" in
+    rename | move | trash)
+        # In a shared folder others may have put another folder, or a link, in the place of the old one.
+        cd -P -- "${3%/*}/" 2> /dev/null && [ "$(id_of .)" = "$folder" ] || fail "The folder it was in is gone"
+        local name="./${3##*/}"
+        put "$from" "$name"
+        # And another file in the place of this one since it was looked at.
+        [ "$(id_of "$name")" = "$file" ] || { put "$name" "$from"; fail "There is another file in its place now"; }
+        [ "$1" != trash ] || unlink "${from%/files/*}/info/${from##*/}.trashinfo" 2> /dev/null
+        uri_of "$3" ;;
+    copy) gio_does trash "$from" ;;
+    folder) rmdir -- "$from" 2> /dev/null || fail "There is something in the folder" ;;
+    esac
+}
+# Finds the files in the trash folders by what they are, since two can have the same name and place.
+# GIO's list of the trash can be old, and a trash's own word for where a file was is not needed.
+read_trash() { # the parts of the change
+    local place top dir id file number
+    local -A tops=()
+    for ((place = 2; place < $#; place += 4)); do
+        top="$(stat -c %m -- "${@:place + 1:1}" 2> /dev/null || stat -c %m -- "$(dirname -- "${@:place + 1:1}")" 2> /dev/null)"
+        [ -z "$top" ] || tops["${top%/}/.Trash-$UID"]=yes tops["${top%/}/.Trash/$UID"]=yes
+    done
+    for dir in "${XDG_DATA_HOME:-$HOME/.local/share}/Trash" "${!tops[@]}"; do
+        [ -d "$dir/files" ] && [ -O "$dir" ] && [ ! -L "$dir" ] || continue
+        while IFS=$'\t' read -r -d '' id file; do
+            number=1
+            while [ -n "${trashed[$id $number]:-}" ]; do number=$((number + 1)); done
+            trashed["$id $number"]="$file"
+        done < <(find "$dir/files" -mindepth 1 -maxdepth 1 -print0 | xargs -0 -r stat --printf '%d:%i %w\t%n\0' --)
+    done
+}
+undo() {
+    local last parts place why="" said
+    # A copy is noted when it is whole, so the last change is not known yet.
+    { exec 9> "${XDG_RUNTIME_DIR:-/nowhere}/mgem-copying"; } 2> /dev/null \
+        && { flock --nonblock 9 || fail "Files are still being copied"; exec 9>&-; }
+    last="$(ls "$undos" 2> /dev/null | tail -n 1)"
+    # Moved away first, so that two windows do not take back the same change.
+    [ -n "$last" ] && [ -s "$undos/$last" ] && mv -- "$undos/$last" "$undos/.now-$$" 2> /dev/null \
+        || fail "There is nothing to undo"
+    mapfile -d '' -t parts < "$undos/.now-$$"
+    unlink "$undos/.now-$$"
+    declare -A trashed=()
+    [ "${parts[0]}" != trash ] || read_trash "${parts[@]}"
+    undoing=yes
+    for ((place = ${#parts[@]} - 4; place >= 0; place -= 4)); do
+        # One that cannot be taken back does not hold up the others.
+        { said="$(take_back "${parts[@]:place:4}" 2>&1 >&3)" || why="$said"; } 3>&1
+    done
+    [ -z "$why" ] || fail "$why"
+    undoing=""
+    echo "= ${parts[0]}" >&2
+}
+
 uri_of() { gio info --attributes=standard::name "$1" 2> /dev/null | sed -n '/^uri: /{s///p;q}'; }
 
 # A stick can bring a trash of its own that says of a file it came from anywhere, such as the
@@ -77,7 +184,8 @@ records="${XDG_STATE_HOME:-$HOME/.local/state}/mgem/parts"
 # others can write to, one of the person's own could have been given that name, so there it must
 # be the very same one, and an inode alone can be used again. Elsewhere it need not: a FAT drive
 # has new inodes each time. Only the folder that was entered is looked at, since others could
-# change what its name leads to between two looks.
+# change what its name leads to between two looks. What it is called comes from the system: bash
+# finds $PWD by looking at names.
 identity() { stat -c '%i %w' .; }
 tidy() {
     local note noted="" old="" now
@@ -92,7 +200,7 @@ tidy() {
                 exec 8< "$old/" && flock --nonblock 8 && cd -P -- "/proc/$BASHPID/fd/8" || exit
                 now="$(identity)"
                 # A drive that knows no time of birth says "-".
-                if [ -O . ] && [ "$PWD" = "$old" ] && { [[ $now == "$noted" && $now != *- ]] \
+                if [ -O . ] && [ "$(readlink "/proc/$BASHPID/fd/8")" = "$old" ] && { [[ $now == "$noted" && $now != *- ]] \
                     || [ -n "$(find .. -maxdepth 0 -user "$UID" ! -perm /022)" ]; }; then
                     empty_here
                     cd /
@@ -109,7 +217,10 @@ rename)
     [[ -n $3 && $3 != . && $3 != .. && $3 != */* ]] || fail "That is no name for a file"
     to_path "$2"
     there "$path" || fail "The file is gone"
-    [ "${path##*/}" = "$3" ] || put "$path" "${path%/*}/$3"
+    if [ "${path##*/}" != "$3" ]; then
+        did=(rename "$(place_of "$path")" "$path" "${path%/*}/$3")
+        put "$path" "${path%/*}/$3"
+    fi
     uri_of "${path%/*}/$3"
     exit 0 ;;
 folder)
@@ -119,17 +230,31 @@ folder)
         made="$path/$3${number:+ $number}"
         there "$made" && continue
         said="$(LC_ALL=C mkdir -- "$made" 2>&1)" || fail "${said##*: }"
+        did=(folder "$(id_of "$made")" "" "$made")
         uri_of "$made"
         exit 0
     done
     fail "There are too many folders with that name" ;;
-trash) shift; are_uris "$@"; gio_does trash "$@"; exit 0 ;;
+trash)
+    shift
+    are_uris "$@"
+    for uri in "$@"; do
+        [[ $uri == file:///* ]] || continue
+        to_path "$uri"
+        ! there "$path" || did+=(trash "$(place_of "$path")" "$path" "")
+    done
+    gio_does trash "$@"
+    exit 0 ;;
+undo) undo; exit 0 ;;
 restore)
     shift
     are_uris "$@"
     for uri in "$@"; do goes_home "$uri"; done
-    gio_does trash --restore "$@"; exit 0 ;;
-empty) gio_does trash --empty; exit 0 ;;
+    # This cannot be taken back, and "undo" must not take back what came before it instead.
+    note_change
+    gio_does trash --restore "$@"
+    exit 0 ;;
+empty) note_change; gio_does trash --empty; exit 0 ;;
 tidy) tidy; exit 0 ;;
 copy | bring) ;;
 *) fail "Nothing to do" ;;
@@ -150,6 +275,7 @@ errors="$notes/errors" watcher="" index=0
 clean() {
     # Being told twice to stop must not end this in the middle.
     trap '' TERM HUP INT
+    save
     [ -z "$watcher" ] || kill "$watcher" 2> /dev/null
     rm -rf -- "$notes"
     [ -n "$part" ] && [ . -ef "$own" ] || return
@@ -179,7 +305,7 @@ enter_part() {
     record="$records/$$-${made##*-}"
     # Under its own name only once it is whole. A copy does not fail for want of a note, and
     # without the lock there is none, or it could be tidied away while it goes on.
-    (umask 077; [ -n "$held" ] && mkdir -p -- "$records" && printf '%s\0%s\0' "$(identity)" "$PWD" \
+    (umask 077; [ -n "$held" ] && mkdir -p -- "$records" && printf '%s\0%s\0' "$(identity)" "$(readlink "$own")" \
         > "$records/.$$" && mv -- "$records/.$$" "$record") 2> /dev/null || record=""
 }
 # Copies "$from" into the folder that was entered, in the background, or it could not be stopped
@@ -260,6 +386,7 @@ for uri in "$@"; do
         fi
     fi
     if [ "$does" = move ]; then
+        did+=(move "$(place_of "$from")" "$from" "$to")
         put "$from" "$to"
         uri_of "$to"
         continue
@@ -285,6 +412,7 @@ for uri in "$@"; do
     exec 7< /dev/null
     [ -d "./$name" ] && [ ! -L "./$name" ] && [ ! -w "./$name" ] && rights="$(stat -c %a -- "./$name")" \
         && chmod u+rwx "./$name" && exec 7< "./$name" || rights=""
+    did+=(copy "$(id_of "./$name")" "" "$to")
     put "./$name" "$to"
     [ -z "$rights" ] || chmod "$rights" "/proc/$$/fd/7"
     cd /

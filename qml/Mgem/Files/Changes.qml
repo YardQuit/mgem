@@ -23,6 +23,8 @@ Scope {
     signal told(reason: string)
     /*! Something was done that cannot be seen. \a text is a sentence. */
     signal noted(text: string)
+    /*! A change was taken back. \a text is a sentence. */
+    signal undone(text: string)
     /*! Files or folders have these new URIs. */
     signal made(uris: var)
     /*! A change is over, whether it came about or not. */
@@ -102,6 +104,19 @@ Scope {
     /*! Brings the files on the clipboard to \a folder. What another program offers is copied. */
     function paste(folder: string) {
         start(["paste", folder], "");
+    }
+
+    /*! Takes back the last change that was made in this login session, in whichever window. */
+    function undo() {
+        start(["undo"], "");
+    }
+
+    function undoneText(what: string): string {
+        return {
+            rename: qsTr("The old name is back."), move: qsTr("What was moved is back in its place."),
+            folder: qsTr("The new folder is gone again."), copy: qsTr("The copy is in the trash."),
+            trash: qsTr("What was thrown away is back.")
+        }[what] ?? "";
     }
 
     /*! Takes away what copies have left that were killed, as when the power went. */
@@ -187,13 +202,16 @@ Scope {
                 return;
             const uris = names.text.trim().split("\n").filter(uri => uri !== "");
             const stopped = changes.current.stopped;
-            const reason = said.filter(line => !line.startsWith("% ")).pop() ?? "";
+            const reason = said.filter(line => !/^[%=] /.test(line)).pop() ?? "";
+            const undid = changes.current.work[0] === "undo" ? said.find(line => line.startsWith("= "))?.slice(2) : undefined;
             if (changes.current.cut && uris.length > 0)
                 Quickshell.execDetached(["bash", clipboard.script, "used"]);
             changes.current = null;
             if (uris.length > 0)
                 changes.made(uris);
             changes.done();
+            if (undid)
+                changes.undone(changes.undoneText(undid));
             if (stopped && code !== 0)
                 changes.noted(qsTr("Copying was stopped."));
             else if (code !== 0)

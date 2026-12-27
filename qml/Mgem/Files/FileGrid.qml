@@ -41,6 +41,8 @@ GridView {
     signal copyRequested(items: var, cut: bool)
     /*! Ctrl+V was pressed. */
     signal pasteRequested
+    /*! Ctrl+Z was pressed. */
+    signal undoRequested
     /*!
         Files, as URIs, or none that MGEM can use, were dropped on \a item, or beside the items when it is null. \a copy
         says that they are to stay where they are too, and is always so for those that another
@@ -257,6 +259,8 @@ GridView {
         event.accepted = true;
         if (control && event.key === Qt.Key_V)
             pasteRequested();
+        else if (control && event.key === Qt.Key_Z)
+            undoRequested();
         else if (count === 0)
             event.accepted = false;
         else if (control && event.key === Qt.Key_A)

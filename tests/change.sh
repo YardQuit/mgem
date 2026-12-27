@@ -14,7 +14,7 @@ check() {
 }
 uri() { python3 -I -c 'import os, sys, urllib.parse; print("file://" + urllib.parse.quote(os.fsencode(sys.argv[1])))' "$1"; }
 # Runs it and says how it ended and what for.
-try() { bash "$change" "$@" > /tmp/made 2> /tmp/errors; echo "$?$(grep -v '^%' /tmp/errors | tail -n 1 | sed 's/^/ /')"; }
+try() { bash "$change" "$@" > /tmp/made 2> /tmp/errors; echo "$?$(grep -v '^[%=] ' /tmp/errors | tail -n 1 | sed 's/^/ /')"; }
 fresh() { rm -rf "$here" "$away"; mkdir -p "$here/a" "$here/b" "$away"; }
 taken="1 There is something with that name already"
 
@@ -252,5 +252,95 @@ slow "$here/b"; killed
 part="$(ls -d "$here/b"/.mgem-part-*)"; mkdir "$part/drive"
 check "what is mounted in it is spared" "$(unshare --map-root-user --mount bash -c 'mount -t tmpfs none "$1/drive" \
     && echo mine > "$1/drive/letter" && bash "$2" tidy 2> /dev/null; cat "$1/drive/letter"' - "$part" "$change" 2>&1)" mine
+
+fresh
+# Undo.
+XDG_RUNTIME_DIR="$(mktemp -d)"
+undos="$XDG_RUNTIME_DIR/mgem-undo"
+nothing="1 There is nothing to undo"
+check "there is nothing to undo at first" "$(try undo)" "$nothing"
+echo one > "$here/a/letter"; echo two > "$here/a/note"; odd=$'odd\nna me\xff'; echo three > "$here/a/$odd"
+try rename "$(uri "$here/a/letter")" mail > /dev/null
+try bring "$(uri "$here/b")" "$(uri "$here/a/mail")" "$(uri "$here/a/$odd")" > /dev/null
+try folder "$(uri "$here/b")" new > /dev/null
+check "a new folder is taken back" "$(try undo) $(ls -d "$here/b/new" 2> /dev/null) $(grep '^=' /tmp/errors)" "0  = folder"
+check "then a move of several" "$(try undo) $(ls -A "$here/b") $(cat "$here/a/mail" "$here/a/$odd" | xargs)" "0  one three"
+check "and they are named" "$(grep -c "^file://$here/a/" /tmp/made)" 2
+check "then a name" "$(try undo) $(cat "$here/a/letter") $(ls "$here/a" | grep -c mail)" "0 one 0"
+check "and that was all" "$(try undo) $(ls -A "$undos" | wc -l)" "$nothing 0"
+try rename "$(uri "$here/a/letter")" mail > /dev/null; echo other > "$here/a/letter"
+check "it does not write over" "$(try undo) $(cat "$here/a/mail" "$here/a/letter" | xargs)" "$taken one other"
+try rename "$(uri "$here/a/note")" old > /dev/null
+try bring "$(uri "$here/b")" "$(uri "$here/a/mail")" > /dev/null; mv "$here/b/mail" "$here/b/aside"; echo else > "$here/b/mail"
+check "another file in its place is left alone" "$(try undo) $(cat "$here/b/mail")" "1 There is another file in its place now else"
+check "and nothing before it is taken back" "$(try undo) $(cat "$here/a/old")" "$nothing two"
+try folder "$(uri "$here/b")" new > /dev/null; echo in > "$here/b/new/in"
+check "a folder with something in it stays" "$(try undo) $(cat "$here/b/new/in")" "1 There is something in the folder in"
+echo x > "$here/a/x"; echo y > "$here/a/y"; echo y > "$here/b/y"
+try bring "$(uri "$here/b")" "$(uri "$here/a/x")" "$(uri "$here/a/y")" > /dev/null
+check "of a change done in part, that part is undone" "$(try undo) $(cat "$here/a/x" "$here/a/y" | xargs) $(ls "$here/b" | xargs)" \
+    "0 x y aside mail new y"
+odd=$'odd\tna\nme'
+# GIO keeps no trash in /dev/shm, so this one does as it does on a drive.
+mkdir "$here/bin"
+cat > "$here/bin/gio" <<'SH'
+#!/bin/bash
+[ "$1" = trash ] && [[ $2 == *"/dev/shm/"* ]] || exec /usr/bin/gio "$@"
+trash="/dev/shm/.Trash-$(id -u)"; mkdir -p "$trash/files" "$trash/info"
+for file in "${@:2}"; do
+    file="${file#file://}"; printf -v file '%b' "${file//%/\\x}"
+    name="${file##*/}"; while [ -e "$trash/files/$name" ]; do name="$name.2"; done
+    mv "$file" "$trash/files/$name"; echo "[Trash Info]" > "$trash/info/$name.trashinfo"
+done
+SH
+chmod +x "$here/bin/gio"; before="$PATH"; PATH="$here/bin:$PATH"
+for drive in "$here/a" "$away"; do
+    mkdir "$drive/box"; echo in > "$drive/box/in"; echo mine > "$drive/$odd"; echo hidden > "$drive/.hidden"
+    check "three are thrown away" "$(try trash "$(uri "$drive/box")" "$(uri "$drive/$odd")" "$(uri "$drive/.hidden")") $(ls -d "$drive/box" 2> /dev/null)" "0 "
+    # Another one with the same name and place.
+    echo other > "$drive/$odd"; gio trash "$drive/$odd"
+    check "and taken back, the right ones" "$(try undo) $(cat "$drive/box/in" "$drive/$odd" "$drive/.hidden" | xargs)" "0 in mine hidden"
+done
+PATH="$before"
+check "with their notes" "$(find ~/.local/share/Trash/info "$away" /dev/shm/.Trash-"$(id -u)" -name '*hidden*.trashinfo' 2> /dev/null | wc -l)" 0
+fresh
+# What somebody else can do in a shared folder between a change and its undo.
+gone="1 The folder it was in is gone"
+swap_sub() { mv "$here/a/sub" "$here/a/aside"; ln -s "$here/own" "$here/a/sub"; }
+mkdir "$here/a/sub" "$here/own"; echo x > "$here/a/sub/x"
+try bring "$(uri "$here/b")" "$(uri "$here/a/sub/x")" > /dev/null; swap_sub
+check "a move is not undone through a link" "$(try undo) $(ls "$here/own") $(cat "$here/b/x")" "$gone  x"
+unlink "$here/a/sub"; mv "$here/a/aside" "$here/a/sub"; echo y > "$here/a/sub/y"
+try trash "$(uri "$here/a/sub/y")" > /dev/null; swap_sub
+check "nor is what was thrown away" "$(try undo) $(ls "$here/own")" "$gone "
+try rename "$(uri "$here/b/x")" z > /dev/null
+mkdir "$here/bin"; echo theirs > "$here/theirs"
+printf '#!/bin/bash\n[ -e "$DONE" ] || { touch "$DONE"; /usr/bin/mv "$MINE" "$MINE.aside"; /usr/bin/cp "$THEIRS" "$MINE"; }\nexec /usr/bin/mv "$@"\n' > "$here/bin/mv"
+chmod +x "$here/bin/mv"
+# The first use of mv is for the note.
+printf '#!/bin/bash\ncase "$*" in *mgem-undo*) exec /usr/bin/mv "$@" ;; esac\n%s\n' "$(tail -n +2 "$here/bin/mv")" > "$here/bin/mv2"
+/usr/bin/mv "$here/bin/mv2" "$here/bin/mv"; chmod +x "$here/bin/mv"
+check "a file that is swapped as it is moved goes back" \
+    "$(DONE="$here/done" MINE="$here/b/z" THEIRS="$here/theirs" PATH="$here/bin:$PATH" try undo) $(ls "$here/b" | xargs) $(cat "$here/b/z")" \
+    "1 There is another file in its place now z z.aside theirs"
+
+fresh
+mkdir "$here/bin"; echo x > "$here/a/f"; echo x > "$here/a/g"
+printf '#!/bin/bash\necho half > ./f; echo go > "$READY"; exec sleep 30\n' > "$here/bin/cp"; chmod +x "$here/bin/cp"
+try rename "$(uri "$here/a/g")" h > /dev/null
+slow "$here/b"
+check "nothing is undone during a copy" "$(try undo) $(ls "$here/a" | xargs)" "1 Files are still being copied f h"
+kill "$job"; wait "$job" 2> /dev/null
+check "and after it, again" "$(try undo) $(ls "$here/a" | xargs)" "0 f g"
+unlink "$here/bin/cp"
+try rename "$(uri "$here/a/g")" h > /dev/null
+printf '#!/bin/bash\n/usr/bin/mv "$@"; case "$*" in *mgem-undo*) ;; *) kill "$PPID"; sleep 0.2 ;; esac\n' > "$here/bin/mv"; chmod +x "$here/bin/mv"
+PATH="$here/bin:$PATH" try bring "$(uri "$here/b")" "$(uri "$here/a/f")" > /dev/null
+check "a move that is stopped is the last change" "$(ls "$here/b") $(try undo) $(ls "$here/a" | xargs)" "f 0 f h"
+echo x > "$here/a/one"; ln "$here/a/one" "$here/a/two"
+try trash "$(uri "$here/a/one")" "$(uri "$here/a/two")" > /dev/null
+check "two names of one file both come back" "$(try undo) $(cat "$here/a/one" "$here/a/two" | xargs)" "0 x x"
+for n in $(seq 23); do try folder "$(uri "$here/b")" "n$n" > /dev/null; done
+check "it keeps the last twenty" "$(ls "$undos" | wc -l) $(stat -c %a "$undos")" "20 700"
 rm -rf "$here" "$away"
 exit "$failed"

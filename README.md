@@ -80,6 +80,10 @@ a file: when the name is taken it says so and does nothing. A long copy shows ho
 the line under the title, and Stop copying is under the right button. For a copy to the
 desktop the menu bar shows it, and a click there stops it.
 
+Ctrl+Z takes back the last change, in whichever window it was made, and again the one before it:
+a new name, a move, a copy, a new folder, or what was moved to the Trash. It goes back to the login
+at most, and never writes over a file either.
+
 To choose several, hold Ctrl or Shift as you click, draw a frame around them, or press Ctrl+A.
 Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste, also between MGEM and other programs. Files
 that were cut in another program are copied, and the old ones stay. In the Trash, Put back and Empty
@@ -132,3 +136,6 @@ it. Escape refuses. If "Somebody else" is there, another account can give its pa
 
 MGEM is free software under the [GNU General Public License](LICENSE), version 3
 or any later version.
+
+MGEM is inspired by GEM and contains none of its code or artwork. It is not connected
+with Digital Research, Atari or their successors.

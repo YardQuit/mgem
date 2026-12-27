@@ -98,6 +98,7 @@ FrameWindow {
         onBusyChanged: if (busy) win.notice = ""
         onTold: reason => win.notice = reason
         onNoted: text => win.notice = text
+        onUndone: text => win.notice = text
         onMade: uris => {
             const here = uris.filter(uri => Listing.parentOf(uri) === win.folder.replace(/(.)\/$/, "$1"));
             if (here.length === 0)
@@ -131,6 +132,7 @@ FrameWindow {
         onTrashRequested: items => { if (win.ours && win.chosen.length > 0) changes.trash(win.chosen); }
         onCopyRequested: (items, cut) => { if (win.ours && win.chosen.length > 0) changes.copy(win.chosen, cut); }
         onPasteRequested: { if (win.ours) changes.paste(win.folder); }
+        onUndoRequested: changes.undo()
         onDropped: (uris, item, copy) => changes.bring(uris, item?.uri ?? win.folder, copy)
 
         Shortcut { sequences: ["Backspace", "Alt+Up"]; onActivated: win.up() }
@@ -153,6 +155,7 @@ FrameWindow {
         MenuItem { text: "Stop copying"; present: changes.copying; onTriggered: changes.stop() }
         MenuItem { text: "Go up"; keys: "Backspace"; enabled: Listing.parentOf(win.folder) !== ""; onTriggered: win.up() }
         MenuItem { line: true }
+        MenuItem { text: "Undo"; keys: "^Z"; onTriggered: changes.undo() }
         MenuItem { text: "New folder..."; present: win.ours; onTriggered: changes.newFolder(win.folder) }
         MenuItem { text: "Rename..."; keys: "F2"; present: win.ours; enabled: grid.selected !== null; onTriggered: changes.rename(grid.selected) }
         MenuItem { text: "Duplicate"; present: win.ours; enabled: win.chosen.length > 0; onTriggered: changes.bring(win.chosen, win.folder, true) }

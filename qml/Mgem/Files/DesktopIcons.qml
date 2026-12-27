@@ -31,8 +31,8 @@ Item {
     /*! What cannot be noticed by itself is to be looked at again. */
     signal refreshed
 
-    /*! What is being done with files and takes more than a moment, or empty. */
-    readonly property string doing: lasting ? changes.doing : ""
+    /*! What is being done with files and takes more than a moment, or what was just undone, or empty. */
+    readonly property string doing: note ? note : lasting ? changes.doing : ""
     /*! Whether files are being copied, which \l stopCopying ends. */
     readonly property alias copying: changes.copying
 
@@ -44,6 +44,9 @@ Item {
     readonly property int rows: grid.perLine
     readonly property bool working: changes.doing !== ""
     property bool lasting: false
+    // It may have been in a folder that is not seen.
+    property string note
+    Timer { id: noteShown; interval: 4000; onTriggered: root.note = "" }
     onWorkingChanged: lasting = false
     Timer { running: root.working; interval: 1000; onTriggered: root.lasting = true }
 
@@ -102,6 +105,10 @@ Item {
     Changes {
         id: changes
         onTold: reason => root.refused(reason)
+        onUndone: text => {
+            root.note = text;
+            noteShown.restart();
+        }
         onMade: uris => {
             files.refresh();
             root.made = uris;
@@ -123,6 +130,7 @@ Item {
         onTrashRequested: items => { if (root.chosen.length > 0) changes.trash(root.chosen); }
         onCopyRequested: (items, cut) => { if (root.chosen.length > 0) changes.copy(root.chosen, cut); }
         onPasteRequested: changes.paste(places.desktop)
+        onUndoRequested: changes.undo()
         onDropped: (uris, item, copy) => changes.bring(uris, item?.uri ?? places.desktop, copy)
         anchors.fill: parent
         flow: GridView.FlowTopToBottom
@@ -144,6 +152,7 @@ Item {
         }
         MenuItem { line: true }
         MenuItem { text: "Stop copying"; present: changes.copying; onTriggered: changes.stop() }
+        MenuItem { text: "Undo"; keys: "^Z"; onTriggered: changes.undo() }
         MenuItem { text: "New folder..."; onTriggered: changes.newFolder(places.desktop) }
         MenuItem { text: "Rename..."; keys: "F2"; enabled: root.isFile(grid.selected); onTriggered: changes.rename(grid.selected) }
         MenuItem { text: "Cut"; keys: "^X"; enabled: root.chosen.length > 0; onTriggered: changes.copy(root.chosen, true) }
