@@ -13,7 +13,9 @@ Scope {
     property var list: []
     /*! The name of the account in use. */
     property string own
-    readonly property alias busy: bus.busy
+    readonly property bool busy: bus.busy || joining.running
+    /*! The groups a person can be put in, as UserRules.groups returns them. */
+    property var groups: []
     /*! Whether the accounts were read. */
     property bool known: false
     /*! Why something was not done, or empty. */
@@ -50,9 +52,28 @@ Scope {
         });
     }
 
-    /*! Makes an account, which cannot log in before it has a password. */
-    function add(user: string) {
-        ask(path, name, "CreateUser", "ssi", [user, "", 0], ([place]) => read(() => made(place)));
+    /*!
+        Makes an account from its \c name, \c real name and \c password, whether it is an \c admin,
+        and the \c groups it is put in. What fails after the account is there leaves it there.
+    */
+    function add(person: var) {
+        ask(path, name, "CreateUser", "ssi", [person.name, person.real, person.admin ? 1 : 0], ([place]) => {
+            // Reading clears what was said before, so this comes after it.
+            const done = why => read(() => {
+                made(place);
+                trouble = why;
+            });
+            bus.call(name, place, name + ".User", "SetPassword", "ss", [{ crypt: person.password }, ""], (result, error) => {
+                if (error) {
+                    done(qsTr("The account is made, but has no password yet."));
+                } else if (person.groups.length === 0) {
+                    done("");
+                } else {
+                    joining.then = done;
+                    joining.exec(["pkexec", "/usr/libexec/mgem-service", "user-groups", person.name, ...person.groups]);
+                }
+            });
+        });
     }
 
     /*! Removes an account. Its files stay. */
@@ -86,6 +107,28 @@ Scope {
     Component.onCompleted: read(null)
 
     Bus { id: bus }
+
+    Process {
+        id: joining
+        property var then: null
+        onExited: code => {
+            const next = then;
+            // It knows the password.
+            then = null;
+            next(code === 0 ? "" : qsTr("The account is made, but was not put in the groups."));
+        }
+    }
+
+    Process {
+        command: ["sh", "-c", "getent group; echo; getent passwd"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const [groups, people] = text.split("\n\n");
+                accounts.groups = Rules.groups(groups, people ?? "");
+            }
+        }
+    }
 
     Process {
         command: ["id", "-un"]

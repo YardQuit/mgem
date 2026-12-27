@@ -41,6 +41,38 @@ function wrongName(name, accounts) {
         : accounts.some(one => one.name === name) ? "There is an account with that name." : "";
 }
 
+/** Returns why this cannot be a full name, or an empty text. It may be left out. */
+function wrongReal(real) {
+    return /[:,\x00-\x1f\x7f]/.test(real) ? "A full name has no colon and no comma." : real.length > 100 ? "That is too long." : "";
+}
+
+/** Returns a name to log in with for somebody's full name: the first name, with a number where it is taken. */
+function nameFor(real, accounts) {
+    const first = real.trim().split(/\s+/)[0].normalize("NFD").toLowerCase().replace(/[^a-z0-9_-]/g, "").replace(/^[^a-z]+/, "").slice(0, 28);
+    if (first === "")
+        return "";
+    let name = first;
+    for (let count = 2; wrongName(name, accounts) !== ""; count++)
+        name = first + count;
+    return name;
+}
+
+// Whoever is in one of these can become an administrator with it.
+const strong = ["disk", "docker", "dockerroot", "incus-admin", "kmem", "libvirt", "lxd", "mem", "mock", "shadow"];
+
+/**
+ * Returns the groups that a person can be put in, each with a \c name and whether it is
+ * \c strong, from \a groups and \a accounts, what getent says of both. Left out are those
+ * that belong to one account, those that make an administrator, which is asked for by itself,
+ * and empower, whose members polkit never asks for a password.
+ */
+function groups(groups, accounts) {
+    const names = text => text.split("\n").map(line => line.split(":")[0]).filter(name => name !== "");
+    const own = new Set(names(accounts).concat("root", "wheel", "sudo", "empower"));
+    return [...new Set(names(groups))].filter(name => !own.has(name) && /^[A-Za-z_][A-Za-z0-9_-]{0,31}$/.test(name)).sort()
+        .map(name => ({ name: name, strong: strong.includes(name) }));
+}
+
 /** Whether \a text can be a new password: 8 letters or more, and no longer than the system stores. */
 function fits(text) {
     return text.length >= 8 && !/[\x00-\x1f\x7f]/.test(text) && encodeURIComponent(text).replace(/%../g, "x").length <= 256;

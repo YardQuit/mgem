@@ -12,8 +12,11 @@ ListWindow {
     readonly property bool adding: panel.chosen === fresh
     readonly property var chosen: accounts.list.find(one => one.path === panel.chosen) ?? null
 
-    // A password is typed twice, since it cannot be seen.
+    // What is asked now. A new account has the steps "real", "name", "password", "again", "admin"
+    // and "groups", and is made after the last one. A password is typed twice, since it cannot be seen.
     property string step: ""
+    // What is known of the new account.
+    property var person: ({})
     property string first: ""
     property string note: ""
 
@@ -28,6 +31,8 @@ ListWindow {
         if (step === "password") {
             begin("again");
             first = text;
+        } else if (text === first && adding) {
+            learn({ password: text }, "admin");
         } else if (text === first) {
             const account = chosen;
             begin("");
@@ -38,14 +43,65 @@ ListWindow {
         }
     }
 
+    // Takes an answer about the new account and goes on to the next step.
+    function learn(answer: var, next: string) {
+        person = Object.assign({}, person, answer);
+        begin(next);
+    }
+
+    function toggle(group: string) {
+        const others = person.groups.filter(one => one !== group);
+        person = Object.assign({}, person, { groups: others.length < person.groups.length ? others : others.concat(group) });
+    }
+
+    // The new account is forgotten, with its password.
+    function leave() {
+        begin("");
+        person = {};
+        panel.chosen = "";
+    }
+
+    readonly property string wrong: step === "real" ? Rules.wrongReal(panel.entry.trim())
+        : step === "name" ? Rules.wrongName(panel.entry, accounts.list) : ""
+
+    readonly property var questions: ({
+        real: { asked: qsTr("Full name"), words: qsTr("The full name of the person. It can be left empty.") },
+        name: { asked: qsTr("Username"), words: qsTr("The username, to log in with.") },
+        password: { asked: qsTr("New password"),
+            words: qsTr("A new password for %1, of 8 letters or more.").arg(Listing.shown(adding ? person.name ?? "" : chosen?.name ?? "")) },
+        again: { asked: qsTr("Password once more"), words: qsTr("Type the same password once more.") },
+        admin: { asked: "", words: qsTr("Shall %1 be an administrator? That gives power over everything on this computer.").arg(person.name ?? "") },
+        groups: { asked: "", words: qsTr("Other groups for %1. Most people need none. A click marks a group.").arg(person.name ?? "") }
+    })
+
+    readonly property var steps: {
+        const cancel = { id: "stop", name: qsTr("Cancel") };
+        const next = off => ({ id: "next", name: qsTr("Next"), primary: true, off: off || accounts.busy });
+        switch (step) {
+        case "real":
+        case "name":
+            return [cancel, next(wrong !== "")];
+        case "password":
+            return [cancel, Object.assign(next(!Rules.fits(panel.entry)), { id: "type" })];
+        case "again":
+            return [cancel, Object.assign(next(!Rules.fits(panel.entry)), { id: "type" }, adding ? {} : { name: qsTr("Change") })];
+        case "admin":
+            return [cancel, { id: "yes", name: qsTr("Administrator") }, { id: "no", name: qsTr("No administrator"), primary: true }];
+        case "groups":
+            // Once it is being made there is no way back.
+            return [Object.assign({ off: accounts.busy }, cancel), { id: "add", name: qsTr("Make account"), primary: true, off: accounts.busy }];
+        }
+        return [];
+    }
+
     title: qsTr("Users")
 
     Accounts {
         id: accounts
         onMade: path => {
+            win.leave();
             win.panel.chosen = path;
-            win.begin("password");
-            win.note = qsTr("The account is made. Type a password for it.");
+            win.note = qsTr("The account is made.");
         }
         onPasswordSet: win.note = qsTr("The password is changed.")
     }
@@ -69,27 +125,47 @@ ListWindow {
     }
 
     panel {
-        items: accounts.own === "" ? [] : accounts.list.map(one => ({ name: Listing.shown(one.real ? one.real + " (" + one.name + ")" : one.name), value: one.path,
-            detail: Rules.detail(one, accounts.own), marked: false })).concat((accounts.known && accounts.own !== "") ? { name: qsTr("New account..."), value: win.fresh, marked: false } : [])
-        empty: accounts.trouble || qsTr("Reading...")
-        words: accounts.trouble || win.note || (win.step === "again" ? qsTr("Type the same password once more.")
-            : win.step === "password" ? qsTr("A new password for %1, of 8 letters or more.").arg(Listing.shown(win.chosen?.name ?? ""))
-            : win.adding ? qsTr("The name to log in with.") : "")
-        asked: win.adding ? qsTr("Name") : win.step === "again" ? qsTr("Password once more") : win.step === "password" ? qsTr("New password") : ""
-        secret: !win.adding
-        actions: win.adding ? [{ id: "add", name: qsTr("Add"), primary: true, off: accounts.busy || Rules.wrongName(panel.entry, accounts.list) !== "" }]
-            : win.step !== "" ? [{ id: "stop", name: qsTr("Cancel") },
-                { id: "type", name: win.step === "again" ? qsTr("Change") : qsTr("Next"), primary: true, off: accounts.busy || !Rules.fits(panel.entry) }]
+        items: win.step === "groups" ? accounts.groups.map(group => ({ name: group.name, value: group.name,
+                detail: group.strong ? qsTr("Like an administrator") : "", marked: win.person.groups.includes(group.name) }))
+            : accounts.own === "" ? [] : accounts.list.map(one => ({ name: Listing.shown(one.real ? one.real + " (" + one.name + ")" : one.name), value: one.path,
+                detail: Rules.detail(one, accounts.own), marked: false })).concat(accounts.known ? { name: qsTr("New account..."), value: win.fresh, marked: false } : [])
+        empty: win.step === "groups" ? qsTr("There are no other groups.") : accounts.trouble || qsTr("Reading...")
+        words: accounts.trouble || win.note || (panel.entry !== "" && win.wrong) || (win.questions[win.step]?.words ?? "")
+        asked: win.questions[win.step]?.asked ?? ""
+        secret: win.step === "password" || win.step === "again"
+        actions: win.step !== "" ? win.steps
             : win.chosen ? Rules.actions(win.chosen, accounts.list, accounts.own).map(action => Object.assign({ off: accounts.busy }, action)) : []
         onPicked: value => {
-            win.begin("");
+            // The list has the keyboard while the question about administrators has only
+            // buttons, and Return there is not to begin anew.
+            if (accounts.busy || win.step === "admin")
+                return;
+            if (win.step === "groups") {
+                win.toggle(value);
+                return;
+            }
+            win.leave();
             accounts.trouble = "";
             panel.chosen = value;
+            if (win.adding) {
+                win.person = { groups: [] };
+                win.begin("real");
+            }
         }
         onActed: id => {
             win.note = "";
-            if (id === "add")
-                accounts.add(panel.entry);
+            accounts.trouble = "";
+            if (id === "next" && win.step === "real") {
+                win.learn({ real: panel.entry.trim() }, "name");
+                panel.entry = Rules.nameFor(win.person.real, accounts.list);
+            } else if (id === "next")
+                win.learn({ name: panel.entry }, "password");
+            else if (id === "yes" || id === "no")
+                win.learn({ admin: id === "yes" }, "groups");
+            else if (id === "add")
+                accounts.add(win.person);
+            else if (id === "stop" && win.adding)
+                win.leave();
             else if (id === "password" || id === "stop")
                 win.begin(id === "stop" ? "" : "password");
             else if (id === "type")

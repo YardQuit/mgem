@@ -20,6 +20,7 @@ Requires:       polkit
 Requires:       qt6-qtsvg
 Requires:       qt6-qtwayland
 Requires:       quickshell >= 0.3.2
+Requires:       shadow-utils
 Requires:       systemd
 Requires:       udisks2
 Requires:       util-linux

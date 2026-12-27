@@ -32,9 +32,9 @@ later_services, later_ports = ["ssh"], [("1025-65535", "tcp")]
 users = {}
 
 
-def add_user(number, name, admin):
+def add_user(number, name, admin, real=""):
     path = f"/org/freedesktop/Accounts/User{number}"
-    users[path] = {"Uid": GLib.Variant("t", number), "UserName": GLib.Variant("s", name), "RealName": GLib.Variant("s", ""),
+    users[path] = {"Uid": GLib.Variant("t", number), "UserName": GLib.Variant("s", name), "RealName": GLib.Variant("s", real),
                    "AccountType": GLib.Variant("i", admin), "Locked": GLib.Variant("b", False),
                    "HomeDirectory": GLib.Variant("s", f"/home/{name}"), "SystemAccount": GLib.Variant("b", False)}
     for name in (f"{ACCOUNTS}.User", "org.freedesktop.DBus.Properties"):
@@ -82,7 +82,7 @@ def called(_bus, _sender, path, interface, name, given, invocation):
         else:
             later_ports.clear()
     elif name == "CreateUser":
-        result = GLib.Variant("(o)", (add_user(1002, given[0], given[2]),))
+        result = GLib.Variant("(o)", (add_user(1000 + len(users), given[0], given[2], given[1]),))
     elif name == "DeleteUser":
         users.pop(f"/org/freedesktop/Accounts/User{given[0]}")
     elif name == "SetAccountType":

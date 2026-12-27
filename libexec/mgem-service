@@ -1,14 +1,48 @@
 #!/usr/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Switches a service of the system on or off, now and for later. The windows for the firewall
-# and for SSH run it as root through pkexec, whose prompt has its words for each of these from
-# org.mgem.service.policy. It takes nothing else.
+# Switches a service of the system on or off, now and for later, or puts a person's account in
+# groups. The windows for the firewall, SSH and users run it as root through pkexec, whose
+# prompt has its words for each of these from org.mgem.service.policy. It takes nothing else.
+#   mgem-service ssh-on | ssh-off | firewall-on | firewall-off
+#   mgem-service user-groups ACCOUNT GROUP...
 set -u
 PATH=/usr/bin
+LC_ALL=C
+refuse() { echo "$1" >&2; exit 2; }
+number_of() { getent group "$1" | cut -d: -f3; }
+join() { # the account and the groups, which are added to those it is in
+    local user="$1" id group number
+    shift
+    [[ "$user" =~ ^[a-z_][a-z0-9_-]{0,30}$ ]] && id="$(id -u "$user" 2> /dev/null)" && ((id >= 1000 && id < 60000)) \
+        || refuse "There is no such account"
+    for group; do
+        # Administrators are made by AccountsService, which asks for that by its name. polkit
+        # lets those in empower do everything without a password. A group can have two names.
+        [[ "$group" =~ ^[A-Za-z_][A-Za-z0-9_-]{0,31}$ ]] && number="$(number_of "$group")" \
+            && [[ "$number" =~ ^[0-9]+$ ]] || refuse "There is no such group"
+        for id in root wheel sudo empower; do
+            [ "$group" != "$id" ] && [ "$number" != "$(number_of "$id")" ] || refuse "This group is not for a person"
+        done
+    done
+    # Under the lock that usermod and useradd take, which usermod below then gets.
+    (
+        flock --fcntl --timeout 15 9 || refuse "The list of groups is in use"
+        for group; do
+            # An image has its groups in /usr/lib/group, and usermod passes over those that are only there.
+            cut -d: -f1 /etc/group | grep -qxF "$group" && continue
+            number="$(number_of "$group")"
+            [[ "$number" =~ ^[0-9]+$ ]] || refuse "There is no such group"
+            [ -z "$(tail -c 1 /etc/group)" ] || echo >> /etc/group
+            echo "$group:x:$number:" >> /etc/group || refuse "The group cannot be written"
+        done
+    ) 9>> /etc/.pwd.lock || exit
+    exec usermod --append --groups "$(IFS=,; echo "$*")" "$user"
+}
 present() { # those of the units that the computer has
     for unit; do [ "$(systemctl show --property=LoadState --value -- "$unit")" = loaded ] && echo "$unit"; done
 }
+[ "${1:-}" = user-groups ] && (($# > 2)) && join "${@:2}"
 case "$#:${1:-}" in
 1:ssh-on) exec systemctl enable --now sshd.service ;;
 # The socket would start it again for whoever calls.

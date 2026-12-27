@@ -39,6 +39,7 @@ cat > "$state/bin/pkexec" <<SH
 #!/bin/sh
 echo "\$*" >> "$state/told"
 [ -e "$state/refuse" ] && exit 126
+case "\$*" in *user-groups*) [ -e "$state/no-groups" ] && exit 126; exit 0 ;; esac
 case "\$*" in *-on) echo active ;; *) echo inactive ;; esac > "$state/unit"
 SH
 chmod +x "$state"/bin/*
@@ -51,7 +52,6 @@ read -r x y < <(hyprctl -j clients | jq -r '.[] | select(.class | startswith("mg
 case "$1" in
 firewall)
     top=130
-    row 2; sleep 0.3; picture firewall-service; main
     size() { hyprctl -j clients | jq -r '.[] | select(.class == "mgem-firewall") | .size | join(" ")'; }
     pull() { # the sizer, by so much
         read -r width height < <(size)
@@ -64,6 +64,7 @@ firewall)
     check "also a second time" "$(($(size | cut -d ' ' -f 1) > width))" 1
     pull -300 -200
     check "but not smaller than it was" "$(size)" "$wide $high"
+    row 2; sleep 0.3; picture firewall-service; main
     soon "a service is allowed, for later and for now" "later addService http,addService home http 0" all
     rm "$state/told"; sleep 0.3; row 0; main
     soon "a port is closed" "later removePort 1025-65535 tcp,removePort home 1025-65535 tcp" all
@@ -91,14 +92,17 @@ ssh)
     soon "it is switched off" "/usr/libexec/mgem-service ssh-off" all ;;
 users)
     top=45
-    row 2; type "Anna"; sleep 0.2; type -k Return; sleep 0.3
-    check "a wrong name is not taken" "$(all)" ""
-    type -M ctrl -k a -m ctrl; type "anna" -k Return
-    soon "an account is made" "CreateUser anna  0" all
-    sleep 0.6; type "long enough" -k Return; picture users-again
-    type "long enoogh" -k Return; sleep 0.3
-    check "a password that is typed wrong once is not taken" "$(all)" "CreateUser anna  0"
-    type "long enough" -k Return; type "long enough" -k Return
+    row 2; type "Anna Lind"; picture users-real; type -k Return; picture users-name
+    # The first name is offered as the username.
+    type "A"; type -k Return; picture users-wrong; type -k BackSpace -k Return
+    type "long enough" -k Return; picture users-again
+    type "long enoogh" -k Return
+    type "long enough" -k Return; type "long enough" -k Return -k Return; picture users-kind
+    main; sleep 0.4; type "dial" -k Return; picture users-groups
+    check "nothing is done before the last step" "$(all)" ""
+    main
+    soon "an account is made" "CreateUser anna Anna Lind 0" eval 'head -n 1 "$state/told"'
+    soon "and put in the group" "/usr/libexec/mgem-service user-groups anna dialout" eval 'tail -n 1 "$state/told"'
     set_to() { sed -n 's/^SetPassword \([^ ]*\) .*/\1/p' "$state/told"; }
     is_stored() { python3 -c 'import ctypes, sys
 library = ctypes.CDLL("libcrypt.so.2"); library.crypt.restype = ctypes.c_char_p
@@ -109,7 +113,16 @@ print(library.crypt(b"long enough", sys.argv[1].encode()).decode() == sys.argv[1
     row 1; at 330 501; sleep 0.6; picture users-admin
     check "an administrator is made only after a question" "$(titles) $(all)" "Users,Users "
     type -k Return
-    soon "and then" "SetAccountType 1" all ;;
+    soon "and then" "SetAccountType 1" all
+    # Another one, whose groups are refused at the prompt.
+    rm "$state/told"; touch "$state/no-groups"; sleep 0.4; row 3
+    type "Bo" -k Return; type -k Return; type "long enough" -k Return; type "long enough" -k Return
+    main; sleep 0.4; type "dial" -k Return; main; sleep 1; picture users-refused
+    check "groups that were refused are asked for once" "$(grep -c user-groups "$state/told")" 1
+    # The words of the window: their first line is as long as this sentence.
+    grim -g "$((x + 18)),$((y + 380)) 460x20" -t ppm "$state/words.ppm"
+    check "and the window says so" "$(tail -c $((460 * 20 * 3)) "$state/words.ppm" | od -An -v -tu1 -w3 |
+        awk '$1 < 100 && (NR - 1) % 460 > 300 {found = 1} END {print found + 0}')" 1 ;;
 esac
 cat "$state/window" "$state/services" > /mgem/.project/tools/check/tmp-window-$1.log
 exit "$failed"

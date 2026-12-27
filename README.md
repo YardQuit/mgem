@@ -101,6 +101,8 @@ are made at once, after an administrator's password.
 - `mgem-users` makes and removes accounts, changes passwords and says who is an administrator.
   The files of a removed account stay. It needs `accountsservice`.
 
+  For a new account it asks for the full name, the username, the password, whether it is an
+  administrator, and other groups.
 ## Locking the screen
 
 Super+Escape, the Desk menu, `mgem-lock` and `loginctl lock-session` lock the screen. It is

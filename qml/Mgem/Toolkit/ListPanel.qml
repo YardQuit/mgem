@@ -60,6 +60,9 @@ Item {
         entry = "";
         if (asked !== "")
             box.takeFocus();
+        else
+            // Return in a box that is gone would still press the button.
+            list.forceActiveFocus();
     }
     onChosenChanged: entry = ""
 
