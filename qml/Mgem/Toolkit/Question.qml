@@ -21,6 +21,8 @@ FrameWindow {
     property bool typing: false
     /*! What is in the box. */
     property alias entry: box.text
+    /*! Whether dots are shown in place of what is typed. */
+    property alias secret: box.secret
 
     signal answered
     /*! The \l other answer was given. */

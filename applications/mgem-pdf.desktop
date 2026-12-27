@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=PDF
+Comment=Shows PDF documents
+Keywords=document;viewer;reader;print;
+Icon=application-pdf
+Exec=mgem-pdf %u
+OnlyShowIn=MGEM;
+Categories=Office;Viewer;
+MimeType=application/pdf;

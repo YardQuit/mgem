@@ -8,6 +8,7 @@ License:        GPL-3.0-or-later
 Source0:        mgem.tar.gz
 BuildArch:      noarch
 
+Requires:       bubblewrap
 Requires:       cascadia-mono-nf-fonts
 Requires:       dbus-tools
 Requires:       gdk-pixbuf2
@@ -20,7 +21,9 @@ Requires:       hyprland >= 0.57
 Requires:       kitty
 Requires:       pam
 Requires:       polkit
-Requires:       python3-gobject-base
+Requires:       poppler-glib
+Requires:       python3-cairo
+Requires:       python3-gobject
 Requires:       qt6-qtsvg
 Requires:       qt6-qtwayland
 Requires:       quickshell >= 0.3.2
@@ -90,6 +93,7 @@ install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/themes themes/*.json
 %{_bindir}/mgem-firewall
 %{_bindir}/mgem-lock
 %{_bindir}/mgem-network
+%{_bindir}/mgem-pdf
 %{_bindir}/mgem-pictures
 %{_bindir}/mgem-programs
 %{_bindir}/mgem-session

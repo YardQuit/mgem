@@ -15,6 +15,7 @@ image/x-tga=mgem-pictures.desktop
 image/vnd.microsoft.icon=mgem-pictures.desktop
 image/x-portable-pixmap=mgem-pictures.desktop
 image/qoi=mgem-pictures.desktop
+application/pdf=mgem-pdf.desktop
 text/plain=mgem-text.desktop
 application/json=mgem-text.desktop
 application/toml=mgem-text.desktop

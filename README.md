@@ -144,6 +144,24 @@ wallpaper. A picture can come from anywhere, so each is read by
 [glycin](https://gitlab.gnome.org/GNOME/glycin) in a sandbox, without the network and without
 sight of your files. If the sandbox cannot be made, the picture is not shown.
 
+## PDFs
+
+A PDF opens in `mgem-pdf`, unless you have chosen another program for its kind. Its pages stand
+one below the other. The arrows or J and K scroll, H and L go a page back and on, Space goes on by
+a screen, and Ctrl+G goes to a page by its number. `+` and `-`, or the wheel with Ctrl, zoom, `0`
+fits the width of the window and `1` shows it at its size on paper.
+
+Drag over text to select it, or click twice for a word and three times for a line. Ctrl+C copies
+it, Ctrl+A selects everything and Ctrl+F finds words. A scanned page is a picture and has no text
+to select, unless the scanner added it.
+
+A link within the document goes there, and Alt+Left goes back. For a link to the web or to a mail
+address you are asked first, and see where it leads. Nothing else in a PDF is followed: no
+programs, scripts or other files.
+
+Each PDF is read by [poppler](https://poppler.freedesktop.org) in a sandbox, without the network
+and without sight of your files. If the sandbox cannot be made, the PDF is not shown.
+
 ## Texts
 
 A text opens in `mgem-text`, unless you have chosen another program for its

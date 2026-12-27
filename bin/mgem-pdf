@@ -1,0 +1,19 @@
+#!/usr/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Shows a PDF, or asks for one:
+#   mgem-pdf [file]
+given="${1-}" MGEM_PDF=
+if [ -n "$given" ]; then
+    case "$given" in -*) given="./$given" ;; esac
+    # Files on another computer have a path here too, by gvfs.
+    MGEM_PDF=$(LC_ALL=C.UTF-8 gio info --attributes=standard::type "$given" | sed -n '/^local path: /{s///p;q}')
+    [ -n "$MGEM_PDF" ] || exit 1
+fi
+
+# The pictures of pages stay here while the window is open. This shell stays, to take them away.
+MGEM_WORK=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/mgem-pdf.XXXXXX") || exit 1
+trap 'rm -rf "$MGEM_WORK"' EXIT
+trap : HUP INT TERM
+export MGEM_PDF MGEM_WORK QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+quickshell --path /usr/share/mgem/apps/pdf.qml

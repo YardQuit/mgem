@@ -232,7 +232,7 @@ FrameWindow {
         blockLoading: true
     }
 
-    FindBar {
+    ReplaceBar {
         id: bar
         y: parent.height - height
         width: parent.width
