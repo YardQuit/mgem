@@ -4,6 +4,8 @@
 # Checks the password prompt in a real MGEM session, with a polkit that does not exist.
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click" and "type".
+#   prompt.sh          questions, answers and refusals
+#   prompt.sh screens  an applet on another screen that wants the keyboard
 set -uo pipefail
 failed=0
 [ -e /run/.containerenv ] || { echo "This is for the container, which has no polkit." >&2; exit 2; }
@@ -14,8 +16,27 @@ check() {
 shown() { hyprctl -j layers | grep -c '"namespace": "mgem-password"'; }
 ask() { echo "$1" > "$state/ask"; sleep 1.2; }
 
+[ "${1:-}" != screens ] || export MGEM_APPLETS=/mgem/tests/applets
 . /mgem/tests/made_up_system.sh
 check "it reports to polkit" "$(told registered)" registered
+
+if [ "${1:-}" = screens ]; then
+    hyprctl output create headless SECOND > /dev/null; sleep 2
+    go() { hyprctl dispatch "hl.dsp.cursor.move({ x = $1, y = $2 })" > /dev/null; sleep 0.4; }
+    read -r left width < <(hyprctl -j monitors | jq -r '.[] | select(.name == "SECOND") | "\(.x) \(.width)"')
+    read -r x _ < <(/mgem/tests/applets/where.sh "$left" "$width")
+    go "$x" 14; click right; sleep 0.5
+    type "a"
+    check "the applet has the keyboard" "$(paste -sd '' /tmp/probed)" a
+    go 600 400
+    ask "Set the clock"
+    type "open"
+    go $((left + 300)) 300; go $((left + 320)) 320
+    type " sesame" -k Return
+    check "the password goes to the prompt, wherever the pointer is" "$(told done | sed 's/.*,right/right/')" "right,done Set the clock"
+    check "and nothing of it to the applet" "$(paste -sd '' /tmp/probed)" a
+    exit "$failed"
+fi
 
 hyprctl eval "hl.dispatch(hl.dsp.exec_cmd('kitty sh -c \"cat > /tmp/typed\"'))" > /dev/null
 sleep 1

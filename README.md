@@ -99,6 +99,17 @@ show a number, compare them before you press Yes. A network that wants a name as
 password is set up with `nmtui`. The windows need NetworkManager and BlueZ, and pairing
 needs `python3-gobject-base`.
 
+## Applets in the menu bar
+
+Other packages can put an applet into the menu bar, beside the workspaces. The
+[Tailscale applet](https://github.com/YardQuit/tailscale-applet) is one, and is installed with
+MGEM where the package is to be had: it shows the machines of your tailnet, switches Tailscale
+on and off and picks an exit node. An applet is a folder with a `BarWidget.qml` in
+`/usr/share/quickshell/bar-applets`, the same as for
+[Niwaniwa](https://github.com/YardQuit/niwaniwa). Applets in the home folder are not loaded,
+since they would run in the program that asks for passwords. The account that you let control
+Tailscale can change its settings without a password, and so can every program you run.
+
 ## Firewall, SSH and users
 
 These are windows of their own too, in the Desk menu and the Control Panel's list. Changes

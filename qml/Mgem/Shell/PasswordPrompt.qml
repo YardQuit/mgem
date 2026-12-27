@@ -51,7 +51,25 @@ Scope {
         }
     }
 
+    // Hyprland gives the keyboard to a window that wants it when the pointer gets to it, such as
+    // that of an applet on another screen. Under these it does not get there.
+    Variants {
+        model: asking.active ? Quickshell.screens.filter(screen => screen !== asking.item?.screen) : []
+
+        PanelWindow {
+            required property ShellScreen modelData
+            screen: modelData
+            anchors { top: true; bottom: true; left: true; right: true }
+            exclusionMode: ExclusionMode.Ignore
+            color: "#80000000"
+            WlrLayershell.namespace: "mgem-password-cover"
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        }
+    }
+
     LazyLoader {
+        id: asking
         active: prompt.flow !== null && !prompt.flow.isCompleted
 
         PanelWindow {

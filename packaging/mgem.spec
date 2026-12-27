@@ -41,6 +41,8 @@ Recommends:     homeport
 Recommends:     hyprland-guiutils
 Recommends:     (openssh-server and python3)
 Recommends:     (tuned-ppd or power-profiles-daemon)
+Recommends:     tailscale
+Recommends:     tailscale-applet
 Recommends:     upower
 Recommends:     wireplumber
 Recommends:     xdg-desktop-portal-hyprland

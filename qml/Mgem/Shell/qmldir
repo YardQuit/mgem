@@ -6,6 +6,7 @@ MenuBars 1.0 MenuBars.qml
 PasswordPrompt 1.0 PasswordPrompt.qml
 PromptDialog 1.0 PromptDialog.qml
 Tones 1.0 Tones.js
+internal Applets Applets.qml
 internal BarWindow BarWindow.qml
 internal Status Status.qml
 Wallpaper 1.0 Wallpaper.qml

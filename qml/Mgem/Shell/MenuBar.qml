@@ -19,6 +19,8 @@ Item {
     property var workspaces: []
     /*! Short texts at the right, each with an \c id and a \c text. Those without text are left out. */
     property var cells: []
+    /*! What else is in the bar, between the workspaces and the texts. */
+    property alias extras: extras.data
     property PixelGrid pixels: PixelGrid {}
 
     /*! A menu is to be opened, hanging from \a item. */
@@ -126,6 +128,13 @@ Item {
                     onClicked: workspace.clicked()
                 }
             }
+        }
+
+        Item {
+            id: extras
+            visible: width > 0
+            width: bar.pixels.snap(childrenRect.width)
+            height: bar.lineHeight - bar.pixels.line
         }
 
         Repeater {

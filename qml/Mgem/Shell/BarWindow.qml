@@ -80,6 +80,22 @@ PanelWindow {
             { id: "battery", text: win.status.battery },
             { id: "clock", text: win.status.clock }
         ]
+        extras: Item {
+            width: applets.width
+            height: bar.implicitHeight
+
+            Applets {
+                id: applets
+                barWindow: win
+                colours: win.settings.colours
+                barHeight: bar.implicitHeight
+            }
+            // Over the applets, and leaves the clicks to them.
+            Item {
+                anchors.fill: parent
+                PointHandler { acceptedButtons: Qt.AllButtons; onActiveChanged: if (active) win.closeMenus() }
+            }
+        }
         onMenuRequested: (index, item) => win.openMenu(index, item)
         onWorkspaceRequested: name => workspaces.go(name)
         onCellClicked: id => {

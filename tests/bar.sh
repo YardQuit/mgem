@@ -6,6 +6,7 @@
 # which gives it "point", "click" and "type". The parts do not depend on each other
 # and can run in sessions side by side:
 #   bar.sh menus       opening and closing the menus
+#   bar.sh applets     what other packages put into the bar
 #   bar.sh choices     what can be chosen, and logging out
 set -uo pipefail
 failed=0
@@ -44,6 +45,34 @@ menus() {
     check "and so does one elsewhere" "$(lit)" ""
 }
 
+end_shell() {
+    for process in /proc/[0-9]*; do
+        if tr '\0' ' ' < "$process/cmdline" 2> /dev/null | grep -q '^quickshell.*apps/shell.qml'; then kill "${process#/proc/}"; fi
+    done
+    sleep 0.5
+}
+
+applets() {
+    end_shell
+    hyprctl eval "hl.exec_cmd('env MGEM_APPLETS=/mgem/tests/applets mgem-shell > /tmp/shell.log 2>&1')" > /dev/null; sleep 2.5
+    picture applets
+    local x
+    x="$(/mgem/tests/applets/where.sh 600 680)"
+    check "an applet is in the bar, and a broken one takes no room" "${x#* }" 30
+    point 30 14; click
+    check "a menu is open" "$(lit)" Desk
+    point "${x% *}" 14; click; sleep 0.5
+    check "a click on the applet closes it" "$(lit)" ""
+    check "the applet has the look and the window" "$(cat /tmp/probe)" "#ffffff #000000 Cascadia Mono NF 28 true"
+    # One that ends the shell each time.
+    end_shell
+    hyprctl eval "hl.exec_cmd('env MGEM_PROBE=ends MGEM_APPLETS=/mgem/tests/applets mgem-shell > /tmp/shell.log 2>&1')" > /dev/null; sleep 7
+    x="$(/mgem/tests/applets/where.sh 600 680)"
+    point 30 14; click
+    check "after two crashes the shell does without applets" "$(lit) ${x#* }" "Desk 0"
+    check "what is broken is named in the log" "$(grep -c 'broken/BarWidget.qml' /tmp/shell.log | sed 's/^[1-9][0-9]*$/yes/')" yes
+}
+
 choices() {
     hyprctl eval 'hl.exec_cmd("mgem-files")' > /dev/null; sleep 1.5
     point 140 14; click; point 170 98; click; sleep 0.5
@@ -79,7 +108,7 @@ choices() {
 }
 
 case "${1:-}" in
-    menus | choices) "$1" ;;
+    menus | applets | choices) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"
