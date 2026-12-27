@@ -4,6 +4,7 @@
 # Checks how pictures are read and shown. The parts:
 #   pictures.sh read     the script that reads them, and its sandbox, in "dev session"
 #   pictures.sh window   the viewer, in "dev session"
+#   pictures.sh wheel    zooming with the wheel, and two fingers on a touchpad, in "dev session"
 #   pictures.sh grid     all pictures of a folder, in "dev session"
 # A session is one on a screen of 1280 x 720 at scale 1, which gives it "point", "click",
 # "double" and "type". The sandbox needs a container without SELinux's separation.
@@ -150,6 +151,42 @@ grid_part() {
     check "there are no complaints" "$(grep -E 'WARN|ERROR' /tmp/pictures.log | grep -vE 'locale|Cannot open')" ""
 }
 
+wheel_part() {
+    title() { hyprctl -j clients | jq -r '.[0].title'; }
+    colour() { grim -t ppm -g "$1,$2 1x1" - | tail -c 3 | od -An -tu1 | xargs; }
+    export XDG_CURRENT_DESKTOP=MGEM:Hyprland
+    local x y w h i green="0 200 0" paper="255 255 255"
+    # Green above and red below, so that it shows when the picture moves.
+    mkdir -p ~/Pictures/some
+    python3 -c 'import struct, sys, zlib
+def part(kind, data): return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+rows = (b"\0" + bytes((0, 200, 0)) * 2000) * 500 + (b"\0" + bytes((200, 0, 0)) * 2000) * 500
+open(sys.argv[1], "wb").write(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", 2000, 1000, 8, 2, 0, 0, 0))
+    + part(b"IDAT", zlib.compress(rows)) + part(b"IEND", b""))' ~/Pictures/some/two.png
+    mgem-pictures ~/Pictures/some/two.png > /tmp/pictures.log 2>&1 &
+    for i in $(seq 30); do [ "$(title)" = two.png ] && break; sleep 0.2; done; sleep 1.5
+    read -r x y w h < <(hyprctl -j clients | jq -r '.[0] | "\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"')
+    local high="$((x + w / 2)) $((y + 60))" middle="$((x + w / 2)) $((y + h / 2 + 60))"
+    point $((x + w / 2)) $((y + h / 2 - 40))
+    check "the whole picture is there" "$(colour $high) $(colour $middle)" "$paper 200 0 0"
+    outer_hold wheel -4
+    check "the wheel zooms in" "$(colour $high)" "$green"
+    outer_hold wheel 8
+    check "the wheel zooms out" "$(colour $high)" "$paper"
+    # Hyprland makes a wheel of fingers here, so they are tried in a window beside it, on the outer screen.
+    hyprctl dispatch 'hl.dsp.window.close()' > /dev/null
+    MGEM_PICTURE="file://$HOME/Pictures/some/two.png" WAYLAND_DISPLAY=wayland-0 mgem-pictures ~/Pictures/some/two.png > /tmp/outer.log 2>&1 &
+    export WAYLAND_DISPLAY=wayland-0; sleep 2.5
+    wlrctl pointer move -5000 -5000; wlrctl pointer move 640 330; sleep 0.3
+    hold wheel -6; grim /mgem/.project/tools/check/tmp-fingers.png 2> /dev/null
+    check "enlarged, the upper half is under the pointer" "$(colour 640 330)" "$green"
+    hold fingers 20
+    check "two fingers move it" "$(colour 640 330)" "200 0 0"
+    hold fingers -20
+    check "and back, without zooming" "$(colour 640 330)" "$green"
+    check "there are no complaints" "$(grep -E 'WARN|ERROR' /tmp/pictures.log | grep -vE 'locale|Cannot open')" ""
+}
+
 window_part() {
     title() { hyprctl -j clients | jq -r '[.[].title] | sort | join(" ")'; }
     colour() { grim -t ppm -g "$1,$2 1x1" - | tail -c 3 | od -An -tu1 | xargs; }
@@ -220,6 +257,7 @@ window_part() {
 case "$1" in
     read) read_part ;;
     window) window_part ;;
+    wheel) wheel_part ;;
     grid) grid_part ;;
 esac
 exit "$failed"
