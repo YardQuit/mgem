@@ -4,6 +4,7 @@
 # Checks how pictures are read and shown. The parts:
 #   pictures.sh read     the script that reads them, and its sandbox, in "dev session"
 #   pictures.sh window   the viewer, in "dev session"
+#   pictures.sh grid     all pictures of a folder, in "dev session"
 # A session is one on a screen of 1280 x 720 at scale 1, which gives it "point", "click",
 # "double" and "type". The sandbox needs a container without SELinux's separation.
 set -uo pipefail
@@ -97,6 +98,47 @@ print(*GdkPixbuf.Pixbuf.new_from_file(sys.argv[1]).get_pixels()[:3])' "$one")" "
     check "and not at all without one" "$? $two" "1 "
 }
 
+grid_part() {
+    title() { hyprctl -j clients | jq -r '[.[].title] | sort | join(" ")'; }
+    colour() { grim -t ppm -g "$1,$2 1x1" - | tail -c 3 | od -An -tu1 | xargs; }
+    wait_for() { local i; for i in $(seq 40); do [ "$("${@:2}")" = "$1" ] && break; sleep 0.2; done; }
+    local at=~/Pictures n
+    mkdir -p "$at/trip/day one" "$at/.hidden" "$at/locked"
+    plain "$at/new.png" 400 300 200 0 0
+    plain "$at/trip/wide.png" 5000 2500 0 200 0; touch -d 2024-01-02 "$at/trip/wide.png"
+    plain "$at/trip/day one/a b.png" 300 400 0 0 200; touch -d 2024-01-01 "$at/trip/day one/a b.png"
+    echo "no picture" > "$at/damaged.png"; touch -d 2023-06-01 "$at/damaged.png"
+    plain "$at/.hidden/secret.png" 40 30 1 2 3
+    for n in $(seq 30); do plain "$at/trip/old$n.png" 60 40 90 90 "$n"; touch -d "2020-01-$n" "$at/trip/old$n.png"; done
+    chmod 0 "$at/locked"
+    mgem-pictures > /tmp/pictures.log 2>&1 &
+    wait_for Pictures title; point 700 690
+    local x y w; read -r x y w < <(hyprctl -j clients | jq -r '.[0] | "\(.at[0]) \(.at[1]) \(.size[0])"')
+    # Five in a row, the newest first.
+    place() { echo $((x + 14 + (w - 40) / 5 * $1 + (w - 40) / 10)) $((y + 145)); }
+    wait_for "0 0 200" colour $(place 2)
+    sleep 0.5; grim /mgem/.project/tools/check/tmp-pictures-grid.png 2> /dev/null
+    check "it begins with all of them, the newest first" "$(title): $(colour $(place 0)), $(colour $(place 1)), $(colour $(place 2))" \
+        "Pictures: 200 0 0, 0 200 0, 0 0 200"
+    type -k Right -k Return; wait_for "0 200 0" colour 640 380
+    check "Return opens one" "$(title) $(colour 640 380)" "wide.png 0 200 0"
+    type -k Right; wait_for "0 0 200" colour 640 380
+    check "and the next is that of another folder" "$(title)" "a b.png"
+    type -k Escape; sleep 0.6
+    check "Escape goes back to all" "$(title)" Pictures
+    type -k Return; sleep 0.6
+    check "with the last one selected" "$(title)" "a b.png"
+    type g; sleep 0.5; point $(place 0); double; sleep 0.6
+    check "two clicks open one" "$(title)" new.png
+    type g -k End; sleep 2.5; grim /mgem/.project/tools/check/tmp-pictures-end.png 2> /dev/null
+    type -k Return; sleep 0.6
+    check "the oldest is the last, and nothing hidden is there" "$(title)" old1.png
+    type -k Escape; sleep 0.4; type -k Escape; sleep 0.8
+    check "from all of them Escape closes it" "$(title)" ""
+    check "small ones stay for the next time" "$([ "$(find ~/.cache/mgem/pictures -name '*.png' | wc -l)" -gt 10 ] && echo yes)" yes
+    check "there are no complaints" "$(grep -E 'WARN|ERROR' /tmp/pictures.log | grep -vE 'locale|Cannot open')" ""
+}
+
 window_part() {
     title() { hyprctl -j clients | jq -r '[.[].title] | sort | join(" ")'; }
     colour() { grim -t ppm -g "$1,$2 1x1" - | tail -c 3 | od -An -tu1 | xargs; }
@@ -165,5 +207,6 @@ window_part() {
 case "$1" in
     read) read_part ;;
     window) window_part ;;
+    grid) grid_part ;;
 esac
 exit "$failed"

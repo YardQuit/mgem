@@ -9,6 +9,7 @@ QtObject {
     readonly property string trash: "trash:///"
     readonly property string home: uri(StandardPaths.HomeLocation)
     readonly property string desktop: uri(StandardPaths.DesktopLocation)
+    readonly property string pictures: uri(StandardPaths.PicturesLocation)
 
     /*! Their icons, by URI. */
     readonly property var icons: ({
@@ -16,7 +17,7 @@ QtObject {
         [uri(StandardPaths.DocumentsLocation)]: "folder-documents",
         [uri(StandardPaths.DownloadLocation)]: "folder-download",
         [uri(StandardPaths.MusicLocation)]: "folder-music",
-        [uri(StandardPaths.PicturesLocation)]: "folder-pictures",
+        [pictures]: "folder-pictures",
         [uri(StandardPaths.MoviesLocation)]: "folder-videos"
     })
 

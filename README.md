@@ -119,6 +119,10 @@ Trash are under the right button.
 
 ## Pictures
 
+Pictures opens with all pictures of your Pictures folder and the folders in it, small, the newest
+first. Return or a double click shows one large, Escape or `G` goes back to all of them. The right
+button has Use as wallpaper here too.
+
 A picture opens in `mgem-pictures`, unless you have chosen another program for its kind. The
 arrows go to the next one in the folder and the one before, `+` and `-` or Ctrl and the wheel
 change the size, `0` fits it to the window and `1` shows it at its own size, as does a double

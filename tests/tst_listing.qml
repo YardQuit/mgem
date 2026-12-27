@@ -213,6 +213,14 @@ TestCase {
         verify(!Listing.command("file:///tmp", false).includes("--hidden"));
     }
 
+    function test_command_for_folders_within() {
+        const words = Listing.command("file:///tmp/a%20$b", false, true);
+        compare(words[0], "sh");
+        verify(!words[2].includes("tmp"), "the folder is not part of the script");
+        compare(words[4], "/tmp/a $b");
+        compare(Listing.command("smb://there/a", false, true)[0], "gio", "elsewhere only the folder itself");
+    }
+
     function test_large_folder() {
         let output = "";
         for (let i = 20000; i > 0; i--)

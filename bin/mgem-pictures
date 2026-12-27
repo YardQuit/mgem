@@ -1,17 +1,19 @@
 #!/usr/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Shows a picture, or the first one in a folder. Without either it is the folder for pictures:
+# Shows a picture, or all of those in a folder. Without either it is the folder for pictures:
 #   mgem-pictures [file or folder]
-given="${1:-$(xdg-user-dir PICTURES 2> /dev/null || echo "$HOME")}"
-case "$given" in -*) given="./$given" ;; esac
-uri=$(LC_ALL=C.UTF-8 gio info --attributes=standard::type "$given" | sed -n '/^uri: /{s///p;q}')
-[ -n "$uri" ] || exit 1
-if LC_ALL=C.UTF-8 gio info --attributes=standard::type "$given" | grep -q '^type: directory'; then
-    MGEM_FOLDER="$uri" MGEM_PICTURE=
-else
-    MGEM_FOLDER="${uri%/*}" MGEM_PICTURE="$uri"
-    case "$MGEM_FOLDER" in *:/ | *://) MGEM_FOLDER="$MGEM_FOLDER/" ;; esac
+given="${1-}" MGEM_FOLDER= MGEM_PICTURE=
+if [ -n "$given" ]; then
+    case "$given" in -*) given="./$given" ;; esac
+    uri=$(LC_ALL=C.UTF-8 gio info --attributes=standard::type "$given" | sed -n '/^uri: /{s///p;q}')
+    [ -n "$uri" ] || exit 1
+    if LC_ALL=C.UTF-8 gio info --attributes=standard::type "$given" | grep -q '^type: directory'; then
+        MGEM_FOLDER="$uri" MGEM_PICTURE=
+    else
+        MGEM_FOLDER="${uri%/*}" MGEM_PICTURE="$uri"
+        case "$MGEM_FOLDER" in *:/ | *://) MGEM_FOLDER="$MGEM_FOLDER/" ;; esac
+    fi
 fi
 
 # The pictures that were read stay here while the window is open. This shell stays, to take them away.

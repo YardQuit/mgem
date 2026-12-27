@@ -14,6 +14,11 @@ Scope {
 
     /*! The folder to read, as a URI. Nothing is read when it is empty, and there are no items then. */
     property string folder
+    /*!
+        Whether the folders in it are read too, and those in them. A change in these is noticed only with
+        the next one in \l folder itself. It works for folders of this computer.
+    */
+    property bool deep: false
     /*! Whether hidden files are read too. */
     property bool hidden: false
     /*! Icons for folders with a purpose, by URI. */
@@ -46,7 +51,7 @@ Scope {
         again = false;
         if (folder === "")
             return;
-        job = list.createObject(reader, { command: Listing.command(folder, hidden) });
+        job = list.createObject(reader, { command: Listing.command(folder, hidden, deep) });
         job.running = true;
     }
 

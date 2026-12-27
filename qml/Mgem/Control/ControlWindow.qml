@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import QtCore
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import Mgem.Files
 import Mgem.Fingers
 import Mgem.Hyprland
 import Mgem.Power
@@ -163,8 +161,7 @@ FrameWindow {
         onFingerRemoved: finger => fingers.remove(finger)
         onScreensApplied: text => trial.exec(["quickshell", "ipc", "--path", "/usr/share/mgem/apps/shell.qml",
             "call", "screens", "attempt", text])
-        onPicturesRequested: Quickshell.execDetached(["sh", "-c", '[ -d "$1" ] || set --; exec mgem-files "$@"',
-            "sh", Listing.pathOf(StandardPaths.writableLocation(StandardPaths.PicturesLocation).toString())])
+        onPicturesRequested: Quickshell.execDetached(["mgem-pictures"])
         tools: tools.items
         onToolAsked: program => Quickshell.execDetached([program])
         onSaved: win.finish(true)

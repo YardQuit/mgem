@@ -5,16 +5,22 @@ import Mgem.Files
 import Mgem.Toolkit
 
 /*!
-    A window that shows a picture, and goes on to the others in its folder. It turns and
-    enlarges only what is shown: the files are not changed.
+    A window that shows all pictures of a folder, small, and one of them large, from which it goes on to
+    the others. It turns and enlarges only what is shown: the files are not changed.
 */
 FrameWindow {
     id: win
 
     /*! The folder the pictures are in, as a URI. */
     required property string folder
-    /*! The picture that is shown, as a URI, or empty for the first in the folder. */
+    /*! The picture that is shown, as a URI, or empty to begin with all of them. */
     property string picture
+    /*! Whether pictures in the folders within are shown too. */
+    property bool deep: false
+    /*! The path of a folder in which small pictures stay, as in PictureReader. */
+    required property string smallWork
+    /*! Whether one click opens a picture among all. */
+    property bool oneClick: false
     /*! The path of a folder for the reader, as in PictureReader. */
     required property string work
     /*! A message in the info line, until something else is done. */
@@ -24,6 +30,12 @@ FrameWindow {
     signal finished
     /*! The picture, by its path, is to be the wallpaper. */
     signal wallpaperChosen(path: string)
+
+    /*! Whether all pictures are shown, and not one. */
+    property bool overview: picture === ""
+    // Whether it began with all of them, so that Escape goes back there.
+    property bool began: false
+    Component.onCompleted: began = overview
 
     property var pictures: []
     property int place: -1
@@ -51,6 +63,22 @@ FrameWindow {
 
     function wantFor(uri: string): var {
         return uri === "" || boxWidth < 1 ? null : { uri: uri, width: boxWidth, height: boxHeight };
+    }
+
+    /*! Shows all pictures, with the present one selected. */
+    function showAll() {
+        notice = "";
+        overview = true;
+        if (picture !== "")
+            grid.select(picture);
+        grid.forceActiveFocus();
+    }
+
+    /*! Shows one picture large. */
+    function open(uri: string) {
+        show(uri);
+        overview = false;
+        view.forceActiveFocus();
     }
 
     function show(uri: string) {
@@ -87,12 +115,13 @@ FrameWindow {
         enlarge(scale * by, view.width / 2, view.height / 2);
     }
 
-    title: picture === "" ? qsTr("Pictures") : Listing.shown(Listing.nameOf(picture))
+    title: overview || picture === "" ? qsTr("Pictures") : Listing.shown(Listing.nameOf(picture))
     info: {
         if (notice)
             return notice;
-        if (picture === "")
-            return list.loading ? qsTr("Reading...") : qsTr("No pictures.");
+        if (overview || picture === "")
+            return list.loading ? qsTr("Reading...") : pictures.length === 0 ? qsTr("No pictures.")
+                : pictures.length === 1 ? qsTr("1 picture") : qsTr("%1 pictures").arg(pictures.length);
         const at = pictures.indexOf(picture);
         return [at < 0 ? "" : qsTr("%1 of %2").arg(at + 1).arg(pictures.length),
                 !result ? qsTr("Reading...") : result.problem ? "" : qsTr("%1 x %2").arg(result.width).arg(result.height),
@@ -100,20 +129,18 @@ FrameWindow {
     }
     implicitWidth: 900
     implicitHeight: 640
-    flickable: view
+    flickable: overview ? grid : view
     onCloseRequested: finished()
     onClosed: finished()
 
     FolderReader {
         id: list
         folder: win.folder
+        deep: win.deep
         onLoaded: {
             const known = win.pictures.indexOf(win.picture);
-            win.pictures = Listing.sorted(items, "name").filter(item => !item.folder && Listing.isPicture(item.type)).map(item => item.uri);
-            if (win.picture === "" && win.pictures.length > 0)
-                win.show(win.pictures[0]);
-            else
-                win.place = win.pictures.includes(win.picture) ? win.pictures.indexOf(win.picture) : Math.max(known, win.place);
+            win.pictures = Listing.sorted(items, win.deep ? "date" : "name").filter(item => !item.folder && Listing.isPicture(item.type)).map(item => item.uri);
+            win.place = win.pictures.includes(win.picture) ? win.pictures.indexOf(win.picture) : Math.max(known, win.place);
         }
     }
 
@@ -121,18 +148,33 @@ FrameWindow {
     PictureReader {
         id: reader
         folder: win.work
-        wanted: [win.current, win.needsWhole ? win.whole : null, win.wantFor(win.neighbour(1)),
+        wanted: win.overview ? [] : [win.current, win.needsWhole ? win.whole : null, win.wantFor(win.neighbour(1)),
                  win.wantFor(win.neighbour(-1))].filter(want => want)
+    }
+
+    PictureGrid {
+        id: grid
+        anchors.fill: parent
+        visible: win.overview
+        active: win.overview
+        focus: win.overview
+        pictures: win.pictures
+        work: win.smallWork
+        oneClick: win.oneClick
+        pixels: win.pixels
+        onOpened: uri => win.open(uri)
+        onMenuRequested: (x, y) => gridMenu.openAt(grid, x, y)
     }
 
     Flickable {
         id: view
         anchors.fill: parent
+        visible: !win.overview
         contentWidth: Math.max(width, image.across)
         contentHeight: Math.max(height, image.down)
         boundsBehavior: Flickable.StopAtBounds
         clip: true
-        focus: true
+        focus: !win.overview
 
         Image {
             id: image
@@ -209,25 +251,40 @@ FrameWindow {
     Label {
         anchors.centerIn: parent
         width: Math.min(implicitWidth, parent.width - 36)
-        visible: text !== ""
+        visible: text !== "" && !win.overview
         text: win.result?.problem ?? ""
         wrapMode: Text.Wrap
     }
 
-    Shortcut { sequences: ["Right", "PgDown", "Space"]; onActivated: win.step(1) }
-    Shortcut { sequences: ["Left", "PgUp", "Backspace"]; onActivated: win.step(-1) }
-    Shortcut { sequences: ["+", "=", "Ctrl++"]; onActivated: win.enlargeBy(1.25) }
-    Shortcut { sequences: ["-", "Ctrl+-"]; onActivated: win.enlargeBy(0.8) }
-    Shortcut { sequences: ["0", "Ctrl+0"]; onActivated: win.enlarge(0, 0, 0) }
-    Shortcut { sequence: "1"; onActivated: win.enlarge(1, view.width / 2, view.height / 2) }
-    Shortcut { sequence: "R"; onActivated: win.turns = (win.turns + 1) % 4 }
-    Shortcut { sequence: "L"; onActivated: win.turns = (win.turns + 3) % 4 }
-    Shortcut { sequences: [StandardKey.Refresh]; onActivated: { reader.refresh(); list.refresh(); } }
-    Shortcut { sequences: [StandardKey.Cancel, StandardKey.Close]; onActivated: win.finished() }
+    Shortcut { sequences: ["Right", "PgDown", "Space"]; enabled: !win.overview; onActivated: win.step(1) }
+    Shortcut { sequences: ["Left", "PgUp", "Backspace"]; enabled: !win.overview; onActivated: win.step(-1) }
+    Shortcut { sequences: ["+", "=", "Ctrl++"]; enabled: !win.overview; onActivated: win.enlargeBy(1.25) }
+    Shortcut { sequences: ["-", "Ctrl+-"]; enabled: !win.overview; onActivated: win.enlargeBy(0.8) }
+    Shortcut { sequences: ["0", "Ctrl+0"]; enabled: !win.overview; onActivated: win.enlarge(0, 0, 0) }
+    Shortcut { sequence: "1"; enabled: !win.overview; onActivated: win.enlarge(1, view.width / 2, view.height / 2) }
+    Shortcut { sequence: "R"; enabled: !win.overview; onActivated: win.turns = (win.turns + 1) % 4 }
+    Shortcut { sequence: "L"; enabled: !win.overview; onActivated: win.turns = (win.turns + 3) % 4 }
+    Shortcut { sequences: [StandardKey.Refresh]; onActivated: { reader.refresh(); grid.refresh(); list.refresh(); } }
+    Shortcut { sequence: "G"; onActivated: if (win.overview) { if (grid.selected !== "") win.open(grid.selected); } else win.showAll() }
+    Shortcut { sequences: [StandardKey.Cancel]; onActivated: win.began && !win.overview ? win.showAll() : win.finished() }
+    Shortcut { sequences: [StandardKey.Close]; onActivated: win.finished() }
+
+    MenuPopup {
+        id: gridMenu
+
+        MenuItem { text: qsTr("Open"); keys: "Return"; enabled: grid.selected !== ""; onTriggered: win.open(grid.selected) }
+        MenuItem {
+            text: qsTr("Use as wallpaper")
+            enabled: grid.selected !== ""
+            onTriggered: win.wallpaperChosen(Listing.pathOf(grid.selected))
+        }
+    }
 
     MenuPopup {
         id: menu
 
+        MenuItem { text: qsTr("All pictures"); keys: "G"; onTriggered: win.showAll() }
+        MenuItem { line: true }
         MenuItem { text: qsTr("Next"); keys: "Right"; enabled: win.neighbour(1) !== ""; onTriggered: win.step(1) }
         MenuItem { text: qsTr("Previous"); keys: "Left"; enabled: win.neighbour(-1) !== ""; onTriggered: win.step(-1) }
         MenuItem { line: true }

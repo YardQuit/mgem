@@ -6,10 +6,18 @@
 const attributes = ["standard::fast-content-type", "standard::is-symlink", "access::can-read",
                     "access::can-execute", "time::modified"];
 
-/** Returns the command that lists `folder`, a URI. GIO goes by names alone and opens no files. */
-function command(folder, hidden) {
-    return ["gio", "list", "--print-uris", ...(hidden ? ["--hidden"] : []),
-            "--attributes=" + attributes.join(), folder];
+/**
+ * Returns the command that lists `folder`, a URI. GIO goes by names alone and opens no files. With `deep` it
+ * lists the folders within as well, eight levels down on the same drive, but no hidden ones and none behind a link.
+ */
+function command(folder, hidden, deep) {
+    const list = ["gio", "list", "--print-uris", ...(hidden ? ["--hidden"] : []), "--attributes=" + attributes.join()];
+    if (!deep || !folder.startsWith("file:///"))
+        return [...list, folder];
+    // One that cannot be read is passed over, but not the first.
+    return ["sh", "-c", 'top="$1"; shift; "$@" "$top" || exit; '
+        + 'find "$top" -xdev -mindepth 1 -maxdepth 8 -name ".*" -prune -o -type d -print0 | xargs -0 -r "$@"; exit 0',
+        "sh", pathOf(folder), ...list];
 }
 
 /** Returns the last part of a URI as text. Bytes that are no text become the replacement character. */

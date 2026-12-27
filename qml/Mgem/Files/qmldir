@@ -9,4 +9,4 @@ FileWindow 1.0 FileWindow.qml
 Watcher 1.0 Watcher.qml
 internal Changes Changes.qml
 internal Opener Opener.qml
-internal Places Places.qml
+Places 1.0 Places.qml

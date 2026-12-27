@@ -7,7 +7,7 @@ import Mgem.Files
 
 /*!
     Reads pictures of every kind that glycin knows, each in a sandbox, and has them as PNGs that
-    an Image can show. One is read at a time, beside the window. A PNG stays in \l folder, so the
+    an Image can show. They are read beside the window. A PNG stays in \l folder, so the
     same picture is there at once the next time.
 */
 Scope {
@@ -16,14 +16,20 @@ Scope {
     /*! The path of the folder for the PNGs, which holds nothing else. It is made when it is not there. */
     required property string folder
     /*!
-        The pictures to read, the most urgent first, at most four. Each has a \c uri, the \c width and
+        The pictures to read, the most urgent first. Each has a \c uri, the \c width and
         \c height to fit in, in screen pixels, and \c cover when it is to cover them instead. One
         that is no longer wanted is given up.
     */
     property var wanted: []
 
+    /*! How many are read at a time. */
+    property int atOnce: 1
+    /*! Whether it is remembered what became of those that are no longer wanted, for many small ones. */
+    property bool remembers: false
+
     property var found: ({})
-    property Process job: null
+    // The processes at work, by the key of what they read.
+    property var jobs: ({})
 
     /*!
         Returns what became of one of the \l wanted: \c file, the PNG as a URI, with the picture's own
@@ -51,18 +57,23 @@ Scope {
 
     function next() {
         const keys = wanted.map(keyOf);
-        if (Object.keys(found).some(key => !keys.includes(key)))
+        if (!remembers && Object.keys(found).some(key => !keys.includes(key)))
             found = keys.reduce((left, key) => found[key] ? Object.assign(left, { [key]: found[key] }) : left, {});
-        const key = keys.find(key => !found[key]) ?? "";
-        if (job && job.key === key)
-            return;
-        job?.destroy();
-        job = key === "" ? null : reading.createObject(reader, { key: key });
+        const now = keys.filter(key => !found[key]).slice(0, atOnce);
+        for (const key of Object.keys(jobs).filter(key => !now.includes(key)))
+            end(key);
+        for (const key of now.filter(key => !jobs[key]))
+            jobs[key] = reading.createObject(reader, { key: key });
+    }
+
+    function end(key: string) {
+        const job = jobs[key];
+        delete jobs[key];
+        job.destroy();
     }
 
     function take(key: string, code: int, output: string) {
-        job.destroy();
-        job = null;
+        end(key);
         const path = output.replace(/\n$/, ""), size = /-(\d+)x(\d+)\.png$/.exec(path);
         const answer = code === 0 && size ? { file: Listing.uriOf(path), width: Number(size[1]), height: Number(size[2]) }
             : { problem: code === 3 ? qsTr("Pictures are read by glycin, which is not installed.")
@@ -84,7 +95,7 @@ Scope {
             property int code: 1
 
             function part() {
-                if (--left === 0 && reader.job === process)
+                if (--left === 0 && reader.jobs[key] === process)
                     reader.take(key, code, out.text);
             }
 
