@@ -6,8 +6,8 @@ bar, icons on the desktop and small accessories. It adds what a desktop has
 learned since: windows can float, scroll in a strip or tile in a grid.
 
 It is at an early stage. There is a menu bar, a desktop with icons, and a file
-window, `mgem-files`, that shows folders and opens files. It cannot copy, rename
-or delete yet. Sticks, cards, discs and floppies have an icon on the desktop:
+window, `mgem-files`, that shows folders and opens, renames, copies and moves
+files. Sticks, cards, discs and floppies have an icon on the desktop:
 open it to see what is on them, and right-click to release them before you take
 them out. A picture can be the wallpaper, in its own colours or in the theme's:
 choose it with a right-click in a file window, or with `mgem wallpaper`. The
