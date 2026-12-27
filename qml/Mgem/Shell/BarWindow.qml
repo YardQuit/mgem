@@ -42,6 +42,8 @@ PanelWindow {
     signal awakeRequested(on: bool)
     /*! Drives, some of \l drives, are to be let go. */
     signal ejectRequested(drives: var)
+    /*! The menus are to be closed, those of the other screens' bars too. */
+    signal closeRequested
 
     readonly property bool menuOpen: bar.open >= 0 || volumePopup.visible
     /*! Whether the pointer is in the bar. */
@@ -64,7 +66,7 @@ PanelWindow {
 
     function openMenu(index: int, item: Item) {
         const again = popups[index].visible;
-        closeMenus();
+        closeRequested();
         if (!again)
             popups[index].openUnder(item);
     }
@@ -129,10 +131,13 @@ PanelWindow {
             }
         }
         onMenuRequested: (index, item) => win.openMenu(index, item)
-        onWorkspaceRequested: name => workspaces.go(name)
+        onWorkspaceRequested: name => {
+            win.closeRequested();
+            workspaces.go(name);
+        }
         onCellClicked: (id, item) => {
             const again = volumePopup.visible;
-            win.closeMenus();
+            win.closeRequested();
             if (id === "volume" && !again)
                 volumePopup.openUnder(item);
             else if (id === "layout")

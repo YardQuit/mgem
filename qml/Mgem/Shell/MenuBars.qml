@@ -65,6 +65,7 @@ Scope {
             programs: listener
             status: computer
             layouts: keyboardLayouts
+            onCloseRequested: root.closeMenus()
             onAboutRequested: root.aboutRequested()
             onLauncherRequested: root.launcherRequested()
             onLockRequested: root.lockRequested()
