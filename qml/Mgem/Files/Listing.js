@@ -214,6 +214,14 @@ function sizeText(bytes) {
     return (bytes / unit).toLocaleString(Qt.locale(), "f", 1) + " " + name;
 }
 
+// Locale.ShortFormat, a name that a library does not know.
+const shortFormat = 1;
+
+/** Returns a time, in seconds since 1970, in the short form of the system's language, or "" when there is none. */
+function dateText(seconds) {
+    return seconds > 0 ? new Date(seconds * 1000).toLocaleString(Qt.locale(), shortFormat) : "";
+}
+
 /**
  * Returns the info line of a folder, or of the \a chosen items when they are several. Folders in it
  * count as items, not with their contents.

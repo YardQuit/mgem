@@ -146,6 +146,13 @@ PanelWindow {
         }
 
         ModeItem { mode: "desktop" }
+        component FileViewItem: MenuItem {
+            required property string fileView
+            checked: win.settings.values.fileView === fileView
+            onTriggered: win.settings.save({ fileView: fileView })
+        }
+
+        MenuItem { heading: true; text: qsTr("Workspace mode") }
         ModeItem { mode: "strip" }
         ModeItem { mode: "grid" }
         MenuItem { line: true }
@@ -158,6 +165,11 @@ PanelWindow {
         }
         MenuItem { line: true }
         MenuItem {
+        MenuItem { heading: true; text: qsTr("Show files as") }
+        FileViewItem { text: qsTr("Icons"); fileView: "icons" }
+        FileViewItem { text: qsTr("List"); fileView: "list" }
+        FileViewItem { text: qsTr("Detailed list"); fileView: "details" }
+        MenuItem { line: true }
             text: qsTr("Dark mode")
             checked: win.settings.values.dark
             onTriggered: win.settings.save({ dark: !checked })

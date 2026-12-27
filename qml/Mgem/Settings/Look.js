@@ -27,6 +27,7 @@ const settingRules = {
     frameWidth: { value: 3, from: 1, to: 8 },
     wallpaper: { value: "", form: path },
     wallpaperToned: { value: false },
+    fileView: { value: "icons", form: /^(icons|list|details)$/ },
     clickFocus: { value: false },
     dimOthers: { value: 0, from: 0, to: 60 },
     pointerSpeed: { value: 0, from: -10, to: 10 },

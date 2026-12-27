@@ -76,6 +76,16 @@ Item {
             compare(menu.implicitHeight, height);
         }
 
+        function test_heading() {
+            const item = menu.items[0];
+            item.heading = true;
+            mouseClick(menu, 50, rowMiddle(0));
+            compare(scene.log.length, 0, "it cannot be chosen");
+            keyClick(Qt.Key_Home);
+            compare(menu.current, 3, "the keys pass over it");
+            item.heading = false;
+        }
+
         function test_click_closes_first() {
             mouseClick(menu, 50, rowMiddle(3));
             compare(scene.log.join(), "close,Sort by name");

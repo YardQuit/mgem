@@ -7,6 +7,12 @@ import Mgem.Files
 TestCase {
     name: "Listing"
 
+    function test_dates() {
+        compare(Listing.dateText(0), "", "none is known");
+        const noon = new Date(2026, 11, 27, 12, 0);
+        compare(Listing.dateText(noon.getTime() / 1000), noon.toLocaleString(Qt.locale(), Locale.ShortFormat));
+    }
+
     // As "gio list" printed it for folders made for the purpose.
     function line(uri, size, kind, type, link, readable, executable, modified): string {
         const flag = value => value ? "TRUE" : "FALSE";

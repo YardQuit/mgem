@@ -22,6 +22,8 @@ FrameWindow {
     readonly property string home: places.home
     readonly property bool atTop: folder === home || folder.replace(/\/$/, "") === Listing.driveOf(folder) || Listing.parentOf(folder) === ""
     property string order: "name"
+    /*! How files are shown, as in FileGrid. */
+    property alias fileView: grid.fileView
     /*! What to select once the folder is read, by URIs. */
     property var wanted: []
     /*! A message in the info line, until something else is done. */
@@ -108,9 +110,18 @@ FrameWindow {
         onDone: reader.refresh()
     }
 
+    FileColumns {
+        id: columns
+        width: parent.width
+        height: implicitHeight
+        grid: grid
+        order: win.order
+        onOrderRequested: order => win.order = order
+    }
+
     FileGrid {
         id: grid
-        anchors.fill: parent
+        anchors { top: columns.bottom; bottom: parent.bottom; left: parent.left; right: parent.right }
         pixels: win.pixels
         onOpened: item => win.open(item)
         ready: !reader.loading

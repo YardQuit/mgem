@@ -49,7 +49,7 @@ Item {
 
     Accessible.role: Accessible.PopupMenu
 
-    /*! Chooses the item at \a index, unless it is a line or cannot be chosen. */
+    /*! Chooses the item at \a index, unless it is a line, a heading or cannot be chosen. */
     function choose(index: int) {
         if (!usable(index))
             return;
@@ -59,8 +59,8 @@ Item {
     }
 
     function usable(index: int): bool {
-        return index >= 0 && index < items.length && !items[index].line && items[index].enabled
-            && items[index].present;
+        return index >= 0 && index < items.length && !items[index].line && !items[index].heading
+            && items[index].enabled && items[index].present;
     }
 
     function textWidth(text: string): real {
@@ -160,7 +160,7 @@ Item {
             width: menu.width - 2 * x
             height: menu.heightOf(item)
 
-            Accessible.role: item.line ? Accessible.Separator : Accessible.MenuItem
+            Accessible.role: item.line ? Accessible.Separator : item.heading ? Accessible.Heading : Accessible.MenuItem
             Accessible.name: item.text
             Accessible.checked: item.checked
 
@@ -190,10 +190,11 @@ Item {
             }
 
             Label {
-                x: menu.indent
+                x: row.item.heading ? 9 : menu.indent
                 y: menu.pixels.snap((parent.height - height) / 2)
                 visible: !row.item.line
                 text: row.item.text
+                font.bold: row.item.heading
                 color: row.ink
             }
 

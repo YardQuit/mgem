@@ -5,7 +5,7 @@ import Mgem.Toolkit
 import "Listing.js" as Listing
 
 /*!
-    Items of a folder as icons with their names. Only those in view are drawn.
+    Items of a folder as icons with their names, or as a list. Only those in view are drawn.
     One can be selected with a click, the arrows or the first letters of its name, and
     several with Ctrl, Shift or a frame drawn around them.
 */
@@ -16,6 +16,8 @@ GridView {
     property var items: []
     /*! The pixels of the screen the view is on. */
     property PixelGrid pixels: PixelGrid {}
+    /*! How items are shown: "icons", "list" or "details", a list with size and date. */
+    property string fileView: "icons"
     /*! Whether names have paper behind them, for a view that has none itself. */
     property bool backed: false
     /*! The selected items, in their order. */
@@ -60,7 +62,19 @@ GridView {
     /*! The item under what is being dragged, or -1. */
     property int target: -1
 
-    readonly property int columns: Math.max(1, Math.floor((width - 16) / (110 * Theme.smallFontSize / 13)))
+    readonly property bool inRows: fileView !== "icons"
+    readonly property real iconSize: inRows ? 24 : 48
+    /*! Where names begin in a list. */
+    readonly property real nameLeft: pixels.snap(iconSize + 14)
+    /*! Width of the sizes in a list, or 0 when they are not shown. A narrow window leaves them out last. */
+    readonly property real sizeWidth: fileView === "details" && cellWidth - sizeNeed >= nameNeed ? sizeNeed : 0
+    /*! Width of the dates in a list, or 0 when they are not shown. */
+    readonly property real dateWidth: fileView === "details" && cellWidth - sizeNeed - dateNeed >= nameNeed ? dateNeed : 0
+    readonly property real sizeNeed: textWidth("999,999 bytes") + 16
+    readonly property real dateNeed: textWidth(Listing.dateText(1798498680)) + 24
+    readonly property real nameNeed: nameLeft + textWidth("a name of 20 letters")
+
+    readonly property int columns: inRows ? 1 : Math.max(1, Math.floor((width - 16) / (110 * Theme.smallFontSize / 13)))
     property string typed: ""
     // The item, by its URI, from which Shift selects.
     property string anchor: ""
@@ -93,6 +107,11 @@ GridView {
         if (index === currentIndex)
             mark(index);
         currentIndex = index;
+    }
+
+    function textWidth(text: string): real {
+        // The font is named so that a binding is worked out again when it changes.
+        return metrics.font ? Math.ceil(metrics.advanceWidth(text)) : 0;
     }
 
     /*! Selects all items. */
@@ -140,9 +159,9 @@ GridView {
             mark(index);
     }
 
-    // The items in a frame, by their URIs. The gaps between the icons do not count.
+    // The items in a frame, by their URIs. The gaps between icons do not count.
     function within(frame: rect): var {
-        const found = [], edge = 14, across = flow === GridView.FlowLeftToRight;
+        const found = [], edge = inRows ? 0 : 14, across = flow === GridView.FlowLeftToRight;
         for (let index = 0; index < items.length; index++) {
             const line = Math.floor(index / perLine), place = index % perLine;
             const x = (across ? place : line) * cellWidth, y = (across ? line : place) * cellHeight;
@@ -188,13 +207,23 @@ GridView {
             positionViewAtIndex(currentIndex, GridView.Contain);
     }
 
+    // The lines have another height now, so the place in the view means something else.
+    onFileViewChanged: Qt.callLater(() => {
+        forceLayout();
+        if (currentIndex >= 0)
+            positionViewAtIndex(currentIndex, GridView.Contain);
+        else
+            positionViewAtBeginning();
+    })
+
     model: items.length
     currentIndex: -1
     leftMargin: 8
     topMargin: 14
     bottomMargin: 14
-    cellWidth: pixels.snap((width - 16) / columns - 0.5 / pixels.ratio)
-    cellHeight: pixels.snap(Theme.smallFontSize + 72)
+    // Beside a list there is room to begin a frame.
+    cellWidth: pixels.snap((width - (inRows ? 32 : 16)) / columns - 0.5 / pixels.ratio)
+    cellHeight: pixels.snap(inRows ? Math.max(iconSize, Theme.smallFontSize + 6) + 6 : Theme.smallFontSize + 72)
     // Dragging with the mouse is for files, not for scrolling.
     acceptedButtons: Qt.NoButton
     boundsBehavior: Flickable.StopAtBounds
@@ -252,6 +281,12 @@ GridView {
             find(typed);
         } else
             event.accepted = false;
+    }
+
+    FontMetrics {
+        id: metrics
+        font.family: Theme.fontFamily
+        font.pixelSize: Theme.smallFontSize
     }
 
     Timer {
@@ -347,7 +382,7 @@ GridView {
         readonly property string list: uris.map(uri => uri + "\r\n").join("")
         // Qt sends the first through the desktop portal, and nothing arrives where that is amiss.
         Drag.mimeData: ({ "text/uri-list": list, [grid.ownType]: list })
-        Drag.hotSpot: Qt.point(24, 24)
+        Drag.hotSpot: Qt.point(grid.iconSize / 2, grid.iconSize / 2)
         Drag.onDragFinished: uris = []
     }
 
@@ -401,7 +436,9 @@ GridView {
         Accessible.selected: lit
 
         Rectangle {
-            anchors.fill: icon
+            x: grid.inRows ? 0 : icon.x
+            width: grid.inRows ? cell.width : icon.width
+            height: grid.inRows ? Math.max(cell.height, name.y + name.height + 4) : icon.height
             visible: cell.lit
             radius: 6
             color: Theme.ink
@@ -409,7 +446,9 @@ GridView {
 
         Icon {
             id: icon
-            x: grid.pixels.snap((cell.width - width) / 2)
+            x: grid.pixels.snap(grid.inRows ? 6 : (cell.width - width) / 2)
+            y: grid.inRows ? grid.pixels.snap((cell.height - height) / 2) : 0
+            size: grid.iconSize
             name: cell.item?.icon ?? "unknown"
             emblem: cell.item?.emblem ?? ""
             ratio: grid.pixels.ratio
@@ -422,7 +461,7 @@ GridView {
             y: name.y
             width: name.width + 6
             height: name.height
-            visible: cell.lit || grid.backed
+            visible: !grid.inRows && (cell.lit || grid.backed)
             radius: 5
             color: cell.lit ? Theme.ink : Theme.paper
         }
@@ -430,25 +469,54 @@ GridView {
         Label {
             id: name
             objectName: "name"
-            x: grid.pixels.snap((cell.width - width) / 2)
-            y: grid.pixels.snap(51)
-            width: Math.min(implicitWidth, cell.width - 6)
+            // In a list only a single one is shown whole, since each covers the lines below it.
+            readonly property bool whole: cell.lit && (!grid.inRows || grid.selected === cell.item)
+            x: grid.inRows ? grid.nameLeft : grid.pixels.snap((cell.width - width) / 2)
+            y: grid.pixels.snap(grid.inRows ? (cell.height - height / lineCount) / 2 : 51)
+            width: Math.min(implicitWidth, grid.inRows ? cell.width - x - grid.sizeWidth - grid.dateWidth - 6 : cell.width - 6)
             text: Listing.shown(cell.item?.name ?? "")
-            horizontalAlignment: Text.AlignHCenter
+            horizontalAlignment: grid.inRows ? Text.AlignLeft : Text.AlignHCenter
             // Cut in the middle, the ending that tells the kind stays in view.
             // Selected, a long name is shown whole, over what is below it.
-            elide: cell.lit ? Text.ElideNone : Text.ElideMiddle
-            wrapMode: cell.lit ? Text.Wrap : Text.NoWrap
+            elide: whole ? Text.ElideNone : Text.ElideMiddle
+            wrapMode: whole ? Text.Wrap : Text.NoWrap
             font.pixelSize: Theme.smallFontSize
             color: cell.lit ? Theme.paper : Theme.ink
+        }
+
+        Loader {
+            active: grid.sizeWidth > 0
+            anchors.fill: parent
+
+            sourceComponent: Item {
+                Label {
+                    objectName: "size"
+                    x: cell.width - grid.dateWidth - width - 8
+                    y: grid.pixels.snap((cell.height - height) / 2)
+                    // What is in a folder is not counted, so it has no size to show.
+                    text: !cell.item || cell.item.folder ? "" : Listing.sizeText(cell.item.size ?? 0)
+                    font.pixelSize: Theme.smallFontSize
+                    color: name.color
+                }
+
+                Label {
+                    objectName: "date"
+                    x: cell.width - width - 8
+                    y: grid.pixels.snap((cell.height - height) / 2)
+                    visible: grid.dateWidth > 0
+                    text: Listing.dateText(cell.item?.modified ?? 0)
+                    font.pixelSize: Theme.smallFontSize
+                    color: name.color
+                }
+            }
         }
 
         MouseArea {
             id: area
             // Between the icons there is room to begin a frame.
-            x: Math.min(icon.x, name.x) - 3
+            x: grid.inRows ? 0 : Math.min(icon.x, name.x) - 3
             width: cell.width - 2 * x
-            height: Math.min(cell.height, name.y + name.height)
+            height: grid.inRows ? cell.height : Math.min(cell.height, name.y + name.height)
             property bool dragged: false
             // Whether it was selected before it was pressed.
             property bool already: false

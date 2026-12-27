@@ -67,6 +67,10 @@ A theme is a small file; `themes/` has the ones that come with MGEM. Your own go
 
 In a file window and on the desktop, the right button has New folder, Rename (F2), Duplicate
 and Move to Trash (Delete). Files are dragged to a folder, another window, the desktop or the
+The View menu shows files as icons, as a list, or as a detailed list with their size and the
+time of the last change. It holds for every file window. In the detailed list a click on the
+name of a column sorts by it. The close box goes up a folder; with Shift it closes the window.
+
 Trash. On the same drive they are moved, to another drive copied; hold Ctrl as you begin to
 drag to copy in any case. Files from other programs are always copied. MGEM never writes over
 a file: when the name is taken it says so and does nothing.

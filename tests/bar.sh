@@ -26,6 +26,7 @@ row, step, data = 14 * picture.get_rowstride(), picture.get_n_channels(), pictur
 print(*[name for name, x in (("Desk", 9), ("File", 66), ("View", 120)) if data[row + x * step] < 60])
 PY
 }
+picture() { grim "/mgem/.project/tools/check/tmp-bar-$1.png" 2> /dev/null; }
 titles() { hyprctl -j clients | jq -r '[.[].title] | sort | join(" ")'; }
 
 menus() {
@@ -34,7 +35,7 @@ menus() {
     check "a click opens a menu" "$(lit)" Desk
     point 90 14; point 140 14
     check "the pointer opens the others" "$(lit)" View
-    grim /tmp/view.png
+    picture view
     type -k Left
     check "the keyboard too" "$(lit)" File
     click; click
@@ -45,11 +46,15 @@ menus() {
 
 choices() {
     hyprctl eval 'hl.exec_cmd("mgem-files")' > /dev/null; sleep 1.5
-    point 140 14; click; point 170 72; click; sleep 0.5
+    point 140 14; click; point 170 98; click; sleep 0.5
     check "a mode is chosen" "$(mgem mode)" strip
     point 140 14; click; type -k Home -k Return; sleep 0.5
     check "also with the keyboard" "$(mgem mode)" desktop
-    point 140 14; click; point 170 171; click; sleep 0.5
+    point 140 14; click; point 170 276; click; sleep 1
+    check "files are shown as a detailed list" "$(jq -r .fileView ~/.config/mgem/settings.json)" details
+    picture details
+    point 140 14; click; point 170 250; click; sleep 1; picture list
+    point 140 14; click; point 170 313; click; sleep 0.5
     check "dark mode is switched" "$(jq .dark ~/.config/mgem/settings.json)" true
     grim /tmp/dark.png
 

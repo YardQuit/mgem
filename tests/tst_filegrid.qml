@@ -17,6 +17,9 @@ Item {
         anchors.fill: parent
     }
 
+    FileColumns { id: columns; width: parent.width; grid: grid }
+
+    SignalSpy { id: orders; target: columns; signalName: "orderRequested" }
     SignalSpy { id: opens; target: grid; signalName: "opened" }
     SignalSpy { id: menus; target: grid; signalName: "menuRequested" }
     SignalSpy { id: renames; target: grid; signalName: "renameRequested" }
@@ -31,6 +34,8 @@ Item {
         when: windowShown
 
         function init() {
+            grid.parent.width = 480;
+            grid.fileView = "icons";
             grid.items = parent.entries(["apple", "banana", "bread", "cheese", "egg", "a very long name that cannot fit"]);
             grid.currentIndex = -1;
             grid.typed = "";
@@ -51,6 +56,54 @@ Item {
             compare(opens.count, 0);
             mouseClick(grid, 240, 290);
             compare(grid.selected, null);
+        }
+
+        function test_list() {
+            grid.fileView = "list";
+            wait(0);
+            compare(grid.columns, 1);
+            compare([grid.itemAtIndex(1).x, grid.itemAtIndex(1).y], [grid.itemAtIndex(0).x, grid.cellHeight]);
+            mouseClick(grid, grid.width - 60, grid.cellHeight * 2.5 + 14);
+            compare(grid.selected.name, "bread", "a line can be clicked at its end");
+            keyClick(Qt.Key_Down);
+            compare(grid.selected.name, "cheese");
+            compare(grid.within(Qt.rect(20, grid.cellHeight + 2, 5, grid.cellHeight)), ["file:///tmp/banana", "file:///tmp/bread"]);
+            compare([grid.sizeWidth, columns.height], [0, 0], "sizes are for the detailed one");
+        }
+
+        function test_details() {
+            const items = parent.entries(["box", "letter"]);
+            Object.assign(items[0], { folder: true, size: 0, modified: 1 });
+            Object.assign(items[1], { size: 48213, modified: 1798498680 });
+            grid.items = items;
+            grid.fileView = "details";
+            wait(0);
+            const texts = index => ["size", "date"].map(name => findChild(grid.itemAtIndex(index), name).text);
+            compare(texts(1), [Listing.sizeText(48213), Listing.dateText(1798498680)]);
+            compare(texts(0)[0], "", "a folder has no size");
+            verify(columns.height > 0);
+            orders.clear();
+            mouseClick(findChild(columns, "column-size"));
+            compare(orders.signalArguments[0][0], "size");
+            grid.parent.width = 380;
+            verify(grid.sizeWidth > 0 && grid.dateWidth === 0, "a narrow window leaves the date out");
+            grid.parent.width = 200;
+            compare(grid.sizeWidth, 0, "and then the size");
+        }
+
+        function test_another_view_keeps_what_is_selected() {
+            const names = [];
+            for (let i = 0; i < 100; i++)
+                names.push("file" + i);
+            grid.items = parent.entries(names);
+            grid.currentIndex = 90;
+            for (const view of ["details", "icons", "list"]) {
+                grid.fileView = view;
+                wait(20);
+                const top = grid.currentItem.y - grid.contentY;
+                verify(top >= 0 && top + grid.cellHeight <= grid.height, "in view as " + view);
+                compare(grid.selected.name, "file90");
+            }
         }
 
         function test_where_files_land() {
