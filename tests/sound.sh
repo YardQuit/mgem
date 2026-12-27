@@ -74,12 +74,27 @@ fi
 
 if [ "$1" = bar ]; then
     louder="$(grim -g "1035,0 75x27" - | md5sum)"
-    point 1072 14; click; sleep 0.3
-    check "a click mutes" "$(volume speakers)" "Volume: 0.40 [MUTED]"
+    point 1072 14; click right; sleep 0.3
+    check "the right button mutes" "$(volume speakers)" "Volume: 0.40 [MUTED]"
     check "the bar shows it" "$([ "$(grim -g "1035,0 75x27" - | md5sum)" != "$louder" ] && echo yes)" yes
     # The text is shorter now, so the clock's neighbour begins further right.
-    point 1086 14; click; sleep 0.3
-    check "another click gives the sound back" "$(volume speakers)" "Volume: 0.40"
+    point 1086 14; click right; sleep 0.3
+    check "and gives the sound back" "$(volume speakers)" "Volume: 0.40"
+    outer_hold wheel -1
+    check "the wheel makes it louder by 2 percent" "$(volume speakers)" "Volume: 0.42"
+    echo '{ "volumeStep": 1 }' > ~/.config/mgem/settings.json; sleep 0.8
+    outer_hold wheel 1
+    check "or by what is set" "$(volume speakers)" "Volume: 0.41"
+    point 1072 14; click; sleep 0.6; grim /mgem/.project/tools/check/tmp-volume.png 2> /dev/null
+    type -k Right; type -k Right
+    check "a click opens a slider, which has the keys" "$(volume speakers)" "Volume: 0.43"
+    point 1060 48; click; sleep 0.3
+    check "and the mouse" "$([ "$(volume speakers)" != "Volume: 0.43" ] && echo yes)" yes
+    wpctl set-volume "$(id speakers)" 0.4 2> /dev/null; sleep 0.3
+    point 600 500; click; sleep 0.4; type -k Right
+    check "a click elsewhere closes it" "$(volume speakers)" "Volume: 0.40"
+    point 1072 14; click; sleep 0.4; type -k Escape; type -k Right
+    check "and so does Escape" "$(volume speakers)" "Volume: 0.40"
     wpctl set-volume "$(id speakers)" 0.99 2> /dev/null; sleep 0.3
     point 1072 14; outer pointer scroll -30; sleep 0.3
     check "the wheel stops at 100" "$(volume speakers)" "Volume: 1.00"
@@ -95,7 +110,7 @@ place_panel() {
     hyprctl dispatch 'hl.dsp.window.move({ x = 290, y = 34, relative = false })' > /dev/null; sleep 0.5
 }
 # How many dots of the level are black.
-level() { grim -t ppm -g "639,588 324x1" - | tail -c 972 | od -An -v -tx1 -w3 | grep -c "00 00 00"; }
+level() { grim -t ppm -g "639,628 324x1" - | tail -c 972 | od -An -v -tx1 -w3 | grep -c "00 00 00"; }
 
 mgem-control > /tmp/control.log 2>&1 &
 sleep 2
@@ -108,7 +123,7 @@ check "the microphone is not opened for the other pages" "$(listeners)" 0
 point 380 164; click; sleep 0.7
 check "the page for the sound opens it" "$(listeners)" 1
 check "its level is shown" "$([ "$(level)" -gt 50 ] && echo yes)" yes
-point 937 548; click; sleep 0.5
+point 937 588; click; sleep 0.5
 check "the input is muted" "$(volume microphone)" "Volume: 1.00 [MUTED]"
 check "and its level is nothing" "$(level)" 0
 

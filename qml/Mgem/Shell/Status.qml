@@ -24,15 +24,22 @@ Scope {
 
     readonly property var output: sound.output
 
-    function toggleMute() {
+    /*! By how many percent a step of the wheel changes the volume. */
+    property int volumeStep: 2
+
+    /*! Sets the \c volume or \c muted of the output. */
+    function changeOutput(changes: var) {
         if (output)
-            sound.change(output.id, { muted: !output.muted });
+            sound.change(output.id, changes);
     }
 
-    /*! Makes it louder by so many steps of 5 percent, or softer. */
+    function toggleMute() {
+        changeOutput({ muted: !output?.muted });
+    }
+
+    /*! Makes it louder by so many steps of the wheel, or softer. */
     function changeVolume(steps: real) {
-        if (output)
-            sound.change(output.id, { volume: output.volume + steps * 5 });
+        changeOutput({ volume: (output?.volume ?? 0) + steps * volumeStep });
     }
 
     SystemClock { id: time; precision: SystemClock.Minutes }

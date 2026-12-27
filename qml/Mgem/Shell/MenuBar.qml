@@ -19,6 +19,8 @@ Item {
     property var workspaces: []
     /*! Short texts at the right, each with an \c id and a \c text. Those without text are left out. */
     property var cells: []
+    /*! The \c id of the text from which something hangs now, or empty. */
+    property string openCell
     /*! What else is in the bar, between the workspaces and the texts. */
     property alias extras: extras.data
     property PixelGrid pixels: PixelGrid {}
@@ -26,8 +28,10 @@ Item {
     /*! A menu is to be opened, hanging from \a item. */
     signal menuRequested(index: int, item: Item)
     signal workspaceRequested(name: string)
-    /*! A text at the right was clicked. */
-    signal cellClicked(id: string)
+    /*! A text at the right, \a item, was clicked. */
+    signal cellClicked(id: string, item: Item)
+    /*! The same with the right button. */
+    signal cellRightClicked(id: string)
     /*! The wheel was turned over a text at the right, by \a steps, up being more than 0. */
     signal cellTurned(id: string, steps: real)
 
@@ -144,11 +148,14 @@ Item {
                 required property var modelData
                 objectName: "cell-" + modelData.id
                 text: modelData.text
-                onClicked: bar.cellClicked(modelData.id)
+                lit: bar.openCell === modelData.id
+                onClicked: bar.cellClicked(modelData.id, status)
 
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: status.clicked()
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onClicked: mouse => mouse.button === Qt.RightButton ? bar.cellRightClicked(status.modelData.id)
+                        : status.clicked()
                     onWheel: wheel => bar.cellTurned(status.modelData.id, wheel.angleDelta.y / 120)
                 }
             }

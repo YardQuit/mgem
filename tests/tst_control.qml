@@ -278,7 +278,7 @@ Item {
 
         function test_sliders_know_their_limits_data() {
             const pages = [["fontSize", "corners", "shadow"], ["dimOthers", "gap", "frameWidth"],
-                ["pointerSpeed", "hidePointer"], ["repeatDelay", "repeatRate"]];
+                ["pointerSpeed", "hidePointer", "volumeStep"], ["repeatDelay", "repeatRate"]];
             return [].concat(...pages.map((names, page) => names.map(name => ({ tag: name, page: page < 2 ? 0 : 1 }))));
         }
 

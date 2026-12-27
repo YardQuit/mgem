@@ -46,6 +46,7 @@ Page {
         entry: page.sound.output ?? null
         onAsked: changes => page.asked(entry.id, changes)
     }
+    SettingSlider { page: page; label: qsTr("Wheel step"); setting: "volumeStep"; unit: "%" }
 
     Rule { page: page }
 

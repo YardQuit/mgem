@@ -43,7 +43,7 @@ PanelWindow {
     /*! Drives, some of \l drives, are to be let go. */
     signal ejectRequested(drives: var)
 
-    readonly property bool menuOpen: bar.open >= 0
+    readonly property bool menuOpen: bar.open >= 0 || volumePopup.visible
     /*! Whether the pointer is in the bar. */
     readonly property alias hovered: pointer.hovered
     readonly property var program: programs.program
@@ -72,6 +72,7 @@ PanelWindow {
     function closeMenus() {
         for (const popup of [deskMenu, fileMenu, viewMenu].concat(programPopups))
             popup.close();
+        volumePopup.close();
     }
 
     // A menu that has left the bar must not stay on the screen.
@@ -94,10 +95,12 @@ PanelWindow {
         HoverHandler { id: pointer }
         anchors.fill: parent
         focus: true
-        Keys.forwardTo: open >= 0 ? [win.popups[open].keyTarget] : []
+        Keys.forwardTo: open >= 0 ? [win.popups[open].keyTarget]
+            : volumePopup.visible ? [volumePopup.keyTarget] : []
         pixels: win.pixels
         menus: JSON.parse(win.titles)
         open: win.popups.findIndex(popup => popup.visible)
+        openCell: volumePopup.visible ? "volume" : ""
         workspaces: workspaces.list
         cells: [
             { id: "doing", text: win.doing },
@@ -127,9 +130,11 @@ PanelWindow {
         }
         onMenuRequested: (index, item) => win.openMenu(index, item)
         onWorkspaceRequested: name => workspaces.go(name)
-        onCellClicked: id => {
-            if (id === "volume")
-                win.status.toggleMute();
+        onCellClicked: (id, item) => {
+            const again = volumePopup.visible;
+            win.closeMenus();
+            if (id === "volume" && !again)
+                volumePopup.openUnder(item);
             else if (id === "layout")
                 win.layouts.next();
             else if (id === "awake")
@@ -137,11 +142,18 @@ PanelWindow {
             else if (id === "doing")
                 win.doingClicked();
         }
+        onCellRightClicked: id => { if (id === "volume") win.status.toggleMute(); }
         onCellTurned: (id, steps) => { if (id === "volume") win.status.changeVolume(steps); }
     }
 
     function modeName(mode: string): string {
         return { desktop: qsTr("Desktop"), strip: qsTr("Strip"), grid: qsTr("Grid") }[mode];
+    }
+
+    VolumePopup {
+        id: volumePopup
+        entry: win.status.output ?? null
+        onAsked: changes => win.status.changeOutput(changes)
     }
 
     component BarMenu: MenuPopup {

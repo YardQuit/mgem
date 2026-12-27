@@ -23,6 +23,7 @@ Item {
             open = index;
         }
         onWorkspaceRequested: name => scene.log.push("workspace " + name)
+        onCellRightClicked: id => scene.log.push("right " + id)
         onCellClicked: id => scene.log.push("click " + id)
         onCellTurned: (id, steps) => scene.log.push("turn " + id + " " + steps)
     }
@@ -65,9 +66,14 @@ Item {
             mouseClick(findChild(bar, "workspace2"));
             const volume = findChild(bar, "cell-volume");
             mouseClick(volume);
+            mouseClick(volume, 5, 5, Qt.RightButton);
             mouseWheel(volume, 5, 5, 0, -240);
-            compare(scene.log.join(), "workspace 2,click volume,turn volume -2");
+            compare(scene.log.join(), "workspace 2,click volume,right volume,turn volume -2");
             compare(findChild(bar, "cell-battery"), null);
+            verify(!volume.lit);
+            bar.openCell = "volume";
+            verify(volume.lit, "while its slider is open");
+            bar.openCell = "";
         }
     }
 }
