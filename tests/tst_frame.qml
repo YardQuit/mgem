@@ -46,6 +46,7 @@ Item {
 
         function init() {
             frame.form = Frame.Full;
+            frame.resizable = false;
             frame.ratio = 1;
             frame.info = "70 items.";
             [closes, fulls, moves, resizes].forEach(spy => spy.clear());
@@ -86,13 +87,22 @@ Item {
 
         function test_buttons() {
             mouseClick(findChild(frame, "closeBox"));
-            compare(closes.count, 1);
+            mouseClick(findChild(frame, "closeBox"), 5, 5, Qt.LeftButton, Qt.ShiftModifier);
+            compare(closes.signalArguments.map(given => given[0]), [false, true], "Shift asks for more");
             mouseClick(findChild(frame, "fullBox"));
             compare(fulls.count, 1);
-            mousePress(findChild(frame, "sizer"));
+            mouseDrag(findChild(frame, "sizer"), 8, 8, 30, 30);
             compare(resizes.count, 1);
-            mouseRelease(findChild(frame, "sizer"));
             compare(moves.count, 0);
+        }
+
+        function test_accessory_with_a_sizer() {
+            frame.form = Frame.Accessory;
+            frame.resizable = true;
+            mouseDrag(findChild(frame, "sizer"), 8, 8, 30, 30);
+            compare(resizes.count, 1);
+            frame.form = Frame.Slim;
+            verify(!findChild(frame, "sizer").visible, "in a strip the desktop sets the size");
         }
 
         function test_title_moves_the_window() {

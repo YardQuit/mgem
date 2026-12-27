@@ -6,7 +6,7 @@ import "Listing.js" as Listing
 
 /*!
     A window on a folder. A folder in it opens in the same window; the close box
-    goes back up, and closes the window at the top. Files are changed through Changes.
+    goes back up, and closes the window at the top or with Shift. Files are changed through Changes.
 */
 FrameWindow {
     id: win
@@ -69,7 +69,7 @@ FrameWindow {
     implicitWidth: 700
     implicitHeight: 480
     flickable: grid
-    onCloseRequested: atTop ? finished() : up()
+    onCloseRequested: entirely => entirely || atTop ? finished() : up()
     // Closed from outside, such as by a key of the desktop.
     onClosed: finished()
     onOrderChanged: arrange()

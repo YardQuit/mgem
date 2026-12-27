@@ -55,6 +55,13 @@ if [ "$1" = window ]; then
     check "Escape changes nothing" "$(has ~/work)" "box,mail.txt,note.txt,old"
     type -k Delete; sleep 1.2
     check "Delete moves to the trash" "$(has ~/work) $(has ~/.local/share/Trash/files)" "box,note.txt,old mail.txt"
+    type -k Home -k Return; sleep 1
+    check "a folder opens" "$(titles)" Home/work/box/
+    point 304 148; click; sleep 1
+    check "the close box goes up" "$(titles)" Home/work/
+    wtype -M shift -s 1500 -m shift & held=$!
+    sleep 0.4; click; wait "$held"; sleep 0.5
+    check "with Shift it closes the window" "$(titles)" ""
     exit "$failed"
 fi
 

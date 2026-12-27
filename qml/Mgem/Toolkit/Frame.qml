@@ -38,6 +38,8 @@ Item {
     property real ratio: 1
     /*! Whether there is a close box, in the forms that have one. */
     property bool closable: true
+    /*! Whether an accessory has a sizer. The full form always has one. */
+    property bool resizable: false
     /*! Whether the frame draws the window's outer line. False where the compositor draws one. */
     property bool outlined: form !== Frame.Clean
     /*! Radius of the corners. The compositor cuts the contents to it. */
@@ -46,13 +48,13 @@ Item {
     /*! The pixels of the screen the frame is on, for contents that draw lines. */
     readonly property PixelGrid pixels: PixelGrid { ratio: frame.ratio }
 
-    /*! The close box was clicked. */
-    signal closeRequested
+    /*! The close box was clicked, with Shift when the window is to go \a entirely and not only back. */
+    signal closeRequested(entirely: bool)
     /*! The full box was clicked. */
     signal fullRequested
     /*! The title was dragged. */
     signal moveRequested
-    /*! The sizer was pressed. */
+    /*! The sizer was dragged. */
     signal resizeRequested
 
     readonly property bool full: form === Frame.Full
@@ -104,7 +106,7 @@ Item {
                 pixels: frame.pixels
                 ink: titleBar.ink
                 paper: titleBar.color
-                onClicked: frame.closeRequested()
+                onClicked: mouse => frame.closeRequested((mouse.modifiers & Qt.ShiftModifier) !== 0)
             }
 
             Item {
@@ -250,12 +252,19 @@ Item {
             y: parent.height - height
             width: frame.barLength
             height: width
-            visible: frame.full
+            visible: frame.full || frame.resizable && frame.form === Frame.Accessory
             mark: "size"
             label: qsTr("Change size")
             pixels: frame.pixels
             cursorShape: Qt.SizeFDiagCursor
-            onPressed: frame.resizeRequested()
+
+            // The desktop takes the pointer and keeps the release. A handler gets over that; with
+            // onPressed the button would count as held, and the next press would do nothing.
+            DragHandler {
+                target: null
+                dragThreshold: 1
+                onActiveChanged: if (active) frame.resizeRequested()
+            }
         }
     }
 

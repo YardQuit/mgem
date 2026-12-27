@@ -82,7 +82,7 @@ Item {
     readonly property var pages: [look, windows, pointer, keyboard, displays, sounds, powers, prints, about]
     readonly property real pagesHeight: Math.max(list.height, ...pages.filter(page => page.offered).map(page => page.implicitHeight))
 
-    implicitHeight: pixels.snap(foot.y + foot.height) + 18
+    implicitHeight: pixels.snap(place.y + place.height + 14 + foot.height) + 18
 
     Column {
         id: list
@@ -224,7 +224,8 @@ Item {
     Column {
         id: foot
         x: 18
-        y: place.y + place.height + 14
+        // In a larger window the buttons stay at the bottom.
+        y: panel.pixels.snap(Math.max(place.y + place.height + 14, panel.height - height - 18))
         width: panel.width - 36
         spacing: 12
 

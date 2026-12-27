@@ -18,6 +18,8 @@ FloatingWindow {
     property alias info: frame.info
     /*! What the scroll bars scroll. */
     property alias flickable: frame.flickable
+    /*! Whether an accessory can be made larger with a sizer. */
+    property alias resizable: frame.resizable
     /*! Whether the frame draws the window's outer line. */
     property alias outlined: frame.outlined
     /*! Radius of the corners. */
@@ -25,8 +27,8 @@ FloatingWindow {
     /*! The pixels of the screen the window is on. */
     readonly property alias pixels: frame.pixels
 
-    /*! The close box was clicked. */
-    signal closeRequested
+    /*! The close box was clicked, with Shift when the window is to go \a entirely and not only back. */
+    signal closeRequested(entirely: bool)
 
     color: "transparent"
     minimumSize: Qt.size(200, 150)
@@ -38,7 +40,7 @@ FloatingWindow {
         focused: Window.active
         // The screen's own devicePixelRatio is rounded up at 1.25 and 1.5.
         ratio: win.devicePixelRatio
-        onCloseRequested: win.closeRequested()
+        onCloseRequested: entirely => win.closeRequested(entirely)
         onFullRequested: win.maximized = !win.maximized
         onMoveRequested: win.startSystemMove()
         onResizeRequested: win.startSystemResize(Qt.RightEdge | Qt.BottomEdge)

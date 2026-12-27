@@ -12,9 +12,10 @@ FrameWindow {
     signal finished
 
     form: Frame.Accessory
+    resizable: true
     implicitWidth: Theme.fontSize * 36
     implicitHeight: Theme.fontSize * 38
-    minimumSize: Qt.size(360, 320)
+    minimumSize: Qt.size(implicitWidth, implicitHeight)
     onCloseRequested: finished()
     onClosed: finished()
 

@@ -26,10 +26,11 @@ FrameWindow {
 
     title: qsTr("Drives")
     form: Frame.Accessory
+    resizable: true
     flickable: page
     implicitWidth: Theme.fontSize * 46
     implicitHeight: Theme.fontSize * 34
-    minimumSize: Qt.size(360, 240)
+    minimumSize: Qt.size(implicitWidth, implicitHeight)
     onCloseRequested: finished()
     onClosed: finished()
 

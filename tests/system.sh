@@ -52,6 +52,18 @@ case "$1" in
 firewall)
     top=130
     row 2; sleep 0.3; picture firewall-service; main
+    size() { hyprctl -j clients | jq -r '.[] | select(.class == "mgem-firewall") | .size | join(" ")'; }
+    pull() { # the sizer, by so much
+        read -r width height < <(size)
+        drag $((x + width - 8)) $((y + height - 8)) $((x + width - 8 + $1)) $((y + height - 8 + $2))
+    }
+    read -r wide high < <(size)
+    pull 60 30; read -r width height < <(size)
+    check "the sizer makes the window larger" "$((width > wide && height > high))" 1
+    pull 40 20; picture firewall-large
+    check "also a second time" "$(($(size | cut -d ' ' -f 1) > width))" 1
+    pull -300 -200
+    check "but not smaller than it was" "$(size)" "$wide $high"
     soon "a service is allowed, for later and for now" "later addService http,addService home http 0" all
     rm "$state/told"; sleep 0.3; row 0; main
     soon "a port is closed" "later removePort 1025-65535 tcp,removePort home 1025-65535 tcp" all

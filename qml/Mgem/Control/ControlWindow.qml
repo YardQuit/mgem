@@ -107,11 +107,13 @@ FrameWindow {
         : choosing === "output" ? qsTr("Control Panel/Output/")
         : choosing === "input" ? qsTr("Control Panel/Input/") : qsTr("Control Panel")
     form: Frame.Accessory
+    resizable: true
     flickable: choosing !== "" ? picker : page
     implicitWidth: Theme.fontSize * 46
     implicitHeight: panel.implicitHeight + Theme.fontSize + 16
-    minimumSize: Qt.size(360, 240)
-    onCloseRequested: back()
+    // Everything is in view without scrolling, unless the screen itself has no room for it.
+    minimumSize: Qt.size(implicitWidth, Math.min(implicitHeight, (screen?.height ?? 720) - 2 * Theme.fontSize - 20))
+    onCloseRequested: entirely => entirely ? finish(false) : back()
     onClosed: finish(false)
 
     Component.onCompleted: before = settings.snapshot()
@@ -134,7 +136,7 @@ FrameWindow {
         Panel {
             id: panel
             width: page.width
-            height: implicitHeight
+            height: Math.max(implicitHeight, page.height)
             values: Object.assign({}, win.settings.values, win.waiting)
             colours: win.settings.colours
             themes: list.items
