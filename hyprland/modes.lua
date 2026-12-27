@@ -153,6 +153,29 @@ local function new_place(window)
     }
 end
 
+-- Hyprland puts a new window in the middle of the screen and knows nothing of its title. This moves
+-- one down that has its title under the menu bar, and makes it smaller where it does not fit.
+local function show_title(window)
+    local monitor = window.monitor
+    if not window.floating or not monitor or (window.fullscreen or 0) > 0 then return end
+    local title, edge, line = 0, 0, 0
+    if framed and not (window.class or ""):match("^mgem%-") then
+        -- As in Measures.hpp of mgem-frame.
+        title, edge, line = look.font_size + 14, has_tag(window, "mgem-small") and 0 or 17, 1
+    end
+    local taken = monitor.reserved
+    local left, top = monitor.x + taken.left + line, monitor.y + taken.top + title + line
+    if window.at.y >= top then return end
+    local right = monitor.x + monitor.width / monitor.scale - taken.right - line
+    local bottom = monitor.y + monitor.height / monitor.scale - taken.bottom - edge - line
+    local width, height = math.min(window.size.x, right - left), math.min(window.size.y, bottom - top)
+    if width < window.size.x or height < window.size.y then
+        hl.dispatch(hl.dsp.window.resize({ x = math.floor(width), y = math.floor(height), window = window }))
+    end
+    local x = math.max(left, math.min(window.at.x, right - width))
+    hl.dispatch(hl.dsp.window.move({ x = math.floor(x), y = math.ceil(top), window = window }))
+end
+
 -- Floats a window or lays it out, as the mode of its workspace asks.
 local function settle(window)
     local mode = window.workspace and chosen[window.workspace.name]
@@ -211,6 +234,7 @@ function modes.start(file, values)
         local numbered = window.workspace and chosen[window.workspace.name]
         if numbered and not has_tag(window, "mgem-laid-out") then tag(window, "mgem-small") end
     end)
+    hl.on("window.open", show_title)
     -- Hyprland gives the window a place of its own right after this event.
     hl.on("window.move_to_workspace", function(window)
         hl.timer(function() settle(window) end, { timeout = 1, type = "oneshot" })

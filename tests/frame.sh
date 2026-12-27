@@ -9,6 +9,7 @@
 #   frame.sh x11        the same with programs of X11
 #   frame.sh covered    a menu of X11 over a title, and a window that is kept out of pictures
 #   frame.sh alike      the title and sizer beside those of MGEM's own windows
+#   frame.sh tall       windows that open as high as the screen
 #   frame.sh reload     a change of the look, and the plugin taken out and put in again
 set -uo pipefail
 failed=0
@@ -243,8 +244,26 @@ reload() {
     check "many windows that go at once" "$(hyprctl -j clients | jq length)" 0
 }
 
+# The menu bar and the title are 28 high here, with a line around the window. The edge below takes 17.
+tall() {
+    open gtk4 High "1200 700"
+    check "a high window has its title under the bar's edge, and fits" "$(of High '[.at, .size]')" "[[40,57],[1200,645]]"
+    open gtk4 Larger "1500 900"
+    check "so does one larger than the screen" "$(of Larger '[.at, .size]')" "[[1,57],[1278,645]]"
+    grim "$here/../.project/tools/check/tmp/tall.png" 2> /dev/null
+    open gtk4 Lower "900 640"
+    check "one that fits is only moved" "$(of Lower '[.at, .size]')" "[[190,57],[900,640]]"
+    open gtk3 X11 "1200 700" GDK_BACKEND=x11
+    check "a program of X11" "$(of X11 '[.at, .size]')" "[[40,57],[1200,645]]"
+    open gtk4 Small "500 300"
+    check "a small one stays in the middle" "$(of Small '[.at, .size]')" "[[390,224],[500,300]]"
+    act "mgem.set('grid', 2)"; act "hl.dispatch(hl.dsp.focus({ workspace = 2 }))"
+    open gtk4 Tile "1200 700"
+    check "in a grid nothing is moved" "$(of Tile .floating)" false
+}
+
 case "${1:-}" in
-    mouse | modes | programs | x11 | covered | alike | reload) "$@" ;;
+    mouse | modes | tall | programs | x11 | covered | alike | reload) "$@" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 check "Hyprland has nothing to complain of" "$(hyprctl configerrors | tr -d '\n')" ""
