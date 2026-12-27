@@ -35,6 +35,7 @@ const settingRules = {
     textWrap: { value: true },
     textNumbers: { value: true },
     clickFocus: { value: false },
+    firefoxTitle: { value: false },
     dimOthers: { value: 0, from: 0, to: 60 },
     pointerSpeed: { value: 0, from: -10, to: 10 },
     pointerAcceleration: { value: true },

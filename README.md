@@ -80,7 +80,8 @@ mouse, Devices, Connections, Security and About. A section shows all its setting
 scrolled. What is a window of its own, such as Network, is opened from its section. The
 panel sets the theme, light or dark mode, font, the size of icons, corners, shadow, gap,
 title bars and the frame of the active window. The terminal and most GTK and Qt programs
-take on the same look. In a terminal, `mgem theme` lists the themes, `mgem theme clay`
+take on the same look. "Firefox's title" gives Firefox MGEM's title bar, from its next start
+and in other desktops too. In a terminal, `mgem theme` lists the themes, `mgem theme clay`
 changes to one, and `mgem dark` and `mgem light` switch the mode.
 
 The desk and the frame of the active window can have a colour of your own: press Own... beside

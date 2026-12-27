@@ -39,6 +39,14 @@ Page {
         }
     }
 
+    // From the next start of Firefox.
+    SettingChoice {
+        page: page
+        label: qsTr("Firefox's title")
+        setting: "firefoxTitle"
+        choices: [{ name: qsTr("Its own"), value: false }, { name: qsTr("MGEM's"), value: true }]
+    }
+
     // Around the active window where there are no title bars.
     SettingChoice { page: page; label: qsTr("Active frame"); setting: "activeFrame" }
 

@@ -22,6 +22,8 @@ import "Kitty.js" as Kitty
     The terminal, kitty, is given a config folder of MGEM's for the session, also in
     hyprland/mgem.lua. A person's own kitty.conf is read from there and not changed.
     Open terminals see by themselves that the file is new.
+
+    Firefox is told in its profiles whether it has the desktop's title bar.
 */
 Scope {
     id: look
@@ -66,12 +68,35 @@ Scope {
     }
 
     onChoicesChanged: Qt.callLater(tell)
-    Component.onCompleted: tell()
+    Component.onCompleted: {
+        tell();
+        firefox.tell();
+    }
 
     GeneratedFile {
         name: "kitty/kitty.conf"
         text: Kitty.config(look.values, look.colours,
             (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/kitty/kitty.conf")
+    }
+
+    // At each start too, for profiles that are new.
+    readonly property bool firefoxTitle: values.firefoxTitle
+    // Later, when the command has it too.
+    onFirefoxTitleChanged: Qt.callLater(firefox.tell)
+
+    Process {
+        id: firefox
+        property bool again: false
+        function tell() {
+            again = running;
+            running = true;
+        }
+        command: ["/usr/bin/python3", "-I", Qt.resolvedUrl("firefox.py").toString().replace("file://", ""),
+            look.firefoxTitle ? "desktop" : "own"]
+        onExited: {
+            if (again)
+                Qt.callLater(tell);
+        }
     }
 
     // Writes the themes, unless they are there, sets the choices, then takes away the

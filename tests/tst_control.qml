@@ -171,6 +171,13 @@ Item {
             verify(!findChild(panel, "clickFocus-false").checked);
         }
 
+        function test_firefox() {
+            panel.current = 0;
+            press("firefoxTitle-true");
+            compare(scene.asked, { firefoxTitle: true });
+            compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0);
+        }
+
         // Every button and slider of these pages asks for something that the settings allow.
         function test_pointer_and_keyboard_data() {
             return [{ tag: "leftHanded", page: 1 }, { tag: "pointerAcceleration", page: 1 }, { tag: "padTap", page: 1 },
