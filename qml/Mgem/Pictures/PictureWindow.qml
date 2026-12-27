@@ -264,14 +264,15 @@ FrameWindow {
         wrapMode: Text.Wrap
     }
 
-    Shortcut { sequences: ["Right", "PgDown", "Space"]; enabled: !win.overview; onActivated: win.step(1) }
-    Shortcut { sequences: ["Left", "PgUp", "Backspace"]; enabled: !win.overview; onActivated: win.step(-1) }
+    // An open menu has the arrows.
+    Shortcut { sequences: ["Right", "Down", "L", "J", "PgDown", "Space"]; enabled: !win.overview && !menu.visible; onActivated: win.step(1) }
+    Shortcut { sequences: ["Left", "Up", "H", "K", "PgUp", "Backspace"]; enabled: !win.overview && !menu.visible; onActivated: win.step(-1) }
     Shortcut { sequences: ["+", "=", "Ctrl++"]; enabled: !win.overview; onActivated: win.enlargeBy(1.25) }
     Shortcut { sequences: ["-", "Ctrl+-"]; enabled: !win.overview; onActivated: win.enlargeBy(0.8) }
     Shortcut { sequences: ["0", "Ctrl+0"]; enabled: !win.overview; onActivated: win.enlarge(0, 0, 0) }
     Shortcut { sequence: "1"; enabled: !win.overview; onActivated: win.enlarge(1, view.width / 2, view.height / 2) }
-    Shortcut { sequence: "R"; enabled: !win.overview; onActivated: win.turns = (win.turns + 1) % 4 }
-    Shortcut { sequence: "L"; enabled: !win.overview; onActivated: win.turns = (win.turns + 3) % 4 }
+    Shortcut { sequence: "Ctrl+L"; enabled: !win.overview; onActivated: win.turns = (win.turns + 1) % 4 }
+    Shortcut { sequence: "Ctrl+H"; enabled: !win.overview; onActivated: win.turns = (win.turns + 3) % 4 }
     Shortcut { sequences: [StandardKey.Refresh]; onActivated: { reader.refresh(); grid.refresh(); list.refresh(); } }
     Shortcut { sequence: "G"; onActivated: if (win.overview) { if (grid.selected !== "") win.open(grid.selected); } else win.showAll() }
     Shortcut { sequences: [StandardKey.Cancel]; onActivated: win.back() }
@@ -301,8 +302,8 @@ FrameWindow {
         MenuItem { text: qsTr("Fit the window"); keys: "0"; checked: win.zoom === 0; onTriggered: win.enlarge(0, 0, 0) }
         MenuItem { text: qsTr("Its own size"); keys: "1"; checked: win.zoom === 1; onTriggered: win.enlarge(1, view.width / 2, view.height / 2) }
         MenuItem { line: true }
-        MenuItem { text: qsTr("Turn right"); keys: "R"; onTriggered: win.turns = (win.turns + 1) % 4 }
-        MenuItem { text: qsTr("Turn left"); keys: "L"; onTriggered: win.turns = (win.turns + 3) % 4 }
+        MenuItem { text: qsTr("Turn right"); keys: "Ctrl+L"; onTriggered: win.turns = (win.turns + 1) % 4 }
+        MenuItem { text: qsTr("Turn left"); keys: "Ctrl+H"; onTriggered: win.turns = (win.turns + 3) % 4 }
         MenuItem { line: true }
         MenuItem {
             text: qsTr("Use as wallpaper")

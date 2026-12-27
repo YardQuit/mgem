@@ -124,13 +124,13 @@ Trash are under the right button.
 ## Pictures
 
 Pictures opens with all pictures of your Pictures folder and the folders in it, small, the newest
-first. Return or a double click shows one large; Escape, `G` or the close box goes back to all of
+first. The arrows, or H, J, K and L, choose one. Return or a double click shows it large; Escape, `G` or the close box goes back to all of
 them. The right button has Use as wallpaper here too.
 
 A picture opens in `mgem-pictures`, unless you have chosen another program for its kind. The
-arrows go to the next one in the folder and the one before, `+` and `-` or Ctrl and the wheel
+arrows, or H, J, K and L, go to the next one in the folder and the one before, `+` and `-` or Ctrl and the wheel
 change the size, `0` fits it to the window and `1` shows it at its own size, as does a double
-click. `R` and `L` turn it. The right button has all of these, and Use as wallpaper. The files
+click. Ctrl+L turns it to the right and Ctrl+H to the left. The right button has all of these, and Use as wallpaper. The files
 are not changed. Of an animation the first picture is shown.
 
 JPEG, PNG, WebP, GIF, SVG, HEIF, AVIF, JPEG XL and some older kinds are read, also for the

@@ -76,6 +76,14 @@ GridView {
     Keys.onReturnPressed: if (selected !== "") opened(selected)
     Keys.onEnterPressed: if (selected !== "") opened(selected)
     Keys.onPressed: event => {
+        // The letters beside the arrows, as for windows.
+        const move = event.modifiers !== Qt.NoModifier ? undefined : { [Qt.Key_H]: moveCurrentIndexLeft, [Qt.Key_J]: moveCurrentIndexDown,
+            [Qt.Key_K]: moveCurrentIndexUp, [Qt.Key_L]: moveCurrentIndexRight }[event.key];
+        if (move) {
+            move();
+            event.accepted = true;
+            return;
+        }
         const rows = Math.max(1, Math.floor(height / cellHeight));
         const to = { [Qt.Key_Home]: 0, [Qt.Key_End]: count - 1, [Qt.Key_PageDown]: Math.min(count - 1, currentIndex + rows * columns),
             [Qt.Key_PageUp]: Math.max(0, currentIndex - rows * columns) }[event.key];

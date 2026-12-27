@@ -124,10 +124,19 @@ grid_part() {
     check "Return opens one" "$(title) $(colour 640 380)" "wide.png 0 200 0"
     type -k Right; wait_for "0 0 200" colour 640 380
     check "and the next is that of another folder" "$(title)" "a b.png"
+    type h; wait_for "0 200 0" colour 640 380; one="$(title)"
+    type l; wait_for "0 0 200" colour 640 380
+    check "H and L are the arrows" "$one $(title)" "wide.png a b.png"
+    type k; wait_for "0 200 0" colour 640 380; one="$(title)"
+    type j; wait_for "0 0 200" colour 640 380
+    check "and so are K and J" "$one $(title)" "wide.png a b.png"
     type -k Escape; sleep 0.6
     check "Escape goes back to all" "$(title)" Pictures
     type -k Return; sleep 0.6
     check "with the last one selected" "$(title)" "a b.png"
+    type g; sleep 0.5; type hh -k Return; sleep 0.6; one="$(title)"
+    type g; sleep 0.5; type ljk -k Return; sleep 0.6
+    check "the letters choose among all of them too" "$one $(title)" "new.png wide.png"
     type g; sleep 0.5; point $(place 0); double; sleep 0.6
     check "two clicks open one" "$(title)" new.png
     point $((x + 14)) $((y + 14)); click; sleep 0.6
@@ -163,9 +172,11 @@ window_part() {
     local x y w h; read -r x y w h < <(hyprctl -j clients | jq -r '.[0] | "\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"')
     check "the whole of it" "$(colour $((x + w / 2)) $((y + 60)))" "255 255 255"
     grim /mgem/.project/tools/check/tmp-picture.png 2> /dev/null
-    type r; sleep 0.3
+    type r; type -M ctrl -k l -m ctrl; sleep 0.3
     check "it turns" "$(colour $((x + 40)) $((y + h / 2))) $(colour $((x + w / 2)) $((y + 70)))" "255 255 255 0 200 0"
-    type l -k 1; sleep 1.5
+    type -M ctrl -k h -m ctrl; sleep 0.3
+    check "and back" "$(colour $((x + 40)) $((y + h / 2))) $(colour $((x + w / 2)) $((y + 70)))" "0 200 0 255 255 255"
+    type -k 1; sleep 1.5
     check "it can be shown at its own size" "$(colour $((x + 40)) $((y + 70)))" "0 200 0"
     check "and is then read whole" "$(file -b "$XDG_RUNTIME_DIR"/mgem-pictures.*/*.png | grep -c '5000 x 2500')" 1
     grim /mgem/.project/tools/check/tmp-picture-large.png 2> /dev/null
