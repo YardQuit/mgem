@@ -5,6 +5,8 @@
 #   files.sh window   in a file window: new folder, new name, delete
 #   files.sh trash    putting back and emptying
 #   files.sh drag     dragging in a window, to the desktop and to the trash
+#   files.sh several  a frame, copying and pasting several files
+#   files.sh cut      dragging several, cutting them, and what other programs offer
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click", "double", "drag" and "type". The files are made in the
 # container's own home folder.
@@ -22,6 +24,8 @@ picture() { grim "/mgem/.project/tools/check/tmp-files-$1.png" 2> /dev/null; }
 mkdir -p ~/work/box ~/Desktop
 echo one > ~/work/letter.txt
 echo two > ~/work/note.txt
+if [ "$1" = several ] || [ "$1" = cut ]; then echo three > ~/work/page.txt; fi
+if [ "$1" = cut ]; then echo four > ~/work/sheet.txt; fi
 # From Hyprland, whose bus has the trash.
 # Waits up to three seconds for what a command prints to become this.
 soon() { # what is checked, what is expected, command
@@ -70,6 +74,49 @@ if [ "$1" = trash ]; then
     check "emptying asks first" "$(has ~/.local/share/Trash/files)" mail.txt
     type -k Return; sleep 1.5
     check "and then it is empty" "$(has ~/.local/share/Trash/files)" ""
+    exit "$failed"
+fi
+
+both() { echo "$(has ~/work) $(has ~/work/box)"; }
+if [ "$1" = several ]; then
+    # From the room under the icons over the three files, but not over the folder.
+    point 850 330; outer_hold -430 -110; picture frame
+    type -M ctrl -k c -m ctrl; sleep 0.5
+    copied() { wl-paste --type text/uri-list | tr -d '\r' | grep . | sed 's|.*/||' | paste -sd,; }
+    soon "the files in the frame are on the clipboard" "letter.txt,note.txt,page.txt" copied
+    check "as a list that other programs read" "$(wl-paste --type text/uri-list | head -n 1 | tr -d '\r')" "file://$HOME/work/letter.txt"
+    type -k Home -k Return; sleep 1
+    type -M ctrl -k v -m ctrl
+    soon "they are copied" "box,letter.txt,note.txt,page.txt letter.txt,note.txt,page.txt" both
+    picture pasted
+    echo other > ~/work/box/note.txt; rm ~/work/box/page.txt
+    type -M ctrl -k v -m ctrl; sleep 1.5; picture taken-several
+    check "names that are taken do not hold up the rest" "$(has ~/work/box) $(cat ~/work/box/note.txt)" "letter.txt,note.txt,page.txt other"
+    exit "$failed"
+fi
+
+if [ "$1" = cut ]; then
+    type "letter"; type -M shift -k Right -m shift
+    drag 574 226 354 226
+    soon "several are dragged by one of them" "box,page.txt,sheet.txt letter.txt,note.txt" both
+    sleep 1
+    type "page"; type -M shift -k Right -m shift -M ctrl -k x -m ctrl; sleep 0.5
+    picture cut
+    type -M ctrl -k v -m ctrl; sleep 0.8   # where they are already
+    type -k Home -k Return; sleep 1
+    type -M ctrl -k v -m ctrl
+    soon "what is cut is moved" "box letter.txt,note.txt,page.txt,sheet.txt" both
+    type -M ctrl -k v -m ctrl; sleep 0.8
+    check "and only once" "$(wl-paste --list-types 2>&1 | grep -c uri-list) $(both)" "0 box letter.txt,note.txt,page.txt,sheet.txt"
+    elsewhere() { echo "$(has ~/other) $(has ~/work/box)"; }
+    mkdir ~/other; echo five > ~/other/song.txt
+    printf 'file://%s\r\n' "$HOME/other/song.txt" | wl-copy --type text/uri-list; sleep 0.3
+    type -M ctrl -k v -m ctrl
+    soon "what another program offers is copied" "song.txt letter.txt,note.txt,page.txt,sheet.txt,song.txt" elsewhere
+    check "and the note of the cut is gone" "$(ls "$XDG_RUNTIME_DIR" | grep -c mgem-cut)" 0
+    rm ~/work/box/song.txt; wl-copy "file://$HOME/other/song.txt"; sleep 0.3
+    type -M ctrl -k v -m ctrl; sleep 1; picture text
+    check "a text is no file" "$(has ~/work/box)" "letter.txt,note.txt,page.txt,sheet.txt"
     exit "$failed"
 fi
 

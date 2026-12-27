@@ -6,7 +6,8 @@ import "Listing.js" as Listing
 
 /*!
     Items of a folder as icons with their names. Only those in view are drawn.
-    One can be selected with a click, the arrows or the first letters of its name.
+    One can be selected with a click, the arrows or the first letters of its name, and
+    several with Ctrl, Shift or a frame drawn around them.
 */
 GridView {
     id: grid
@@ -17,8 +18,14 @@ GridView {
     property PixelGrid pixels: PixelGrid {}
     /*! Whether names have paper behind them, for a view that has none itself. */
     property bool backed: false
-    /*! The selected item, or null. */
-    readonly property var selected: items[currentIndex] ?? null
+    /*! The selected items, in their order. */
+    readonly property var chosen: ready ? items.filter(item => item && marks[item.uri]) : []
+    /*! Whether the items are those of the folder that is meant. Until then nothing can be done with them. */
+    property bool ready: true
+    /*! The selected item when it is the only one, or null. */
+    readonly property var selected: chosen.length === 1 ? chosen[0] : null
+    /*! The URIs of the selected items, as the names of an object. It changes only when the selection does. */
+    property var marks: ({})
 
     /*! The item was double-clicked, or Return was pressed. */
     signal opened(item: var)
@@ -26,8 +33,12 @@ GridView {
     signal menuRequested(x: real, y: real)
     /*! F2 was pressed on the item. */
     signal renameRequested(item: var)
-    /*! Delete was pressed on the item. */
-    signal trashRequested(item: var)
+    /*! Delete was pressed on the items. */
+    signal trashRequested(items: var)
+    /*! Ctrl+C was pressed on the items, or Ctrl+X, and then they are \a cut. */
+    signal copyRequested(items: var, cut: bool)
+    /*! Ctrl+V was pressed. */
+    signal pasteRequested
     /*!
         Files, as URIs, or none that MGEM can use, were dropped on \a item, or beside the items when it is null. \a copy
         says that they are to stay where they are too, and is always so for those that another
@@ -51,12 +62,95 @@ GridView {
 
     readonly property int columns: Math.max(1, Math.floor((width - 16) / (110 * Theme.smallFontSize / 13)))
     property string typed: ""
-    /*! Whether the selection comes from a click. The view then stays, so that a second click hits the same item. */
-    property bool clicked: false
+    // The item, by its URI, from which Shift selects.
+    property string anchor: ""
+    // Whether the present item changes without being what is selected.
+    property bool settling: false
+    /*! How many items stand in a line, along the flow. */
+    readonly property int perLine: Math.max(1, Math.floor(flow === GridView.FlowLeftToRight
+        ? (width - leftMargin - rightMargin) / cellWidth : (height - topMargin - bottomMargin) / cellHeight))
+
+    /*! Shows other items. What is selected stays so, unless the items of \a wanted, by their URIs, are to be. */
+    function show(next: var, wanted: var) {
+        const present = wanted.length > 0 ? wanted[0] : items[currentIndex]?.uri;
+        const kept = wanted.length > 0 ? all(wanted) : marks;
+        const there = next.filter(item => item && kept[item.uri]).map(item => item.uri);
+        settling = true;
+        items = next;
+        currentIndex = present ? next.findIndex(item => item?.uri === present) : -1;
+        settling = false;
+        if (wanted.length > 0 || there.length !== Object.keys(marks).length)
+            marks = all(there);
+        if (wanted.length > 0)
+            anchor = present;
+        if (currentIndex >= 0)
+            positionViewAtIndex(currentIndex, GridView.Contain);
+    }
 
     /*! Selects the item with this URI and brings it into view. */
     function select(uri: string) {
-        currentIndex = items.findIndex(item => item?.uri === uri);
+        const index = items.findIndex(item => item?.uri === uri);
+        if (index === currentIndex)
+            mark(index);
+        currentIndex = index;
+    }
+
+    /*! Selects all items. */
+    function selectAll() {
+        marks = all(items.filter(item => item).map(item => item.uri));
+    }
+
+    function all(uris: var): var {
+        const found = {};
+        for (const uri of uris)
+            found[uri] = true;
+        return found;
+    }
+
+    // Selects one item, or none.
+    function mark(index: int) {
+        const uri = items[index]?.uri;
+        marks = all(uri ? [uri] : []);
+        anchor = uri ?? "";
+    }
+
+    // Selects from the item \a from, by its URI, to the present one.
+    function stretch(from: string) {
+        const start = items.findIndex(item => item?.uri === from), end = currentIndex;
+        if (start < 0 || end < 0) {
+            mark(end);
+            return;
+        }
+        marks = all(items.slice(Math.min(start, end), Math.max(start, end) + 1).filter(item => item).map(item => item.uri));
+        anchor = from;
+    }
+
+    // Goes to an item that was pressed. The view stays, so that a second click hits the same one.
+    function press(index: int, modifiers: int) {
+        const uri = items[index].uri, from = anchor;
+        settling = true;
+        currentIndex = index;
+        settling = false;
+        if (modifiers & Qt.ShiftModifier && from !== "")
+            stretch(from);
+        else if (modifiers & Qt.ControlModifier) {
+            marks = Object.assign({ [uri]: true }, marks);
+            anchor = uri;
+        } else if (!marks[uri])
+            mark(index);
+    }
+
+    // The items in a frame, by their URIs. The gaps between the icons do not count.
+    function within(frame: rect): var {
+        const found = [], edge = 14, across = flow === GridView.FlowLeftToRight;
+        for (let index = 0; index < items.length; index++) {
+            const line = Math.floor(index / perLine), place = index % perLine;
+            const x = (across ? place : line) * cellWidth, y = (across ? line : place) * cellHeight;
+            if (items[index] && x + edge < frame.x + frame.width && x + cellWidth - edge > frame.x
+                    && y < frame.y + frame.height && y + cellHeight - edge > frame.y)
+                found.push(items[index].uri);
+        }
+        return found;
     }
 
     /*! Selects the next item whose name starts with \a text. */
@@ -81,13 +175,16 @@ GridView {
         do {
             last = currentIndex;
             move();
-        } while (currentIndex !== last && !selected);
-        if (!selected)
+        } while (currentIndex !== last && !items[currentIndex]);
+        if (!items[currentIndex])
             currentIndex = start;
     }
 
     onCurrentIndexChanged: {
-        if (!clicked && currentIndex >= 0)
+        if (settling)
+            return;
+        mark(currentIndex);
+        if (currentIndex >= 0)
             positionViewAtIndex(currentIndex, GridView.Contain);
     }
 
@@ -106,32 +203,50 @@ GridView {
 
     Accessible.role: Accessible.List
 
-    Keys.onPressed: event => {
+    // Goes where a key leads. Returns whether it is one that does.
+    function travel(key: int): bool {
+        const arrow = [Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].includes(key);
         const page = Math.max(1, Math.floor(height / cellHeight)) * columns, last = count - 1;
+        const goal = key === Qt.Key_Home || arrow && currentIndex < 0 ? 0 : key === Qt.Key_End ? last
+            : key === Qt.Key_PageDown ? Math.min(last, Math.max(0, currentIndex) + page)
+            : key === Qt.Key_PageUp ? Math.max(0, currentIndex - page) : -1;
+        if (goal < 0 && !arrow)
+            return false;
+        const before = currentIndex;
+        if (goal >= 0)
+            currentIndex = goal;
+        else
+            step(key);
+        // At the end several become one too.
+        if (currentIndex === before)
+            mark(before);
+        return true;
+    }
+
+    Keys.onPressed: event => {
+        const from = anchor, control = (event.modifiers & (Qt.ControlModifier | Qt.AltModifier)) === Qt.ControlModifier;
         event.accepted = true;
-        if (count === 0)
+        if (control && event.key === Qt.Key_V)
+            pasteRequested();
+        else if (count === 0)
             event.accepted = false;
-        else if (event.key === Qt.Key_Home)
-            currentIndex = 0;
-        else if (event.key === Qt.Key_End)
-            currentIndex = last;
-        else if (event.key === Qt.Key_PageDown)
-            currentIndex = Math.min(last, Math.max(0, currentIndex) + page);
-        else if (event.key === Qt.Key_PageUp)
-            currentIndex = Math.max(0, currentIndex - page);
-        else if (currentIndex < 0 && [Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].includes(event.key))
-            currentIndex = 0;
-        else if ([Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].includes(event.key))
-            step(event.key);
-        else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && selected)
+        else if (control && event.key === Qt.Key_A)
+            selectAll();
+        else if (control && (event.key === Qt.Key_C || event.key === Qt.Key_X) && chosen.length > 0)
+            copyRequested(chosen, event.key === Qt.Key_X);
+        else if (!(event.modifiers & Qt.AltModifier) && travel(event.key)) {
+            if (event.modifiers & Qt.ShiftModifier)
+                stretch(from);
+        } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && selected)
             opened(selected);
         else if (event.key === Qt.Key_F2 && selected)
             renameRequested(selected);
-        else if (event.key === Qt.Key_Delete && selected)
-            trashRequested(selected);
-        else if (event.key === Qt.Key_Escape)
+        else if (event.key === Qt.Key_Delete && chosen.length > 0)
+            trashRequested(chosen);
+        else if (event.key === Qt.Key_Escape) {
             currentIndex = -1;
-        else if ((typed ? /^[^\x00-\x1f\x7f]/ : /^[^\s\x00-\x1f\x7f]/).test(event.text) && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier))) {
+            mark(-1);
+        } else if ((typed ? /^[^\x00-\x1f\x7f]/ : /^[^\s\x00-\x1f\x7f]/).test(event.text) && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier))) {
             typed += event.text;
             pause.restart();
             find(typed);
@@ -145,34 +260,95 @@ GridView {
         onTriggered: grid.typed = ""
     }
 
-    // Under the items: a click beside them selects nothing.
+    // Under the items: a click beside them selects nothing, and a frame is drawn from there.
     MouseArea {
+        id: ground
+        property point start
+        property var before: ({})
+        property bool framing: false
+        // In the coordinates of the items, so that it stays with them when the view moves.
+        property rect frame
+
+        function draw() {
+            const x = mouseX + grid.contentX, y = Math.max(0, Math.min(height, mouseY)) + grid.contentY;
+            if (!framing && Math.abs(x - start.x) + Math.abs(y - start.y) < Qt.styleHints.startDragDistance)
+                return;
+            framing = true;
+            frame = Qt.rect(Math.min(x, start.x), Math.min(y, start.y), Math.abs(x - start.x), Math.abs(y - start.y));
+            const found = grid.within(frame), next = Object.assign({}, before, grid.all(found));
+            if (Object.keys(next).join() !== Object.keys(grid.marks).join())
+                grid.marks = next;
+            if (found.length > 0) {
+                grid.settling = true;
+                grid.currentIndex = grid.items.findIndex(item => item?.uri === found[0]);
+                grid.settling = false;
+                grid.anchor = found[0];
+            }
+        }
+
         parent: grid
         anchors.fill: parent
         z: -1
         acceptedButtons: Qt.LeftButton | Qt.RightButton
+        preventStealing: true
         onPressed: mouse => {
             grid.forceActiveFocus();
-            grid.currentIndex = -1;
+            const more = mouse.button === Qt.LeftButton && mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier);
+            if (!more) {
+                grid.currentIndex = -1;
+                grid.mark(-1);
+            }
+            start = Qt.point(mouse.x + grid.contentX, mouse.y + grid.contentY);
+            before = grid.marks;
             if (mouse.button === Qt.RightButton)
                 grid.menuRequested(mouse.x, mouse.y);
         }
+        onPositionChanged: if (pressedButtons & Qt.LeftButton) draw()
+        onReleased: framing = false
+        onCanceled: framing = false
+
+        // Beyond the edge the view goes along.
+        Timer {
+            readonly property real beyond: ground.mouseY < 0 ? ground.mouseY : Math.max(0, ground.mouseY - ground.height)
+            running: ground.framing && beyond !== 0 && grid.contentHeight > grid.height
+            interval: 30
+            repeat: true
+            onTriggered: {
+                const first = grid.originY - grid.topMargin, last = grid.originY + grid.contentHeight + grid.bottomMargin - grid.height;
+                grid.contentY = Math.max(first, Math.min(last, grid.contentY + Math.max(-60, Math.min(60, beyond))));
+                ground.draw();
+            }
+        }
+    }
+
+    Rectangle {
+        objectName: "frame"
+        parent: grid.contentItem
+        visible: ground.framing
+        z: 2
+        x: ground.frame.x
+        y: ground.frame.y
+        width: ground.frame.width
+        height: ground.frame.height
+        color: "transparent"
+        border.color: Theme.ink
+        border.width: grid.pixels.snap(1)
     }
 
     // What is dragged goes through the compositor, so it can be dropped on other programs too.
     Item {
         id: load
-        property var item: null
+        property var uris: []
         Drag.dragType: Drag.Automatic
         // The other side does not hear of keys, so Ctrl counts as the drag begins.
         property bool copy: false
         Drag.supportedActions: copy ? Qt.CopyAction : Qt.CopyAction | Qt.MoveAction
         Drag.proposedAction: copy ? Qt.CopyAction : Qt.MoveAction
-        readonly property string list: (item?.uri ?? "") + "\r\n"
+        readonly property string list: uris.map(uri => uri + "\r\n").join("")
         // Qt sends the first through the desktop portal, and nothing arrives where that is amiss.
         Drag.mimeData: ({ "text/uri-list": list, [grid.ownType]: list })
         Drag.hotSpot: Qt.point(24, 24)
-        Drag.onDragFinished: item = null
+        Drag.onDragFinished: uris = []
     }
 
     // Files came down at a place of the grid. Without \a movable they stay where they are too.
@@ -212,7 +388,7 @@ GridView {
         id: cell
         required property int index
         readonly property var item: grid.items[index] ?? null
-        readonly property bool lit: GridView.isCurrentItem || grid.target === index
+        readonly property bool lit: !!grid.marks[item?.uri] || grid.target === index
 
         objectName: "cell" + index
         width: grid.cellWidth
@@ -269,29 +445,46 @@ GridView {
 
         MouseArea {
             id: area
-            anchors.fill: parent
+            // Between the icons there is room to begin a frame.
+            x: Math.min(icon.x, name.x) - 3
+            width: cell.width - 2 * x
+            height: Math.min(cell.height, name.y + name.height)
+            property bool dragged: false
+            // Whether it was selected before it was pressed.
+            property bool already: false
             acceptedButtons: Qt.LeftButton | Qt.RightButton
-            drag.target: pressedButtons & Qt.LeftButton && cell.item && grid.movable(cell.item) ? load : null
+            drag.target: pressedButtons & Qt.LeftButton && cell.item && grid.ready && grid.movable(cell.item) ? load : null
             drag.onActiveChanged: {
                 if (drag.active) {
-                    load.item = cell.item;
+                    dragged = true;
+                    load.uris = grid.chosen.filter(item => grid.movable(item)).map(item => item.uri);
                     load.Drag.imageSource = icon.source;
                 }
                 load.Drag.active = drag.active;
             }
             onPressed: mouse => {
                 grid.forceActiveFocus();
-                grid.clicked = true;
-                grid.currentIndex = cell.index;
-                grid.clicked = false;
+                dragged = false;
+                already = !!grid.marks[cell.item.uri];
+                grid.press(cell.index, mouse.button === Qt.LeftButton ? mouse.modifiers : Qt.NoModifier);
                 if (mouse.button === Qt.RightButton) {
                     const at = mapToItem(grid, mouse.x, mouse.y);
                     grid.menuRequested(at.x, at.y);
                 }
             }
             onPositionChanged: mouse => { if (!drag.active) load.copy = (mouse.modifiers & Qt.ControlModifier) !== 0; }
+            // Several can be dragged by one of them, so only a click without a drag changes them.
+            onClicked: mouse => {
+                if (mouse.button !== Qt.LeftButton || dragged || !cell.item)
+                    return;
+                if (mouse.modifiers & Qt.ControlModifier) {
+                    if (already)
+                        grid.marks = grid.all(Object.keys(grid.marks).filter(uri => uri !== cell.item.uri));
+                } else if (!(mouse.modifiers & Qt.ShiftModifier))
+                    grid.mark(cell.index);
+            }
             onDoubleClicked: mouse => {
-                if (mouse.button === Qt.LeftButton)
+                if (mouse.button === Qt.LeftButton && !(mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)))
                     grid.opened(cell.item);
             }
         }

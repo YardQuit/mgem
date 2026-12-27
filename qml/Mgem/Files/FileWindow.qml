@@ -22,14 +22,14 @@ FrameWindow {
     readonly property string home: places.home
     readonly property bool atTop: folder === home || folder.replace(/\/$/, "") === Listing.driveOf(folder) || Listing.parentOf(folder) === ""
     property string order: "name"
-    /*! What to select once the folder is read. */
-    property string wanted: ""
+    /*! What to select once the folder is read, by URIs. */
+    property var wanted: []
     /*! A message in the info line, until something else is done. */
     property string notice: ""
 
     function show(uri: string, selected: string) {
         notice = "";
-        wanted = selected;
+        wanted = selected !== "" ? [selected] : [];
         folder = uri;
     }
 
@@ -44,20 +44,28 @@ FrameWindow {
     }
 
     function arrange() {
-        const keep = wanted || (grid.selected?.uri ?? "");
-        wanted = "";
-        grid.items = Listing.sorted(reader.items, order);
-        grid.select(keep);
+        const next = wanted;
+        wanted = [];
+        fill(Listing.sorted(reader.items, order), next);
+    }
+
+    // A message stays when it is not the person who changes what is selected.
+    property bool filling: false
+    function fill(items: var, wanted: var) {
+        filling = true;
+        grid.show(items, wanted);
+        filling = false;
     }
 
     /*! Whether files are being changed. The program must not end before that is done. */
     readonly property bool busy: changes.busy
+    readonly property var chosen: grid.chosen.map(item => item.uri)
     readonly property bool inTrash: folder.startsWith("trash:")
     readonly property bool ours: folder.startsWith("file:///")
 
     title: Listing.titleOf(folder, home)
     info: notice || changes.doing || (reader.loading ? "Reading..." : reader.error ? "Cannot be read: " + reader.error + "."
-        : Listing.summary(reader.items))
+        : Listing.summary(reader.items, grid.chosen))
     implicitWidth: 700
     implicitHeight: 480
     flickable: grid
@@ -84,14 +92,18 @@ FrameWindow {
 
     Changes {
         id: changes
+        // What was said before is over when something else is done.
+        onBusyChanged: if (busy) win.notice = ""
         onTold: reason => win.notice = reason
-        onMade: uri => {
-            if (Listing.parentOf(uri) !== win.folder.replace(/(.)\/$/, "$1"))
+        onNoted: text => win.notice = text
+        onMade: uris => {
+            const here = uris.filter(uri => Listing.parentOf(uri) === win.folder.replace(/(.)\/$/, "$1"));
+            if (here.length === 0)
                 return;
-            if (reader.items.some(item => item.uri === uri))
-                grid.select(uri);
+            if (here.every(uri => reader.items.some(item => item.uri === uri)))
+                win.fill(grid.items, here);
             else
-                win.wanted = uri;
+                win.wanted = here;
         }
         onDone: reader.refresh()
     }
@@ -101,10 +113,13 @@ FrameWindow {
         anchors.fill: parent
         pixels: win.pixels
         onOpened: item => win.open(item)
-        onSelectedChanged: win.notice = ""
+        ready: !reader.loading
+        onMarksChanged: if (!win.filling) win.notice = ""
         onMenuRequested: (x, y) => menu.openAt(grid, x, y)
         onRenameRequested: item => { if (win.ours) changes.rename(item); }
-        onTrashRequested: item => { if (win.ours) changes.trash([item.uri]); }
+        onTrashRequested: items => { if (win.ours && win.chosen.length > 0) changes.trash(win.chosen); }
+        onCopyRequested: (items, cut) => { if (win.ours && win.chosen.length > 0) changes.copy(win.chosen, cut); }
+        onPasteRequested: { if (win.ours) changes.paste(win.folder); }
         onDropped: (uris, item, copy) => changes.bring(uris, item?.uri ?? win.folder, copy)
 
         Shortcut { sequences: ["Backspace", "Alt+Up"]; onActivated: win.up() }
@@ -128,16 +143,20 @@ FrameWindow {
         MenuItem { line: true }
         MenuItem { text: "New folder..."; present: win.ours; onTriggered: changes.newFolder(win.folder) }
         MenuItem { text: "Rename..."; keys: "F2"; present: win.ours; enabled: grid.selected !== null; onTriggered: changes.rename(grid.selected) }
-        MenuItem { text: "Duplicate"; present: win.ours; enabled: grid.selected !== null; onTriggered: changes.bring([grid.selected.uri], win.folder, true) }
-        MenuItem { text: "Move to Trash"; keys: "Del"; present: win.ours; enabled: grid.selected !== null; onTriggered: changes.trash([grid.selected.uri]) }
+        MenuItem { text: "Duplicate"; present: win.ours; enabled: win.chosen.length > 0; onTriggered: changes.bring(win.chosen, win.folder, true) }
+        MenuItem { text: "Cut"; keys: "^X"; present: win.ours; enabled: win.chosen.length > 0; onTriggered: changes.copy(win.chosen, true) }
+        MenuItem { text: "Copy"; keys: "^C"; present: win.ours; enabled: win.chosen.length > 0; onTriggered: changes.copy(win.chosen, false) }
+        MenuItem { text: "Paste"; keys: "^V"; present: win.ours; onTriggered: changes.paste(win.folder) }
+        MenuItem { text: "Move to Trash"; keys: "Del"; present: win.ours; enabled: win.chosen.length > 0; onTriggered: changes.trash(win.chosen) }
         MenuItem {
             text: "Put back"
             present: win.inTrash
             // What is inside a folder there has no place of its own to go back to.
-            enabled: grid.selected !== null && Listing.parentOf(grid.selected.uri) === "trash:///"
-            onTriggered: changes.restore(grid.selected.uri)
+            enabled: win.chosen.length > 0 && win.chosen.every(uri => Listing.parentOf(uri) === "trash:///")
+            onTriggered: changes.restore(win.chosen)
         }
         MenuItem { text: "Empty Trash..."; present: win.inTrash; enabled: reader.items.length > 0; onTriggered: changes.emptyTrash() }
+        MenuItem { text: "Select all"; keys: "^A"; enabled: reader.items.length > 0; onTriggered: grid.selectAll() }
         MenuItem { line: true }
         MenuItem { text: "Sort by name"; checked: win.order === "name"; onTriggered: win.order = "name" }
         MenuItem { text: "Sort by date"; checked: win.order === "date"; onTriggered: win.order = "date" }

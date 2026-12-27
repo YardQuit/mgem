@@ -22,6 +22,8 @@ Item {
     SignalSpy { id: renames; target: grid; signalName: "renameRequested" }
     SignalSpy { id: drops; target: grid; signalName: "dropped" }
     SignalSpy { id: refusals; target: grid; signalName: "dropRefused" }
+    SignalSpy { id: copies; target: grid; signalName: "copyRequested" }
+    SignalSpy { id: pastes; target: grid; signalName: "pasteRequested" }
     SignalSpy { id: trashes; target: grid; signalName: "trashRequested" }
 
     TestCase {
@@ -80,7 +82,156 @@ Item {
             keyClick(Qt.Key_F2);
             keyClick(Qt.Key_Delete);
             compare(renames.signalArguments[0][0].name, "banana");
-            compare(trashes.signalArguments[0][0].name, "banana");
+            compare(trashes.signalArguments[0][0].map(item => item.name), ["banana"]);
+        }
+
+        function names(): string {
+            return grid.chosen.map(item => item.name).join();
+        }
+
+        function test_several_with_the_mouse() {
+            const click = (index, modifiers) => mouseClick(grid, middle(index).x, middle(index).y, Qt.LeftButton, modifiers);
+            click(1, Qt.NoModifier);
+            click(3, Qt.ControlModifier);
+            compare([names(), grid.selected], ["banana,cheese", null], "several are not the one that is selected");
+            click(1, Qt.ControlModifier);
+            compare([names(), grid.selected.name], ["cheese", "cheese"], "Ctrl takes one out again");
+            click(1, Qt.NoModifier);
+            click(4, Qt.ShiftModifier);
+            compare(names(), "banana,bread,cheese,egg");
+            click(0, Qt.ShiftModifier);
+            compare(names(), "apple,banana", "Shift goes from the same one");
+            mouseClick(grid, middle(1).x, middle(1).y, Qt.RightButton);
+            compare(names(), "apple,banana", "the menu is for all of them");
+            mouseClick(grid, middle(3).x, middle(3).y, Qt.RightButton);
+            compare(names(), "cheese", "or for another one");
+            click(4, Qt.ControlModifier);
+            mousePress(grid, middle(3).x, middle(3).y);
+            compare(names(), "cheese,egg", "they stay while they may be dragged");
+            mouseRelease(grid, middle(3).x, middle(3).y);
+            compare(names(), "cheese");
+        }
+
+        function test_several_with_the_keys() {
+            grid.currentIndex = 1;
+            keyClick(Qt.Key_Right, Qt.ShiftModifier);
+            keyClick(Qt.Key_Right, Qt.ShiftModifier);
+            compare(names(), "banana,bread,cheese");
+            keyClick(Qt.Key_Left, Qt.ShiftModifier);
+            compare(names(), "banana,bread");
+            keyClick(Qt.Key_Home, Qt.ShiftModifier);
+            compare(names(), "apple,banana");
+            keyClick(Qt.Key_Left);
+            compare(names(), "apple", "at the edge several become one");
+            keyClick(Qt.Key_A, Qt.ControlModifier);
+            compare(grid.chosen.length, 6);
+            renames.clear();
+            keyClick(Qt.Key_Return);
+            keyClick(Qt.Key_F2);
+            compare([opens.count, renames.count], [0, 0], "these are for one");
+            trashes.clear();
+            keyClick(Qt.Key_Delete);
+            compare(trashes.signalArguments[0][0].length, 6);
+            keyClick(Qt.Key_Escape);
+            compare(names(), "");
+        }
+
+        function test_clipboard_keys() {
+            copies.clear();
+            pastes.clear();
+            keyClick(Qt.Key_C, Qt.ControlModifier);
+            compare(copies.count, 0, "nothing is selected");
+            grid.currentIndex = 1;
+            keyClick(Qt.Key_Right, Qt.ShiftModifier);
+            keyClick(Qt.Key_C, Qt.ControlModifier);
+            keyClick(Qt.Key_X, Qt.ControlModifier);
+            compare(copies.signalArguments.map(given => [given[0].length, given[1]]), [[2, false], [2, true]]);
+            grid.items = [];
+            keyClick(Qt.Key_V, Qt.ControlModifier);
+            compare(pastes.count, 1, "also in an empty folder");
+        }
+
+        function test_frame() {
+            const from = middle(1), to = middle(2), frame = findChild(grid, "frame");
+            // From the gap at the left of the second to the middle of the third.
+            const draw = modifiers => {
+                mousePress(grid, from.x - 47, from.y, Qt.LeftButton, modifiers);
+                mouseMove(grid, from.x, from.y + 5, -1, Qt.LeftButton);
+                mouseMove(grid, to.x, to.y + 5, -1, Qt.LeftButton);
+            };
+            draw(Qt.NoModifier);
+            verify(frame.visible);
+            compare(names(), "banana,bread");
+            mouseMove(grid, from.x, from.y + 5, -1, Qt.LeftButton);
+            compare(names(), "banana", "a smaller frame has less in it");
+            mouseRelease(grid, from.x, from.y + 5);
+            verify(!frame.visible);
+            compare(names(), "banana");
+            grid.currentIndex = 4;
+            draw(Qt.ControlModifier);
+            mouseRelease(grid, to.x, to.y + 5);
+            compare(names(), "banana,bread,egg", "Ctrl adds to what was selected");
+        }
+
+        function test_frame_knows_where_items_are_data() {
+            return [{ tag: "window", flow: GridView.FlowLeftToRight }, { tag: "desktop", flow: GridView.FlowTopToBottom }];
+        }
+
+        function test_frame_knows_where_items_are(row) {
+            grid.flow = row.flow;
+            // Every remainder of a line, at both flows.
+            for (let size = 260; size < 480; size += 7) {
+                grid.parent.width = size + 40;
+                grid.parent.height = size;
+                grid.forceLayout();
+                for (let index = 0; index < 6; index++) {
+                    const cell = grid.itemAtIndex(index);
+                    if (cell)
+                        compare(grid.within(Qt.rect(cell.x + 40, cell.y + 20, 5, 5)), [grid.items[index].uri], `${index} at ${size}`);
+                }
+            }
+            grid.parent.width = 480;
+            grid.parent.height = 300;
+            grid.flow = GridView.FlowLeftToRight;
+        }
+
+        function test_selection_stays_when_the_folder_changes() {
+            grid.currentIndex = 1;
+            keyClick(Qt.Key_Right, Qt.ShiftModifier);
+            let changes = 0;
+            const count = () => changes++;
+            grid.marksChanged.connect(count);
+            grid.show(parent.entries(["aaa", "apple", "banana", "bread", "cheese"]), []);
+            compare([names(), changes, grid.currentIndex], ["banana,bread", 0, 3]);
+            grid.show(parent.entries(["aaa", "bread", "cheese"]), []);
+            compare([names(), changes], ["bread", 1], "one that is gone is not selected");
+            grid.show(parent.entries(["aaa", "banana", "bread", "cheese"]), []);
+            compare(names(), "bread", "nor when it comes back");
+            grid.show(grid.items, ["file:///tmp/aaa", "file:///tmp/cheese"]);
+            compare(names(), "aaa,cheese");
+            grid.marksChanged.disconnect(count);
+        }
+
+        function test_nothing_is_done_with_items_of_another_folder() {
+            keyClick(Qt.Key_A, Qt.ControlModifier);
+            grid.ready = false;
+            for (const spy of [trashes, copies, opens, renames])
+                spy.clear();
+            keyClick(Qt.Key_Delete);
+            keyClick(Qt.Key_X, Qt.ControlModifier);
+            grid.currentIndex = 1;
+            keyClick(Qt.Key_Return);
+            keyClick(Qt.Key_F2);
+            compare([trashes.count, copies.count, opens.count, renames.count], [0, 0, 0, 0]);
+            grid.ready = true;
+        }
+
+        function test_shift_from_an_item_that_is_gone() {
+            grid.currentIndex = 1;
+            keyClick(Qt.Key_Right, Qt.ShiftModifier);
+            grid.show(parent.entries(["bread", "cheese", "egg"]), []);
+            mouseClick(grid, middle(2).x, middle(2).y, Qt.LeftButton, Qt.ShiftModifier);
+            compare(names(), "egg");
         }
 
         function test_double_click() {

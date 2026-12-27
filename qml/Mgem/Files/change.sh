@@ -97,6 +97,7 @@ folder="$path"
 shift 2
 part=""
 work=""
+many=$# left=0 first="" why=""
 errors="$(mktemp)"
 # Works in the folder that was entered and not by its name, which someone else may have given
 # to another one meanwhile.
@@ -135,14 +136,21 @@ copy_with() { # what is kept
     return "$code"
 }
 
+# Leaves out a file. The others are not held up by it.
+skip() {
+    [ "$many" = 1 ] && fail "$1"
+    left=$((left + 1))
+    [ "$left" = 1 ] && first="$name" why="$1"
+}
+
 for uri in "$@"; do
     to_path "$uri"
     from="$path"
     name="${from##*/}"
-    [ -n "$name" ] && there "$from" || fail "The file is gone"
+    [ -n "$name" ] && there "$from" || { skip "The file is gone"; continue; }
     if [ -d "$from" ] && [ ! -L "$from" ]; then
         inner="$(realpath -z -- "$folder" | tr '\0' '/'; echo .)" outer="$(realpath -z -- "$from" | tr '\0' '/'; echo .)"
-        [[ ${inner%.} != "${outer%.}"* ]] || fail "A folder cannot be put into itself"
+        [[ ${inner%.} != "${outer%.}"* ]] || { skip "A folder cannot be put into itself"; continue; }
     fi
     does=copy
     [ "$how" = bring ] && [ "$(stat -c %d -- "$from")" = "$(stat -c %d -- "$folder/.")" ] && does=move
@@ -158,7 +166,10 @@ for uri in "$@"; do
                 there "$to" || break
             done
         fi
-        there "$to" && fail "There is something with that name already"
+        if there "$to"; then
+            skip "There is something with that name already"
+            continue
+        fi
     fi
     if [ "$does" = move ]; then
         put "$from" "$to"
@@ -186,4 +197,5 @@ for uri in "$@"; do
     rmdir -- "$part" && part=""
     uri_of "$to"
 done
+[ "$left" = 0 ] || fail "$left of $many were left out, such as ${first//$'\n'/ }: $why"
 exit 0

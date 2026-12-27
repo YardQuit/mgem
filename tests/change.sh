@@ -141,6 +141,14 @@ ln -s "$here" "$away/way"
 check "nor by a link" "$(back "$(uri "$away/.Trash/files/x")" "$away/way/x") $(back "$(uri "$away/.Trash/files/x")" "$away/../..$here/x")" "$other $other"
 
 fresh
+echo one > "$here/a/one.txt"; echo two > "$here/a/two.txt"; echo mine > "$here/b/one.txt"
+check "a name that is taken does not hold up the others" "$(try bring "$(uri "$here/b")" "$(uri "$here/a/one.txt")" "$(uri "$here/a/two.txt")") $(cat "$here/a/one.txt" "$here/b/one.txt" "$here/b/two.txt" | xargs)" \
+    "1 1 of 2 were left out, such as one.txt: There is something with that name already one mine two"
+echo three > "$here/a/three.txt"
+check "nor one that is gone, nor a folder into itself" "$(try bring "$(uri "$here/b")" "$(uri "$here/a/gone")" "$(uri "$here/b")" "$(uri "$here/a/three.txt")") $(ls "$here/b" | xargs)" \
+    "1 2 of 3 were left out, such as gone: The file is gone one.txt three.txt two.txt"
+
+fresh
 head -c 1500M /dev/zero > "$here/a/big" 2> /dev/null
 bash "$change" copy "$(uri "$here/b")" "$(uri "$here/a/big")" & job=$!
 for _ in $(seq 100); do ls -A "$here/b" | grep -q part && break; sleep 0.01; done

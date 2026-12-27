@@ -214,10 +214,15 @@ function sizeText(bytes) {
     return (bytes / unit).toLocaleString(Qt.locale(), "f", 1) + " " + name;
 }
 
-/** Returns the info line of a folder. Folders in it count as items, not with their contents. */
-function summary(items) {
+/**
+ * Returns the info line of a folder, or of the \a chosen items when they are several. Folders in it
+ * count as items, not with their contents.
+ */
+function summary(items, chosen = []) {
     if (items.length === 0)
         return "No items.";
+    if (chosen.length > 1)
+        return `${sizeText(chosen.reduce((sum, item) => sum + item.size, 0))} in ${chosen.length} of ${items.length} items.`;
     const bytes = items.reduce((sum, item) => sum + item.size, 0);
     return `${sizeText(bytes)} used in ${Number(items.length).toLocaleString(Qt.locale(), "f", 0)} item${items.length === 1 ? "" : "s"}.`;
 }

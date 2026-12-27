@@ -31,21 +31,22 @@ Item {
     /*! What cannot be noticed by itself is to be looked at again. */
     signal refreshed
 
-    readonly property int rows: Math.max(1, Math.floor((height - grid.topMargin) / grid.cellHeight))
+    readonly property int rows: grid.perLine
 
-    /*! A file that was just made and is to be selected. */
-    property string made: ""
+    /*! Files that were just made and are to be selected, by URIs. */
+    property var made: []
+    /*! The selected files, by URIs, or none when something else is selected with them. */
+    readonly property var chosen: grid.chosen.every(isFile) ? grid.chosen.map(item => item.uri) : []
 
     function isFile(item: var): bool {
         return files.items.some(file => file.uri === item?.uri);
     }
 
     function arrange() {
-        const kept = isFile({ uri: made }) ? made : grid.selected?.uri ?? "";
-        if (kept === made)
-            made = "";
-        grid.items = Desktop.arrange(places, drives, Listing.sorted(files.items, "name"), trash.items.length > 0, rows);
-        grid.select(kept);
+        const wanted = made.filter(uri => isFile({ uri: uri }));
+        if (wanted.length > 0)
+            made = [];
+        grid.show(Desktop.arrange(places, drives, Listing.sorted(files.items, "name"), trash.items.length > 0, rows), wanted);
     }
 
     function open(item: var) {
@@ -84,9 +85,9 @@ Item {
     Changes {
         id: changes
         onTold: reason => root.refused(reason)
-        onMade: uri => {
+        onMade: uris => {
             files.refresh();
-            root.made = uri;
+            root.made = uris;
         }
         onDone: {
             files.refresh();
@@ -102,7 +103,9 @@ Item {
         refuses: item => !!item.drive
         onDropRefused: root.refused(qsTr("Open the drive and drop the files in its window."))
         onRenameRequested: item => { if (root.isFile(item)) changes.rename(item); }
-        onTrashRequested: item => { if (root.isFile(item)) changes.trash([item.uri]); }
+        onTrashRequested: items => { if (root.chosen.length > 0) changes.trash(root.chosen); }
+        onCopyRequested: (items, cut) => { if (root.chosen.length > 0) changes.copy(root.chosen, cut); }
+        onPasteRequested: changes.paste(places.desktop)
         onDropped: (uris, item, copy) => changes.bring(uris, item?.uri ?? places.desktop, copy)
         anchors.fill: parent
         flow: GridView.FlowTopToBottom
@@ -125,7 +128,10 @@ Item {
         MenuItem { line: true }
         MenuItem { text: "New folder..."; onTriggered: changes.newFolder(places.desktop) }
         MenuItem { text: "Rename..."; keys: "F2"; enabled: root.isFile(grid.selected); onTriggered: changes.rename(grid.selected) }
-        MenuItem { text: "Move to Trash"; keys: "Del"; enabled: root.isFile(grid.selected); onTriggered: changes.trash([grid.selected.uri]) }
+        MenuItem { text: "Cut"; keys: "^X"; enabled: root.chosen.length > 0; onTriggered: changes.copy(root.chosen, true) }
+        MenuItem { text: "Copy"; keys: "^C"; enabled: root.chosen.length > 0; onTriggered: changes.copy(root.chosen, false) }
+        MenuItem { text: "Paste"; keys: "^V"; onTriggered: changes.paste(places.desktop) }
+        MenuItem { text: "Move to Trash"; keys: "Del"; enabled: root.chosen.length > 0; onTriggered: changes.trash(root.chosen) }
         MenuItem { text: "Empty Trash..."; enabled: trash.items.length > 0; onTriggered: changes.emptyTrash() }
         MenuItem { line: true }
         MenuItem {

@@ -13,14 +13,16 @@ Scope {
     id: changes
 
     /*! Whether something is being done or waits for its turn. */
-    readonly property bool busy: current !== null
+    readonly property bool busy: current !== null || waiting.length > 0
     /*! What is being done, for a line in the window, or empty. */
     readonly property string doing: current?.doing ?? ""
 
     /*! Something was not done. \a reason is a sentence. */
     signal told(reason: string)
-    /*! A file or folder has this new URI. */
-    signal made(uri: string)
+    /*! Something was done that cannot be seen. \a text is a sentence. */
+    signal noted(text: string)
+    /*! Files or folders have these new URIs. */
+    signal made(uris: var)
     /*! A change is over, whether it came about or not. */
     signal done
 
@@ -48,12 +50,14 @@ Scope {
 
     /*! Moves files to the trash. */
     function trash(uris: var) {
-        start(["trash", ...uris], "");
+        if (fits(uris))
+            start(["trash", ...uris], "");
     }
 
-    /*! Puts a file of the trash back where it was. */
-    function restore(uri: string) {
-        start(["restore", uri], "");
+    /*! Puts files of the trash back where they were. */
+    function restore(uris: var) {
+        if (fits(uris))
+            start(["restore", ...uris], "");
     }
 
     /*! Empties the trash, after a question. */
@@ -66,21 +70,77 @@ Scope {
         moved, and to another one copied; with \a copy they are copied in any case.
     */
     function bring(uris: var, folder: string, copy: bool) {
+        carry(uris, folder, copy, false);
+    }
+
+    // With \a cut the files are those that were cut, which is over once they are moved.
+    function carry(uris: var, folder: string, copy: bool, cut: bool) {
         if (uris.length === 0)
             told(qsTr("Only files on this computer and its drives can be put here."));
-        else if (uris.join().length > 100000)
-            // The system allows a program no more.
-            told(qsTr("These are too many files at once. Drag the folder they are in."));
+        else if (!fits(uris))
+            return;
         else if (folder.startsWith("trash:") && copy)
             throwing.ask(uris);
         else if (folder.startsWith("trash:"))
             trash(uris);
         else
-            start([copy ? "copy" : "bring", folder, ...uris], qsTr("Copying..."));
+            start([copy ? "copy" : "bring", folder, ...uris], qsTr("Copying..."), cut);
     }
 
-    function start(work: var, doing: string) {
-        waiting = waiting.concat({ work: work, doing: doing });
+    /*! Offers files on the clipboard. When they are \a cut, \l paste moves them. */
+    function copy(uris: var, cut: bool) {
+        if (!fits(uris))
+            return;
+        // It stays after the window, so that they can still be pasted.
+        Quickshell.execDetached(["bash", clipboard.script, cut ? "cut" : "copy", ...uris]);
+        const what = uris.length === 1 ? Listing.shown(Listing.nameOf(uris[0])) : qsTr("%1 items").arg(uris.length);
+        noted(cut ? qsTr("%1: to be moved with Paste.").arg(what) : qsTr("%1: copied to the clipboard.").arg(what));
+    }
+
+    /*! Brings the files on the clipboard to \a folder. What another program offers is copied. */
+    function paste(folder: string) {
+        start(["paste", folder], "");
+    }
+
+    // The system allows a program no more.
+    function fits(uris: var): bool {
+        const few = uris.join().length <= 100000;
+        if (!few)
+            told(qsTr("These are too many files at once. Take the folder they are in."));
+        return few;
+    }
+
+    Process {
+        id: clipboard
+        readonly property string script: Listing.pathOf(Qt.resolvedUrl("clipboard.sh").toString())
+        property int left: 0
+        property int code: 0
+        command: ["bash", script, "paste"]
+
+        function part() {
+            if (--left > 0)
+                return;
+            const text = offered.text, cut = text.startsWith("move\n");
+            const uris = Listing.filesIn(text.slice(text.indexOf("\n") + 1));
+            if (code !== 0)
+                changes.told(qsTr("The clipboard could not be read. Copy the files again."));
+            else if (uris.length === 0)
+                changes.told(qsTr("There are no files on the clipboard."));
+            else
+                changes.carry(uris, changes.current.work[1], !cut, cut);
+            changes.current = null;
+            changes.next();
+        }
+
+        stdout: StdioCollector { id: offered; onStreamFinished: clipboard.part() }
+        onExited: code => {
+            clipboard.code = code;
+            part();
+        }
+    }
+
+    function start(work: var, doing: string, cut = false) {
+        waiting = waiting.concat({ work: work, doing: doing, cut: cut });
         next();
     }
 
@@ -89,6 +149,11 @@ Scope {
             return;
         current = waiting[0];
         waiting = waiting.slice(1);
+        if (current.work[0] === "paste") {
+            clipboard.left = 2;
+            clipboard.running = true;
+            return;
+        }
         job.left = 3;
         job.exec(["bash", Listing.pathOf(Qt.resolvedUrl("change.sh").toString()), ...current.work]);
     }
@@ -104,12 +169,14 @@ Scope {
                 return;
             const uris = names.text.trim().split("\n").filter(uri => uri !== "");
             const reason = errors.text.trim().split("\n").pop();
+            if (changes.current.cut && uris.length > 0)
+                Quickshell.execDetached(["bash", clipboard.script, "used"]);
             changes.current = null;
             if (uris.length > 0)
-                changes.made(uris[uris.length - 1]);
+                changes.made(uris);
             changes.done();
             if (code !== 0)
-                changes.told(qsTr("Not done: %1.").arg(reason || qsTr("it was broken off")));
+                changes.told(qsTr("Not done: %1.").arg(Listing.shown(reason) || qsTr("it was broken off")));
             changes.next();
         }
 

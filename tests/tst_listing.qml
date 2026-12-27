@@ -188,6 +188,7 @@ TestCase {
         compare(Listing.summary([]), "No items.");
         compare(Listing.summary([{ size: 1 }]), "1 byte used in 1 item.");
         verify(/^48.?213 bytes used in 2 items\.$/.test(Listing.summary([{ size: 48000 }, { size: 213 }])));
+        compare(Listing.summary([{ size: 1 }, { size: 2 }, { size: 4 }], [{ size: 1 }, { size: 4 }]), "5 bytes in 2 of 3 items.");
         verify(/^3.2 GB$/.test(Listing.sizeText(3.2e9)));
         verify(/^1.0 MB$/.test(Listing.sizeText(1e6)));
     }
