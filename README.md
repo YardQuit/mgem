@@ -189,8 +189,9 @@ are made at once, after an administrator's password.
   are on another zone, which NetworkManager remembers for that network, or changes the usual zone
   of all networks without one. It asks first when a zone is wide open. NetworkManager lets an
   administrator change the zone of a network without the password. It needs firewalld.
-- `mgem-ssh` switches remote login on and off, and lists the keys that may log in to your
-  account. Add a key by pasting the line of the other computer's `.pub` file. Search
+- `mgem-ssh` switches remote login on and off. Root is refused, or let in with a key and never
+  with a password. Everyone else can be let in with keys only, once your account has a key. It
+  also lists the keys that may log in to your account. Add a key by pasting the line of the other computer's `.pub` file. Search
   finds a key by its name, kind or fingerprint; Ctrl+F goes there.
 - `mgem-users` makes and removes accounts, changes passwords and says who is an administrator.
   For a new account it asks for the full name, the username, the password, whether it is an

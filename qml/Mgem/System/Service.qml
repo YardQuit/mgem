@@ -29,10 +29,19 @@ Scope {
 
     /*! Starts it now and with the computer, or stops both. An administrator's password is asked for. */
     function set(on: bool) {
+        run(name, on);
+    }
+
+    /*! Changes something of the service, such as "root" of "ssh". An administrator's password is asked for. */
+    function setPart(part: string, on: bool) {
+        run(name + "-" + part, on);
+    }
+
+    function run(what: string, on: bool) {
         if (change.running)
             return;
         trouble = "";
-        change.exec(["pkexec", "/usr/libexec/mgem-service", name + (on ? "-on" : "-off")]);
+        change.exec(["pkexec", "/usr/libexec/mgem-service", what + (on ? "-on" : "-off")]);
     }
 
     function look() {

@@ -109,6 +109,14 @@ TestCase {
         verify(!KeyRules.looksRight("-----BEGIN OPENSSH PRIVATE KEY-----"));
     }
 
+    function test_login() {
+        compare(LoginRules.read(""), { root: null, passwords: null });
+        compare(LoginRules.read("PubkeyAuthentication yes\nPermitRootLogin no\n"), { root: false, passwords: null });
+        compare(LoginRules.read("PermitRootLogin prohibit-password\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n"),
+            { root: true, passwords: false });
+        compare(LoginRules.read("PasswordAuthentication yes\n").passwords, true);
+    }
+
     function test_passwords() {
         for (const [text, fits] of [["1234567", false], ["12345678", true], ["\u20ac".repeat(85), true], ["\u20ac".repeat(86), false], ["abcdefgh\n", false]])
             compare(UserRules.fits(text), fits, text);

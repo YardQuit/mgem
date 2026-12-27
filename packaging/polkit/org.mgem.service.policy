@@ -26,6 +26,50 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mgem-service</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">ssh-off</annotate>
   </action>
+  <action id="org.mgem.service.ssh-root-off">
+    <description>Refuse root by SSH</description>
+    <message>An administrator's password is needed so that nobody can log in as root from other computers by SSH.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mgem-service</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">ssh-root-off</annotate>
+  </action>
+  <action id="org.mgem.service.ssh-root-on">
+    <description>Let root in by SSH</description>
+    <message>An administrator's password is needed to let the root account be logged in to by SSH, with a key only. Root can do everything on this computer.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mgem-service</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">ssh-root-on</annotate>
+  </action>
+  <action id="org.mgem.service.ssh-passwords-off">
+    <description>Take only keys by SSH</description>
+    <message>An administrator's password is needed so that SSH takes only keys. An account without a key cannot be logged in to from other computers then.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mgem-service</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">ssh-passwords-off</annotate>
+  </action>
+  <action id="org.mgem.service.ssh-passwords-on">
+    <description>Take passwords by SSH</description>
+    <message>An administrator's password is needed to let every account but root be logged in to by SSH with its password.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mgem-service</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">ssh-passwords-on</annotate>
+  </action>
   <action id="org.mgem.service.firewall-on">
     <description>Switch on the firewall</description>
     <message>An administrator's password is needed to switch on the firewall.</message>

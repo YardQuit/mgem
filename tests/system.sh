@@ -42,6 +42,10 @@ cat > "$state/bin/pkexec" <<SH
 echo "\$*" >> "$state/told"
 [ -e "$state/refuse" ] && exit 126
 case "\$*" in *user-groups*) [ -e "$state/slow" ] && sleep 2; [ -e "$state/no-groups" ] && exit 126; exit 0 ;; esac
+case "\$*" in
+*ssh-root-off) echo "PermitRootLogin no" > /etc/mgem/ssh; exit 0 ;;
+*ssh-passwords-off) echo "PasswordAuthentication no" >> /etc/mgem/ssh; exit 0 ;;
+esac
 case "\$*" in *-on) echo active ;; *) echo inactive ;; esac > "$state/unit"
 SH
 cat > "$state/bin/nmcli" <<SH
@@ -115,16 +119,25 @@ ssh)
     top=145
     for name in one two; do ssh-keygen -q -t ed25519 -N "" -C "$name" -f "$state/$name"; done
     names() { cut -d ' ' -f 3 ~/.ssh/authorized_keys | paste -sd,; }
-    row 0; type "$(cat "$state/one.pub")" -k Return
+    row 1; picture ssh-shut; main; sleep 0.4
+    check "keys only is not to be had without a key" "$(all)" ""
+    row 0; main
+    soon "root is refused" "/usr/libexec/mgem-service ssh-root-off" all; sleep 0.4
+    main; sleep 0.4
+    check "and not a second time" "$(all)" "/usr/libexec/mgem-service ssh-root-off"; rm "$state/told"
+    row 2; type "$(cat "$state/one.pub")" -k Return
     soon "a key is added" one names
-    sleep 0.4; row 1; type "$(cat "$state/two.pub")" -k Return
+    sleep 0.4; row 3; type "$(cat "$state/two.pub")" -k Return
     soon "and another" one,two names
     sleep 0.4; type -M ctrl -k f -m ctrl "TWO"; sleep 0.3; picture ssh-search
     type -k Return -k Return; sleep 0.3; main; sleep 0.6
     check "the one that was searched for is chosen" "$(titles)" SSH,SSH
     type -k Escape; sleep 0.4; type -k Escape; sleep 0.4
     check "Escape ends the search and not the program" "$(titles)" SSH
-    row 0; picture ssh-key; main; sleep 0.6
+    row 1; main
+    soon "with a key, keys only is to be had" "/usr/libexec/mgem-service ssh-passwords-off" all
+    sleep 0.4; picture ssh-rules; rm "$state/told"
+    row 2; picture ssh-key; main; sleep 0.6
     check "removing asks first" "$(titles) $(names)" "SSH,SSH one,two"
     type -k Return
     soon "and is done then" two names

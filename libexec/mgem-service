@@ -1,10 +1,12 @@
 #!/usr/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Switches a service of the system on or off, now and for later, or puts a person's account in
-# groups. The windows for the firewall, SSH and users run it as root through pkexec, whose
+# Switches a service of the system on or off, now and for later, says who may log in by SSH and
+# with what, or puts a person's account in groups. The windows for the firewall, SSH and users run it as root through pkexec, whose
 # prompt has its words for each of these from org.mgem.service.policy. It takes nothing else.
 #   mgem-service ssh-on | ssh-off | firewall-on | firewall-off
+#   mgem-service ssh-root-off | ssh-root-on              root never, or with a key only
+#   mgem-service ssh-passwords-off | ssh-passwords-on    keys only, or passwords too
 #   mgem-service user-groups ACCOUNT GROUP...
 set -u
 PATH=/usr/bin
@@ -44,11 +46,106 @@ join() { # the account and the groups, which are added to those it is in
 present() { # those of the units that the computer has
     for unit; do [ "$(systemctl show --property=LoadState --value -- "$unit")" = loaded ] && echo "$unit"; done
 }
+ssh_undo() { # puts the settings of sshd back, unless they were found good
+    trap '' HUP INT TERM
+    [ -z "$checked" ] || return 0
+    # Only once: the old one is gone from its place after that.
+    checked=yes
+    if [ -s "$work/old" ]; then mv "$work/old" "$file"; else rm -f "$file"; fi && return
+    # The only copy there is.
+    kept="${file%.conf}.kept"
+    mv "$work/old" "$kept" 2> /dev/null || { kept="$work/old"; work=""; }
+    return 1
+}
+ssh_end() { ssh_undo; [ -z "$work" ] || rm -rf "$work"; }
+ssh_refuse() {
+    ssh_undo || refuse "$1. $file could not be put back. The old one is $kept"
+    refuse "$1. Nothing was changed"
+}
+ssh_rule() { # "root" and "no" or "prohibit-password", or "passwords" and "yes" or "no"
+    local folder=/etc/ssh/sshd_config.d main=/etc/ssh/sshd_config other said user root passwords problem="" rules=() options=() early
+    umask 077
+    # sshd keeps to the first value it reads, so this goes before the files of others.
+    file="$folder/01-mgem.conf" checked=yes
+    [ -d "$folder" ] || refuse "openssh-server is not installed"
+    exec 9< "$folder" && flock --timeout 15 9 || refuse "The settings of SSH are in use"
+    rm -rf "$folder"/.mgem.*
+    # Beside the file, so that it gets the label that SELinux wants there. sshd reads only *.conf.
+    work="$(mktemp -d "$folder/.mgem.XXXXXX")" || refuse "The settings of SSH cannot be written"
+    trap ssh_end EXIT
+    trap 'trap "" HUP INT TERM; exit 1' HUP INT TERM
+    # An empty one stands for none.
+    if [ -e "$file" ]; then cp -p "$file" "$work/old" || refuse "The settings of SSH cannot be read"; else : > "$work/old"; fi
+
+    # What was chosen before stays. Root is never let in with a password, whatever others have.
+    root="$(sed -nE 's/^[[:space:]]*PermitRootLogin[[:space:]=]+//Ip' "$work/old" | head -n 1)"
+    passwords="$(sed -nE 's/^[[:space:]]*PasswordAuthentication[[:space:]=]+//Ip' "$work/old" | head -n 1)"
+    [ "${root,,}" = no ] && root=no || root=prohibit-password
+    passwords="${passwords,,}"
+    [[ "$passwords" =~ ^(yes|no|)$ ]] || refuse "$file was changed by hand and cannot be read. Nothing was changed"
+    if [ "$1" = root ]; then root="$2"; else passwords="$2"; fi
+    rules=("PermitRootLogin $root")
+    case "$passwords" in
+    # The other ways to ask for a password are left as the system has them.
+    yes) rules+=("PasswordAuthentication yes") ;;
+    no) rules+=("PasswordAuthentication no" "KbdInteractiveAuthentication no" "GSSAPIAuthentication no" "HostbasedAuthentication no"
+        "PubkeyAuthentication yes") ;;
+    esac
+
+    # A part for some people or places goes before what is for all, and the first such part before
+    # the others. So the rules are there twice, and no such part may be read before them.
+    early='^[[:space:]"=]*(match|include)'
+    for other in "$folder"/*.conf; do
+        [[ "$other" < "$file" ]] && grep -qiE "$early" "$other" && refuse "$other decides this. Nothing was changed"
+    done
+    # Up to the line that reads the folder, as Fedora has it.
+    sed '/^Include \/etc\/ssh\/sshd_config\.d\/\*\.conf[[:space:]]*$/,$d' "$main" | grep -qiE "$early" \
+        && refuse "$main decides this. Nothing was changed"
+    checked=""
+    {
+        echo "# Written by MGEM's SSH window, which replaces it. It goes before the other files here."
+        printf '%s\n' "${rules[@]}"
+        # These would let root in with neither a key nor a password.
+        printf '%s\n' "Match User root" "    GSSAPIAuthentication no" "    HostbasedAuthentication no" "Match all"
+        printf '    %s\n' "${rules[@]}"
+    } > "$work/new" && sync "$work/new" && mv "$work/new" "$file" || ssh_refuse "The settings of SSH cannot be written"
+
+    # sshd says what it would do with all its files and with the options it is started with. It
+    # wants a key of the computer, which there is only after its first start.
+    read -ra options < <(sed -n 's/^OPTIONS=//p' /etc/sysconfig/sshd 2> /dev/null | tail -n 1 | tr -d "\"'")
+    [[ " ${options[*]}" != *" -f"* ]] || ssh_refuse "sshd is started with a file of its own"
+    ssh-keygen -q -t ed25519 -N '' -f "$work/key" 2> /dev/null
+    for user in root nobody; do
+        said="$(sshd "${options[@]}" -T -h "$work/key" -C "user=$user,host=other,addr=192.0.2.1,laddr=192.0.2.2,lport=22" 2> /dev/null)" \
+            || ssh_refuse "sshd does not accept its settings"
+        said="${said//without-password/prohibit-password}"
+        for other in "${rules[@]}"; do
+            grep -qixF -- "$other" <<< "$said" || ssh_refuse "Another file of sshd's decides this"
+        done
+        [ "$user" != root ] || [ "$(grep -ciE '^(gssapi|hostbased)authentication no$' <<< "$said")" = 2 ] \
+            || ssh_refuse "Another file of sshd's decides this"
+    done
+    # From here on it is done to the end.
+    trap '' HUP INT TERM
+    checked=yes
+
+    # Those who are logged in stay so.
+    systemctl try-reload-or-restart sshd.service || problem="It was changed, but holds only after a restart"
+    # The folder of sshd is closed to all but root, and the window shows what was chosen.
+    install -d -m 0755 /etc/mgem && printf '%s\n' "${rules[@]}" > "$work/shown" \
+        && install -m 0644 "$work/shown" /etc/mgem/.ssh && mv -T /etc/mgem/.ssh /etc/mgem/ssh || problem="${problem:-It was changed, but cannot be shown}"
+    [ -z "$problem" ] || refuse "$problem"
+    exit 0
+}
 [ "${1:-}" = user-groups ] && (($# > 2)) && join "${@:2}"
 case "$#:${1:-}" in
 1:ssh-on) exec systemctl enable --now sshd.service ;;
 # The socket would start it again for whoever calls.
 1:ssh-off) mapfile -t units < <(present sshd.socket sshd.service) ;;
+1:ssh-root-on) ssh_rule root prohibit-password ;;
+1:ssh-root-off) ssh_rule root no ;;
+1:ssh-passwords-on) ssh_rule passwords yes ;;
+1:ssh-passwords-off) ssh_rule passwords no ;;
 1:firewall-on) exec systemctl enable --now firewalld.service ;;
 1:firewall-off) units=(firewalld.service) ;;
 *) echo "There is no such service" >&2; exit 2 ;;
