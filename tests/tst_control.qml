@@ -178,6 +178,13 @@ Item {
             compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0);
         }
 
+        function test_own_buttons() {
+            panel.current = 0;
+            press("ownClose-false");
+            compare(scene.asked, { ownClose: false });
+            compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0);
+        }
+
         // Every button and slider of these pages asks for something that the settings allow.
         function test_pointer_and_keyboard_data() {
             return [{ tag: "leftHanded", page: 1 }, { tag: "pointerAcceleration", page: 1 }, { tag: "padTap", page: 1 },

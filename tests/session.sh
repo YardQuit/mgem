@@ -16,6 +16,10 @@ mkdir "$WORK/bin" "$CHOSEN"
 # A file for each key that was chosen; without one the key has its usual value.
 cat > "$WORK/bin/gsettings" <<'EOF'
 #!/usr/bin/sh
+case "$2 $3" in
+    "org.gnome.desktop.wm.preferences button-layout") ;;
+    *button-layout | *wm.preferences*) echo "no such key" >&2; exit 1 ;;
+esac
 case "$1" in
     get) cat "$CHOSEN/$3" 2>/dev/null || echo "'usual $3'" ;;
     set) case "$4" in "'"*) echo "$4" ;; *) echo "'$4'" ;; esac > "$CHOSEN/$3" ;;
@@ -28,6 +32,7 @@ cat > "$WORK/bin/start-hyprland" <<'EOF'
 for key in gtk-theme icon-theme color-scheme font-name monospace-font-name; do
     gsettings set org.gnome.desktop.interface "$key" "of MGEM"
 done
+gsettings set org.gnome.desktop.wm.preferences button-layout ":"
 trap 'sleep 0.2; echo ended > "$HOME/ended"; exit' TERM
 sleep "${LASTS:-0.1}" &
 wait
@@ -45,6 +50,7 @@ check "nothing is left behind" "$(ls "$SAVED" 2>/dev/null)" ""
 
 echo "'prefer-dark'" > "$CHOSEN/color-scheme"
 echo "'Some Sans Bold 11'" > "$CHOSEN/font-name"
+echo "'close,minimize:'" > "$CHOSEN/button-layout"
 before="$(chosen)"
 "$SESSION"
 check "some chosen before" "$(chosen)" "$before"

@@ -36,6 +36,8 @@ const settingRules = {
     textNumbers: { value: true },
     clickFocus: { value: false },
     firefoxTitle: { value: false },
+    // Whether programs that draw a title bar themselves have a close button in it.
+    ownClose: { value: true },
     dimOthers: { value: 0, from: 0, to: 60 },
     // By how many percent a step of the wheel over the menu bar changes the volume.
     volumeStep: { value: 2, from: 1, to: 10 },

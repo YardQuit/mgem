@@ -83,7 +83,9 @@ scrolled. What is a window of its own, such as Network, is opened from its secti
 panel sets the theme, light or dark mode, font, the size of icons, corners, shadow, gap,
 title bars and the frame of the active window. The terminal and most GTK and Qt programs
 take on the same look. "Firefox's title" gives Firefox MGEM's title bar, from its next start
-and in other desktops too. In a terminal, `mgem theme` lists the themes, `mgem theme clay`
+and in other desktops too. "Own buttons" takes the close button out of the title bars that
+programs draw themselves, such as VSCodium's under MGEM's title. They have none to minimize
+or enlarge. Super+Q closes such a window. In a terminal, `mgem theme` lists the themes, `mgem theme clay`
 changes to one, and `mgem dark` and `mgem light` switch the mode.
 
 The desk and the frame of the active window can have a colour of your own: press Own... beside

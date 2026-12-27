@@ -47,6 +47,14 @@ Page {
         choices: [{ name: qsTr("Its own"), value: false }, { name: qsTr("MGEM's"), value: true }]
     }
 
+    // In programs with a title bar of their own, from their next start.
+    SettingChoice {
+        page: page
+        label: qsTr("Own buttons")
+        setting: "ownClose"
+        choices: [{ name: qsTr("Close"), value: true }, { name: qsTr("None"), value: false }]
+    }
+
     // Around the active window where there are no title bars.
     SettingChoice { page: page; label: qsTr("Active frame"); setting: "activeFrame" }
 

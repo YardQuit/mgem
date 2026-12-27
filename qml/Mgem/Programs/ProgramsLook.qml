@@ -23,6 +23,8 @@ import "Kitty.js" as Kitty
     hyprland/mgem.lua. A person's own kitty.conf is read from there and not changed.
     Open terminals see by themselves that the file is new.
 
+    Programs that draw a title bar themselves are told there too which buttons it has.
+
     Firefox is told in its profiles whether it has the desktop's title bar.
 */
 Scope {
@@ -42,12 +44,15 @@ Scope {
     readonly property string data: Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share"
     // GTK counts in points, of which there are 72 to 96 pixels.
     readonly property string font: `${values.font} ${values.fontSize * 0.75}`
+    // Each is a schema, a key and a value. bin/mgem-session puts back what was there.
     readonly property list<string> choices: [
-        "gtk-theme", gtkName,
-        "icon-theme", iconName,
-        "color-scheme", values.dark ? "prefer-dark" : "prefer-light",
-        "font-name", font,
-        "monospace-font-name", font
+        "interface", "gtk-theme", gtkName,
+        "interface", "icon-theme", iconName,
+        "interface", "color-scheme", values.dark ? "prefer-dark" : "prefer-light",
+        "interface", "font-name", font,
+        "interface", "monospace-font-name", font,
+        // Hyprland cannot minimize, and an Electron program that has tried to takes no more clicks on its buttons.
+        "wm.preferences", "button-layout", values.ownClose ? "appmenu:close" : ":"
     ]
 
     function nameOf(files: var): string {
@@ -116,8 +121,8 @@ Scope {
             printf '[Desktop Entry]\\nType=X-GNOME-Metatheme\\nName=MGEM\\n' > "themes/$gtk/index.theme"
             printf '%s' "$index" > "icons/$icons/index.theme"
             while [ $# -gt 0 ]; do
-                gsettings set org.gnome.desktop.interface "$1" "$2" || echo "cannot set $1" >&2
-                shift 2
+                gsettings set "org.gnome.desktop.$1" "$2" "$3" || echo "cannot set $2" >&2
+                shift 3
             done
             hex='[0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
             for old in themes/MGEM-$hex$hex icons/MGEM-$hex$hex; do
