@@ -2,6 +2,7 @@
 import QtQuick
 import QtTest
 import Mgem.Shell
+import Mgem.Toolkit
 
 Item {
     id: scene
@@ -34,6 +35,16 @@ Item {
             mouseMove(scene, 450, 150);
             bar.open = -1;
             scene.log = [];
+        }
+
+        function test_edge() {
+            const edge = findChild(bar, "edge"), paper = Theme.paper, ink = Theme.ink;
+            compare(edge.color, ink);
+            Theme.paper = "#151916";
+            Theme.ink = "#e6ebe7";
+            compare(edge.color, "#000000", "no light line under a dark bar");
+            Theme.paper = paper;
+            Theme.ink = ink;
         }
 
         function test_menus() {

@@ -11,6 +11,8 @@ QtObject {
     property color paper: "#ffffff"
     /*! Lines, text and marks. Changes places with paper for a highlight. */
     property color ink: "#000000"
+    /*! Whether the paper is dark, as it is in dark mode. */
+    readonly property bool dark: paper.hslLightness < 0.5
     /*! The one colour a theme adds. */
     property color accent: "#35a152"
     /*! Text on the accent. */

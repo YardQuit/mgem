@@ -287,7 +287,7 @@ Item {
         id: colours
         // Every change of colour goes through the whole text, so a long one has none.
         readonly property bool wanted: editor.coloured && editor.name !== "" && edit.length < 300000
-        readonly property bool dark: Theme.paper.hslLightness < 0.5
+        readonly property bool dark: Theme.dark
 
         function load() {
             if (wanted)

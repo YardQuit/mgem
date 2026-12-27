@@ -119,9 +119,11 @@ Item {
     }
 
     Rectangle {
+        objectName: "outline"
         anchors.fill: parent
-        // Hanging, the top line lies above the menu and is cut off.
-        anchors.topMargin: menu.hanging ? -menu.edge : 0
+        // Hanging, the top line lies above the menu and is cut off. A dark bar has no light line that the
+        // sides could meet, and there the menu keeps its own.
+        anchors.topMargin: menu.hanging && !Theme.dark ? -menu.edge : 0
         topLeftRadius: menu.hanging ? 0 : Theme.corner
         topRightRadius: topLeftRadius
         bottomLeftRadius: Theme.corner

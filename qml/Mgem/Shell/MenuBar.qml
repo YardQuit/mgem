@@ -156,9 +156,11 @@ Item {
     }
 
     Rectangle {
+        objectName: "edge"
         y: parent.height - height
         width: parent.width
         height: bar.pixels.line
-        color: Theme.ink
+        // The edge towards the desk. Light ink would shine there.
+        color: Theme.dark ? "#000000" : Theme.ink
     }
 }

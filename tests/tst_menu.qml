@@ -42,7 +42,18 @@ Item {
             menu.forceActiveFocus();
         }
 
-        function cleanup() { Theme.fontSize = 14; }
+        function cleanup() {
+            Theme.fontSize = 14;
+            Theme.paper = "#ffffff";
+        }
+
+        function test_outline() {
+            const outline = findChild(menu, "outline");
+            menu.hanging = true;
+            compare(outline.y, -1, "the bar's line is the top one");
+            Theme.paper = "#151916";
+            compare(outline.y, 0, "under a dark bar the menu has its own");
+        }
 
         function test_width_follows_the_font() {
             const before = menu.width;
