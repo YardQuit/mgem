@@ -19,10 +19,12 @@ printf '#!/bin/sh\nexit ${NO_MACHINE:-0}\n' > /tmp/bin/systemd-detect-virt
 printf '#!/bin/sh\nexec cat /tmp/events\n' > /tmp/bin/udevadm
 chmod +x /tmp/bin/*
 export PATH="/tmp/bin:$PATH"
-follow() { bash /usr/share/mgem/qml/Mgem/Hyprland/guest.sh "$folder"; }
+# Counts the processes of the script, and of what listens for it.
+running() { cat /proc/[0-9]*/cmdline 2> /dev/null | tr '\0' '\n' | grep -cE '^(/tmp/events|/tmp/drm)$'; }
+follow() { exec bash /usr/share/mgem/qml/Mgem/Hyprland/guest.sh "$folder"; }
 
 echo 1000x700 > "$folder/card0-$name/modes"
-NO_MACHINE=1 follow
+(NO_MACHINE=1 follow)
 check "outside a virtual machine nothing is done" "$(ls "$XDG_RUNTIME_DIR" | grep -c mgem-guest)" 0
 follow > /tmp/guest.log 2>&1 &
 sleep 1.5
@@ -37,5 +39,16 @@ echo "return { { output = \"$name\", mode = \"1200x600\", position = \"auto\", s
     > ~/.local/state/mgem/hyprland-screens.lua
 hyprctl reload > /dev/null; sleep 1; offer 900x640
 check "a size chosen in the Control Panel goes first" "$(size)" 1200x600
+echo "return { { output = \"$name\", mode = \"preferred\", position = \"auto\", scale = 1.25 } }" \
+    > ~/.local/state/mgem/hyprland-screens.lua
+hyprctl reload > /dev/null; sleep 1; offer 1000x750
+check "one with only a scale of its own follows, and keeps that" \
+    "$(size) $(hyprctl -j monitors | jq '.[0].scale')" "1000x750 1.25"
+echo "hl.monitor({ output = \"$name\", mode = \"1024x640\", position = \"auto\", scale = 1 })" > ~/.config/mgem/hyprland.lua
+hyprctl reload > /dev/null; sleep 1; offer 1100x700
+check "so does a size from a file of one's own" "$(size)" 1024x640
+check "it runs, with one that listens" "$(running)" 2
+kill "$!"; sleep 0.5
+check "nothing stays behind" "$(running)" 0
 check "there are no complaints" "$(cat /tmp/guest.log)" ""
 exit "$failed"

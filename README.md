@@ -16,15 +16,16 @@ screens and which of them is the main one, with the desktop icons: a change goes
 itself unless it is kept. In a virtual machine the screen is as large as the machine's
 window, unless a size was chosen. Sound has the devices, the microphone, the volume of each
 program that plays, and how much a step of the wheel over the volume in the menu bar
-changes. A click there opens a slider, and the right button mutes. Power has the battery, the power profile, and when the screens go off,
-the computer sleeps and the screen is locked. Stay awake in the Desk menu holds all of
-that off until it is switched off or you log out. Where
-[Homeport](https://github.com/YardQuit/homeport) is installed, Drives shows the computer's
-drives and where they are mounted. Where [Gliff](https://github.com/omacom/gliff) is
-installed, it opens the desktop of another computer with Hyprland, over SSH. In a session,
-`mgem-demo frame`, `mgem-demo icons` and `mgem-demo controls` show the parts it is made
-of. [uri](https://github.com/YardQuit/uri) is a Fedora image with MGEM installed, for
-testing. `packaging/build-rpm.sh` builds the package.
+changes. A click there opens a slider, and the right button mutes. Power has the battery,
+the power profile, and when the screens go off, the computer sleeps and the screen is
+locked. Stay awake in the Desk menu holds all of that off until it is switched off or you
+log out. Where [Homeport](https://github.com/YardQuit/homeport) is installed, Drives shows
+the computer's drives and where they are mounted. Where
+[Gliff](https://github.com/omacom/gliff) is installed, it opens the desktop of another
+computer with Hyprland, over SSH. In a session, `mgem-demo frame`, `mgem-demo icons` and
+`mgem-demo controls` show the parts it is made of. [uri](https://github.com/YardQuit/uri)
+is a Fedora image with MGEM installed, for testing. `packaging/build-rpm.sh` builds the
+package.
 
 ## Modes
 

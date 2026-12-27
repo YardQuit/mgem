@@ -11,6 +11,7 @@ file="$XDG_RUNTIME_DIR/mgem-guest.lua"
 screens="${1:-/sys/class/drm}"
 before="$(cat "$file" 2> /dev/null)"
 
+# Has Hyprland take the sizes that are offered now, when they are other ones than before.
 fit() {
     local folder name mode text=""
     for folder in "$screens"/card*-*; do
@@ -26,9 +27,15 @@ fit() {
     echo "$text" > "$file.new" && mv "$file.new" "$file" && hyprctl eval 'mgem.fit()' > /dev/null
 }
 
+# It says a few words once it listens, so that nothing is missed before.
+exec 3< <(exec stdbuf -oL udevadm monitor --udev --subsystem-match=drm)
+listener=$!
+# mgem-shell stops only this script when it ends.
+trap 'kill "$listener" 2> /dev/null' EXIT
+trap exit TERM INT HUP
 fit
-# Several come at once while a window is dragged larger, and the last one counts.
-stdbuf -oL udevadm monitor --udev --subsystem-match=drm | while read -r _; do
-    while read -r -t 0.3 _; do :; done
+while read -r -u 3 _; do
+    # Several come at once while a window is dragged larger, and the last one counts.
+    while read -r -t 0.3 -u 3 _; do :; done
     fit
 done

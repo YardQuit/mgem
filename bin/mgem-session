@@ -10,6 +10,7 @@ mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/mgem" "$state"
 # is saved and put back at the end. A file that is still there is from a session that
 # was cut off, and has the right values.
 saved="$state/interface.before"
+# Prints where a key belongs.
 schema_of() {
     case "$1" in
         button-layout) echo org.gnome.desktop.wm.preferences ;;
