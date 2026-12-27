@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Firewall
+Comment=Says what others on the network can reach
+Keywords=ports;security;
+Icon=application-x-executable
+Exec=mgem-firewall
+TryExec=firewall-cmd
+OnlyShowIn=MGEM;
+Categories=Settings;

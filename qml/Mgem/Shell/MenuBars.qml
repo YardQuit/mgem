@@ -19,6 +19,8 @@ Scope {
 
     /*! "About MGEM" was chosen. */
     signal aboutRequested
+    /*! "Start a program" was chosen. */
+    signal launcherRequested
     /*! "Lock screen" was chosen. */
     signal lockRequested
     /*! "Log out" was chosen. */
@@ -50,6 +52,7 @@ Scope {
             status: computer
             layouts: keyboardLayouts
             onAboutRequested: root.aboutRequested()
+            onLauncherRequested: root.launcherRequested()
             onLockRequested: root.lockRequested()
             onLogoutRequested: root.logoutRequested()
             doing: root.doing

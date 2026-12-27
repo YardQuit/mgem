@@ -12,11 +12,12 @@
 #   mgem mode           print the mode of the workspace in use
 #   mgem mode NAME      change it to desktop, strip or grid
 #   mgem titles         show or hide title bars in this mode
+#   mgem launch         open the box to start a program, or close it
 own="${XDG_DATA_HOME:-$HOME/.local/share}/mgem/themes"
 shipped=/usr/share/mgem/themes
 
 usage() {
-    sed -n '4,14s/^# //p' "$0" >&2
+    sed -n '4,15s/^# //p' "$0" >&2
     exit 2
 }
 
@@ -75,5 +76,6 @@ case "$1:$#" in
     mode:1) ask mode get ;;
     mode:2) tell mode set "$2" ;;
     titles:1) tell mode toggleTitles ;;
+    launch:1) tell launcher toggle ;;
     *) usage ;;
 esac

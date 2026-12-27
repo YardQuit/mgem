@@ -50,6 +50,7 @@ const drawings = new Map(Object.entries({
     "video-x-generic": '<rect x="2.5" y="5" width="19" height="14" rx="1.5"/><path d="M6 5v14M18 5v14M2.5 9.7H6M2.5 14.3H6M18 9.7h3.5M18 14.3h3.5" fill="none"/><path d="M10.3 9.5l4 2.5-4 2.5z" fill="@accent"/>',
     "x-office-presentation": '<path d="M12 16.5v2M8 21.5l4-3 4 3" fill="none"/><rect x="3.5" y="4.5" width="17" height="12" rx="1"/><path d="M2.5 4.5h19" fill="none"/><path d="M7 13.5v-3h2.5v3zM10.8 13.5v-5h2.5v5zM14.6 13.5V7.3h2.5v6.2z" fill="@accent"/>',
 
+    "applications-other": folder + '<path d="M8.2 10h3v3h-3zM12.8 10h3v3h-3zM8.2 14.4h3v3h-3zM12.8 14.4h3v3h-3z"/>',
     "drive-harddisk": boxes + '<rect x="5.2" y="11.6" width="7.1" height="3.4" rx=".7" fill="@accent"/><path d="M6.6 18.3h4.3" fill="none"/>',
     "drive-removable-media": boxes + '<path d="M7 11.3h3.5v2.2H7zM6 13.5h5.5V18q0 1.2-1.2 1.2H7.2Q6 19.2 6 18z" fill="@accent"/>',
     "media-flash": boxes + '<path d="M5.5 12.2q0-.9.9-.9h3.4l2.2 2.2v4.8q0 .9-.9.9H6.4q-.9 0-.9-.9z" fill="@accent"/><path d="M7.2 13v1.5M8.7 13v1.5" fill="none"/>',

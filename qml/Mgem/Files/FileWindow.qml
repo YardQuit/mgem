@@ -24,6 +24,8 @@ FrameWindow {
     property string order: "name"
     /*! How files are shown, as in FileGrid. */
     property alias fileView: grid.fileView
+    /*! Whether one click opens, as in FileGrid. */
+    property alias oneClick: grid.oneClick
     /*! What to select once the folder is read, by URIs. */
     property var wanted: []
     /*! A message in the info line, until something else is done. */

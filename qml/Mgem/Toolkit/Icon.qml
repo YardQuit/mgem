@@ -19,13 +19,19 @@ Image {
     property int sheets: Theme.iconSheets
     /*! A sign in the corner: "link", "lock" or empty for none. */
     property string emblem: ""
+    /*! A picture to show in place of a drawing, by its URL, or empty: the icon of another program. */
+    property string picture: ""
     property color ink: Theme.ink
     property color paper: Theme.paper
     property color accent: Theme.accent
 
     width: size
     height: size
-    source: "data:image/svg+xml," + encodeURIComponent(Drawings.svg(name, Math.round(size * ratio), sheets, emblem,
+    sourceSize: picture ? Qt.size(Math.round(size * ratio), Math.round(size * ratio)) : undefined
+    fillMode: Image.PreserveAspectFit
+    // One from elsewhere may take its time.
+    asynchronous: picture !== ""
+    source: picture || "data:image/svg+xml," + encodeURIComponent(Drawings.svg(name, Math.round(size * ratio), sheets, emblem,
         { ink: ink, paper: paper, accent: accent, onaccent: Theme.accentInk }))
 
     Accessible.ignored: true

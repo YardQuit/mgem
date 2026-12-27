@@ -36,27 +36,31 @@ point 63 160; double; sleep 1.5
 check "Home opens" "$(titles)" Home/
 close
 
+point 63 245; double; sleep 1.5
+check "Programs opens" "$(titles)" Programs
+close
+
 point 700 400
-empty="$(seen 2)"
+empty="$(seen 3)"
 mkdir -p ~/Desktop/letters
 echo hello > ~/Desktop/note.txt
 printf '#!/bin/sh\ntouch ~/started\n' > ~/Desktop/tool.sh
 chmod +x ~/Desktop/tool.sh
-check "a new folder is shown" "$(changes 2 "$empty")" yes
+check "a new folder is shown" "$(changes 3 "$empty")" yes
 grim /tmp/desktop.png
-point 63 245; double; sleep 1.5
+point 63 330; double; sleep 1.5
 check "it opens in a window" "$(titles)" Home/Desktop/letters/
 close
-point 63 415; double; sleep 1
+point 63 500; double; sleep 1
 check "a program is not started" "$(titles) $(ls ~/started 2>/dev/null)" "Not opened "
 grim /tmp/refused.png
 close
 
 point 700 400; click; sleep 0.3
-note="$(seen 3)" bin="$(seen 6)"
+note="$(seen 4)" bin="$(seen 6)"
 gio trash ~/Desktop/note.txt
 check "the trash shows that it is full" "$(changes 6 "$bin")" yes
-check "the file is gone from the desktop" "$(changes 3 "$note")" yes
+check "the file is gone from the desktop" "$(changes 4 "$note")" yes
 point 63 585; double; sleep 1.5
 check "Trash opens" "$(titles)" Trash/
 # Its first icon: something other than paper.

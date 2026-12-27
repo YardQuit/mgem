@@ -28,6 +28,7 @@ const settingRules = {
     wallpaper: { value: "", form: path },
     wallpaperToned: { value: false },
     fileView: { value: "icons", form: /^(icons|list|details)$/ },
+    oneClick: { value: false },
     clickFocus: { value: false },
     dimOthers: { value: 0, from: 0, to: 60 },
     pointerSpeed: { value: 0, from: -10, to: 10 },

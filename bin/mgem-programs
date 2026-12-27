@@ -1,0 +1,6 @@
+#!/usr/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Opens the window with the programs.
+export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+exec quickshell --path /usr/share/mgem/apps/programs.qml

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Drives
+Comment=Shows the drives and how they are
+Keywords=disks;storage;
+Icon=drive-harddisk
+Exec=mgem-drives
+TryExec=homeport
+OnlyShowIn=MGEM;
+Categories=Settings;

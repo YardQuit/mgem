@@ -16,6 +16,8 @@ Scope {
 
     /*! The request that is shown, or the last one that was. */
     property AuthFlow flow: null
+    /*! Whether a password is being asked for. */
+    readonly property bool asking: flow !== null && !flow.isCompleted
 
     PolkitAgent {
         id: agent
@@ -54,7 +56,7 @@ Scope {
     // Hyprland gives the keyboard to a window that wants it when the pointer gets to it, such as
     // that of an applet on another screen. Under these it does not get there.
     Variants {
-        model: asking.active ? Quickshell.screens.filter(screen => screen !== asking.item?.screen) : []
+        model: prompt.asking ? Quickshell.screens.filter(screen => screen !== question.item?.screen) : []
 
         PanelWindow {
             required property ShellScreen modelData
@@ -69,8 +71,8 @@ Scope {
     }
 
     LazyLoader {
-        id: asking
-        active: prompt.flow !== null && !prompt.flow.isCompleted
+        id: question
+        active: prompt.asking
 
         PanelWindow {
             id: win

@@ -112,9 +112,9 @@ titles() { hyprctl -j clients | jq -r '[.[].title] | sort | join(" ")'; }
 close() { hyprctl dispatch 'hl.dsp.window.close()' > /dev/null; sleep 0.4; }
 calls() { paste -sd, "$DRIVES/calls" 2>/dev/null; rm -f "$DRIVES/calls"; }
 # Waits up to six seconds for an icon where there was none at first.
-icon() { # its height
+icon() { # its height, and how far to the right when not in the first column
     for _ in $(seq 30); do
-        [ "$(grim -g "20,$(($1 - 35)) 86x70" -t ppm - | md5sum)" = "$(grim_empty "$1")" ] || break; sleep 0.2
+        [ "$(grim -g "$((${2:-63} - 43)),$(($1 - 35)) 86x70" -t ppm - | md5sum)" = "$(grim_empty "$1")" ] || break; sleep 0.2
     done
     sleep 0.5
 }
@@ -131,20 +131,20 @@ hyprctl eval "hl.exec_cmd('env DRIVES=$DRIVES PATH=$DRIVES/bin:$PATH mgem-shell'
 sleep 2
 grim /tmp/empty.png
 
-# The rows are 85 high and begin 14 below the bar: System, Home, then the drives by name.
+# The rows are 85 high and begin 14 below the bar: System, Home, Programs, then the drives by name.
 use() {
-    point 63 245; double; sleep 1.5
+    point 63 330; double; sleep 1.5
     check "an empty floppy drive says so" "$(titles) $(calls)" "Not opened sdc Rescan"
     grim /tmp/no-disk.png
     close
 
     touch "$DRIVES/disk"
-    point 63 245; double; sleep 1.5
+    point 63 330; double; sleep 1.5
     check "a disk put in later is found and mounted" "$(calls)" "sdc Rescan,sdc Mount"
     check "and shown" "$(titles | grep -c 'DISK/')" 1
     close
     touch "$DRIVES/writing"
-    point 63 245; click right; sleep 0.4; grim /tmp/release-menu.png
+    point 63 330; click right; sleep 0.4; grim /tmp/release-menu.png
     type -k Down -k Down -k Return; double; sleep 0.6
     check "while it is written it is not opened" "$(titles)" "Not yet"
     rm "$DRIVES/writing"; sleep 1
@@ -157,16 +157,16 @@ use() {
     close
 
     plug; grim /tmp/plugged.png
-    point 63 245; double; sleep 1.5
+    point 63 330; double; sleep 1.5
     check "a stick is mounted when it is opened" "$(calls)" "sdb1 Mount"
     close
     touch "$DRIVES/in_use"
-    point 63 245; click right; sleep 0.4; type -k Down -k Down -k Return; sleep 2
+    point 63 330; click right; sleep 0.4; type -k Down -k Down -k Return; sleep 2
     check "one in use is not taken away" "$(titles) $(calls)" "Not released sdb1 Unmount"
     grim /tmp/in-use.png
     close
     rm "$DRIVES/in_use"
-    point 63 245; click right; sleep 0.4; type -k Down -k Down -k Return; sleep 2
+    point 63 330; click right; sleep 0.4; type -k Down -k Down -k Return; sleep 2
     check "then it is released" "$(titles) $(calls)" "Released sdb1 Unmount,stick PowerOff"
 }
 
@@ -175,19 +175,19 @@ drop() {
     local stick=/run/media/dev/STICK
     on() { ls "$1" | paste -sd,; }
     mkdir -p ~/Desktop; echo one > ~/Desktop/letter.txt
-    plug; icon 415; grim /tmp/drop.png
-    drag 63 415 63 330; sleep 1.5
+    plug; icon 500; grim /tmp/drop.png
+    drag 63 500 63 415; sleep 1.5
     check "an empty floppy drive takes nothing and says so" "$(titles) $(calls)" "Not copied sdc Rescan"
     close
-    drag 63 415 63 245; sleep 2; grim /tmp/dropped.png
+    drag 63 500 63 330; sleep 2; grim /tmp/dropped.png
     check "a stick is mounted for what is dropped on it" "$(titles) $(calls)" " sdb1 Mount"
     check "and gets a copy" "$(on "$stick") $(cat "$stick/letter.txt") $(on ~/Desktop)" "letter.txt,letters one letter.txt"
     echo two > ~/Desktop/letter.txt; sleep 0.5
-    drag 63 415 63 245; sleep 2
+    drag 63 500 63 330; sleep 2
     check "nothing is written over" "$(cat "$stick/letter.txt") $(titles | grep -c .)" "one 1"
     close
     rm "$stick/letter.txt"; rm "$DRIVES/mounted_sdb1"; touch "$DRIVES/silent"
-    drag 63 415 63 245; sleep 2
+    drag 63 500 63 330; sleep 2
     check "without an answer nothing is copied" "$(titles) $(on "$stick")" "Not copied letters"
     close
 }
@@ -196,38 +196,38 @@ waiting() {
     local stick=/run/media/dev/STICK
     mkdir -p ~/Desktop; echo one > ~/Desktop/letter.txt
     echo two > ~/Desktop/page.txt
-    plug; icon 500
+    plug; icon 75 173
     touch "$DRIVES/slow"
-    drag 63 415 63 330; sleep 1; close; calls > /dev/null
-    drag 63 415 63 245; sleep 1.5
-    point 63 245; click right; sleep 0.4; type -k Down -k Down -k Return; sleep 1.5
+    drag 63 500 63 415; sleep 1; close; calls > /dev/null
+    drag 63 500 63 330; sleep 1.5
+    point 63 330; click right; sleep 0.4; type -k Down -k Down -k Return; sleep 1.5
     check "a drive is not released before the copy is there" "$(titles) $(calls)" "Not yet sdb1 Mount"
     grim /tmp/not-yet.png
     close
     # This one waits for the first, and the stick is another one by then.
-    drag 63 500 63 245; sleep 1
+    drag 173 75 63 330; sleep 1
     touch "$DRIVES/other"; rm "$DRIVES/slow"; sleep 2.5
     check "another stick in its place gets nothing" "$(titles) $(ls "$stick" | paste -sd,)" "Not opened letter.txt,letters"
     close; rm "$DRIVES/other"; calls > /dev/null
-    point 63 245; click right; sleep 0.4; type -k Down -k Down -k Return; sleep 2
+    point 63 330; click right; sleep 0.4; type -k Down -k Down -k Return; sleep 2
     check "then it is released" "$(titles) $(calls)" "Released sdb1 Unmount,stick PowerOff"
 }
 
-# Without the stick the floppy drive is at 245 and the file at 330.
+# Without the stick the floppy drive is at 330 and the file at 415.
 changed() {
     local floppy=/run/media/dev/DISK
-    mkdir -p ~/Desktop; echo one > ~/Desktop/letter.txt; icon 330
+    mkdir -p ~/Desktop; echo one > ~/Desktop/letter.txt; icon 415
     echo LETTERS > "$DRIVES/noticed"; echo BACKUP > "$DRIVES/disk"; echo changed >> "$DRIVES/changes"; sleep 1
-    drag 63 330 63 245; sleep 1.5
+    drag 63 415 63 330; sleep 1.5
     check "another disk gets nothing" "$(titles) $(calls) $(ls "$floppy")" "Not copied sdc Rescan "
     close
-    drag 63 330 63 245; sleep 2; grim /tmp/backup.png
+    drag 63 415 63 330; sleep 2; grim /tmp/backup.png
     check "under its own name it does" "$(titles) $(calls) $(ls "$floppy")" " sdc Rescan,sdc Mount letter.txt"
 }
 
 unanswered() {
     touch "$DRIVES/disk"
-    point 63 245; double; sleep 2; close; calls > /dev/null
+    point 63 330; double; sleep 2; close; calls > /dev/null
     touch "$DRIVES/silent_later"
     click right; sleep 0.4; type -k Down -k Down -k Return; sleep 1.5
     check "without an answer nothing is said to be safe" "$(titles) $(calls)" "Not released sdc Unmount"

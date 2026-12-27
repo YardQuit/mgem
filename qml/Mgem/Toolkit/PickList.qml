@@ -10,12 +10,15 @@ ListView {
 
     /*!
         The choices, each with its \c name and \c value. One with a \c family shows a few
-        letters of that font, one with a \c detail that text at the right. A mark stands
+        letters of that font, one with a \c detail that text at the right, and one with an
+        \c icon and perhaps a \c picture has that before it, as Icon takes them. A mark stands
         before the one in use, or before those that are \c marked where items say so.
     */
     property var items: []
     /*! The value in use. */
     property string current
+    /*! Whether the first one is selected each time the items change, as for what is searched for. */
+    property bool first: false
     property PixelGrid pixels: PixelGrid {}
 
     /*! Another \a value was asked for. */
@@ -33,7 +36,9 @@ ListView {
     function settle() {
         const value = kept;
         before = items;
-        currentIndex = items.findIndex(item => item.value === value);
+        currentIndex = first ? Math.min(0, items.length - 1) : items.findIndex(item => item.value === value);
+        if (first)
+            positionViewAtBeginning();
     }
 
     /*! Selects the value in use and brings it into view. */
@@ -53,6 +58,9 @@ ListView {
     }
 
     function choose() {
+        // Return can come right after the letter that changed the items.
+        if (items !== before)
+            settle();
         if (currentIndex >= 0)
             chosen(items[currentIndex].value);
     }
@@ -106,8 +114,22 @@ ListView {
         Accessible.name: [item.name, item.detail].filter(part => part).join(", ")
         Accessible.selected: lit
 
+        Loader {
+            active: row.item.icon !== undefined
+            x: 14
+            y: list.pixels.snap((row.height - height) / 2)
+            sourceComponent: Icon {
+                size: 24
+                name: row.item.icon
+                picture: row.item.picture ?? ""
+                ratio: list.pixels.ratio
+                ink: row.ink
+                paper: row.color
+            }
+        }
+
         Label {
-            x: 18
+            x: row.item.icon === undefined ? 18 : 32
             y: list.pixels.snap((row.height - height) / 2)
             width: (sample.visible ? sample.x : side.visible ? side.x : row.width) - x - 10
             // The one in use is marked as in a menu.

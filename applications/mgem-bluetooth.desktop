@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Bluetooth
+Comment=Connects headphones, mice and other devices
+Keywords=headset;pair;
+Icon=application-x-executable
+Exec=mgem-bluetooth
+TryExec=bluetoothctl
+OnlyShowIn=MGEM;
+Categories=Settings;

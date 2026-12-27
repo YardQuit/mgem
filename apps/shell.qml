@@ -6,6 +6,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Mgem.Hyprland
+import Mgem.Launcher
 import Mgem.Power
 import Mgem.Programs
 import Mgem.Settings
@@ -57,6 +58,7 @@ ShellRoot {
         settings: config
         modes: workspaceModes
         onAboutRequested: about.visible = true
+        onLauncherRequested: launcher.show(true)
         onLockRequested: idle.lock()
         onLogoutRequested: copies.running = true
         doing: desktop?.doing ?? ""
@@ -84,7 +86,25 @@ ShellRoot {
         }
     }
 
-    PasswordPrompt {}
+    PasswordPrompt {
+        id: passwords
+        // Nothing else is to want the keyboard then.
+        onAskingChanged: {
+            launcher.show(false);
+            menuBars.closeMenus();
+        }
+    }
+
+    ProgramList { id: programs }
+
+    Launcher {
+        id: launcher
+        programs: programs.items
+        function show(on: bool) {
+            shown = on && !passwords.asking;
+        }
+        onStarted: id => programs.start(id)
+    }
 
     Question {
         id: message
@@ -177,6 +197,15 @@ ShellRoot {
     }
 
     IpcHandler {
+        target: "launcher"
+
+        function toggle(): string {
+            launcher.show(!launcher.shown);
+            return "ok";
+        }
+    }
+
+    IpcHandler {
         target: "power"
 
         function key(): string {
@@ -185,6 +214,7 @@ ShellRoot {
         }
 
         function unlocked(): string {
+            launcher.show(false);
             idle.wake();
             return "ok";
         }

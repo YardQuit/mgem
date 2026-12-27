@@ -10,7 +10,9 @@ export QS_DISABLE_CRASH_HANDLER=1
 # An update must not reload it in the middle of a question for a password.
 export QS_DISABLE_FILE_WATCHER=1
 # It asks for passwords, which must not end up in what a crash leaves on the disk.
-ulimit -c 0
+ulimit -S -c 0
+# Quickshell notices new programs only in folders that were there when it started.
+mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 quick=0
 while true; do
     started="$(date +%s)"

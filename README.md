@@ -45,9 +45,21 @@ active window then has a coloured frame.
 | Super+Shift+arrows  | Move the window                 |
 | Super+Ctrl+arrows   | Change its size                 |
 | Super+Q             | Close it                        |
+| Super+Space         | Start a program by its name     |
+| Super+A             | Show all programs in a window   |
 | Super+Escape        | Lock the screen                 |
 
 The keys for volume, mute, the microphone and brightness work too.
+
+## Programs
+
+Super+Space, or `mgem launch`, opens a box to type a part of a program's name or of what it
+does; Return starts the first one, and the arrows choose another. Super+A, the Programs icon on
+the desktop or `mgem-programs` shows all of them as icons. What is there comes from the
+`.desktop` files, as in other desktops.
+
+Icons open with two clicks. "Open with" on the Control Panel's Pointer page changes that to
+one, for files, the desktop and the programs. Ctrl, Shift and a frame then still select.
 
 ## Settings
 

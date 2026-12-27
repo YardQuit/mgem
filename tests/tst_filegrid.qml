@@ -57,6 +57,37 @@ Item {
             compare(grid.selected, null);
         }
 
+        function test_one_click_opens() {
+            grid.oneClick = true;
+            mouseClick(grid, middle(1).x, middle(1).y);
+            compare(opens.count, 1);
+            compare(opens.signalArguments[0][0].name, "banana");
+            mouseClick(grid, middle(2).x, middle(2).y, Qt.LeftButton, Qt.ControlModifier);
+            mouseClick(grid, middle(3).x, middle(3).y, Qt.LeftButton, Qt.ShiftModifier);
+            mouseClick(grid, middle(0).x, middle(0).y, Qt.RightButton);
+            compare(opens.count, 1, "these only select");
+            // Longer than a double click lasts.
+            wait(600);
+            mouseDoubleClickSequence(grid, middle(4).x, middle(4).y);
+            compare(opens.count, 2, "twice out of habit opens once");
+            grid.oneClick = false;
+        }
+
+        function test_a_click_is_for_what_was_pressed() {
+            grid.oneClick = true;
+            const at = middle(1);
+            mousePress(grid, at.x, at.y);
+            grid.show(parent.entries(["a new one", "apple", "banana", "bread", "cheese", "egg"]), []);
+            mouseRelease(grid, at.x, at.y);
+            compare(opens.count, 0, "another item came into its place");
+            grid.ready = false;
+            wait(600);
+            mouseClick(grid, middle(0).x, middle(0).y);
+            compare(opens.count, 0, "the folder is not read yet");
+            grid.ready = true;
+            grid.oneClick = false;
+        }
+
         function test_list() {
             grid.fileView = "list";
             wait(0);

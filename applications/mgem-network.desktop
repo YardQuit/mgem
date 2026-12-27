@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Network
+Comment=Connects to Wi-Fi and other networks
+Keywords=wifi;wireless;internet;
+Icon=network-workgroup
+Exec=mgem-network
+TryExec=nmcli
+OnlyShowIn=MGEM;
+Categories=Settings;

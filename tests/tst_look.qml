@@ -12,7 +12,7 @@ TestCase {
         const found = Look.settings("{}");
         compare(found.values, { theme: "st-green", dark: false, font: "Cascadia Mono NF", fontSize: 14, corners: 9, shadow: 22,
             sheets: 2, gap: 10, stripTitles: true, gridTitles: true, activeFrame: true, frameColour: "theme",
-            frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", clickFocus: false, dimOthers: 0, pointerSpeed: 0,
+            frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", oneClick: false, clickFocus: false, dimOthers: 0, pointerSpeed: 0,
             pointerAcceleration: true, leftHanded: false, hidePointer: 0, hidePointerTyping: false, mouseNatural: false,
             padNatural: true, padTap: true, padDrag: true, padDragLock: false, padOffTyping: true, repeatDelay: 600,
             repeatRate: 25, layouts: "", layoutSwitch: "", capsLock: "", composeKey: "",

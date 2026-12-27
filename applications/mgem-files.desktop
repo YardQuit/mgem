@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Files
+Comment=Looks through folders and changes files
+Keywords=folder;explorer;manager;
+Icon=folder
+Exec=mgem-files
+OnlyShowIn=MGEM;
+Categories=System;FileManager;

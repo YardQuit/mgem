@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Control Panel
+Comment=Sets the look, the screens, the sound and more
+Keywords=settings;preferences;options;theme;
+Icon=applications-other
+Exec=mgem-control
+OnlyShowIn=MGEM;
+Categories=Settings;

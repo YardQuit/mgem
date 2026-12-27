@@ -15,6 +15,12 @@ Page {
         setting: "leftHanded"
         choices: [{ name: qsTr("Left"), value: false }, { name: qsTr("Right"), value: true }]
     }
+    SettingChoice {
+        page: page
+        label: qsTr("Open with")
+        setting: "oneClick"
+        choices: [{ name: qsTr("Two clicks"), value: false }, { name: qsTr("One click"), value: true }]
+    }
     SettingSlider {
         page: page
         label: qsTr("Hide when still")

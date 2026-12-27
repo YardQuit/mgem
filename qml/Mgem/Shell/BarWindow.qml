@@ -22,6 +22,8 @@ PanelWindow {
 
     /*! "About MGEM" was chosen. */
     signal aboutRequested
+    /*! "Start a program" was chosen. */
+    signal launcherRequested
     /*! "Lock screen" was chosen. */
     signal lockRequested
     /*! "Log out" was chosen. */
@@ -155,6 +157,9 @@ PanelWindow {
         id: fileMenu
         place: 1
 
+        MenuItem { text: qsTr("Start a program..."); keys: "Super+Space"; onTriggered: win.launcherRequested() }
+        MenuItem { text: qsTr("Programs"); keys: "Super+A"; onTriggered: win.start("mgem-programs") }
+        MenuItem { line: true }
         MenuItem { text: qsTr("New file window"); keys: "Super+F"; onTriggered: win.start("mgem-files") }
         MenuItem { text: qsTr("New terminal"); keys: "Super+Return"; onTriggered: win.start("kitty") }
         MenuItem { line: true }

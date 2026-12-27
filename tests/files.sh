@@ -224,7 +224,7 @@ soon "a file goes into a folder" "box,note.txt letter.txt" work_and ~/work/box
 drag 462 226 640 680
 soon "and to the desktop" "box note.txt" work_and ~/Desktop
 picture desktop
-drag 63 245 700 450
+drag 63 330 700 450
 soon "and from there into a window" "box,note.txt " work_and ~/Desktop
 wtype -M ctrl -s 4000 -m ctrl & held=$!
 sleep 0.3
@@ -237,7 +237,7 @@ check "nothing is written over" "$(titles) $(cat ~/work/note.txt ~/Desktop/note.
 type -k Return; sleep 0.5
 drag 354 226 700 226; sleep 1
 check "beside the icons it stays" "$(has ~/work)" "box,note.txt"
-drag 63 245 63 585
+drag 63 330 63 585
 in_trash() { echo "$(has ~/Desktop) $(has ~/.local/share/Trash/files)"; }
 soon "the desktop's Trash takes a file" " note.txt" in_trash
 drag 63 160 63 585; sleep 1

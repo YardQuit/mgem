@@ -1,0 +1,5 @@
+module Mgem.Launcher
+Launcher 1.0 Launcher.qml
+ProgramList 1.0 ProgramList.qml
+ProgramRules 1.0 ProgramRules.js
+ProgramsWindow 1.0 ProgramsWindow.qml

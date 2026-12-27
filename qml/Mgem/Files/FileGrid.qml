@@ -29,7 +29,10 @@ GridView {
     /*! The URIs of the selected items, as the names of an object. It changes only when the selection does. */
     property var marks: ({})
 
-    /*! The item was double-clicked, or Return was pressed. */
+    /*! Whether one click opens an item. With Ctrl or Shift it still only selects. */
+    property bool oneClick: false
+
+    /*! The item was double-clicked, or clicked with \l oneClick, or Return was pressed. */
     signal opened(item: var)
     /*! The right button was pressed at \a x, \a y. The item there is then selected. */
     signal menuRequested(x: real, y: real)
@@ -447,6 +450,7 @@ GridView {
             size: grid.iconSize
             name: cell.item?.icon ?? "unknown"
             emblem: cell.item?.emblem ?? ""
+            picture: cell.item?.picture ?? ""
             ratio: grid.pixels.ratio
             ink: cell.lit ? Theme.paper : Theme.ink
             paper: cell.lit ? Theme.ink : Theme.paper
@@ -516,6 +520,9 @@ GridView {
             property bool dragged: false
             // Whether it was selected before it was pressed.
             property bool already: false
+            // What was pressed, by its URI. When the folder changes, another item can come into this place.
+            property string pressed
+            readonly property bool same: grid.ready && cell.item?.uri === pressed
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             drag.target: pressedButtons & Qt.LeftButton && cell.item && grid.ready && grid.movable(cell.item) ? load : null
             drag.onActiveChanged: {
@@ -529,6 +536,7 @@ GridView {
             onPressed: mouse => {
                 grid.forceActiveFocus();
                 dragged = false;
+                pressed = cell.item.uri;
                 already = !!grid.marks[cell.item.uri];
                 grid.press(cell.index, mouse.button === Qt.LeftButton ? mouse.modifiers : Qt.NoModifier);
                 if (mouse.button === Qt.RightButton) {
@@ -539,16 +547,20 @@ GridView {
             onPositionChanged: mouse => { if (!drag.active) load.copy = (mouse.modifiers & Qt.ControlModifier) !== 0; }
             // Several can be dragged by one of them, so only a click without a drag changes them.
             onClicked: mouse => {
-                if (mouse.button !== Qt.LeftButton || dragged || !cell.item)
+                if (mouse.button !== Qt.LeftButton || dragged || !same)
                     return;
                 if (mouse.modifiers & Qt.ControlModifier) {
                     if (already)
                         grid.marks = grid.all(Object.keys(grid.marks).filter(uri => uri !== cell.item.uri));
-                } else if (!(mouse.modifiers & Qt.ShiftModifier))
+                } else if (!(mouse.modifiers & Qt.ShiftModifier)) {
                     grid.mark(cell.index);
+                    if (grid.oneClick)
+                        grid.opened(cell.item);
+                }
             }
+            // The second click of someone who clicks twice out of habit opens nothing more.
             onDoubleClicked: mouse => {
-                if (mouse.button === Qt.LeftButton && !(mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)))
+                if (!grid.oneClick && same && mouse.button === Qt.LeftButton && !(mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)))
                     grid.opened(cell.item);
             }
         }

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=SSH
+Comment=Keys and logins from other computers
+Keywords=keys;remote;
+Icon=application-x-executable
+Exec=mgem-ssh
+TryExec=ssh-keygen
+OnlyShowIn=MGEM;
+Categories=Settings;

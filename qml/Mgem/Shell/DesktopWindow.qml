@@ -128,8 +128,10 @@ PanelWindow {
                 focus: true
                 pixels: PixelGrid { ratio: win.devicePixelRatio }
                 drives: disks.items
+                oneClick: win.settings.values.oneClick
                 releaseName: selected?.drive ? DriveRules.releaseName(selected.drive) : ""
                 onFolderOpened: uri => win.show(uri)
+                onProgramsOpened: Quickshell.execDetached(["mgem-programs"])
                 onRefused: reason => win.told(qsTr("Not opened"), reason)
                 onDriveOpened: item => disks.open(item)
                 onDroppedOnDrive: (uris, item, copy) => disks.use(item, qsTr("Not copied"),

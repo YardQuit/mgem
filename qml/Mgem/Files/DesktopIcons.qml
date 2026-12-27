@@ -6,7 +6,7 @@ import "Desktop.js" as Desktop
 import "Listing.js" as Listing
 
 /*!
-    The icons on the desktop: the system, the home folder, the drives, what is in the
+    The icons on the desktop: the system, the home folder, the programs, the drives, what is in the
     person's Desktop folder, and the trash.
 */
 Item {
@@ -17,11 +17,15 @@ Item {
     property var drives: []
     /*! What releasing the selected drive is called, or empty when there is nothing to release. */
     property string releaseName: ""
+    /*! Whether one click opens, as in FileGrid. */
+    property alias oneClick: grid.oneClick
     /*! The selected item, or null. */
     readonly property alias selected: grid.selected
 
     /*! A folder is to be shown in a window. */
     signal folderOpened(uri: string)
+    /*! The programs are to be shown in a window. */
+    signal programsOpened
     /*! Something was not opened. \a reason is a sentence. */
     signal refused(reason: string)
     /*! A drive, one of \l drives, was opened. */
@@ -92,6 +96,8 @@ Item {
     function open(item: var) {
         if (item.drive)
             driveOpened(item);
+        else if (item.uri === Desktop.programs)
+            programsOpened();
         else
             opener.open(item);
     }
@@ -141,7 +147,7 @@ Item {
 
     FileGrid {
         id: grid
-        // System, Home, the drives and Trash stay where they are.
+        // System, Home, Programs, the drives and Trash stay where they are.
         movable: item => root.isFile(item)
         onRenameRequested: item => { if (root.isFile(item)) changes.rename(item); }
         onTrashRequested: items => { if (root.chosen.length > 0) changes.trash(root.chosen); }

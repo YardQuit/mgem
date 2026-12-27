@@ -16,6 +16,7 @@ ShellRoot {
         form: mode.form
         corner: mode.corner
         fileView: settings.values.fileView
+        oneClick: settings.values.oneClick
         folder: Quickshell.env("MGEM_FOLDER")
         onWallpaperChosen: path => notice = settings.save({ wallpaper: path })
         // A copy goes on without the window, which comes back if something is to be said.

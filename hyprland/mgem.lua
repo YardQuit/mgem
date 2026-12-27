@@ -134,6 +134,8 @@ mgem.start(state .. "/modes.json", look)
 
 local super = "SUPER + "
 hl.bind(super .. "Return", hl.dsp.exec_cmd("kitty"))
+hl.bind(super .. "Space", hl.dsp.exec_cmd("mgem launch"))
+hl.bind(super .. "A", hl.dsp.exec_cmd("mgem-programs"))
 hl.bind(super .. "F", hl.dsp.exec_cmd("mgem-files"))
 hl.bind(super .. "C", hl.dsp.exec_cmd("mgem-control"))
 hl.bind(super .. "D", hl.dsp.exec_cmd("mgem-demo"))

@@ -5,6 +5,7 @@
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click" and "type".
 #   prompt.sh          questions, answers and refusals
+#   prompt.sh menu     a menu that is open when the question comes
 #   prompt.sh screens  an applet on another screen that wants the keyboard
 set -uo pipefail
 failed=0
@@ -19,6 +20,18 @@ ask() { echo "$1" > "$state/ask"; sleep 1.2; }
 [ "${1:-}" != screens ] || export MGEM_APPLETS=/mgem/tests/applets
 . /mgem/tests/made_up_system.sh
 check "it reports to polkit" "$(told registered)" registered
+
+if [ "${1:-}" = menu ]; then
+    point 90 14; click; sleep 0.4
+    ask "Set the clock"
+    # "Start a program" was here.
+    point 110 42; click; sleep 0.5
+    mgem launch; sleep 0.5
+    check "nothing opens over the question" "$(hyprctl -j layers | grep -c '"namespace": "mgem-launcher"')" 0
+    type "open sesame" -k Return
+    check "and it gets the password" "$(told done | sed 's/.*,right/right/')" "right,done Set the clock"
+    exit "$failed"
+fi
 
 if [ "${1:-}" = screens ]; then
     hyprctl output create headless SECOND > /dev/null; sleep 2

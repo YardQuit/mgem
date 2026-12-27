@@ -13,15 +13,15 @@ TestCase {
     }
 
     function test_trash_is_at_the_foot() {
-        compare(names([], 6), "System Home - - - Trash");
-        compare(names(["a", "b", "c"], 6), "System Home a b c Trash");
-        compare(names(["a", "b", "c", "d"], 5), "System Home a b Trash c d");
-        compare(names(["a"], 1), "System Home Trash a", "a very low screen");
+        compare(names([], 6), "System Home Programs - - Trash");
+        compare(names(["a", "b", "c"], 6), "System Home Programs a b Trash c");
+        compare(names(["a", "b", "c", "d"], 5), "System Home Programs a Trash b c d");
+        compare(names(["a"], 1), "System Home Programs Trash a", "a very low screen");
     }
 
     function test_drives_come_before_files() {
         const found = Desktop.arrange(places, [{ name: "Stick" }], [{ name: "a" }], false, 5);
-        compare(found.map(item => item.name).join(" "), "System Home Stick a Trash");
+        compare(found.map(item => item.name).join(" "), "System Home Programs Stick Trash a");
     }
 
     function test_trash_shows_whether_it_is_full() {
