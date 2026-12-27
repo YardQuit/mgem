@@ -33,7 +33,15 @@ ShellRoot {
 
     Settings { id: config }
     Layouts { id: layouts }
-    SystemClock { id: clock; precision: SystemClock.Minutes; onMinutesChanged: finger.nudge() }
+    SystemClock {
+        id: clock
+        precision: SystemClock.Minutes
+        onMinutesChanged: {
+            finger.nudge();
+            if (fingers.stored.length === 0)
+                fingers.look();
+        }
+    }
 
     function open() {
         if (unlocking)
@@ -75,6 +83,18 @@ ShellRoot {
     }
 
     Fingers { id: fingers; whole: true }
+
+    // The reader or fprintd may not answer yet, as after a sleep. Later it is asked once a minute.
+    Timer {
+        property int left: 5
+        interval: 3000
+        repeat: true
+        running: left > 0 && fingers.known && !fingers.present && config.values.fingerUnlock && !root.unlocking
+        onTriggered: {
+            left--;
+            fingers.look();
+        }
+    }
 
     WlSessionLock {
         id: lock

@@ -31,6 +31,12 @@ Scope {
     property string message
     readonly property bool busy: adding !== "" || enrolment.running || removal.running
 
+    /*! Asks fprintd again what there is, while \l whole. */
+    function look() {
+        if (whole)
+            list.running = true;
+    }
+
     /*! Reads a finger, one of FingerRules.all, and stores it. */
     function add(finger: string) {
         if (busy || !present || !FingerRules.all.includes(finger))

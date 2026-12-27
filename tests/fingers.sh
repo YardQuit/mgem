@@ -6,6 +6,7 @@
 #   fingers.sh page    adding and removing in the Control Panel
 #   fingers.sh lock    what opens the lock screen
 #   fingers.sh dark    a finger on a screen that is off
+#   fingers.sh late    a reader that does not answer when the screen is locked
 #   fingers.sh after   what is left when the lock screen ends
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click" and "type".
@@ -21,7 +22,8 @@ if [ "$1" = dark ]; then
     echo '{ "mainsDim": 0, "mainsOff": 3, "lockAfter": 4 }' > ~/.config/mgem/settings.json
 fi
 . /mgem/tests/made_up_system.sh
-FP_VIRTUAL_DEVICE="$state/reader" STATE_DIRECTORY="$state/prints" /usr/libexec/fprintd -t > "$state/fprintd.log" 2>&1 &
+service() { FP_VIRTUAL_DEVICE="$state/reader" STATE_DIRECTORY="$state/prints" exec /usr/libexec/fprintd -t >> "$state/fprintd.log" 2>&1; }
+service & fprintd=$!
 told registered > /dev/null
 
 # Tells the reader something: "SCAN a" is a touch with the finger a.
@@ -86,6 +88,15 @@ if [ "$1" = dark ]; then
     check "a finger opens it and lights the screen" "$(lit) $(is_locked)" "true false"
     sleep 6
     check "and it locks again when nobody comes" "$(lit) $(is_locked)" "false true"
+    exit "$failed"
+fi
+if [ "$1" = late ]; then
+    kill "$fprintd"; wait "$fprintd" 2> /dev/null
+    mgem-lock wait; sleep 2
+    check "without an answer it is locked all the same" "$(is_locked)" true
+    service & sleep 6
+    reader "SCAN a"; sleep 1
+    check "a reader that answers later is used" "$(is_locked)" false
     exit "$failed"
 fi
 mgem-lock wait; sleep 1.5
