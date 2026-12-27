@@ -12,6 +12,10 @@ Scope {
 
     required property Settings settings
     required property Modes modes
+    /*! What the desktop is doing with files, or empty. */
+    property string doing
+    /*! Whether the computer is kept awake. */
+    property bool awake: false
 
     /*! "About MGEM" was chosen. */
     signal aboutRequested
@@ -19,6 +23,10 @@ Scope {
     signal lockRequested
     /*! "Log out" was chosen. */
     signal logoutRequested
+    /*! The text of \l doing was clicked. */
+    signal doingClicked
+    /*! The computer is to be kept awake, or no longer. */
+    signal awakeRequested(on: bool)
 
     readonly property bool menuOpen: bars.instances.some(bar => bar.menuOpen)
 
@@ -44,6 +52,10 @@ Scope {
             onAboutRequested: root.aboutRequested()
             onLockRequested: root.lockRequested()
             onLogoutRequested: root.logoutRequested()
+            doing: root.doing
+            awake: root.awake
+            onDoingClicked: root.doingClicked()
+            onAwakeRequested: on => root.awakeRequested(on)
         }
     }
 

@@ -27,6 +27,16 @@ PanelWindow {
     // the button is let go, since Hyprland tells of no movement after the change.
     property bool asking: false
 
+    /*! What the desktop is doing with files and takes more than a moment, or empty. */
+    readonly property string doing: icons.item?.doing ?? ""
+    /*! Whether that is copying, which \l stopCopying ends. */
+    readonly property bool copying: icons.item?.copying ?? false
+
+    /*! Stops copying, and takes away what was copied in part. */
+    function stopCopying() {
+        icons.item?.stopCopying();
+    }
+
     /*! Something is to be said, under \a title. */
     signal told(title: string, text: string)
 
@@ -66,11 +76,18 @@ PanelWindow {
     }
 
     Loader {
+        id: icons
         anchors.fill: parent
         active: win.first
         focus: true
         sourceComponent: FocusScope {
             id: contents
+
+            readonly property alias doing: files.doing
+            readonly property alias copying: files.copying
+            function stopCopying() {
+                files.stopCopying();
+            }
 
             readonly property bool active: Window.active
             onActiveChanged: {
@@ -106,6 +123,7 @@ PanelWindow {
             }
 
             DesktopIcons {
+                id: files
                 anchors.fill: parent
                 focus: true
                 pixels: PixelGrid { ratio: win.devicePixelRatio }

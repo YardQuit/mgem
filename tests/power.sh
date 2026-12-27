@@ -3,8 +3,8 @@
 #
 # Checks in a real MGEM session what happens when nobody uses the computer: "power.sh idle"
 # the times, "power.sh keys" the power button and the lid, "power.sh lock" when the screen is locked,
-# "power.sh asleep" that it is locked before the computer sleeps by itself. A minute lasts a second here, and
-# systemctl, busctl, gdbus and systemd-inhibit are stand-ins: nothing goes to sleep. Runs
+# "power.sh awake" the switch to stay awake, "power.sh asleep" that it is locked before the computer
+# sleeps by itself. A minute lasts a second here, and systemctl, busctl, gdbus and systemd-inhibit are stand-ins: nothing goes to sleep. Runs
 # inside a session on a screen of 1280 x 720 at scale 1, started by "dev session".
 set -uo pipefail
 failed=0
@@ -85,6 +85,23 @@ if [ "$1" = keys ]; then
     check "the button does nothing" "$(sleeps)" 1
     shell -KILL
     soon "nothing is held after the shell" "" held
+    exit "$failed"
+fi
+
+if [ "$1" = awake ]; then
+    point 640 360
+    choose() { point 30 14; click; type -k Up -k Up -k Up -k Return; }
+    choose
+    set_to '{ "mainsDim": 1, "mainsOff": 2, "mainsSleep": 3, "lockAfter": 2, "sleepLocks": false }'
+    sleep 5
+    grim /mgem/.project/tools/check/tmp-awake.png 2> /dev/null
+    check "kept awake, nothing happens by itself" "$(screen) $(sleeps) $(hyprctl -j locked | jq -r .locked)" "true 0 0 false"
+    set_to '{ "mainsDim": 1, "mainsOff": 0, "lockAfter": 0, "sleepLocks": false }'
+    sleep 2
+    check "nor with other times" "$(screen)" "true 0"
+    choose
+    point 640 360
+    soon "switched off, the times count again" "true 1" screen
     exit "$failed"
 fi
 

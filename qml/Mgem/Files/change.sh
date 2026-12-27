@@ -8,10 +8,12 @@
 #   change.sh restore FILE...             puts files of the trash back where they were
 #   change.sh empty                       empties the trash
 #   change.sh copy|bring FOLDER FILE...   "bring" moves within a drive and copies to another
+#   change.sh tidy                        takes away what copies have left that were killed
 # It prints the URI of each file it has made. When something is not done it ends with 1, and
 # the reason is the last line of the errors. Among those are lines such as "% 40", how much of
 # a long copy is done; the first is always "% 0". Nothing is ever written over: a copy is made
 # under another name beside its place and gets its own only once it is whole.
+# While it copies it holds a lock on $XDG_RUNTIME_DIR/mgem-copying, for those who want to know.
 set -uo pipefail
 export LC_MESSAGES=C LANGUAGE=
 echo "% 0" >&2
@@ -62,6 +64,46 @@ goes_home() {
         || fail "It says it was on another drive, so it is not put back"
 }
 
+# Empties the folder that was entered.
+empty_here() {
+    chmod -R u+rwX . 2> /dev/null
+    # Nor what is mounted right in it, which --one-file-system alone would not spare.
+    find . -mindepth 1 -maxdepth 1 -exec rm -rf --one-file-system --preserve-root=all -- {} +
+}
+# Each hidden folder of a copy is noted here with its inode and time of birth, since a copy that
+# is killed, as when the power goes, cannot take it away itself.
+records="${XDG_STATE_HOME:-$HOME/.local/state}/mgem/parts"
+# Takes away the hidden folders that are noted and that no copy holds any more. In a folder that
+# others can write to, one of the person's own could have been given that name, so there it must
+# be the very same one, and an inode alone can be used again. Elsewhere it need not: a FAT drive
+# has new inodes each time. Only the folder that was entered is looked at, since others could
+# change what its name leads to between two looks.
+identity() { stat -c '%i %w' .; }
+tidy() {
+    local note noted="" old="" now
+    for note in "$records"/*; do
+        [ -f "$note" ] || continue
+        (
+            { IFS= read -r -d '' noted && IFS= read -r -d '' old; } < "$note"
+            [[ $old == /*/.mgem-part-?????? ]] || { rm -f -- "$note"; exit; }
+            # Its drive may come back.
+            [ -d "${old%/*}/" ] || exit
+            if [ -d "$old" ] && [ ! -L "$old" ]; then
+                exec 8< "$old/" && flock --nonblock 8 && cd -P -- "/proc/$BASHPID/fd/8" || exit
+                now="$(identity)"
+                # A drive that knows no time of birth says "-".
+                if [ -O . ] && [ "$PWD" = "$old" ] && { [[ $now == "$noted" && $now != *- ]] \
+                    || [ -n "$(find .. -maxdepth 0 -user "$UID" ! -perm /022)" ]; }; then
+                    empty_here
+                    cd /
+                    rmdir -- "$old" || exit
+                fi
+            fi
+            rm -f -- "$note"
+        ) 2> /dev/null
+    done
+}
+
 case "${1:-}" in
 rename)
     [[ -n $3 && $3 != . && $3 != .. && $3 != */* ]] || fail "That is no name for a file"
@@ -88,6 +130,7 @@ restore)
     for uri in "$@"; do goes_home "$uri"; done
     gio_does trash --restore "$@"; exit 0 ;;
 empty) gio_does trash --empty; exit 0 ;;
+tidy) tidy; exit 0 ;;
 copy | bring) ;;
 *) fail "Nothing to do" ;;
 esac
@@ -97,7 +140,7 @@ to_path "$2"
 folder="$path"
 [ -d "$folder" ] || fail "The folder is gone"
 shift 2
-part=""
+part="" record=""
 work=""
 many=$# left=0 first="" why=""
 notes="$(mktemp -d)" || fail "There is no room for notes"
@@ -110,11 +153,11 @@ clean() {
     [ -z "$watcher" ] || kill "$watcher" 2> /dev/null
     rm -rf -- "$notes"
     [ -n "$part" ] && [ . -ef "$own" ] || return
-    chmod -R u+rwX . 2> /dev/null
-    find . -mindepth 1 -maxdepth 1 -exec rm -rf --one-file-system -- {} +
+    empty_here
     cd /
-    rmdir -- "$part" 2> /dev/null
+    rmdir -- "$part" 2> /dev/null && forget
 }
+forget() { [ -z "$record" ] || rm -f -- "$record"; record=""; }
 trap clean EXIT
 trap 'trap "" TERM HUP INT; [ -z "$work" ] || { kill "$work"; wait "$work"; } 2> /dev/null; exit 1' TERM HUP INT
 # Makes a hidden folder in "$folder" and enters it. "$part" is set last: what it names is emptied
@@ -129,7 +172,15 @@ enter_part() {
     # In a folder that others can write to, another one could be in its place by now. A drive
     # without owners shows every folder as the person's own and open to all.
     [ -O . ] && [ -z "$(ls -A)" ] && [ ! -L "$made" ] && [ . -ef "$made" ] || fail "Somebody else is changing this folder"
+    # cp holds it too, so it is not taken for left over while one still writes.
+    local held=yes
+    flock --nonblock 8 || held=""
     part="$made"
+    record="$records/$$-${made##*-}"
+    # Under its own name only once it is whole. A copy does not fail for want of a note, and
+    # without the lock there is none, or it could be tidied away while it goes on.
+    (umask 077; [ -n "$held" ] && mkdir -p -- "$records" && printf '%s\0%s\0' "$(identity)" "$PWD" \
+        > "$records/.$$" && mv -- "$records/.$$" "$record") 2> /dev/null || record=""
 }
 # Copies "$from" into the folder that was entered, in the background, or it could not be stopped
 # before it is done.
@@ -213,13 +264,18 @@ for uri in "$@"; do
         uri_of "$to"
         continue
     fi
-    [ -n "$watcher" ] || { watch "$@" & watcher=$!; }
+    if [ -z "$watcher" ]; then
+        tidy
+        watch "$@" &
+        watcher=$!
+        { exec 9> "${XDG_RUNTIME_DIR:-/nowhere}/mgem-copying"; } 2> /dev/null && flock --shared --timeout 1 9
+    fi
     enter_part
     # Rights are kept, since a copy must not be open to more people than the file, but not setuid
     # and setgid. A drive that has no lists of who may gets a copy for its owner alone.
     if ! copy_with mode,timestamps,links; then
         grep -q "preserving permissions.*not supported" "$errors" || fail "$(head -n 1 "$errors" | sed 's/.*: //')"
-        find . -mindepth 1 -maxdepth 1 -exec rm -rf --one-file-system -- {} +
+        empty_here
         copy_with timestamps,links || fail "$(head -n 1 "$errors" | sed 's/.*: //')"
         chmod -R go-rwx . 2> /dev/null
     fi
@@ -232,7 +288,7 @@ for uri in "$@"; do
     put "./$name" "$to"
     [ -z "$rights" ] || chmod "$rights" "/proc/$$/fd/7"
     cd /
-    rmdir -- "$part" && part=""
+    rmdir -- "$part" && part="" && forget
     uri_of "$to"
 done
 [ "$left" = 0 ] || fail "$left of $many were left out, such as ${first//$'\n'/ }: $why"

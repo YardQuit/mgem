@@ -53,14 +53,23 @@ ShellRoot {
     }
 
     MenuBars {
+        id: menuBars
         settings: config
         modes: workspaceModes
         onAboutRequested: about.visible = true
         onLockRequested: idle.lock()
-        onLogoutRequested: logout.visible = true
+        onLogoutRequested: copies.running = true
+        doing: desktop?.doing ?? ""
+        onDoingClicked: stopping.visible = desktop?.copying ?? false
+        awake: idle.awake
+        onAwakeRequested: on => idle.awake = on
+
+        // The one with the icons, which changes files.
+        readonly property DesktopWindow desktop: desktops.instances.find(window => window.first) ?? null
     }
 
     Variants {
+        id: desktops
         model: Quickshell.screens
 
         DesktopWindow {
@@ -117,9 +126,31 @@ ShellRoot {
     Question {
         id: logout
         title: qsTr("Log out")
+        property bool copying: false
         text: qsTr("Log out now? Programs are closed, and what is not saved in them is lost.")
+            + (copying ? "\n\n" + qsTr("Files are still being copied. Logging out can break that off.") : "")
         answer: qsTr("Log out")
         onAnswered: workspaceModes.logOut()
+    }
+
+    // Copies of the desktop and of all file windows hold this lock.
+    Process {
+        id: copies
+        command: ["flock", "--nonblock", "--conflict-exit-code", "9", Quickshell.env("XDG_RUNTIME_DIR") + "/mgem-copying", "true"]
+        onExited: code => {
+            logout.copying = code === 9;
+            logout.visible = true;
+        }
+    }
+
+    Question {
+        id: stopping
+        title: qsTr("Stop copying")
+        text: qsTr("Stop copying? What was copied in part is taken away again; whole files stay.")
+        answer: qsTr("Stop")
+        readonly property bool copying: menuBars.desktop?.copying ?? false
+        onCopyingChanged: if (!copying) visible = false
+        onAnswered: menuBars.desktop?.stopCopying()
     }
 
     // Each function returns "ok", or why it cannot be done.

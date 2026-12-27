@@ -17,6 +17,11 @@ Scope {
     /*! The settings, as Look.settings returns them. */
     required property var values
     property bool onBattery: false
+    /*!
+        Whether the computer stays awake though nobody uses it: the screens stay lit, and it
+        neither locks nor sleeps by itself. The lid, the power button and Lock screen work as before.
+    */
+    property bool awake: false
 
     /*! Whether the screens are to be dark, as a sign that they go off soon. */
     readonly property bool dimmed: dim.isIdle || off.isIdle
@@ -77,7 +82,7 @@ Scope {
     component Wait: IdleMonitor {
         property string what
         property int minutes: idle.values[idle.source + what]
-        enabled: idle.counting && minutes > 0
+        enabled: idle.counting && !idle.awake && minutes > 0
         timeout: Math.max(1, minutes) * idle.minute
         // Quickshell 0.3.2 never tells of being idle after the time has changed, unless it is made anew.
         onMinutesChanged: idle.restart()

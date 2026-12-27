@@ -7,6 +7,7 @@
 #   files.sh drag     dragging in a window, to the desktop and to the trash
 #   files.sh several  a frame, copying and pasting several files
 #   files.sh long     how far a long copy is, and stopping it
+#   files.sh desktop  the same for a copy to the desktop, and logging out during one
 #   files.sh cut      dragging several, cutting them, and what other programs offer
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click", "double", "drag" and "type". The files are made in the
@@ -55,6 +56,45 @@ SH
     check "the info line goes along" "$(md5sum /tmp/before.png /tmp/early.png /tmp/later.png | cut -c1-32 | sort -u | wc -l)" 3
     point 700 500; click right; sleep 0.5; picture long-menu; type "s" -k Return; sleep 1; picture long-stopped
     check "stopped, it leaves nothing" "$(ls -A ~/work/box) $(stat -c %s ~/work/film)" " 30000000"
+    exit "$failed"
+fi
+if [ "$1" = desktop ]; then
+    # A cp that writes as slowly as a stick does, for a shell of our own.
+    mkdir ~/bin
+    cat > ~/bin/cp <<'SH'
+#!/bin/bash
+from="${@: -2:1}"
+for _ in $(seq 60); do head -c 1000000 "$from" >> "./${from##*/}"; sleep 0.3; done
+SH
+    chmod +x ~/bin/cp
+    head -c 60000000 /dev/zero > ~/work/film
+    for process in /proc/[0-9]*; do
+        if tr '\0' ' ' < "$process/cmdline" 2> /dev/null | grep -q '^quickshell.*apps/shell.qml'; then kill "${process#/proc/}"; fi
+    done
+    sleep 0.5
+    # What a copy left that was killed.
+    left="$(mktemp -d ~/Desktop/.mgem-part-XXXXXX)"; echo half > "$left/film"
+    mkdir -p ~/.local/state/mgem/parts; printf '%s\0%s\0' "$(stat -c '%i %w' "$left")" "$left" > ~/.local/state/mgem/parts/1
+    hyprctl eval "hl.exec_cmd('env PATH=$HOME/bin:$PATH mgem-shell > /tmp/shell.log 2>&1')" > /dev/null; sleep 2
+    bash /usr/share/mgem/qml/Mgem/Files/clipboard.sh copy "file://$HOME/work/film" > /dev/null 2>&1 &
+    sleep 0.5
+    parts() { ls -A ~/Desktop | cut -c1-11; }
+    bar() { grim -g "300,0 620x28" -t ppm - | md5sum; }
+    check "what a killed copy left is gone after the login" "$(parts)" ""
+    before="$(bar)"
+    point 700 500; click; type -M ctrl -k v -m ctrl; sleep 3; picture desktop
+    check "it is on its way" "$(parts)" .mgem-part-
+    check "the menu bar tells of it" "$([ "$(bar)" = "$before" ] || echo yes)" yes
+    point 30 14; click; type -k Up -k Return; sleep 0.8; picture desktop-logout
+    check "logging out asks" "$(titles)" "Log out"
+    type -k Escape; sleep 0.3
+    point 955 14; click; sleep 0.8; picture desktop-stop
+    check "a click on it asks whether to stop" "$(titles)" "Stop copying"
+    type -k Return
+    soon "stopped, it leaves nothing" "" parts
+    sleep 0.5
+    check "and the bar is as before" "$([ "$(bar)" = "$before" ] && echo yes)" yes
+    grep -iE 'error|TypeError|ReferenceError' /tmp/shell.log | grep -v -i 'dbus\|portal' | head -5
     exit "$failed"
 fi
 window ~/work

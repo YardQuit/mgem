@@ -104,6 +104,11 @@ Scope {
         start(["paste", folder], "");
     }
 
+    /*! Takes away what copies have left that were killed, as when the power went. */
+    function tidy() {
+        start(["tidy"], "");
+    }
+
     /*! Stops copying. What was copied in part is taken away again; whole files stay. */
     function stop() {
         if (!copying || current.stopped)

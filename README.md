@@ -15,7 +15,8 @@ Control Panel sets the look, the windows, the pointer and the keyboard with its
 layouts. It also sets up the screens: a change goes back by itself unless it is
 kept. The Sound page has the devices, the microphone and the volume of each program
 that plays. The Power page has the battery, the power profile, and when the screens go
-off, the computer sleeps and the screen is locked. Where [Homeport](https://github.com/YardQuit/homeport) is installed, the
+off, the computer sleeps and the screen is locked. Stay awake in the Desk menu holds all
+of that off until it is switched off or you log out. Where [Homeport](https://github.com/YardQuit/homeport) is installed, the
 Desk menu shows the computer's drives and where they are mounted. Where
 [Gliff](https://github.com/omacom/gliff) is installed, it opens the desktop of another
 computer with Hyprland, over SSH. In a session,
@@ -76,7 +77,8 @@ and Move to Trash (Delete). Files are dragged to a folder, another window, the d
 Trash. On the same drive they are moved, to another drive copied; hold Ctrl as you begin to
 drag to copy in any case. Files from other programs are always copied. MGEM never writes over
 a file: when the name is taken it says so and does nothing. A long copy shows how far it is in
-the line under the title, and Stop copying is under the right button.
+the line under the title, and Stop copying is under the right button. For a copy to the
+desktop the menu bar shows it, and a click there stops it.
 
 To choose several, hold Ctrl or Shift as you click, draw a frame around them, or press Ctrl+A.
 Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste, also between MGEM and other programs. Files

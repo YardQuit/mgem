@@ -15,6 +15,10 @@ PanelWindow {
     required property Modes modes
     required property Status status
     required property Layouts layouts
+    /*! What the desktop is doing with files, or empty. */
+    property string doing
+    /*! Whether the computer is kept awake. */
+    property bool awake: false
 
     /*! "About MGEM" was chosen. */
     signal aboutRequested
@@ -22,6 +26,10 @@ PanelWindow {
     signal lockRequested
     /*! "Log out" was chosen. */
     signal logoutRequested
+    /*! The text of \l doing was clicked. */
+    signal doingClicked
+    /*! The computer is to be kept awake, or no longer. */
+    signal awakeRequested(on: bool)
 
     readonly property bool menuOpen: bar.open >= 0
     readonly property var popups: [deskMenu, fileMenu, viewMenu]
@@ -63,8 +71,10 @@ PanelWindow {
         open: win.popups.findIndex(popup => popup.visible)
         workspaces: workspaces.list
         cells: [
+            { id: "doing", text: win.doing },
             { id: "mode", text: win.modeName(win.mode)
                 + (ModeRules.isClean(win.mode, win.settings.values) ? qsTr(", clean") : "") },
+            { id: "awake", text: win.awake ? qsTr("Awake") : "" },
             { id: "layout", text: win.layouts.text },
             { id: "volume", text: win.status.volume },
             { id: "battery", text: win.status.battery },
@@ -77,6 +87,10 @@ PanelWindow {
                 win.status.toggleMute();
             else if (id === "layout")
                 win.layouts.next();
+            else if (id === "awake")
+                win.awakeRequested(false);
+            else if (id === "doing")
+                win.doingClicked();
         }
         onCellTurned: (id, steps) => { if (id === "volume") win.status.changeVolume(steps); }
     }
@@ -116,6 +130,7 @@ PanelWindow {
         ToolItem { text: qsTr("SSH..."); program: "mgem-ssh" }
         ToolItem { text: qsTr("Users..."); program: "mgem-users" }
         MenuItem { line: true }
+        MenuItem { text: qsTr("Stay awake"); checked: win.awake; onTriggered: win.awakeRequested(!checked) }
         MenuItem { text: qsTr("Lock screen"); keys: "Super+Escape"; onTriggered: win.lockRequested() }
         MenuItem { text: qsTr("Log out..."); onTriggered: win.logoutRequested() }
     }

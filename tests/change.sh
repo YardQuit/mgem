@@ -124,7 +124,9 @@ fi
 fresh
 echo one > "$here/a/f"; mkdir "$here/bin"; printf '#!/bin/bash\nexec sleep 5\n' > "$here/bin/cp"; chmod +x "$here/bin/cp"
 PATH="$here/bin:$PATH" bash "$change" copy "$(uri "$here/b")" "$(uri "$here/a/f")" & job=$!
-sleep 0.5; before=$SECONDS; kill "$job"; wait "$job" 2> /dev/null
+sleep 0.5; flock -n "$XDG_RUNTIME_DIR/mgem-copying" true && seen=no || seen=yes
+before=$SECONDS; kill "$job"; wait "$job" 2> /dev/null
+check "it can be seen that files are copied" "$seen" yes
 check "a slow copy stops at once" "$([ $((SECONDS - before)) -lt 3 ] && echo yes) $(ls -A "$here/b")" "yes "
 
 fresh
@@ -180,5 +182,75 @@ check "and leaves no notes and no watcher" "$(ls -d /tmp/tmp.*/errors 2> /dev/nu
 PATH="$here/bin:$PATH" bash "$change" copy "$(uri "$here/a")" "$(uri "$here/a/one")" > /dev/null 2>&1 & job=$!
 sleep 1.5; kill -9 "$job"; wait "$job" 2> /dev/null; sleep 3
 check "nor a watcher when it is killed outright" "$(cat /proc/[0-9]*/cmdline 2> /dev/null | tr '\0' ' ' | grep -c 'Files/[c]hange.sh')" 0
+
+fresh
+# What a copy that is killed leaves behind.
+mkdir "$here/bin"; echo x > "$here/a/f"
+printf '#!/bin/bash\necho half > ./f; echo go > "$READY"; exec sleep 30\n' > "$here/bin/cp"; chmod +x "$here/bin/cp"
+export READY="$here/ready"
+notes=~/.local/state/mgem/parts
+parts() { find "$here/b" "$away" -mindepth 1 -maxdepth 1 -name '.mgem-part-*' | wc -l; }
+slow() { # folder
+    rm -f "$READY"
+    PATH="$here/bin:$PATH" bash "$change" copy "$(uri "$1")" "$(uri "$here/a/f")" > /dev/null 2>&1 & job=$!
+    for _ in $(seq 50); do [ -e "$READY" ] && break; sleep 0.05; done
+}
+# Without its cp it holds nothing any more.
+killed() { local cp; cp="$(cat "/proc/$job/task/$job/children")"; kill -9 "$job" $cp; wait "$job" 2> /dev/null; sleep 0.2; }
+slow "$here/b"
+try tidy > /dev/null
+check "a copy that goes on is not tidied away" "$(parts)" 1
+killed
+check "one that is killed leaves its folder" "$(parts)" 1
+check "which is tidied away" "$(try tidy) $(parts) $(ls -A "$notes" | wc -l)" "0 0 0"
+slow "$here/b"; killed
+try copy "$(uri "$away")" "$(uri "$here/a/f")" > /dev/null
+check "or goes with the next copy" "$(parts) $(ls -A "$notes" | wc -l) $(cat "$away/f")" "0 0 x"
+slow "$here/b"; killed
+mv "$here/b" "$here/unplugged"; try tidy > /dev/null; mv "$here/unplugged" "$here/b"
+check "it waits for a drive that is not there" "$(try tidy) $(parts)" "0 0"
+renumber() { local note; note="$(echo "$notes"/*)"; { printf '1\0'; tail -z -n +2 "$note"; } > "$here/note"; cp "$here/note" "$note"; }
+slow "$here/b"; killed; renumber
+check "a drive may number its files anew" "$(try tidy) $(parts)" "0 0"
+chmod 777 "$here/b"
+slow "$here/b"; killed
+part="$(ls -d "$here/b"/.mgem-part-*)"; mv "$part" "$here/b/aside"; mkdir "$here/own"; echo mine > "$here/own/letter"; mv "$here/own" "$part"
+check "a folder of one's own with that name is left alone" "$(try tidy) $(cat "$part/letter")" "0 mine"
+rm -rf "$part"
+slow "$here/b"; killed; renumber
+check "in a shared folder it must be the same one" "$(try tidy) $(parts)" "0 1"
+
+fresh
+# What somebody else in a shared folder can try.
+rm -f "$notes"/*
+mkdir "$here/bin"; echo x > "$here/a/f"; chmod 777 "$here/b"
+printf '#!/bin/bash\necho half > ./f; echo go > "$READY"; exec sleep 30\n' > "$here/bin/cp"; chmod +x "$here/bin/cp"
+own_as_part() { part="$(ls -d "$here/b"/.mgem-part-*)"; rm -r "$part"; mkdir "$part"; echo mine > "$part/letter"; }
+slow "$here/b"; killed; own_as_part
+note="$(echo "$notes"/*)"; sed -z "1s/^[0-9]*/$(stat -c %i "$part")/" "$note" > "$here/note"; cp "$here/note" "$note"
+check "an inode that is used again is not the same folder" "$(try tidy) $(cat "$part/letter")" "0 mine"
+rm -rf "$part" "$notes"/*
+slow "$here/b"; killed; own_as_part
+mkdir "$here/find"; printf '#!/bin/bash\ncase "$*" in *"-maxdepth 0"*) mv "$SHARED" "$SHARED-gone" ;; esac\nexec /usr/bin/find "$@"\n' > "$here/find/find"
+chmod +x "$here/find/find"
+check "nor is one whose parent is moved away meanwhile" \
+    "$(SHARED="$here/b" PATH="$here/find:$PATH" try tidy) $(cat "$here/b-gone/${part##*/}/letter")" "0 mine"
+rm -rf "$here/b-gone" "$here/b" "$notes"/*; mkdir "$here/b"
+printf '#!/bin/bash\ncase "$*" in "--nonblock 8") exit 1 ;; esac\nexec /usr/bin/flock "$@"\n' > "$here/bin/flock"; chmod +x "$here/bin/flock"
+slow "$here/b"
+check "without its lock a copy is not noted" "$(ls "$notes" | wc -l)" 0
+killed; rm -rf "$here/bin/flock" "$here/b" "$notes"/*; mkdir "$here/b"
+flock "$XDG_RUNTIME_DIR/mgem-copying" sleep 0.5 & sleep 0.1
+slow "$here/b"; sleep 0.7
+check "a look at the lock does not hide a copy" "$(flock -n "$XDG_RUNTIME_DIR/mgem-copying" true && echo hidden)" ""
+killed; try tidy > /dev/null
+odd="$here/b/line"$'\n'; mkdir "$odd"; slow "$odd"; killed
+check "a folder with a line end in its name is tidied" "$(try tidy) $(ls -A "$odd" | wc -l)" "0 0"
+echo broken > "$notes/1"
+check "a broken note goes" "$(try tidy) $(ls "$notes" | wc -l)" "0 0"
+slow "$here/b"; killed
+part="$(ls -d "$here/b"/.mgem-part-*)"; mkdir "$part/drive"
+check "what is mounted in it is spared" "$(unshare --map-root-user --mount bash -c 'mount -t tmpfs none "$1/drive" \
+    && echo mine > "$1/drive/letter" && bash "$2" tidy 2> /dev/null; cat "$1/drive/letter"' - "$part" "$change" 2>&1)" mine
 rm -rf "$here" "$away"
 exit "$failed"

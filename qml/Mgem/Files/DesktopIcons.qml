@@ -31,7 +31,21 @@ Item {
     /*! What cannot be noticed by itself is to be looked at again. */
     signal refreshed
 
+    /*! What is being done with files and takes more than a moment, or empty. */
+    readonly property string doing: lasting ? changes.doing : ""
+    /*! Whether files are being copied, which \l stopCopying ends. */
+    readonly property alias copying: changes.copying
+
+    /*! Stops copying, and takes away what was copied in part. */
+    function stopCopying() {
+        changes.stop();
+    }
+
     readonly property int rows: grid.perLine
+    readonly property bool working: changes.doing !== ""
+    property bool lasting: false
+    onWorkingChanged: lasting = false
+    Timer { running: root.working; interval: 1000; onTriggered: root.lasting = true }
 
     /*! Files that were just made and are to be selected, by URIs. */
     property var made: []
@@ -58,7 +72,10 @@ Item {
 
     onRowsChanged: arrange()
     onDrivesChanged: arrange()
-    Component.onCompleted: arrange()
+    Component.onCompleted: {
+        arrange();
+        changes.tidy();
+    }
 
     Places { id: places }
 
@@ -126,6 +143,7 @@ Item {
             onTriggered: root.driveReleased(grid.selected)
         }
         MenuItem { line: true }
+        MenuItem { text: "Stop copying"; present: changes.copying; onTriggered: changes.stop() }
         MenuItem { text: "New folder..."; onTriggered: changes.newFolder(places.desktop) }
         MenuItem { text: "Rename..."; keys: "F2"; enabled: root.isFile(grid.selected); onTriggered: changes.rename(grid.selected) }
         MenuItem { text: "Cut"; keys: "^X"; enabled: root.chosen.length > 0; onTriggered: changes.copy(root.chosen, true) }
