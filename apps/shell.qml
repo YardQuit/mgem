@@ -138,7 +138,7 @@ ShellRoot {
     Question {
         id: about
         title: qsTr("About MGEM")
-        text: qsTr("MGEM, the Modern Graphics Environment Manager.\n\n"
+        text: qsTr("The Modern Graphics Environment Manager.\n\n"
             + "Free software under the GNU General Public License, version 3 or later.")
         cancellable: false
     }
