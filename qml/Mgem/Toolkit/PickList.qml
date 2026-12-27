@@ -44,6 +44,14 @@ ListView {
         forceActiveFocus();
     }
 
+    /*! Takes the keyboard, with the first one selected when none is. */
+    function enter() {
+        settle();
+        if (currentIndex < 0 && count > 0)
+            currentIndex = 0;
+        forceActiveFocus();
+    }
+
     function choose() {
         if (currentIndex >= 0)
             chosen(items[currentIndex].value);

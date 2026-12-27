@@ -19,7 +19,9 @@ FrameWindow {
     onCloseRequested: finished()
     onClosed: finished()
 
-    Shortcut { sequences: [StandardKey.Cancel, StandardKey.Close]; onActivated: win.finished() }
+    Shortcut { sequences: [StandardKey.Close]; onActivated: win.finished() }
+    Shortcut { sequences: [StandardKey.Cancel]; onActivated: if (!inside.endSearch()) win.finished() }
+    Shortcut { sequences: [StandardKey.Find]; onActivated: inside.find() }
 
     ListPanel {
         id: inside

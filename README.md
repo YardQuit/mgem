@@ -107,7 +107,8 @@ are made at once, after an administrator's password.
 - `mgem-firewall` shows the services and ports that other computers can reach in the zone in
   use, and allows or closes them, now and after a restart. It needs firewalld.
 - `mgem-ssh` switches remote login on and off, and lists the keys that may log in to your
-  account. Add a key by pasting the line of the other computer's `.pub` file.
+  account. Add a key by pasting the line of the other computer's `.pub` file. Search
+  finds a key by its name, kind or fingerprint; Ctrl+F goes there.
 - `mgem-users` makes and removes accounts, changes passwords and says who is an administrator.
   For a new account it asks for the full name, the username, the password, whether it is an
   administrator, and other groups.

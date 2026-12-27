@@ -79,14 +79,19 @@ firewall)
     type -k Return
     soon "and is done then" "/usr/libexec/mgem-service firewall-off" all ;;
 ssh)
-    top=105
+    top=145
     for name in one two; do ssh-keygen -q -t ed25519 -N "" -C "$name" -f "$state/$name"; done
     names() { cut -d ' ' -f 3 ~/.ssh/authorized_keys | paste -sd,; }
     row 0; type "$(cat "$state/one.pub")" -k Return
     soon "a key is added" one names
     sleep 0.4; row 1; type "$(cat "$state/two.pub")" -k Return
     soon "and another" one,two names
-    sleep 0.4; row 0; picture ssh-key; main; sleep 0.6
+    sleep 0.4; type -M ctrl -k f -m ctrl "TWO"; sleep 0.3; picture ssh-search
+    type -k Return -k Return; sleep 0.3; main; sleep 0.6
+    check "the one that was searched for is chosen" "$(titles)" SSH,SSH
+    type -k Escape; sleep 0.4; type -k Escape; sleep 0.4
+    check "Escape ends the search and not the program" "$(titles)" SSH
+    row 0; picture ssh-key; main; sleep 0.6
     check "removing asks first" "$(titles) $(names)" "SSH,SSH one,two"
     type -k Return
     soon "and is done then" two names

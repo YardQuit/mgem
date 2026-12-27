@@ -16,14 +16,21 @@ Item {
     property bool switchable: true
     /*! Lines above the list, each with a \c name and a \c detail. */
     property var lines: []
-    /*! The list, in the form that PickList has it. */
-    property alias items: list.items
+    /*!
+        The list, in the form that PickList has it. An item can have more words that it is
+        found by, in \c words.
+    */
+    property var items: []
+    /*! Whether there is a box to search the list with. */
+    property bool searchable: false
+    /*! What is searched for. Items with all of its words in them are shown. */
+    property alias search: finder.text
     /*! The value of the chosen one. */
     property alias chosen: list.current
     /*! What the list says when it is empty. */
     property string empty
     /*! The name of the chosen one, which is not always the lit one. */
-    readonly property string heading: list.items.find(item => item.value === chosen)?.name ?? ""
+    readonly property string heading: items.find(item => item.value === chosen)?.name ?? ""
     /*! What is to be said about the chosen one, or of what came of the last wish. */
     property string words
     /*! What is to be typed, such as "Password", or empty for nothing. */
@@ -47,6 +54,33 @@ Item {
         const first = actions.find(action => action.primary && !action.off);
         if (first)
             act(first.id);
+    }
+
+    /*! Goes to the box to search with, if there is one. */
+    function find() {
+        if (searchable)
+            finder.takeFocus();
+    }
+
+    /*! Shows the whole list again. Returns whether it was searched. */
+    function endSearch(): bool {
+        if (search === "")
+            return false;
+        search = "";
+        list.forceActiveFocus();
+        return true;
+    }
+
+    function matches(item: var): bool {
+        const text = [item.name, item.detail, item.words].join("\n").toLowerCase();
+        return search.toLowerCase().split(/\s+/).every(word => text.includes(word));
+    }
+
+    // What can be done below must not concern one that is not seen.
+    onSearchChanged: {
+        const item = items.find(item => item.value === chosen);
+        if (item && !matches(item))
+            chosen = "";
     }
 
     function act(id: string) {
@@ -119,6 +153,25 @@ Item {
                 }
             }
         }
+        Row {
+            visible: panel.searchable
+            spacing: 10
+            Label {
+                width: panel.pixels.snap(Theme.fontSize * 10)
+                height: finder.height
+                verticalAlignment: Text.AlignVCenter
+                text: qsTr("Search")
+            }
+            TextBox {
+                id: finder
+                objectName: "search"
+                width: head.width - panel.pixels.snap(Theme.fontSize * 10) - 10
+                label: qsTr("Search")
+                pixels: panel.pixels
+                onAccepted: list.enter()
+                Keys.onDownPressed: list.enter()
+            }
+        }
     }
 
     Rectangle {
@@ -138,6 +191,7 @@ Item {
         height: Math.max(0, foot.y - y)
         clip: true
         focus: true
+        items: panel.search.trim() === "" ? panel.items : panel.items.filter(panel.matches)
         pixels: panel.pixels
         onChosen: value => panel.picked(value)
 
@@ -146,7 +200,7 @@ Item {
             y: 14
             width: parent.width - 36
             visible: list.count === 0
-            text: panel.empty
+            text: panel.items.length > 0 ? qsTr("Nothing found.") : panel.empty
             wrapMode: Text.Wrap
         }
     }

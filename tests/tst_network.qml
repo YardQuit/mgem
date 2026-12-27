@@ -34,10 +34,49 @@ Item {
             panel.items = [{ name: "Attic", value: "a", detail: "50%" }, { name: "Barn", value: "b", marked: true }, { name: "Cellar", value: "c" }];
             panel.chosen = "";
             panel.asked = "";
+            panel.searchable = false;
+            panel.search = "";
             panel.actions = [];
             wait(0);
             waitForRendering(panel);
             scene.log = [];
+        }
+
+        function shown(): string {
+            const list = findChild(panel, "list");
+            return list.items.map(item => item.name).join();
+        }
+
+        function test_search() {
+            panel.items = [{ name: "Attic", value: "a", detail: "Ed25519", words: "SHA256:abC" }, { name: "Barn", value: "b", detail: "RSA" },
+                { name: "Old barn", value: "o", detail: "Ed25519" }];
+            panel.searchable = true;
+            const search = findChild(panel, "search"), list = findChild(panel, "list");
+            verify(search.visible);
+            panel.find();
+            keyClick("b"); keyClick("A"); keyClick("r");
+            compare(shown(), "Barn,Old barn");
+            panel.search = "ed255 barn";
+            compare(shown(), "Old barn", "all the words, in any order");
+            panel.search = "256:ABC";
+            compare(shown(), "Attic", "also by what is not shown in the list");
+            panel.search = "  ";
+            compare(shown(), "Attic,Barn,Old barn");
+            panel.chosen = "a";
+            panel.search = "attic";
+            compare(panel.chosen, "a");
+            panel.search = "barn";
+            compare([panel.chosen, panel.heading], ["", ""], "one that is not seen is not the chosen one");
+            panel.find();
+            keyClick(Qt.Key_Down);
+            verify(list.activeFocus);
+            keyClick(Qt.Key_Return);
+            compare(scene.log, ["pick b"]);
+            panel.search = "cellar";
+            compare(shown(), "");
+            verify(panel.endSearch());
+            verify(!panel.endSearch());
+            compare(shown(), "Attic,Barn,Old barn");
         }
 
         function test_order() {

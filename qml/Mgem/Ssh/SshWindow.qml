@@ -23,7 +23,12 @@ ListWindow {
     LoginKeys {
         id: keys
         // The new one is there now.
-        onFoundChanged: if (win.adding && trouble === "") win.panel.chosen = ""
+        onFoundChanged: {
+            if (!win.adding || trouble !== "")
+                return;
+            win.panel.chosen = "";
+            win.panel.endSearch();
+        }
     }
 
     Question {
@@ -37,13 +42,15 @@ ListWindow {
 
     panel {
         label: qsTr("Remote login")
+        searchable: true
         on: daemon.on
         switchable: daemon.known && daemon.present && !daemon.busy
         lines: [daemon.known && !daemon.present ? qsTr("openssh-server is not installed.") : "", daemon.note,
             keys.found.odd > 0 ? qsTr("Lines that cannot be read: %1").arg(keys.found.odd) : "",
             keys.found.more ? qsTr("Keys in authorized_keys2 may log in too.") : ""]
             .filter(text => text !== "").map(text => ({ name: "", detail: text }))
-        items: !keys.known ? [] : keys.found.keys.map(one => ({ name: win.nameOf(one), value: one.key, detail: Rules.detail(one), marked: false }))
+        items: !keys.known ? [] : keys.found.keys.map(one => ({ name: win.nameOf(one), value: one.key, detail: Rules.detail(one),
+                words: one.print + " " + Listing.shown(one.options), marked: false }))
             .concat({ name: qsTr("Add a key..."), value: win.fresh, marked: false })
         empty: (keys.trouble || qsTr("Reading..."))
         words: daemon.trouble || keys.trouble
