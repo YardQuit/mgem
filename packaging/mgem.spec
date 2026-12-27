@@ -43,6 +43,7 @@ Recommends:     NetworkManager
 Recommends:     gliff
 Recommends:     homeport
 Recommends:     hyprland-guiutils
+Recommends:     mgem-frame
 Recommends:     kf6-syntax-highlighting
 Recommends:     openssh-server
 Recommends:     (tuned-ppd or power-profiles-daemon)

@@ -20,6 +20,13 @@ local layouts = { desktop = "scrolling", strip = "scrolling", grid = "dwindle" }
 
 local chosen, path, look = {}, nil, nil
 
+-- How much of the frame mgem-frame draws in each mode, as WindowMode.qml has it for MGEM's
+-- own windows.
+local forms = { desktop = "full", strip = "slim", grid = "thin" }
+
+-- Whether the plugin mgem-frame is there. Its rule is unknown without it.
+local framed = false
+
 local function has_tag(window, tag)
     for _, found in ipairs(window.tags or {}) do
         -- A star marks a tag that a rule has given.
@@ -94,6 +101,21 @@ local function set_rules(workspace)
         border_color = look.active_frame and string.format("rgb(%s) rgb(%s)", look.frame, look.dim)
             or string.format("rgb(%s)", look.ink),
     })
+    if framed then
+        -- When a window changes one thing, such as its workspace, Hyprland applies only the
+        -- rules that ask for it. So each of these fits the right windows by itself.
+        hl.window_rule({
+            name = "frame-" .. workspace,
+            match = { class = "negative:^mgem-.*", workspace = workspace, float = mode == "desktop" },
+            ["mgem_frame:form"] = clean and "none" or forms[mode],
+        })
+        -- In a strip or a grid only small windows float, and the plugin gives them this form.
+        hl.window_rule({
+            name = "frame-small-" .. workspace,
+            match = { class = "negative:^mgem-.*", workspace = workspace, float = true, tag = "mgem-small" },
+            ["mgem_frame:form"] = "accessory",
+        })
+    end
 end
 
 -- A window's place on the desktop, kept in a tag of the window while it is laid out.
@@ -179,7 +201,11 @@ function modes.start(file, values)
     load()
     save()
 
+    framed = hl.get_config("plugin.mgem_frame.ink") ~= nil
     for workspace = 1, last do set_rules(tostring(workspace)) end
+    if framed then
+        hl.window_rule({ name = "frame-own", match = { class = "^mgem-.*" }, ["mgem_frame:form"] = "none" })
+    end
 
     hl.on("window.open_early", function(window)
         local numbered = window.workspace and chosen[window.workspace.name]

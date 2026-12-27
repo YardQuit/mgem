@@ -97,6 +97,8 @@ TestCase {
         const text = Config.look(Look.settings('{"gap": 3}').values, Look.theme('{"light": {"desk": "#23303a"}}', false).values, computer);
         verify(text.includes('    desk = "23303a",\n'));
         verify(text.includes("    gap = 3,\n"));
+        verify(text.includes('    paper = "ffffff",\n'));
+        verify(text.includes('    font = "Cascadia Mono NF",\n    font_size = 14,\n'));
         verify(text.includes("    strip_titles = true,\n"));
         verify(text.endsWith("}\n"));
     }
@@ -106,7 +108,7 @@ TestCase {
         const text = Config.look(Look.settings(JSON.stringify({ gap: bad, corners: bad, layouts: bad, capsLock: bad })).values,
             Look.theme(JSON.stringify({ light: { ink: bad, desk: "#00000\n" } }), false).values, computer);
         verify(!text.includes("execute"));
-        compare(text.split("\n").length, 33);
+        compare(text.split("\n").length, 36);
     }
 
     function test_desk_colour() {

@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// mgem-frame puts MGEM's window frame on the windows of other programs. Its settings are under
+// plugin.mgem_frame, and the window rule "mgem_frame:form" gives a window its form: none, full,
+// slim, thin or accessory.
+//
+// Began as hyprbars, whose licence is in LICENSE.hyprbars.
+#include "Drawing.hpp"
+#include "Frame.hpp"
+#include "Mouse.hpp"
+
+static void addFrame(const PHLWINDOW& window) {
+    if (!validMapped(window) || frameOf(window))
+        return;
+    auto frame = makeShared<Frame>(window);
+    g_state->frames.emplace_back(frame);
+    const WP<Frame> KEPT = frame;
+    HyprlandAPI::addWindowDecoration(g_state->handle, window, std::move(frame));
+    if (KEPT)
+        KEPT->refresh();
+}
+
+/// Has the frame of a window look again at what concerns it.
+static void refresh(const PHLWINDOW& window) {
+    if (const auto FRAME = window ? frameOf(window) : nullptr)
+        FRAME->refresh();
+}
+
+static void damage(const PHLWINDOW& window) {
+    if (const auto FRAME = window ? frameOf(window) : nullptr)
+        FRAME->damageEntire();
+}
+
+static void listen() {
+    auto& events = Event::bus()->m_events;
+    auto& kept   = g_state->listeners;
+    kept.push_back(events.window.open.listen([](PHLWINDOW window) { addFrame(window); }));
+    kept.push_back(events.window.destroy.listen([](PHLWINDOWREF) {
+        std::erase_if(g_state->frames, [](const auto& frame) { return frame.expired(); });
+    }));
+    kept.push_back(events.window.updateRules.listen([](PHLWINDOW window) {
+        refresh(window);
+        damage(window); // Whether the name may be seen is a rule too.
+    }));
+    kept.push_back(events.window.floating.listen([](PHLWINDOW window) { refresh(window); }));
+    kept.push_back(events.window.fullscreen.listen([](PHLWINDOW window) { refresh(window); }));
+    kept.push_back(events.window.title.listen([](PHLWINDOW window) { damage(window); }));
+    kept.push_back(events.window.active.listen([before = PHLWINDOWREF{}](PHLWINDOW window, Desktop::eFocusReason) mutable {
+        damage(before.lock());
+        damage(window);
+        before = window;
+    }));
+    kept.push_back(events.config.reloaded.listen([] {
+        Drawing::forget();
+        for (const auto& frame : g_state->frames) {
+            if (!frame)
+                continue;
+            frame->forgetName();
+            frame->refresh();
+            frame->damageEntire();
+        }
+    }));
+}
+
+APICALL EXPORT std::string PLUGIN_API_VERSION() {
+    return HYPRLAND_API_VERSION;
+}
+
+APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
+    // It reads Hyprland's memory by the layout of the headers it was built with.
+    if (std::string{__hyprland_api_get_hash()} != __hyprland_api_get_client_hash())
+        throw std::runtime_error("mgem-frame was built for another version of Hyprland");
+
+    g_state           = makeUnique<Shared>();
+    g_state->handle   = handle;
+    g_state->formRule = Desktop::Rule::windowEffects()->registerEffect("mgem_frame:form");
+
+    using namespace Config::Values;
+    g_state->paper    = makeShared<CColorValue>("plugin:mgem_frame:paper", "Background of the frame", 0xffffffff);
+    g_state->ink      = makeShared<CColorValue>("plugin:mgem_frame:ink", "Lines, marks and the name", 0xff000000);
+    g_state->dim      = makeShared<CColorValue>("plugin:mgem_frame:dim", "The name of a window that is not in use", 0xff767676);
+    g_state->font     = makeShared<CStringValue>("plugin:mgem_frame:font", "Font of the name", "Cascadia Mono NF");
+    g_state->fontSize = makeShared<CIntValue>("plugin:mgem_frame:font_size", "Size of the name", 14, SIntValueOptions{.min = 6, .max = 64});
+    for (const SP<IValue>& value : std::initializer_list<SP<IValue>>{g_state->paper, g_state->ink, g_state->dim, g_state->font, g_state->fontSize})
+        HyprlandAPI::addConfigValueV2(handle, value);
+
+    listen();
+    Mouse::start();
+    for (const auto& window : Desktop::windowState()->windows())
+        addFrame(window);
+    return {"mgem-frame", "MGEM's window frame on other programs", "MGEM", "0.1"};
+}
+
+APICALL EXPORT void PLUGIN_EXIT() {
+    Mouse::stop();
+    g_state->listeners.clear();
+    g_pHyprRenderer->context().m_pass.removeAllOfType("MgemFrameElement");
+    // Taken off here and not left to Hyprland, since they read g_state while they go.
+    for (const auto& frame : std::vector{g_state->frames}) {
+        if (frame)
+            HyprlandAPI::removeWindowDecoration(g_state->handle, frame.get());
+    }
+    Drawing::forget();
+    Desktop::Rule::windowEffects()->unregisterEffect(g_state->formRule);
+    g_state.reset();
+}

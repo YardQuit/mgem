@@ -10,7 +10,8 @@
 -- mgem-shell keeps the look in this file, made from MGEM's settings. These are the
 -- usual values, for a first start.
 local look = {
-    ink = "000000", desk = "4fc36b", dim = "767676", frame = "ff5a1f",
+    paper = "ffffff", ink = "000000", desk = "4fc36b", dim = "767676", frame = "ff5a1f",
+    font = "Cascadia Mono NF", font_size = 14,
     corners = 9, gap = 10, shadow = 22,
     strip_titles = true, grid_titles = true, active_frame = true, frame_width = 3,
     click_focus = false, dim_others = 0,
@@ -20,6 +21,7 @@ local look = {
     repeat_delay = 600, repeat_rate = 25,
     layouts = "us", variants = "", key_options = "",
 }
+local FRAME = "/usr/lib64/mgem/mgem-frame.so"
 local state = (os.getenv("XDG_STATE_HOME") or os.getenv("HOME") .. "/.local/state") .. "/mgem"
 local found, saved = pcall(dofile, state .. "/hyprland-look.lua")
 if found and type(saved) == "table" then
@@ -122,6 +124,21 @@ hl.config({
         },
     },
 })
+
+-- mgem-frame, a plugin, puts MGEM's title and sizer on other programs. Hyprland loads it once
+-- this file has been read, and then reads the file again. If it does not fit this Hyprland,
+-- nothing of it is known here and the windows go without.
+if hl.get_config("plugin.mgem_frame.ink") then
+    hl.config({ plugin = { mgem_frame = {
+        paper = "rgb(" .. look.paper .. ")", ink = ink, dim = "rgb(" .. look.dim .. ")",
+        font = look.font, font_size = look.font_size,
+    } } })
+end
+local plugin = io.open(FRAME, "r")
+if plugin then
+    plugin:close()
+    hl.plugin.load(FRAME)
+end
 
 -- MGEM's own windows draw their outer line themselves.
 hl.window_rule({ name = "own-line", match = { class = "^mgem-.*" }, border_size = 0 })

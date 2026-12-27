@@ -37,6 +37,10 @@ as desktops. The View menu changes the mode, and so do Super+M and, in a termina
 `mgem mode grid`. Super+B or `mgem titles` hides the title bars in a strip or a grid; the
 active window then has a coloured frame.
 
+Other programs get the same title, close and full boxes and sizer from `mgem-frame`, a
+plugin for Hyprland with a package of its own. A program that can only draw its own title
+bar, as GNOME's do, keeps it.
+
 | Keys                | What they do                    |
 |---------------------|---------------------------------|
 | Super+1 to 9        | Go to a workspace               |

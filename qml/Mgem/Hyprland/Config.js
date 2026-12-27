@@ -11,8 +11,9 @@ function look(values, colours, computer) {
     const keyboard = Settings.Keyboard.inUse(values, computer), layouts = Settings.Keyboard.split(keyboard.layouts);
     const colour = value => `"${value.slice(1)}"`;
     const rows = [
-        ["ink", colour(colours.ink)], ["desk", colour(colours.desk)], ["dim", colour(colours.dim)],
+        ["paper", colour(colours.paper)], ["ink", colour(colours.ink)], ["desk", colour(colours.desk)], ["dim", colour(colours.dim)],
         ["frame", colour(Settings.Look.frameColourOf(values.frameColour, colours))],
+        ["font", `"${values.font}"`], ["font_size", values.fontSize],
         ["corners", values.corners], ["gap", values.gap], ["shadow", values.shadow],
         ["strip_titles", values.stripTitles], ["grid_titles", values.gridTitles],
         ["active_frame", values.activeFrame], ["frame_width", values.frameWidth],
