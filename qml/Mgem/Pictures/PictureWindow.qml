@@ -74,6 +74,14 @@ FrameWindow {
         grid.forceActiveFocus();
     }
 
+    /*! Goes from one picture back to all of them, when it began there, and else closes. */
+    function back() {
+        if (began && !overview)
+            showAll();
+        else
+            finished();
+    }
+
     /*! Shows one picture large. */
     function open(uri: string) {
         show(uri);
@@ -130,7 +138,7 @@ FrameWindow {
     implicitWidth: 900
     implicitHeight: 640
     flickable: overview ? grid : view
-    onCloseRequested: finished()
+    onCloseRequested: entirely => entirely ? finished() : back()
     onClosed: finished()
 
     FolderReader {
@@ -266,7 +274,7 @@ FrameWindow {
     Shortcut { sequence: "L"; enabled: !win.overview; onActivated: win.turns = (win.turns + 3) % 4 }
     Shortcut { sequences: [StandardKey.Refresh]; onActivated: { reader.refresh(); grid.refresh(); list.refresh(); } }
     Shortcut { sequence: "G"; onActivated: if (win.overview) { if (grid.selected !== "") win.open(grid.selected); } else win.showAll() }
-    Shortcut { sequences: [StandardKey.Cancel]; onActivated: win.began && !win.overview ? win.showAll() : win.finished() }
+    Shortcut { sequences: [StandardKey.Cancel]; onActivated: win.back() }
     Shortcut { sequences: [StandardKey.Close]; onActivated: win.finished() }
 
     MenuPopup {

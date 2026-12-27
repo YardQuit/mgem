@@ -130,7 +130,9 @@ grid_part() {
     check "with the last one selected" "$(title)" "a b.png"
     type g; sleep 0.5; point $(place 0); double; sleep 0.6
     check "two clicks open one" "$(title)" new.png
-    type g -k End; sleep 2.5; grim /mgem/.project/tools/check/tmp-pictures-end.png 2> /dev/null
+    point $((x + 14)) $((y + 14)); click; sleep 0.6
+    check "the close box goes back to all" "$(title)" Pictures
+    type -k End; sleep 2.5; grim /mgem/.project/tools/check/tmp-pictures-end.png 2> /dev/null
     type -k Return; sleep 0.6
     check "the oldest is the last, and nothing hidden is there" "$(title)" old1.png
     type -k Escape; sleep 0.4; type -k Escape; sleep 0.8
