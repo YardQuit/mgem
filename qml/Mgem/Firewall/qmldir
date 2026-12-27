@@ -1,0 +1,4 @@
+module Mgem.Firewall
+FirewallRules 1.0 FirewallRules.js
+FirewallWindow 1.0 FirewallWindow.qml
+internal Firewall Firewall.qml

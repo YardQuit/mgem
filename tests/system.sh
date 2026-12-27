@@ -1,0 +1,103 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Checks the windows for what holds for the whole computer in a real MGEM session. The
+# services are made up, and so are systemctl and pkexec:
+#   system.sh firewall
+#   system.sh ssh
+#   system.sh users
+# Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
+# which gives it "point", "click" and "type".
+set -uo pipefail
+failed=0
+[ -e /run/.containerenv ] || { echo "This is for the container, whose services are made up." >&2; exit 2; }
+
+check() {
+    if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi
+}
+# Waits up to three seconds for what a command prints to become this.
+soon() { # what is checked, what is expected, command
+    local found
+    for _ in $(seq 30); do found="$("${@:3}")"; [ "$found" = "$2" ] && break; sleep 0.1; done
+    check "$1" "$found" "$2"
+}
+picture() { grim "/mgem/.project/tools/check/tmp-$1.png" 2> /dev/null; }
+at() { point $((x + $1)) $((y + $2)); click; }   # a place in the window, from its corner
+row() { at 100 $((top + 30 * $1)); sleep 0.3; }  # a row of the list, from 0
+main() { at 450 501; }                            # the button at the right
+titles() { hyprctl -j clients | jq -r '.[].title' | sort | paste -sd,; }
+
+. /mgem/tests/made_up_system.sh
+/mgem/tests/made_up_services.py "$state" > "$state/services" 2>&1 &
+mkdir "$state/bin"
+echo active > "$state/unit"
+cat > "$state/bin/systemctl" <<SH
+#!/bin/sh
+echo "ActiveState=\$(cat "$state/unit")"; echo LoadState=loaded; grep -q inactive "$state/unit" && echo UnitFileState=disabled || echo UnitFileState=enabled
+SH
+cat > "$state/bin/pkexec" <<SH
+#!/bin/sh
+echo "\$*" >> "$state/told"
+[ -e "$state/refuse" ] && exit 126
+case "\$*" in *-on) echo active ;; *) echo inactive ;; esac > "$state/unit"
+SH
+chmod +x "$state"/bin/*
+told registered > /dev/null; rm -f "$state/told"
+all() { paste -sd, "$state/told" 2> /dev/null; }
+PATH="$state/bin:$PATH" "mgem-$1" > "$state/window" 2>&1 &
+sleep 2.3; picture "$1"
+read -r x y < <(hyprctl -j clients | jq -r '.[] | select(.class | startswith("mgem-")) | .at | join(" ")')
+
+case "$1" in
+firewall)
+    top=130
+    row 2; sleep 0.3; picture firewall-service; main
+    soon "a service is allowed, for later and for now" "later addService http,addService home http 0" all
+    rm "$state/told"; sleep 0.3; row 0; main
+    soon "a port is closed" "later removePort 1025-65535 tcp,removePort home 1025-65535 tcp" all
+    rm "$state/told"; touch "$state/refuse"; sleep 0.3; row 2; main; sleep 0.5
+    picture firewall-refused
+    check "without the password nothing changes" "$(all)" ""
+    rm "$state/refuse"
+    at 247 61; sleep 0.6; picture firewall-off
+    check "switching it off asks first" "$(titles) $(all)" "Firewall,Firewall "
+    type -k Return
+    soon "and is done then" "/usr/libexec/mgem-service firewall-off" all ;;
+ssh)
+    top=105
+    for name in one two; do ssh-keygen -q -t ed25519 -N "" -C "$name" -f "$state/$name"; done
+    names() { cut -d ' ' -f 3 ~/.ssh/authorized_keys | paste -sd,; }
+    row 0; type "$(cat "$state/one.pub")" -k Return
+    soon "a key is added" one names
+    sleep 0.4; row 1; type "$(cat "$state/two.pub")" -k Return
+    soon "and another" one,two names
+    sleep 0.4; row 0; picture ssh-key; main; sleep 0.6
+    check "removing asks first" "$(titles) $(names)" "SSH,SSH one,two"
+    type -k Return
+    soon "and is done then" two names
+    at 247 61
+    soon "it is switched off" "/usr/libexec/mgem-service ssh-off" all ;;
+users)
+    top=45
+    row 2; type "Anna"; sleep 0.2; type -k Return; sleep 0.3
+    check "a wrong name is not taken" "$(all)" ""
+    type -M ctrl -k a -m ctrl; type "anna" -k Return
+    soon "an account is made" "CreateUser anna  0" all
+    sleep 0.6; type "long enough" -k Return; picture users-again
+    type "long enoogh" -k Return; sleep 0.3
+    check "a password that is typed wrong once is not taken" "$(all)" "CreateUser anna  0"
+    type "long enough" -k Return; type "long enough" -k Return
+    set_to() { sed -n 's/^SetPassword \([^ ]*\) .*/\1/p' "$state/told"; }
+    is_stored() { python3 -c 'import ctypes, sys
+library = ctypes.CDLL("libcrypt.so.2"); library.crypt.restype = ctypes.c_char_p
+print(library.crypt(b"long enough", sys.argv[1].encode()).decode() == sys.argv[1])' "$(set_to)"; }
+    soon "it is given in its stored form" True is_stored
+    check "and is in no log" "$(grep -c "long eno" "$state/window" "$state/told" | cut -d: -f2 | xargs)" "0 0"
+    rm "$state/told"; sleep 0.4; picture users-done
+    row 1; at 330 501; sleep 0.6; picture users-admin
+    check "an administrator is made only after a question" "$(titles) $(all)" "Users,Users "
+    type -k Return
+    soon "and then" "SetAccountType 1" all ;;
+esac
+cat "$state/window" "$state/services" > /mgem/.project/tools/check/tmp-window-$1.log
+exit "$failed"

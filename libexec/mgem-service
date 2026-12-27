@@ -1,0 +1,20 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Switches a service of the system on or off, now and for later. The windows for the firewall
+# and for SSH run it as root through pkexec, whose prompt has its words for each of these from
+# org.mgem.service.policy. It takes nothing else.
+set -u
+PATH=/usr/bin
+present() { # those of the units that the computer has
+    for unit; do [ "$(systemctl show --property=LoadState --value -- "$unit")" = loaded ] && echo "$unit"; done
+}
+case "$#:${1:-}" in
+1:ssh-on) exec systemctl enable --now sshd.service ;;
+# The socket would start it again for whoever calls.
+1:ssh-off) mapfile -t units < <(present sshd.socket sshd.service) ;;
+1:firewall-on) exec systemctl enable --now firewalld.service ;;
+1:firewall-off) units=(firewalld.service) ;;
+*) echo "There is no such service" >&2; exit 2 ;;
+esac
+exec systemctl disable --now "${units[@]}"

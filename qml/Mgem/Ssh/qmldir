@@ -1,0 +1,4 @@
+module Mgem.Ssh
+KeyRules 1.0 KeyRules.js
+SshWindow 1.0 SshWindow.qml
+internal LoginKeys LoginKeys.qml

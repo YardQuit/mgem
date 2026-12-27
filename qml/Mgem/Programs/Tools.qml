@@ -11,7 +11,10 @@ Scope {
     readonly property var all: [
         { name: qsTr("Network"), program: "mgem-network", needs: "nmcli" },
         { name: qsTr("Bluetooth"), program: "mgem-bluetooth", needs: "bluetoothctl" },
-        { name: qsTr("Drives"), program: "mgem-drives", needs: "homeport" }
+        { name: qsTr("Drives"), program: "mgem-drives", needs: "homeport" },
+        { name: qsTr("Firewall"), program: "mgem-firewall", needs: "firewall-cmd" },
+        { name: qsTr("SSH"), program: "mgem-ssh", needs: "ssh-keygen" },
+        { name: qsTr("Users"), program: "mgem-users", needs: "/usr/share/dbus-1/system-services/org.freedesktop.Accounts.service" }
     ]
 
     /*! Those that have what they need, each with its \c name and \c program. */

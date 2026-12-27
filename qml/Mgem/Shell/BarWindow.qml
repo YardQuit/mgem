@@ -111,6 +111,9 @@ PanelWindow {
         ToolItem { text: qsTr("Network..."); program: "mgem-network" }
         ToolItem { text: qsTr("Bluetooth..."); program: "mgem-bluetooth" }
         ToolItem { text: qsTr("Drives..."); program: "mgem-drives" }
+        ToolItem { text: qsTr("Firewall..."); program: "mgem-firewall" }
+        ToolItem { text: qsTr("SSH..."); program: "mgem-ssh" }
+        ToolItem { text: qsTr("Users..."); program: "mgem-users" }
         MenuItem { line: true }
         MenuItem { text: qsTr("Lock screen"); keys: "Super+Escape"; onTriggered: win.lockRequested() }
         MenuItem { text: qsTr("Log out..."); onTriggered: win.logoutRequested() }

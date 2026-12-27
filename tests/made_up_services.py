@@ -1,0 +1,102 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""A firewalld and an AccountsService that do not exist, for the tests. They write what they
+are told to do to the file told, and refuse while there is a file called refuse."""
+import os
+import sys
+
+from gi.repository import Gio, GLib
+
+STATE = sys.argv[1]
+FIREWALL, ACCOUNTS = "org.fedoraproject.FirewallD1", "org.freedesktop.Accounts"
+
+
+def method(name, given="", result=""):
+    arguments = "".join(f'<arg type="{kind}" direction="in"/>' for kind in given.split())
+    arguments += "".join(f'<arg type="{kind}" direction="out"/>' for kind in result.split())
+    return f'<method name="{name}">{arguments}</method>'
+
+
+XML = f"""<node><interface name="{FIREWALL}">{method("getDefaultZone", "", "s")}{method("listServices", "", "as")}
+{method("getServiceSettings2", "s", "a{sv}")}</interface>
+<interface name="{FIREWALL}.zone">{method("getActiveZones", "", "a{sa{sas}}")}{method("getZoneSettings2", "s", "a{sv}")}{method("addService", "s s i", "s")}{method("removeService", "s s", "s")}
+{method("removePort", "s s s", "s")}</interface>
+<interface name="{FIREWALL}.config">{method("getZoneByName", "s", "o")}</interface>
+<interface name="{FIREWALL}.config.zone">{method("getSettings2", "", "a{sv}")}{method("addService", "s")}{method("removeService", "s")}{method("removePort", "s s")}</interface>
+<interface name="{ACCOUNTS}">{method("ListCachedUsers", "", "ao")}{method("CreateUser", "s s i", "o")}{method("DeleteUser", "x b")}</interface>
+<interface name="{ACCOUNTS}.User">{method("SetPassword", "s s")}{method("SetAccountType", "i")}</interface>
+<interface name="org.freedesktop.DBus.Properties">{method("GetAll", "s", "a{sv}")}</interface></node>"""
+INTERFACES = {one.name: one for one in Gio.DBusNodeInfo.new_for_xml(XML).interfaces}
+services, ports = ["ssh"], [("1025-65535", "tcp")]
+later_services, later_ports = ["ssh"], [("1025-65535", "tcp")]
+users = {}
+
+
+def add_user(number, name, admin):
+    path = f"/org/freedesktop/Accounts/User{number}"
+    users[path] = {"Uid": GLib.Variant("t", number), "UserName": GLib.Variant("s", name), "RealName": GLib.Variant("s", ""),
+                   "AccountType": GLib.Variant("i", admin), "Locked": GLib.Variant("b", False),
+                   "HomeDirectory": GLib.Variant("s", f"/home/{name}"), "SystemAccount": GLib.Variant("b", False)}
+    for name in (f"{ACCOUNTS}.User", "org.freedesktop.DBus.Properties"):
+        bus.register_object(path, INTERFACES[name], called, None, None)
+    return path
+
+
+def told(text):
+    with open(f"{STATE}/told", "a") as file:
+        print(text, file=file)
+
+
+def called(_bus, _sender, path, interface, name, given, invocation):
+    given = given.unpack()
+    later = path.endswith("/zone") or path.endswith("/config")
+    settings = lambda names, open: ("a{sv}", {"target": GLib.Variant("s", "default"), "services": GLib.Variant("as", names),
+                                              "ports": GLib.Variant("a(ss)", open)})
+    reads = {"getDefaultZone": ("s", "public"), "listServices": ("as", ["http", "samba", "ssh"]),
+             "getActiveZones": ("a{sa{sas}}", {"home": {"interfaces": ["wlan0"]}}), 
+             "getZoneSettings2": settings(services, ports), "getSettings2": settings(later_services, later_ports),
+             "getServiceSettings2": settings([], [("8080", "tcp")]), "getZoneByName": ("o", "/org/fedoraproject/FirewallD1/config/zone"),
+             "ListCachedUsers": ("ao", list(users)), "GetAll": ("a{sv}", users.get(path, {}))}
+    if name in reads:
+        kind, value = reads[name]
+        invocation.return_value(GLib.Variant(f"({kind})", (value,)))
+        return
+    if os.path.exists(f"{STATE}/refuse"):
+        invocation.return_dbus_error("org.fedoraproject.slip.dbus.service.PolKit.NotAuthorizedException", "no")
+        return
+    told(f"{'later ' if later else ''}{name} {' '.join(map(str, given))}")
+    result = None
+    if interface == f"{FIREWALL}.zone":
+        if name == "addService":
+            services.append(given[1])
+        elif name == "removeService":
+            services.remove(given[1])
+        else:
+            ports.clear()
+        result = GLib.Variant("(s)", (given[0],))
+    elif interface == f"{FIREWALL}.config.zone":
+        if name == "addService":
+            later_services.append(given[0])
+        elif name == "removeService":
+            later_services.remove(given[0])
+        else:
+            later_ports.clear()
+    elif name == "CreateUser":
+        result = GLib.Variant("(o)", (add_user(1002, given[0], given[2]),))
+    elif name == "DeleteUser":
+        users.pop(f"/org/freedesktop/Accounts/User{given[0]}")
+    elif name == "SetAccountType":
+        users[path]["AccountType"] = GLib.Variant("i", given[0])
+    invocation.return_value(result)
+
+
+bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+for place, names in (("", ["", ".zone"]), ("/config", [".config"]), ("/config/zone", [".config.zone"])):
+    for one in names:
+        bus.register_object(f"/org/fedoraproject/FirewallD1{place}", INTERFACES[FIREWALL + one], called, None, None)
+bus.register_object("/org/freedesktop/Accounts", INTERFACES[ACCOUNTS], called, None, None)
+add_user(1000, "dev", 1)
+add_user(1001, "child", 0)
+for one in (FIREWALL, ACCOUNTS):
+    Gio.bus_own_name_on_connection(bus, one, Gio.BusNameOwnerFlags.NONE, None, None)
+GLib.MainLoop().run()

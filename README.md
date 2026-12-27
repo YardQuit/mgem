@@ -81,6 +81,18 @@ show a number, compare them before you press Yes. A network that wants a name as
 password is set up with `nmtui`. The windows need NetworkManager and BlueZ, and pairing
 needs `python3-gobject-base`.
 
+## Firewall, SSH and users
+
+These are windows of their own too, in the Desk menu and the Control Panel's list. Changes
+are made at once, after an administrator's password.
+
+- `mgem-firewall` shows the services and ports that other computers can reach in the zone in
+  use, and allows or closes them, now and after a restart. It needs firewalld.
+- `mgem-ssh` switches remote login on and off, and lists the keys that may log in to your
+  account. Add a key by pasting the line of the other computer's `.pub` file.
+- `mgem-users` makes and removes accounts, changes passwords and says who is an administrator.
+  The files of a removed account stay. It needs `accountsservice`.
+
 ## Locking the screen
 
 Super+Escape, the Desk menu, `mgem-lock` and `loginctl lock-session` lock the screen. It is

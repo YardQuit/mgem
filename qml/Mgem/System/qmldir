@@ -1,0 +1,4 @@
+module Mgem.System
+Bus 1.0 Bus.qml
+Service 1.0 Service.qml
+ServiceRules 1.0 ServiceRules.js

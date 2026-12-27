@@ -28,12 +28,15 @@ Requires:       xkeyboard-config
 # Two stores for passwords would both answer for org.freedesktop.secrets, so
 # Plasma's is left to do it where it is installed.
 Recommends:     (gnome-keyring or kf6-kwallet)
+Recommends:     (accountsservice and python3-gobject-base)
 Recommends:     (bluez and python3-gobject-base)
 Recommends:     brightnessctl
+Recommends:     (firewalld and python3-gobject-base)
 Recommends:     (fprintd and fprintd-pam)
 Recommends:     NetworkManager
 Recommends:     homeport
 Recommends:     hyprland-guiutils
+Recommends:     (openssh-server and python3)
 Recommends:     (tuned-ppd or power-profiles-daemon)
 Recommends:     upower
 Recommends:     wireplumber
@@ -55,6 +58,8 @@ cp -r qml/Mgem %{buildroot}%{_datadir}/mgem/qml/
 install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/demo tests/visual/*.qml
 install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/hypr hyprland/*.lua
 install -Dpm 0644 -t %{buildroot}%{_sysconfdir}/pam.d packaging/pam/*
+install -Dpm 0644 -t %{buildroot}%{_datadir}/polkit-1/actions packaging/polkit/*.policy
+install -Dpm 0755 -t %{buildroot}%{_libexecdir} libexec/mgem-service
 install -Dpm 0644 session/mgem.desktop %{buildroot}%{_datadir}/wayland-sessions/mgem.desktop
 install -Dpm 0644 session/mgem-portals.conf %{buildroot}%{_datadir}/xdg-desktop-portal/mgem-portals.conf
 install -Dpm 0755 -t %{buildroot}%{_bindir} bin/mgem bin/mgem-*
@@ -70,12 +75,17 @@ install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/themes themes/*.json
 %{_bindir}/mgem-demo
 %{_bindir}/mgem-drives
 %{_bindir}/mgem-files
+%{_bindir}/mgem-firewall
 %{_bindir}/mgem-lock
 %{_bindir}/mgem-network
 %{_bindir}/mgem-session
 %{_bindir}/mgem-shell
+%{_bindir}/mgem-ssh
+%{_bindir}/mgem-users
 %config(noreplace) %{_sysconfdir}/pam.d/mgem-lock
 %config(noreplace) %{_sysconfdir}/pam.d/mgem-lock-finger
+%{_libexecdir}/mgem-service
+%{_datadir}/polkit-1/actions/org.mgem.service.policy
 %{_datadir}/mgem/
 %{_datadir}/wayland-sessions/mgem.desktop
 %{_datadir}/xdg-desktop-portal/mgem-portals.conf

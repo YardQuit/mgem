@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD polkit Policy Configuration 1.0//EN"
+  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>MGEM</vendor>
+  <action id="org.mgem.service.ssh-on">
+    <description>Switch on remote login</description>
+    <message>An administrator's password is needed to let other computers log in to this one by SSH.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mgem-service</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">ssh-on</annotate>
+  </action>
+  <action id="org.mgem.service.ssh-off">
+    <description>Switch off remote login</description>
+    <message>An administrator's password is needed to switch off logging in from other computers by SSH.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mgem-service</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">ssh-off</annotate>
+  </action>
+  <action id="org.mgem.service.firewall-on">
+    <description>Switch on the firewall</description>
+    <message>An administrator's password is needed to switch on the firewall.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mgem-service</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">firewall-on</annotate>
+  </action>
+  <action id="org.mgem.service.firewall-off">
+    <description>Switch off the firewall</description>
+    <message>An administrator's password is needed to switch off the firewall, so that other computers can reach every program that listens.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mgem-service</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">firewall-off</annotate>
+  </action>
+</policyconfig>
