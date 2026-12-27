@@ -113,6 +113,7 @@ ShellRoot {
 
     PasswordPrompt {
         id: passwords
+        dark: idle.black
         // Nothing else is to want the keyboard then.
         onAskingChanged: {
             launcher.show(false);

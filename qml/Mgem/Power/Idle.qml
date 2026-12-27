@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import Mgem.System
 
 /*!
     What happens when nobody uses the computer, in mgem-shell: the screens get dark, go off,
@@ -167,21 +168,6 @@ Scope {
             idle.leaving = idle.sleeping;
             if (code !== 0)
                 idle.lockFailed();
-        }
-    }
-
-    // A process that is started again when it ends by itself, less often when it ends at once.
-    component Kept: Process {
-        id: kept
-        property bool wanted: true
-        readonly property Timer pause: Timer { interval: 500 }
-        running: wanted && !pause.running
-        property double since: 0
-        onStarted: since = Date.now()
-        onExited: {
-            pause.interval = Date.now() - since > 10000 ? 1000 : Math.min(60000, pause.interval * 2);
-            if (wanted)
-                pause.start();
         }
     }
 

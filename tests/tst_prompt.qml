@@ -72,6 +72,18 @@ Item {
             compare(people.count, 1);
         }
 
+        function test_notice() {
+            const say = (trouble, finger, said) => PromptRules.notice({ trouble: trouble, finger: finger, said: said ?? "" });
+            compare(PromptRules.notice(null), "");
+            compare(say("", false), "");
+            verify(say("", true).includes("reader"), "a finger is offered while the reader waits");
+            verify(!say("password", false).includes("reader"), "and not without it");
+            verify(say("password", true).includes("reader"));
+            verify(!say("finger", false).includes("Touch"));
+            verify(say("check", true) !== "");
+            compare(say("password", true, "Locked\u202e"), "Locked\ufffd", "what PAM says comes first, without hidden signs");
+        }
+
         function test_no_markup_and_no_jumps() {
             for (const name of ["message", "action", "person", "question", "notice"])
                 compare(findChild(dialog, name).textFormat, Text.PlainText);

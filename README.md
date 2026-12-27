@@ -205,6 +205,8 @@ in there and run `pkill -KILL -f apps/lock.qml`: a new lock screen starts.
 What changes the whole computer needs a password, and the system decides which (polkit). MGEM
 shows the question over everything else, with what is to be done and the system's name for
 it. Escape refuses. If "Somebody else" is there, another account can give its password.
+Where the system takes fingers (`with-fingerprint` of `authselect`), a stored finger does as
+well, at any time while the question is shown. Locking the screen refuses what is asked.
 
 ## License
 

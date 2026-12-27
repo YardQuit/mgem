@@ -5,8 +5,10 @@ MenuBar 1.0 MenuBar.qml
 MenuBars 1.0 MenuBars.qml
 PasswordPrompt 1.0 PasswordPrompt.qml
 PromptDialog 1.0 PromptDialog.qml
+PromptRules 1.0 PromptRules.js
 Tones 1.0 Tones.js
 internal Applets Applets.qml
 internal BarWindow BarWindow.qml
+internal PolkitRequests PolkitRequests.qml
 internal Status Status.qml
 Wallpaper 1.0 Wallpaper.qml

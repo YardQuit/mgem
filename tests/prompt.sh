@@ -6,6 +6,9 @@
 # which gives it "point", "click" and "type".
 #   prompt.sh          questions, answers and refusals
 #   prompt.sh menu     a menu that is open when the question comes
+#   prompt.sh finger   a finger or the password, whichever comes first
+#   prompt.sh taken    a reader that is taken, wrong fingers, an agent that hangs
+#   prompt.sh locked   the screen is locked while something is asked
 #   prompt.sh screens  an applet on another screen that wants the keyboard
 set -uo pipefail
 failed=0
@@ -14,6 +17,7 @@ failed=0
 check() {
     if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi
 }
+me="$(id -un)"
 shown() { hyprctl -j layers | grep -c '"namespace": "mgem-password"'; }
 ask() { echo "$1" > "$state/ask"; sleep 1.2; }
 
@@ -30,6 +34,76 @@ if [ "${1:-}" = menu ]; then
     check "nothing opens over the question" "$(hyprctl -j layers | grep -c '"namespace": "mgem-launcher"')" 0
     type "open sesame" -k Return
     check "and it gets the password" "$(told done | sed 's/.*,right/right/')" "right,done Set the clock"
+    exit "$failed"
+fi
+
+touch_reader() { echo "$1" > "$state/new"; mv "$state/new" "$state/touch"; sleep 0.6; }
+if [ "${1:-}" = finger ]; then
+    touch "$state/reader"; sleep 0.3
+    ask "Set the clock"
+    grim /mgem/.project/tools/check/tmp-prompt-finger.png 2> /dev/null
+    check "one check is begun" "$(told check | grep -o check | wc -l)" 1
+    touch_reader right
+    check "a finger allows it" "$(told done) $(shown)" "finger,done Set the clock 0"
+
+    # Right after an answer no finger is taken for a while.
+    ask "Read a disk"; sleep 1.2
+    type "wrong" -k Return; sleep 0.5
+    check "a wrong password leaves the question" "$(told wrong | sed 's/.*,//') $(shown)" "wrong 1"
+    touch_reader wrong
+    grim /mgem/.project/tools/check/tmp-prompt-finger-wrong.png 2> /dev/null
+    check "so does a wrong finger" "$(shown)" 1
+    touch_reader right
+    check "and the finger still allows it" "$(told done) $(shown)" "finger,done Read a disk 0"
+
+    ask "Add a user"; sleep 1.2
+    type "open sesame" -k Return
+    check "the password allows it while the reader waits" "$(told done | sed 's/.*,right/right/') $(shown)" "right,done Add a user 0"
+    exit "$failed"
+fi
+
+agents() {
+    for process in /proc/[0-9]*; do
+        case "$(tr '\0' ' ' < "$process/cmdline" 2> /dev/null)" in *python3*Shell/agent.py*) echo "${process#/proc/}" ;; esac
+    done
+}
+if [ "${1:-}" = taken ]; then
+    touch "$state/reader"; sleep 0.3
+    ask "Add a user"
+    type "open sesame" -k Return
+    told done > /dev/null
+    # The check that was left still has the reader.
+    ask "Turn it off"
+    type "open sesame" -k Return
+    check "with the reader taken the password is enough" "$(told done | sed 's/.*,right/right/') $(shown)" "right,done Turn it off 0"
+    touch_reader right; rm -f "$state/told"
+
+    ask "Open a port"; sleep 1.5
+    for _ in 1 2 3; do touch_reader wrong; done
+    type "open sesame" -k Return
+    check "after three wrong fingers the password does it, in the same check" \
+        "$(told done | sed "s/ $me / /")" "check cookie-Open,right,done Open a port"
+    ask "Read a disk"
+    kill -STOP "$(agents)"
+    type -k Escape; sleep 2.2
+    check "a prompt whose agent hangs can be left" "$(shown)" 0
+    exit "$failed"
+fi
+
+if [ "${1:-}" = locked ]; then
+    touch "$state/reader"; sleep 0.3
+    ask "Set the clock"
+    mgem-lock wait; sleep 1
+    check "what was asked is refused when the screen locks" "$(told refused | sed 's/.*,//')" "refused Set the clock"
+    touch_reader right
+    check "a finger then allows nothing" "$(told finger | grep -c done)" 0
+    ask "Read a disk"
+    check "what comes meanwhile is not shown or checked" "$(shown) $([ -e "$state/told" ] && cat "$state/told")" "0 "
+    type "open sesame" -k Return; sleep 2
+    sleep 1
+    check "but after it is unlocked" "$(hyprctl -j locked | jq -r .locked) $(shown)" "false 1"
+    touch_reader right
+    check "and can be answered" "$(told done | sed 's/.*finger/finger/')" "finger,done Read a disk"
     exit "$failed"
 fi
 
@@ -53,12 +127,11 @@ fi
 
 hyprctl eval "hl.dispatch(hl.dsp.exec_cmd('kitty sh -c \"cat > /tmp/typed\"'))" > /dev/null
 sleep 1
-me="$(id -un)"
 ask "Set the clock"
 check "a question is shown" "$(shown)" 1
 grim /mgem/.project/tools/check/tmp-prompt.png 2> /dev/null
 type "wrong" -k Return; sleep 0.5
-check "a wrong password is passed on" "$(told "check\|wrong" | cut -d, -f1,2)" "check $me cookie-Set t,wrong"
+check "a wrong password is passed on" "$(told wrong | cut -d, -f1,2)" "check $me cookie-Set t,wrong"
 sleep 0.7
 check "and asked for again" "$(shown)" 1
 grim /mgem/.project/tools/check/tmp-prompt-wrong.png 2> /dev/null
@@ -78,17 +151,19 @@ ask "First thing"
 type "open ses"
 rm -f "$state/told"
 ask "Second thing"
-check "a second request is refused" "$(told refused | grep -c "refused Second") $(shown)" "1 1"
+check "a second request waits" "$(shown) $([ -e "$state/told" ] && cat "$state/told")" "1 "
 type "ame" -k Return
-check "and the first is still the one answered" "$(told done)" "right,done First thing"
-sleep 0.3
-ask "Fourth thing"
-ask "Fifth thing"
-type "wrong" -k Return; sleep 1
-check "after a refusal the first has one try" "$(shown)" 0
-rm -f "$state/told"
+check "and the first is still the one answered" "$(told done | sed 's/.*,right/right/')" "right,done First thing"
+sleep 0.8
+check "then the second is shown" "$(shown)" 1
+type "wrong" -k Return; sleep 0.5
+type "open sesame" -k Return
+check "and answered, also after a wrong password" "$(told done | sed 's/.*,right/right/') $(shown)" "right,done Second thing 0"
+kill "$(agents)"
+sleep 2
+check "an agent that ends is started again" "$(told registered)" registered
 ask "Third thing"
-check "after that the next one is shown" "$(shown)" 1
+check "and asks again" "$(shown)" 1
 type -k Return
 check "with nothing typed in it" "$(told "check\|wrong\|right" | grep -c right) $(shown)" "0 1"
 type -k Escape

@@ -2,56 +2,24 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
-import Quickshell.Services.Polkit
 import Quickshell.Wayland
 import Mgem.Files
 
 /*!
-    Answers polkit, which asks for a password when a program wants to do something for the
-    whole computer. polkit's own helper checks it; it is passed on and not kept. The window
-    is over all others and has the keyboard alone, so nothing that is typed goes elsewhere.
+    Answers polkit, which asks for a password or a finger when a program wants to do something
+    for the whole computer. polkit's own helper checks it; it is passed on and not kept. The
+    window is over all others and has the keyboard alone, so nothing that is typed goes elsewhere.
 */
 Scope {
     id: prompt
 
-    /*! The request that is shown, or the last one that was. */
-    property AuthFlow flow: null
     /*! Whether a password is being asked for. */
-    readonly property bool asking: flow !== null && !flow.isCompleted
+    readonly property bool asking: requests.current !== null
 
-    PolkitAgent {
-        id: agent
-        path: "/org/mgem/PolicyKit1/AuthenticationAgent"
+    /*! Whether the screens are off. */
+    property alias dark: requests.dark
 
-        // Quickshell 0.3.2 puts a second request in the place of the first, which is then never
-        // answered. The question must not change under someone who types, so the new one is
-        // refused, and the program can ask again.
-        onAuthenticationRequestStarted: {
-            if (prompt.flow !== null && !prompt.flow.isCompleted) {
-                flow.cancelAuthenticationRequest();
-                prompt.adrift = true;
-            } else {
-                prompt.adrift = false;
-                prompt.tried = false;
-                prompt.flow = flow;
-            }
-        }
-    }
-
-    // After such a refusal Quickshell does not hear when polkit gives up the first one, whose
-    // password would then be wrong for ever. So it has one try left.
-    property bool adrift: false
-    /*! Whether an answer was given to the person who is asked now. */
-    property bool tried: false
-
-    Connections {
-        target: prompt.flow
-        function onAuthenticationFailed() {
-            const flow = prompt.flow;
-            if (prompt.adrift && prompt.tried)
-                Qt.callLater(() => flow.cancelAuthenticationRequest());
-        }
-    }
+    PolkitRequests { id: requests }
 
     // Hyprland gives the keyboard to a window that wants it when the pointer gets to it, such as
     // that of an applet on another screen. Under these it does not get there.
@@ -81,7 +49,15 @@ Scope {
             // What was being typed elsewhere as the window came up is no answer.
             property bool settled: false
 
-            Timer { interval: 500; running: true; onTriggered: win.settled = true }
+            Timer { id: settling; interval: 500; running: true; onTriggered: win.settled = true }
+
+            // The next request can come as soon as one is answered, and is as new as the first.
+            readonly property int number: requests.current?.id ?? 0
+            onNumberChanged: {
+                dialog.typed = "";
+                settled = false;
+                settling.restart();
+            }
 
             anchors { top: true; bottom: true; left: true; right: true }
             exclusionMode: ExclusionMode.Ignore
@@ -92,7 +68,9 @@ Scope {
 
             PromptDialog {
                 id: dialog
-                readonly property var people: prompt.flow?.identities ?? []
+                readonly property var request: requests.current
+                readonly property var people: request?.people ?? []
+                readonly property int asked: request?.person ?? 0
 
                 x: Math.round((parent.width - width) / 2)
                 y: Math.round((parent.height - height) / 2)
@@ -100,28 +78,26 @@ Scope {
                 height: implicitHeight
                 ratio: win.devicePixelRatio
                 // It can hold a name that some program chose.
-                message: Listing.shown(prompt.flow?.message ?? "")
-                action: prompt.flow?.actionId ?? ""
-                person: prompt.flow?.selectedIdentity?.displayName ?? ""
+                message: Listing.shown(request?.message ?? "")
+                action: request?.action ?? ""
+                person: Listing.shown(people[asked] ?? "")
                 others: people.length > 1
-                question: prompt.flow?.inputPrompt ?? ""
-                notice: prompt.flow?.supplementaryMessage
-                    || (prompt.tried && prompt.flow?.failed ? qsTr("Not the password. Try again.") : "")
-                secret: !(prompt.flow?.responseVisible ?? false)
-                ready: win.settled && (prompt.flow?.isResponseRequired ?? false)
+                question: Listing.shown(request?.question || qsTr("Password:"))
+                // What was typed for one question is no answer to another.
+                onQuestionChanged: typed = ""
+                notice: PromptRules.notice(request)
+                secret: request?.secret ?? true
+                ready: win.settled && request !== null && !request.checking
                 onTypedChanged: win.typedAt = Date.now()
                 onAccepted: {
                     const text = typed;
                     typed = "";
-                    prompt.tried = true;
-                    prompt.flow.submit(text);
+                    requests.answer(text);
                 }
-                onCancelled: prompt.flow.cancelAuthenticationRequest()
+                onCancelled: requests.refuse()
                 onPersonRequested: {
                     typed = "";
-                    prompt.tried = false;
-                    const now = people.indexOf(prompt.flow.selectedIdentity);
-                    prompt.flow.selectedIdentity = people[(now + 1) % people.length];
+                    requests.choose((asked + 1) % people.length);
                 }
             }
 
