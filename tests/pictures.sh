@@ -4,6 +4,7 @@
 # Checks how pictures are read and shown. The parts:
 #   pictures.sh read     the script that reads them, and its sandbox, in "dev session"
 #   pictures.sh window   the viewer, in "dev session"
+#   pictures.sh menus    its menus in the bar at the top, in "dev session"
 #   pictures.sh wheel    zooming with the wheel, and two fingers on a touchpad, in "dev session"
 #   pictures.sh grid     all pictures of a folder, in "dev session"
 # A session is one on a screen of 1280 x 720 at scale 1, which gives it "point", "click",
@@ -187,6 +188,29 @@ open(sys.argv[1], "wb").write(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack("
     check "there are no complaints" "$(grep -E 'WARN|ERROR' /tmp/pictures.log | grep -vE 'locale|Cannot open')" ""
 }
 
+menus_part() {
+    title() { hyprctl -j clients | jq -r '.[0].title // empty'; }
+    colour() { grim -t ppm -g "$1,$2 1x1" - | tail -c 3 | od -An -tu1 | xargs; }
+    export XDG_CURRENT_DESKTOP=MGEM:Hyprland
+    mkdir -p ~/Pictures/some
+    plain ~/Pictures/some/1.png 2000 1000 0 200 0
+    plain ~/Pictures/some/2.png 400 300 200 0 0
+    mgem-pictures ~/Pictures/some/1.png > /tmp/pictures.log 2>&1 &
+    local i x y w h; for i in $(seq 30); do [ "$(title)" = 1.png ] && break; sleep 0.2; done; sleep 1.5
+    read -r x y w h < <(hyprctl -j clients | jq -r '.[0] | "\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"')
+    # Lines of the menu that View in the bar opens, counted from the top. Lines without a use are left out.
+    view() { point 143 14; click; sleep 0.5; for i in $(seq "$1"); do type -k Down; done; type -k Return; sleep 0.6; }
+    view 3
+    point 143 14; click; sleep 0.5; grim /mgem/.project/tools/check/tmp-pictures-menu.png 2> /dev/null; type -k Escape
+    view 3
+    check "View in the bar zooms in" "$(colour $((x + w / 2)) $((y + 60)))" "0 200 0"
+    view 1
+    check "and shows all pictures" "$(title)" Pictures
+    point 88 14; click; sleep 0.5; type -k Up; type -k Return; sleep 1
+    check "File in the bar closes it" "$(title)" ""
+    check "there are no complaints" "$(grep -E 'WARN|ERROR' /tmp/pictures.log | grep -vE 'locale|Cannot open')" ""
+}
+
 window_part() {
     title() { hyprctl -j clients | jq -r '[.[].title] | sort | join(" ")'; }
     colour() { grim -t ppm -g "$1,$2 1x1" - | tail -c 3 | od -An -tu1 | xargs; }
@@ -258,6 +282,7 @@ case "$1" in
     read) read_part ;;
     window) window_part ;;
     wheel) wheel_part ;;
+    menus) menus_part ;;
     grid) grid_part ;;
 esac
 exit "$failed"

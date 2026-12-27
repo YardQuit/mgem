@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import Mgem.Files
 import Mgem.Hyprland
+import Mgem.Menus
 import Mgem.Pictures
 import Mgem.Settings
 
@@ -14,6 +15,7 @@ ShellRoot {
     WindowMode { id: mode; values: settings.values }
 
     PictureWindow {
+        id: window
         form: mode.form
         corner: mode.corner
         folder: Quickshell.env("MGEM_FOLDER") || places.pictures
@@ -25,5 +27,12 @@ ShellRoot {
         smallWork: (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/mgem/pictures"
         onWallpaperChosen: path => notice = settings.save({ wallpaper: path })
         onFinished: Qt.quit()
+    }
+
+    ProgramMenus {
+        name: qsTr("Pictures")
+        about: qsTr("Pictures shows pictures, all of a folder or one at a time.\n\n"
+            + "A part of MGEM, The Modern Graphics Environment Manager.")
+        menus: window.menus
     }
 }

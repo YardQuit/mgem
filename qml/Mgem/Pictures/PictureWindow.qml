@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Mgem.Files
+import Mgem.Menus
 import Mgem.Toolkit
 
 /*!
@@ -136,6 +137,9 @@ FrameWindow {
     function enlargeBy(by: real) {
         enlarge(scale * by, view.width / 2, view.height / 2);
     }
+
+    /*! The menus of the program, a list of AppMenu. */
+    readonly property var menus: [fileMenu, viewMenu]
 
     title: overview || picture === "" ? qsTr("Pictures") : Listing.shown(Listing.nameOf(picture))
     info: {
@@ -298,37 +302,76 @@ FrameWindow {
     Shortcut { sequences: [StandardKey.Cancel]; onActivated: win.back() }
     Shortcut { sequences: [StandardKey.Close]; onActivated: win.finished() }
 
-    MenuPopup {
-        id: gridMenu
-
-        MenuItem { text: qsTr("Open"); keys: "Return"; enabled: grid.selected !== ""; onTriggered: win.open(grid.selected) }
-        MenuItem {
-            text: qsTr("Use as wallpaper")
-            enabled: grid.selected !== ""
-            onTriggered: win.wallpaperChosen(Listing.pathOf(grid.selected))
-        }
+    readonly property MenuItem wallpaperItem: MenuItem {
+        readonly property string chosen: !win.overview ? (win.result?.file ? win.path : "")
+            : grid.selected !== "" ? Listing.pathOf(grid.selected) : ""
+        text: qsTr("Use as wallpaper")
+        enabled: chosen !== ""
+        onTriggered: win.wallpaperChosen(chosen)
     }
+    readonly property MenuItem openItem: MenuItem {
+        text: qsTr("Open")
+        keys: "Return"
+        present: win.overview
+        enabled: grid.selected !== ""
+        onTriggered: win.open(grid.selected)
+    }
+
+    AppMenu {
+        id: fileMenu
+        title: qsTr("File")
+        items: [win.openItem, win.wallpaperItem, line, close]
+        readonly property MenuItem line: MenuItem { line: true }
+        readonly property MenuItem close: MenuItem { text: qsTr("Close"); keys: "^W"; onTriggered: win.finished() }
+    }
+
+    // What is done with one picture is not for all of them.
+    component PictureItem: MenuItem { enabled: !win.overview }
+
+    AppMenu {
+        id: viewMenu
+        title: qsTr("View")
+        role: "view"
+
+        PictureItem { text: qsTr("All pictures"); keys: "G"; onTriggered: win.showAll() }
+        MenuItem { line: true }
+        MenuItem {
+            text: qsTr("Next")
+            keys: "Right"
+            enabled: !win.overview && win.neighbour(1) !== ""
+            onTriggered: win.step(1)
+        }
+        MenuItem {
+            text: qsTr("Previous")
+            keys: "Left"
+            enabled: !win.overview && win.neighbour(-1) !== ""
+            onTriggered: win.step(-1)
+        }
+        MenuItem { line: true }
+        PictureItem { text: qsTr("Zoom in"); keys: "+"; onTriggered: win.enlargeBy(1.25) }
+        PictureItem { text: qsTr("Zoom out"); keys: "-"; onTriggered: win.enlargeBy(0.8) }
+        PictureItem {
+            text: qsTr("Fit the window")
+            keys: "0"
+            checked: !win.overview && win.zoom === 0
+            onTriggered: win.enlarge(0, 0, 0)
+        }
+        PictureItem {
+            text: qsTr("Its own size")
+            keys: "1"
+            checked: !win.overview && win.zoom === 1
+            onTriggered: win.enlarge(1, view.width / 2, view.height / 2)
+        }
+        MenuItem { line: true }
+        PictureItem { text: qsTr("Turn right"); keys: "^L"; onTriggered: win.turns = (win.turns + 1) % 4 }
+        PictureItem { text: qsTr("Turn left"); keys: "^H"; onTriggered: win.turns = (win.turns + 3) % 4 }
+    }
+
+    MenuPopup { id: gridMenu; items: [win.openItem, win.wallpaperItem] }
 
     MenuPopup {
         id: menu
-
-        MenuItem { text: qsTr("All pictures"); keys: "G"; onTriggered: win.showAll() }
-        MenuItem { line: true }
-        MenuItem { text: qsTr("Next"); keys: "Right"; enabled: win.neighbour(1) !== ""; onTriggered: win.step(1) }
-        MenuItem { text: qsTr("Previous"); keys: "Left"; enabled: win.neighbour(-1) !== ""; onTriggered: win.step(-1) }
-        MenuItem { line: true }
-        MenuItem { text: qsTr("Zoom in"); keys: "+"; onTriggered: win.enlargeBy(1.25) }
-        MenuItem { text: qsTr("Zoom out"); keys: "-"; onTriggered: win.enlargeBy(0.8) }
-        MenuItem { text: qsTr("Fit the window"); keys: "0"; checked: win.zoom === 0; onTriggered: win.enlarge(0, 0, 0) }
-        MenuItem { text: qsTr("Its own size"); keys: "1"; checked: win.zoom === 1; onTriggered: win.enlarge(1, view.width / 2, view.height / 2) }
-        MenuItem { line: true }
-        MenuItem { text: qsTr("Turn right"); keys: "Ctrl+L"; onTriggered: win.turns = (win.turns + 1) % 4 }
-        MenuItem { text: qsTr("Turn left"); keys: "Ctrl+H"; onTriggered: win.turns = (win.turns + 3) % 4 }
-        MenuItem { line: true }
-        MenuItem {
-            text: qsTr("Use as wallpaper")
-            enabled: win.path !== "" && !!win.result?.file
-            onTriggered: win.wallpaperChosen(win.path)
-        }
+        readonly property MenuItem line: MenuItem { line: true }
+        items: Array.from(viewMenu.items).concat(line, win.wallpaperItem)
     }
 }
