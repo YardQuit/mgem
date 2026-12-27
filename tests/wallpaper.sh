@@ -49,7 +49,8 @@ for wrong in text.txt none.png; do
     mgem wallpaper ~/Pictures/$wrong 2> /dev/null && echo "FAIL $wrong was taken" && failed=1
 done
 check "what is no picture is refused" "$(basename "$(setting wallpaper)")" slope.png
-mgem wallpaper ~/Pictures/damaged.png; sleep 1
+mgem wallpaper ~/Pictures/damaged.png
+for _ in $(seq 25); do [ -n "$(titles)" ] && break; sleep 0.2; done
 check "a damaged picture is told of" "$(titles)" Wallpaper
 hyprctl dispatch 'hl.dsp.window.close()' > /dev/null; sleep 0.4
 mgem wallpaper none; sleep 0.8

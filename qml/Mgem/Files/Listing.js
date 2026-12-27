@@ -50,9 +50,16 @@ function parentOf(uri) {
     return start + (path.replace(/\/+$/, "").replace(/\/[^/]*$/, "") || "/");
 }
 
+// The kinds that glycin reads. applications/mgem-pictures.desktop and mgem-mimeapps.list have the same.
+const pictures = [
+    "image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml", "image/svg+xml-compressed",
+    "image/heif", "image/heic", "image/avif", "image/jxl", "image/bmp", "image/tiff", "image/x-tga",
+    "image/vnd.microsoft.icon", "image/x-portable-pixmap", "image/qoi"
+];
+
 /** Whether a file of this type is a picture that MGEM can show itself. */
 function isPicture(type) {
-    return ["image/jpeg", "image/png"].includes(type);
+    return pictures.includes(type);
 }
 
 /** Returns the path of a file's URI, or "" when it has none that can be written as text. */

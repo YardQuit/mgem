@@ -1,0 +1,3 @@
+module Mgem.Pictures
+PictureReader 1.0 PictureReader.qml
+PictureWindow 1.0 PictureWindow.qml

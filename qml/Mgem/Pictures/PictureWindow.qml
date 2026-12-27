@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
+import QtQuick
+import Mgem.Files
+import Mgem.Toolkit
+
+/*!
+    A window that shows a picture, and goes on to the others in its folder. It turns and
+    enlarges only what is shown: the files are not changed.
+*/
+FrameWindow {
+    id: win
+
+    /*! The folder the pictures are in, as a URI. */
+    required property string folder
+    /*! The picture that is shown, as a URI, or empty for the first in the folder. */
+    property string picture
+    /*! The path of a folder for the reader, as in PictureReader. */
+    required property string work
+    /*! A message in the info line, until something else is done. */
+    property string notice: ""
+
+    /*! The window is done with. */
+    signal finished
+    /*! The picture, by its path, is to be the wallpaper. */
+    signal wallpaperChosen(path: string)
+
+    property var pictures: []
+    property int place: -1
+    /*! Screen pixels to one point of the picture, or 0 to fit the window. */
+    property real zoom: 0
+    /*! Quarters of a turn to the right. */
+    property int turns: 0
+
+    // Read for the whole screen, so that the size of the window does not matter.
+    readonly property real ratio: devicePixelRatio
+    readonly property int boxWidth: Math.ceil((screen?.width ?? 0) * ratio)
+    readonly property int boxHeight: Math.ceil((screen?.height ?? 0) * ratio)
+    readonly property var current: wantFor(picture)
+    readonly property var whole: picture === "" ? null : { uri: picture, width: 16384, height: 16384 }
+    readonly property var result: reader.result(whole) ?? reader.result(current)
+    readonly property string path: picture === "" ? "" : Listing.pathOf(picture)
+
+    // The size of the picture on the screen, and whether that needs more than was read for the screen.
+    readonly property size own: turns % 2 ? Qt.size(image.own.height, image.own.width) : image.own
+    readonly property real fitting: own.width > 0
+        ? Math.min(1, view.width * ratio / own.width, view.height * ratio / own.height) : 1
+    readonly property real scale: zoom || fitting
+    readonly property real readScale: Math.min(1, boxWidth / image.own.width, boxHeight / image.own.height)
+    readonly property bool needsWhole: image.shows === picture && readScale < 1 && scale > readScale * 1.01
+
+    function wantFor(uri: string): var {
+        return uri === "" || boxWidth < 1 ? null : { uri: uri, width: boxWidth, height: boxHeight };
+    }
+
+    function show(uri: string) {
+        notice = "";
+        zoom = 0;
+        turns = 0;
+        picture = uri;
+        place = pictures.indexOf(uri);
+    }
+
+    /*! Goes on by so many pictures, or back. */
+    function step(by: int) {
+        // One that was taken away has left its place to the one after it.
+        const from = pictures.indexOf(picture);
+        const to = from >= 0 ? from + by : by > 0 ? place + by - 1 : place + by;
+        if (to >= 0 && to < pictures.length)
+            show(pictures[to]);
+    }
+
+    function neighbour(by: int): string {
+        const at = pictures.indexOf(picture);
+        return at < 0 ? "" : pictures[at + by] ?? "";
+    }
+
+    /*! Shows the picture at another size. What is at the point \a x, \a y of the view stays there. */
+    function enlarge(to: real, x: real, y: real) {
+        const across = (view.contentX + x - image.startX) / image.across, down = (view.contentY + y - image.startY) / image.down;
+        zoom = to === 0 ? 0 : Math.max(Math.min(0.05, fitting), Math.min(16, to));
+        view.contentX = Math.max(0, Math.min(view.contentWidth - view.width, image.startX + across * image.across - x));
+        view.contentY = Math.max(0, Math.min(view.contentHeight - view.height, image.startY + down * image.down - y));
+    }
+
+    function enlargeBy(by: real) {
+        enlarge(scale * by, view.width / 2, view.height / 2);
+    }
+
+    title: picture === "" ? qsTr("Pictures") : Listing.shown(Listing.nameOf(picture))
+    info: {
+        if (notice)
+            return notice;
+        if (picture === "")
+            return list.loading ? qsTr("Reading...") : qsTr("No pictures.");
+        const at = pictures.indexOf(picture);
+        return [at < 0 ? "" : qsTr("%1 of %2").arg(at + 1).arg(pictures.length),
+                !result ? qsTr("Reading...") : result.problem ? "" : qsTr("%1 x %2").arg(result.width).arg(result.height),
+                result?.file && image.shows === picture ? Math.round(scale * 100) + " %" : ""].filter(part => part).join("  ");
+    }
+    implicitWidth: 900
+    implicitHeight: 640
+    flickable: view
+    onCloseRequested: finished()
+    onClosed: finished()
+
+    FolderReader {
+        id: list
+        folder: win.folder
+        onLoaded: {
+            const known = win.pictures.indexOf(win.picture);
+            win.pictures = Listing.sorted(items, "name").filter(item => !item.folder && Listing.isPicture(item.type)).map(item => item.uri);
+            if (win.picture === "" && win.pictures.length > 0)
+                win.show(win.pictures[0]);
+            else
+                win.place = win.pictures.includes(win.picture) ? win.pictures.indexOf(win.picture) : Math.max(known, win.place);
+        }
+    }
+
+    // The next and the previous one are read ahead.
+    PictureReader {
+        id: reader
+        folder: win.work
+        wanted: [win.current, win.needsWhole ? win.whole : null, win.wantFor(win.neighbour(1)),
+                 win.wantFor(win.neighbour(-1))].filter(want => want)
+    }
+
+    Flickable {
+        id: view
+        anchors.fill: parent
+        contentWidth: Math.max(width, image.across)
+        contentHeight: Math.max(height, image.down)
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        focus: true
+
+        Image {
+            id: image
+
+            // The one before stays, with its size, until the next can be shown.
+            property size own: Qt.size(0, 0)
+            property string shows: ""
+            readonly property real across: win.own.width * win.scale / win.ratio
+            readonly property real down: win.own.height * win.scale / win.ratio
+            readonly property real startX: win.pixels.snap(Math.max(0, (view.width - across) / 2))
+            readonly property real startY: win.pixels.snap(Math.max(0, (view.height - down) / 2))
+
+            width: own.width * win.scale / win.ratio
+            height: own.height * win.scale / win.ratio
+            x: startX + (across - width) / 2
+            y: startY + (down - height) / 2
+            rotation: win.turns * 90
+            visible: shows !== "" && !win.result?.problem
+            asynchronous: true
+            cache: false
+            retainWhileLoading: true
+            // Points of the picture are to be seen as such when it is much enlarged.
+            smooth: win.scale < 4
+            mipmap: true
+            // The PNG that was gone and is read once more.
+            property string repeated: ""
+
+            // Either can come last: the picture, or that it is the one wanted.
+            function take() {
+                const file = win.result?.file ?? "";
+                if (file === "" || source.toString() !== file)
+                    return;
+                if (status === Image.Ready) {
+                    own = Qt.size(win.result.width, win.result.height);
+                    shows = win.picture;
+                    repeated = "";
+                } else if (status === Image.Error && repeated !== file) {
+                    // The reader keeps only so many, and this one had to go.
+                    repeated = file;
+                    source = "";
+                    reader.repeat(reader.result(win.whole) ? win.whole : win.current);
+                }
+            }
+
+            onStatusChanged: take()
+            Connections {
+                target: win
+                function onResultChanged() { Qt.callLater(image.take); }
+            }
+
+            Binding on source {
+                when: !!win.result?.file
+                value: win.result?.file ?? ""
+                restoreMode: Binding.RestoreNone
+            }
+        }
+
+        TapHandler {
+            acceptedButtons: Qt.LeftButton
+            onDoubleTapped: point => win.zoom ? win.enlarge(0, 0, 0)
+                : win.enlarge(1, point.position.x - view.contentX, point.position.y - view.contentY)
+        }
+        TapHandler {
+            acceptedButtons: Qt.RightButton
+            onTapped: point => menu.openAt(view, point.position.x - view.contentX, point.position.y - view.contentY)
+        }
+        WheelHandler {
+            acceptedModifiers: Qt.ControlModifier
+            onWheel: event => win.enlarge(win.scale * Math.pow(1.25, event.angleDelta.y / 120), event.x - view.contentX,
+                                          event.y - view.contentY)
+        }
+    }
+
+    Label {
+        anchors.centerIn: parent
+        width: Math.min(implicitWidth, parent.width - 36)
+        visible: text !== ""
+        text: win.result?.problem ?? ""
+        wrapMode: Text.Wrap
+    }
+
+    Shortcut { sequences: ["Right", "PgDown", "Space"]; onActivated: win.step(1) }
+    Shortcut { sequences: ["Left", "PgUp", "Backspace"]; onActivated: win.step(-1) }
+    Shortcut { sequences: ["+", "=", "Ctrl++"]; onActivated: win.enlargeBy(1.25) }
+    Shortcut { sequences: ["-", "Ctrl+-"]; onActivated: win.enlargeBy(0.8) }
+    Shortcut { sequences: ["0", "Ctrl+0"]; onActivated: win.enlarge(0, 0, 0) }
+    Shortcut { sequence: "1"; onActivated: win.enlarge(1, view.width / 2, view.height / 2) }
+    Shortcut { sequence: "R"; onActivated: win.turns = (win.turns + 1) % 4 }
+    Shortcut { sequence: "L"; onActivated: win.turns = (win.turns + 3) % 4 }
+    Shortcut { sequences: [StandardKey.Refresh]; onActivated: { reader.refresh(); list.refresh(); } }
+    Shortcut { sequences: [StandardKey.Cancel, StandardKey.Close]; onActivated: win.finished() }
+
+    MenuPopup {
+        id: menu
+
+        MenuItem { text: qsTr("Next"); keys: "Right"; enabled: win.neighbour(1) !== ""; onTriggered: win.step(1) }
+        MenuItem { text: qsTr("Previous"); keys: "Left"; enabled: win.neighbour(-1) !== ""; onTriggered: win.step(-1) }
+        MenuItem { line: true }
+        MenuItem { text: qsTr("Larger"); keys: "+"; onTriggered: win.enlargeBy(1.25) }
+        MenuItem { text: qsTr("Smaller"); keys: "-"; onTriggered: win.enlargeBy(0.8) }
+        MenuItem { text: qsTr("Fit the window"); keys: "0"; checked: win.zoom === 0; onTriggered: win.enlarge(0, 0, 0) }
+        MenuItem { text: qsTr("Its own size"); keys: "1"; checked: win.zoom === 1; onTriggered: win.enlarge(1, view.width / 2, view.height / 2) }
+        MenuItem { line: true }
+        MenuItem { text: qsTr("Turn right"); keys: "R"; onTriggered: win.turns = (win.turns + 1) % 4 }
+        MenuItem { text: qsTr("Turn left"); keys: "L"; onTriggered: win.turns = (win.turns + 3) % 4 }
+        MenuItem { line: true }
+        MenuItem {
+            text: qsTr("Use as wallpaper")
+            enabled: win.path !== "" && !!win.result?.file
+            onTriggered: win.wallpaperChosen(win.path)
+        }
+    }
+}

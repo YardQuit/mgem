@@ -1,0 +1,17 @@
+[Default Applications]
+image/jpeg=mgem-pictures.desktop
+image/png=mgem-pictures.desktop
+image/webp=mgem-pictures.desktop
+image/gif=mgem-pictures.desktop
+image/svg+xml=mgem-pictures.desktop
+image/svg+xml-compressed=mgem-pictures.desktop
+image/heif=mgem-pictures.desktop
+image/heic=mgem-pictures.desktop
+image/avif=mgem-pictures.desktop
+image/jxl=mgem-pictures.desktop
+image/bmp=mgem-pictures.desktop
+image/tiff=mgem-pictures.desktop
+image/x-tga=mgem-pictures.desktop
+image/vnd.microsoft.icon=mgem-pictures.desktop
+image/x-portable-pixmap=mgem-pictures.desktop
+image/qoi=mgem-pictures.desktop

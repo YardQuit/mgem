@@ -6,7 +6,7 @@
 #   mgem theme NAME     use a theme
 #   mgem light          light windows, in other programs too
 #   mgem dark           dark ones
-#   mgem wallpaper FILE show a JPEG or PNG picture behind the icons, or "none"
+#   mgem wallpaper FILE show a picture behind the icons, or "none"
 #   mgem wallpaper-colours own|theme
 #                       show it in its own colours or in the theme's
 #   mgem mode           print the mode of the workspace in use
@@ -63,8 +63,8 @@ case "$1:$#" in
         fi
         file=$(realpath -e -- "$2" 2>/dev/null) && [ -r "$file" ] || fail "\"$2\" cannot be read"
         case $(gio info --attributes=standard::content-type "$file" | sed -n 's/.*content-type: //p') in
-            image/jpeg | image/png) ;;
-            *) fail "\"$2\" is no JPEG or PNG picture" ;;
+            image/*) ;;
+            *) fail "\"$2\" is no picture" ;;
         esac
         tell settings setWallpaper "$file" ;;
     wallpaper-colours:2)

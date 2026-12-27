@@ -10,13 +10,17 @@ BuildArch:      noarch
 
 Requires:       cascadia-mono-nf-fonts
 Requires:       dbus-tools
+Requires:       gdk-pixbuf2
 Requires:       glib2
+Requires:       glycin-libs
+Requires:       glycin-loaders
 Requires:       gsettings-desktop-schemas
 Requires:       gvfs
 Requires:       hyprland >= 0.57
 Requires:       kitty
 Requires:       pam
 Requires:       polkit
+Requires:       python3-gobject-base
 Requires:       qt6-qtsvg
 Requires:       qt6-qtwayland
 Requires:       quickshell >= 0.3.2
@@ -30,16 +34,16 @@ Requires:       xkeyboard-config
 # Two stores for passwords would both answer for org.freedesktop.secrets, so
 # Plasma's is left to do it where it is installed.
 Recommends:     (gnome-keyring or kf6-kwallet)
-Recommends:     (accountsservice and python3-gobject-base)
-Recommends:     (bluez and python3-gobject-base)
+Recommends:     accountsservice
+Recommends:     bluez
 Recommends:     brightnessctl
-Recommends:     (firewalld and python3-gobject-base)
+Recommends:     firewalld
 Recommends:     (fprintd and fprintd-pam)
 Recommends:     NetworkManager
 Recommends:     gliff
 Recommends:     homeport
 Recommends:     hyprland-guiutils
-Recommends:     (openssh-server and python3)
+Recommends:     openssh-server
 Recommends:     (tuned-ppd or power-profiles-daemon)
 Recommends:     tailscale
 Recommends:     tailscale-applet
@@ -65,7 +69,7 @@ install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/hypr hyprland/*.lua
 install -Dpm 0644 -t %{buildroot}%{_sysconfdir}/pam.d packaging/pam/*
 install -Dpm 0644 -t %{buildroot}%{_datadir}/polkit-1/actions packaging/polkit/*.policy
 install -Dpm 0755 -t %{buildroot}%{_libexecdir} libexec/mgem-service
-install -Dpm 0644 -t %{buildroot}%{_datadir}/applications applications/*.desktop
+install -Dpm 0644 -t %{buildroot}%{_datadir}/applications applications/*.desktop applications/mgem-mimeapps.list
 install -Dpm 0644 session/mgem.desktop %{buildroot}%{_datadir}/wayland-sessions/mgem.desktop
 install -Dpm 0644 session/mgem-portals.conf %{buildroot}%{_datadir}/xdg-desktop-portal/mgem-portals.conf
 install -Dpm 0755 -t %{buildroot}%{_bindir} bin/mgem bin/mgem-*
@@ -84,6 +88,7 @@ install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/themes themes/*.json
 %{_bindir}/mgem-firewall
 %{_bindir}/mgem-lock
 %{_bindir}/mgem-network
+%{_bindir}/mgem-pictures
 %{_bindir}/mgem-programs
 %{_bindir}/mgem-session
 %{_bindir}/mgem-shell
@@ -94,6 +99,7 @@ install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/themes themes/*.json
 %{_libexecdir}/mgem-service
 %{_datadir}/polkit-1/actions/org.mgem.service.policy
 %{_datadir}/applications/mgem-*.desktop
+%{_datadir}/applications/mgem-mimeapps.list
 %{_datadir}/mgem/
 %{_datadir}/wayland-sessions/mgem.desktop
 %{_datadir}/xdg-desktop-portal/mgem-portals.conf

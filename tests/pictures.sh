@@ -1,0 +1,169 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Checks how pictures are read and shown. The parts:
+#   pictures.sh read     the script that reads them, and its sandbox, in "dev session"
+#   pictures.sh window   the viewer, in "dev session"
+# A session is one on a screen of 1280 x 720 at scale 1, which gives it "point", "click",
+# "double" and "type". The sandbox needs a container without SELinux's separation.
+set -uo pipefail
+failed=0
+[ -e /run/.containerenv ] || { echo "This makes files, so it runs only in the container." >&2; exit 2; }
+
+check() {
+    if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi
+}
+
+# Makes a PNG of one colour: path width height red green blue
+plain() {
+    python3 -I - "$@" <<'PY'
+import struct, sys, zlib
+path, (width, height, *colour) = sys.argv[1], map(int, sys.argv[2:])
+part = lambda name, data: struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+                       + part(b"IDAT", zlib.compress((b"\0" + bytes(colour) * width) * height, 1)) + part(b"IEND", b""))
+PY
+}
+
+read_part() {
+    local work kept script=/mgem/qml/Mgem/Pictures/read.py
+    work="$(mktemp -d)"; kept="$work/kept"
+    get() { python3 -I "$script" "file://$work/$1" "$kept" "${@:2}" 2> "$work/err"; }
+    size() { file -b "$1" | grep -oE '[0-9]+ x [0-9]+' | head -1; }
+    plain "$work/photo.png" 6000 4000 200 100 50
+    plain "$work/small.png" 300 200 200 100 50
+
+    local one two
+    one="$(get photo.png 1200 1200 fit)"
+    check "a picture is made to fit" "$(size "$one") ${one##*-}" "1200 x 800 6000x4000.png"
+    check "or to cover" "$(size "$(get photo.png 1200 1200 cover)")" "1800 x 1200"
+    check "but no larger than it is" "$(size "$(get small.png 1200 1200 fit)")" "300 x 200"
+    check "its colour stays" "$(python3 -I -c 'import sys, gi; gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+print(*GdkPixbuf.Pixbuf.new_from_file(sys.argv[1]).get_pixels()[:3])' "$one")" "200 100 50"
+    echo '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10"/></svg>' > "$work/a.svg"
+    check "a drawing is drawn at the size asked for" "$(size "$(get a.svg 1200 1200 fit)")" "1200 x 600"
+
+    # One that was read before is not read again, until it changes.
+    touch -d "2020-01-01" "$one"
+    two="$(get photo.png 1200 1200 fit)"
+    check "a picture is read once" "$two $(find "$one" -newermt 2021-01-01)" "$one $one"
+    plain "$work/photo.png" 600 400 1 2 3
+    two="$(get photo.png 1200 1200 fit)"
+    check "and again when it has changed" "${two##*-}" 600x400.png
+
+    echo "no picture" > "$work/text.png"; head -c 200 "$work/small.png" > "$work/damaged.png"; mkfifo "$work/pipe.png"
+    local wrong
+    for wrong in text damaged pipe none; do
+        two="$(timeout 20 python3 -I "$script" "file://$work/$wrong.png" "$kept" 100 100 fit 2> /dev/null)"
+        check "no picture comes of $wrong" "$? $two" "1 "
+    done
+    check "nothing is left half done" "$(find "$kept" -name '*.part' | wc -l)" 0
+    check "nobody else can look into the folder" "$(stat -c %a "$kept")" 700
+
+    # What a reader that was killed has left goes with the next one; that of one at work stays.
+    touch "$kept/999999999.part" "$kept/$$.part"
+    get small.png 50 50 fit > /dev/null
+    check "what a killed one has left is taken away" "$(cd "$kept" && echo *.part)" "$$.part"
+    rm "$kept/$$.part"
+    # Several at once in one folder, as the desktop and the lock screen do it. Old files make them tidy up.
+    local n good=0 round
+    for n in $(seq 12); do plain "$work/many$n.png" 300 200 "$n" 0 0; done
+    for round in $(seq 5); do
+        for n in $(seq 8); do truncate -s 100M "$kept/$(printf '%064d' $((round * 10 + n)))-1x1.png"; done
+        for n in $(seq 12); do get "many$n.png" 90 "$((90 + round))" fit > "$work/out$n" && echo "$n" >> "$work/good" & done
+        wait
+    done
+    good="$(wc -l < "$work/good")"
+    check "readers do not disturb one another" "$good" 60
+
+    # GIO's words are translated where the system's language is another one.
+    mkdir "$work/german"
+    printf '%s\n' '#!/usr/bin/sh' '[ "$LC_ALL" = C.UTF-8 ] && u=uri t=type d=directory || u=Adresse t=Typ d=Ordner' \
+        'echo "$u: file:///there"; echo "$t: $d"' > "$work/german/gio"
+    printf '%s\n' '#!/usr/bin/sh' 'echo "$MGEM_FOLDER"' > "$work/german/quickshell"
+    chmod +x "$work/german/"*
+    check "the programs start in any language" "$(unset LC_ALL; PATH="$work/german:$PATH" /mgem/bin/mgem-pictures /x
+        PATH="$work/german:$PATH" /mgem/bin/mgem-files /x)" $'file:///there\nfile:///there'
+
+    # Every process that reads is looked at while it does.
+    plain "$work/large.png" 9000 7000 9 8 7
+    python3 -I /mgem/tests/closed_in.py python3 -I "$script" "file://$work/large.png" "$kept" 500 500 fit > "$work/seen"
+    check "the picture is read in a sandbox" "$(grep glycin- "$work/seen" | sort -u)" \
+        "glycin-image-rs net=own mnt=own user=own pid=own seccomp=yes home=hidden memory=4000000000"
+    # Without bubblewrap there is to be no picture, rather than one read without it.
+    mkdir "$work/bin"; printf '#!/usr/bin/sh\nexit 1\n' > "$work/bin/bwrap"; chmod +x "$work/bin/bwrap"
+    two="$(PATH="$work/bin:$PATH" python3 -I "$script" "file://$work/small.png" "$kept" 77 77 fit 2> /dev/null)"
+    check "and not at all without one" "$? $two" "1 "
+}
+
+window_part() {
+    title() { hyprctl -j clients | jq -r '[.[].title] | sort | join(" ")'; }
+    colour() { grim -t ppm -g "$1,$2 1x1" - | tail -c 3 | od -An -tu1 | xargs; }
+    # Asks until something is so, for at most six seconds.
+    wait_for() { local i; for i in $(seq 30); do [ "$("${@:2}")" = "$1" ] && break; sleep 0.2; done; }
+    export XDG_CURRENT_DESKTOP=MGEM:Hyprland
+    mkdir -p ~/Pictures/some
+    plain ~/Pictures/some/1.png 400 300 200 0 0
+    plain ~/Pictures/some/2.png 5000 2500 0 200 0
+    plain ~/Pictures/some/10.png 400 300 0 0 200
+    echo "no picture" > ~/Pictures/some/3.png; echo text > ~/Pictures/some/4.txt
+    local sums; sums="$(cd ~/Pictures/some && md5sum -- *)"
+
+    check "a picture opens in the viewer" "$(gio mime image/webp | head -1 | grep -o 'mgem-pictures.desktop')" mgem-pictures.desktop
+    gio open ~/Pictures/some/2.png > /tmp/pictures.log 2>&1 &
+    wait_for 2.png title; point 700 400; wait_for "0 200 0" colour 640 380
+    check "the picture is shown" "$(title) $(colour 640 380)" "2.png 0 200 0"
+    [ -n "$(title)" ] || { cat /tmp/pictures.log; exit 1; }
+    # Wider than high, so there is paper above and below it.
+    local x y w h; read -r x y w h < <(hyprctl -j clients | jq -r '.[0] | "\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"')
+    check "the whole of it" "$(colour $((x + w / 2)) $((y + 60)))" "255 255 255"
+    grim /mgem/.project/tools/check/tmp-picture.png 2> /dev/null
+    type r; sleep 0.3
+    check "it turns" "$(colour $((x + 40)) $((y + h / 2))) $(colour $((x + w / 2)) $((y + 70)))" "255 255 255 0 200 0"
+    type l -k 1; sleep 1.5
+    check "it can be shown at its own size" "$(colour $((x + 40)) $((y + 70)))" "0 200 0"
+    check "and is then read whole" "$(file -b "$XDG_RUNTIME_DIR"/mgem-pictures.*/*.png | grep -c '5000 x 2500')" 1
+    grim /mgem/.project/tools/check/tmp-picture-large.png 2> /dev/null
+
+    type -k Left; wait_for "200 0 0" colour 640 380
+    check "back to the one before" "$(title) $(colour 640 380)" "1.png 200 0 0"
+    type -k Left; sleep 0.3
+    check "there is none before the first" "$(title)" 1.png
+    type -k Right -k Right; sleep 1
+    check "a damaged one shows nothing old" "$(title) $(colour 640 200)" "3.png 255 255 255"
+    grim /mgem/.project/tools/check/tmp-picture-damaged.png 2> /dev/null
+    type -k Right; wait_for "0 0 200" colour 640 380
+    check "numbers count as such, and text is left out" "$(title) $(colour 640 380)" "10.png 0 0 200"
+
+    # Gone on and come back before either can be shown.
+    type -k Left -k Left -k Right -k Right -k Left -k Left; wait_for "0 200 0" colour 640 380; sleep 1
+    check "quick steps end at a picture" "$(title) $(colour 640 380)" "2.png 0 200 0"
+    # A PNG that the reader has taken away is read again.
+    rm "$XDG_RUNTIME_DIR"/mgem-pictures.*/*.png
+    type -k 1; sleep 2; type -k 0; sleep 1
+    rm "$XDG_RUNTIME_DIR"/mgem-pictures.*/*-5000x2500.png; type -k Left; wait_for "200 0 0" colour 640 380
+    check "one that is gone is read again" "$(title) $(colour 640 380)" "1.png 200 0 0"
+    type -k Right -k Right -k Right; wait_for "0 0 200" colour 640 380
+
+    rm ~/Pictures/some/10.png; sleep 1.5; type -k Left; sleep 0.5
+    check "one that is taken away leaves its place" "$(title)" 3.png
+    type -k Left; wait_for "0 200 0" colour 640 380
+    point 640 380; click right; sleep 0.5
+    grim /mgem/.project/tools/check/tmp-picture-menu.png 2> /dev/null
+    type -k Up -k Return; sleep 0.5
+    check "it becomes the wallpaper" "$(jq -r .wallpaper ~/.config/mgem/settings.json)" "$HOME/Pictures/some/2.png"
+    type -k Escape; sleep 0.7
+    check "the window closes" "$(title)" ""
+    check "and leaves nothing" "$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'mgem-pictures*')" ""
+    wait_for "0 200 0" colour 640 600
+    check "the wallpaper is shown" "$(colour 640 600)" "0 200 0"
+    check "no file was changed" "$(cd ~/Pictures/some && md5sum -- *)" "$(grep -v 10.png <<< "$sums")"
+    check "there are no complaints" "$(grep -E 'WARN|ERROR' /tmp/pictures.log | grep -vE 'locale|Cannot open: .*/mgem-pictures')" ""
+}
+
+case "$1" in
+    read) read_part ;;
+    window) window_part ;;
+esac
+exit "$failed"

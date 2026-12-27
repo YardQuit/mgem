@@ -102,14 +102,26 @@ Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste, also between MGEM and other progr
 that were cut in another program are copied, and the old ones stay. In the Trash, Put back and Empty
 Trash are under the right button.
 
+## Pictures
+
+A picture opens in `mgem-pictures`, unless you have chosen another program for its kind. The
+arrows go to the next one in the folder and the one before, `+` and `-` or Ctrl and the wheel
+change the size, `0` fits it to the window and `1` shows it at its own size, as does a double
+click. `R` and `L` turn it. The right button has all of these, and Use as wallpaper. The files
+are not changed. Of an animation the first picture is shown.
+
+JPEG, PNG, WebP, GIF, SVG, HEIF, AVIF, JPEG XL and some older kinds are read, also for the
+wallpaper. A picture can come from anywhere, so each is read by
+[glycin](https://gitlab.gnome.org/GNOME/glycin) in a sandbox, without the network and without
+sight of your files. If the sandbox cannot be made, the picture is not shown.
+
 ## Network and Bluetooth
 
 `mgem-network` and `mgem-bluetooth`, also in the Desk menu and in the Control Panel's list,
 show what is connected and what is near. Choose a network and type its password; it is kept by
 NetworkManager. Put a Bluetooth device in pairing mode, choose it and press Pair. When both
 show a number, compare them before you press Yes. A network that wants a name as well as a
-password is set up with `nmtui`. The windows need NetworkManager and BlueZ, and pairing
-needs `python3-gobject-base`.
+password is set up with `nmtui`. The windows need NetworkManager and BlueZ.
 
 ## Applets in the menu bar
 

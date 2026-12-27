@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import QtCore
 import QtQuick
 import Mgem.Files
+import Mgem.Pictures
 import "Tones.js" as Tones
 
 /*!
     A picture that fills its place, cut off where its shape differs. It is shown in its
-    own colours or in the theme's. The file is only read.
+    own colours or in the theme's. The file is only read, in a sandbox.
 */
 Item {
     id: root
@@ -22,11 +24,31 @@ Item {
     /*! The picture cannot be read. */
     signal failed
 
-    readonly property string uri: path === "" ? "" : Listing.uriOf(path)
+    // One size for all screens and the lock screen, so that it is read once and is there at the next login.
+    readonly property var want: path === "" ? null : { uri: Listing.uriOf(path), width: 3840, height: 2400, cover: true }
+    readonly property var result: reader.result(want)
+    // The picture as it was read. The one before stays until the next is there.
+    property string uri: ""
     readonly property var tones: Tones.coloursOf(colours)
     property var levels: ({ black: 0, white: 1 })
 
+    function take() {
+        if (!want || result)
+            uri = result?.file ?? "";
+        if (result?.problem)
+            failed();
+    }
+
     clip: true
+    onWantChanged: take()
+    onResultChanged: take()
+
+    PictureReader {
+        id: reader
+        folder: decodeURIComponent(StandardPaths.writableLocation(StandardPaths.GenericCacheLocation).toString()
+            .replace(/^file:\/\//, "")) + "/mgem/wallpaper"
+        wanted: root.want ? [root.want] : []
+    }
 
     Image {
         anchors.fill: parent
@@ -34,7 +56,6 @@ Item {
         // Read no larger than it is shown.
         sourceSize: Qt.size(Math.ceil(root.width * root.ratio), Math.ceil(root.height * root.ratio))
         fillMode: Image.PreserveAspectCrop
-        autoTransform: true
         asynchronous: true
         cache: false
         // The one before stays until the next can be shown.
