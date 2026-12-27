@@ -75,7 +75,8 @@ In a file window and on the desktop, the right button has New folder, Rename (F2
 and Move to Trash (Delete). Files are dragged to a folder, another window, the desktop or the
 Trash. On the same drive they are moved, to another drive copied; hold Ctrl as you begin to
 drag to copy in any case. Files from other programs are always copied. MGEM never writes over
-a file: when the name is taken it says so and does nothing.
+a file: when the name is taken it says so and does nothing. A long copy shows how far it is in
+the line under the title, and Stop copying is under the right button.
 
 To choose several, hold Ctrl or Shift as you click, draw a frame around them, or press Ctrl+A.
 Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste, also between MGEM and other programs. Files

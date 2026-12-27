@@ -9,10 +9,12 @@
 #   change.sh empty                       empties the trash
 #   change.sh copy|bring FOLDER FILE...   "bring" moves within a drive and copies to another
 # It prints the URI of each file it has made. When something is not done it ends with 1, and
-# the reason is the last line of the errors. Nothing is ever written over: a copy is made
+# the reason is the last line of the errors. Among those are lines such as "% 40", how much of
+# a long copy is done; the first is always "% 0". Nothing is ever written over: a copy is made
 # under another name beside its place and gets its own only once it is whole.
 set -uo pipefail
 export LC_MESSAGES=C LANGUAGE=
+echo "% 0" >&2
 
 fail() { echo "$1" >&2; exit 1; }
 # GIO's message ends with the reason: "gio: URI: Error ...: Permission denied".
@@ -98,11 +100,13 @@ shift 2
 part=""
 work=""
 many=$# left=0 first="" why=""
-errors="$(mktemp)"
+notes="$(mktemp -d)" || fail "There is no room for notes"
+errors="$notes/errors" watcher="" index=0
 # Works in the folder that was entered and not by its name, which someone else may have given
 # to another one meanwhile.
 clean() {
-    rm -f -- "$errors"
+    [ -z "$watcher" ] || kill "$watcher" 2> /dev/null
+    rm -rf -- "$notes"
     [ -n "$part" ] && [ . -ef "$own" ] || return
     chmod -R u+rwX . 2> /dev/null
     find . -mindepth 1 -maxdepth 1 -exec rm -rf --one-file-system -- {} +
@@ -130,10 +134,36 @@ enter_part() {
 copy_with() { # what is kept
     LC_ALL=C cp --recursive --no-dereference --preserve="$1" --update=none-fail -- "$from" ./ 2> "$errors" &
     work=$!
+    echo "$index $work" > "$notes/at"
     wait "$work"
     local code=$?
     work=""
     return "$code"
+}
+
+# Prints how much of the files is copied, in percent, from the bytes that cp has written by the
+# system's own count. It says nothing in the first second, nor before it knows all sizes.
+watch() {
+    local uri size sizes=() total=0 at pid written before percent shown=0
+    # What it starts does not hold the errors open when the script is done.
+    exec 3>&2 > /dev/null 2>&1
+    trap 'kill $(jobs -p); exit' TERM
+    for uri; do
+        to_path "$uri"
+        du --summarize --bytes -- "$path" > "$notes/size" 3>&- & wait $!
+        read -r size _ < "$notes/size"
+        sizes+=("${size:-0}")
+        total=$((total + ${size:-0}))
+    done
+    while sleep 1 3>&- & wait $!; do
+        read -r at pid < "$notes/at" && written="$(sed -n 's/^wchar: //p' "/proc/$pid/io" 3>&-)"
+        [ -n "$written" ] && [ "$total" -gt 0 ] || continue
+        before=0
+        for size in "${sizes[@]:0:at-1}"; do before=$((before + size)); done
+        percent=$(((before + written) * 100 / total))
+        [ "$percent" -le 99 ] || percent=99
+        [ "$percent" -le "$shown" ] || { shown=$percent; echo "% $percent" >&3; }
+    done
 }
 
 # Leaves out a file. The others are not held up by it.
@@ -144,6 +174,7 @@ skip() {
 }
 
 for uri in "$@"; do
+    index=$((index + 1))
     to_path "$uri"
     from="$path"
     name="${from##*/}"
@@ -176,6 +207,7 @@ for uri in "$@"; do
         uri_of "$to"
         continue
     fi
+    [ -n "$watcher" ] || { watch "$@" & watcher=$!; }
     enter_part
     # Rights are kept, since a copy must not be open to more people than the file, but not setuid
     # and setgid. A drive that has no lists of who may gets a copy for its owner alone.

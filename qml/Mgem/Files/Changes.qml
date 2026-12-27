@@ -15,7 +15,9 @@ Scope {
     /*! Whether something is being done or waits for its turn. */
     readonly property bool busy: current !== null || waiting.length > 0
     /*! What is being done, for a line in the window, or empty. */
-    readonly property string doing: current?.doing ?? ""
+    readonly property string doing: !current ? "" : current.doing + (copying && job.percent > 0 ? " " + job.percent + " %" : "")
+    /*! Whether files are being copied, which \l stop ends. */
+    readonly property bool copying: current !== null && ["copy", "bring"].includes(current.work[0])
 
     /*! Something was not done. \a reason is a sentence. */
     signal told(reason: string)
@@ -102,6 +104,14 @@ Scope {
         start(["paste", folder], "");
     }
 
+    /*! Stops copying. What was copied in part is taken away again; whole files stay. */
+    function stop() {
+        if (!copying)
+            return;
+        current.stopped = true;
+        job.signal(15);
+    }
+
     // The system allows a program no more.
     function fits(uris: var): bool {
         const few = uris.join().length <= 100000;
@@ -162,26 +172,34 @@ Scope {
         id: job
         property int left: 0
         property int code: 0
+        readonly property var said: errors.text.trim().split("\n")
+        /*! How much is copied, or 0 while that is not known. */
+        readonly property int percent: Number(said.filter(line => /^% \d+$/.test(line)).pop()?.slice(2) ?? 0)
 
         // Its words can come after its end.
         function part() {
             if (--left > 0)
                 return;
             const uris = names.text.trim().split("\n").filter(uri => uri !== "");
-            const reason = errors.text.trim().split("\n").pop();
+            const stopped = changes.current.stopped;
+            const reason = said.filter(line => !line.startsWith("% ")).pop() ?? "";
             if (changes.current.cut && uris.length > 0)
                 Quickshell.execDetached(["bash", clipboard.script, "used"]);
             changes.current = null;
             if (uris.length > 0)
                 changes.made(uris);
             changes.done();
-            if (code !== 0)
+            if (stopped && code !== 0)
+                changes.noted(qsTr("Copying was stopped."));
+            else if (code !== 0)
                 changes.told(qsTr("Not done: %1.").arg(Listing.shown(reason) || qsTr("it was broken off")));
             changes.next();
         }
 
         stdout: StdioCollector { id: names; onStreamFinished: job.part() }
-        stderr: StdioCollector { id: errors; onStreamFinished: job.part() }
+        // Read as it comes. It keeps what the last one said until this one says something, which
+        // is why the script does so at once.
+        stderr: StdioCollector { id: errors; waitForEnd: false; onStreamFinished: job.part() }
         onExited: code => {
             job.code = code;
             part();

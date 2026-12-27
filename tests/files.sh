@@ -6,6 +6,7 @@
 #   files.sh trash    putting back and emptying
 #   files.sh drag     dragging in a window, to the desktop and to the trash
 #   files.sh several  a frame, copying and pasting several files
+#   files.sh long     how far a long copy is, and stopping it
 #   files.sh cut      dragging several, cutting them, and what other programs offer
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click", "double", "drag" and "type". The files are made in the
@@ -34,6 +35,28 @@ soon() { # what is checked, what is expected, command
     check "$1" "$found" "$2"
 }
 window() { hyprctl eval "hl.dispatch(hl.dsp.exec_cmd('mgem-files $1'))" > /dev/null; sleep 2; }
+if [ "$1" = long ]; then
+    # A cp that writes as slowly as a stick does.
+    mkdir ~/bin
+    cat > ~/bin/cp <<'SH'
+#!/bin/bash
+from="${@: -2:1}"
+for _ in $(seq 30); do head -c 1000000 "$from" >> "./${from##*/}"; sleep 0.3; done
+SH
+    chmod +x ~/bin/cp
+    head -c 30000000 /dev/zero > ~/work/film
+    hyprctl eval "hl.dispatch(hl.dsp.exec_cmd('env PATH=$HOME/bin:$PATH mgem-files $HOME/work'))" > /dev/null; sleep 2
+    type "film"; type -M ctrl -k c -m ctrl; sleep 0.5
+    type -k Home -k Return; sleep 1
+    grim -g "290,163 684x24" /tmp/before.png
+    type -M ctrl -k v -m ctrl; sleep 3; picture long
+    check "it is on its way" "$(ls -A ~/work/box | cut -c1-11)" .mgem-part-
+    grim -g "290,163 684x24" /tmp/early.png; sleep 1.5; grim -g "290,163 684x24" /tmp/later.png
+    check "the info line goes along" "$(md5sum /tmp/before.png /tmp/early.png /tmp/later.png | cut -c1-32 | sort -u | wc -l)" 3
+    point 700 500; click right; sleep 0.5; picture long-menu; type "s" -k Return; sleep 1; picture long-stopped
+    check "stopped, it leaves nothing" "$(ls -A ~/work/box) $(stat -c %s ~/work/film)" " 30000000"
+    exit "$failed"
+fi
 window ~/work
 
 if [ "$1" = window ]; then

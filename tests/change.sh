@@ -14,7 +14,7 @@ check() {
 }
 uri() { python3 -I -c 'import os, sys, urllib.parse; print("file://" + urllib.parse.quote(os.fsencode(sys.argv[1])))' "$1"; }
 # Runs it and says how it ended and what for.
-try() { bash "$change" "$@" > /tmp/made 2> /tmp/errors; echo "$?$(tail -n 1 /tmp/errors | sed 's/^/ /')"; }
+try() { bash "$change" "$@" > /tmp/made 2> /tmp/errors; echo "$?$(grep -v '^%' /tmp/errors | tail -n 1 | sed 's/^/ /')"; }
 fresh() { rm -rf "$here" "$away"; mkdir -p "$here/a" "$here/b" "$away"; }
 taken="1 There is something with that name already"
 
@@ -133,7 +133,7 @@ mkdir -p "$here/bin" "$away/.Trash/files"
 printf '#!/bin/bash\ncase "$1" in info) cat "$SAID" ;; *) echo "$@" >> "$SAID.done" ;; esac\n' > "$here/bin/gio"; chmod +x "$here/bin/gio"
 export SAID="$here/said"
 back() { printf 'uri: x\n  standard::target-uri: %s\n  trash::orig-path: %s\n' "$1" "$2" > "$SAID"; rm -f "$SAID.done"
-    PATH="$here/bin:$PATH" bash "$change" restore trash:///x 2>&1; [ -e "$SAID.done" ] && echo restored; }
+    PATH="$here/bin:$PATH" bash "$change" restore trash:///x 2>&1 | grep -v "^%"; [ -e "$SAID.done" ] && echo restored; }
 other="It says it was on another drive, so it is not put back"
 check "a file goes back on its own drive" "$(back "$(uri "$away/.Trash/files/x")" "$away/gone/sm\\xc3\\xb6r/x")" restored
 check "but a stick puts none in the home folder" "$(back "$(uri "$away/.Trash/files/x")" "$here/.config/autostart/x")" "$other"
@@ -155,5 +155,20 @@ for _ in $(seq 100); do ls -A "$here/b" | grep -q part && break; sleep 0.01; don
 seen="$(ls -A "$here/b" | grep -c part)"
 kill "$job"; wait "$job" 2> /dev/null; sleep 0.3
 check "a copy that is stopped leaves nothing" "$seen $(ls -A "$here/b") $(stat -c %s "$here/a/big")" "1  1572864000"
+
+# A cp that writes as slowly as a stick does.
+mkdir "$here/bin"
+cat > "$here/bin/cp" <<'SH'
+#!/bin/bash
+from="${@: -2:1}"
+for _ in 1 2 3 4; do head -c 2500000 "$from" >> "./${from##*/}"; cat "$from" | head -c 2500000; sleep 0.7; done > /dev/null
+SH
+chmod +x "$here/bin/cp"; rm -rf "$here/a/big"
+for name in one two; do head -c 10000000 /dev/zero > "$here/a/$name"; done
+PATH="$here/bin:$PATH" bash "$change" copy "$(uri "$here/b")" "$(uri "$here/a/one")" "$(uri "$here/a/two")" > "$here/said" 2> "$here/progress"
+grep -o '^% [0-9]*' "$here/progress" | cut -c3- > "$here/percent"
+check "a long copy says how far it is" "$([ "$(wc -l < "$here/percent")" -ge 3 ] && sort -nc "$here/percent" && [ "$(tail -n 1 "$here/percent")" -le 99 ] && echo yes)" yes
+check "apart from the files it has made" "$(wc -l < "$here/said") $(tail -n 1 "$here/said")" "2 file://$here/b/two"
+check "and leaves no notes and no watcher" "$(ls -d /tmp/tmp.*/errors 2> /dev/null) $(cat /proc/[0-9]*/cmdline 2> /dev/null | tr '\0' ' ' | grep -c 'Files/[c]hange.sh')" " 0"
 rm -rf "$here" "$away"
 exit "$failed"

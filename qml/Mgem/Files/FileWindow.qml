@@ -150,6 +150,7 @@ FrameWindow {
             enabled: path !== "" && Listing.isPicture(grid.selected.type) && grid.selected.readable
             onTriggered: win.wallpaperChosen(path)
         }
+        MenuItem { text: "Stop copying"; present: changes.copying; onTriggered: changes.stop() }
         MenuItem { text: "Go up"; keys: "Backspace"; enabled: Listing.parentOf(win.folder) !== ""; onTriggered: win.up() }
         MenuItem { line: true }
         MenuItem { text: "New folder..."; present: win.ours; onTriggered: changes.newFolder(win.folder) }
