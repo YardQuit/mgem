@@ -174,9 +174,14 @@ open(sys.argv[1], "wb").write(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack("
     check "the wheel zooms in" "$(colour $high)" "$green"
     outer_hold wheel 8
     check "the wheel zooms out" "$(colour $high)" "$paper"
+    # The picture still fits a window that is enlarged after it.
+    type -k 0; outer pointer scroll 0 30
+    hyprctl dispatch 'hl.dsp.window.move({ x = 60, y = 60, relative = false })' > /dev/null
+    hyprctl dispatch 'hl.dsp.window.resize({ x = 1160, y = 620, relative = false })' > /dev/null; sleep 0.8
+    check "a tilted wheel does not zoom" "$(colour 90 330)" "$green"
     # Hyprland makes a wheel of fingers here, so they are tried in a window beside it, on the outer screen.
     hyprctl dispatch 'hl.dsp.window.close()' > /dev/null
-    MGEM_PICTURE="file://$HOME/Pictures/some/two.png" WAYLAND_DISPLAY=wayland-0 mgem-pictures ~/Pictures/some/two.png > /tmp/outer.log 2>&1 &
+    WAYLAND_DISPLAY=wayland-0 mgem-pictures ~/Pictures/some/two.png > /tmp/outer.log 2>&1 &
     export WAYLAND_DISPLAY=wayland-0; sleep 2.5
     wlrctl pointer move -5000 -5000; wlrctl pointer move 640 330; sleep 0.3
     hold wheel -6; grim /mgem/.project/tools/check/tmp-fingers.png 2> /dev/null

@@ -112,24 +112,25 @@ FrameWindow {
         return at < 0 ? "" : pictures[at + by] ?? "";
     }
 
-    /*! Shows the picture at another size. What is at the point \a x, \a y of the view stays there. */
     // Moves the picture to a place, as far as it goes.
     function moveTo(x: real, y: real) {
         view.contentX = Math.max(0, Math.min(view.contentWidth - view.width, x));
         view.contentY = Math.max(0, Math.min(view.contentHeight - view.height, y));
     }
 
+    // Moves it by so much.
     function shift(x: real, y: real) {
         moveTo(view.contentX - x, view.contentY - y);
     }
 
+    /*! Shows the picture at another size. What is at the point \a x, \a y of the view stays there. */
     function enlarge(to: real, x: real, y: real) {
         const across = (view.contentX + x - image.startX) / image.across, down = (view.contentY + y - image.startY) / image.down;
         zoom = to === 0 ? 0 : Math.max(Math.min(0.05, fitting), Math.min(16, to));
         moveTo(image.startX + across * image.across - x, image.startY + down * image.down - y);
     }
 
-    // What is under the pointer stays there.
+    // Zooms by the wheel. What is under the pointer stays there.
     function wheel(event: WheelEvent) {
         enlarge(scale * Math.pow(1.25, event.angleDelta.y / 120), event.x - view.contentX, event.y - view.contentY);
     }
@@ -268,11 +269,12 @@ FrameWindow {
             onTapped: point => menu.openAt(view, point.position.x - view.contentX, point.position.y - view.contentY)
         }
         // The wheel of a mouse zooms. Two fingers on a touchpad move the picture, and zoom with Ctrl. Qt takes
-        // both for a touchpad, but only fingers begin and end.
+        // both for a touchpad, but only fingers begin and end. Their end has no way to go.
         WheelHandler {
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel: event => {
-                if (event.phase === Qt.NoScrollPhase || event.modifiers & Qt.ControlModifier)
+                if (event.angleDelta.y !== 0
+                        && (event.phase === Qt.NoScrollPhase || event.modifiers & Qt.ControlModifier))
                     win.wheel(event);
                 else
                     win.shift(event.pixelDelta.x, event.pixelDelta.y);
