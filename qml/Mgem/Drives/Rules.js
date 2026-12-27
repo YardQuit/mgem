@@ -247,7 +247,7 @@ function holding(items, uri) {
 /** Returns what to say when a drive has been let go, or "" when it shows by itself. */
 function ejectedText(item) {
     if (item.drive.kind === "floppy" && !item.drive.stays && !item.drive.ejects)
-        return `"${item.name}" is unmounted and can be taken out with the button on the drive.`;
+        return `"${item.name}" is unmounted and can be taken out with the button on the drive. The icon is the drive's and stays.`;
     if (item.drive.stays || (item.drive.ejects && !item.drive.powersOff))
         return "";
     return `"${item.name}" is unmounted and can be taken out.`;
