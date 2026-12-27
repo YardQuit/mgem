@@ -22,10 +22,10 @@ ask() { echo "$1" > "$state/ask"; sleep 1.2; }
 check "it reports to polkit" "$(told registered)" registered
 
 if [ "${1:-}" = menu ]; then
-    point 90 14; click; sleep 0.4
+    point 30 14; click; sleep 0.4
     ask "Set the clock"
     # "Start a program" was here.
-    point 110 42; click; sleep 0.5
+    point 60 81; click; sleep 0.5
     mgem launch; sleep 0.5
     check "nothing opens over the question" "$(hyprctl -j layers | grep -c '"namespace": "mgem-launcher"')" 0
     type "open sesame" -k Return

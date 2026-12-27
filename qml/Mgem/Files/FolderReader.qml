@@ -12,7 +12,7 @@ import "Listing.js" as Listing
 Scope {
     id: reader
 
-    /*! The folder to read, as a URI. */
+    /*! The folder to read, as a URI. Nothing is read when it is empty, and there are no items then. */
     property string folder
     /*! Whether hidden files are read too. */
     property bool hidden: false
@@ -44,6 +44,8 @@ Scope {
 
     function start() {
         again = false;
+        if (folder === "")
+            return;
         job = list.createObject(reader, { command: Listing.command(folder, hidden) });
         job.running = true;
     }
@@ -51,6 +53,11 @@ Scope {
     function restart() {
         loading = true;
         job?.destroy();
+        job = null;
+        if (folder === "") {
+            seen = error = "";
+            items = [];
+        }
         start();
     }
 

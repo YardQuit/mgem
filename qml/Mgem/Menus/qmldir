@@ -1,0 +1,5 @@
+module Mgem.Menus
+AppMenu 1.0 AppMenu.qml
+MenuListener 1.0 MenuListener.qml
+MenuRules 1.0 MenuRules.js
+ProgramMenus 1.0 ProgramMenus.qml

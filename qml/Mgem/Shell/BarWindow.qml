@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import Mgem.Hyprland
+import Mgem.Menus
 import Mgem.Settings
 import Mgem.Toolkit
 
@@ -15,6 +16,8 @@ PanelWindow {
     required property Modes modes
     required property Status status
     required property Layouts layouts
+    /*! The menus of the programs. */
+    required property MenuListener programs
     /*! The keys of the shortcuts, as Shortcuts has them \c spoken. */
     required property var keysOf
     /*! What the desktop is doing with files, or empty. */
@@ -36,7 +39,16 @@ PanelWindow {
     signal awakeRequested(on: bool)
 
     readonly property bool menuOpen: bar.open >= 0
-    readonly property var popups: [deskMenu, fileMenu, viewMenu]
+    /*! Whether the pointer is in the bar. */
+    readonly property alias hovered: pointer.hovered
+    readonly property var program: programs.program
+    readonly property bool programHasView: program?.menus.some(menu => menu.role === "view") ?? false
+    readonly property var popups: !program ? [deskMenu, fileMenu, viewMenu]
+        : [deskMenu].concat(programPopups, programHasView ? [] : [viewMenu])
+    property var programPopups: []
+    // As a text, it changes only when the names do. The open menu hangs from one of them.
+    readonly property string titles: JSON.stringify([qsTr("Desk")].concat(!program ? [qsTr("File"), qsTr("View")]
+        : program.menus.map(menu => menu.title).concat(programHasView ? [] : [qsTr("View")])))
     readonly property string mode: modes.of(workspaces.active)
     readonly property string titleSetting: ModeRules.titleSetting(mode)
     readonly property PixelGrid pixels: PixelGrid { ratio: win.devicePixelRatio }
@@ -53,8 +65,15 @@ PanelWindow {
     }
 
     function closeMenus() {
-        for (const popup of popups)
+        for (const popup of [deskMenu, fileMenu, viewMenu].concat(programPopups))
             popup.close();
+    }
+
+    // A menu that has left the bar must not stay on the screen.
+    onPopupsChanged: {
+        for (const popup of [fileMenu, viewMenu])
+            if (popup && !popups.includes(popup))
+                popup.close();
     }
 
     anchors { top: true; left: true; right: true }
@@ -67,11 +86,12 @@ PanelWindow {
 
     MenuBar {
         id: bar
+        HoverHandler { id: pointer }
         anchors.fill: parent
         focus: true
         Keys.forwardTo: open >= 0 ? [win.popups[open].keyTarget] : []
         pixels: win.pixels
-        menus: [qsTr("Desk"), qsTr("File"), qsTr("View")]
+        menus: JSON.parse(win.titles)
         open: win.popups.findIndex(popup => popup.visible)
         workspaces: workspaces.list
         cells: [
@@ -121,7 +141,7 @@ PanelWindow {
 
     component BarMenu: MenuPopup {
         id: menu
-        required property int place
+        readonly property int place: win.popups.indexOf(menu)
         grabs: false
         onSideRequested: by => {
             const next = (place + by + win.popups.length) % win.popups.length;
@@ -137,9 +157,14 @@ PanelWindow {
 
     BarMenu {
         id: deskMenu
-        place: 0
 
-        MenuItem { text: qsTr("About MGEM..."); onTriggered: win.aboutRequested() }
+        MenuItem {
+            text: win.program ? qsTr("About %1...").arg(win.program.name) : qsTr("About MGEM...")
+            onTriggered: win.program ? win.programs.about() : win.aboutRequested()
+        }
+        MenuItem { line: true }
+        MenuItem { text: qsTr("Start a program..."); keys: win.keysOf.launch; onTriggered: win.launcherRequested() }
+        MenuItem { text: qsTr("Programs"); keys: win.keysOf.programs; onTriggered: win.start("mgem-programs") }
         MenuItem { line: true }
         MenuItem { text: qsTr("Control Panel..."); keys: win.keysOf.control; onTriggered: win.start("mgem-control") }
         ToolItem { text: qsTr("Network..."); program: "mgem-network" }
@@ -158,11 +183,7 @@ PanelWindow {
 
     BarMenu {
         id: fileMenu
-        place: 1
 
-        MenuItem { text: qsTr("Start a program..."); keys: win.keysOf.launch; onTriggered: win.launcherRequested() }
-        MenuItem { text: qsTr("Programs"); keys: win.keysOf.programs; onTriggered: win.start("mgem-programs") }
-        MenuItem { line: true }
         MenuItem { text: qsTr("New file window"); keys: win.keysOf.files; onTriggered: win.start("mgem-files") }
         MenuItem { text: qsTr("New terminal"); keys: win.keysOf.terminal; onTriggered: win.start("kitty") }
         MenuItem { line: true }
@@ -174,45 +195,94 @@ PanelWindow {
         }
     }
 
-    BarMenu {
-        id: viewMenu
-        place: 2
+    component ModeItem: MenuItem {
+        required property string mode
+        text: win.modeName(mode)
+        checked: win.mode === mode
+        onTriggered: win.modes.set(mode, workspaces.active)
+    }
 
-        component ModeItem: MenuItem {
-            required property string mode
-            text: win.modeName(mode)
-            checked: win.mode === mode
-            onTriggered: win.modes.set(mode, workspaces.active)
-        }
+    component FileViewItem: MenuItem {
+        required property string fileView
+        checked: win.settings.values.fileView === fileView
+        onTriggered: win.settings.save({ fileView: fileView })
+    }
 
-        component FileViewItem: MenuItem {
-            required property string fileView
-            checked: win.settings.values.fileView === fileView
-            onTriggered: win.settings.save({ fileView: fileView })
-        }
-
-        MenuItem { heading: true; text: qsTr("Workspace mode") }
-        ModeItem { mode: "desktop" }
-        ModeItem { mode: "strip" }
-        ModeItem { mode: "grid" }
-        MenuItem { line: true }
+    readonly property MenuItem line: MenuItem { line: true }
+    readonly property list<MenuItem> workspaceItems: [
+        MenuItem { heading: true; text: qsTr("Workspace mode") },
+        ModeItem { mode: "desktop" },
+        ModeItem { mode: "strip" },
+        ModeItem { mode: "grid" },
+        MenuItem { line: true },
         MenuItem {
             text: qsTr("Title bars")
             keys: win.keysOf.titles
             enabled: win.titleSetting !== ""
             checked: !ModeRules.isClean(win.mode, win.settings.values)
             onTriggered: win.settings.save({ [win.titleSetting]: !checked })
+        },
+        MenuItem { line: true }
+    ]
+    readonly property list<MenuItem> fileViewItems: [
+        MenuItem { heading: true; text: qsTr("Show files as") },
+        FileViewItem { text: qsTr("Icons"); fileView: "icons" },
+        FileViewItem { text: qsTr("List"); fileView: "list" },
+        FileViewItem { text: qsTr("Detailed list"); fileView: "details" },
+        MenuItem { line: true }
+    ]
+    readonly property MenuItem darkItem: MenuItem {
+        text: qsTr("Dark mode")
+        checked: win.settings.values.dark
+        onTriggered: win.settings.save({ dark: !checked })
+    }
+
+    BarMenu {
+        id: viewMenu
+        items: [].concat(Array.from(win.workspaceItems), Array.from(win.fileViewItems), win.darkItem)
+    }
+
+    // The menus of the program in use. They are made anew only when their number changes.
+    Instantiator {
+        id: made
+        model: win.program?.menus.length ?? 0
+
+        function collect() {
+            win.programPopups = Array.from({ length: count }, (_, place) => objectAt(place)).filter(popup => popup);
         }
-        MenuItem { line: true }
-        MenuItem { heading: true; text: qsTr("Show files as") }
-        FileViewItem { text: qsTr("Icons"); fileView: "icons" }
-        FileViewItem { text: qsTr("List"); fileView: "list" }
-        FileViewItem { text: qsTr("Detailed list"); fileView: "details" }
-        MenuItem { line: true }
-        MenuItem {
-            text: qsTr("Dark mode")
-            checked: win.settings.values.dark
-            onTriggered: win.settings.save({ dark: !checked })
+        onObjectAdded: collect()
+        onObjectRemoved: Qt.callLater(collect)
+
+        delegate: BarMenu {
+            id: popup
+            required property int index
+            readonly property var told: win.program?.menus[index] ?? null
+            property var own: []
+            items: told?.role !== "view" ? own
+                : own.concat(win.line, Array.from(win.workspaceItems), win.darkItem)
+
+            readonly property Instantiator rows: Instantiator {
+                model: popup.told?.items.length ?? 0
+
+                function collect() {
+                    popup.own = Array.from({ length: count }, (_, place) => objectAt(place)).filter(item => item);
+                }
+                onObjectAdded: collect()
+                onObjectRemoved: Qt.callLater(collect)
+
+                delegate: MenuItem {
+                    required property int index
+                    readonly property var told: popup.told?.items[index] ?? null
+                    text: told?.text ?? ""
+                    keys: told?.keys ?? ""
+                    checked: told?.checked ?? false
+                    enabled: told?.enabled ?? false
+                    present: told?.present ?? false
+                    line: told?.line ?? false
+                    heading: told?.heading ?? false
+                    onTriggered: win.programs.choose(popup.index, index)
+                }
+            }
         }
     }
 }

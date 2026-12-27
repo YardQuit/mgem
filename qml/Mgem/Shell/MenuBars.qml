@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import Mgem.Hyprland
+import Mgem.Menus
 import Mgem.Settings
 
 /*! A menu bar on every screen. A click anywhere outside an open menu closes it. */
@@ -41,6 +42,11 @@ Scope {
 
     Status { id: computer }
     Layouts { id: keyboardLayouts }
+    MenuListener {
+        id: listener
+        open: root.menuOpen
+        hovered: bars.instances.some(bar => bar.hovered)
+    }
 
     Variants {
         id: bars
@@ -52,6 +58,7 @@ Scope {
             settings: root.settings
             modes: root.modes
             keysOf: root.keysOf
+            programs: listener
             status: computer
             layouts: keyboardLayouts
             onAboutRequested: root.aboutRequested()

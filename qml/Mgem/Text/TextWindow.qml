@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Mgem.Files
+import Mgem.Menus
 import Mgem.Toolkit
 
 /*! A window with a text to edit. It asks before a change is lost. */
@@ -19,6 +20,8 @@ FrameWindow {
 
     /*! The window is done with. */
     signal finished
+    /*! Another window is to be opened, for the file \a uri or for an empty text. */
+    signal anotherAsked(uri: string)
     /*! Another way to show texts was chosen, as settings by name. */
     signal changed(changes: var)
 
@@ -32,6 +35,11 @@ FrameWindow {
     property bool leaving: false
     property bool finding: false
     property string wish: ""
+
+    /*! The menus of the program, a list of AppMenu. */
+    readonly property var menus: [fileMenu, editMenu, viewMenu]
+    // Where files are chosen first: beside the one that is open.
+    readonly property string folder: Listing.parentOf(disk.uri)
 
     readonly property string name: disk.uri === "" ? qsTr("New text") : Listing.shown(Listing.nameOf(disk.uri))
 
@@ -88,7 +96,7 @@ FrameWindow {
 
     // A question was answered or not. If nothing is being saved, the window is not being left any more.
     function settle() {
-        if (!naming.visible && !over.visible && !disk.busy)
+        if (!picker.visible && !over.visible && !disk.busy)
             leaving = false;
     }
 
@@ -99,7 +107,24 @@ FrameWindow {
         // Not everything in it can be kept, so it is not to go in its own place by chance.
         if (disk.lossy)
             name = name.replace(/(.)(\.[^.]*)?$/, (_, end, kind) => end + qsTr(" copy") + (kind ?? ""));
-        naming.askFor(name, name.replace(/(.)\.[^.]*$/, "$1").length);
+        picker.save(folder, name);
+    }
+
+    /*! Asks for a file to open. */
+    function askFile() {
+        picker.open(folder);
+    }
+
+    // An empty window takes the file itself.
+    function openFile(uri: string) {
+        if (disk.uri !== "" || editor.modified || disk.busy) {
+            anotherAsked(uri);
+            return;
+        }
+        notice = "";
+        failed = false;
+        opening = true;
+        disk.open(uri);
     }
 
     /*! Closes the window, and asks first when something is not saved. */
@@ -115,6 +140,14 @@ FrameWindow {
         } else {
             finished();
         }
+    }
+
+    // Without the keyboard the window may not use the clipboard, and what is cut would be gone.
+    function cut() {
+        if (Qt.application.state === Qt.ApplicationActive)
+            editor.cut();
+        else
+            notice = qsTr("Nothing was cut. Click the window first.");
     }
 
     function find(replacing: bool) {
@@ -166,7 +199,8 @@ FrameWindow {
         }
         onFailed: reason => {
             // Nothing was read, so there is nothing that saving could be meant for.
-            win.failed = win.opening;
+            // An empty window that was to take a file stays an empty text.
+            win.failed = win.opening && win.file !== "";
             win.opening = false;
             win.after(() => { win.notice = reason; win.stay(); });
         }
@@ -209,6 +243,8 @@ FrameWindow {
         onTold: text => win.notice = text
     }
 
+    Shortcut { sequences: [StandardKey.New]; onActivated: win.anotherAsked("") }
+    Shortcut { sequences: [StandardKey.Open]; onActivated: win.askFile() }
     Shortcut { sequences: [StandardKey.Save]; onActivated: win.save() }
     Shortcut { sequences: ["Ctrl+Shift+S"]; enabled: !win.failed; onActivated: win.askName() }
     Shortcut { sequences: [StandardKey.Close]; onActivated: win.leave() }
@@ -223,26 +259,81 @@ FrameWindow {
         onActivated: { win.finding = false; editor.takeFocus(); }
     }
 
-    MenuPopup {
-        id: menu
+    AppMenu {
+        id: fileMenu
+        title: qsTr("File")
 
-        MenuItem { text: qsTr("Undo"); keys: "^Z"; enabled: editor.canUndo && !editor.readOnly; onTriggered: editor.undo() }
-        MenuItem { text: qsTr("Redo"); keys: "^Y"; enabled: editor.canRedo && !editor.readOnly; onTriggered: editor.redo() }
+        MenuItem { text: qsTr("New"); keys: "^N"; onTriggered: win.anotherAsked("") }
+        MenuItem { text: qsTr("Open..."); keys: "^O"; onTriggered: win.askFile() }
         MenuItem { line: true }
-        MenuItem { text: qsTr("Cut"); keys: "^X"; enabled: editor.selecting && !editor.readOnly; onTriggered: editor.cut() }
+        MenuItem { text: qsTr("Save"); keys: "^S"; enabled: !win.failed; onTriggered: win.save() }
+        MenuItem { text: qsTr("Save as..."); keys: "Shift+^S"; enabled: !win.failed; onTriggered: win.askName() }
+        MenuItem { line: true }
+        MenuItem { text: qsTr("Close"); keys: "^W"; onTriggered: win.leave() }
+    }
+
+    AppMenu {
+        id: editMenu
+        title: qsTr("Edit")
+
+        MenuItem {
+            text: qsTr("Undo")
+            keys: "^Z"
+            enabled: editor.canUndo && !editor.readOnly
+            onTriggered: editor.undo()
+        }
+        MenuItem {
+            text: qsTr("Redo")
+            keys: "^Y"
+            enabled: editor.canRedo && !editor.readOnly
+            onTriggered: editor.redo()
+        }
+        MenuItem { line: true }
+        MenuItem {
+            text: qsTr("Cut")
+            keys: "^X"
+            enabled: editor.selecting && !editor.readOnly
+            onTriggered: win.cut()
+        }
         MenuItem { text: qsTr("Copy"); keys: "^C"; enabled: editor.selecting; onTriggered: editor.copy() }
-        MenuItem { text: qsTr("Paste"); keys: "^V"; enabled: editor.canPaste && !editor.readOnly; onTriggered: editor.paste() }
+        MenuItem { text: qsTr("Paste"); keys: "^V"; enabled: !editor.readOnly; onTriggered: editor.paste() }
         MenuItem { text: qsTr("Select all"); keys: "^A"; onTriggered: editor.selectAll() }
         MenuItem { line: true }
         MenuItem { text: qsTr("Find..."); keys: "^F"; onTriggered: win.find(false) }
+        MenuItem { text: qsTr("Find next"); keys: "F3"; enabled: win.finding; onTriggered: bar.find(false) }
         MenuItem { text: qsTr("Replace..."); keys: "^R"; enabled: !editor.readOnly; onTriggered: win.find(true) }
         MenuItem { text: qsTr("Go to line..."); keys: "^L"; onTriggered: going.askFor(String(editor.line + 1), 20) }
-        MenuItem { line: true }
-        MenuItem { text: qsTr("Save"); keys: "^S"; enabled: !win.failed; onTriggered: win.save() }
-        MenuItem { text: qsTr("Save as..."); enabled: !win.failed; onTriggered: win.askName() }
-        MenuItem { line: true }
+    }
+
+    AppMenu {
+        id: viewMenu
+        title: qsTr("View")
+        role: "view"
+
         MenuItem { text: qsTr("Wrap long lines"); checked: win.wrap; onTriggered: win.changed({ textWrap: !win.wrap }) }
-        MenuItem { text: qsTr("Line numbers"); checked: win.numbers; onTriggered: win.changed({ textNumbers: !win.numbers }) }
+        MenuItem {
+            text: qsTr("Line numbers")
+            checked: win.numbers
+            onTriggered: win.changed({ textNumbers: !win.numbers })
+        }
+    }
+
+    // The right button has all of it, the text first.
+    MenuPopup {
+        id: menu
+        readonly property MenuItem line: MenuItem { line: true }
+        items: [].concat(Array.from(editMenu.items), line, Array.from(fileMenu.items), line, Array.from(viewMenu.items))
+    }
+
+    FilePicker {
+        id: picker
+        onVisibleChanged: Qt.callLater(win.settle)
+        onChosen: uri => {
+            if (saving)
+                win.keepAs(uri, false);
+            else
+                win.openFile(uri);
+        }
     }
 
     Question {
@@ -257,23 +348,11 @@ FrameWindow {
     }
 
     Question {
-        id: naming
-        title: qsTr("Save as")
-        text: qsTr("The name of the file. It goes to %1 unless the name begins with / or ~/.").arg(Listing.shown(folder))
-        typing: true
-        answer: qsTr("Save")
-        readonly property string folder: Listing.pathOf(Listing.parentOf(disk.uri)) || Quickshell.env("HOME")
-        onAnswered: {
-            const typed = entry.trim().replace(/^~(?=\/)/, Quickshell.env("HOME"));
-            win.keepAs(Listing.uriOf(typed.startsWith("/") ? typed : folder.replace(/\/$/, "") + "/" + typed), false);
-        }
-        onVisibleChanged: Qt.callLater(win.settle)
-    }
-
-    Question {
         id: over
         title: qsTr("Save as")
-        text: qsTr("There is a file \"%1\" already. Is it to be replaced?").arg(Listing.shown(Listing.nameOf(win.wish)))
+        text: qsTr("There is a file \"%1\" in %2 already. Is it to be replaced?")
+            .arg(Listing.shown(Listing.nameOf(win.wish)))
+            .arg(Listing.shown(Listing.titleOf(Listing.parentOf(win.wish), Listing.uriOf(Quickshell.env("HOME")))))
             + (disk.lossy && win.wish === disk.uri ? " " + qsTr("Its line ends or some of its signs will not stay as they are.") : "")
         onVisibleChanged: Qt.callLater(win.settle)
         answer: qsTr("Replace")

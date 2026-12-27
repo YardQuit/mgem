@@ -89,8 +89,8 @@ box() {
     mgem launch; sleep 0.4; mgem launch; sleep 0.3
     check "and the same key" "$(shown)" 0
     check "nothing of it was typed elsewhere" "$(cat /tmp/typed)" ""
-    point 90 14; click; sleep 0.3; grim /mgem/.project/tools/check/tmp-file-menu.png; type -k Home -k Return; sleep 0.5
-    check "the File menu opens it" "$(shown)" 1
+    point 30 14; click; sleep 0.3; grim /mgem/.project/tools/check/tmp-desk-menu.png; type -k Home -k Down -k Return; sleep 0.5
+    check "the Desk menu opens it" "$(shown)" 1
 }
 
 window() {

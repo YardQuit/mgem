@@ -4,6 +4,7 @@
 import QtQuick
 import Quickshell
 import Mgem.Hyprland
+import Mgem.Menus
 import Mgem.Settings
 import Mgem.Text
 
@@ -12,12 +13,20 @@ ShellRoot {
     WindowMode { id: mode; values: settings.values }
 
     TextWindow {
+        id: window
         form: mode.form
         corner: mode.corner
         file: Quickshell.env("MGEM_TEXT") ?? ""
         wrap: settings.values.textWrap
         numbers: settings.values.textNumbers
         onChanged: changes => notice = settings.save(changes)
+        onAnotherAsked: uri => Quickshell.execDetached(["mgem-text", uri])
         onFinished: Qt.quit()
+    }
+
+    ProgramMenus {
+        name: qsTr("Text")
+        about: qsTr("Text writes and changes texts.\n\nA part of MGEM, The Modern Graphics Environment Manager.")
+        menus: window.menus
     }
 }
