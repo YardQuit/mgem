@@ -37,8 +37,16 @@ PanelWindow {
         icons.item?.stopCopying();
     }
 
-    /*! Something is to be said, under \a title. */
-    signal told(title: string, text: string)
+    /*! The drives with an icon, as Drives has them. */
+    readonly property var drives: icons.item?.drives ?? []
+
+    /*! Lets drives go, some of \l drives, so that they can be taken out. */
+    function eject(some: var) {
+        icons.item?.eject(some);
+    }
+
+    /*! Something is to be said, under \a title. It takes the place of what was said \a about the same thing before. */
+    signal told(title: string, text: string, about: string)
 
     function show(uri: string) {
         Quickshell.execDetached(["mgem-files", uri]);
@@ -71,7 +79,8 @@ PanelWindow {
         onFailed: {
             console.warn("The wallpaper cannot be read: " + path);
             if (win.first && path !== known)
-                win.told(qsTr("Wallpaper"), qsTr("This picture cannot be shown. It may be damaged or too large."));
+                win.told(qsTr("Wallpaper"), qsTr("This picture cannot be shown. It may be damaged or too large."),
+                    "wallpaper");
         }
     }
 
@@ -82,6 +91,11 @@ PanelWindow {
         focus: true
         sourceComponent: FocusScope {
             id: contents
+
+            readonly property alias drives: disks.items
+            function eject(some: var) {
+                disks.eject(some);
+            }
 
             readonly property alias doing: files.doing
             readonly property alias copying: files.copying
@@ -119,7 +133,7 @@ PanelWindow {
             Drives {
                 id: disks
                 onOpened: uri => win.show(uri)
-                onTold: (title, text) => win.told(title, text)
+                onTold: (title, text, about) => win.told(title, text, about)
             }
 
             DesktopIcons {
@@ -129,14 +143,14 @@ PanelWindow {
                 pixels: PixelGrid { ratio: win.devicePixelRatio }
                 drives: disks.items
                 oneClick: win.settings.values.oneClick
-                releaseName: selected?.drive ? DriveRules.releaseName(selected.drive) : ""
+                ejectName: selected?.drive ? DriveRules.ejectName(selected.drive) : ""
                 onFolderOpened: uri => win.show(uri)
                 onProgramsOpened: Quickshell.execDetached(["mgem-programs"])
-                onRefused: reason => win.told(qsTr("Not opened"), reason)
+                onRefused: reason => win.told(qsTr("Not opened"), reason, "file")
                 onDriveOpened: item => disks.open(item)
                 onDroppedOnDrive: (uris, item, copy) => disks.use(item, qsTr("Not copied"),
                     (folder, now, over) => files.bring(uris, folder, now, copy, over))
-                onDriveReleased: item => disks.release(item)
+                onDriveEjected: item => disks.eject([item])
                 onRefreshed: disks.refresh()
             }
         }

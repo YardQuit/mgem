@@ -15,6 +15,8 @@ Scope {
     required property Modes modes
     /*! The keys of the shortcuts, as Shortcuts has them \c spoken. */
     required property var keysOf
+    /*! The drives, as Drives has them. */
+    property var drives: []
     /*! What the desktop is doing with files, or empty. */
     property string doing
     /*! Whether the computer is kept awake. */
@@ -32,6 +34,8 @@ Scope {
     signal doingClicked
     /*! The computer is to be kept awake, or no longer. */
     signal awakeRequested(on: bool)
+    /*! Drives, some of \l drives, are to be let go. */
+    signal ejectRequested(drives: var)
 
     readonly property bool menuOpen: bars.instances.some(bar => bar.menuOpen)
 
@@ -69,6 +73,8 @@ Scope {
             awake: root.awake
             onDoingClicked: root.doingClicked()
             onAwakeRequested: on => root.awakeRequested(on)
+            drives: root.drives
+            onEjectRequested: drives => root.ejectRequested(drives)
         }
     }
 

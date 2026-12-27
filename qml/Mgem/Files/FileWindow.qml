@@ -18,6 +18,8 @@ FrameWindow {
     signal finished
     /*! A picture, by its path, is to be the wallpaper. */
     signal wallpaperChosen(path: string)
+    /*! The drive that \a folder is on, a URI, is to be let go. */
+    signal ejectRequested(folder: string)
 
     readonly property string home: places.home
     readonly property bool atTop: folder === home || folder.replace(/\/$/, "") === Listing.driveOf(folder) || Listing.parentOf(folder) === ""
@@ -77,7 +79,6 @@ FrameWindow {
     // Closed from outside, such as by a key of the desktop.
     onClosed: finished()
     onOrderChanged: arrange()
-    Component.onCompleted: grid.forceActiveFocus()
 
     FolderReader {
         id: reader
@@ -155,6 +156,11 @@ FrameWindow {
             onTriggered: win.wallpaperChosen(path)
         }
         MenuItem { text: "Stop copying"; present: changes.copying; onTriggered: changes.stop() }
+        MenuItem {
+            text: "Eject"
+            present: Listing.driveOf(win.folder) !== ""
+            onTriggered: win.ejectRequested(win.folder)
+        }
         MenuItem { text: "Go up"; keys: "Backspace"; enabled: Listing.parentOf(win.folder) !== ""; onTriggered: win.up() }
         MenuItem { line: true }
         MenuItem { text: "Undo"; keys: "^Z"; onTriggered: changes.undo() }

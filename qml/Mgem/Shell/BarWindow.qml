@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import Mgem.Drives
 import Mgem.Hyprland
 import Mgem.Menus
 import Mgem.Settings
@@ -20,6 +21,8 @@ PanelWindow {
     required property MenuListener programs
     /*! The keys of the shortcuts, as Shortcuts has them \c spoken. */
     required property var keysOf
+    /*! The drives, as Drives has them. */
+    property var drives: []
     /*! What the desktop is doing with files, or empty. */
     property string doing
     /*! Whether the computer is kept awake. */
@@ -37,6 +40,8 @@ PanelWindow {
     signal doingClicked
     /*! The computer is to be kept awake, or no longer. */
     signal awakeRequested(on: bool)
+    /*! Drives, some of \l drives, are to be let go. */
+    signal ejectRequested(drives: var)
 
     readonly property bool menuOpen: bar.open >= 0
     /*! Whether the pointer is in the bar. */
@@ -155,30 +160,67 @@ PanelWindow {
         onTriggered: win.start(program)
     }
 
-    BarMenu {
-        id: deskMenu
-
+    readonly property list<MenuItem> deskItems: [
         MenuItem {
             text: win.program ? qsTr("About %1...").arg(win.program.name) : qsTr("About MGEM...")
             onTriggered: win.program ? win.programs.about() : win.aboutRequested()
-        }
+        },
+        MenuItem { line: true },
+        MenuItem { text: qsTr("Start a program..."); keys: win.keysOf.launch; onTriggered: win.launcherRequested() },
+        MenuItem { text: qsTr("Programs"); keys: win.keysOf.programs; onTriggered: win.start("mgem-programs") },
+        MenuItem { line: true },
+        MenuItem { text: qsTr("Control Panel..."); keys: win.keysOf.control; onTriggered: win.start("mgem-control") },
+        ToolItem { text: qsTr("Network..."); program: "mgem-network" },
+        ToolItem { text: qsTr("Bluetooth..."); program: "mgem-bluetooth" },
+        ToolItem { text: qsTr("Drives..."); program: "mgem-drives" },
+        ToolItem { text: qsTr("Remote desktop..."); program: "gliff" },
+        ToolItem { text: qsTr("Firewall..."); program: "mgem-firewall" },
+        ToolItem { text: qsTr("SSH..."); program: "mgem-ssh" },
+        ToolItem { text: qsTr("Users..."); program: "mgem-users" },
+        ToolItem { text: qsTr("Shortcuts..."); program: "mgem-shortcuts" },
         MenuItem { line: true }
-        MenuItem { text: qsTr("Start a program..."); keys: win.keysOf.launch; onTriggered: win.launcherRequested() }
-        MenuItem { text: qsTr("Programs"); keys: win.keysOf.programs; onTriggered: win.start("mgem-programs") }
-        MenuItem { line: true }
-        MenuItem { text: qsTr("Control Panel..."); keys: win.keysOf.control; onTriggered: win.start("mgem-control") }
-        ToolItem { text: qsTr("Network..."); program: "mgem-network" }
-        ToolItem { text: qsTr("Bluetooth..."); program: "mgem-bluetooth" }
-        ToolItem { text: qsTr("Drives..."); program: "mgem-drives" }
-        ToolItem { text: qsTr("Remote desktop..."); program: "gliff" }
-        ToolItem { text: qsTr("Firewall..."); program: "mgem-firewall" }
-        ToolItem { text: qsTr("SSH..."); program: "mgem-ssh" }
-        ToolItem { text: qsTr("Users..."); program: "mgem-users" }
-        ToolItem { text: qsTr("Shortcuts..."); program: "mgem-shortcuts" }
-        MenuItem { line: true }
-        MenuItem { text: qsTr("Stay awake"); checked: win.awake; onTriggered: win.awakeRequested(!checked) }
-        MenuItem { text: qsTr("Lock screen"); keys: win.keysOf.lock; onTriggered: win.lockRequested() }
+    ]
+    readonly property list<MenuItem> sessionItems: [
+        MenuItem { text: qsTr("Stay awake"); checked: win.awake; onTriggered: win.awakeRequested(!checked) },
+        MenuItem { text: qsTr("Lock screen"); keys: win.keysOf.lock; onTriggered: win.lockRequested() },
         MenuItem { text: qsTr("Log out..."); onTriggered: win.logoutRequested() }
+    ]
+
+    // What can be taken out now, and all of it at once when there are several.
+    readonly property var ejectable: DriveRules.ejectable(drives)
+    property var ejectItems: []
+    // The lines move when a drive comes or goes, and another one would be under the pointer.
+    readonly property string ejectPaths: ejectable.map(drive => drive.item.drive.path).join(" ")
+    onEjectPathsChanged: deskMenu.close()
+
+    Instantiator {
+        model: win.ejectable.length
+
+        function collect() {
+            win.ejectItems = Array.from({ length: count }, (_, place) => objectAt(place)).filter(item => item);
+        }
+        onObjectAdded: collect()
+        onObjectRemoved: Qt.callLater(collect)
+
+        delegate: MenuItem {
+            required property int index
+            readonly property var drive: win.ejectable[index] ?? null
+            text: qsTr("Eject %1").arg(drive?.name ?? "")
+            onTriggered: if (drive) win.ejectRequested([drive.item])
+        }
+    }
+
+    readonly property MenuItem ejectAll: MenuItem {
+        text: qsTr("Eject all")
+        present: win.ejectable.length > 1
+        onTriggered: win.ejectRequested(win.ejectable.map(drive => drive.item))
+    }
+    readonly property MenuItem ejectLine: MenuItem { line: true; present: win.ejectable.length > 0 }
+
+    BarMenu {
+        id: deskMenu
+        items: [].concat(Array.from(win.deskItems), win.ejectItems, win.ejectAll, win.ejectLine,
+            Array.from(win.sessionItems))
     }
 
     BarMenu {

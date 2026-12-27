@@ -5,6 +5,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Mgem.Drives
 import Mgem.Hyprland
 import Mgem.Launcher
 import Mgem.Power
@@ -39,9 +40,8 @@ ShellRoot {
         onBattery: power.onBattery
         onScreensAsked: on => screenSetup.light(on)
         onLockFailed: {
-            message.title = qsTr("Not locked");
-            message.text = qsTr("The screen could not be locked. The journal says more: journalctl -t mgem-lock");
-            message.visible = true;
+            message.say(qsTr("Not locked"),
+                qsTr("The screen could not be locked. The journal says more: journalctl -t mgem-lock"), "lock");
         }
     }
 
@@ -68,6 +68,8 @@ ShellRoot {
         onDoingClicked: stopping.visible = desktop?.copying ?? false
         awake: idle.awake
         onAwakeRequested: on => idle.awake = on
+        drives: desktop?.drives ?? []
+        onEjectRequested: drives => desktop?.eject(drives)
 
         // The one with the icons, which changes files.
         readonly property DesktopWindow desktop: desktops.instances.find(window => window.first) ?? null
@@ -81,11 +83,7 @@ ShellRoot {
             required property ShellScreen modelData
             screen: modelData
             settings: config
-            onTold: (title, text) => {
-                message.title = title;
-                message.text = text;
-                message.visible = true;
-            }
+            onTold: (title, text, about) => message.say(title, text, about)
         }
     }
 
@@ -112,6 +110,16 @@ ShellRoot {
     Question {
         id: message
         cancellable: false
+
+        // What it says, each with what it is about. A second message does not hide one that was not read yet.
+        property var said: []
+        function say(title: string, text: string, about: string) {
+            const others = visible ? said.filter(one => one.about !== about) : [];
+            said = others.concat({ title: title, text: text, about: about });
+            visible = true;
+        }
+        title: said.every(one => one.title === said[0].title) ? said[0]?.title ?? "" : "MGEM"
+        text: said.map(one => one.text).join("\n\n")
     }
 
     Question {
@@ -223,6 +231,19 @@ ShellRoot {
         function unlocked(): string {
             launcher.show(false);
             idle.wake();
+            return "ok";
+        }
+    }
+
+    IpcHandler {
+        target: "drives"
+
+        // What is left to say comes as a message, since it can take a while.
+        function eject(folder: string): string {
+            const drive = DriveRules.holding(menuBars.drives, folder);
+            if (!drive)
+                return "This is on no drive that can be taken out.";
+            menuBars.desktop.eject([drive]);
             return "ok";
         }
     }

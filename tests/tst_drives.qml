@@ -40,43 +40,43 @@ TestCase {
         const items = found(MadeUp.systemDisk(["/run/media/me/Other"]));
         compare(items.map(item => item.name), ["Other"], "a disk of one's own is, while it is mounted");
         compare(items[0].icon, "drive-harddisk");
-        compare(calls(Rules.releaseCommands(items[0].drive)), "nvme0n1p3 Unmount", "nothing else on that disk");
+        compare(calls(Rules.ejectCommands(items[0].drive)), "nvme0n1p3 Unmount", "nothing else on that disk");
     }
 
     function test_stick() {
         const [item] = found(MadeUp.stick());
         compare([item.name, item.icon, item.drive.mount], ["STICK", "drive-removable-media", ""]);
         compare(calls([Rules.mountCommand(item.drive)]), "sdb1 Mount");
-        compare(Rules.releaseName(item.drive), "Release");
+        compare(Rules.ejectName(item.drive), "Eject");
         const [mounted] = found(MadeUp.stick(["/run/media/me/MY STICK é"]));
         compare(mounted.drive.mount, "file:///run/media/me/MY%20STICK%20%C3%A9");
         compare(mounted.uri, item.uri, "it stays selected when it is mounted");
-        compare(calls(Rules.releaseCommands(mounted.drive)), "sdb1 Unmount, stick PowerOff");
+        compare(calls(Rules.ejectCommands(mounted.drive)), "sdb1 Unmount, stick PowerOff");
     }
 
-    function test_all_of_a_stick_is_released() {
+    function test_all_of_a_stick_is_ejected() {
         const items = found(MadeUp.stick(["/run/media/me/A"]), MadeUp.block("sdb2", "stick", { IdLabel: "B" },
             ["/run/media/me/B"], MadeUp.part));
         compare(items.map(item => item.name), ["STICK", "B"]);
-        compare(calls(Rules.releaseCommands(items[1].drive)), "sdb1 Unmount, sdb2 Unmount, stick PowerOff");
+        compare(calls(Rules.ejectCommands(items[1].drive)), "sdb1 Unmount, sdb2 Unmount, stick PowerOff");
     }
 
     function test_others_in_the_same_case_stay_on() {
         const [item] = found(MadeUp.stick([], { SiblingId: "case" }), MadeUp.drive("other", { SiblingId: "case" }));
-        compare(calls(Rules.releaseCommands(item.drive)), "stick Eject");
-        compare(Rules.releaseName(item.drive), "Eject");
+        compare(calls(Rules.ejectCommands(item.drive)), "stick Eject");
+        compare(Rules.ejectName(item.drive), "Eject");
     }
 
     function test_floppy() {
         const [empty] = found(MadeUp.floppy(null));
         compare([empty.name, empty.icon, empty.drive.usable], ["Floppy", "media-floppy", false], "shown without a disk");
         verify(empty.drive.looks);
-        compare(Rules.releaseName(empty.drive), "");
+        compare(Rules.ejectName(empty.drive), "");
         compare(calls([Rules.lookCommand(empty.drive)]), "sdc Rescan");
         const [item] = found(MadeUp.floppy(["/run/media/me/disk"]));
-        compare(Rules.releaseName(item.drive), "Finish and release");
-        compare(calls(Rules.releaseCommands(item.drive)), "sdc Unmount", "the drive stays on");
-        verify(Rules.releasedText(item).includes("button"));
+        compare(Rules.ejectName(item.drive), "Eject");
+        compare(calls(Rules.ejectCommands(item.drive)), "sdc Unmount", "the drive stays on");
+        verify(Rules.ejectedText(item).includes("button"));
     }
 
     function test_another_disk_is_not_the_same() {
@@ -93,8 +93,8 @@ TestCase {
         compare(found(MadeUp.disc(false)).length, 0, "an empty drive tells when there is a disc");
         const [item] = found(MadeUp.disc(true));
         compare([item.name, item.icon], ["ALBUM", "media-optical"]);
-        compare(Rules.releaseName(item.drive), "Eject");
-        compare(calls(Rules.releaseCommands(item.drive)), "burner Eject");
+        compare(Rules.ejectName(item.drive), "Eject");
+        compare(calls(Rules.ejectCommands(item.drive)), "burner Eject");
     }
 
     function test_encrypted_stick() {
@@ -107,7 +107,7 @@ TestCase {
             { IdLabel: "Safe", CryptoBackingDevice: MadeUp.base + "block_devices/sdb1", HintSystem: true }, ["/run/media/me/Safe"]));
         compare(rest.length, 0, "the locked one is not shown as well");
         compare([open.name, open.icon], ["Safe", "drive-removable-media"]);
-        compare(calls(Rules.releaseCommands(open.drive)), "dm_2d9 Unmount, sdb1 Lock, stick PowerOff");
+        compare(calls(Rules.ejectCommands(open.drive)), "dm_2d9 Unmount, sdb1 Lock, stick PowerOff");
     }
 
     function test_a_system_on_a_stick_is_left_alone() {
@@ -115,10 +115,27 @@ TestCase {
         compare(found(MadeUp.stick(["/", "/home"]), boot).length, 0);
         const [own, ...rest] = found(MadeUp.stick(["/run/media/me/STICK"]), boot);
         compare(rest.length, 0);
-        compare(calls(Rules.releaseCommands(own.drive)), "sdb1 Unmount", "the stick stays on");
-        compare(Rules.releaseName(own.drive), "Release");
-        compare(Rules.releasedText(own), "", "nothing says that it can be taken out");
+        compare(calls(Rules.ejectCommands(own.drive)), "sdb1 Unmount", "the stick stays on");
+        compare(Rules.ejectName(own.drive), "Unmount");
+        compare(Rules.ejectedText(own), "", "nothing says that it can be taken out");
         compare(found(MadeUp.systemDisk(["/mnt/data", "/var"])).length, 0, "one place of the system is enough");
+    }
+
+    function test_ejectable() {
+        const two = found(MadeUp.stick(["/run/media/me/A"]), MadeUp.block("sdb2", "stick", { IdLabel: "B" },
+            ["/run/media/me/B"], MadeUp.part));
+        const empty = found(MadeUp.floppy(null)), full = found(MadeUp.floppy(["/run/media/me/disk"]));
+        const own = found(MadeUp.systemDisk(["/run/media/me/Other"]));
+        compare(Rules.ejectable([...two, ...empty, ...own]).map(drive => drive.name), ["STICK, B"], "a stick once");
+        compare(Rules.ejectable([...two, ...full]).length, 2);
+        compare(Rules.ejectable([]), []);
+        compare(Rules.holding(two, "file:///run/media/me/B/letters").name, "B");
+        compare(Rules.holding(two, "file:///run/media/me/Bigger"), null);
+        const [outer] = found(MadeUp.stick(["/mnt/x", "/mnt/a"])), inner = Object.assign({}, full[0]);
+        inner.drive = Object.assign({}, inner.drive, { mounts: ["file:///mnt/a/b"] });
+        compare(Rules.holding([outer, inner], "file:///mnt/a/b/c").name, inner.name, "the nearer one");
+        compare(Rules.holding([inner, outer], "file:///mnt/a/c").name, "STICK", "by any of its places");
+        compare(Rules.holding(empty, "file:///"), null, "one without a disk holds nothing");
     }
 
     function test_labels() {

@@ -3,6 +3,7 @@
 // The file window as a program. bin/mgem-files starts it.
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Mgem.Files
 import Mgem.Hyprland
 import Mgem.Settings
@@ -19,6 +20,7 @@ ShellRoot {
         oneClick: settings.values.oneClick
         folder: Quickshell.env("MGEM_FOLDER")
         onWallpaperChosen: path => notice = settings.save({ wallpaper: path })
+        onEjectRequested: folder => ejecting.createObject(window, { drive: Listing.driveOf(folder), folder: folder })
         // A copy goes on without the window, which comes back if something is to be said.
         property bool leaving: false
         function leave() {
@@ -36,6 +38,30 @@ ShellRoot {
             if (leaving && notice !== "") {
                 leaving = false;
                 visible = true;
+            }
+        }
+    }
+
+    // mgem-shell does it, which knows what is still being done with the drive. The folder of a drive is taken away
+    // once all is written. It is only looked at, since a program that reads it would keep the drive.
+    Component {
+        id: ejecting
+
+        Process {
+            id: job
+            required property string drive
+            required property string folder
+            command: ["sh", "-c", 'mgem eject "$1" || exit 1; [ -n "$2" ] || exit 1
+                for i in $(seq 600); do sleep 0.5; [ -d "$2" ] || exit 0; done; exit 1',
+                "sh", folder, Listing.pathOf(drive)]
+            running: true
+            stderr: StdioCollector {
+                onStreamFinished: if (text !== "") window.notice = text.trim().replace(/^mgem: /, "")
+            }
+            onExited: code => {
+                if (code === 0 && Listing.driveOf(window.folder) === drive)
+                    window.finished();
+                destroy();
             }
         }
     }

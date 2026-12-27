@@ -8,8 +8,8 @@ learned since: windows can float, scroll in a strip or tile in a grid.
 It is at an early stage. There is a menu bar, a desktop with icons, and a file
 window, `mgem-files`, that shows folders and opens, renames, copies and moves
 files. Sticks, cards, discs and floppies have an icon on the desktop:
-open it to see what is on them, and right-click to release them before you take
-them out. A picture can be the wallpaper, in its own colours or in the theme's:
+open it to see what is on them, and right-click and choose Eject before you take
+them out. The Desk menu ejects them too, also all at once. A picture can be the wallpaper, in its own colours or in the theme's:
 choose it with a right-click in a file window, or with `mgem wallpaper`. The
 Control Panel sets the look, the windows, the pointer and the keyboard with its
 layouts. It also sets up the screens: a change goes back by itself unless it is

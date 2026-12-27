@@ -15,8 +15,8 @@ Item {
     property PixelGrid pixels: PixelGrid {}
     /*! The drives, as Drives has them. */
     property var drives: []
-    /*! What releasing the selected drive is called, or empty when there is nothing to release. */
-    property string releaseName: ""
+    /*! What letting the selected drive go is called, or empty when there is nothing to let go. */
+    property string ejectName: ""
     /*! Whether one click opens, as in FileGrid. */
     property alias oneClick: grid.oneClick
     /*! The selected item, or null. */
@@ -32,8 +32,8 @@ Item {
     signal driveOpened(drive: var)
     /*! Files were dropped on a drive, by \a uris. \l bring takes them there once it is mounted. */
     signal droppedOnDrive(uris: var, drive: var, copy: bool)
-    /*! A drive is to be released. */
-    signal driveReleased(drive: var)
+    /*! A drive is to be let go, to be taken out. */
+    signal driveEjected(drive: var)
     /*! What cannot be noticed by itself is to be looked at again. */
     signal refreshed
 
@@ -175,9 +175,9 @@ Item {
 
         MenuItem { text: "Open"; keys: "Enter"; enabled: grid.selected !== null; onTriggered: root.open(grid.selected) }
         MenuItem {
-            text: root.releaseName || "Release"
-            enabled: root.releaseName !== ""
-            onTriggered: root.driveReleased(grid.selected)
+            text: root.ejectName || "Eject"
+            enabled: root.ejectName !== ""
+            onTriggered: root.driveEjected(grid.selected)
         }
         MenuItem { line: true }
         MenuItem { text: "Stop copying"; present: changes.copying; onTriggered: changes.stop() }

@@ -5,9 +5,10 @@
 # drive that do not exist: busctl and gdbus are stand-ins. Runs inside a session on a
 # screen of 1280 x 720 at scale 1, started by "dev session", which gives it "point",
 # "click", "double" and "type". The parts can run in sessions side by side:
-#   drives.sh use         opening and releasing
+#   drives.sh use         opening and ejecting
+#   drives.sh eject       from the menu in the bar, a file window and the terminal
 #   drives.sh drop        dropping files on the icon of a drive
-#   drives.sh waiting     the same when the drive is released, or another one is there by then
+#   drives.sh waiting     the same when the drive is ejected, or another one is there by then
 #   drives.sh changed     the same when the disk was changed
 #   drives.sh unanswered  what is said when the disk service does not answer
 set -uo pipefail
@@ -144,16 +145,16 @@ use() {
     check "and shown" "$(titles | grep -c 'DISK/')" 1
     close
     touch "$DRIVES/writing"
-    point 63 330; click right; sleep 0.4; grim /tmp/release-menu.png
+    point 63 330; click right; sleep 0.4; grim /tmp/eject-menu.png
     type -k Down -k Down -k Return; double; sleep 0.6
     check "while it is written it is not opened" "$(titles)" "Not yet"
     rm "$DRIVES/writing"; sleep 1
-    check "and the message follows when it is done" "$(titles) $(calls)" "Released sdc Unmount"
+    check "and the message follows when it is done" "$(titles) $(calls)" "Ejected sdc Unmount"
     close
     double; sleep 2; close; calls > /dev/null
     click right; sleep 0.4; type -k Down -k Down -k Return; sleep 2
-    check "it is released, and the drive stays on" "$(titles) $(calls)" "Released sdc Unmount"
-    grim /tmp/released.png
+    check "it is ejected, and the drive stays on" "$(titles) $(calls)" "Ejected sdc Unmount"
+    grim /tmp/ejected.png
     close
 
     plug; grim /tmp/plugged.png
@@ -162,12 +163,41 @@ use() {
     close
     touch "$DRIVES/in_use"
     point 63 330; click right; sleep 0.4; type -k Down -k Down -k Return; sleep 2
-    check "one in use is not taken away" "$(titles) $(calls)" "Not released sdb1 Unmount"
+    check "one in use is not taken away" "$(titles) $(calls)" "Not ejected sdb1 Unmount"
     grim /tmp/in-use.png
     close
     rm "$DRIVES/in_use"
     point 63 330; click right; sleep 0.4; type -k Down -k Down -k Return; sleep 2
-    check "then it is released" "$(titles) $(calls)" "Released sdb1 Unmount,stick PowerOff"
+    check "then it is ejected" "$(titles) $(calls)" "Ejected sdb1 Unmount,stick PowerOff"
+}
+
+eject() {
+    local stick=/run/media/dev/STICK
+    # Chooses the so manieth item of the Desk menu that begins with E.
+    from_desk() {
+        local keys=(); for _ in $(seq "$1"); do keys+=(e); done
+        point 30 14; click; sleep 0.4; grim "/mgem/.project/tools/check/tmp-eject-$1.png" 2> /dev/null
+        for key in "${keys[@]}"; do type "$key"; done
+        type -k Return; sleep 2
+    }
+    touch "$DRIVES/disk" "$DRIVES/mounted_sdc"; echo DISK > "$DRIVES/noticed"; plug
+    from_desk 1
+    check "one drive is ejected from the bar" "$(titles) $(calls)" "Ejected stick PowerOff"
+    close; plug; touch "$DRIVES/mounted_sdb1"; echo changed >> "$DRIVES/changes"; sleep 1
+    from_desk 3; picture=$(calls | tr , '\n' | sort | paste -sd,)
+    grim /mgem/.project/tools/check/tmp-ejected.png 2> /dev/null
+    check "all of them at once, with one message" "$(titles) $picture" "Ejected sdb1 Unmount,sdc Unmount,stick PowerOff"
+    close; plug; touch "$DRIVES/mounted_sdb1" "$DRIVES/in_use"; echo changed >> "$DRIVES/changes"; sleep 1
+    check "the terminal says when there is no drive" "$(mgem eject ~ 2>&1)" "mgem: This is on no drive that can be taken out."
+    env PATH="$DRIVES/bin:$PATH" mgem-files "file://$stick/letters" > /tmp/files.log 2>&1 &
+    sleep 2; point 640 400; click right; sleep 0.4; type e; type -k Return; sleep 2
+    check "the window stays with a drive in use" "$(titles) $(calls)" "Not ejected STICK/letters/ sdb1 Unmount"
+    # Said while the message about the stick is there: both stay to be read.
+    rm "$DRIVES/in_use"; touch "$DRIVES/mounted_sdc"; echo changed >> "$DRIVES/changes"; sleep 1
+    mgem eject /run/media/dev/DISK; sleep 1; grim /mgem/.project/tools/check/tmp-both.png 2> /dev/null
+    check "what is said of another drive does not take its place" "$(titles) $(calls)" "MGEM STICK/letters/ sdc Unmount"
+    mgem eject "$stick/letters"; rmdir "$stick/letters" "$stick"; sleep 2
+    check "and goes with one that is ejected" "$(titles) $(calls)" "Ejected sdb1 Unmount,stick PowerOff"
 }
 
 # With the stick in, it comes before the floppy drive, and the file on the desktop after both.
@@ -201,7 +231,7 @@ waiting() {
     drag 63 500 63 415; sleep 1; close; calls > /dev/null
     drag 63 500 63 330; sleep 1.5
     point 63 330; click right; sleep 0.4; type -k Down -k Down -k Return; sleep 1.5
-    check "a drive is not released before the copy is there" "$(titles) $(calls)" "Not yet sdb1 Mount"
+    check "a drive is not ejected before the copy is there" "$(titles) $(calls)" "Not yet sdb1 Mount"
     grim /tmp/not-yet.png
     close
     # This one waits for the first, and the stick is another one by then.
@@ -210,7 +240,7 @@ waiting() {
     check "another stick in its place gets nothing" "$(titles) $(ls "$stick" | paste -sd,)" "Not opened letter.txt,letters"
     close; rm "$DRIVES/other"; calls > /dev/null
     point 63 330; click right; sleep 0.4; type -k Down -k Down -k Return; sleep 2
-    check "then it is released" "$(titles) $(calls)" "Released sdb1 Unmount,stick PowerOff"
+    check "then it is ejected" "$(titles) $(calls)" "Ejected sdb1 Unmount,stick PowerOff"
 }
 
 # Without the stick the floppy drive is at 330 and the file at 415.
@@ -230,22 +260,22 @@ unanswered() {
     point 63 330; double; sleep 2; close; calls > /dev/null
     touch "$DRIVES/silent_later"
     click right; sleep 0.4; type -k Down -k Down -k Return; sleep 1.5
-    check "without an answer nothing is said to be safe" "$(titles) $(calls)" "Not released sdc Unmount"
+    check "without an answer nothing is said to be safe" "$(titles) $(calls)" "Not ejected sdc Unmount"
     close
     rm "$DRIVES/silent"; echo back >> "$DRIVES/changes"; sleep 1
     double; sleep 2; close; calls > /dev/null
     touch "$DRIVES/silent"
     click right; sleep 0.4; type -k Down -k Down -k Return; sleep 1.5
-    check "nor is a release given up without a word" "$(titles) $(calls)" "Not released "
+    check "nor is ejecting given up without a word" "$(titles) $(calls)" "Not ejected "
     close
     rm "$DRIVES/silent"; sleep 6
     click right; sleep 0.4; type -k Down -k Down -k Return; sleep 1.5
-    check "the drives are read again by themselves" "$(titles) $(calls)" "Released sdc Unmount"
+    check "the drives are read again by themselves" "$(titles) $(calls)" "Ejected sdc Unmount"
     close
 }
 
 case "${1:-}" in
-    use | drop | waiting | changed | unanswered) "$1" ;;
+    use | eject | drop | waiting | changed | unanswered) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"

@@ -18,11 +18,16 @@ Scope {
 
     /*! A drive has been mounted and its folder is to be shown. */
     signal opened(uri: string)
-    /*! Something is to be said, under \a title. */
-    signal told(title: string, text: string)
+    /*!
+        Something is to be said, under \a title. It takes the place of what was said before about the same drive,
+        which \a about names.
+    */
+    signal told(title: string, text: string, about: string)
 
     readonly property string unanswered: "The disk service does not answer. Try again in a moment."
-    readonly property string notYet: "Something is still being done with this drive. Do not take it out yet."
+    function notYet(name: string): string {
+        return `Something is still being done with "${name}". Do not take it out yet.`;
+    }
     // The last answer, or empty when there was none.
     property string seen: ""
     // The drives that something is being done with, by path. One thing at a time, also
@@ -62,7 +67,7 @@ Scope {
     // on the same drive will not do.
     function reach(item: var, title: string, exact: bool, done: var) {
         const path = item.drive.path;
-        if (!begin(path, true))
+        if (!begin(path, item.name))
             return;
         // The disk may have been changed since. Whether looking works does not matter, only what is there after it.
         work(item.drive.looks && item.drive.mount === "" ? [Rules.lookCommand(item.drive)] : [], () => read(worked => {
@@ -74,7 +79,7 @@ Scope {
                 return;
             }
             delete busy[path];
-            told(title, worked ? `"${item.name}" is no longer there.` : unanswered);
+            told(title, worked ? `"${item.name}" is no longer there.` : unanswered, path);
         }));
     }
 
@@ -83,7 +88,7 @@ Scope {
         const end = () => delete busy[drive.path];
         const refuse = text => {
             end();
-            told(title, text);
+            told(title, text, drive.path);
         };
         if (drive.mount !== "") {
             end();
@@ -100,37 +105,46 @@ Scope {
                 if (uri !== "")
                     done(uri, item);
                 else
-                    told(title, unanswered);
+                    told(title, unanswered, drive.path);
             }, message => refuse(Rules.reasonFor(message, item.name)));
     }
 
-    /*! Writes what is left, unmounts a drive and lets it go, so that it can be taken out. */
-    function release(item: var) {
+    /*!
+        Writes what is left on the drives, some of \l items, unmounts them and lets them go, so that they can be
+        taken out. Each is told of as soon as it is done.
+    */
+    function eject(drives: var) {
+        for (const item of drives)
+            letGo(item);
+    }
+
+    function letGo(item: var) {
         const path = item.drive.path;
         if (used[path] > 0) {
-            told("Not yet", notYet);
+            told("Not yet", notYet(item.name), path);
             return;
         }
-        if (!begin(path, true))
+        if (!begin(path, item.name))
             return;
         const end = (title, text) => {
             delete busy[path];
             if (text !== "")
-                told(title, text);
+                told(title, text, path);
         };
         // What is mounted is asked again just before, and again before saying that it is safe.
         read(worked => {
             const now = items.find(other => other.uri === item.uri && other.drive.path === path);
             if (!worked || !now) {
-                end("Not released", worked ? `"${item.name}" is no longer there.` : unanswered);
+                end("Not ejected", worked ? `"${item.name}" is no longer there.`
+                    : `"${item.name}": ${unanswered} Do not take it out yet.`);
                 return;
             }
-            work(Rules.releaseCommands(now.drive), () => read(() => {
+            work(Rules.ejectCommands(now.drive), () => read(() => {
                 if (!now.drive.stays && !Rules.isFree(seen, path))
-                    end("Not released", `Something on "${now.name}" may still be in use. Do not take it out yet.`);
+                    end("Not ejected", `Something on "${now.name}" may still be in use. Do not take it out yet.`);
                 else
-                    end("Released", Rules.releasedText(now));
-            }), message => end("Not released", Rules.reasonFor(message, now.name)));
+                    end("Ejected", Rules.ejectedText(now));
+            }), message => end("Not ejected", Rules.reasonFor(message, now.name)));
         });
     }
 
@@ -138,7 +152,7 @@ Scope {
     function refresh() {
         for (const item of items) {
             const drive = item.drive;
-            if (drive.looks && drive.mounted.length === 0 && begin(drive.path, false))
+            if (drive.looks && drive.mounted.length === 0 && begin(drive.path, ""))
                 work([Rules.lookCommand(drive)], () => {
                     delete busy[drive.path];
                     read(null);
@@ -147,10 +161,11 @@ Scope {
         read(null);
     }
 
-    function begin(path: string, asked: bool): bool {
+    // Takes hold of a drive, unless something is being done with it. That is told when it has a name.
+    function begin(path: string, name: string): bool {
         if (busy[path]) {
-            if (asked)
-                told("Not yet", notYet);
+            if (name !== "")
+                told("Not yet", notYet(name), path);
             return false;
         }
         busy[path] = true;

@@ -148,7 +148,7 @@ function parse(text) {
                 name: Files.Listing.driveName(found.block.IdLabel ?? "") || (["stick", "disk"].includes(kind) && size > 0
                     ? `${names[kind]} ${Files.Listing.sizeText(size)}` : names[kind]),
                 drive: {
-                    kind, stays, mount, locked, block: found.path, whole: whole.path, path,
+                    kind, stays, mount, mounts: (found.mounts ?? []).map(uriOfBytes), locked, block: found.path, whole: whole.path, path,
                     uuid: found.block.IdUUID ?? "",
                     usable: found.block.IdUsage === "filesystem",
                     looks: !drive.MediaChangeDetected,
@@ -198,7 +198,7 @@ function mountedAt(text) {
  * file systems are unmounted, which writes what is left. The next is only for when
  * the one before has worked.
  */
-function releaseCommands(drive) {
+function ejectCommands(drive) {
     const commands = [
         ...drive.mounted.map(path => [...slowCall, path, service + ".Filesystem", "Unmount", "a{sv}", "0"]),
         ...drive.unlocked.map(path => [...slowCall, path, service + ".Encrypted", "Lock", "a{sv}", "0"])
@@ -210,21 +210,44 @@ function releaseCommands(drive) {
     return commands;
 }
 
-/** Returns what releasing a drive is called in a menu, or "" when there is nothing to release. */
-function releaseName(drive) {
+/** Returns what letting a drive go is called in a menu, or "" when there is nothing to let go. */
+function ejectName(drive) {
+    // It is a part of the computer and cannot be taken out.
     if (drive.stays)
-        return drive.mounted.length > 0 ? "Release" : "";
-    if (drive.ejects && !drive.powersOff)
-        return "Eject";
-    if (drive.kind === "floppy")
-        return drive.mounted.length > 0 ? "Finish and release" : "";
-    return drive.powersOff || drive.mounted.length > 0 ? "Release" : "";
+        return drive.mounted.length > 0 ? "Unmount" : "";
+    return drive.powersOff || (drive.ejects && drive.kind !== "floppy") || drive.mounted.length > 0 ? "Eject" : "";
 }
 
-/** Returns what to say when a drive has been released, or "" when it shows by itself. */
-function releasedText(item) {
+/**
+ * Returns the drives that can be taken out now, each once, as { name, item }. A stick with several file systems has
+ * the names of all of them, and `item` is one of them: ejecting takes the whole drive.
+ */
+function ejectable(items) {
+    const drives = new Map();
+    for (const item of items.filter(item => ejectName(item.drive) === "Eject"))
+        drives.set(item.drive.path, [...(drives.get(item.drive.path) ?? []), item]);
+    return [...drives.values()].map(all => {
+        const name = all.map(item => item.name).join(", ");
+        return { name: name.length > 40 ? name.slice(0, 39) + "\u2026" : name, item: all[0] };
+    });
+}
+
+/** Returns the one of `items` that the file or folder `uri` is on, or null. A drive can be mounted inside another. */
+function holding(items, uri) {
+    let best = null, longest = 0;
+    for (const item of items)
+        for (const mount of item.drive.mounts)
+            if (mount.length > longest && Files.Listing.within(uri, mount)) {
+                best = item;
+                longest = mount.length;
+            }
+    return best;
+}
+
+/** Returns what to say when a drive has been let go, or "" when it shows by itself. */
+function ejectedText(item) {
     if (item.drive.kind === "floppy" && !item.drive.stays && !item.drive.ejects)
-        return "The disk is unmounted and can be taken out with the button on the drive.";
+        return `"${item.name}" is unmounted and can be taken out with the button on the drive.`;
     if (item.drive.stays || (item.drive.ejects && !item.drive.powersOff))
         return "";
     return `"${item.name}" is unmounted and can be taken out.`;
@@ -240,7 +263,7 @@ function reasonFor(message, name) {
     if (/busy|in use/i.test(reason))
         return `A program still uses "${name}". Close what is open from it and try again.`;
     if (/not authorized|dismissed|authentication/i.test(reason))
-        return "This needs a permission that you do not have.";
+        return `"${name}" needs a permission that you do not have.`;
     const said = Files.Listing.shown(reason.split("\n")[0]).slice(0, 200).replace(/\.$/, "");
     return `The disk service could not do it for "${name}"` + (said ? ": " + said : "") + ".";
 }

@@ -14,11 +14,12 @@
 #   mgem titles         show or hide title bars in this mode
 #   mgem launch         open the box to start a program, or close it
 #   mgem launch ID      start the program with this .desktop file, named without its ending
+#   mgem eject FOLDER   let the drive go that this folder is on, to take it out
 own="${XDG_DATA_HOME:-$HOME/.local/share}/mgem/themes"
 shipped=/usr/share/mgem/themes
 
 usage() {
-    sed -n '4,16s/^# //p' "$0" >&2
+    sed -n '4,17s/^# //p' "$0" >&2
     exit 2
 }
 
@@ -79,5 +80,13 @@ case "$1:$#" in
     titles:1) tell mode toggleTitles ;;
     launch:1) tell launcher toggle ;;
     launch:2) tell launcher start "$2" ;;
+    eject:2)
+        case "$2" in
+            file:///*) folder=$2 ;;
+            *) folder=$(realpath -e -- "$2" 2>/dev/null) || fail "there is no \"$2\"" ;;
+        esac
+        folder=$(LC_ALL=C.UTF-8 gio info --attributes=standard::type "$folder" 2>/dev/null | sed -n '/^uri: /{s///p;q}')
+        [ -n "$folder" ] || fail "\"$2\" cannot be read"
+        tell drives eject "$folder" ;;
     *) usage ;;
 esac
