@@ -111,6 +111,7 @@ PanelWindow {
         ToolItem { text: qsTr("Network..."); program: "mgem-network" }
         ToolItem { text: qsTr("Bluetooth..."); program: "mgem-bluetooth" }
         ToolItem { text: qsTr("Drives..."); program: "mgem-drives" }
+        ToolItem { text: qsTr("Remote desktop..."); program: "gliff" }
         ToolItem { text: qsTr("Firewall..."); program: "mgem-firewall" }
         ToolItem { text: qsTr("SSH..."); program: "mgem-ssh" }
         ToolItem { text: qsTr("Users..."); program: "mgem-users" }
@@ -145,7 +146,6 @@ PanelWindow {
             onTriggered: win.modes.set(mode, workspaces.active)
         }
 
-        ModeItem { mode: "desktop" }
         component FileViewItem: MenuItem {
             required property string fileView
             checked: win.settings.values.fileView === fileView
@@ -153,6 +153,7 @@ PanelWindow {
         }
 
         MenuItem { heading: true; text: qsTr("Workspace mode") }
+        ModeItem { mode: "desktop" }
         ModeItem { mode: "strip" }
         ModeItem { mode: "grid" }
         MenuItem { line: true }
@@ -164,12 +165,12 @@ PanelWindow {
             onTriggered: win.settings.save({ [win.titleSetting]: !checked })
         }
         MenuItem { line: true }
-        MenuItem {
         MenuItem { heading: true; text: qsTr("Show files as") }
         FileViewItem { text: qsTr("Icons"); fileView: "icons" }
         FileViewItem { text: qsTr("List"); fileView: "list" }
         FileViewItem { text: qsTr("Detailed list"); fileView: "details" }
         MenuItem { line: true }
+        MenuItem {
             text: qsTr("Dark mode")
             checked: win.settings.values.dark
             onTriggered: win.settings.save({ dark: !checked })

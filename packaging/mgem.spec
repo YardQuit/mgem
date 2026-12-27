@@ -36,6 +36,7 @@ Recommends:     brightnessctl
 Recommends:     (firewalld and python3-gobject-base)
 Recommends:     (fprintd and fprintd-pam)
 Recommends:     NetworkManager
+Recommends:     gliff
 Recommends:     homeport
 Recommends:     hyprland-guiutils
 Recommends:     (openssh-server and python3)

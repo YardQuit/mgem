@@ -16,7 +16,9 @@ layouts. It also sets up the screens: a change goes back by itself unless it is
 kept. The Sound page has the devices, the microphone and the volume of each program
 that plays. The Power page has the battery, the power profile, and when the screens go
 off, the computer sleeps and the screen is locked. Where [Homeport](https://github.com/YardQuit/homeport) is installed, the
-Desk menu shows the computer's drives and where they are mounted. In a session,
+Desk menu shows the computer's drives and where they are mounted. Where
+[Gliff](https://github.com/omacom/gliff) is installed, it opens the desktop of another
+computer with Hyprland, over SSH. In a session,
 `mgem-demo frame`, `mgem-demo icons` and `mgem-demo controls` show the parts it
 is made of. [uri](https://github.com/YardQuit/uri) is a Fedora image with MGEM
 installed, for testing. `packaging/build-rpm.sh` builds the package.
@@ -65,12 +67,12 @@ A theme is a small file; `themes/` has the ones that come with MGEM. Your own go
 
 ## Files
 
-In a file window and on the desktop, the right button has New folder, Rename (F2), Duplicate
-and Move to Trash (Delete). Files are dragged to a folder, another window, the desktop or the
 The View menu shows files as icons, as a list, or as a detailed list with their size and the
 time of the last change. It holds for every file window. In the detailed list a click on the
 name of a column sorts by it. The close box goes up a folder; with Shift it closes the window.
 
+In a file window and on the desktop, the right button has New folder, Rename (F2), Duplicate
+and Move to Trash (Delete). Files are dragged to a folder, another window, the desktop or the
 Trash. On the same drive they are moved, to another drive copied; hold Ctrl as you begin to
 drag to copy in any case. Files from other programs are always copied. MGEM never writes over
 a file: when the name is taken it says so and does nothing.
@@ -99,10 +101,10 @@ are made at once, after an administrator's password.
 - `mgem-ssh` switches remote login on and off, and lists the keys that may log in to your
   account. Add a key by pasting the line of the other computer's `.pub` file.
 - `mgem-users` makes and removes accounts, changes passwords and says who is an administrator.
-  The files of a removed account stay. It needs `accountsservice`.
-
   For a new account it asks for the full name, the username, the password, whether it is an
   administrator, and other groups.
+  The files of a removed account stay. It needs `accountsservice`.
+
 ## Locking the screen
 
 Super+Escape, the Desk menu, `mgem-lock` and `loginctl lock-session` lock the screen. It is

@@ -1,9 +1,9 @@
 #!/usr/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Checks the Drives window in a real MGEM session, with a stand-in for Homeport. Runs
-# inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
-# which gives it "point", "click" and "type".
+# Checks the Drives window in a real MGEM session, and the menu entry for Gliff, with
+# stand-ins for both. Runs inside a session on a screen of 1280 x 720 at scale 1, started by
+# "dev session", which gives it "point", "click" and "type".
 set -uo pipefail
 failed=0
 [ -e /run/.containerenv ] || { echo "This starts a second shell, so it runs only in the container." >&2; exit 2; }
@@ -25,7 +25,8 @@ cat <<'JSON'
   {"path": "/data/pictures", "state": "missing", "in_fstab": true, "marker": true}]}
 JSON
 SH
-chmod +x $BIN/homeport
+printf '#!/usr/bin/sh\ntouch /tmp/gliff-started\n' > $BIN/gliff
+chmod +x $BIN/homeport $BIN/gliff
 
 check() {
     if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi
@@ -50,6 +51,8 @@ check "and floats" "$(hyprctl -j clients | jq '.[0].floating')" true
 grim /tmp/drives-window.png
 type -k Escape; sleep 0.5
 check "Escape closes it" "$(titles)" ""
+point 30 14; click; sleep 0.3; type r; type -k Return; sleep 0.5
+check "Remote desktop starts Gliff" "$(ls /tmp/gliff-started)" /tmp/gliff-started
 
 mgem-drives > /dev/null 2>&1 & sleep 1.5; grim /tmp/no-homeport.png
 # More than one colour in the upper part of the window means that there is a text.
