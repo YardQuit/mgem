@@ -38,11 +38,17 @@ Scope {
             Hyprland.dispatch("hl.dsp.exit()");
     }
 
+    // Waits for the file: a second change while it is still being read would be missed.
+    function read() {
+        file.reload();
+        known = Rules.read(file.text());
+    }
+
     Connections {
         target: modes.running ? Hyprland : null
         function onRawEvent(event) {
             if (event.name === "custom" && event.data === "mgem-modes")
-                file.reload();
+                modes.read();
         }
     }
 
@@ -51,9 +57,8 @@ Scope {
         path: modes.running
             ? (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/mgem/modes.json" : ""
         // Read before the first window is drawn, so that it opens in the right form.
-        blockLoading: true
+        blockAllReads: true
         printErrors: false
-        onTextChanged: modes.known = Rules.read(text())
-        Component.onCompleted: modes.known = Rules.read(text())
+        Component.onCompleted: modes.read()
     }
 }
