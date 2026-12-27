@@ -5,8 +5,9 @@ import Mgem.Settings
 import Mgem.Toolkit
 
 /*!
-    The settings on their pages, with a list of the pages. It says what was asked for
-    and shows \l values; ControlWindow does the rest.
+    The settings in sections, with a list of the sections. A section shows its pages below one another and is
+    scrolled; the list and the buttons at the bottom stay in place. It says what was asked for and shows
+    \l values; ControlWindow does the rest.
 */
 Item {
     id: panel
@@ -31,12 +32,16 @@ Item {
     readonly property alias screen: displays.screen
     /*! The devices and programs with sound, in the form of the properties of Sound. */
     property var sound: ({})
-    /*! Whether the page for the sound is shown. */
-    readonly property alias soundShown: sounds.visible
+    /*! Whether the level of the microphone is shown. */
+    property bool soundShown: false
+    // Not while the section is still being put in order, nor when it is only scrolled past.
+    readonly property bool meterInView: sounds.visible && isInView(sounds.meter)
+    onMeterInViewChanged: if (!meterInView) soundShown = false
+    Timer { running: panel.meterInView && !panel.soundShown; interval: 200; onTriggered: panel.soundShown = true }
     /*! The battery and the power profiles, in the form of the properties of Power. */
     property var power: ({})
     /*! Whether the page for the power is shown. */
-    readonly property alias powerShown: powers.visible
+    readonly property bool powerShown: powers.visible && isInView(powers)
     /*! The reader and the stored fingers, in the form of the properties of Fingers. */
     property var fingers: ({})
     /*! The programs that look after the computer, as Tools has them. */
@@ -44,8 +49,10 @@ Item {
     /*! Why something could not be saved, or empty. */
     property string notice
     property PixelGrid pixels: PixelGrid {}
-    /*! The number of the page that is shown. */
+    /*! The number of the section that is shown. */
     property int current: 0
+    /*! What is scrolled. */
+    readonly property alias view: view
 
     /*! Some settings, by name, were asked for. */
     signal changed(changes: var)
@@ -81,159 +88,238 @@ Item {
         displays.setMode(mode);
     }
 
-    readonly property var pages: [look, windows, pointer, keyboard, displays, sounds, powers, prints, about]
-    readonly property real pagesHeight: Math.max(list.height, ...pages.filter(page => page.offered).map(page => page.implicitHeight))
+    /*! The sections, each with its pages and the programs, by name, that have a window of their own. */
+    readonly property var sections: [
+        { title: qsTr("Appearance"), pages: [look, windows], programs: [] },
+        { title: qsTr("Keyboard and mouse"), pages: [keyboard, pointer], programs: ["mgem-shortcuts"] },
+        { title: qsTr("Devices"), pages: [displays, sounds, powers], programs: [] },
+        { title: qsTr("Connections"), pages: [], programs: ["mgem-network", "mgem-bluetooth", "mgem-drives", "gliff"] },
+        { title: qsTr("Security"), pages: [prints], programs: ["mgem-firewall", "mgem-ssh", "mgem-users"] },
+        { title: qsTr("About"), pages: [about], programs: [] }
+    ]
 
-    implicitHeight: pixels.snap(place.y + place.height + 14 + foot.height) + 18
-
-    component PageButton: Button {
-        required property int index
-        objectName: "page" + index
-        visible: panel.pages[index].offered
-        width: list.width
-        text: panel.pages[index].title
-        checked: panel.current === index
-        pixels: panel.pixels
-        onClicked: panel.current = index
+    // Those of the tools that are in a section.
+    function toolsOf(section: var): var {
+        return tools.filter(tool => section.programs.includes(tool.program));
     }
+
+    // Whether a page is in the section that is shown.
+    function isShown(page: Page): bool {
+        return page.offered && (sections?.[current]?.pages.includes(page) ?? false);
+    }
+
+    // Whether something of an item in the section that is shown can be seen now.
+    function isInView(item: Item): bool {
+        const top = Places.topIn(item, view.contentItem);
+        return top < view.contentY + view.height && top + item.height > view.contentY;
+    }
+
+    // Whether there is anything in a section for this computer.
+    function hasParts(section: var): bool {
+        return section.pages.some(page => page.offered) || toolsOf(section).length > 0;
+    }
+
+    // What the section had can go while it is shown, such as a fingerprint reader.
+    readonly property bool vacant: !hasParts(sections[current])
+    onVacantChanged: Qt.callLater(leave)
+    // Goes to the first section when the one that is shown has nothing left.
+    function leave() {
+        if (vacant)
+            current = 0;
+    }
+
+    /*! Scrolls until \a item, a part of the section that is shown, is in view. */
+    function reveal(item: Item) {
+        const top = Places.topIn(item, view.contentItem), room = 12;
+        if (top - room < view.contentY)
+            view.contentY = Math.max(0, top - room);
+        else if (top + item.height + room > view.contentY + view.height)
+            view.contentY = Math.max(0, Math.min(top + item.height + room, view.contentHeight) - view.height);
+    }
+
+    // What Tab goes to comes into view. A click is on something that is in view, and nothing is to move under it.
+    readonly property Item focused: Window.activeFocusItem
+    onFocusedChanged: Qt.callLater(follow)
+    // Scrolls to what has the keyboard.
+    function follow() {
+        let item = focused;
+        while (item && item !== place)
+            item = item.parent;
+        if (item && !press.active)
+            reveal(focused);
+    }
+
+    onCurrentChanged: view.contentY = 0
+
+    implicitWidth: Theme.fontSize * 50
+    implicitHeight: pixels.snap(Theme.fontSize * 36)
 
     Column {
         id: list
         x: 18
         y: 18
-        width: panel.pixels.snap(Theme.fontSize * 8)
+        width: panel.pixels.snap(Theme.fontSize * 12)
         spacing: 8
 
         Repeater {
-            model: panel.pages.length - 1
-            PageButton {}
-        }
-        // These are windows of their own.
-        Repeater {
-            model: panel.tools
+            model: panel.sections.length
             Button {
-                required property var modelData
-                objectName: modelData.program
+                required property int index
+                readonly property var section: panel.sections[index]
+                objectName: "section" + index
+                visible: panel.hasParts(section)
                 width: list.width
-                text: modelData.name + "..."
+                text: section.title
+                checked: panel.current === index
                 pixels: panel.pixels
-                onClicked: panel.toolAsked(modelData.program)
+                onClicked: panel.current = index
             }
         }
-        // About is always the last.
-        PageButton { index: panel.pages.length - 1 }
     }
 
-    Item {
-        id: place
+    Flickable {
+        id: view
         x: list.x + list.width + 20
-        y: 18
-        width: panel.width - x - 18
-        height: panel.pixels.snap(panel.pagesHeight)
+        width: panel.width - x
+        height: panel.pixels.snap(foot.y - 10)
+        contentWidth: width
+        contentHeight: place.height + 36
+        acceptedButtons: Qt.NoButton
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        onContentHeightChanged: returnToBounds()
+        onHeightChanged: returnToBounds()
 
-        LookPage {
-            id: look
-            visible: panel.current === 0
-            width: place.width
-            values: panel.values
-            themes: panel.themes
-            pixels: panel.pixels
-            onColourRequested: setting => panel.colourRequested(setting)
-            onChanged: changes => panel.changed(changes)
-            onFontRequested: panel.fontRequested()
-            onPicturesRequested: panel.picturesRequested()
-        }
+        PointHandler { id: press; acceptedButtons: Qt.AllButtons }
 
-        WindowsPage {
-            id: windows
-            visible: panel.current === 1
-            width: place.width
-            values: panel.values
-            colours: panel.colours
-            pixels: panel.pixels
-            onColourRequested: setting => panel.colourRequested(setting)
-            onChanged: changes => panel.changed(changes)
-        }
+        Column {
+            id: place
+            y: 18
+            width: view.width - 18
+            spacing: panel.pixels.snap(28)
 
-        PointerPage {
-            id: pointer
-            visible: panel.current === 2
-            width: place.width
-            values: panel.values
-            pixels: panel.pixels
-            onChanged: changes => panel.changed(changes)
-        }
+            LookPage {
+                id: look
+                visible: panel.isShown(look)
+                width: place.width
+                values: panel.values
+                themes: panel.themes
+                pixels: panel.pixels
+                onColourRequested: setting => panel.colourRequested(setting)
+                onChanged: changes => panel.changed(changes)
+                onFontRequested: panel.fontRequested()
+                onPicturesRequested: panel.picturesRequested()
+            }
 
-        KeyboardPage {
-            id: keyboard
-            visible: panel.current === 3
-            width: place.width
-            values: panel.values
-            computer: panel.computer
-            known: panel.layouts
-            onLayoutRequested: panel.layoutRequested()
-            pixels: panel.pixels
-            onChanged: changes => panel.changed(changes)
-        }
+            WindowsPage {
+                id: windows
+                visible: panel.isShown(windows)
+                width: place.width
+                values: panel.values
+                colours: panel.colours
+                pixels: panel.pixels
+                onColourRequested: setting => panel.colourRequested(setting)
+                onChanged: changes => panel.changed(changes)
+            }
 
-        DisplaysPage {
-            id: displays
-            visible: panel.current === 4
-            width: place.width
-            screens: panel.screens
-            problem: panel.screenProblem
-            pixels: panel.pixels
-            onModeRequested: panel.modeRequested()
-            onApplied: text => panel.screensApplied(text)
-        }
+            KeyboardPage {
+                id: keyboard
+                visible: panel.isShown(keyboard)
+                width: place.width
+                values: panel.values
+                computer: panel.computer
+                known: panel.layouts
+                onLayoutRequested: panel.layoutRequested()
+                pixels: panel.pixels
+                onChanged: changes => panel.changed(changes)
+            }
 
-        SoundPage {
-            id: sounds
-            visible: panel.current === 5
-            width: place.width
-            sound: panel.sound
-            pixels: panel.pixels
-            onDeviceRequested: kind => panel.deviceRequested(kind)
-            onAsked: (id, changes) => panel.soundAsked(id, changes)
-        }
+            PointerPage {
+                id: pointer
+                visible: panel.isShown(pointer)
+                width: place.width
+                values: panel.values
+                pixels: panel.pixels
+                onChanged: changes => panel.changed(changes)
+            }
 
-        PowerPage {
-            id: powers
-            visible: panel.current === 6
-            width: place.width
-            values: panel.values
-            power: panel.power
-            pixels: panel.pixels
-            onChanged: changes => panel.changed(changes)
-            onProfileAsked: name => panel.profileAsked(name)
-        }
+            DisplaysPage {
+                id: displays
+                visible: panel.isShown(displays)
+                width: place.width
+                screens: panel.screens
+                problem: panel.screenProblem
+                pixels: panel.pixels
+                onModeRequested: panel.modeRequested()
+                onApplied: text => panel.screensApplied(text)
+            }
 
-        FingersPage {
-            id: prints
-            visible: panel.current === 7
-            width: place.width
-            values: panel.values
-            fingers: panel.fingers
-            pixels: panel.pixels
-            onChanged: changes => panel.changed(changes)
-            onAddAsked: finger => panel.fingerAsked(finger)
-            onRemoveAsked: finger => panel.fingerRemoved(finger)
-        }
+            SoundPage {
+                id: sounds
+                visible: panel.isShown(sounds)
+                width: place.width
+                sound: panel.sound
+                pixels: panel.pixels
+                onDeviceRequested: kind => panel.deviceRequested(kind)
+                onAsked: (id, changes) => panel.soundAsked(id, changes)
+            }
 
-        AboutPage {
-            id: about
-            visible: panel.current === 8
-            width: place.width
-            facts: panel.facts
-            pixels: panel.pixels
+            PowerPage {
+                id: powers
+                visible: panel.isShown(powers)
+                width: place.width
+                values: panel.values
+                power: panel.power
+                pixels: panel.pixels
+                onChanged: changes => panel.changed(changes)
+                onProfileAsked: name => panel.profileAsked(name)
+            }
+
+            FingersPage {
+                id: prints
+                visible: panel.isShown(prints)
+                width: place.width
+                values: panel.values
+                fingers: panel.fingers
+                pixels: panel.pixels
+                onChanged: changes => panel.changed(changes)
+                onAddAsked: finger => panel.fingerAsked(finger)
+                onRemoveAsked: finger => panel.fingerRemoved(finger)
+            }
+
+            AboutPage {
+                id: about
+                visible: panel.isShown(about)
+                width: place.width
+                facts: panel.facts
+                pixels: panel.pixels
+            }
+
+            Repeater {
+                model: panel.toolsOf(panel.sections[panel.current])
+                ToolPart {
+                    required property var modelData
+                    width: place.width
+                    tool: modelData
+                    pixels: panel.pixels
+                    onAsked: panel.toolAsked(modelData.program)
+                }
+            }
         }
+    }
+
+    Rectangle {
+        y: view.height
+        width: panel.width
+        height: panel.pixels.line
+        color: Theme.ink
+        opacity: 0.25
     }
 
     Column {
         id: foot
         x: 18
-        // In a larger window the buttons stay at the bottom.
-        y: panel.pixels.snap(Math.max(place.y + place.height + 14, panel.height - height - 18))
+        y: panel.pixels.snap(panel.height - height - 14)
         width: panel.width - 36
         spacing: 12
 

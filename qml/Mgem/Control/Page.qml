@@ -3,11 +3,13 @@ import QtQuick
 import Mgem.Settings
 import Mgem.Toolkit
 
-/*! A page of the Control Panel: a column of settings. It says what was asked for and shows \l values. */
+/*! A page of the Control Panel: a column of settings under its name. It says what was asked for and shows \l values. */
 Column {
-    /*! What the page is called in the list. */
+    id: page
+
+    /*! What the page is called, which stands above it. */
     property string title
-    /*! Whether the page is in the list. */
+    /*! Whether there is anything on the page for this computer. */
     property bool offered: true
     /*! The settings, as Look.settings returns them. */
     property var values: Look.settings("{}").values
@@ -20,4 +22,10 @@ Column {
     signal colourRequested(setting: string)
 
     spacing: 12
+
+    Label {
+        text: page.title
+        font.bold: true
+        Accessible.role: Accessible.Heading
+    }
 }

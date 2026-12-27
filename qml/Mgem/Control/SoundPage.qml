@@ -7,6 +7,9 @@ import Mgem.Toolkit
 Page {
     id: page
 
+    /*! What shows how loud the microphone is. */
+    readonly property alias meter: level
+
     /*! The devices and programs, in the form of the properties of Sound. */
     property var sound: ({})
     readonly property var programs: sound.programs ?? []
@@ -65,6 +68,7 @@ Page {
             border.width: page.pixels.line
             border.color: Theme.ink
             Rectangle {
+                id: level
                 objectName: "level"
                 width: page.pixels.snap(parent.width * (page.sound.level ?? 0))
                 height: parent.height

@@ -41,6 +41,8 @@ Item {
     readonly property string doing: note ? note : lasting ? changes.doing : ""
     /*! Whether files are being copied, which \l stopCopying ends. */
     readonly property alias copying: changes.copying
+    /*! Whether files are being changed in any way. */
+    readonly property alias busy: changes.busy
 
     /*! Stops copying, and takes away what was copied in part. */
     function stopCopying() {

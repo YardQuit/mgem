@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Places.js" as Places
 
 /*!
     The frame of a window: title, info line, scroll bars and sizer around the
@@ -225,9 +226,11 @@ Item {
             objectName: "verticalBar"
             readonly property real inset: overlay ? frame.pixels.snap(6) : 0
             x: parent.width - width
-            y: view.y + inset
+            // A thin bar is as long as what it scrolls, which can have something above or below it.
+            readonly property bool beside: overlay && flickable !== null
+            y: view.y + (beside ? Places.topIn(flickable, view) : 0) + inset
             width: overlay ? implicitWidth : frame.barLength
-            height: view.height - 2 * inset
+            height: (beside ? flickable.height : view.height) - 2 * inset
             overlay: !frame.full
             flickable: frame.flickable
             pixels: frame.pixels

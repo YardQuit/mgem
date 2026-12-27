@@ -30,15 +30,22 @@ ShellRoot {
     }
 
     Modes { id: workspaceModes }
-    Screens { id: screenSetup }
+    Screens {
+        id: screenSetup
+        needed: mainScreen.held ? mainScreen.name : ""
+    }
 
-    // The icons go to another screen, unless they are copying files: that would break it off.
+    // The icons go to another screen, unless something is still being done from them: that would break it off.
     QtObject {
         id: mainScreen
+        // The screen that has them.
         property string name
+        // The one that is to have them.
         readonly property string wanted: screenSetup.main
-        readonly property bool held: menuBars.desktop?.copying ?? false
+        // Whether they have to stay for now.
+        readonly property bool held: menuBars.desktop?.working ?? false
 
+        // Brings them where they are wanted.
         function follow() {
             if (!held || !Quickshell.screens.some(screen => screen.name === name))
                 name = wanted;

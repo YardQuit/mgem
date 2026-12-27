@@ -52,6 +52,18 @@ Item {
             [closes, fulls, moves, resizes].forEach(spy => spy.clear());
         }
 
+        function test_a_thin_bar_is_as_long_as_what_it_scrolls() {
+            const bar = findChild(frame, "verticalBar"), view = findChild(frame, "view");
+            const ends = () => [bar.y - view.y, view.y + view.height - bar.y - bar.height];
+            page.anchors.topMargin = 40;
+            page.anchors.bottomMargin = 50;
+            compare(ends(), [0, 0], "the bar of a full frame is part of the frame");
+            frame.form = Frame.Accessory;
+            compare(ends(), [46, 56]);
+            page.anchors.topMargin = page.anchors.bottomMargin = 0;
+            compare(ends(), [6, 6]);
+        }
+
         function test_parts_data() {
             return [
                 { tag: "full", form: Frame.Full, close: true, full: true, info: true, sizer: true, overlay: false },

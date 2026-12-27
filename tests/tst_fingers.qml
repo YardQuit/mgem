@@ -7,16 +7,15 @@ import Mgem.Settings
 
 Item {
     id: scene
-    width: 660
+    width: 720
     height: 600
 
     property list<string> log: []
 
     Panel {
         id: panel
-        width: 644
+        width: implicitWidth
         height: implicitHeight
-        current: 7
         values: Look.settings("{}").values
         onFingerAsked: finger => scene.log.push("add " + finger)
         onFingerRemoved: finger => scene.log.push("remove " + finger)
@@ -38,12 +37,14 @@ Item {
         // A line is put in order a moment after something appears in it.
         function press(button) {
             waitForPolish(panel.Window.window);
+            panel.reveal(button);
             mouseClick(button);
         }
 
         function init() {
             scene.log = [];
             show({});
+            panel.current = 4;
         }
 
         function test_report() {
@@ -69,11 +70,11 @@ Item {
         }
 
         function test_add() {
-            mouseClick(findChild(panel, "left-index-finger"));
+            press(findChild(panel, "left-index-finger"));
             compare(scene.log, ["add left-index-finger"]);
             show({ adding: "left-index-finger", busy: true, touches: 0, wanted: 5 });
             verify(words.text.includes("left index finger"));
-            mouseClick(findChild(panel, "left-thumb"));
+            press(findChild(panel, "left-thumb"));
             compare(scene.log.length, 1, "one at a time");
             const empty = findChild(panel, "picture").source.toString();
             show({ adding: "left-index-finger", busy: true, touches: 3, wanted: 5, message: "Again." });
@@ -85,7 +86,7 @@ Item {
         }
 
         function test_remove() {
-            mouseClick(findChild(panel, "right-thumb"));
+            press(findChild(panel, "right-thumb"));
             compare(scene.log, [], "it asks first");
             verify(words.text.includes("right thumb"));
             compare(act.text, "Remove");
@@ -95,7 +96,7 @@ Item {
         }
 
         function test_unlock_and_note() {
-            mouseClick(findChild(panel, "fingerUnlock-false"));
+            press(findChild(panel, "fingerUnlock-false"));
             compare(scene.log, ['{"fingerUnlock":false}']);
             verify(!findChild(panel, "note").text.includes("authselect"));
             show({ allowed: false });

@@ -64,6 +64,17 @@ main() {
     check "without it they come back" "$(icons)" WAYLAND-1
     hyprctl output create headless SECOND > /dev/null; sleep 2
     check "and with it they return" "$(icons)" SECOND
+
+    # The map in an open Control Panel says which one it is.
+    mgem-control > /dev/null 2>&1 & sleep 1.8
+    local x y before during
+    read -r x y < <(hyprctl -j clients | jq -r '.[0].at | "\(.[0]) \(.[1])"')
+    map() { grim -s 1 -g "$((x + 210)),$((y + 70)) 460x125" -t ppm - | md5sum; }
+    point $((x + 70)) $((y + 130)); click; sleep 0.6; before=$(map)
+    ask "{\"WAYLAND-1\": $(wanted true 1.25 0 | sed 's/}$/, "main": true}/')}" > /dev/null; sleep 1.6; during=$(map)
+    check "the map follows a change of nothing else" "$([ "$before" != "$during" ] && echo yes)" yes
+    hyprctl dispatch 'hl.dsp.window.close({ window = "title:^Screens$" })' > /dev/null; sleep 1.5
+    check "and goes back with it" "$([ "$before" = "$(map)" ] && echo yes)" yes
 }
 
 locked() {
@@ -88,8 +99,8 @@ lost() {
     mgem-control > /dev/null 2>&1 & sleep 1.8
     read -r x y < <(hyprctl -j clients | jq -r '.[0].at | "\(.[0]) \(.[1])"')
     press() { point $((x + $1)) $((y + $2)); click; sleep "$3"; }
-    press 70 204 0.5; grim -o WAYLAND-1 /tmp/displays.png
-    press 441 111 0.3; press 369 403 0.3; press 325 443 2
+    press 70 130 0.5; grim -o WAYLAND-1 /tmp/displays.png
+    press 498 140 0.3; press 426 432 0.3; press 382 470 2
     check "the page has a change tried" "$(screens) $(titles)" "SECOND 1 1, WAYLAND-1 1 0 Control Panel Screens"
     hyprctl dispatch 'hl.dsp.window.close({ window = "title:^Screens$" })' > /dev/null; sleep 1.5
     check "and it goes back" "$(screens) $(titles)" "SECOND 1 0, WAYLAND-1 1 0 Control Panel"

@@ -33,6 +33,9 @@ PanelWindow {
     /*! Whether that is copying, which \l stopCopying ends. */
     readonly property bool copying: icons.item?.copying ?? false
 
+    /*! Whether something is being done with files or drives, which ends if the icons go. */
+    readonly property bool working: icons.item?.working ?? false
+
     /*! Stops copying, and takes away what was copied in part. */
     function stopCopying() {
         icons.item?.stopCopying();
@@ -100,6 +103,7 @@ PanelWindow {
 
             readonly property alias doing: files.doing
             readonly property alias copying: files.copying
+            readonly property bool working: files.busy || disks.working
             function stopCopying() {
                 files.stopCopying();
             }

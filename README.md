@@ -5,24 +5,24 @@ its character from GEM, the desktop of the Atari ST: flat black on white, a menu
 bar, icons on the desktop and small accessories. It adds what a desktop has
 learned since: windows can float, scroll in a strip or tile in a grid.
 
-It is at an early stage. There is a menu bar, a desktop with icons, and a file
-window, `mgem-files`, that shows folders and opens, renames, copies and moves
-files. Sticks, cards, discs and floppies have an icon on the desktop:
-open it to see what is on them, and right-click and choose Eject before you take
-them out. The Desk menu ejects them too, also all at once. A picture can be the wallpaper, in its own colours or in the theme's:
-choose it with a right-click in a file window, or with `mgem wallpaper`. The
-Control Panel sets the look, the windows, the pointer and the keyboard with its
-layouts. It also sets up the screens: a change goes back by itself unless it is
-kept. The Sound page has the devices, the microphone and the volume of each program
-that plays. The Power page has the battery, the power profile, and when the screens go
-off, the computer sleeps and the screen is locked. Stay awake in the Desk menu holds all
-of that off until it is switched off or you log out. Where [Homeport](https://github.com/YardQuit/homeport) is installed, the
-Desk menu shows the computer's drives and where they are mounted. Where
-[Gliff](https://github.com/omacom/gliff) is installed, it opens the desktop of another
-computer with Hyprland, over SSH. In a session,
-`mgem-demo frame`, `mgem-demo icons` and `mgem-demo controls` show the parts it
-is made of. [uri](https://github.com/YardQuit/uri) is a Fedora image with MGEM
-installed, for testing. `packaging/build-rpm.sh` builds the package.
+It is at an early stage. There is a menu bar, a desktop with icons, and a file window,
+`mgem-files`, that shows folders and opens, renames, copies and moves files. Sticks,
+cards, discs and floppies have an icon on the desktop: open it to see what is on them, and
+right-click and choose Eject before you take them out. The Desk menu ejects them too, also
+all at once. A picture can be the wallpaper, in its own colours or in the theme's: choose
+it with a right-click in a file window, or with `mgem wallpaper`. The Control Panel sets
+the look, the windows, the pointer and the keyboard with its layouts. It also sets up the
+screens and which of them is the main one, with the desktop icons: a change goes back by
+itself unless it is kept. Sound has the devices, the microphone and the volume of each
+program that plays. Power has the battery, the power profile, and when the screens go off,
+the computer sleeps and the screen is locked. Stay awake in the Desk menu holds all of
+that off until it is switched off or you log out. Where
+[Homeport](https://github.com/YardQuit/homeport) is installed, Drives shows the computer's
+drives and where they are mounted. Where [Gliff](https://github.com/omacom/gliff) is
+installed, it opens the desktop of another computer with Hyprland, over SSH. In a session,
+`mgem-demo frame`, `mgem-demo icons` and `mgem-demo controls` show the parts it is made
+of. [uri](https://github.com/YardQuit/uri) is a Fedora image with MGEM installed, for
+testing. `packaging/build-rpm.sh` builds the package.
 
 ## Modes
 
@@ -49,11 +49,11 @@ active window then has a coloured frame.
 | Super+A             | Show all programs in a window   |
 | Super+Escape        | Lock the screen                 |
 
-The Shortcuts window, `mgem-shortcuts` or in the Control Panel's list, shows all of them and
-gives them other keys: choose one, press Change... and then the new keys. Keys that something
-else has are not taken from it before you say so, and Usual gives the usual ones back. "Add a
-shortcut..." makes one for a program or a command of your own. They are kept in
-`~/.config/mgem/shortcuts.json`.
+The Shortcuts window, `mgem-shortcuts` or in the Control Panel under Keyboard and mouse,
+shows all of them and gives them other keys: choose one, press Change... and then the new
+keys. Keys that something else has are not taken from it before you say so, and Usual
+gives the usual ones back. "Add a shortcut..." makes one for a program or a command of
+your own. They are kept in `~/.config/mgem/shortcuts.json`.
 
 The keys for volume, mute, the microphone and brightness work too.
 
@@ -64,14 +64,17 @@ does; Return starts the first one, and the arrows choose another. Super+A, the P
 the desktop or `mgem-programs` shows all of them as icons. What is there comes from the
 `.desktop` files, as in other desktops.
 
-Icons open with two clicks. "Open with" on the Control Panel's Pointer page changes that to
+Icons open with two clicks. "Open with" in the Control Panel, under Pointer, changes that to
 one, for files, the desktop and the programs. Ctrl, Shift and a frame then still select.
 
 ## Settings
 
-The Control Panel, Super+C or `mgem-control`, sets the theme, light or dark mode,
-font, the size of icons, corners, shadow, gap, title bars and the frame of the active window. The terminal and most GTK and Qt programs take on the
-same look. In a terminal, `mgem theme` lists the themes, `mgem theme clay`
+The Control Panel, Super+C or `mgem-control`, has six sections: Appearance, Keyboard and
+mouse, Devices, Connections, Security and About. A section shows all its settings and is
+scrolled. What is a window of its own, such as Network, is opened from its section. The
+panel sets the theme, light or dark mode, font, the size of icons, corners, shadow, gap,
+title bars and the frame of the active window. The terminal and most GTK and Qt programs
+take on the same look. In a terminal, `mgem theme` lists the themes, `mgem theme clay`
 changes to one, and `mgem dark` and `mgem light` switch the mode.
 
 The desk and the frame of the active window can have a colour of your own: press Own... beside
@@ -149,8 +152,8 @@ the same items.
 
 ## Network and Bluetooth
 
-`mgem-network` and `mgem-bluetooth`, also in the Desk menu and in the Control Panel's list,
-show what is connected and what is near. Choose a network and type its password; it is kept by
+`mgem-network` and `mgem-bluetooth`, also in the Desk menu and in the Control Panel under
+Connections, show what is connected and what is near. Choose a network and type its password; it is kept by
 NetworkManager. Put a Bluetooth device in pairing mode, choose it and press Pair. When both
 show a number, compare them before you press Yes. A network that wants a name as well as a
 password is set up with `nmtui`. The windows need NetworkManager and BlueZ.
@@ -168,7 +171,7 @@ Tailscale can change its settings without a password, and so can every program y
 
 ## Firewall, SSH and users
 
-These are windows of their own too, in the Desk menu and the Control Panel's list. Changes
+These are windows of their own too, in the Control Panel under Security. Changes
 are made at once, after an administrator's password.
 
 - `mgem-firewall` shows the services and ports that other computers can reach in the zone in
@@ -184,10 +187,10 @@ are made at once, after an administrator's password.
 ## Locking the screen
 
 Super+Escape, the Desk menu, `mgem-lock` and `loginctl lock-session` lock the screen. It is
-also locked before the computer sleeps and after 15 minutes without use; the Power page
-changes both. Your password opens it, checked by the system through `/etc/pam.d/mgem-lock`.
+also locked before the computer sleeps and after 15 minutes without use; Power in the
+Control Panel changes both. Your password opens it, checked by the system through `/etc/pam.d/mgem-lock`.
 
-With a fingerprint reader, the Control Panel has a page Fingers: click a finger to add it. A
+With a fingerprint reader, the Control Panel has Fingers under Security: click a finger to add it. A
 stored finger then opens the screen too, if the system's sign-in takes fingers; the page says
 when it does not. The password always works.
 

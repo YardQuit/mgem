@@ -33,6 +33,9 @@ Scope {
     // The drives that something is being done with, by path. One thing at a time, also
     // when a drive has several file systems.
     property var busy: ({})
+    property int held: 0
+    /*! Whether something is being done with a drive. */
+    readonly property bool working: held > 0
     // How many users each drive has that called for it with use(), by path.
     property var used: ({})
     property bool reading: false
@@ -78,14 +81,14 @@ Scope {
                 mount(now, title, done);
                 return;
             }
-            delete busy[path];
+            free(path);
             told(title, worked ? `"${item.name}" is no longer there.` : unanswered, path);
         }));
     }
 
     function mount(item: var, title: string, done: var) {
         const drive = item.drive;
-        const end = () => delete busy[drive.path];
+        const end = () => free(drive.path);
         const refuse = text => {
             end();
             told(title, text, drive.path);
@@ -127,7 +130,7 @@ Scope {
         if (!begin(path, item.name))
             return;
         const end = (title, text) => {
-            delete busy[path];
+            free(path);
             if (text !== "")
                 told(title, text, path);
         };
@@ -154,7 +157,7 @@ Scope {
             const drive = item.drive;
             if (drive.looks && drive.mounted.length === 0 && begin(drive.path, ""))
                 work([Rules.lookCommand(drive)], () => {
-                    delete busy[drive.path];
+                    free(drive.path);
                     read(null);
                 });
         }
@@ -169,7 +172,15 @@ Scope {
             return false;
         }
         busy[path] = true;
+        held++;
         return true;
+    }
+
+    // Lets go of what begin() took.
+    function free(path: string) {
+        if (busy[path])
+            held--;
+        delete busy[path];
     }
 
     // Runs commands one after the other, then `done` with the last answer. The first that

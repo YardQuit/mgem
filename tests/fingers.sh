@@ -37,15 +37,17 @@ stored() { fprintd-list "$(id -un)" | sed -n 's/^ - #.: //p' | xargs; }
 ps_count() { cat /proc/[0-9]*/comm 2> /dev/null | grep -c "^$1"; }
 is_locked() { hyprctl -j locked | jq -r .locked; }
 
-# The places below are those of a Control Panel whose top is at 98. It is in the middle of the
-# screen, so it starts higher when a page gets another line.
-panel_down() { hyprctl -j clients | jq '.[] | select(.class == "mgem-control") | .at[1] - 98'; }
+# The Control Panel as high as the screen, so that its settings are at the places below.
+place_panel() {
+    hyprctl dispatch 'hl.dsp.window.resize({ x = 700, y = 680, relative = false })' > /dev/null; sleep 0.3
+    hyprctl dispatch 'hl.dsp.window.move({ x = 290, y = 34, relative = false })' > /dev/null; sleep 0.5
+}
 if [ "$1" = page ]; then
     mgem-control > "$state/control.log" 2>&1 &
     sleep 2.5
-    down="$(panel_down)"
-    point 392 $((410 + down)); click; sleep 0.5
-    point 638 $((199 + down)); click; sleep 1
+    place_panel
+    point 380 200; click; sleep 0.5
+    point 667 164; click; sleep 1
     type "open sesame" -k Return; sleep 0.5
     reader "SCAN a"; reader "RETRY 1"; reader "SCAN a"
     grim /mgem/.project/tools/check/tmp-fingers.png 2> /dev/null
@@ -54,18 +56,18 @@ if [ "$1" = page ]; then
     check "a finger is added" "$(stored)" right-index-finger
     sleep 0.5; grim /mgem/.project/tools/check/tmp-fingers-done.png 2> /dev/null
 
-    point 564 $((199 + down)); click; sleep 1
+    point 593 164; click; sleep 1
     type -k Escape; sleep 0.5
     grim /mgem/.project/tools/check/tmp-fingers-refused.png 2> /dev/null
     check "without the password it is not" "$(stored) $(ps_count fprintd-enroll)" "right-index-finger 0"
-    point 564 $((199 + down)); click; sleep 1
+    point 593 164; click; sleep 1
     type "open sesame" -k Return; sleep 0.5
     reader "SCAN b"
-    point 610 $((292 + down)); click; sleep 0.7
+    point 639 257; click; sleep 0.7
     check "Stop lets go of the reader" "$(stored) $(ps_count fprintd-enroll)" "right-index-finger 0"
 
-    point 638 $((199 + down)); click; sleep 0.4
-    point 620 $((292 + down)); click; sleep 1
+    point 667 164; click; sleep 0.4
+    point 649 257; click; sleep 1
     grim /mgem/.project/tools/check/tmp-fingers-remove.png 2> /dev/null
     type "open sesame" -k Return; sleep 1
     check "a finger is removed" "$(stored)" ""

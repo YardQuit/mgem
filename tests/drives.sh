@@ -7,6 +7,7 @@
 # "click", "double" and "type". The parts can run in sessions side by side:
 #   drives.sh use         opening and ejecting
 #   drives.sh eject       from the menu in the bar, a file window and the terminal
+#   drives.sh screens     another main screen while a drive is written to
 #   drives.sh drop        dropping files on the icon of a drive
 #   drives.sh waiting     the same when the drive is ejected, or another one is there by then
 #   drives.sh changed     the same when the disk was changed
@@ -200,6 +201,21 @@ eject() {
     check "and goes with one that is ejected" "$(titles) $(calls)" "Ejected sdb1 Unmount,stick PowerOff"
 }
 
+screens() {
+    ask() { quickshell ipc --path /usr/share/mgem/apps/shell.qml call screens attempt "$1" 2> /dev/null | tail -n 1; }
+    local as='"mode": "preferred", "scale": 1, "turn": 0, "x": null, "y": null'
+    hyprctl output create headless SECOND > /dev/null; plug
+    touch "$DRIVES/mounted_sdb1" "$DRIVES/writing"; echo changed >> "$DRIVES/changes"; sleep 1
+    mgem eject /run/media/dev/STICK; sleep 0.5
+    check "the screen stays on while a drive is written to" "$(ask "{\"WAYLAND-1\": {\"on\": false, $as}}" | cut -c1-9)" Something
+    check "another one is made the main screen" "$(ask "{\"SECOND\": {\"on\": true, \"main\": true, $as}}")" ok
+    sleep 1.6; type -k Return; sleep 0.8
+    check "what was begun goes on" "$(titles) $(calls)" " sdb1 Unmount"
+    rm "$DRIVES/writing"; sleep 2
+    check "and tells of its end" "$(titles) $(calls)" "Ejected stick PowerOff"
+    check "then the screen can go" "$(ask "{\"WAYLAND-1\": {\"on\": false, $as}}")" ok
+}
+
 # With the stick in, it comes before the floppy drive, and the file on the desktop after both.
 drop() {
     local stick=/run/media/dev/STICK
@@ -275,7 +291,7 @@ unanswered() {
 }
 
 case "${1:-}" in
-    use | eject | drop | waiting | changed | unanswered) "$1" ;;
+    use | eject | screens | drop | waiting | changed | unanswered) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"

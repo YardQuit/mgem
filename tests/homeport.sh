@@ -33,26 +33,27 @@ check() {
 }
 titles() { hyprctl -j clients | jq -r '[.[].title] | sort | join(" ")'; }
 
-# A letter goes to the next line that begins with it, and Return on no line does nothing.
-point 30 14; click; sleep 0.3; type d; type -k Return; sleep 1
-check "without Homeport the menu has no Drives" "$(titles)" ""
-type -k Escape; sleep 0.3
+# Opens the Control Panel at the fourth section, which is Connections when there is something for it.
+panel() {
+    "$@" mgem-control > /dev/null 2>&1 & sleep 2
+    read -r x y < <(hyprctl -j clients | jq -r '.[] | select(.class == "mgem-control") | "\(.at[0]) \(.at[1])"')
+    point $((x + 90)) $((y + 166)); click; sleep 0.5
+}
+open_tool() { point $((x + 636)) $((y + $1)); click; sleep 1.5; }
 
-for process in /proc/[0-9]*; do
-    if tr '\0' ' ' < "$process/cmdline" 2>/dev/null | grep -q 'apps/shell.qml'; then kill "${process#/proc/}"; fi
-done
-sleep 0.5
-hyprctl eval "hl.exec_cmd('env PATH=$BIN:$PATH mgem-shell')" > /dev/null
-sleep 2
-point 30 14; click; sleep 0.3; grim /tmp/desk-menu.png
-type d; type -k Return; sleep 1.5
-check "with it, the window opens" "$(titles)" Drives
-check "and floats" "$(hyprctl -j clients | jq '.[0].floating')" true
+panel env; open_tool 93
+check "without Homeport the Control Panel has no Drives" "$(titles | grep -c Drives)" 0
+type -k Escape; sleep 0.5
+hyprctl dispatch 'hl.dsp.window.close({ window = "class:^mgem-control$" })' > /dev/null; sleep 0.5
+panel env "PATH=$BIN:$PATH"; grim /mgem/.project/tools/check/tmp-connections.png 2> /dev/null; open_tool 93
+check "with it, the window opens" "$(titles)" "Control Panel Drives"
+check "and floats" "$(hyprctl -j clients | jq '.[] | select(.title == "Drives").floating')" true
 grim /tmp/drives-window.png
 type -k Escape; sleep 0.5
-check "Escape closes it" "$(titles)" ""
-point 30 14; click; sleep 0.3; type r; type -k Return; sleep 0.5
-check "Remote desktop starts Gliff" "$(ls /tmp/gliff-started)" /tmp/gliff-started
+check "Escape closes it" "$(titles)" "Control Panel"
+open_tool 184
+check "Remote starts Gliff" "$(ls /tmp/gliff-started)" /tmp/gliff-started
+type -k Escape; sleep 0.5
 
 mgem-drives > /dev/null 2>&1 & sleep 1.5; grim /tmp/no-homeport.png
 # More than one colour in the upper part of the window means that there is a text.

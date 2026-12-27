@@ -172,12 +172,6 @@ PanelWindow {
         MenuItem { text: qsTr("Control Panel..."); keys: win.keysOf.control; onTriggered: win.start("mgem-control") },
         ToolItem { text: qsTr("Network..."); program: "mgem-network" },
         ToolItem { text: qsTr("Bluetooth..."); program: "mgem-bluetooth" },
-        ToolItem { text: qsTr("Drives..."); program: "mgem-drives" },
-        ToolItem { text: qsTr("Remote desktop..."); program: "gliff" },
-        ToolItem { text: qsTr("Firewall..."); program: "mgem-firewall" },
-        ToolItem { text: qsTr("SSH..."); program: "mgem-ssh" },
-        ToolItem { text: qsTr("Users..."); program: "mgem-users" },
-        ToolItem { text: qsTr("Shortcuts..."); program: "mgem-shortcuts" },
         MenuItem { line: true }
     ]
     readonly property list<MenuItem> sessionItems: [

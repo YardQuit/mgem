@@ -19,7 +19,7 @@ Item {
     Panel {
         id: panel
         y: 40
-        width: 644
+        width: implicitWidth
         height: implicitHeight
         themes: ["mono", "night"].map(id => Object.assign({ id: id }, Look.theme("{}", false).values))
         onChanged: changes => {
@@ -49,6 +49,7 @@ Item {
     SignalSpy { id: profileAsks; target: panel; signalName: "profileAsked" }
     SignalSpy { id: deviceAsks; target: panel; signalName: "deviceRequested" }
     SignalSpy { id: layoutAsks; target: panel; signalName: "layoutRequested" }
+    SignalSpy { id: toolAsks; target: panel; signalName: "toolAsked" }
     SignalSpy { id: fontAsks; target: panel; signalName: "fontRequested" }
 
     TestCase {
@@ -88,56 +89,83 @@ Item {
         }
 
         function test_theme() {
-            mouseClick(findChild(panel, "theme-night"));
+            press("theme-night");
             compare(scene.asked, { theme: "night" });
             verify(findChild(panel, "theme-night").chosen);
             verify(!findChild(panel, "theme-mono").chosen);
         }
 
         function test_dark() {
-            mouseClick(findChild(panel, "dark-true"));
+            press("dark-true");
             compare(scene.asked, { dark: true });
             verify(findChild(panel, "dark-true").checked);
             verify(!findChild(panel, "dark-false").checked);
-            mouseClick(findChild(panel, "dark-false"));
+            press("dark-false");
             compare(scene.asked, { dark: false });
         }
 
         function test_sheets() {
-            mouseClick(findChild(panel, "sheets-3"));
+            press("sheets-3");
             compare(scene.asked, { sheets: 3 });
             verify(findChild(panel, "sheets-3").checked);
         }
 
-        function test_pages() {
-            verify(!findChild(panel, "page7").visible, "no reader, no page for fingers");
-            panel.fingers = { present: true, stored: ["right-thumb"] };
+        // Scrolls to a button and clicks it.
+        function press(name) {
+            const button = findChild(panel, name);
             waitForPolish(panel.Window.window);
-            const height = panel.implicitHeight;
-            for (let i = 0; i < panel.pages.length; i++) {
-                mouseClick(findChild(panel, "page" + i));
-                compare(panel.pages.filter(page => page.visible).length, 1);
-                verify(panel.pages[i].visible);
-                compare(panel.implicitHeight, height, "the window keeps its size");
-            }
+            panel.reveal(button);
+            mouseClick(button);
         }
 
-        function test_about_is_the_last() {
+        function test_sections() {
+            verify(!findChild(panel, "section4").visible, "no reader and no tools, no section for security");
+            panel.fingers = { present: true, stored: ["right-thumb"] };
             panel.tools = [{ name: "Network", program: "mgem-network" }, { name: "Users", program: "mgem-users" }];
-            wait(0);
-            waitForRendering(panel);
-            const top = name => findChild(panel, name).mapToItem(panel, 0, 0).y;
-            verify(top("mgem-network") > top("page6"));
-            verify(top("page8") > top("mgem-users"));
-            mouseClick(findChild(panel, "page8"));
-            compare(panel.current, 8);
+            waitForPolish(panel.Window.window);
+            const height = panel.implicitHeight;
+            for (let i = 0; i < panel.sections.length; i++) {
+                mouseClick(findChild(panel, "section" + i));
+                compare(panel.current, i);
+                for (const [at, section] of panel.sections.entries())
+                    for (const page of section.pages)
+                        compare(page.visible, at === i && page.offered, page.title);
+                compare(findChild(panel, "mgem-network") !== null, i === 3);
+                compare(findChild(panel, "mgem-users") !== null, i === 4);
+                compare(panel.implicitHeight, height, "the window keeps its size");
+            }
+            mouseClick(findChild(panel, "section3"));
+            press("mgem-network");
+            compare(toolAsks.signalArguments[0][0], "mgem-network");
+            panel.current = 4;
             panel.tools = [];
+            panel.fingers = {};
+            tryCompare(panel, "current", 0, 1000, "a section that has nothing left is not shown");
+        }
+
+        function test_a_section_scrolls() {
+            waitForPolish(panel.Window.window);
+            verify(panel.view.contentHeight > panel.view.height);
+            findChild(panel, "frameWidth").forceActiveFocus();
+            tryVerify(() => panel.view.contentY > 0, 1000, "what has the keyboard comes into view");
+            const bottom = item => item.mapToItem(panel.view, 0, item.height).y;
+            verify(bottom(findChild(panel, "frameWidth")) <= panel.view.height - 12, "with room below it");
+            panel.current = 5;
+            compare(panel.view.contentY, 0, "another section begins at its top");
+        }
+
+        function test_only_what_is_in_view_is_followed() {
+            panel.current = 2;
+            waitForPolish(panel.Window.window);
+            panel.view.contentY = panel.view.contentHeight - panel.view.height;
+            verify(panel.powerShown);
             panel.current = 0;
+            verify(!panel.powerShown && !panel.soundShown);
         }
 
         function test_focus() {
-            panel.current = 1;
-            mouseClick(findChild(panel, "clickFocus-true"));
+            panel.current = 0;
+            press("clickFocus-true");
             compare(scene.asked, { clickFocus: true });
             verify(findChild(panel, "clickFocus-true").checked);
             verify(!findChild(panel, "clickFocus-false").checked);
@@ -145,21 +173,21 @@ Item {
 
         // Every button and slider of these pages asks for something that the settings allow.
         function test_pointer_and_keyboard_data() {
-            return [{ tag: "leftHanded", page: 2 }, { tag: "pointerAcceleration", page: 2 }, { tag: "padTap", page: 2 },
-                { tag: "hidePointerTyping", page: 2 }, { tag: "mouseNatural", page: 2 }, { tag: "padNatural", page: 2 },
-                { tag: "padDrag", page: 2 }, { tag: "padDragLock", page: 2 }, { tag: "padOffTyping", page: 2 }];
+            return [{ tag: "leftHanded", page: 1 }, { tag: "pointerAcceleration", page: 1 }, { tag: "padTap", page: 1 },
+                { tag: "hidePointerTyping", page: 1 }, { tag: "mouseNatural", page: 1 }, { tag: "padNatural", page: 1 },
+                { tag: "padDrag", page: 1 }, { tag: "padDragLock", page: 1 }, { tag: "padOffTyping", page: 1 }];
         }
 
         function test_pointer_and_keyboard(row) {
             panel.current = row.page;
             const wanted = !panel.values[row.tag];
-            mouseClick(findChild(panel, row.tag + "-" + wanted));
+            press(row.tag + "-" + wanted);
             compare(scene.asked, { [row.tag]: wanted });
             compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0);
         }
 
         function test_slider_steps() {
-            panel.current = 3;
+            panel.current = 1;
             findChild(panel, "repeatDelay").forceActiveFocus();
             keyClick(Qt.Key_Right);
             compare(scene.asked, { repeatDelay: 610 });
@@ -167,43 +195,43 @@ Item {
 
         function test_facts() {
             panel.facts = { system: "Some Linux 1" };
-            panel.current = 8;
+            panel.current = 5;
             compare(findChild(panel, "fact-system").text, "Some Linux 1");
             verify(!findChild(panel, "fact-kernel"), "what is not known is left out");
         }
 
         function test_title_bars_and_frame() {
-            panel.current = 1;
-            mouseClick(findChild(panel, "gridTitles"));
+            panel.current = 0;
+            press("gridTitles");
             compare(scene.asked, { gridTitles: false });
             verify(!findChild(panel, "gridTitles").checked);
             verify(findChild(panel, "stripTitles").checked);
-            mouseClick(findChild(panel, "activeFrame-false"));
+            press("activeFrame-false");
             compare(scene.asked, { activeFrame: false });
             verify(findChild(panel, "frameColour-theme").chosen);
-            mouseClick(findChild(panel, "frameColour-ink"));
+            press("frameColour-ink");
             compare(scene.asked, { frameColour: "ink" });
             verify(!findChild(panel, "frameColour-theme").chosen);
         }
 
         function test_frame_colours_are_allowed() {
-            panel.current = 1;
+            panel.current = 0;
             for (const name of ["theme", "ink", "#2f6bff", "#d6336c", "#f2b705"]) {
-                mouseClick(findChild(panel, "frameColour-" + name));
+                press("frameColour-" + name);
                 compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0, name);
             }
         }
 
         function test_own_colours() {
-            for (const [page, setting] of [[0, "deskColour"], [1, "frameColour"]]) {
+            for (const [page, setting] of [[0, "deskColour"], [0, "frameColour"]]) {
                 panel.current = page;
                 colourAsks.clear();
-                mouseClick(findChild(panel, setting + "-own"));
+                press(setting + "-own");
                 compare(colourAsks.signalArguments[0][0], setting);
                 panel.values = Object.assign({}, panel.values, { [setting]: "#102030" });
                 verify(findChild(panel, setting + "-#102030").chosen, "it has a dot of its own");
                 waitForRendering(panel);
-                mouseClick(findChild(panel, setting + "-theme"));
+                press(setting + "-theme");
                 compare(scene.asked, { [setting]: "theme" });
                 verify(!findChild(panel, setting + "-#102030"));
             }
@@ -244,7 +272,7 @@ Item {
         function test_sliders_know_their_limits_data() {
             const pages = [["fontSize", "corners", "shadow"], ["dimOthers", "gap", "frameWidth"],
                 ["pointerSpeed", "hidePointer"], ["repeatDelay", "repeatRate"]];
-            return [].concat(...pages.map((names, page) => names.map(name => ({ tag: name, page: page }))));
+            return [].concat(...pages.map((names, page) => names.map(name => ({ tag: name, page: page < 2 ? 0 : 1 }))));
         }
 
         function test_sliders_know_their_limits(row) {
@@ -257,18 +285,18 @@ Item {
         }
 
         function test_notice() {
-            const before = panel.implicitHeight, notice = findChild(panel, "notice");
+            const before = panel.view.height, notice = findChild(panel, "notice");
             verify(!notice.visible);
             panel.notice = "The file has a mistake in it and is left as it is.";
             verify(notice.visible);
-            tryVerify(() => panel.implicitHeight > before);
+            tryVerify(() => panel.view.height < before, 1000, "the section makes room for it");
             panel.notice = "";
         }
 
         function test_buttons() {
-            mouseClick(findChild(panel, "save"));
-            mouseClick(findChild(panel, "cancel"));
-            mouseClick(findChild(panel, "font"));
+            press("save");
+            press("cancel");
+            press("font");
             compare([saves.count, cancels.count, fontAsks.count], [1, 1, 1]);
         }
 
@@ -288,7 +316,7 @@ Item {
         }
 
         function test_layouts() {
-            panel.current = 3;
+            panel.current = 1;
             panel.computer = { layouts: ["us", "se"], options: [] };
             panel.layouts = [{ value: "us", name: "English (US)" }];
             verify(findChild(panel, "computerLayouts").checked);
@@ -297,15 +325,15 @@ Item {
             tryVerify(() => top("remove1") > top("remove0"));
             compare(findChild(panel, "layout0").text, "English (US)");
             verify(findChild(panel, "layoutSwitch-grp:alt_shift_toggle").checked);
-            mouseClick(findChild(panel, "up1"));
+            press("up1");
             compare(scene.asked, { layouts: "se,us" });
             verify(!findChild(panel, "computerLayouts").checked);
-            mouseClick(findChild(panel, "remove0"));
+            press("remove0");
             compare(scene.asked, { layouts: "us" });
             verify(!findChild(panel, "remove0").visible, "the last one stays");
-            mouseClick(findChild(panel, "addLayout"));
+            press("addLayout");
             compare(layoutAsks.count, 1);
-            mouseClick(findChild(panel, "computerLayouts"));
+            press("computerLayouts");
             compare(scene.asked, { layouts: "" });
         }
 
@@ -313,28 +341,28 @@ Item {
             const screen = (name, x) => ({ name: name, title: name, width: 1920, height: 1080,
                 modes: ["1920x1080@60.00", "1280x720@60.00"],
                 wanted: { on: true, mode: "preferred", scale: 1, turn: 0, x: x, y: 0 } });
-            panel.current = 4;
+            panel.current = 2;
             panel.screens = [screen("A", 0), screen("B", 1920)];
             const top = name => findChild(panel, name).mapToItem(panel, 0, 0).y;
             tryVerify(() => top("apply") > top("mode") && top("mode") >= top("map") + findChild(panel, "map").height);
             verify(!findChild(panel, "apply").enabled);
-            mouseClick(findChild(panel, "screen1"));
+            press("screen1");
             compare(panel.screen.name, "B");
-            mouseClick(findChild(panel, "turn1"));
+            press("turn1");
             panel.setMode("1280x720@60.00");
-            mouseClick(findChild(panel, "apply"));
+            press("apply");
             const wanted = JSON.parse(applies.signalArguments[0][0]);
             compare([wanted.A.turn, wanted.B.turn, wanted.B.mode], [0, 1, "1280x720@60.00"]);
             verify(ScreenRules.checked(applies.signalArguments[0][0]), "the shell takes it");
             compare(findChild(panel, "map").main, "A", "the first, until one is chosen");
-            mouseClick(findChild(panel, "main"));
+            press("main");
             compare(findChild(panel, "map").main, "B");
-            mouseClick(findChild(panel, "screen-false"));
+            press("screen-false");
             verify(!panel.screen.wanted.on);
             compare(findChild(panel, "map").main, "A", "one that is off is not the main one");
-            mouseClick(findChild(panel, "undoScreens"));
+            press("undoScreens");
             verify(panel.screen.wanted.on);
-            mouseClick(findChild(panel, "mode"));
+            press("mode");
             compare(modeAsks.count, 1);
             const box = findChild(panel, "screen1");
             mousePress(box, 10, 10);
@@ -348,7 +376,7 @@ Item {
             const entry = (id, volume, muted) =>
                 ({ id: id, name: "n" + id, title: "Title " + id, volume: volume, muted: muted });
             const speakers = entry(40, 50.4, false), microphone = entry(41, 130, true);
-            panel.current = 5;
+            panel.current = 2;
             verify(!findChild(panel, "output").enabled, "without a device there is nothing to choose");
             verify(!findChild(panel, "outputVolume").enabled);
             panel.sound = { output: speakers, outputs: [speakers], input: microphone, inputs: [microphone],
@@ -366,20 +394,20 @@ Item {
             findChild(panel, "outputVolume").forceActiveFocus();
             keyClick(Qt.Key_Right);
             compare([asked()[0], asked()[1]], [40, { volume: 51 }]);
-            mouseClick(findChild(panel, "inputMute"));
+            press("inputMute");
             compare([asked()[0], asked()[1]], [41, { muted: false }]);
-            mouseClick(findChild(panel, "program1Mute"));
+            press("program1Mute");
             compare([asked()[0], asked()[1]], [51, { muted: true }]);
             const slider = findChild(panel, "program1Volume");
             panel.sound = Object.assign({}, panel.sound, { programs: [entry(50, 100, false), entry(51, 30, false)] });
             compare(findChild(panel, "program1Volume"), slider, "a slider stays while it is moved");
-            mouseClick(findChild(panel, "input"));
+            press("input");
             compare(deviceAsks.signalArguments[0][0], "input");
             panel.sound = {};
         }
 
         function test_power() {
-            panel.current = 6;
+            panel.current = 2;
             verify(!findChild(panel, "battery").visible);
             verify(!findChild(panel, "source-battery").visible, "without a battery there is one set of times");
             verify(!findChild(panel, "lid-none").visible);
@@ -395,15 +423,15 @@ Item {
             verify(!findChild(panel, "profile-performance"));
             const top = name => findChild(panel, name).mapToItem(panel, 0, 0).y;
             tryVerify(() => top("lid-none") > top("powerKey-none") && top("batteryDim") > top("source-battery"));
-            mouseClick(findChild(panel, "profile-saver"));
+            press("profile-saver");
             compare(profileAsks.signalArguments[0][0], "saver");
             findChild(panel, "batteryOff").forceActiveFocus();
             keyClick(Qt.Key_Home);
             compare(scene.asked, { batteryOff: 0 });
-            mouseClick(findChild(panel, "source-mains"));
+            press("source-mains");
             verify(findChild(panel, "mainsOff"), "the other times are shown");
             for (const name of ["powerKey-sleep", "powerKey-none", "lid-none"]) {
-                mouseClick(findChild(panel, name));
+                press(name);
                 compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0, name);
                 verify(findChild(panel, name).checked);
             }
@@ -417,9 +445,9 @@ Item {
 
         function test_special_keys(row) {
             const [setting, value] = row.tag.split("-");
-            panel.current = 3;
+            panel.current = 1;
             panel.computer = { layouts: ["us", "se"], options: [] };
-            mouseClick(findChild(panel, row.tag));
+            press(row.tag);
             compare(scene.asked, { [setting]: value });
             compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0);
         }

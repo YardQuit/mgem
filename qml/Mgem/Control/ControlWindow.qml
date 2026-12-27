@@ -116,11 +116,12 @@ FrameWindow {
         : choosing === "input" ? qsTr("Control Panel/Input/") : qsTr("Control Panel")
     form: Frame.Accessory
     resizable: true
-    flickable: choosing === "colour" ? null : choosing !== "" ? picker : page
-    implicitWidth: Theme.fontSize * 46
-    implicitHeight: panel.implicitHeight + Theme.fontSize + 16
-    // Everything is in view without scrolling, unless the screen itself has no room for it.
-    minimumSize: Qt.size(implicitWidth, Math.min(implicitHeight, (screen?.height ?? 720) - 2 * Theme.fontSize - 20))
+    flickable: choosing === "colour" ? null : choosing !== "" ? picker : panel.view
+    implicitWidth: Math.min(panel.implicitWidth, (screen?.width ?? 1280) - 20)
+    implicitHeight: Math.min(panel.implicitHeight + Theme.fontSize + 16,
+        (screen?.height ?? 720) - 2 * Theme.fontSize - 20)
+    // The size it opens with is the smallest, unless the screen itself has no room for it.
+    minimumSize: Qt.size(implicitWidth, implicitHeight)
     onCloseRequested: entirely => entirely ? finish(false) : back()
     onClosed: finish(false)
 
@@ -131,54 +132,43 @@ FrameWindow {
 
     Shortcut { sequences: [StandardKey.Cancel]; onActivated: win.back() }
 
-    Flickable {
-        id: page
+    Panel {
+        id: panel
         anchors.fill: parent
         visible: win.choosing === ""
-        contentWidth: width
-        contentHeight: panel.implicitHeight
-        acceptedButtons: Qt.NoButton
-        boundsBehavior: Flickable.StopAtBounds
-        clip: true
-
-        Panel {
-            id: panel
-            width: page.width
-            height: Math.max(implicitHeight, page.height)
-            values: Object.assign({}, win.settings.values, win.waiting)
-            colours: win.settings.colours
-            themes: list.items
-            facts: system.facts
-            computer: computer.keyboard
-            layouts: win.layouts
-            notice: win.problem
-            pixels: win.pixels
-            onChanged: changes => win.change(changes)
-            onFontRequested: win.choose("font")
-            onColourRequested: setting => {
-                win.colouring = setting;
-                win.choose("colour");
-            }
-            onLayoutRequested: win.choose("layout")
-            screens: screenList.screens
-            sound: sound
-            power: power
-            fingers: fingers
-            onModeRequested: win.choose("mode")
-            onDeviceRequested: kind => win.choose(kind)
-            onSoundAsked: (id, changes) => sound.change(id, changes)
-            onProfileAsked: name => power.use(name)
-            onFingerAsked: finger => finger === "" ? fingers.stop() : fingers.add(finger)
-            onFingerRemoved: finger => fingers.remove(finger)
-            onScreensApplied: text => trial.exec(["quickshell", "ipc", "--path", "/usr/share/mgem/apps/shell.qml",
-                "call", "screens", "attempt", text])
-            onPicturesRequested: Quickshell.execDetached(["sh", "-c", '[ -d "$1" ] || set --; exec mgem-files "$@"',
-                "sh", Listing.pathOf(StandardPaths.writableLocation(StandardPaths.PicturesLocation).toString())])
-            tools: tools.items
-            onToolAsked: program => Quickshell.execDetached([program])
-            onSaved: win.finish(true)
-            onCancelled: win.finish(false)
+        values: Object.assign({}, win.settings.values, win.waiting)
+        colours: win.settings.colours
+        themes: list.items
+        facts: system.facts
+        computer: computer.keyboard
+        layouts: win.layouts
+        notice: win.problem
+        pixels: win.pixels
+        onChanged: changes => win.change(changes)
+        onFontRequested: win.choose("font")
+        onColourRequested: setting => {
+            win.colouring = setting;
+            win.choose("colour");
         }
+        onLayoutRequested: win.choose("layout")
+        screens: screenList.screens
+        sound: sound
+        power: power
+        fingers: fingers
+        onModeRequested: win.choose("mode")
+        onDeviceRequested: kind => win.choose(kind)
+        onSoundAsked: (id, changes) => sound.change(id, changes)
+        onProfileAsked: name => power.use(name)
+        onFingerAsked: finger => finger === "" ? fingers.stop() : fingers.add(finger)
+        onFingerRemoved: finger => fingers.remove(finger)
+        onScreensApplied: text => trial.exec(["quickshell", "ipc", "--path", "/usr/share/mgem/apps/shell.qml",
+            "call", "screens", "attempt", text])
+        onPicturesRequested: Quickshell.execDetached(["sh", "-c", '[ -d "$1" ] || set --; exec mgem-files "$@"',
+            "sh", Listing.pathOf(StandardPaths.writableLocation(StandardPaths.PicturesLocation).toString())])
+        tools: tools.items
+        onToolAsked: program => Quickshell.execDetached([program])
+        onSaved: win.finish(true)
+        onCancelled: win.finish(false)
     }
 
     Tools { id: tools }

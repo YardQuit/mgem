@@ -21,6 +21,9 @@ Scope {
     /*! The name of the main screen, which has the desktop icons. */
     readonly property string main: Rules.mainOf(Quickshell.screens.map(screen => screen.name), list.saved)
 
+    /*! The name of a screen that must stay on for now, since something on it is still working, or empty. */
+    property string needed: ""
+
     /*! Tries what \a text says, in the form of screens.json. Returns why it cannot, or an empty text. */
     function attempt(text: string): string {
         const values = Rules.checked(text);
@@ -30,6 +33,8 @@ Scope {
             return "This is nothing that a screen can be set to.";
         if (!Rules.leavesOne(values, list.screens.map(screen => screen.name)))
             return "One screen has to stay on.";
+        if (values[needed]?.on === false)
+            return "Something is still being done from the desktop on that screen. Try again when it is done.";
         before.setText(JSON.stringify({ text: list.text() }));
         seconds = 15;
         trial = true;

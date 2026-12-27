@@ -19,7 +19,7 @@ mgem-control > /tmp/control.log 2>&1 & sleep 2
 read -r x y < <(hyprctl -j clients | jq -r '.[0].at | "\(.[0]) \(.[1])"')
 grim /mgem/.project/tools/check/tmp-look.png 2> /dev/null
 # The line for the desk colour is the second under the themes; its button comes after one dot.
-point $((x + 350)) $((y + 171)); click; sleep 0.5
+point $((x + 423)) $((y + 200)); click; sleep 0.5
 grim /mgem/.project/tools/check/tmp-colour.png 2> /dev/null
 code 336699
 check "the desk changes at once" "$(colour 1200 600) $(setting deskColour)" "51 102 153 #336699"
@@ -37,6 +37,6 @@ check "what is no colour is the theme's" "$(colour 1200 600)" "79 195 107"
 echo '{}' > ~/.config/mgem/settings.json; sleep 0.5
 
 mgem-control > /tmp/control2.log 2>&1 & sleep 1.8
-point $((x + 70)) $((y + 97)); click; sleep 0.4
+point $((x + 423)) $((y + 300)); outer pointer scroll 900; sleep 0.8
 grim /mgem/.project/tools/check/tmp-windows.png 2> /dev/null
 exit "$failed"

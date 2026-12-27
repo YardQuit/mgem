@@ -20,5 +20,6 @@ internal SystemFacts SystemFacts.qml
 internal WindowsPage WindowsPage.qml
 internal SoundPage SoundPage.qml
 internal VolumeLine VolumeLine.qml
+internal ToolPart ToolPart.qml
 internal Swatch Swatch.qml
 internal Dot Dot.qml

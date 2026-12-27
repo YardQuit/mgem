@@ -16,6 +16,9 @@ Scope {
     readonly property var saved: Rules.checked(file.text())
     readonly property alias path: file.path
 
+    // Not all that is wanted makes Hyprland tell of something, such as another main screen.
+    onSavedChanged: settle.restart()
+
     /*! Replaces what is wanted of the screens. */
     function save(text: string) {
         file.setText(text);
