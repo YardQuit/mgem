@@ -1,7 +1,8 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A firewalld, an AccountsService and a timedated that do not exist, for the tests. They write what they
-are told to do to the file told, and refuse while there is a file called refuse."""
+"""A firewalld, an AccountsService, a timedated and a localed that do not exist, for the tests. They write what
+they are told to do to the file told, and refuse while there is a file called refuse. localed keeps what is
+set in the file locale.conf, a line for each, which another may write too."""
 import os
 import sys
 
@@ -9,6 +10,7 @@ from gi.repository import Gio, GLib
 
 STATE = sys.argv[1]
 FIREWALL, ACCOUNTS, TIME = "org.fedoraproject.FirewallD1", "org.freedesktop.Accounts", "org.freedesktop.timedate1"
+LOCALE = "org.freedesktop.locale1"
 
 
 def method(name, given="", result=""):
@@ -26,6 +28,7 @@ XML = f"""<node><interface name="{FIREWALL}">{method("getDefaultZone", "", "s")}
 <interface name="{ACCOUNTS}">{method("ListCachedUsers", "", "ao")}{method("CreateUser", "s s i", "o")}{method("DeleteUser", "x b")}</interface>
 <interface name="{ACCOUNTS}.User">{method("SetPassword", "s s")}{method("SetAccountType", "i")}</interface>
 <interface name="{TIME}">{method("SetTimezone", "s b")}{method("SetNTP", "b b")}{method("SetTime", "x b b")}</interface>
+<interface name="{LOCALE}">{method("SetLocale", "as b")}</interface>
 <interface name="org.freedesktop.DBus.Properties">{method("GetAll", "s", "a{sv}")}</interface></node>"""
 INTERFACES = {one.name: one for one in Gio.DBusNodeInfo.new_for_xml(XML).interfaces}
 usual = "public"
@@ -59,6 +62,15 @@ def zone_in_use():
         return "home"
 
 
+def localed():
+    try:
+        with open(f"{STATE}/locale.conf") as file:
+            lines = file.read().splitlines()
+    except OSError:
+        lines = []
+    return {"Locale": GLib.Variant("as", lines)}
+
+
 def called(_bus, _sender, path, interface, name, given, invocation):
     global usual
     given = given.unpack()
@@ -70,7 +82,8 @@ def called(_bus, _sender, path, interface, name, given, invocation):
              "getZones": ("as", ["trusted", "public", "home", "airport"]),
              "getZoneSettings2": settings(services, ports), "getSettings2": settings(later_services, later_ports),
              "getServiceSettings2": settings([], [("8080", "tcp")]), "getZoneByName": ("o", "/org/fedoraproject/FirewallD1/config/zone"),
-             "ListCachedUsers": ("ao", list(users)), "GetAll": ("a{sv}", time if path.endswith("timedate1") else users.get(path, {}))}
+             "ListCachedUsers": ("ao", list(users)), "GetAll": ("a{sv}", time if path.endswith("timedate1") else localed() if path.endswith("locale1")
+                        else users.get(path, {}))}
     if name == "getZoneSettings2" and given[0] == "trusted":
         reads[name][1]["target"] = GLib.Variant("s", "ACCEPT")
     if name == "getZoneSettings2" and given[0] == "public":
@@ -80,7 +93,10 @@ def called(_bus, _sender, path, interface, name, given, invocation):
         invocation.return_value(GLib.Variant(f"({kind})", (value,)))
         return
     if os.path.exists(f"{STATE}/refuse"):
-        invocation.return_dbus_error("org.fedoraproject.slip.dbus.service.PolKit.NotAuthorizedException", "no")
+        # localed refuses as systemd does, and so when the prompt for the password is closed.
+        refusal = ("org.freedesktop.DBus.Error.InteractiveAuthorizationRequired" if interface == LOCALE
+                   else "org.fedoraproject.slip.dbus.service.PolKit.NotAuthorizedException")
+        invocation.return_dbus_error(refusal, "no")
         return
     told(f"{'later ' if later else ''}{name} {' '.join(map(str, given))}")
     result = None
@@ -105,6 +121,9 @@ def called(_bus, _sender, path, interface, name, given, invocation):
         result = GLib.Variant("(o)", (add_user(1000 + len(users), given[0], given[2], given[1]),))
     elif name == "DeleteUser":
         users.pop(f"/org/freedesktop/Accounts/User{given[0]}")
+    elif name == "SetLocale":
+        with open(f"{STATE}/locale.conf", "w") as file:
+            file.writelines(f"{line}\n" for line in given[0])
     elif name == "SetTimezone":
         time["Timezone"] = GLib.Variant("s", given[0])
     elif name == "SetNTP":
@@ -121,8 +140,10 @@ for place, names in (("", ["", ".zone"]), ("/config", [".config"]), ("/config/zo
 bus.register_object("/org/freedesktop/Accounts", INTERFACES[ACCOUNTS], called, None, None)
 for one in (TIME, "org.freedesktop.DBus.Properties"):
     bus.register_object("/org/freedesktop/timedate1", INTERFACES[one], called, None, None)
+for one in (LOCALE, "org.freedesktop.DBus.Properties"):
+    bus.register_object("/org/freedesktop/locale1", INTERFACES[one], called, None, None)
 add_user(1000, "dev", 1)
 add_user(1001, "child", 0)
-for one in (FIREWALL, ACCOUNTS, TIME):
+for one in (FIREWALL, ACCOUNTS, TIME, LOCALE):
     Gio.bus_own_name_on_connection(bus, one, Gio.BusNameOwnerFlags.NONE, None, None)
 GLib.MainLoop().run()

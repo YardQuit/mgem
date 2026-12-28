@@ -9,9 +9,13 @@ Page {
 
     /*! The regions there are, as Regions.known returns them. */
     property var known: []
+    /*! The region of the computer, in the form of the properties of SystemRegion. */
+    property var computer: ({})
 
     /*! Another region is to be chosen from the list. */
     signal regionRequested
+    /*! Another region for the whole computer is to be chosen from the list. */
+    signal computerRegionRequested
 
     // Every form has its day, month and hour apart in this one.
     readonly property date example: new Date(2026, 11, 28, 18, 30)
@@ -25,10 +29,25 @@ Page {
         Button {
             objectName: "region"
             width: parent.width - 4
-            text: Search.nameOf(page.values.region, page.known)
+            text: Search.nameOf(page.values.region, Regions.forAccount(page.known, page.computer.region ?? ""))
             enabled: page.known.length > 0
             pixels: page.pixels
             onClicked: page.regionRequested()
+        }
+    }
+
+    SettingLine {
+        page: page
+        label: qsTr("For the whole computer")
+        fullName: qsTr("Region of the whole computer")
+        words: qsTr("system locale login screen new accounts country language formats money numbers paper measures")
+        Button {
+            objectName: "computerRegion"
+            width: parent.width - 4
+            text: page.computer.known ? Search.nameOf(page.computer.region, Regions.forComputer(page.known)) : ""
+            enabled: page.known.length > 0 && (page.computer.known ?? false) && !page.computer.busy
+            pixels: page.pixels
+            onClicked: page.computerRegionRequested()
         }
     }
 
@@ -47,7 +66,16 @@ Page {
 
     Label {
         width: page.width
-        text: qsTr("MGEM follows at once, other programs from the next login.")
+        text: qsTr("Your region: MGEM follows at once, other programs from the next login. The computer's counts "
+            + "from its next start, for the login screen, new accounts and those who have chosen none.")
+        wrapMode: Text.Wrap
+    }
+
+    Label {
+        objectName: "regionTrouble"
+        width: page.width
+        visible: text !== ""
+        text: page.computer.trouble ?? ""
         wrapMode: Text.Wrap
     }
 }

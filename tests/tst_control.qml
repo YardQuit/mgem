@@ -41,6 +41,7 @@ Item {
     ColourPicker { id: colours; x: 700; width: 500; onChosen: colour => colours.colour = colour }
 
     SignalSpy { id: colourAsks; target: panel; signalName: "colourRequested" }
+    SignalSpy { id: computerAsks; target: panel; signalName: "computerRegionRequested" }
     SignalSpy { id: timeAsks; target: panel; signalName: "timeAsked" }
     SignalSpy { id: saves; target: panel; signalName: "saved" }
     SignalSpy { id: cancels; target: panel; signalName: "cancelled" }
@@ -115,6 +116,43 @@ Item {
             compare(scene.asked, { clockSeconds: true });
             press("weekStart-sunday");
             compare(scene.asked, { weekStart: "sunday" });
+        }
+
+        function test_region_of_the_computer() {
+            panel.current = panel.sections.findIndex(section => section.title === "Region and time");
+            panel.regions = [{ name: "Sweden", value: "sv_SE", detail: "Swedish" },
+                { name: "Bosnia & Herzegovina, the long name of a country that no button is wide enough for", value: "bs_BA",
+                    detail: "Bosnian" }];
+            const own = findChild(panel, "region"), whole = findChild(panel, "computerRegion");
+            verify(!whole.enabled, "not before it is known");
+            compare(whole.text, "");
+            panel.computerRegion = { region: "", known: true };
+            compare(own.text, "As the computer: none set");
+            compare(whole.text, "None set");
+            panel.computerRegion = { region: "sv_SE", known: true };
+            compare(own.text, "As the computer: Sweden");
+            compare(whole.text, "Sweden, Swedish");
+            waitForPolish(panel.Window.window);
+            const line = whole.parent.parent;
+            const name = Array.from(line.children).find(part => part.text === "For the whole computer");
+            verify(!name.truncated, "its long name is all there");
+            verify(name.y + name.height <= line.height);
+            computerAsks.clear();
+            press("computerRegion");
+            compare(computerAsks.count, 1);
+            compare(scene.asked, {}, "it is no setting of the account");
+            panel.computerRegion = { region: "bs_BA", known: true, busy: true, trouble: "No." };
+            verify(!whole.enabled, "while something is on its way");
+            compare(findChild(panel, "regionTrouble").text, "No.");
+            verify(whole.mapToItem(panel.view, whole.width, 0).x <= panel.view.width - 18, "a long name is cut short");
+            panel.computerRegion = {};
+            panel.regions = [];
+        }
+
+        function test_search_finds_the_region_of_the_computer() {
+            compare(searched("whole computer"), ["Region of the whole computer: Region and time, Region"]);
+            panel.stopFinding();
+            compare(searched("login screen locale"), ["Region of the whole computer: Region and time, Region"]);
         }
 
         function test_time_by_hand() {

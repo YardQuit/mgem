@@ -14,8 +14,8 @@ import Mgem.Toolkit
 /*!
     The Control Panel. A change is saved at once, so that the whole desktop shows
     it. Save keeps it; Cancel and the close box put back what was there before. The
-    screens, the sound, the power profile, the time and the fingers are not among the settings and
-    stay as they were made.
+    screens, the sound, the power profile, the region of the computer, the time and the fingers are not
+    among the settings and stay as they were made.
 */
 FrameWindow {
     id: win
@@ -33,7 +33,7 @@ FrameWindow {
     property string problem: ""
     /*!
         What is being chosen in place of the pages: "font", "layout", "mode", "output", "input",
-        "zone" or "region" from a list, or the "colour" for the setting \l colouring, or empty.
+        "zone", "region" or "computerRegion" from a list, or the "colour" for the setting \l colouring, or empty.
     */
     property string choosing: ""
     property string colouring: "frameColour"
@@ -43,7 +43,11 @@ FrameWindow {
     readonly property bool choosingDevice: choosing === "output" || choosing === "input"
     readonly property var layouts: Keyboard.known(rules.text())
     /*! Whether the list is a long one that is searched. */
-    readonly property bool searching: choosing === "zone" || choosing === "region"
+    readonly property bool searching: ["zone", "region", "computerRegion"].includes(choosing)
+    /*! What such a list has. */
+    readonly property var searched: choosing === "zone" ? time.zones
+        : choosing === "region" ? Regions.forAccount(regions, computerRegion.region)
+        : Regions.forComputer(regions)
     /*! The regions there are, as Regions.known returns them. */
     property var regions: []
 
@@ -76,6 +80,11 @@ FrameWindow {
         }
         if (choosing === "region") {
             change({ region: value });
+            choosing = "";
+            return;
+        }
+        if (choosing === "computerRegion") {
+            computerRegion.set(value);
             choosing = "";
             return;
         }
@@ -133,6 +142,7 @@ FrameWindow {
         : choosing === "mode" ? qsTr("Control Panel/Resolution/")
         : choosing === "output" ? qsTr("Control Panel/Output/")
         : choosing === "region" ? qsTr("Control Panel/Region/")
+        : choosing === "computerRegion" ? qsTr("Control Panel/Region of the computer/")
         : choosing === "zone" ? qsTr("Control Panel/Time zone/")
         : choosing === "input" ? qsTr("Control Panel/Input/") : qsTr("Control Panel")
     form: Frame.Accessory
@@ -182,7 +192,9 @@ FrameWindow {
         fingers: fingers
         time: time
         regions: win.regions
+        computerRegion: computerRegion
         onRegionRequested: win.choose("region")
+        onComputerRegionRequested: win.choose("computerRegion")
         onZoneRequested: win.choose("zone")
         onAutomaticAsked: on => time.setAutomatic(on)
         onTimeAsked: moment => time.setTime(moment)
@@ -224,12 +236,12 @@ FrameWindow {
         clip: true
         first: finder.text !== ""
         searched: finder.text
-        items: win.searching ? Search.found(win.choosing === "zone" ? time.zones : win.regions, finder.text) : win.choosingDevice
+        items: win.searching ? Search.found(win.searched, finder.text) : win.choosingDevice
             ? sound[win.choosing + "s"].map(device => ({ name: device.title, value: String(device.id) }))
             : ({ font: win.fonts, layout: win.layouts, mode: win.modes })[win.choosing] ?? []
         current: win.choosingDevice ? String(sound[win.choosing]?.id ?? "")
             : ({ font: panel.values.font, mode: panel.screen?.wanted.mode, zone: time.zone,
-                region: panel.values.region })[win.choosing] ?? ""
+                region: panel.values.region, computerRegion: computerRegion.region })[win.choosing] ?? ""
         pixels: win.pixels
         onChosen: value => win.pick(value)
     }
@@ -262,6 +274,7 @@ FrameWindow {
         stdout: StdioCollector { onStreamFinished: win.regions = Regions.known(text) }
     }
 
+    SystemRegion { id: computerRegion; whole: panel.timeShown }
     TimeDate { id: time; whole: panel.timeShown }
     Power { id: power; whole: panel.powerShown }
     Fingers { id: fingers; whole: win.visible }

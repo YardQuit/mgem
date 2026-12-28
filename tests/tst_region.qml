@@ -136,13 +136,54 @@ TestCase {
             + "locale: eo.utf8 archive: x\n----\n language | Esperanto\n\n"
             + "locale: aa_BB.utf8 archive: x\n----\n title | none\n";
         const regions = Regions.known(list);
-        compare(regions[0].value, "", "that of the system is the first");
-        // The rest is in the order of the language that the test runs in.
-        compare(regions.slice(1).map(region => region.value).sort(), ["aa_BB", "sv_SE"]);
+        // They are in the order of the language that the test runs in.
+        compare(regions.map(region => region.value).sort(), ["aa_BB", "sv_SE"]);
         compare(regions.find(region => region.value === "aa_BB").name, "aa_BB", "one that says nothing of itself");
         compare(Search.nameOf("sv_SE", regions), "Sweden, Swedish");
-        compare(Search.nameOf("", regions), regions[0].name);
         compare(Search.nameOf("fi_FI", regions), "fi_FI");
+    }
+
+    function test_the_computers_region_in_the_lists() {
+        // A country with letters and marks that could be taken for something else.
+        const odd = "C\u00f4te d'Ivoire & <b>%1</b>";
+        const regions = Regions.known("locale: sv_SE.utf8  archive: x\n----\n language | Swedish\nterritory | Sweden\n\n"
+            + "locale: fr_CI.utf8  archive: x\n----\n language | French\nterritory | " + odd + "\n");
+        const first = computer => Regions.forAccount(regions, computer)[0];
+        compare(first("sv_SE").name, "As the computer: Sweden");
+        compare(first("sv_SE").value, "");
+        compare(first("fr_CI").name, "As the computer: " + odd);
+        compare(first("").name, "As the computer: none set");
+        compare(first("fi_FI").name, "As the computer: fi_FI", "one that is not installed");
+        compare(Regions.forAccount(regions, "").length, 3);
+        compare(Regions.forComputer(regions)[0], { name: "None set", value: "", detail: "" });
+        compare(Search.found(Regions.forAccount(regions, "sv_SE"), "comp swed").length, 1);
+    }
+
+    function test_the_region_of_lines_data() {
+        return [
+            { tag: "time before language", lines: ["LANG=en_US.UTF-8", "LC_TIME=sv_SE.UTF-8"], region: "sv_SE" },
+            { tag: "language", lines: ["LANG=en_GB.utf8"], region: "en_GB" },
+            { tag: "without a set of characters", lines: ["LANG=de_DE"], region: "de_DE" },
+            { tag: "a script", lines: ["LANG=sr_RS.UTF-8@latin"], region: "sr_RS@latin" },
+            { tag: "C", lines: ["LANG=C.UTF-8"], region: "" },
+            { tag: "POSIX", lines: ["LANG=sv_SE.UTF-8", "LC_TIME=POSIX"], region: "" },
+            { tag: "nothing", lines: [], region: "" },
+            { tag: "empty", lines: ["LC_TIME=", "LANG=nb_NO.UTF-8"], region: "nb_NO" },
+            { tag: "others only", lines: ["LC_NUMERIC=sv_SE.UTF-8"], region: "" }
+        ];
+    }
+
+    function test_the_region_of_lines(row) {
+        compare(Regions.of(row.lines), row.region);
+    }
+
+    function test_another_region_for_the_computer() {
+        const others = ["LANG=en_US.UTF-8", "LANGUAGE=en:sv", "LC_MESSAGES=C", "LC_CTYPE=de_DE.UTF-8", "LC_NAME=x=y"];
+        const before = others.concat("LC_TIME=de_DE.UTF-8", "LC_PAPER=C");
+        compare(Regions.replaced(before, "sv_SE"), others.concat("LC_TIME=sv_SE.UTF-8", "LC_NUMERIC=sv_SE.UTF-8",
+            "LC_MONETARY=sv_SE.UTF-8", "LC_MEASUREMENT=sv_SE.UTF-8", "LC_PAPER=sv_SE.UTF-8"));
+        compare(Regions.replaced(before, ""), others);
+        compare(Regions.replaced([], ""), []);
     }
 
     function test_a_region_writes_everything() {

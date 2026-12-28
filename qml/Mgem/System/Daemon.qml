@@ -33,27 +33,36 @@ Scope {
         look();
     }
 
-    /*! Reads the properties. */
-    function look() {
+    /*! Reads the properties, and hands them to \a then too if it is given. Nothing is handed on when they cannot be read. */
+    function look(then) {
         line.item.call(name, path, "org.freedesktop.DBus.Properties", "GetAll", "s", [name], (result, error) => {
-            if (error)
+            if (error) {
                 trouble = line.item.reason(error);
-            else
-                told(result[0]);
+                return;
+            }
+            told(result[0]);
+            then?.(result[0]);
         });
     }
 
-    /*! Calls a method with arguments of this D-Bus \a signature, unless something is on its way. */
+    /*!
+        Calls a method with arguments of this D-Bus \a signature, unless something is on its way. \a given is
+        their list, or a function that makes it of the properties, which are then read just before.
+    */
     function ask(method: string, signature: string, given: var) {
         if (!begun || busy)
             return;
         trouble = "";
-        line.item.call(name, path, name, method, signature, given, (result, error) => {
+        const send = list => line.item.call(name, path, name, method, signature, list, (result, error) => {
             if (error)
                 trouble = line.item.reason(error);
             look();
             answered();
         });
+        if (typeof given === "function")
+            look(properties => send(given(properties)));
+        else
+            send(given);
     }
 
     LazyLoader {

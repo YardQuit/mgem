@@ -46,6 +46,8 @@ Item {
     property var fingers: ({})
     /*! The regions there are, as Regions.known returns them. */
     property var regions: []
+    /*! The region of the computer, in the form of the properties of SystemRegion. */
+    property var computerRegion: ({})
     /*! The time zone and where the time comes from, in the form of the properties of TimeDate. */
     property var time: ({})
     /*! Whether the page for the time was shown. */
@@ -84,6 +86,8 @@ Item {
     signal profileAsked(name: string)
     /*! Another region is to be chosen from the list. */
     signal regionRequested
+    /*! Another region for the whole computer is to be chosen from the list. */
+    signal computerRegionRequested
     /*! Another time zone is to be chosen from the list. */
     signal zoneRequested
     /*! The time is to come from the network, or no longer. */
@@ -413,8 +417,10 @@ Item {
                 width: place.width
                 values: panel.values
                 known: panel.regions
+                computer: panel.computerRegion
                 pixels: panel.pixels
                 onRegionRequested: panel.regionRequested()
+                onComputerRegionRequested: panel.computerRegionRequested()
             }
 
             TimePage {
