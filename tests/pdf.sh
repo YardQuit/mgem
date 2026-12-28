@@ -5,7 +5,8 @@
 #   pdf.sh file     the script that reads them, and its sandbox, in "dev session"
 #   pdf.sh text     selecting, copying and finding in the window, in "dev session"
 #   pdf.sh place    keeping the place, and selecting beyond the edge
-#   pdf.sh links    links, a locked file and zooming there
+#   pdf.sh links    links, and zooming
+#   pdf.sh locked   a file with a password
 set -uo pipefail
 failed=0
 [ -e /run/.containerenv ] || { echo "This makes files, so it runs only in the container." >&2; exit 2; }
@@ -146,7 +147,13 @@ show() {
 }
 # Prints where a place on that first page is on the screen, at the size it is shown in.
 at() { echo $((372 + $1 * 1295 / 1000)) $((94 + $2 * 1295 / 1000)); }
-info() { grim -g "230,57 820x24" -t ppm - | md5sum; }
+info() { mark 230 59 800 18; }
+# Prints a mark for what is in a part of the screen: X Y WIDTH HEIGHT. Only light and dark count, since the
+# graphics card does not draw every point the same each time.
+mark() {
+    grim -g "$1,$2 $3x$4" -t ppm - | tail -c $(($3 * $4 * 3)) \
+        | python3 -c 'import sys; print("".join("01"[byte > 128] for byte in sys.stdin.buffer.read()))' | md5sum
+}
 titles() { hyprctl -j clients | jq -r '.[].title' | sort | paste -sd ,; }
 seen() { grim /tmp/seen.png; cp /tmp/seen.png "/mgem/.project/tools/check/tmp/$1.png" 2> /dev/null; colour /tmp/seen.png "$2" "$3"; }
 complaints() { grep -E 'WARN|ERROR|rror' /tmp/pdf.log | grep -v locale; }
@@ -187,9 +194,7 @@ text() {
 number() {
     local x y
     IFS=, builtin read -r x y < <(hyprctl -j clients | jq -r '.[0].at | "\(.[0]),\(.[1])"')
-    # Only light and dark, since the graphics card does not draw every point the same each time.
-    grim -g "$((x + 10)),$((y + 31)) 88x18" -t ppm - | tail -c $((88 * 18 * 3)) \
-        | python3 -c 'import sys; print("".join("01"[byte > 128] for byte in sys.stdin.buffer.read()))' | md5sum
+    mark $((x + 10)) $((y + 31)) 88 18
 }
 
 place() {
@@ -240,16 +245,20 @@ links() {
     for link in $(seq 0 9); do point 497 $((667 - 40 * link)); click; sleep 0.25; done; sleep 0.4
     check "no other link opens anything" "$(titles) $(wc -l < /tmp/opened)" "tricks.pdf 1"
     point 497 267; click; sleep 0.6; check "the one that may be asks" "$(titles)" "Leave the document,tricks.pdf"
-    wtype -k Escape; sleep 0.4
-    wtype -M ctrl w; sleep 0.8
+    check "there are no complaints" "$(complaints)" ""
+}
+
+locked() {
     show "$work/locked.pdf"; check "a locked one asks" "$(titles)" "Password,locked.pdf"
     wtype wrong; wtype -k Return; sleep 0.8; check "and once more" "$(titles)" "Password,locked.pdf"
     wtype sesame; wtype -k Return; sleep 1.2; check "the password opens it" "$(titles) $(seen pdf-locked 640 400)" "locked.pdf ffffff"
+    empty="$(mark 260 110 700 560)"; wtype -k F5; sleep 1; wtype sesame; wtype -k Return; sleep 1.2
+    check "it can be read again" "$(titles) $(mark 260 110 700 560)" "locked.pdf $empty"
     check "there are no complaints" "$(complaints)" ""
 }
 
 case "${1:-}" in
-    file | text | place | links) "$@" ;;
+    file | text | place | links | locked) "$@" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"
