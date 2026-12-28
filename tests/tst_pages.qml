@@ -27,6 +27,7 @@ TestCase {
         compare([0, 412, 413, 424, 624, 5000].map(y => Pages.pageAt(boxes, y)), [0, 0, 1, 1, 1, 2]);
         compare(Pages.placeAt(boxes, 2, 222, 32), { page: 0, x: 5, y: 10 });
         compare(Pages.placeAt(boxes, 2, 0, 9999), { page: 2, x: 0, y: 200 });
+        compare(Pages.placeOn(boxes, 2, 0, 0, 9999), { page: 0, x: 0, y: 200 });
     }
 
     function test_within() {

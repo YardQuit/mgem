@@ -6,12 +6,14 @@ import Mgem.Files
 import Mgem.Menus
 import Mgem.Toolkit
 import "Pages.js" as Pages
+import "Redaction.js" as Redaction
 
 /*!
     A window that shows a PDF, its pages one below the other. Text can be selected, copied and found.
     Links in the document are followed. An address of the web is opened only after a question that shows
     it, and nothing else that a PDF could start is. Forms can be filled in, text can be highlighted and notes be
-    written. That is saved as a new file or, after a question, in place of the old one.
+    written. That is saved as a new file or, after a question, in place of the old one. What is redacted is black in
+    the new file, which has nothing left of what was there. The old one is never replaced by that.
 
     Its pages can also be shown small, to move them, turn them and take them out. What is shown at full size is
     always the file as it is, so that view is left only once the pages are saved or their changes given up.
@@ -89,12 +91,21 @@ FrameWindow {
     readonly property int mostCopied: 20000000
 
     property bool finding: false
-    // Where the text was found: { page, areas }, and which of the areas is the present one.
+    // Where the text was found: { page, places }, and which of the places is the present one.
     property var found: null
     property int present: 0
     property string soughtText: ""
     // Counts the searches, so that one that was given up is known.
     property int search: 0
+    // The places that become black when the document is saved, as in Redaction.js, and the one that the right button
+    // was pressed on, or null.
+    readonly property var black: Redaction.places(changes)
+    property var blackPointed: null
+    // Whether the mouse draws boxes that become black, and the one that is being drawn, as such a place.
+    property bool boxing: false
+    property var box: null
+    // Whether what is to become black is still being looked for.
+    property bool gathering: false
     /*! Whether all pages are shown small, to be moved, turned and taken out. */
     property bool arranging: false
     // Whether the document is being saved, and whether the window closes after that.
@@ -126,7 +137,10 @@ FrameWindow {
         kind: qsTr("That is not a file."),
         full: qsTr("The drive is full. Nothing was saved."),
         altered: qsTr("Another program has changed the document, so this cannot be saved. F5 reads it again."),
-        failed: qsTr("The document cannot be saved there.")
+        failed: qsTr("The document cannot be saved there."),
+        large: qsTr("Too many pages become pictures for one file. Take some out, or redact them in parts."),
+        own: qsTr("A redacted document is saved as another file, never in place of the old one."),
+        gathering: qsTr("What is to be redacted is still being looked for. Save it after that.")
     })
 
     /*! The menus of the program, a list of AppMenu. */
@@ -139,7 +153,9 @@ FrameWindow {
         links = {};
         fields = {};
         marks = {};
-        pointed = spot = field = fieldBefore = null;
+        pointed = blackPointed = spot = field = fieldBefore = null;
+        stopBoxing();
+        gathering = false;
         changes = taken = stored = undone = [];
         rereading = false;
         past = [];
@@ -190,6 +206,7 @@ FrameWindow {
         settleField();
         notice = "";
         finding = false;
+        stopBoxing();
         deselect();
         arranging = true;
         grid.begin(current);
@@ -219,7 +236,7 @@ FrameWindow {
 
     // Goes back to the pages at full size. What was asked about saving them is no longer a question.
     function stopArranging() {
-        for (const window of [signature, over, outside])
+        for (const window of [signature, final, over, outside])
             window.visible = false;
         if (picker.saving)
             picker.visible = false;
@@ -235,6 +252,11 @@ FrameWindow {
         settleField();
         if (saving || !arranging && !changed)
             return;
+        // Some of it would be left in the file.
+        if (gathering) {
+            tell(refusals.gathering);
+            return;
+        }
         if (!changed) {
             if (closing)
                 finished();
@@ -246,9 +268,12 @@ FrameWindow {
         saving = true;
         askReader({ do: "signed" }, answer => {
             saving = false;
-            if (answer.problem)
+            if (answer.problem) {
                 tell(refusals[answer.problem] ?? refusals.broken);
-            else if (answer.signed)
+            } else if (blackKept().length) {
+                final.signed = answer.signed;
+                final.visible = true;
+            } else if (answer.signed)
                 signature.visible = true;
             else
                 askName();
@@ -273,7 +298,14 @@ FrameWindow {
 
     // Asks for the name to save the document by.
     function askName() {
-        picker.save(folder, Listing.besideName(Listing.nameOf(Listing.uriOf(path)), ".copy"));
+        picker.save(folder, Listing.besideName(Listing.nameOf(Listing.uriOf(path)),
+            blackKept().length ? ".redacted" : ".copy"));
+    }
+
+    // Returns the places that become black, without those on pages that are taken out.
+    function blackKept(): var {
+        const pages = arranging ? new Set(grid.order.map(entry => entry.page)) : null;
+        return black.filter(place => !pages || pages.has(place.page));
     }
 
     // Saves it as a file. \a how is as in read.py.
@@ -286,7 +318,9 @@ FrameWindow {
         const pages = arranging && grid.changed ? grid.order.map(entry => [entry.page, entry.turn]) : undefined;
         askReader({ do: "save", pages: pages, uri: uri, how: how }, answer => {
             saving = false;
-            if (answer.problem === "exists") {
+            if (answer.problem === "exists" && answer.own && black.length) {
+                tell(refusals.own);
+            } else if (answer.problem === "exists") {
                 over.own = answer.own;
                 over.target = answer.target;
                 visible = over.visible = true;
@@ -318,7 +352,7 @@ FrameWindow {
 
     // A question was answered or not. If nothing is being saved, the window is not being left any more.
     function settle() {
-        if (![signature, picker, over, outside].some(window => window.visible) && !saving && closing) {
+        if (![signature, final, picker, over, outside].some(window => window.visible) && !saving && closing) {
             closing = false;
             // It may have been closed from outside meanwhile.
             visible = true;
@@ -581,6 +615,99 @@ FrameWindow {
         });
     }
 
+    // Says how many places there are, and on how many pages.
+    function amount(places: var): string {
+        const pages = new Set(places.map(place => place.page)).size;
+        return qsTr("%1 on %2").arg(places.length === 1 ? qsTr("1 place") : qsTr("%1 places").arg(places.length))
+            .arg(pages === 1 ? qsTr("1 page") : qsTr("%1 pages").arg(pages));
+    }
+
+    /*! Marks places of the document to become black when it is saved, or some of them to stay after all. */
+    function redact(places: var, stay: bool) {
+        settleField();
+        const some = stay ? places : Redaction.fresh(black, places);
+        if (!saving && some.length)
+            add({ mark: stay ? "spare" : "redact", places: some });
+    }
+
+    /*! Marks the selected text to become black. */
+    function redactSelected() {
+        settleField();
+        if (!selection || saving || gathering)
+            return;
+        gathering = true;
+        learn(true, parts => {
+            gathering = false;
+            const unread = parts.filter(part => selected[part.page].failed);
+            const places = parts.map(part => ({ page: part.page, areas: selected[part.page].areas
+                .filter(area => area[2] > 0 && area[3] > 0) })).filter(place => place.areas.length);
+            deselect();
+            if (unread.length)
+                notice = qsTr("Nothing was marked: page %1 cannot be read.").arg(unread[0].page + 1);
+            else if (!places.length)
+                notice = qsTr("There is no text in what is selected. A box can be drawn over a picture.");
+            else
+                redact(places, false);
+            const empty = parts.filter(part => !places.some(place => place.page === part.page));
+            if (!unread.length && places.length && empty.length)
+                notice = qsTr("There is no text to mark on page %1.").arg(empty.map(part => part.page + 1).join(", "));
+        });
+    }
+
+    /*! Marks every place with the text in the bar to become black, also in fields and stamps. */
+    function redactAll() {
+        const text = bar.text;
+        if (text.trim() === "" || saving || gathering)
+            return;
+        settleField();
+        reader.forget("find");
+        gathering = true;
+        gather(0, text, [], [], ++search);
+    }
+
+    // Looks for the text on one page after the other. Nothing is marked if one of them cannot be read. On the pages in
+    // \a unsure the words can stand in a way that is not found.
+    function gather(page: int, text: string, places: var, unsure: var, asked: int) {
+        if (page === sizes.length) {
+            gathering = false;
+            redact(places, false);
+            notice = [places.length ? qsTr("Marked: %1.").arg(amount(places)) : qsTr("Nothing was marked."),
+                unsure.length ? qsTr("Look yourself at page %1, where there can be more.")
+                    .arg(unsure.slice(0, 5).map(one => one + 1).join(", ") + (unsure.length > 5 ? "..." : ""))
+                    : qsTr("Pictures were not searched.")].join(" ");
+            return;
+        }
+        notice = qsTr("Looking through page %1 of %2...").arg(page + 1).arg(sizes.length);
+        const source = reader;
+        source.ask({ do: "find", page: page, text: text, all: true }, answer => {
+            if (asked !== search || source !== reader) {
+                gathering = false;
+                return;
+            }
+            if (answer.problem) {
+                gathering = false;
+                notice = qsTr("Nothing was marked: page %1 cannot be read.").arg(page + 1);
+                return;
+            }
+            const found = answer.places.map(place => ({ page: page,
+                areas: place.filter(area => area[2] > 0 && area[3] > 0) })).filter(place => place.areas.length);
+            gather(page + 1, text, places.concat(found), answer.more ? unsure.concat(page) : unsure, asked);
+        }, true);
+    }
+
+    /*! Has the mouse draw boxes that become black, until Escape or the same menu item. */
+    function startBoxing() {
+        settleField();
+        deselect();
+        boxing = true;
+        notice = qsTr("Draw a box over what is to be redacted. Escape ends it.");
+    }
+
+    function stopBoxing() {
+        boxing = false;
+        box = null;
+    }
+
     // Leaves the field with what was typed in it.
     function settleField() {
         const entry = field;
@@ -654,8 +781,11 @@ FrameWindow {
 
     // Has the reader change the document so, and shows the pages anew.
     function change(next: var, refusal: var) {
+        const seenBefore = changes.filter(Redaction.isSeen), seenAfter = next.filter(Redaction.isSeen);
+        const redrawn = seenBefore.length !== seenAfter.length || seenBefore.some((one, at) => one !== seenAfter[at]);
         changes = next;
-        marks = {};
+        if (redrawn)
+            marks = {};
         askReader({ do: "fill", changes: next }, answer => {
             if (answer.problem) {
                 // What was changed after it is still to be done.
@@ -672,6 +802,9 @@ FrameWindow {
                     return;
             } else {
                 taken = next;
+                // What becomes black is only marked by the window.
+                if (!redrawn)
+                    return;
             }
             ++reader.version;
             // One field can stand on several pages.
@@ -754,20 +887,27 @@ FrameWindow {
             reader.ask(Object.assign({ do: "select", style: chosen.style }, part), answer => {
                 if (selection !== chosen)
                     return;
-                selected[part.page] = { key: key, text: answer.text ?? "", areas: answer.areas ?? [] };
+                selected[part.page] = { key: key, text: answer.text ?? "", areas: answer.areas ?? [],
+                                        failed: !!answer.problem };
                 if (part.page >= first - 1 && part.page <= last + 1)
                     selected = Object.assign({}, selected);
                 if (all && (gathered += selected[part.page].text.length) > mostCopied) {
                     reader.forget("select");
                     gathered = 0;
+                    gathering = false;
                     deselect();
-                    notice = qsTr("That is too much text to copy at once.");
+                    notice = qsTr("That is too much text at once.");
                 }
             }, !!all);
         }
         selected = known;
         if (then)
-            reader.ask({ do: "links", page: parts[0].page }, () => { if (selection === chosen) then(parts); }, true);
+            reader.ask({ do: "links", page: parts[0].page }, () => {
+                if (selection === chosen)
+                    then(parts);
+                else
+                    gathering = false;
+            }, true);
     }
 
     /*! Puts the selected text on the clipboard. */
@@ -801,10 +941,12 @@ FrameWindow {
     /*! Goes to the next place with the text in the bar, or to the one before. */
     function seek(back: bool) {
         const text = bar.text, step = back ? -1 : 1;
+        if (gathering)
+            return;
         notice = "";
         ++search;
         reader.forget("find");
-        if (found && soughtText === text && found.areas[present + step]) {
+        if (found && soughtText === text && found.places[present + step]) {
             present += step;
             showFound();
             return;
@@ -826,12 +968,12 @@ FrameWindow {
         reader.ask({ do: "find", page: at, text: text }, answer => {
             if (asked !== search || !finding)
                 return;
-            if (!answer.areas?.length) {
+            if (!answer.places?.length) {
                 look(at + step, step, text, left - 1, asked);
                 return;
             }
-            found = { page: at, areas: answer.areas };
-            present = step > 0 ? 0 : answer.areas.length - 1;
+            found = { page: at, places: answer.places };
+            present = step > 0 ? 0 : answer.places.length - 1;
             notice = "";
             showFound();
         }, true);
@@ -839,7 +981,7 @@ FrameWindow {
 
     // Moves the pages so that the present place that was found is seen.
     function showFound() {
-        reveal(found.page, found.areas[present]);
+        reveal(found.page, found.places[present][0]);
     }
 
     // Moves the pages so that an area on one of them is seen.
@@ -871,6 +1013,7 @@ FrameWindow {
     info: notice || (saving ? qsTr("Working...") : arranging ? qsTr("Pages: %1, chosen: %2").arg(grid.order.length)
         .arg(grid.chosen.length) : "") || mouse.hint || (sizes.length
         ? qsTr("Page %1 of %2").arg(current + 1).arg(sizes.length) + "  " + Math.round(scale / paper * 100) + " %"
+            + (black.length ? "  " + qsTr("To be redacted: %1").arg(black.length) : "")
         : problem || path === "" ? "" : qsTr("Reading..."))
     implicitWidth: 820
     implicitHeight: 760
@@ -953,23 +1096,27 @@ FrameWindow {
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             preventStealing: true
-            cursorShape: link || mark || under && !["text", "lines", "secret"].includes(under.kind)
-                ? Qt.PointingHandCursor : Qt.IBeamCursor
+            cursorShape: win.boxing ? Qt.CrossCursor
+                : link || mark || under && !["text", "lines", "secret"].includes(under.kind) ? Qt.PointingHandCursor
+                : Qt.IBeamCursor
 
             onPressed: event => {
                 win.settleField();
                 win.fieldBefore = null;
                 view.forceActiveFocus();
                 win.notice = "";
-                win.spot = win.pointed = null;
+                win.spot = win.pointed = win.blackPointed = null;
                 if (event.button === Qt.RightButton) {
                     win.spot = placeAt(event.x, event.y);
+                    win.blackPointed = Redaction.placeAt(win.black, win.spot.page, win.spot.x, win.spot.y);
                     win.pointed = win.markAt(event.x, event.y);
                     menu.openAt(view, event.x - view.contentX, event.y - view.contentY);
                     return;
                 }
                 const before = win.selection?.from ?? from, here = placeAt(event.x, event.y);
                 from = here;
+                if (win.boxing)
+                    return;
                 // A third click soon after a second takes the line.
                 const third = style === "words" && Date.now() - lastPress < Qt.styleHints.mouseDoubleClickInterval;
                 style = third ? "lines" : "letters";
@@ -981,7 +1128,7 @@ FrameWindow {
                     win.deselect();
             }
             onDoubleClicked: event => {
-                if (event.button !== Qt.LeftButton)
+                if (event.button !== Qt.LeftButton || win.boxing)
                     return;
                 style = "words";
                 lastPress = Date.now();
@@ -989,7 +1136,11 @@ FrameWindow {
                 win.select(from, from, style);
             }
             onPositionChanged: event => {
-                if (pressedButtons & Qt.LeftButton && from) {
+                if (pressedButtons & Qt.LeftButton && from && win.boxing) {
+                    // It stays on the page that it began on.
+                    const to = Pages.placeOn(win.places.boxes, win.scale, from.page, event.x, event.y);
+                    win.box = { page: from.page, areas: [Redaction.areaOf(from, to)] };
+                } else if (pressedButtons & Qt.LeftButton && from) {
                     at = Qt.point(event.x - view.contentX, event.y - view.contentY);
                     beyond = at.y < 0 ? at.y : at.y > view.height ? at.y - view.height : 0;
                     const to = placeAt(event.x, event.y);
@@ -1006,6 +1157,14 @@ FrameWindow {
             }
             onReleased: event => {
                 beyond = 0;
+                if (win.boxing && event.button === Qt.LeftButton) {
+                    const drawn = win.box;
+                    win.box = null;
+                    // A hand that shakes draws nothing.
+                    if (drawn && drawn.areas[0][2] > 2 && drawn.areas[0][3] > 2)
+                        win.redact([drawn], false);
+                    return;
+                }
                 if (event.button !== Qt.LeftButton || win.selection)
                     return;
                 const link = win.linkAt(event.x, event.y), entry = win.fieldAt(event.x, event.y);
@@ -1055,8 +1214,10 @@ FrameWindow {
                 picture: drawn?.file ?? ""
                 failed: drawn?.file === ""
                 selected: win.selected[modelData]?.areas ?? []
-                found: win.finding && win.found?.page === modelData ? win.found.areas : []
-                present: win.present
+                found: win.finding && win.found?.page === modelData ? [].concat(...win.found.places) : []
+                present: win.found?.page === modelData ? win.found.places[win.present] ?? [] : []
+                black: [].concat(...win.black.concat(win.box ?? []).filter(place => place.page === modelData)
+                    .map(place => place.areas))
                 fields: (win.fields[modelData] ?? []).filter(win.fillable).map(entry => entry.area)
             }
         }
@@ -1105,6 +1266,14 @@ FrameWindow {
         visible: win.finding
         pixels: win.pixels
         onSought: back => win.seek(back)
+
+        Button {
+            objectName: "redactall"
+            text: qsTr("Redact all")
+            enabled: bar.text.trim() !== "" && !win.saving && !win.gathering
+            pixels: win.pixels
+            onClicked: win.redactAll()
+        }
     }
 
     PageGrid {
@@ -1169,6 +1338,8 @@ FrameWindow {
     ReadingKey { sequence: "Ctrl+0"; onActivated: win.resetSize() }
     ReadingKey { sequence: "Alt+Left"; onActivated: win.back() }
     Key { sequence: "Ctrl+H"; onActivated: if (win.selection) win.highlight(win.selection, "") }
+    Key { sequence: "Ctrl+E"; onActivated: win.redactSelected() }
+    Key { sequence: "Ctrl+Shift+E"; onActivated: win.boxing ? win.stopBoxing() : win.startBoxing() }
     Key { sequence: "Ctrl+M"; onActivated: if (win.sizes.length) win.annotate() }
     Key { sequences: [StandardKey.Copy]; onActivated: win.copy() }
     Key { sequences: [StandardKey.SelectAll]; onActivated: win.selectAll() }
@@ -1197,6 +1368,9 @@ FrameWindow {
         onActivated: {
             if (win.field) {
                 win.leaveField();
+            } else if (win.boxing) {
+                win.notice = "";
+                win.stopBoxing();
             } else if (win.finding) {
                 win.finding = false;
                 view.forceActiveFocus();
@@ -1271,6 +1445,19 @@ FrameWindow {
             keys: "^M"
             enabled: win.sizes.length > 0 && !win.arranging && !win.saving
             onTriggered: win.annotate()
+        }
+        MenuItem {
+            text: qsTr("Redact")
+            keys: "^E"
+            enabled: win.selection !== null && !win.saving && !win.gathering
+            onTriggered: win.redactSelected()
+        }
+        MenuItem {
+            text: qsTr("Redact with boxes")
+            keys: "Shift+^E"
+            enabled: win.sizes.length > 0 && !win.arranging && !win.saving
+            checked: win.boxing
+            onTriggered: win.boxing ? win.stopBoxing() : win.startBoxing()
         }
         MenuItem { line: true }
         MenuItem { text: qsTr("Copy"); keys: "^C"; enabled: win.selection !== null; onTriggered: win.copy() }
@@ -1375,9 +1562,17 @@ FrameWindow {
                 present: win.pointed !== null
                 onTriggered: win.removeMark(win.pointed)
             },
-            MenuItem { line: true; present: win.pointed !== null }
+            MenuItem {
+                text: qsTr("Do not redact this")
+                present: win.blackPointed !== null
+                onTriggered: win.redact([win.blackPointed], true)
+            },
+            MenuItem { line: true; present: win.pointed !== null || win.blackPointed !== null }
         ]
-        items: [].concat(Array.from(marking), Array.from(editMenu.items), line, Array.from(viewMenu.items))
+        // On a mark without those of View: with them it is as high as a small screen, and would come up under the
+        // pointer.
+        items: [].concat(Array.from(marking), Array.from(editMenu.items),
+            win.pointed || win.blackPointed ? [] : [line].concat(Array.from(viewMenu.items)))
     }
 
     FilePicker {
@@ -1422,6 +1617,23 @@ FrameWindow {
             : qsTr("This document is signed. What you added was not there then, and the signature may no longer "
                 + "be taken for valid.")) + " "
             + qsTr("The file as it is now keeps its signature, unless you replace it.")
+        answer: qsTr("Go on")
+        onAnswered: win.askName()
+        onVisibleChanged: Qt.callLater(win.settle)
+    }
+
+    Question {
+        id: final
+        property bool signed: false
+        readonly property var places: win.blackKept()
+        pausing: true
+        title: qsTr("Redact")
+        text: qsTr("To become black: %1. In the new file nothing is left of what was there.").arg(win.amount(places))
+            + "\n\n"
+            + qsTr("These pages become pictures. Bookmarks, notes, attached files, addresses of links and the details "
+                + "of the document are left out, and forms can no longer be filled in.")
+            + (signed ? " " + qsTr("The signature is lost.") : "") + "\n\n"
+            + qsTr("The document as it is now stays, with everything in it.")
         answer: qsTr("Go on")
         onAnswered: win.askName()
         onVisibleChanged: Qt.callLater(win.settle)

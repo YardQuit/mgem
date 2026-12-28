@@ -3,7 +3,10 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Mgem.Toolkit
 
-/*! One page of a PDF: its picture, and marks on what is selected, what was found and what can be filled in. */
+/*!
+    One page of a PDF: its picture, and marks on what is selected, what was found, what can be filled in and
+    what becomes black.
+*/
 Rectangle {
     id: page
 
@@ -15,9 +18,11 @@ Rectangle {
     required property real enlarged
     /*! What is selected, as areas [x, y, width, height] in points. */
     property var selected: []
-    /*! What was found, as such areas, and which of them is the present one. */
+    /*! What was found, as such areas, and those of them that are the present place. */
     property var found: []
-    property int present: -1
+    property var present: []
+    /*! What becomes black when the document is saved, as such areas. It can be read until then. */
+    property var black: []
     /*! What can be filled in, as such areas. */
     property var fields: []
     property PixelGrid pixels: PixelGrid {}
@@ -52,13 +57,17 @@ Rectangle {
         Mark { color: "#285078b4" }
     }
     Repeater {
+        model: page.black
+        Mark { color: "#8c000000"; border.width: 1; border.color: "black" }
+    }
+    component Frame: Mark { color: "transparent"; border.width: 1; border.color: "black" }
+    Repeater {
         model: page.found
-        Mark {
-            required property int index
-            color: "transparent"
-            border.width: index === page.present ? 3 : 1
-            border.color: "black"
-        }
+        Frame {}
+    }
+    Repeater {
+        model: page.present
+        Frame { border.width: 3 }
     }
     Repeater {
         model: page.selected

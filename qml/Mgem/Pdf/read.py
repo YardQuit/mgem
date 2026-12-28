@@ -21,7 +21,9 @@ Each line of the input is a request as JSON, and each has one answer:
         web or for mail, and "refused" for everything else, which is not followed
     {"do": "select", "page": 0, "start": [x, y], "end": [x, y], "style": "letters"}
         {"text": "...", "areas": [...]}, by "letters", "words" or "lines"
-    {"do": "find", "page": 0, "text": "..."}   {"areas": [...]}
+    {"do": "find", "page": 0, "text": "..."}   {"places": [[[x, y, width, height], ...], ...]}
+        with an area for each line that a place goes over. With "all" as true it is looked for in all that is seen on
+        the page, also in fields and stamps, and "more" says whether the words can be there in a way that is not found
     {"do": "fields", "page": 0}   {"fields": [{"field": 65536, "area": [...], "kind": "text", ...}]}
         the fields of the form on a page, in the order of the document. All have a "name", which can be empty,
         "fixed" when they cannot be changed, and a "value". The kinds are "text", "lines" for more than one line
@@ -44,6 +46,13 @@ Each line of the input is a request as JSON, and each has one answer:
         {"mark": "note", "page": 0, "at": [x, y], "text": "..."}
         {"mark": "text", "page": 0, "place": 2, "text": "..."} and {"mark": "remove", "page": 0, "place": 2}
             for other words, or to take away the mark that has this place in the list of "marks" by then, from 0
+        {"mark": "redact", "places": [{"page": 0, "areas": [[x, y, width, height], ...]}, ...]}
+            for places that are black when the document is saved, and nothing is seen of it before. Nothing of what was
+            there is in the new file: a page that has any becomes a picture. So does one that can hide
+            something that is not shown, as in a layer. Of the document no more is kept than what is seen on the
+            other pages, and the links from one page to another. It is never saved over the file that was opened
+        {"mark": "spare", "places": [...]}
+            for some of these places that are to stay after all
     {"do": "signed"}   {"signed": true} when someone has signed the document
     {"do": "save", "pages": [[page, turn], ...], "uri": "...", "how": "new"}   {"path": "..."}
         writes a PDF with these changes and with these pages in this order, each turned to the right
@@ -56,13 +65,14 @@ Each line of the input is a request as JSON, and each has one answer:
 Places are in points from the upper left corner of the page. An answer with a "problem" says what
 went wrong: "password" for a missing or wrong one, "broken", "slow", "missing" for a file that
 cannot be read, or "sandbox" when there is none. There is no reading without the sandbox. For a file that
-was not saved it can also be "exists", "changed", "denied", "kind", "full" or "failed", and "altered" when
+was not saved it can also be "exists", "changed", "denied", "kind", "full", "large" or "failed", and "altered" when
 another program has written into the document itself, so that its pages may not be those that were seen."""
 import contextlib
 import ctypes
 import errno
 import glob
 import json
+import math
 import mmap
 import os
 import re
@@ -76,6 +86,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 
 from gi.repository import Gio, GLib
 
@@ -94,6 +105,12 @@ MOST_MEMORY = 4_000_000_000
 MOST_TEXT = 8_000_000
 # Points in a picture, 4 bytes each.
 MOST_SHOWN = 40_000_000
+# How sharp a page is that becomes a picture, in points of the picture to one of the page: 200 to an inch.
+SHARP = 200 / 72
+# Bytes for all pictures of pages in a new document.
+MOST_PICTURES = 1_000_000_000
+# How far black goes beyond an area, in points of the page. A slanted letter can reach out of its own.
+BEYOND = 1
 MOST_PAGES = 50_000
 # Links or areas on one page.
 MOST_AREAS = 20_000
@@ -255,6 +272,63 @@ def mark(entry):
             "fixed": entry.get("fixed") is not False or len(words) > MOST_NOTE}
 
 
+def redaction(entry, pages):
+    """Returns the place if it is one that can become black, in a document with so many pages."""
+    if not isinstance(entry, dict) or not entry.get("areas"):
+        raise Refused("broken")
+    found = areas(entry["areas"])
+    if any(wide <= 0 or high <= 0 for _, _, wide, high in found):
+        raise Refused("broken")
+    return {"page": int(number(entry.get("page"), 0, pages - 1)), "areas": found}
+
+
+def for_poppler(changes):
+    """Returns the changes without those that say what becomes black, which are not made in the sandbox."""
+    return [one for one in changes if isinstance(one, list) or one["mark"] not in ("redact", "spare")]
+
+
+def blackening(changes):
+    """Returns the areas that become black after these changes, by page."""
+    places = {}
+    for one in changes:
+        if isinstance(one, dict) and one["mark"] in ("redact", "spare"):
+            for place in one["places"]:
+                key = json.dumps(place, sort_keys=True)
+                if one["mark"] == "redact":
+                    places[key] = place
+                else:
+                    places.pop(key, None)
+    found = {}
+    for place in places.values():
+        found.setdefault(place["page"], []).extend(place["areas"])
+    return found
+
+
+def blackened(data, size, shown, black):
+    """Returns the points of a page, of 4 bytes each, as ones of 3 bytes with these areas of the page in black."""
+    width, height = size
+    points = bytearray(width * height * 3)
+    for to, by in enumerate((2, 1, 0)):
+        points[to::3] = data[by::4]
+    across, down = width / shown[0], height / shown[1]
+    rows = {}
+    for left, top, wide, high in black:
+        part = tuple(max(0, min(width, side)) for side in (math.floor((left - BEYOND) * across),
+                                                           math.ceil((left + wide + BEYOND) * across)))
+        for row in range(max(0, math.floor((top - BEYOND) * down)),
+                         min(height, math.ceil((top + high + BEYOND) * down))):
+            rows.setdefault(row, set()).add(part)
+    for row, parts in rows.items():
+        done = 0
+        # Each point once, however many areas there are.
+        for start, end in sorted(parts):
+            start = max(start, done)
+            if end > start:
+                points[(row * width + start) * 3:(row * width + end) * 3] = bytes((end - start) * 3)
+                done = end
+    return points
+
+
 def spot(value):
     """Returns the value if it is a place [x, y]."""
     if not isinstance(value, list) or len(value) != 2:
@@ -281,6 +355,11 @@ def change(entry, pages):
                           for part in parts]}
     if kind == "note":
         return {"mark": kind, "page": page(entry), "at": spot(entry.get("at")), "text": text(entry.get("text"))}
+    if kind in ("redact", "spare"):
+        places = entry.get("places")
+        if not isinstance(places, list) or not 0 < len(places) <= MOST_CHANGES:
+            raise Refused("broken")
+        return {"mark": kind, "places": [redaction(place, pages) for place in places]}
     if kind not in ("text", "remove"):
         raise Refused("broken")
     found = {"mark": kind, "page": page(entry), "place": int(number(entry.get("place"), 0, MOST_AREAS))}
@@ -347,9 +426,10 @@ def wait(files, until, writing=False):
 
 class Sandbox:
     """A script of ours with one file, in bubblewrap: inside.py, or another one. It gets the words after the path of
-    the file, and has room for so many bytes of files of its own, which are in memory."""
+    the file, and has room for so many bytes of files of its own, which are in memory. It can read a folder of
+    pictures."""
 
-    def __init__(self, file, script="inside.py", *words, room=100_000_000):
+    def __init__(self, file, script="inside.py", *words, room=100_000_000, pictures=None):
         self.file = file
         self.filter = seccomp()
         self.command = [
@@ -360,6 +440,7 @@ class Sandbox:
             "--ro-bind-try", "/etc/fonts", "/etc/fonts", "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
             "--dev", "/dev", "--size", str(room), "--tmpfs", "/tmp",
             "--ro-bind", os.path.join(HERE, script), "/run/" + script,
+            *(("--ro-bind", pictures, "/run/pictures") if pictures else ()),
             "--seccomp", str(self.filter), "--remount-ro", "/dev", "--remount-ro", "/", "--chdir", "/",
             "/usr/bin/python3", "-I", "/run/" + script, "/run/file.pdf", *words]
         self.process = None
@@ -397,6 +478,11 @@ class Sandbox:
             self.process.wait()
             self.process = None
 
+    def end(self):
+        """Ends it for good."""
+        self.stop()
+        os.close(self.filter)
+
     def write(self, data, until):
         """Hands over a request. One that is not taken in time is refused."""
         while data:
@@ -426,8 +512,7 @@ class Sandbox:
         except subprocess.TimeoutExpired as error:
             raise Refused("slow") from error
         finally:
-            self.stop()
-            os.close(self.filter)
+            self.end()
 
     def more(self, until):
         """Waits for more of an answer."""
@@ -481,6 +566,8 @@ class Reader:
         # What was changed in the document, one after the other, as "fill" has it. It is kept here, since a
         # sandbox that is ended loses it.
         self.changes = []
+        # A sandbox with the document as it is with all that is on its pages drawn into them, once that is asked for.
+        self.flat = None
         self.drawn = 0
 
     def ask(self, request, expected=0):
@@ -488,7 +575,7 @@ class Reader:
         begun = self.sandbox.process is not None
         try:
             if not begun and request["do"] != "open":
-                self.begin(self.sandbox, self.changes)
+                self.begin(self.sandbox, for_poppler(self.changes))
             answer, data = self.sandbox.ask(request, expected)
         except Refused:
             self.sandbox.stop()
@@ -530,6 +617,7 @@ class Reader:
     def open(self, password, changes=None, state=None):
         """Opens the document, with a password when it is not None, and changes it."""
         now = json.dumps([self.tag, *self.written])
+        self.forget_flat()
         if state not in (None, now):
             raise Refused("altered")
         answer, _ = self.ask({"do": "open", "password": password})
@@ -577,9 +665,42 @@ class Reader:
         return {"text": text(answer.get("text")), "areas": areas(answer.get("areas"))}
 
     def find(self, page, request):
-        """Returns where a text is on a page."""
-        answer, _ = self.ask({"do": "find", "page": page, "text": request["text"]})
-        return {"areas": areas(answer.get("areas"))}
+        """Returns the places where a text is on a page."""
+        asked = {"do": "find", "page": page, "text": request["text"]}
+        answer = self.ask_flat(asked) if request.get("all") else self.ask(asked)[0]
+        if not isinstance(answer.get("places"), list) or len(answer["places"]) > MOST_AREAS:
+            raise Refused("broken")
+        return {"places": [areas(place) for place in answer["places"]], "more": answer.get("more") is not False}
+
+    def ask_flat(self, request):
+        """Asks about the document as it is when it is redacted, with its form and its marks drawn into the pages."""
+        try:
+            if not self.flat:
+                with tempfile.TemporaryDirectory(prefix="mgem-pdf-", dir="/var/tmp") as folder:
+                    with self.filled(folder) or open(self.file, "rb", closefd=False) as old:
+                        most = 2 * os.fstat(old.fileno()).st_size + 50_000_000
+                        # It is kept open for a sandbox that is begun again.
+                        self.flat_file = self.poured(self.rewriter(old.fileno()), {"flat": True}, most,
+                                                     os.path.join(folder, "flat.pdf"))
+                    self.flat = Sandbox(self.flat_file.fileno())
+                    self.begin(self.flat, [])
+            answer, _ = self.flat.ask(request)
+        except OSError as error:
+            self.forget_flat()
+            raise Refused("broken") from error
+        except Refused:
+            self.forget_flat()
+            raise
+        if "problem" in answer:
+            raise Refused("broken")
+        return answer
+
+    def forget_flat(self):
+        """Ends the sandbox of ask_flat, whose document is not as it is now."""
+        if self.flat:
+            self.flat.end()
+            self.flat_file.close()
+            self.flat = None
 
     def fields(self, page, request):
         """Returns the fields of the form on a page."""
@@ -605,14 +726,17 @@ class Reader:
         if len(changes) > MOST_CHANGES:
             raise Refused("broken")
         changes = [change(entry, len(self.pages)) for entry in changes]
-        known = len(self.changes)
+        before, after = for_poppler(self.changes), for_poppler(changes)
+        if after != before:
+            self.forget_flat()
+        known = len(before)
         try:
-            if changes[:known] == self.changes:
-                self.ask({"do": "fill", "changes": changes[known:]})
+            if after[:known] == before:
+                self.ask({"do": "fill", "changes": after[known:]})
             else:
                 # Not every field can be put back to what it was, such as a round button that was off.
                 self.ask({"do": "open", "password": self.password})
-                self.ask({"do": "fill", "changes": changes})
+                self.ask({"do": "fill", "changes": after})
         except Refused:
             # A part of it may be done. The next sandbox begins with what was there before.
             self.sandbox.stop()
@@ -630,13 +754,26 @@ class Reader:
         if self.state() != self.written:
             raise Refused("altered")
 
-    def signed(self):
-        """Returns whether the document is signed."""
+    @staticmethod
+    def rewriter(file, pictures=None):
+        """Returns a sandbox for rewrite.py, with room for copies of the file and for its objects as JSON, which are far
+        longer."""
+        return Sandbox(file, "rewrite.py", room=min(10 * os.fstat(file).st_size + 200_000_000, MOST_MEMORY),
+                       pictures=pictures)
+
+    def told(self, file, request, most):
+        """Returns what rewrite.py tells of a file."""
         try:
-            answer = json.loads(b"".join(Sandbox(self.file, "rewrite.py").pour({"password": self.password}, 1000)))
+            answer = json.loads(b"".join(self.rewriter(file).pour({"password": self.password, **request}, most)))
         except (ValueError, RecursionError) as error:
             raise Refused("broken") from error
-        return {"signed": isinstance(answer, dict) and answer.get("signed") is True}
+        if not isinstance(answer, dict):
+            raise Refused("broken")
+        return answer
+
+    def signed(self):
+        """Returns whether the document is signed."""
+        return {"signed": self.told(self.file, {}, 1000).get("signed") is True}
 
     def save(self, request):
         """Writes the document as a file, with what was changed and its pages in another order."""
@@ -645,20 +782,26 @@ class Reader:
             known = {page for page, turn in pages if 0 <= page < len(self.pages) and turn in (0, 90, 180, 270)}
             if not pages or len(known) != len(pages):
                 raise Refused("broken")
+        black = blackening(self.changes)
         if pages is None and not self.changes or how not in ("new", "unchanged", "any"):
             raise Refused("broken")
         # It can be named in another way, by a link.
         place, own = (os.path.realpath(one.get_path() or one.get_uri()) for one in (file, self.origin))
-        # Told at once, and not after the work.
-        if how == "new" and file.query_exists():
-            raise Refused("exists", own=place == own, target=place if os.path.islink(file.get_path() or "") else "")
+        own_file = place == own
+        # Told at once, and not after the work. What was redacted would be gone for good from the only copy.
+        if black and not own_file:
+            with contextlib.suppress(OSError):
+                # By another name of the same file.
+                own_file = os.path.samestat(os.stat(place), os.fstat(self.file))
+        if how == "new" and file.query_exists() or black and own_file:
+            raise Refused("exists", own=own_file, target=place if os.path.islink(file.get_path() or "") else "")
         if how == "unchanged":
-            how = self.tag if place == own else "any"
+            how = self.tag if own_file else "any"
         self.unaltered()
         try:
             # On the disk, as it can be large.
             with tempfile.TemporaryDirectory(prefix="mgem-pdf-", dir="/var/tmp") as folder:
-                with self.written_anew(folder, pages) as new:
+                with self.written_anew(folder, pages, black) as new:
                     self.unaltered()
                     data = memoryview(mmap.mmap(new.fileno(), 0, access=mmap.ACCESS_READ))
                 # The copy of a private document is private too.
@@ -670,24 +813,77 @@ class Reader:
             raise Refused("full" if error.errno in (errno.ENOSPC, errno.EDQUOT) else "failed") from error
         return {"path": file.get_path() or ""}
 
-    def written_anew(self, folder, pages):
-        """Returns the new document as an open file in the folder. The changes come first, since fields and
-        marks are counted by the page that they are on."""
-        new = None
-        if self.changes:
-            most = 2 * os.fstat(self.file).st_size + 50_000_000
-            new = self.poured(Sandbox(self.file, "inside.py", "write", room=most), {"changes": self.changes}, most,
-                              os.path.join(folder, "filled.pdf"))
-            if not self.continued(new):
-                raise Refused("broken")
-            self.check(new, [[page, 0] for page in range(len(self.pages))], self.changes)
+    def written_anew(self, folder, pages, black):
+        """Returns the new document as an open file in the folder, with these areas of its pages black. The changes
+        come first, since fields and marks are counted by the page that they are on."""
+        new = self.filled(folder)
+        if pages is None and (black or not new):
+            pages = [[page, 0] for page in range(len(self.pages))]
+        if black:
+            with new or open(self.file, "rb", closefd=False) as old:
+                return self.redacted(old.fileno(), folder, pages, black)
         if pages is not None:
             with new or open(self.file, "rb", closefd=False) as old:
                 most = 2 * os.fstat(old.fileno()).st_size + 50_000_000
-                new = self.poured(Sandbox(old.fileno(), "rewrite.py"), {"pages": pages}, most,
+                new = self.poured(self.rewriter(old.fileno()), {"pages": pages}, most,
                                   os.path.join(folder, "new.pdf"))
             self.check(new, pages)
         return new
+
+    def filled(self, folder):
+        """Returns the document with what was filled in and marked as an open file in the folder, or None when there is
+        nothing of that."""
+        changes = for_poppler(self.changes)
+        if not changes:
+            return None
+        most = 2 * os.fstat(self.file).st_size + 50_000_000
+        new = self.poured(Sandbox(self.file, "inside.py", "write", room=most), {"changes": changes}, most,
+                          os.path.join(folder, "filled.pdf"))
+        if not self.continued(new):
+            raise Refused("broken")
+        self.check(new, [[page, 0] for page in range(len(self.pages))], changes)
+        return new
+
+    def redacted(self, old, folder, pages, black):
+        """Returns a new document as an open file in the folder, of which nothing is left where it is black."""
+        hidden = self.told(old, {"hidden": True}, MOST_TEXT).get("hidden")
+        if not isinstance(hidden, list):
+            raise Refused("broken")
+        becoming = black.keys() | {int(number(page, 0, len(self.pages) - 1)) for page in hidden}
+        becoming &= {page for page, _ in pages}
+        drawn = os.path.join(folder, "pictures")
+        os.mkdir(drawn)
+        pictures = []
+        for page in sorted(becoming):
+            pictures.append(self.pictured(old, drawn, page, black.get(page, ())))
+            if sum(entry.stat().st_size for entry in os.scandir(drawn)) > MOST_PICTURES:
+                raise Refused("large")
+        size = os.fstat(old).st_size
+        most = 2 * size + sum(entry.stat().st_size for entry in os.scandir(drawn)) + 50_000_000
+        new = self.poured(self.rewriter(old, drawn), {"pages": pages, "pictures": pictures}, most,
+                          os.path.join(folder, "new.pdf"))
+        self.check(new, pages, pictures=[at for at, (page, _) in enumerate(pages) if page in becoming])
+        return new
+
+    def pictured(self, file, folder, page, black):
+        """Writes a page as a picture for rewrite.py, with these areas black, and returns what it is to know of it. The
+        black is put in here and not in the sandbox."""
+        shown = self.pages[page]
+        sharp = min(SHARP, math.sqrt(MOST_SHOWN / (shown[0] * shown[1])), 60_000 / max(shown))
+        size = [max(1, math.floor(side * sharp)) for side in shown]
+        sandbox = Sandbox(file)
+        try:
+            answer, _ = sandbox.ask({"do": "open", "password": self.password})
+            if "problem" not in answer:
+                answer, data = sandbox.ask({"do": "draw", "page": page, "width": size[0], "height": size[1],
+                                            "signs": False}, size[0] * size[1] * 4)
+            if "problem" in answer or len(data) != size[0] * size[1] * 4:
+                raise Refused("broken")
+        finally:
+            sandbox.end()
+        with open(os.path.join(folder, str(page)), "xb") as picture:
+            picture.write(zlib.compress(blackened(data, size, shown, black)))
+        return [page, *shown, *size]
 
     def poured(self, sandbox, request, most, path):
         """Writes what comes out of a sandbox to a new file, and returns that open."""
@@ -704,9 +900,10 @@ class Reader:
                    for at in range(0, size, piece)) \
             and os.pread(new.fileno(), 32, max(size, os.fstat(new.fileno()).st_size - 32)).rstrip().endswith(b"%%EOF")
 
-    def check(self, file, pages, changes=()):
+    def check(self, file, pages, changes=(), pictures=None):
         """Reads the new document, which is to have the pages that were asked for, the password, and the same as
-        here in the fields and on the pages that were changed."""
+        here in the fields and on the pages that were changed. One with pictures at these places is to have nothing else
+        there, and nothing of the document besides its pages."""
         sandbox = Sandbox(file.fileno())
         try:
             if self.password is not None:
@@ -724,12 +921,13 @@ class Reader:
             there = {page: self.marks_of(page, sandbox.ask) for page in marked}
             if not all(alike(marks, self.marks_of(page, self.ask)) for page, marks in there.items()):
                 raise Refused("broken")
+            if pictures is not None and sandbox.ask({"do": "traces", "pages": pictures})[0].get("traces") != []:
+                raise Refused("broken")
             # Both could have left out the same.
             if not {*words(changes)} <= {one["text"] for marks in there.values() for one in marks}:
                 raise Refused("broken")
         finally:
-            sandbox.stop()
-            os.close(sandbox.filter)
+            sandbox.end()
         if len(found) != len(pages):
             raise Refused("broken")
         for size, (page, turn) in zip(found, pages):
@@ -777,6 +975,7 @@ def main(path, folder):
     finally:
         if reader:
             reader.sandbox.stop()
+            reader.forget_flat()
             shutil.rmtree(reader.folder, ignore_errors=True)
 
 

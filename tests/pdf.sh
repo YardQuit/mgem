@@ -12,7 +12,9 @@
 #   pdf.sh fields   filling in forms in the window
 #   pdf.sh undo     taking that back, and what is asked before it is lost
 #   pdf.sh notes    highlighting and notes by the script, and saving them
+#   pdf.sh redact   what is left in a file that was redacted by the script
 #   pdf.sh marks    highlighting and notes in the window
+#   pdf.sh black    marking what is to be redacted in the window, and saving that
 #   pdf.sh theirs   changing and removing the notes of another program there
 #   pdf.sh late     what is typed while the name is asked for, or while the reader has stopped
 #   pdf.sh pages    moving, turning and taking out pages in the window
@@ -40,10 +42,11 @@ ask() {
     mkdir -p "$work/out"; rm -rf "$work/out"/*
     printf '%s\n' "$@" | python3 -I "$reader" "$file" "$work/out" 2> "$work/errors" | jq -sc "$filter"
 }
-# Prints the colour of a point in a picture of the reader's.
+# Prints the colour of a point in a picture of the reader's, or of several: x y x y...
 colour() { python3 -c 'import gi; gi.require_version("GdkPixbuf", "2.0"); from gi.repository import GdkPixbuf; import sys
-p = GdkPixbuf.Pixbuf.new_from_file(sys.argv[1]); at = int(sys.argv[3]) * p.get_rowstride() + int(sys.argv[2]) * p.get_n_channels()
-print(p.get_pixels()[at:at + 3].hex())' "$@"; }
+p = GdkPixbuf.Pixbuf.new_from_file(sys.argv[1]); data, places = p.get_pixels(), [int(side) for side in sys.argv[2:]]
+places = (y * p.get_rowstride() + x * p.get_n_channels() for x, y in zip(places[::2], places[1::2]))
+print(*(data[at:at + 3].hex() for at in places))' "$@"; }
 
 file() {
     local open='{"do":"open"}' plain="$work/plain.pdf"
@@ -79,9 +82,11 @@ file() {
         "$(ask "$plain" '.[1].text' \
             "$open" '{"do":"select","page":0,"start":[95,55],"end":[100,55],"style":"words"}')" '"quick"'
     check "words are found on their page" \
-        "$(ask "$plain" '.[1:] | map(.areas | length)' \
+        "$(ask "$plain" '.[1:] | map(.places | length)' \
             "$open" '{"do":"find","page":0,"text":"FOX"}' '{"do":"find","page":1,"text":"fox"}' '{"do":"find","page":2,"text":"fox"}')" \
             "[1,1,0]"
+    check "also where the line ends, or is divided there" "$(ask "$work/divided.pdf" '.[1].places | map(length)' "$open" \
+        '{"do":"find","page":0,"text":"alice smith"}')" "[1,2,2]"
     check "nothing but the web and mail is followed" \
         "$(ask "$work/tricks.pdf" '.[1].links | [(map(select(.refused)) | length), (map(.uri // empty))]' \
             "$open" '{"do":"links","page":0}')" \
@@ -175,6 +180,9 @@ save() {
     check "the file is sound" "$(qpdf --check "$new" > /dev/null 2>&1; echo $?)" 0
     keep "$marked" '[[1,0]]' > /dev/null
     check "a heading stays while there is something below it" "$(marks)" "First:-+(Second:1 Web:-) Second again:1"
+    qpdf --object-streams=generate "$work/long.pdf" "$work/packed.pdf"; keep "$work/packed.pdf" '[[100,0],[7,0]]' > /dev/null
+    check "nor do they stay where its objects are packed together" "$(marks)" "Mark 7:2 Mark 100:1"
+    check "which they are again" "$(qpdf --show-xref "$new" | grep -q compressed && echo yes)" yes
     keep "$work/plain.pdf" '[[1,90],[0,180],[2,270]]' > /dev/null
     check "pages are turned" "$(ask "$new" '.[0].pages | map(map(floor))' "$open")" "[[400,600],[400,600],[600,400]]"
     keep "$marked" '[[3,90],[0,0]]' > /dev/null
@@ -464,6 +472,112 @@ PY
 }
 
 # Opens a PDF. The window of 820 x 692 is at 230, 28 then, and the first page of plain.pdf at 372, 94.
+redact() {
+    local open='{"do":"open"}' plain="$work/plain.pdf" secrets="$work/secrets.pdf" new="$work/new.pdf"
+    fill() { echo "{\"do\":\"fill\",\"changes\":[$1]}"; }
+    # Saves with these places black, one on the first page if nothing else is said, after the changes in $also, and with
+    # these pages.
+    store() {
+        fill "${also:+$also,}{\"mark\":\"redact\",\"places\":[${1:-$(black 0 15,80,150,30)}]}${spare:+,{\"mark\":\"spare\",\"places\":[$spare]\}}"
+        echo "{\"do\":\"save\",\"uri\":\"file://${to:-$new}\",\"how\":\"${how:-any}\"${2:+,\"pages\":$2}}"
+    }
+    black() { echo "{\"page\":$1,\"areas\":[[$2]]}"; }
+    # Everything in a file, with its streams as they are meant.
+    inside() { qpdf --qdf --object-streams=disable ${2:+"--password=$2"} "$1" - 2> /dev/null; }
+    words() { ask "$1" '[.[1:][].text]' "${unlock:-$open}" $(for page in ${2:-0 1 2}; do
+        echo "{\"do\":\"select\",\"page\":$page,\"start\":[0,0],\"end\":[600,600],\"style\":\"letters\"}"; done); }
+    # The colours of points on a page, at two points of the picture to one of the page.
+    points() {
+        local file="$1" page="$2" size="$3"; shift 3
+        (printf '%s\n' "${unlock:-$open}" "{\"do\":\"draw\",\"page\":$page,$size}"; sleep 1.5) \
+            | python3 -I "$reader" "$file" "$work/out" > /dev/null &
+        sleep 1
+        colour "$work/out"/*/1.bmp ${@/,/ }
+        wait $!
+    }
+
+    check "the document has a word in each hidden place" "$(inside "$secrets" | grep -aoE 'Secret[A-Za-z]+' | sort -u | wc -l)" 38
+    ask "$secrets" . "$open" "$(store)" > /dev/null
+    check "none is left" "$(inside "$new" | grep -a -i -c secret) $(strings -a "$new" | grep -i -c secret)" "0 0"
+    check "the other pages keep their words" "$(words "$new")" '["","Kept words\nInner words\nSeen value","Third words"]'
+    check "and what they are drawn with" "$(inside "$new" | grep -a -c 'Kept tile')" 1
+    check "a link to another page stays, without its name" "$(ask "$new" '.[1].links | map([.page, .top, .uri])' "$open" \
+        '{"do":"links","page":1}')" "[[2,50.0,null]]"
+    ask "$secrets" . "$open" "$(store "" '[[2,90],[1,0],[0,90]]')" > /dev/null
+    check "so do they in another order" "$(inside "$new" | grep -a -i -c secret) $(words "$new")" \
+        '0 ["Third words","Kept words\nInner words\nSeen value",""]'
+    check "and turned" "$(ask "$new" '.[0].pages' "$open")" "[[200.0,300.0],[200.0,300.0],[300.0,200.0]]"
+    check "without the page that is redacted there is no picture" "$(ask "$secrets" '.[-1].problem // "fine"' "$open" \
+        "$(store "" '[[1,0]]')") $(inside "$new" | grep -a -i -c -E 'secret|/Image')" '"fine" 0'
+
+    ask "$plain" . "$open" "$(store "$(black 0 35,40,120,30),$(black 0 300,500,30,60),$(black 1 40,40,50,30)")" > /dev/null
+    check "what was marked is black, and the rest as it was" "$(points "$new" 0 '"width":800,"height":1200' 80,90 300,130 620,1060 700,1060 5,5)" \
+        "000000 000000 000000 ff0000 ffffff"
+    check "on each page" "$(points "$new" 1 '"width":1200,"height":800' 100,100 5,5) $(words "$new")" '000000 ffffff ["","","The end"]'
+    ask "$plain" . "$open" "$(spare="$(black 0 35,40,120,30)" store "$(black 0 35,40,120,30),$(black 1 40,40,50,30)")" > /dev/null
+    check "a place that is taken back stays" "$(words "$new" | cut -c 1-21)" '["The quick brown fox'
+    ask "$plain" . "$open" "$(spare="$(black 0 35,40,120,30)" store "$(black 0 35,40,120,30)")" > /dev/null
+    check "and with none left the document is saved as it is" "$(ask "$new" '.[1].links | length' "$open" \
+        '{"do":"links","page":0}')" 2
+    ask "$plain" . "$open" "$(store "$(black 0 35,40,120,30)" '[[0,90]]')" > /dev/null
+    check "also when it is turned" "$(points "$new" 0 '"width":1200,"height":800' 1090,100 5,5)" "000000 ffffff"
+
+    ask "$work/form.pdf" . "$open" "$(also="[$(ask "$work/form.pdf" '.[1].fields[0].field' "$open" \
+        '{"do":"fields","page":1}'),\"SecretFilled\"],[$(ask "$work/form.pdf" '.[1].fields[0].field' "$open" \
+        '{"do":"fields","page":0}'),\"Shown\"],{\"mark\":\"note\",\"page\":0,\"at\":[9,9],\"text\":\"SecretNote\"}" \
+        store "$(black 1 15,15,190,30)")" > /dev/null
+    check "what was filled in on another page is seen there, and is no field" "$(words "$new" "0 1" | grep -c Shown) $(
+        ask "$new" '.[1].fields' "$open" '{"do":"fields","page":0}') $(inside "$new" | grep -a -i -c 'secret\|Filled')" '1 [] 0'
+    ask "$work/layers.pdf" . "$open" "$(store)" > /dev/null
+    check "a page with a layer that is off becomes a picture" "$(words "$new") $(inside "$new" | grep -a -c Secret)" '["","","One"] 0'
+    ask "$work/unread.pdf" . "$open" "$(store)" > /dev/null
+    check "so does one that cannot be decoded" "$(ask "$new" '.[0].pages | length' "$open") $(strings -a "$new" | grep -c Secret)" "2 0"
+    # Its words are looked for in what will be seen, with the marks drawn into the pages.
+    local risky="$work/risky.pdf"
+    every() { ask "$risky" '.[1] | [(.places | length), .more]' "$open" "{\"do\":\"find\",\"all\":true,\"page\":$1,\"text\":\"$2\"}"; }
+    check "what is typed on a page by another program is found" "$(every 1 smith)" "[1,false]"
+    check "so is another form of apostrophe" "$(every 5 "o'brien")" "[1,false]"
+    check "it is told where words can be missed" "$(every 5 smith) $(every 4 smith)" "[0,true] [0,false]"
+    ask "$risky" . "$open" "$(store)" > /dev/null
+    check "nothing that was not seen is left on the other pages" "$(inside "$new" | grep -a -o 'Secret[A-Za-z]*' | paste -sd ' ')" ""
+    check "and what was is" "$(words "$new" "$(seq -s ' ' 0 9)")" \
+        "[\"\",\"Smith typed\",\"\",\"\",\"\",\"O’Brien and S m i t h\",\"see /Own\",\"Odd words\",\"\",\"\"]"
+    qpdf --object-streams=generate "$work/long.pdf" "$work/packed.pdf"
+    ask "$work/packed.pdf" . "$open" "$(store "$(black 100 15,80,150,30)")" > /dev/null
+    check "one of a document with its objects packed together" "$(words "$new" "99 100 101")" '["Page 99","","Page 101"]'
+    unlock='{"do":"open","password":"sesame"}'
+    ask "$work/locked.pdf" . "$unlock" "$(store)" > /dev/null
+    check "the password stays" "$(ask "$new" 'map(.problem // "open")' "$open" "$unlock")" '["password","open"]'
+    unlock=""
+
+    local before; before="$(sha256sum < "$plain")"
+    for how in new unchanged any; do
+        check "the document itself is not replaced, with $how" "$(to="$plain" ask "$plain" '.[-1] | [.problem, .own]' "$open" \
+            "$(to="$plain" store)")" '["exists",true]'
+    done; unset how
+    ln "$plain" "$work/twin.pdf"
+    check "nor by another name of the same file" "$(ask "$plain" '.[-1] | [.problem, .own]' "$open" \
+        "$(to="$work/twin.pdf" store)") $(sha256sum < "$plain")" "[\"exists\",true] $before"
+    ln -s "$plain" "$work/link.pdf"
+    check "nor by a link to it" "$(ask "$plain" '.[-1].problem' "$open" "$(to="$work/link.pdf" store)") $(sha256sum < "$plain")" "\"exists\" $before"
+    rm "$new"
+    local wrong
+    for wrong in "$(black 9 1,1,9,9)" "$(black 0 1,1,0,9)" "$(black 0 1,1,9)" '{"page":0,"areas":[]}' '{"page":0}' 5; do
+        check "refused: $wrong" "$(ask "$plain" '.[-1].problem' "$open" "$(store "$wrong")") $(ls "$new" 2> /dev/null)" '"broken" '
+    done
+
+    # A script that says it did what was asked, and has not.
+    mkdir -p "$work/part/Pdf"; cp "$scripts/Pdf/"*.py "$work/part/Pdf/"; cp -r "$scripts/Files" "$work/part/"
+    cat > "$work/part/Pdf/rewrite.py" <<'PY'
+import json, sys
+request = json.loads(sys.stdin.readline())
+print('{"hidden": []}') if "hidden" in request else sys.stdout.buffer.write(open(sys.argv[1], "rb").read())
+PY
+    check "a file with words left on a redacted page is refused" "$(reader="$work/part/Pdf/read.py" ask "$secrets" '.[-1].problem' \
+        "$open" "$(store)") $(ls "$new" 2> /dev/null)" '"broken" '
+    check "nothing is left behind" "$(ls -A /var/tmp | grep -c mgem)" 0
+}
+
 show() {
     hyprctl dismissnotify > /dev/null
     mgem-pdf "$1" > /tmp/pdf.log 2>&1 &
@@ -669,6 +783,35 @@ marks() {
 # Prints where a place on the page of notes.pdf is on the screen.
 over() { echo $((243 + $1 * 1945 / 1000)) $((94 + $2 * 1945 / 1000)); }
 
+black() {
+    local copy="$work/plain.redacted.pdf"
+    words() { ask "$1" '[.[1:][].text]' '{"do":"open"}' $(for page in 0 1 2; do
+        echo "{\"do\":\"select\",\"page\":$page,\"start\":[0,0],\"end\":[600,600],\"style\":\"letters\"}"; done); }
+    # Whether a place on the first page is light, grey as what is marked, or dark. The graphics card does not draw each
+    # shade the same every time.
+    shade() { python3 -c 'import sys; print(["dark", "grey", "light"][(int(sys.argv[1][2:4], 16) + 40) // 110])' \
+        "$(seen "$1" $(at "$2" "$3"))"; }
+    show "$work/plain.pdf"; drag $(at 41 85) $(at 80 85); sleep 0.6; wtype -M ctrl e; sleep 0.6
+    check "what is selected is marked, and can still be read" "$(shade pdf-redact 45 77) $(titles)" "grey plain.pdf *"
+    wtype -M ctrl z; sleep 0.5; check "and no longer" "$(shade pdf-redact 45 77) $(titles)" "light plain.pdf"
+    wtype -M ctrl f; sleep 0.4; wtype fox; point 295 678; click; sleep 1.2
+    check "every place that is found is marked" "$(shade pdf-redact-all 192 48) $(titles)" "grey plain.pdf *"
+    wtype -k Escape; sleep 0.3; wtype -M ctrl -M shift e; sleep 0.3
+    drag $(at 200 150) $(at 300 250); sleep 0.4; wtype -k Escape; sleep 0.3
+    check "a box can be drawn" "$(shade pdf-redact-box 280 230) $(titles)" "grey plain.pdf *"
+    drag $(at 100 300) $(at 180 340); sleep 0.4
+    check "and none after Escape" "$(shade pdf-redact-box 170 330)" light
+    point $(at 192 50); click right; sleep 0.5; seen pdf-redact-menu 0 0 > /dev/null; type -k Down -k Return; sleep 0.5
+    check "one is taken back" "$(shade pdf-redact 192 48)" light
+    wtype -M ctrl s; sleep 1.2; check "it is asked before" "$(titles)" "Redact,plain.pdf *"
+    seen pdf-redact-ask 0 0 > /dev/null
+    wtype -k Return; sleep 0.8; wtype -k Return; sleep 2.4
+    check "the new file has another name, and is shown" "$(titles) $(shade pdf-redacted 280 230) $(words "$copy")" \
+        'plain.redacted.pdf dark ["","","The end"]'
+    check "the old one stays" "$(words "$work/plain.pdf" | grep -c 'quick brown')" 1
+    check "there are no complaints" "$(complaints)" ""
+}
+
 theirs() {
     show "$work/notes.pdf"; point $(over 62 88); click; sleep 0.6; seen pdf-theirs 0 0 > /dev/null
     wtype -M ctrl -k End; wtype " and mine"; point $(over 300 250); click; sleep 0.8
@@ -814,7 +957,7 @@ replace() {
 }
 
 case "${1:-}" in
-    file | text | place | links | locked | save | form | fields | undo | notes | marks | theirs | late | pages | several | keep | replace | lost | cancel | stopped) "$@" ;;
+    file | text | place | links | locked | save | form | redact | fields | undo | notes | marks | black | theirs | late | pages | several | keep | replace | lost | cancel | stopped) "$@" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"

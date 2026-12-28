@@ -16,6 +16,7 @@ import os
 import resource
 import shutil
 import sys
+import unicodedata
 
 import cairo
 import gi
@@ -35,8 +36,17 @@ MARKS = {Poppler.AnnotType.TEXT: "note", Poppler.AnnotType.HIGHLIGHT: "highlight
 FIXED = Poppler.AnnotFlag.READ_ONLY | Poppler.AnnotFlag.LOCKED | Poppler.AnnotFlag.LOCKED_CONTENTS
 # The width and height of the sign of a note.
 SIGN = 24
+# Quotes and hyphens as they are typed, and as they are often printed.
+PLAIN = str.maketrans("\u2018\u2019\u201c\u201d\u2010\u2011", "\'\'\"\"--")
+CURLY = str.maketrans("\'-", "\u2019\u2010")
 # Where a document is written before it goes out. poppler needs a file that it can go back and forth in.
 WRITTEN = "/tmp/written.pdf"
+
+
+def letters(text):
+    """Returns a text without what can differ in how it is set: spaces, ends of lines, hyphens, quotes and case."""
+    text = unicodedata.normalize("NFKC", text).translate(PLAIN).casefold()
+    return "".join(letter for letter in text if letter.isprintable() and letter not in " -")
 
 
 def lengths(area, high):
@@ -130,9 +140,13 @@ class Reader:
         return {"pages": [list(page.get_size()) if page else [612, 792] for page in pages],
                 "title": self.document.get_title() or ""}
 
-    def draw(self, page, width, height):
-        """Returns a page as points of 4 bytes, from the top row down."""
+    def draw(self, page, width, height, signs=True):
+        """Returns a page as points of 4 bytes, from the top row down. Without signs, those of notes and of attached
+        files are not on it, nor in what is drawn later."""
         page = self.document.get_page(page)
+        for entry in [] if signs else page.get_annot_mapping():
+            if entry.annot.get_annot_type() in (Poppler.AnnotType.TEXT, Poppler.AnnotType.FILE_ATTACHMENT):
+                entry.annot.set_flags(entry.annot.get_flags() | Poppler.AnnotFlag.HIDDEN)
         surface = cairo.ImageSurface(cairo.FORMAT_RGB24, width, height)
         context = cairo.Context(surface)
         context.set_source_rgb(1, 1, 1)
@@ -142,6 +156,35 @@ class Reader:
         page.render(context)
         surface.flush()
         return {}, surface.get_data()
+
+    def has(self, kind):
+        """Returns whether the document has anything for an iterator of this kind."""
+        try:
+            return kind.new(self.document) is not None
+        except TypeError:
+            # What Python makes of none.
+            return False
+
+    def traces(self, pages):
+        """Returns what the document has besides its pages, and besides a picture on those with these numbers. What
+        there is of each kind is told by a word."""
+        document = self.document
+        found = [name for name in ("title", "author", "subject", "keywords", "creator", "producer", "metadata")
+                 if getattr(document, "get_" + name)()]
+        found += [name for name, there in (
+            ("files", document.has_attachments()), ("scripts", document.has_javascript()),
+            ("bookmarks", self.has(Poppler.IndexIter)), ("layers", self.has(Poppler.LayersIter)),
+            ("structure", self.has(Poppler.StructureElementIter))) if there]
+        for number in range(document.get_n_pages()):
+            page = document.get_page(number)
+            if page and page.get_form_field_mapping():
+                found.append("fields")
+            kinds = {entry.annot.get_annot_type() for entry in page.get_annot_mapping()} if page else set()
+            if kinds - {Poppler.AnnotType.LINK} or kinds and number in pages:
+                found.append("marks")
+            if number in pages and (not page or page.get_text()):
+                found.append("text")
+        return {"traces": found}
 
     def links(self, page):
         """Returns where the links of a page are, and what they do as far as that is known here."""
@@ -180,10 +223,25 @@ class Reader:
                 "areas": [[part.x, part.y, part.width, part.height] for part in parts]}
 
     def find(self, page, text):
-        """Returns where a text is on a page."""
+        """Returns the places where a text is on a page, with either form of quotes and hyphens. One that goes over the
+        end of a line has an area for each. Whether there can be "more" is told too: words that stand on the page in a
+        way that poppler does not find, or without a size."""
         page = self.document.get_page(page)
         high = page.get_size()[1]
-        return {"areas": [lengths(area, high) for area in page.find_text(text)]}
+        places = {}
+        for words in dict.fromkeys((text, text.translate(PLAIN), text.translate(CURLY))):
+            goes_on = False
+            for area in page.find_text_with_options(words, Poppler.FindFlags.DEFAULT | Poppler.FindFlags.MULTILINE):
+                if not goes_on:
+                    place = []
+                place.append(lengths(area, high))
+                goes_on = area.find_get_match_continued()
+                if not goes_on:
+                    places[json.dumps([[round(side) for side in one] for one in place])] = place
+        whole = [place for place in places.values() if all(wide > 0 and tall > 0 for _, _, wide, tall in place)]
+        wanted = letters(text)
+        return {"places": list(places.values()),
+                "more": bool(wanted) and letters(page.get_text() or "").count(wanted) > len(whole)}
 
     def fields(self, page):
         """Returns the fields of the form on a page, in the order of the document."""

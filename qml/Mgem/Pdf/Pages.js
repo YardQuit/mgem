@@ -48,7 +48,12 @@ function pageAt(boxes, y) {
 
 /** Returns the place at a point of the layout. One beside a page has its nearest edge. */
 function placeAt(boxes, scale, x, y) {
-    const page = pageAt(boxes, y), box = boxes[page];
+    return placeOn(boxes, scale, pageAt(boxes, y), x, y);
+}
+
+/** Returns the place on one page that is nearest to a point of the layout. */
+function placeOn(boxes, scale, page, x, y) {
+    const box = boxes[page];
     const within = (value, most) => Math.max(0, Math.min(most, value)) / scale;
     return { page: page, x: within(x - box.x, box.width), y: within(y - box.y, box.height) };
 }

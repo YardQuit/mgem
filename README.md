@@ -153,9 +153,9 @@ a screen, and Ctrl+G goes to a page by its number. `+` and `-`, or the wheel wit
 fits the page to the width of the window, `2` fits a whole page in it, and `1` or Ctrl+0 resets it to
 its size on paper. All three are in the menu View.
 
-Drag over text to select it, or click twice for a word and three times for a line. Ctrl+C copies
-it, Ctrl+A selects everything and Ctrl+F finds words. A scanned page is a picture and has no text
-to select, unless the scanner added it.
+Drag over text to select it, or click twice for a word and three times for a line. Ctrl+C copies it,
+Ctrl+A selects everything and Ctrl+F finds words, also over the end of a line. A scanned page is a
+picture and has no text to select, unless the scanner added it.
 
 A link within the document goes there, and Alt+Left goes back. For a link to the web or to a mail
 address you are asked first, and see where it leads. Nothing else in a PDF is followed: no
@@ -183,8 +183,32 @@ window, gives the changes up and goes back to the document. Ctrl+S saves the pag
 your document is replaced only if you give its own name and say so. Bookmarks of pages that are
 taken out go with them, except headings with others left below them, and a password stays. If the
 document is signed you are told that the signature will not hold. What you filled in or marked is
-saved with the pages. The document's title, its attached files and, in some documents, words or pictures of a
-page that was taken out stay in the new file, so this is no way to remove a secret.
+saved with the pages. The document's title, its attached files and, in some documents, words or
+pictures of a page that was taken out stay in the new file, so this is no way to remove a secret.
+Redacting is.
+
+Ctrl+E, or Redact in the menu Edit, marks the text you have selected to be redacted. Shift+Ctrl+E lets
+you draw boxes, over a picture or a scanned page, until Escape. Redact all in the bar of Ctrl+F
+marks every place with those words, in the fields of a form and in stamps too. It names the pages where
+they may stand in a way that cannot be marked, such as with spaces between the letters. Go through the
+document before you save: words in a picture are not found, nor is a name that is written in another
+way, and slanted text may need a box. What is marked stays grey and can be read until you save. Ctrl+Z
+takes a mark back, and so does Do not redact this in the menu under the right button.
+
+Ctrl+S then says how many places on how many pages go, and saves a new PDF, `letter.redacted.pdf` for
+`letter.pdf`; your document itself is never replaced. In the new file nothing is left of what is
+black, because each page with such a place becomes a picture, whose text can no longer be selected or
+found. A page that is cropped, or has a layer that is switched off, becomes a picture too. The other pages
+keep their text, and links from one page to another stay. The title and other details, bookmarks,
+notes, attached files, scripts, switched-off layers and the addresses of links are left out. What is in
+a form is drawn on the page and can no longer be changed.
+
+Some things redacting does not do. Text on a page without a mark stays, even where it is hidden under a
+picture or is white on white; Ctrl+F finds it. It does not find text beyond the edge of such a page,
+descriptions that were written into its drawing, or what a photo tells of its camera and place, and those
+stay too. Which letters a font in the file has can tell something of the words that are gone. The length
+of a black place tells how long the words were. And your own document still has everything, so take care
+which of the two you send.
 
 Each PDF is read by [poppler](https://poppler.freedesktop.org) and written by
 [qpdf](https://qpdf.org) in a sandbox, without the network and without sight of your files. If the

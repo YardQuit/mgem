@@ -4,9 +4,13 @@
 "tricks.pdf" with links that want out of the document, "locked.pdf" with the password "sesame", and
 "marked.pdf" with four pages, bookmarks and a signature, which is only in name one, "shared.pdf" with a drawing
 that only its second page shows and both name, "words.pdf" with a bookmark that is a word for qpdf,
-"form.pdf" with a form on two pages, the second of them turned, and "notes.pdf" and "loose.pdf"
-with marks of another program."""
+"form.pdf" with a form on two pages, the second of them turned, "notes.pdf" and "loose.pdf" with marks of another
+program, "secrets.pdf" with a word that begins with Secret in every place that is not the drawing of its other
+pages, "layers.pdf" with one in a layer that is switched off,
+"unread.pdf" with a page that cannot be decoded, "long.pdf" with 150 pages and bookmarks, and
+"divided.pdf" with a name that goes over the ends of lines, and "risky.pdf" with words that are easily missed."""
 import hashlib
+import re
 import sys
 
 import cairo
@@ -199,6 +203,171 @@ def notes():
                     f"<< {note} /Rect [50 300 74 324] /Contents ({'a' * 100_001}) >>"])
 
 
+def stream(means, data):
+    """Returns a stream as an object of a PDF."""
+    return f"<< {means} /Length {len(data)} >>\nstream\n{data}\nendstream"
+
+
+def secrets():
+    """The first page is to be redacted. It has its resources together with the second, as many programs write them."""
+    parts = {}
+
+    def put(name, part):
+        parts[name] = part
+
+    form = "/Type /XObject /Subtype /Form /BBox [0 0 200 300]"
+    tile = "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /Resources << >>"
+    put("catalog", "<< /Type /Catalog /Pages {pages} /Outlines {outlines} /Metadata {xmp} /StructTreeRoot {structure} "
+        "/MarkInfo << /Marked true >> /OpenAction << /S /JavaScript /JS (SecretScript) >> /PageLabels << /Nums [0 << "
+        "/P (SecretLabel) >>] >> /Names << /EmbeddedFiles << /Names [(SecretFileName) {attached}] >> /Dests << /Kids "
+        "[{places}] >> >> /AcroForm << /Fields [{person}] /XFA {xfa} /DR << >> >> /Lang (SecretLanguage) >>")
+    put("pages", "<< /Type /Pages /Kids [{one} {two} {three}] /Count 3 /MediaBox [0 0 200 300] /Resources {resources} >>")
+    put("one", "<< /Type /Page /Parent {pages} /Contents {first} /Thumb {thumb} /PieceInfo << /X << /Private (SecretPiece) "
+        ">> >> /Metadata {xmp} /B [{bead}] /StructParents 0 /Annots [{name} {note}] >>")
+    put("two", "<< /Type /Page /Parent {pages} /Contents [{second} {more}] /PieceInfo << /X << /Private (SecretPiece) >> >> "
+        "/AA << /O << /S /JavaScript /JS (SecretOpened) >> >> /Metadata {xmp} "
+        "/Annots [{seen} {hidden} {jump} {web} {file}] >>")
+    put("three", "<< /Type /Page /Parent {pages} /Rotate 90 /Contents {third} >>")
+    put("resources", "<< /Font << /F {font} /Letters {letters} >> /XObject << /Common {common} /Inner {inner} /Own {own} "
+        ">> /Pattern << /Tile {tile} /Dots {dots} >> /ExtGState << /Soft {soft} >> /Properties << /Told {property} >> "
+        "/Secret#4eame << /X (SecretKind) >> >>")
+    put("font", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /PieceInfo << /X (SecretFont) >> >>")
+    put("letters", "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 9 9] /FontMatrix [1 0 0 1 0 0] /FirstChar 65 /LastChar "
+        "65 /Widths [9] /Encoding << /Differences [65 /a] >> /CharProcs << /a {letter} >> /Resources << >> >>")
+    put("letter", stream("", "9 0 d0 % SecretLetter"))
+    put("first", stream("", "BT /F 20 Tf 20 200 Td (SecretWords) Tj ET /Own Do /Told /Told BDC EMC"))
+    put("second", stream("", "BT /F 20 Tf 20 200 Td (Kept words) Tj ET /Comm#6fn Do"))
+    put("more", stream("", "/Pattern cs /Dots scn 0 0 50 50 re f"))
+    put("third", stream("", "BT /F 20 Tf 20 200 Td (Third words) Tj ET"))
+    # The drawing inside it is named in the resources of the page.
+    put("common", stream(f"{form} /Metadata {{xmp}} /LastModified (SecretDate) /AF [{{attached}}] /Of {{one}}", "/Inner Do"))
+    put("inner", stream(f"{form} /Resources {{resources}}", "BT /F 9 Tf 20 100 Td (Inner words) Tj ET"))
+    put("own", stream(form, "BT /F 9 Tf 20 90 Td (SecretDrawing) Tj ET"))
+    put("tile", stream(tile, "0 0 5 5 re f % SecretTile"))
+    put("dots", stream(tile, "0 0 5 5 re f % Kept tile"))
+    put("soft", "<< /Type /ExtGState /SMask << /S /Alpha /G {mask} >> >>")
+    put("mask", stream(f"{form} /Group << /S /Transparency >>", "0 0 9 9 re f % SecretMask"))
+    put("property", "<< /Said (SecretProperty) >>")
+    put("thumb", stream("/Width 13 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray", "SecretThumb.."))
+    put("bead", "<< /T << /I << /Title (SecretThread) >> >> /N {bead} /V {bead} /P {one} /R [0 0 9 9] >>")
+    put("person", "<< /T (SecretPerson) /Kids [{name} {seen}] >>")
+    look = "/Type /Annot /Subtype /Widget /FT /Tx /F 4 /DA (/F 12 Tf 0 g) /Parent {person}"
+    put("name", f"<< {look} /T (SecretField) /V (SecretValue) /Rect [20 20 180 40] /P {{one}} >>")
+    put("seen", f"<< {look} /T (SecretOther) /TU (SecretTip) /V (Seen value) /DV (SecretDefault) /Rect [20 20 180 40] "
+        "/P {two} /AP << /N {value} /D {down} >> >>")
+    put("value", stream("/Subtype /Form /BBox [0 0 160 20] /Resources << /Font << /F {font} >> >>",
+                        "BT /F 12 Tf 2 5 Td (Seen value) Tj ET"))
+    put("down", stream("/Subtype /Form /BBox [0 0 160 20]", "% SecretDown"))
+    put("hidden", f"<< {look} /T (SecretHidden) /V (SecretHiddenValue) /F 32 /Rect [20 50 180 70] /AP << /N {{down}} >> >>")
+    put("note", "<< /Type /Annot /Subtype /Text /Rect [20 250 44 274] /Contents (SecretNote) >>")
+    put("jump", "<< /Type /Annot /Subtype /Link /Rect [20 190 90 220] /Contents (SecretLink) /Dest (SecretPlace) >>")
+    put("web", "<< /Type /Annot /Subtype /Link /Rect [20 90 90 120] /A << /S /URI /URI (https://example.org/Secret) >> >>")
+    put("file", "<< /Type /Annot /Subtype /FileAttachment /Rect [90 90 99 99] /FS {attached} >>")
+    put("places", "<< /Limits [(SecretPlace) (SecretPlace)] /Names [(SecretPlace) << /D [{three} /XYZ 0 150 0] >>] >>")
+    put("attached", "<< /Type /Filespec /F (SecretFileName) /EF << /F {inside} >> >>")
+    put("inside", stream("/Type /EmbeddedFile", "SecretFile"))
+    put("outlines", "<< /Type /Outlines /First {bookmark} /Last {bookmark} /Count 1 >>")
+    put("bookmark", "<< /Title (SecretBookmark) /Parent {outlines} /Dest [{two} /Fit] >>")
+    put("structure", "<< /Type /StructTreeRoot /K << /S /P /ActualText (SecretStructure) /Pg {one} /K 0 >> >>")
+    put("xmp", stream("/Type /Metadata /Subtype /XML", "<x>SecretXmp</x>"))
+    put("xfa", stream("", "<xfa>SecretXfa</xfa>"))
+    put("info", "<< /Title (SecretTitle) /Author (SecretAuthor) /Company (SecretCompany) >>")
+    put("before", stream("", "BT (SecretOlderState) Tj ET"))
+    places = {name: f"{at} 0 R" for at, name in enumerate(parts, 1)}
+    write("secrets", [re.sub(r"\{(\w+)\}", lambda found: places[found[1]], part) for part in parts.values()],
+          f"/Info {places['info']}")
+
+
+def layers():
+    page = "/Type /Page /Parent 2 0 R /MediaBox [0 0 200 300]"
+    write("layers", ["<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [8 0 R] /D << /OFF [8 0 R] >> >> >>",
+                     "<< /Type /Pages /Kids [3 0 R 4 0 R 9 0 R] /Count 3 /Resources << /Font << /F 7 0 R >> >> >>",
+                     f"<< {page} /Contents 5 0 R >>",
+                     f"<< {page} /Contents 6 0 R /Resources << /Font << /F 7 0 R >> /Properties << /Off 8 0 R >> >> >>",
+                     stream("", "BT /F 20 Tf 20 200 Td (One) Tj ET"),
+                     stream("", "BT /F 20 Tf 20 200 Td (Two) Tj ET /OC /Off BDC BT /F 20 Tf 20 100 Td (SecretLayer) Tj ET EMC"),
+                     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", "<< /Type /OCG /Name (SecretName) >>",
+                     f"<< {page} /Contents 5 0 R >>"])
+
+
+def long():
+    """More objects than are packed together at once, with a bookmark for each page."""
+    pages = range(150)
+    parts = ["<< /Type /Catalog /Pages 2 0 R /Outlines 3 0 R >>",
+             f"<< /Type /Pages /Kids [{' '.join(f'{4 + page} 0 R' for page in pages)}] /Count 150 "
+             "/MediaBox [0 0 200 300] /Resources << /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica "
+             ">> >> >> >>", "<< /Type /Outlines /First 304 0 R /Last 453 0 R /Count 150 >>"]
+    parts += [f"<< /Type /Page /Parent 2 0 R /Contents {154 + page} 0 R >>" for page in pages]
+    parts += [stream("", f"BT /F 20 Tf 20 200 Td (Page {page}) Tj ET") for page in pages]
+    parts += [f"<< /Title (Mark {page}) /Parent 3 0 R /Dest [{4 + page} 0 R /Fit]"
+              f"{f' /Prev {303 + page} 0 R' if page else ''}{f' /Next {305 + page} 0 R' if page < 149 else ''} >>"
+              for page in pages]
+    write("long", parts)
+
+
+def divided():
+    """A name on one line, over the end of a line, and with a hyphen there."""
+    lines = ("Alice Smith was here, and so was Alice", "Smith. The third was Ali-", "ce Smith.")
+    write("divided", ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Contents 4 0 R /Resources << /Font << /F << "
+                      "/Type /Font /Subtype /Type1 /BaseFont /Courier >> >> >> >>",
+                      stream("", "BT /F 12 Tf 14 TL 20 250 Td " + " ".join(f"({line}) '" for line in lines) + " ET")])
+
+
+def risky():
+    """Words that are easily missed, one kind to a page after the first. Those that begin with Secret are not seen."""
+    pages = [
+        # Drawn by marks: typed on the page, and a stamp.
+        ("", "", "/Annots [<< /Type /Annot /Subtype /FreeText /Rect [20 20 180 40] /AP << /N {look} >> >>]"),
+        # A layer that is told of within the resources, and one in the look of a mark.
+        ("/Told /Told BDC BT /F 12 Tf 20 200 Td (SecretRule) Tj ET EMC".replace("/Told /Told", "/OC /Rule"),
+         "/Properties << /Rule << /Type /OCMD /OCGs {layer} /P /AllOff >> >>", ""),
+        ("", "", "/Annots [<< /Type /Annot /Subtype /Stamp /Rect [20 20 180 40] /AP << /N {layered} >> >>]"),
+        ("BT /F 12 Tf 20 200 Td (SecretEdge) Tj ET", "", "/CropBox [0 0 200 150]"),
+        ("BT /F 12 Tf 20 200 Td (O\\222Brien and S m i t h) Tj ET", "", ""),
+        # The name of a drawing that only the first page shows, as a word and as a tag.
+        ("/Own BMC EMC BT /F 12 Tf 20 200 Td (see /Own) Tj ET", "/XObject << /Own {own} >>", ""),
+        ("/Odd Do", "/XObject << /Odd {odd} >>", ""),
+        ("BT /F 12 Tf 20 200 Td (SecretUnder) Tj ET", "", "/Annots [<< /Type /Annot /Subtype /Redact "
+         "/Rect [10 190 190 220] >>]"),
+        ("", "", "/Annots [<< /Type /Annot /Subtype /Widget /FT /Tx /Ff 8192 /T (p) /V (SecretPassword) "
+         "/DA (/F 12 Tf 0 g) /Rect [20 20 180 40] >>]"),
+    ]
+    form = "/Type /XObject /Subtype /Form /BBox [0 0 160 20]"
+    others = {"look": stream(f"{form} /Resources << /Font << /F {{font}} >> >>", "BT /F 12 Tf 2 5 Td (Smith typed) Tj ET"),
+              "layered": stream(f"{form} /OC {{layer}} /Resources << /Font << /F {{font}} >> >>",
+                                "BT /F 12 Tf 2 5 Td (SecretStamp) Tj ET"),
+              "layer": "<< /Type /OCG /Name (SecretName) >>",
+              "own": stream(form, "BT (SecretOwn) Tj ET"),
+              # A needless key makes it look like a table of colours.
+              "odd": stream(f"{form} /N 3 /Resources << /Font << /F {{font}} >> /XObject << /Own {{own}} >> >>",
+                            "BT /F 12 Tf 2 5 Td (Odd words) Tj ET"),
+              "font": "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"}
+    first = 3 + 2 * (len(pages) + 1)
+    places = {name: f"{first + at} 0 R" for at, name in enumerate(others)}
+
+    def tied(part):
+        return re.sub(r"\{(\w+)\}", lambda found: places[found[1]], part)
+
+    whole = [("BT /F 12 Tf 20 200 Td (Front) Tj ET", "", ""), *pages]
+    write("risky", [f"<< /Type /Catalog /Pages 2 0 R /AcroForm << /NeedAppearances true /Fields [] >> /OCProperties << "
+                    f"/OCGs [{places['layer']}] /D << /OFF [{places['layer']}] >> >> >>",
+                    f"<< /Type /Pages /Kids [{' '.join(f'{3 + 2 * at} 0 R' for at in range(len(whole)))}] "
+                    f"/Count {len(whole)} /MediaBox [0 0 200 300] >>",
+                    *(part for at, (content, means, more) in enumerate(whole) for part in (
+                        tied(f"<< /Type /Page /Parent 2 0 R /Contents {4 + 2 * at} 0 R /Resources << /Font << /F {{font}} "
+                             f">> {means} >> {more} >>"), stream("", content))),
+                    *map(tied, others.values())])
+
+
+def unread():
+    page = "/Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Resources << /Font << /F 7 0 R >> >>"
+    write("unread", ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+                     f"<< {page} /Contents 5 0 R >>", f"<< {page} /Contents 6 0 R >>",
+                     stream("", "BT /F 20 Tf 20 200 Td (One) Tj ET"), stream("/Filter /FlateDecode", "Secret"),
+                     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"])
+
+
 plain()
 tricks()
 locked()
@@ -207,3 +376,9 @@ shared()
 words()
 form()
 notes()
+secrets()
+layers()
+unread()
+long()
+divided()
+risky()

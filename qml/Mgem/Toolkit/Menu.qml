@@ -158,7 +158,8 @@ Item {
 
             objectName: "row" + index
             x: menu.edge + menu.padding
-            y: menu.tops[index]
+            // Without a place for a moment when the menu has got fewer items.
+            y: menu.tops[index] ?? 0
             width: menu.width - 2 * x
             height: menu.heightOf(item)
 
