@@ -20,6 +20,11 @@ FrameWindow {
     signal wallpaperChosen(path: string)
     /*! The drive that \a folder is on, a URI, is to be let go. */
     signal ejectRequested(folder: string)
+    /*!
+        A program is to be found for the files \a uris, as OpenWith does. The usual way to open the file has
+        \a failed, or the person wants to choose one.
+    */
+    signal programWanted(uris: var, failed: bool)
 
     readonly property string home: places.home
     readonly property bool atTop: folder === home || folder.replace(/\/$/, "") === Listing.driveOf(folder) || Listing.parentOf(folder) === ""
@@ -93,6 +98,7 @@ FrameWindow {
         id: opener
         onFolderOpened: uri => win.show(uri, "")
         onRefused: reason => win.notice = reason
+        onFailed: uri => win.programWanted([uri], true)
     }
 
     Changes {
@@ -149,6 +155,7 @@ FrameWindow {
         id: menu
 
         MenuItem { text: "Open"; keys: "Enter"; enabled: grid.selected !== null; onTriggered: win.open(grid.selected) }
+        MenuItem { text: "Open with..."; enabled: Listing.oneKind(grid.chosen); onTriggered: win.programWanted(win.chosen, false) }
         MenuItem {
             readonly property string path: grid.selected ? Listing.pathOf(grid.selected.uri) : ""
             text: "Use as wallpaper"

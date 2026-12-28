@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import Mgem.Drives
 import Mgem.Files
 import Mgem.Hyprland
+import Mgem.Launcher
 import Mgem.Settings
 import Mgem.Toolkit
 
@@ -141,6 +142,11 @@ PanelWindow {
                 onTold: (title, text, about) => win.told(title, text, about)
             }
 
+            OpenWith {
+                id: openWith
+                onRefused: reason => win.told(qsTr("Not opened"), reason, "file")
+            }
+
             DesktopIcons {
                 id: files
                 anchors.fill: parent
@@ -152,6 +158,7 @@ PanelWindow {
                 onFolderOpened: uri => win.show(uri)
                 onProgramsOpened: Quickshell.execDetached(["mgem-programs"])
                 onRefused: reason => win.told(qsTr("Not opened"), reason, "file")
+                onProgramWanted: (uris, failed) => openWith.ask(uris, failed)
                 onDriveOpened: item => disks.open(item)
                 onDroppedOnDrive: (uris, item, copy) => disks.use(item, qsTr("Not copied"),
                     (folder, now, over) => files.bring(uris, folder, now, copy, over))

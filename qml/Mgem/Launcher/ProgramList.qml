@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import Mgem.Files
 import Mgem.Toolkit
+import "ProgramRules.js" as ProgramRules
 
 /*! The programs that are installed and have a .desktop file, for whatever shows or starts them. */
 Scope {
@@ -11,20 +12,27 @@ Scope {
 
     /*!
         The programs by name, in the form that FileGrid and PickList have their items. The \c value
-        is the id of the .desktop file.
+        is the id of the .desktop file, \c takes is what ProgramRules.takes says of it, and \c terminal
+        whether it needs a terminal.
     */
     property var items: []
+    /*! Whether the programs have been read. */
+    property bool loaded: false
 
-    /*! Starts the program with this id, in a terminal if it needs one. Returns whether there is one. */
-    function start(id: string): bool {
+    /*!
+        Starts the program with this id, in a terminal if it needs one, with the files \a uris if there are any.
+        Returns whether there is such a program.
+    */
+    function start(id: string, uris: var): bool {
         const entry = DesktopEntries.applications.values.find(entry => entry.id === id);
         if (!entry)
             return false;
-        const command = Array.from(entry.command);
-        Quickshell.execDetached({
-            command: ["sh", script("start.sh"), ...(entry.runInTerminal ? ["kitty", "--"] : []), ...command],
-            workingDirectory: entry.workingDirectory
-        });
+        for (const command of ProgramRules.commands(entry.execString, uris ?? [], entry.name, entry.icon)) {
+            Quickshell.execDetached({
+                command: ["bash", script("start.sh"), ...(entry.runInTerminal ? ["kitty", "--"] : []), ...command],
+                workingDirectory: entry.workingDirectory
+            });
+        }
         return true;
     }
 
@@ -38,6 +46,7 @@ Scope {
         return {
             uri: "program:" + entry.id, value: entry.id, name: Listing.shown(entry.name), key: entry.name.toLowerCase(), detail: Listing.shown(entry.genericName || entry.comment),
             words: [entry.comment, ...entry.keywords].join(" "), folder: false, emblem: "",
+            takes: ProgramRules.takes(entry.execString), terminal: entry.runInTerminal,
             icon: drawn ? entry.icon : "application-x-executable",
             picture: drawn || !entry.icon || path && !files.has(entry.icon) ? "" : path ? Listing.uriOf(entry.icon) : Quickshell.iconPath(entry.icon, true)
         };
@@ -61,8 +70,9 @@ Scope {
                 const told = word => new Set(lines.filter(line => line.startsWith(word + " ")).map(line => line.slice(word.length + 1)));
                 const hidden = told("hide"), files = told("icon");
                 list.items = Listing.sorted(DesktopEntries.applications.values
-                    .filter(entry => entry.name && entry.command.length > 0 && !hidden.has(entry.id))
+                    .filter(entry => entry.name && ProgramRules.words(entry.execString).length > 0 && !hidden.has(entry.id))
                     .map(entry => list.item(entry, files)), "name");
+                list.loaded = true;
             }
         }
     }

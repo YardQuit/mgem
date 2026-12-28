@@ -166,6 +166,18 @@ TestCase {
         verify(!Listing.mayOpen(answer(forged, "application/x-shellscript", "TRUE")));
     }
 
+    function test_one_kind() {
+        const file = (type, more) => Object.assign({ type, readable: true, folder: false }, more);
+        verify(Listing.oneKind([file("text/plain")]));
+        verify(Listing.oneKind([file("a/b"), file("a/b")]));
+        verify(!Listing.oneKind([file("a/b"), file("a/c")]));
+        verify(!Listing.oneKind([]));
+        verify(!Listing.oneKind([file("a/b"), file("a/b", { readable: false })]));
+        verify(!Listing.oneKind([file("inode/directory", { folder: true })]));
+        verify(!Listing.oneKind([file("inode/symlink")]), "a link to nothing");
+        verify(!Listing.oneKind([{ uri: "drive:1", name: "STICK" }]), "what is no file");
+    }
+
     function test_name_stays_one_argument() {
         const uri = "file:///tmp/$(touch%20x);'\"";
         compare(Listing.checkCommand(uri).pop(), uri);

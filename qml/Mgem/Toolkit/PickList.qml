@@ -19,6 +19,10 @@ ListView {
     property string current
     /*! Whether the first one is selected each time the items change, as for what is searched for. */
     property bool first: false
+    /*! Whether one click only selects and two choose. The keyboard then stays where it is, such as in a box to search with. */
+    property bool twice: false
+    /*! The number of items above a line that parts the list, or 0 for no line. */
+    property int parting: 0
     property PixelGrid pixels: PixelGrid {}
     /*! The height of one row, for a list that is to show whole ones. */
     readonly property real rowHeight: pixels.snap(Theme.fontSize + 16)
@@ -164,13 +168,23 @@ ListView {
             color: row.ink
         }
 
+        Rectangle {
+            visible: list.parting > 0 && row.index === list.parting
+            width: parent.width
+            height: list.pixels.line
+            color: Theme.ink
+        }
+
         MouseArea {
             anchors.fill: parent
             onClicked: {
-                list.forceActiveFocus();
                 list.currentIndex = row.index;
+                if (list.twice)
+                    return;
+                list.forceActiveFocus();
                 list.choose();
             }
+            onDoubleClicked: if (list.twice) list.choose()
         }
     }
 }

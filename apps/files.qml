@@ -6,6 +6,7 @@ import Quickshell
 import Quickshell.Io
 import Mgem.Files
 import Mgem.Hyprland
+import Mgem.Launcher
 import Mgem.Settings
 
 ShellRoot {
@@ -21,6 +22,7 @@ ShellRoot {
         folder: Quickshell.env("MGEM_FOLDER")
         onWallpaperChosen: path => notice = settings.save({ wallpaper: path })
         onEjectRequested: folder => ejecting.createObject(window, { drive: Listing.driveOf(folder), folder: folder })
+        onProgramWanted: (uris, failed) => openWith.ask(uris, failed)
         // A copy goes on without the window, which comes back if something is to be said.
         property bool leaving: false
         function leave() {
@@ -40,6 +42,12 @@ ShellRoot {
                 visible = true;
             }
         }
+    }
+
+    OpenWith {
+        id: openWith
+        parentWindow: window
+        onRefused: reason => window.notice = reason
     }
 
     // mgem-shell does it, which knows what is still being done with the drive. The folder of a drive is taken away

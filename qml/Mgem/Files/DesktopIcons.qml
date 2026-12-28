@@ -28,6 +28,11 @@ Item {
     signal programsOpened
     /*! Something was not opened. \a reason is a sentence. */
     signal refused(reason: string)
+    /*!
+        A program is to be found for the files \a uris, as OpenWith does. The usual way to open the file has
+        \a failed, or the person wants to choose one.
+    */
+    signal programWanted(uris: var, failed: bool)
     /*! A drive, one of \l drives, was opened. */
     signal driveOpened(drive: var)
     /*! Files were dropped on a drive, by \a uris. \l bring takes them there once it is mounted. */
@@ -131,6 +136,7 @@ Item {
         id: opener
         onFolderOpened: uri => root.folderOpened(uri)
         onRefused: reason => root.refused(reason)
+        onFailed: uri => root.programWanted([uri], true)
     }
 
     Changes {
@@ -176,6 +182,7 @@ Item {
         id: menu
 
         MenuItem { text: "Open"; keys: "Enter"; enabled: grid.selected !== null; onTriggered: root.open(grid.selected) }
+        MenuItem { text: "Open with..."; enabled: Listing.oneKind(grid.chosen); onTriggered: root.programWanted(root.chosen, false) }
         MenuItem {
             text: root.ejectName || "Eject"
             enabled: root.ejectName !== ""

@@ -145,6 +145,15 @@ Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste, also between MGEM and other progr
 that were cut in another program are copied, and the old ones stay. In the Trash, Put back and Empty
 Trash are under the right button.
 
+"Open with..." there opens a file, or several of one kind, with a program that you choose. The usual
+one stands first, then those that say they open this kind of file, then all others that take files;
+type a part of a name to find one. "Always open this kind of file so" makes it the usual one. That is
+kept in `~/.config/mimeapps.list`, which other desktops read too, so it holds there as well unless
+they have a list of their own. Should you have a `mgem-mimeapps.list` or `hyprland-mimeapps.list` in
+`~/.config`, what it says goes first, and MGEM tells you so. The window also comes when you open a
+file that no program is known for. Scripts and other programs are never started from a file window
+or the desktop, but "Open with..." can give one to a text editor, each time anew.
+
 ## Pictures
 
 Pictures opens with all pictures of your Pictures folder and the folders in it, small, the newest

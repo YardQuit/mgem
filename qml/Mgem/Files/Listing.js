@@ -170,6 +170,12 @@ function mayOpen(output) {
     return !!type && !isProgram(type, last("access::can-execute") !== "FALSE");
 }
 
+/** Whether the items are files, all of one kind and to be read, so that one program can be asked to open them. */
+function oneKind(items) {
+    return items.length > 0 && items.every(item => item.type && item.type === items[0].type && item.readable && !item.folder
+        && !item.type.startsWith("inode/"));
+}
+
 /** Returns the command that opens a file. What the opened program prints goes nowhere, not to the window. */
 function openCommand(uri) {
     return ["sh", "-c", 'exec gio open "$1" >/dev/null 2>&1', "sh", uri];

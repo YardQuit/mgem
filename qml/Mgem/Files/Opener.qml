@@ -13,6 +13,8 @@ Scope {
     signal folderOpened(uri: string)
     /*! The item was not opened. \a reason is a sentence. */
     signal refused(reason: string)
+    /*! The system did not open the file, perhaps since it knows no program for it. */
+    signal failed(uri: string)
 
     /*! Opens an item, as Listing.parse returns it. */
     function open(item: var) {
@@ -69,7 +71,7 @@ Scope {
             running: true
             onExited: code => {
                 if (code !== 0)
-                    root.refused("Cannot be opened. No program for this kind of file may be installed.");
+                    root.failed(uri);
                 opening.destroy();
             }
         }
