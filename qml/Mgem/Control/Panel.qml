@@ -95,6 +95,7 @@ Item {
         { title: qsTr("Devices"), pages: [displays, sounds, powers], programs: [] },
         { title: qsTr("Connections"), pages: [], programs: ["mgem-network", "mgem-bluetooth", "mgem-drives", "gliff"] },
         { title: qsTr("Security"), pages: [prints], programs: ["mgem-firewall", "mgem-ssh", "mgem-users"] },
+        { title: qsTr("Region and time"), pages: [clocks], programs: [] },
         { title: qsTr("About"), pages: [about], programs: [] }
     ]
 
@@ -285,6 +286,15 @@ Item {
                 onChanged: changes => panel.changed(changes)
                 onAddAsked: finger => panel.fingerAsked(finger)
                 onRemoveAsked: finger => panel.fingerRemoved(finger)
+            }
+
+            ClockPage {
+                id: clocks
+                visible: panel.isShown(clocks)
+                width: place.width
+                values: panel.values
+                pixels: panel.pixels
+                onChanged: changes => panel.changed(changes)
             }
 
             AboutPage {

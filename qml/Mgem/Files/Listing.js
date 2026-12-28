@@ -2,6 +2,7 @@
 // Turns what GIO's command "gio list" prints into the items of a file window,
 // and says how folders, sizes and names are shown.
 .pragma library
+.import Mgem.Region as Region
 
 const attributes = ["standard::fast-content-type", "standard::is-symlink", "access::can-read",
                     "access::can-execute", "time::modified"];
@@ -224,17 +225,14 @@ function sorted(items, order) {
 /** Returns a size as text: "48,213 bytes" or "3.2 GB". */
 function sizeText(bytes) {
     if (bytes < 1e6)
-        return Number(bytes).toLocaleString(Qt.locale(), "f", 0) + (bytes === 1 ? " byte" : " bytes");
+        return Region.Format.number(bytes) + (bytes === 1 ? " byte" : " bytes");
     const [unit, name] = [[1e12, "TB"], [1e9, "GB"], [1e6, "MB"]].find(([least]) => bytes >= least);
-    return (bytes / unit).toLocaleString(Qt.locale(), "f", 1) + " " + name;
+    return Region.Format.number(bytes / unit, 1) + " " + name;
 }
 
-// Locale.ShortFormat, a name that a library does not know.
-const shortFormat = 1;
-
-/** Returns a time, in seconds since 1970, in the short form of the system's language, or "" when there is none. */
+/** Returns a time, in seconds since 1970, in the short form of the region, or "" when there is none. */
 function dateText(seconds) {
-    return seconds > 0 ? new Date(seconds * 1000).toLocaleString(Qt.locale(), shortFormat) : "";
+    return seconds > 0 ? Region.Format.moment(new Date(seconds * 1000)) : "";
 }
 
 /**
@@ -247,7 +245,7 @@ function summary(items, chosen = []) {
     if (chosen.length > 1)
         return `${sizeText(chosen.reduce((sum, item) => sum + item.size, 0))} in ${chosen.length} of ${items.length} items.`;
     const bytes = items.reduce((sum, item) => sum + item.size, 0);
-    return `${sizeText(bytes)} used in ${Number(items.length).toLocaleString(Qt.locale(), "f", 0)} item${items.length === 1 ? "" : "s"}.`;
+    return `${sizeText(bytes)} used in ${Region.Format.number(items.length)} item${items.length === 1 ? "" : "s"}.`;
 }
 
 /** Returns the files in a "text/uri-list", or an empty list when something else is in it. */

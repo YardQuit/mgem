@@ -70,7 +70,12 @@ const settingRules = {
     lockAfter: { value: 15, from: 0, to: 120 },
     sleepLocks: { value: true },
     fingerUnlock: { value: true },
-    lid: { value: "", form: /^(|none)$/ }
+    lid: { value: "", form: /^(|none)$/ },
+    clockHours: { value: "", form: /^(|12|24)$/ },
+    clockSeconds: { value: false },
+    clockDate: { value: true },
+    clockWeek: { value: false },
+    weekStart: { value: "", form: /^(|monday|saturday|sunday)$/ }
 };
 
 // The colours of a theme by day and by night.

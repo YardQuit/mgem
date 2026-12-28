@@ -17,7 +17,8 @@ TestCase {
             padNatural: true, padTap: true, padDrag: true, padDragLock: false, padOffTyping: true, repeatDelay: 600,
             repeatRate: 25, layouts: "", layoutSwitch: "", capsLock: "", composeKey: "",
             mainsDim: 10, mainsOff: 15, mainsSleep: 0, batteryDim: 3, batteryOff: 5, batterySleep: 15,
-            powerKey: "", lockAfter: 15, sleepLocks: true, fingerUnlock: true, lid: "" });
+            powerKey: "", lockAfter: 15, sleepLocks: true, fingerUnlock: true, lid: "",
+            clockHours: "", clockSeconds: false, clockDate: true, clockWeek: false, weekStart: "" });
         compare(found.problems.length, 0);
         verify(!found.broken);
     }
@@ -46,6 +47,8 @@ TestCase {
             { tag: "a colour that is none", key: "frameColour", given: "red", value: "theme" },
             { tag: "a desk of ink", key: "deskColour", given: "ink", value: "theme" },
             { tag: "code for a colour", key: "frameColour", given: "#000000\"", value: "theme" },
+            { tag: "hours of no clock", key: "clockHours", given: "13", value: "" },
+            { tag: "a day no week begins with", key: "weekStart", given: "friday", value: "" },
             { tag: "a quote in a font", key: "font", given: "A\"B", value: "Cascadia Mono NF" }
         ];
     }

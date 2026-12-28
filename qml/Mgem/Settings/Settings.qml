@@ -2,13 +2,14 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Mgem.Region
 import Mgem.Toolkit
 import "Look.js" as Look
 
 /*!
     The settings file, ~/.config/mgem/settings.json, and the theme it names. A
-    program has one of these. It dresses the toolkit as the file says and
-    follows the file while the program runs. What cannot be read changes nothing.
+    program has one of these. It dresses the toolkit and
+    sets the region as the file says, and follows the file while the program runs. What cannot be read changes nothing.
 */
 Scope {
     id: settings
@@ -76,6 +77,8 @@ Scope {
         Theme.shadow = values.shadow / 100;
         Theme.iconSheets = values.sheets;
         Theme.iconSize = values.iconSize;
+        Format.hours = values.clockHours;
+        Format.weekStart = values.weekStart;
     }
 
     // Read before the first window is drawn, so that it opens in the right colours.

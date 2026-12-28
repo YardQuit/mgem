@@ -11,6 +11,7 @@ import Quickshell.Wayland
 import Mgem.Fingers
 import Mgem.Hyprland
 import Mgem.Lock
+import Mgem.Region
 import Mgem.Settings
 import Mgem.Shell
 
@@ -129,8 +130,8 @@ ShellRoot {
                 width: implicitWidth
                 height: implicitHeight
                 ratio: surface.screen?.devicePixelRatio ?? 1
-                time: clock.date.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
-                date: clock.date.toLocaleDateString(Qt.locale(), "dddd d MMMM")
+                time: Format.time(clock.date)
+                date: Format.day(clock.date, "dddd d MMMM")
                 name: person.name
                 layout: layouts.text
                 message: auth.message || finger.message

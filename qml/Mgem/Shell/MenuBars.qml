@@ -44,7 +44,7 @@ Scope {
             bar.closeMenus();
     }
 
-    Status { id: computer; volumeStep: root.settings.values.volumeStep }
+    Status { id: computer; values: root.settings.values }
     Layouts { id: keyboardLayouts }
     MenuListener {
         id: listener

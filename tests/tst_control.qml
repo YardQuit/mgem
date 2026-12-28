@@ -104,6 +104,17 @@ Item {
             compare(scene.asked, { dark: false });
         }
 
+        function test_clock() {
+            panel.current = panel.sections.findIndex(section => section.title === "Region and time");
+            press("clockHours-24");
+            compare(scene.asked, { clockHours: "24" });
+            verify(findChild(panel, "clockHours-24").checked);
+            press("clockSeconds-true");
+            compare(scene.asked, { clockSeconds: true });
+            press("weekStart-sunday");
+            compare(scene.asked, { weekStart: "sunday" });
+        }
+
         function test_sheets() {
             press("sheets-3");
             compare(scene.asked, { sheets: 3 });
