@@ -73,8 +73,9 @@ class Own:
                 self.clear_away()
                 raise
         self.file = os.open(self.path, os.O_RDONLY | os.O_CLOEXEC)
-        # Its input comes to an end when this program does.
-        self.guard = subprocess.Popen(["/usr/bin/sh", "-c", 'read -r _; rm -rf -- "$1"', "sh", self.folder],
+        # Its input comes to an end when this program does. At the end of a session it can be told to stop before that.
+        self.guard = subprocess.Popen(["/usr/bin/sh", "-c", 'trap "" TERM INT HUP; read -r _; rm -rf -- "$1"', "sh",
+                                       self.folder],
                                       stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                       start_new_session=True)
 
@@ -87,7 +88,7 @@ class Own:
         fcntl.flock(self.held, fcntl.LOCK_SH)
 
     def clear_away(self):
-        """Removes the folder again when there is no copy in it."""
+        """Removes the folder."""
         shutil.rmtree(self.folder, ignore_errors=True)
         os.close(self.held)
 
@@ -96,7 +97,8 @@ class Own:
         os.close(self.file)
         self.guard.stdin.close()
         self.guard.wait()
-        os.close(self.held)
+        # Something can have ended the other one before it was done.
+        self.clear_away()
 
 
 def clear():

@@ -944,7 +944,20 @@ private() {
     (echo "$open"; sleep 1.5) | sh -c 'echo $$ > "$0"; exec python3 -I "$@"' "$work/ending" "$reader" "$work/clean.pdf" "$work/out" > /dev/null &
     sleep 1; there="$(ls -A /var/tmp | grep -c mgem)"; kill -KILL "$(cat "$work/ending")"; wait
     check "the copy is gone with the program, however that ends" "$there $(ls -A /var/tmp | grep -c mgem)" "1 0"
-    # Another program is still showing the one, however old it is.
+    # Runs a reader, with a command that is given its number and that of the process that waits for its end.
+    beside() {
+        mkfifo "$work/line"; python3 -I "$reader" "$work/clean.pdf" "$work/out" < "$work/line" > /dev/null & local one=$!
+        exec 9> "$work/line"; echo "$open" >&9; sleep 1
+        "$1" $one "$(grep -laz 'read -[r] _; rm' /proc/[0-9]*/cmdline 2> /dev/null | cut -d / -f 3)"
+        exec 9>&-; wait $one 2> /dev/null; sleep 0.3; rm "$work/line"; ls -A /var/tmp | grep -c mgem
+    }
+    told() { kill -TERM $2; sleep 0.2; }
+    told_first() { told "$@"; kill -KILL $1; }
+    gone() { kill -KILL $2; sleep 0.2; }
+    check "also when what waits for that is told to end first" "$(beside told) $(beside told_first) $(beside gone)" "0 0 0"
+    another() { touch -d "2 days ago" /var/tmp/mgem-pdf-*; signable > /dev/null; ls /var/tmp/mgem-pdf-*/own.pdf | wc -l; }
+    check "an old copy that is still shown stays when another file is opened" "$(beside another | paste -sd ' ')" "1 0"
+    # The folder of another program that holds it, and one that nobody does.
     mkdir /var/tmp/mgem-pdf-{left,held}; touch -d "2 days ago" /var/tmp/mgem-pdf-{left,held}
     flock -s /var/tmp/mgem-pdf-held sleep 3 & sleep 0.3
     signable > /dev/null; check "a copy that was left behind is removed, and one in use is not" "$(ls /var/tmp | grep mgem)" mgem-pdf-held
