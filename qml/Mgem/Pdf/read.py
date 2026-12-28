@@ -65,6 +65,15 @@ Each line of the input is a request as JSON, and each has one answer:
         Only one that is "unchanged" has the "signer" with "name", "firm" and "mail", the name of the "issuer" of the
         certificate, and as "trust" whether this computer knows that issuer: "trusted", "expired" when it does and
         the certificate is not valid today, or "unknown". Whether a certificate was taken back is not looked up
+    {"do": "signable"}   {"signed": true}
+        as "signed", or the problem "locked" when the document has a password or limits, which are not signed here, or
+        "forbidden" when these or someone who signed it do not allow another signature
+    {"do": "identity", "path": "...", "password": "..."}   {"signer": {...}, "issuer": "...", "trust": "trusted", ...}
+        whose certificate is in a .p12 or .pfx file, as "signatures" tells it, with the times when it "begins" and
+        "ends" and its "certificate", which tells it from others. The problem is "wrong" for the password, "nokey"
+        for a file without a key and its certificate, "unread" for one that cannot be read, "expired" or "early" when
+        it is not valid today, "unfit" when it is not for signing by a person, and "unsigned" when nothing can be signed
+        with it
     {"do": "save", "pages": [[page, turn], ...], "uri": "...", "how": "new"}   {"path": "..."}
         writes a PDF with these changes and with these pages in this order, each turned to the right
         by 0, 90, 180 or 270 degrees. Without "pages" they stay as they are. "how" is "new" for a file that
@@ -72,6 +81,14 @@ Each line of the input is a request as JSON, and each has one answer:
         and "any" to replace it in any case. "path" is empty for a file in a place that has none. With the
         problem "exists" comes whether it is the "own" file that was opened, and as "target" what it leads to
         when it is a link
+        With "sign" as {"path": "...", "password": "...", "certificate": "...", "seen": ...} the new file is signed with
+        that certificate, as "identity" told it. It is never saved over the file that was opened, and "pages" cannot be
+        changed with it. All of the document as it was is in it, with the signature after that. "seen" is null, or
+        {"page": 0, "area": [...], "words": [...], "ink": ...} for a place on a page where the signature is seen, with
+        the area in it for the name and the time, and null or a drawing with "area", "strokes" and "line", as in
+        "fill".
+        Besides the problems of "signable" and "identity" there are "swapped" when the certificate is another one by
+        then, and "unsigned" when what came out does not hold or anything else in the document would be changed
 
 Places are in points from the upper left corner of the page. An answer with a "problem" says what
 went wrong: "password" for a missing or wrong one, "broken", "slow", "missing" for a file that
@@ -106,6 +123,7 @@ from answers import (MOST_AREAS, MOST_CHANGES, MOST_NOTE, alike, areas, change, 
                      sizes, text)
 from sandbox import MOST_MEMORY, MOST_TEXT, Refused, Sandbox  # noqa: E402
 from signed import SignedFile  # noqa: E402
+from signing import look_at, refuse_unsignable, sign  # noqa: E402
 
 # Points in a picture, 4 bytes each.
 MOST_SHOWN = 40_000_000
@@ -278,6 +296,11 @@ class Reader:
             found = self.signed.checked()
             self.unaltered()
             return {"signatures": found}
+        if name == "signable":
+            refuse_unsignable(self.file, self.password)
+            return {"signed": bool(self.signed.found)}
+        if name == "identity":
+            return look_at(request["path"], request["password"])[0]
         if name == "save":
             return self.save(request)
         page = request["page"]
@@ -435,22 +458,27 @@ class Reader:
     def save(self, request):
         """Writes the document as a file, with what was changed and its pages in another order."""
         pages, how, file = request.get("pages"), request["how"], Gio.File.new_for_uri(request["uri"])
+        wish = request.get("sign")
+        if wish and pages is not None:
+            raise Refused("broken")
         if pages is not None:
             known = {page for page, turn in pages if 0 <= page < len(self.pages) and turn in (0, 90, 180, 270)}
             if not pages or len(known) != len(pages):
                 raise Refused("broken")
         black = blackening(self.changes)
-        if pages is None and not self.changes or how not in ("new", "unchanged", "any"):
+        if pages is None and not self.changes and not wish or how not in ("new", "unchanged", "any"):
             raise Refused("broken")
         # It can be named in another way, by a link.
         place, own = (os.path.realpath(one.get_path() or one.get_uri()) for one in (file, self.origin))
         own_file = place == own
-        # Told at once, and not after the work. What was redacted would be gone for good from the only copy.
-        if black and not own_file:
+        # Told at once, and not after the work. What was redacted would be gone for good from the only copy, and a
+        # document stays as it was before it was signed.
+        other = black or wish
+        if other and not own_file:
             with contextlib.suppress(OSError):
                 # By another name of the same file.
                 own_file = os.path.samestat(os.stat(place), os.fstat(self.file))
-        if how == "new" and file.query_exists() or black and own_file:
+        if how == "new" and file.query_exists() or other and own_file:
             raise Refused("exists", own=own_file, target=place if os.path.islink(file.get_path() or "") else "")
         if how == "unchanged":
             how = self.tag if own_file else "any"
@@ -458,7 +486,7 @@ class Reader:
         try:
             # On the disk, as it can be large.
             with tempfile.TemporaryDirectory(prefix="mgem-pdf-", dir="/var/tmp") as folder:
-                with self.written_anew(folder, pages, black) as new:
+                with self.signed_anew(folder, black, wish) if wish else self.written_anew(folder, pages, black) as new:
                     self.unaltered()
                     data = memoryview(mmap.mmap(new.fileno(), 0, access=mmap.ACCESS_READ))
                 # The copy of a private document is private too.
@@ -469,6 +497,12 @@ class Reader:
         except OSError as error:
             raise Refused("full" if error.errno in (errno.ENOSPC, errno.EDQUOT) else "failed") from error
         return {"path": file.get_path() or ""}
+
+    def signed_anew(self, folder, black, wish):
+        """Returns the document as it is with its changes, and signed, as an open file in the folder."""
+        changed = black or for_poppler(self.changes)
+        with self.written_anew(folder, None, black) if changed else open(self.file, "rb", closefd=False) as old:
+            return sign(old.fileno(), folder, self.password, wish, self.pages)
 
     def written_anew(self, folder, pages, black):
         """Returns the new document as an open file in the folder, with these areas of its pages black. The changes
@@ -631,6 +665,8 @@ def main(path, folder):
             except Refused as refused:
                 answer = {"problem": str(refused), **refused.more}
             print(json.dumps(answer), flush=True)
+            # The next one can be long in coming, and there may be a password in this one.
+            del line
     finally:
         if reader:
             reader.sandbox.stop()

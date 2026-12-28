@@ -56,6 +56,16 @@ function within(shape, area) {
     return [area[0], area[1] + (area[3] - wide / shape) / 2, wide, wide / shape];
 }
 
+/** Returns where a drawing of a shape, or none for 0, and the words of a signature stand in its area. */
+function parts(area, shape) {
+    const edge = Math.min(area[2], area[3]) * 0.06;
+    const [left, top, wide, high] = [area[0] + edge, area[1] + edge, area[2] - 2 * edge, area[3] - 2 * edge];
+    if (!shape)
+        return { ink: null, words: [left, top, wide, high] };
+    const upper = high * 0.62;
+    return { ink: within(shape, [left, top, wide, upper - edge]), words: [left, top + upper, wide, high - upper] };
+}
+
 /** Returns the area that a shape stands in at first, on a page of a size, around a place { x, y } on it. */
 function begin(shape, size, place) {
     const [wide, high] = within(shape, [0, 0, Math.min(180, size[0] / 2), Math.min(120, size[1] / 3)]).slice(2);

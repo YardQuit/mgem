@@ -32,7 +32,6 @@ function told(signature, moment) {
         return qsTr("A signature does not hold: the document, or the signature itself, was changed after signing.");
     if (signature.state === "unchecked")
         return qsTr("There is a signature that cannot be checked. It may be of an old or uncommon kind, or damaged.");
-    const { name, firm, mail } = signature.signer;
     return [
         signature.later ? qsTr("What was signed is unchanged, but something was added to the file after that.")
             : qsTr("The document is as it was signed."),
@@ -40,11 +39,54 @@ function told(signature, moment) {
             : signature.trust === "expired"
             ? qsTr("This computer trusts the issuer of the certificate, but the certificate is not valid today.")
             : qsTr("This computer does not know who issued the certificate, so anyone can have chosen the name in it."),
-        ...[[qsTr("Name in the certificate:"), name], [qsTr("Firm:"), firm], [qsTr("Mail:"), mail],
-            [qsTr("Issuer:"), signature.issuer],
-            [qsTr("Time, by the signer's own clock:"), signature.time ? moment(new Date(signature.time)) : ""]]
-            .filter(([, value]) => value).map(([label, value]) => label + " " + value)
+        ...named(signature),
+        signature.time ? qsTr("Time, by the signer's own clock:") + " " + moment(new Date(signature.time)) : ""
+    ].filter(line => line).join("\n");
+}
+
+// Returns what a certificate says of its owner and its issuer, each on a line of its own.
+function named({ signer, issuer }) {
+    return [[qsTr("Name in the certificate:"), signer.name], [qsTr("Firm:"), signer.firm],
+            [qsTr("Mail:"), signer.mail], [qsTr("Issuer:"), issuer]]
+        .filter(([, value]) => value).map(([label, value]) => label + " " + value);
+}
+
+/** Returns what is known of a certificate to sign with, as read.py tells it. \a moment writes a date and its time. */
+function certificate(identity, moment) {
+    return [
+        identity.trust === "trusted" ? qsTr("This computer trusts the issuer of this certificate.")
+            : qsTr("This computer does not know who issued this certificate. Someone who gets the document may not be "
+                + "able to tell that the signature is yours."),
+        ...named(identity),
+        qsTr("Valid until:") + " " + moment(new Date(identity.ends))
     ].join("\n");
+}
+
+/** Returns the lines of text of a signature by a certificate at a \a date, as signing.py writes them on the page. */
+function lines({ signer }, date) {
+    const two = number => String(number).padStart(2, "0"), ahead = -date.getTimezoneOffset(), far = Math.abs(ahead);
+    return [signer.name || signer.mail || signer.firm,
+        `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} `
+        + `${two(date.getHours())}:${two(date.getMinutes())} `
+        + `${ahead < 0 ? "-" : "+"}${two(Math.floor(far / 60))}:${two(far % 60)}`].filter(line => line);
+}
+
+/** Returns why a document is not signed, for a problem of read.py's. The text is empty if it is not about signing. */
+function refusal(problem) {
+    return {
+        wrong: qsTr("That is not the password of the certificate."),
+        nokey: qsTr("The file has no key to sign with. It has to be the one with your certificate and its key."),
+        unread: qsTr("The file with the certificate cannot be read. It has to be a .p12 or .pfx file."),
+        expired: qsTr("The certificate is no longer valid, so nothing can be signed with it."),
+        early: qsTr("The certificate is not valid yet, so nothing can be signed with it."),
+        unfit: qsTr("The certificate is not one for signing documents."),
+        swapped: qsTr("The certificate is not the one that was shown. Nothing was signed."),
+        locked: qsTr("The document has a password or limits what may be done with it, and cannot be signed here."),
+        forbidden: qsTr("The document does not allow any more signatures."),
+        unsigned: qsTr("No signature could be made that holds. Nothing was saved."),
+        signedown: qsTr("A signed document is saved as another file, never in place of the old one."),
+        broken: qsTr("The document cannot be signed. It may be damaged.")
+    }[problem] ?? "";
 }
 
 /** Returns what is known of all signatures: first of those that are not good, then of the newest. */

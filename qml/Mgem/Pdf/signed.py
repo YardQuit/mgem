@@ -113,6 +113,13 @@ class SignedFile:
                 entry["clear"] = False
             return self.file
 
+    def forget(self):
+        """Takes away the copy that is shown."""
+        if self.shown != self.file:
+            os.close(self.shown)
+            os.unlink(os.path.join(self.folder, "shown.pdf"))
+            self.shown = self.file
+
     def with_digits(self, new):
         """Puts the digits of the signatures back in a file that is the document as it is shown with more after it."""
         with open(new.name, "r+b") as file:

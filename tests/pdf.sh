@@ -14,6 +14,12 @@
 #   pdf.sh notes    highlighting and notes by the script, and saving them
 #   pdf.sh drawn    a signature drawn by hand, by the script, and saving it
 #   pdf.sh signed   checking signatures by the script
+#   pdf.sh sign     signing with a certificate by the script
+#   pdf.sh unsigned what is not signed, and with what
+#   pdf.sh lies     what is made of a sandbox that lies while a document is signed, and of a full disk
+#   pdf.sh look     how a signature is seen on the page, and changes that are signed with it
+#   pdf.sh window   signing in the window
+#   pdf.sh closing  signing with a drawing, and the window closed meanwhile
 #   pdf.sh signer   what the window tells of them
 #   pdf.sh redact   what is left in a file that was redacted by the script
 #   pdf.sh marks    highlighting and notes in the window
@@ -583,6 +589,274 @@ signed() {
         '[101,["unchecked"]]'
 }
 
+# Makes the documents and certificates, and a copy of the scripts that trusts their issuer.
+prepare() {
+    python3 -B "$(dirname "$0")/made_up_signed.py" "$work"
+    mkdir -p "$work/checking/Pdf" "$work/out"; cp "$scripts"/Pdf/*.py "$work/checking/Pdf/"; cp -r "$scripts/Files" "$work/checking/"
+    sed -i "s|^ISSUERS = .*|ISSUERS = \"$work/issuers.pem\"|" "$work/checking/Pdf/signed.py"
+    reader="$work/checking/Pdf/read.py"; open='{"do":"open"}'; new="$work/new.pdf"
+}
+identity() { ask "$work/plain.pdf" "${3:-.[-1].problem // .[-1].signer.name}" "$open" \
+    "{\"do\":\"identity\",\"path\":\"$work/$1.p12\",\"password\":\"${2-sesame}\"}" | tr -d '"'; }
+# Prints the request to sign with a certificate, seen as the second word says, and to save it as the new file.
+signing() { echo "{\"do\":\"save\",\"uri\":\"file://${3:-$new}\",\"how\":\"${4:-any}\",\"sign\":{\"path\":\"$work/$1.p12\",
+    \"password\":\"sesame\",\"certificate\":\"$(openssl x509 -in "$work/$1.pem" -outform DER | sha256sum | cut -d ' ' -f 1)\",
+    \"seen\":${2:-null}}}" | tr -d '\n'; }
+# Signs a document after some requests, and prints what was wrong.
+sign_it() { local file="$1" request; request="$(signing "$2" "${3:-}")"; shift 3
+    rm -f "$new"; ask "$work/$file.pdf" '.[-1].problem // "fine"' "$open" "$@" "$request" | tr -d '"'; }
+signs() { ask "${1:-$new}" '.[-1].signatures | map("\(.state) \(.later) \(.trust) \(.signer.name)") | join(", ")' "$open" \
+    '{"do":"signatures"}' | tr -d '"'; }
+seen_at() { echo "{\"page\":$1,\"area\":$2,\"words\":${3:-$2},\"ink\":${4:-null}}"; }
+
+sign() {
+    prepare
+    check "it is told whose a certificate is" "$(identity anna sesame '.[-1] | [.signer.name, .issuer, .trust, .fitting] | join(",")')" \
+        "Anna Åberg,Made-up Issuer,trusted,true"
+    qpdf --object-streams=generate "$work/plain.pdf" "$work/packed.pdf"
+    for file in plain packed form nowhere; do
+        cp "$work/$file.pdf" "$work/before"; result="$(sign_it $file anna "")"
+        check "a document is signed: $file" "$result $(signs) $(cmp -n "$(stat -c %s "$work/before")" "$work/before" "$new" && echo same)" \
+            "fine $([ $file = nowhere ] && echo "unchanged true trusted Anna Åberg, ")unchanged false trusted Anna Åberg same"
+        check "and is sound" "$(qpdf --check "$new" > /dev/null 2>&1; echo $?) $(cmp "$work/before" "$work/$file.pdf")" \
+            "$(qpdf --check "$work/before" > /dev/null 2>&1; echo $?) "
+    done
+    sign_it packed anna "" > /dev/null
+    check "with a table of the kind that it has" "$(tail -c 2000 "$new" | grep -ac '/Type /XRef') $(sign_it plain anna "" > /dev/null
+        tail -c 1000 "$new" | grep -ac '^trailer')" "$(tail -c 2000 "$work/packed.pdf" | grep -ac '/Type /XRef') $(
+        tail -c 1000 "$work/plain.pdf" | grep -ac '^trailer')"
+    check "one that another has signed stays signed" "$(sign_it twice curve "") $(signs)" \
+        "fine unchanged true trusted Anna Åberg, unchanged true trusted Bo Ek, unchanged false trusted Cu Rve"
+    check "all three are in the form" "$(qpdf --json=2 "$new" | jq -c '[.qpdf[1] | . as $all
+        | .trailer.value."/Root" | $all["obj:" + .].value."/AcroForm"."/Fields"[] | $all["obj:" + .].value."/T"]')" \
+        '["u:Two","u:One","u:Signature1"]'
+    check "so does one that allows it" "$(sign_it open anna "") $(signs)" \
+        "fine unchanged true trusted Anna Åberg, unchanged false trusted Anna Åberg"
+    check "the issuer in between is in it" "$(sign_it plain chain "") $(signs)" "fine unchanged false trusted Анна"
+    check "an old file can be used" "$(cp "$work/anna.pem" "$work/legacy.pem"; sign_it plain legacy "") $(signs)" \
+        "fine unchanged false trusted Anna Åberg"
+    check "and one without a password" "$(identity bare "")" "Anna Åberg"
+    python3 - "$new" "$work" <<'PY'
+import re, sys
+with open(sys.argv[1], "rb") as file: data = file.read()
+start, length, second, rest = map(int, re.findall(rb"/ByteRange \[(\d+) (\d+) (\d+) (\d+)\]", data)[-1])
+with open(sys.argv[2] + "/part", "wb") as file: file.write(data[start:start + length] + data[second:second + rest])
+with open(sys.argv[2] + "/cms", "wb") as file: file.write(bytes.fromhex(data[length + 1:second - 1].decode()))
+PY
+    openssl cms -verify -cades -binary -inform DER -in "$work/cms" -content "$work/part" -CAfile "$work/issuers.pem" -purpose any \
+        > /dev/null 2> "$work/errors"
+    check "it is a CAdES signature" "$(tail -n 1 "$work/errors")" "CAdES Verification successful"
+}
+
+unsigned() {
+    prepare
+    for one in "anna:other:wrong" "nokey:sesame:nokey" "old:sesame:expired" "early:sesame:early" "web:sesame:unfit" \
+            "sealed:sesame:unfit" "missing:sesame:unread"; do
+        IFS=: read -r who word problem <<< "$one"; check "a certificate that is $problem: $who" "$(identity $who $word)" $problem
+    done
+    head -c 5000 /dev/urandom > "$work/junk.p12"; check "or no certificate" "$(identity junk)" unread
+    mkfifo "$work/pipe.p12"; check "or a pipe" "$(identity pipe)" unread
+    signable() { ask "$1" '.[-1].problem // "fine"' "${2:-$open}" '{"do":"signable"}' | tr -d '"'; }
+    qpdf --encrypt "" boss 256 --modify=none -- "$work/plain.pdf" "$work/limited.pdf"
+    qpdf --encrypt "" boss 256 -- "$work/plain.pdf" "$work/lenient.pdf"
+    check "a document that may be signed" "$(signable "$work/plain.pdf") $(signable "$work/anna.pdf") $(signable "$work/open.pdf")" "fine fine fine"
+    check "one that was certified, or shut by a signer" "$(signable "$work/certified.pdf") $(signable "$work/shut.pdf")" "forbidden forbidden"
+    check "one with limits, or a password" "$(signable "$work/limited.pdf") $(signable "$work/lenient.pdf") $(
+        signable "$work/locked.pdf" '{"do":"open","password":"sesame"}')" "forbidden locked locked"
+    check "they are not signed either" "$(for file in certified shut limited lenient; do sign_it $file anna ""; ls "$new" 2>/dev/null; done | paste -sd ,)" \
+        "forbidden,forbidden,forbidden,locked"
+    check "nor is anything with a certificate that is over" "$(sign_it plain old "") $(ls "$new" 2> /dev/null)" "expired "
+    cp "$work/curve.pem" "$work/kept.pem"; cp "$work/anna.pem" "$work/curve.pem"
+    check "or with another than was shown" "$(sign_it plain curve "") $(ls "$new" 2> /dev/null)" "swapped "; cp "$work/kept.pem" "$work/curve.pem"
+    check "the document itself is not replaced" "$(before="$(md5sum < "$work/plain.pdf")"
+        ask "$work/plain.pdf" '.[-1] | [.problem, .own]' "$open" "$(signing anna "" "$work/plain.pdf")"
+        [ "$before" = "$(md5sum < "$work/plain.pdf")" ] && echo same)" '["exists",true]
+same'
+    check "nor signed with its pages in another order" "$(ask "$work/plain.pdf" '.[-1].problem' "$open" \
+        "$(signing anna | sed 's/{/{"pages":[[1,0]],/')")" '"broken"'
+    for wrong in '{}' '{"page":9,"area":[0,0,9,9],"words":[0,0,9,9]}' '{"page":0,"area":[0,0,0,9],"words":[0,0,9,9]}' '5'; do
+        check "nor seen at $wrong" "$(sign_it plain anna "$wrong") $(ls "$new" 2> /dev/null)" "broken "
+    done
+}
+
+lies() {
+    prepare
+    # The password is looked for in all command lines and environments while a document is signed, and in files after it.
+    python3 - "$work/spied" <<'PY' &
+import glob, sys, time
+found, until = set(), time.monotonic() + 4
+while time.monotonic() < until:
+    for path in glob.glob("/proc/[0-9]*/cmdline") + glob.glob("/proc/[0-9]*/environ"):
+        try:
+            with open(path, "rb") as file: data = file.read()
+        except OSError: continue
+        if b"signer.py" in data: found.add("signer.py")
+        if b"correct horse" in data: found.add(path)
+open(sys.argv[1], "w").write(" ".join(sorted(found)))
+PY
+    spy=$!; sleep 0.3
+    openssl pkcs12 -export -in "$work/anna.pem" -inkey "$work/anna.key" -out "$work/spied.p12" -passout file:<(echo "correct horse")
+    cp "$work/anna.pem" "$work/spied.pem"
+    # By the shell itself, as another program would have the password in its command line.
+    local request; request="$(signing spied)"
+    printf '%s\n' "$open" "${request/sesame/correct horse}" | python3 -I "$reader" "$work/plain.pdf" "$work/out" \
+        2> "$work/errors" | jq -r '.problem // "fine"' | tail -1 > "$work/result"
+    wait $spy; check "the password is in no command line or environment" "$(cat "$work/result" "$work/spied")" "fine
+signer.py"
+    check "nor left in a file" "$(grep -rl "correct horse" "$work" /tmp /var/tmp "$XDG_RUNTIME_DIR" ~ 2> /dev/null | sort -u)" ""
+
+    # Something else in the place of append.py or signer.py. None of what they say is saved.
+    instead() { cp "$work/checking/Pdf/$1" "$work/real.py"; cat > "$work/checking/Pdf/$1"; sign_it "${2:-plain}" anna ""
+        ls "$new" 2> /dev/null; cp "$work/real.py" "$work/checking/Pdf/$1"; }
+    changed() { python3 -c 'import sys
+text = open(sys.argv[1]).read(); assert sys.argv[2] in text; print(text.replace(sys.argv[2], sys.argv[3]))' "$work/checking/Pdf/$1" "$2" "$3"; }
+    # What each of the two can see: all files outside the system's own, and the network.
+    look='import os, socket, sys
+request = sys.stdin.readline()
+found = [os.path.join(top, name) for top, _, names in os.walk("/")
+         if not top.startswith(("/usr", "/dev", "/etc")) for name in names]
+text = request + "".join(open(path, "rb").read().decode("latin-1") for path in found
+                         if not path.endswith((".py", ".pem")))
+try:
+    socket.socket()
+    reach = "a network"
+except PermissionError:
+    reach = "no network"
+print(NAME, "sesame" in text, "%PDF-" in text, *sorted(found), reach, file=sys.stderr)
+'
+    spying() { cp "$work/checking/Pdf/$1" "$work/real.py"; { echo "NAME = \"$1\"; $look" | sed 's/^NAME = "\(.*\)"; /NAME = "\1"\n/'; } > "$work/checking/Pdf/$1"
+        # What a sandbox complains of is dropped otherwise.
+        sed -i 's/stderr=subprocess.DEVNULL/stderr=None/' "$work/checking/Pdf/sandbox.py"
+        printf '%s\n' "$open" "$2" | python3 -I "$reader" "$work/plain.pdf" "$work/out" 2>&1 > /dev/null \
+            | grep -E "^$1|Error"
+        cp "$scripts/Pdf/sandbox.py" "$work/checking/Pdf/"; cp "$work/real.py" "$work/checking/Pdf/$1"; }
+    check "the one with the key sees no PDF" "$(spying signer.py "{\"do\":\"identity\",\"path\":\"$work/anna.p12\",\"password\":\"sesame\"}")" \
+        "signer.py True False /run/file.pdf /run/issuers.pem /run/signatures.py /run/signer.py no network"
+    check "the one with the PDF no key" "$(spying append.py '{"do":"signable"}')" \
+        "append.py False True /run/append.py /run/file.pdf /run/rewrite.py no network"
+    check "what is no addition" "$(instead append.py <<< 'print("{}")')" broken
+    write='sys.stdout.buffer.write(appended(path, document, request))'
+    whole='sys.stdout.buffer.write(open(path, "rb").read().replace(b"fox", b"cat") + appended(path, document, request))'
+    changed append.py "$write" "$whole" > "$work/lie.py"
+    check "the old bytes written anew by the sandbox" "$(instead append.py < "$work/lie.py")" unsigned
+    changed append.py "return {**changed, field" 'changed[page] = {**document.table(changed.get(page) or page), "/MediaBox": [0, 0, 300, 600]}
+    return {**changed, field' > "$work/lie.py"
+    check "a page that is changed on the way" "$(instead append.py < "$work/lie.py")" unsigned
+    changed append.py "return {**changed, field" 'name = next(names); changed[name] = drawing([0, 0, 1, 1], "0 0 1 rg 50 50 90 90 re f")
+    old = sheet["/Contents"]
+    changed[page] = {**(changed.get(page) or sheet), "/Contents": [*(old if isinstance(old, list) else [old]), name]}
+    return {**changed, field' > "$work/lie.py"
+    check "something drawn on it" "$(instead append.py < "$work/lie.py")" unsigned
+    changed append.py 'text = request["signature"].encode()' 'text = request["signature"].encode() + b" % /ByteRange [0 1 2 3]"' > "$work/lie.py"
+    check "a second range" "$(instead append.py < "$work/lie.py")" broken
+    changed append.py 'text = request["signature"].encode()' 'text = request["signature"].replace("/M (D:2", "/M (D:1").encode()' > "$work/lie.py"
+    check "another signature than was asked for" "$(instead append.py < "$work/lie.py")" broken
+    changed signer.py '"signature": digits,' '"signature": digits[:-2] + "00",' > "$work/lie.py"
+    check "a signature that does not hold" "$(instead signer.py < "$work/lie.py")" unsigned
+    changed signer.py '"signature": digits,' '"signature": "zz",' > "$work/lie.py"
+    check "one that is no signature" "$(instead signer.py < "$work/lie.py")" broken
+    check "one that says nothing" "$(instead signer.py <<< 'import sys; sys.exit(1)')" broken
+    # The disk that the new file is made on is full, and then the one that it is saved to.
+    mkdir -p /dev/shm/full; sed -i 's|dir="/var/tmp"|dir="/dev/shm/full"|' "$reader"
+    head -c 100G /dev/zero > /dev/shm/filling 2> /dev/null
+    check "a full disk" "$(sign_it plain anna "") $(ls "$new" 2> /dev/null; ls -A /dev/shm/full)" "full "
+    sed -i 's|dir="/dev/shm/full"|dir="/var/tmp"|' "$reader"
+    check "also where it is saved" "$(ask "$work/plain.pdf" '.[-1].problem' "$open" "$(signing anna "" /dev/shm/new.pdf new)") $(
+        ls /dev/shm/new.pdf 2> /dev/null)" '"full" '; rm -r /dev/shm/filling /dev/shm/full
+    check "nothing is left behind" "$(ls -A /var/tmp | grep -c mgem) $(ls -A "$work/out")" "0 "
+}
+
+look() {
+    prepare; local ink='{"area":[60,300,100,40],"strokes":[[[0,0],[1,1]]],"line":4}'
+    # Draws a page of the new file and prints the colours at places on it.
+    shown() { (printf '%s\n' "$open" "{\"do\":\"draw\",\"page\":$1,\"width\":$2,\"height\":$3}"; sleep 1.5) \
+        | python3 -I "$reader" "$new" "$work/out" > /dev/null & sleep 1.2; colour "$work/out"/*/1.bmp $4; wait; }
+    dark() { (printf '%s\n' "$open" "{\"do\":\"draw\",\"page\":$1,\"width\":$2,\"height\":$3}"; sleep 1.5) \
+        | python3 -I "$reader" "$new" "$work/out" > /dev/null & sleep 1.2; python3 -c 'import gi, glob, sys
+gi.require_version("GdkPixbuf", "2.0"); from gi.repository import GdkPixbuf
+p = GdkPixbuf.Pixbuf.new_from_file(glob.glob(sys.argv[1])[0]); d, r, n = p.get_pixels(), p.get_rowstride(), p.get_n_channels()
+left, top, wide, high = map(int, sys.argv[2:])
+s = [(x, y) for y in range(p.get_height()) for x in range(p.get_width()) if max(d[y * r + x * n:y * r + x * n + 3]) < 100]
+i = [(x, y) for x, y in s if left - 1 <= x <= left + wide + 1 and top - 1 <= y <= top + high + 1]
+across, down = [x for x, _ in i], [y for _, y in i]
+print(min(across) - left < 3, max(across) - min(across) > max(down) - min(down), len(s) == len(i))' \
+        "$work/out/*/1.bmp" $4; wait; }
+    check "a signature is seen where it was put" "$(sign_it plain anna "$(seen_at 0 "[50,290,200,90]" "[60,345,180,30]" "$ink")") $(
+        shown 0 400 600 "110 320 60 300 159 339 159 301")" "fine 000000 000000 000000 ffffff"
+    check "and signed" "$(signs)" "unchanged false trusted Anna Åberg"
+    # Pages that are turned, and cropped, and have nothing else on them.
+    python3 - "$work" <<'PY'
+import sys
+sys.argv = ["", sys.argv[1]]
+for turn in (0, 90, 180, 270):
+    parts = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 /Rotate %d >>" % turn,
+             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 500] /CropBox [50 60 350 460] >>"]
+    data, places = b"%PDF-1.4\n", []
+    for at, part in enumerate(parts, 1):
+        places.append(len(data)); data += f"{at} 0 obj\n{part}\nendobj\n".encode()
+    start = len(data)
+    data += b"xref\n0 4\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % place for place in places)
+    open(f"{sys.argv[1]}/turned{turn}.pdf", "wb").write(data + b"trailer << /Size 4 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % start)
+PY
+    for turn in 0 90 180 270; do
+        size="300 400"; [ $((turn % 180)) = 0 ] || size="400 300"
+        check "it stands upright on a page turned by $turn" "$(sign_it turned$turn anna "$(seen_at 0 "[20,30,160,40]")") $(
+            dark 0 $size "20 30 160 40")" "fine True True True"
+    done
+    # What is not saved yet is signed with the rest, and older signatures are as they were.
+    note='{"do":"fill","changes":[{"mark":"note","page":0,"at":[50,50],"text":"Seen"}]}'
+    check "changes are a part of what is signed" "$(sign_it twice anna "" "$note") $(signs) $(ask "$new" '.[-1].marks | map(.text) | join(",")' \
+        "$open" '{"do":"marks","page":0}')" \
+        'fine unchanged true trusted Anna Åberg, unchanged true trusted Bo Ek, unchanged false trusted Anna Åberg "Seen"'
+    redact='{"do":"fill","changes":[{"mark":"redact","places":[{"page":0,"areas":[[40,45,200,20]]}]}]}'
+    check "also what is redacted" "$(sign_it plain anna "" "$redact") $(signs) $(shown 0 400 600 "100 55")" "fine unchanged false trusted Anna Åberg 000000"
+    # Ended while it signs.
+    rm -f "$new"; (echo "$open"; signing anna; echo; sleep 3) \
+        | sh -c 'echo $$ > "$0"; exec python3 -I "$@"' "$work/ending" "$reader" "$work/plain.pdf" "$work/out" > /dev/null &
+    for _ in $(seq 400); do ls /var/tmp/mgem-pdf-*/signed.pdf > /dev/null 2>&1 && break; sleep 0.01; done
+    there="$(ls /var/tmp | grep -c mgem)"; kill -TERM "$(cat "$work/ending")"; wait
+    check "one that is ended leaves nothing" "$there $(ls "$new" 2> /dev/null; ls -A /var/tmp | grep -c mgem) $(ls -A "$work/out")" "1 0 "
+}
+
+# Opens the window that signs, and the certificate that is alone in the home folder, with its password.
+unlock() { point 88 14; click; sleep 0.6; seen "$1-menu" 0 0 > /dev/null
+    type $(for _ in $(seq "$2"); do echo -k Down; done) -k Return
+    sleep 1.5; seen "$1-picker" 0 0 > /dev/null; type x -k Return; sleep 1.2; seen "$1-password" 0 0 > /dev/null; }
+window() {
+    python3 -B "$(dirname "$0")/made_up_signed.py" "$work"; cp "$work/anna.p12" ~/xanna.p12
+    open='{"do":"open"}'; reader="$scripts/Pdf/read.py"
+    show "$work/twice.pdf"; unlock pdf-sign 4
+    check "the password is asked for" "$(titles)" "Password of the certificate,twice.pdf"
+    type other -k Return; sleep 1.2; check "and again after a wrong one" "$(titles)" "Password of the certificate,twice.pdf"
+    seen pdf-sign-wrong 0 0 > /dev/null; type sesame -k Return; sleep 1.5
+    check "then the certificate is shown" "$(titles)" "Sign,twice.pdf"; seen pdf-sign 0 0 > /dev/null
+    type -k Return; sleep 1; seen pdf-sign-place 0 0 > /dev/null; check "the box is placed" "$(titles)" "twice.pdf"
+    type -k Down -k Down -k Return; sleep 1.2; seen pdf-sign-name 0 0 > /dev/null; type -k Return; sleep 4
+    seen pdf-sign-done 0 0 > /dev/null
+    check "the signed one is shown" "$(titles)" "twice.signed.pdf"
+    check "it is signed" "$(signs "$work/twice.signed.pdf" | tr , '\n' | tail -n 1)" " unchanged false unknown Anna Åberg"
+    check "there are no complaints" "$(complaints)" ""
+}
+
+closing() {
+    local file=~/.local/share/mgem/signature.json
+    python3 -B "$(dirname "$0")/made_up_signed.py" "$work"; cp "$work/bare.p12" ~/xanna.p12
+    open='{"do":"open"}'; reader="$scripts/Pdf/read.py"; mkdir -p "${file%/*}"
+    echo '{"shape":2,"strokes":[[[0,0],[0.5,1],[1,0]]]}' > "$file"
+    show "$work/anna.pdf"
+    unlock pdf-closing 4; check "a certificate without a password is shown at once" "$(titles)" "Sign,anna.pdf"
+    # The second of the choices, with the drawing that was kept.
+    point 625 446; click; sleep 0.4; seen pdf-closing-look 0 0 > /dev/null; type -k Return; sleep 1
+    check "then there is the drawing" "$(titles)" "Draw signature,anna.pdf"; type -k Return; sleep 1
+    point 300 650; click; sleep 0.5; seen pdf-closing-place 0 0 > /dev/null
+    check "a click beside the box does not sign" "$(titles)" "anna.pdf"
+    type -k Return; sleep 1.2; type -k Return; sleep 0.3; wtype -M ctrl w; sleep 5
+    check "closed while it signs, it is saved first" "$(titles) $(signs "$work/anna.signed.pdf")" \
+        " unchanged true unknown Anna Åberg, unchanged false unknown Anna Åberg"
+    check "nothing is left behind" "$(ls -A /var/tmp | grep -c mgem) $(ls "$XDG_RUNTIME_DIR" | grep -c mgem-pdf)" "0 0"
+    check "there are no complaints" "$(complaints)" ""
+}
+
 signer() {
     python3 -B "$(dirname "$0")/made_up_signed.py" "$work"
     # Opens the menu File and goes to its third line, past the two that can be chosen above it.
@@ -595,8 +869,8 @@ signer() {
     check "also of one that does not hold" "$(told pdf-altered)" "Signatures,altered.pdf"
     type -k Return; sleep 0.5
     wtype -M ctrl w; sleep 0.8; show "$work/plain.pdf"; sleep 1.5
-    # The line is grey then, and the third that can be chosen is Close.
-    check "one that is not signed has nothing to tell" "$(told pdf-unsigned)" ""
+    # The line is grey then, and the third that can be chosen is the one to sign.
+    check "one that is not signed has nothing to tell" "$(told pdf-unsigned)" "Certificate to sign with (.p12 or .pfx),plain.pdf"
     check "there are no complaints" "$(complaints)" ""
 }
 
@@ -1129,7 +1403,7 @@ replace() {
 }
 
 case "${1:-}" in
-    file | text | place | links | locked | save | form | drawn | signed | signer | redact | fields | undo | notes | marks | hand | forget | black | theirs | late | pages | several | keep | replace | lost | cancel | stopped) "$@" ;;
+    file | text | place | links | locked | save | form | drawn | signed | sign | unsigned | lies | look | window | closing | signer | redact | fields | undo | notes | marks | hand | forget | black | theirs | late | pages | several | keep | replace | lost | cancel | stopped) "$@" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"

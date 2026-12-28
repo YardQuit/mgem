@@ -25,7 +25,9 @@ import time
 
 # The certificates of the issuers that this computer trusts.
 ISSUERS = "/run/issuers.pem"
-SIGNED, SIGNATURE, SIGNER, ALL = "/tmp/signed", "/tmp/signature", "/tmp/signer", "/tmp/all"
+SIGNED, SIGNATURE, SIGNER = "/tmp/signed", "/tmp/signature", "/tmp/signer"
+# All certificates in the signature, and one of them.
+ALL, ONE = "/tmp/all", "/tmp/one"
 # Seconds after which no further signature is looked at, and certificates in one.
 PATIENCE = 12
 MOST_CERTIFICATES = 20
@@ -97,9 +99,9 @@ def fitting():
     if len(every) > MOST_CERTIFICATES:
         return False
     for part in every:
-        with open(ALL, "w", encoding="ascii") as file:
+        with open(ONE, "w", encoding="ascii") as file:
             file.write("-----BEGIN CERTIFICATE-----" + part)
-        named = uses(ALL, "extendedKeyUsage")
+        named = uses(ONE, "extendedKeyUsage")
         if named and not named & USES:
             return False
     named = uses(SIGNER, "keyUsage")
@@ -131,6 +133,11 @@ def checked(path, signed):
         digits = file.read(second - length).strip(b"<>").decode("ascii")
     with open(SIGNATURE, "wb") as file:
         file.write(bytes.fromhex(digits))
+    return judged()
+
+
+def judged():
+    """Returns what is found of the signature in SIGNATURE for what is in SIGNED."""
     # Some programs write lengths in a way that only openssl reads here.
     openssl("cms", "-cmsout", "-inform", "DER", "-in", SIGNATURE, "-outform", "DER", "-out", SIGNATURE + ".der")
     try:

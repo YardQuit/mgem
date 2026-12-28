@@ -190,6 +190,38 @@ def signature(entry):
             "issuer": certified(issuer.get("CN") or issuer.get("O") or "")}
 
 
+def identity(entry):
+    """Returns what is known of a certificate to sign with, from what was found of a signature by it."""
+    found = signature(entry)
+    begins, ends = (day(entry.get(key)) for key in ("begins", "ends"))
+    if found["state"] != "unchanged" or not re.fullmatch("[0-9a-f]{64}", text(entry.get("certificate"))):
+        raise Refused("broken")
+    return {**found, "certificate": entry["certificate"], "begins": begins, "ends": ends,
+            "fitting": entry.get("fitting") is True}
+
+
+def day(value):
+    """Returns a time as openssl writes that of a certificate, as in ISO 8601."""
+    try:
+        return datetime.datetime.fromisoformat(text(value)).astimezone(datetime.timezone.utc).isoformat()
+    except (ValueError, OverflowError) as error:
+        raise Refused("broken") from error
+
+
+def appearance(entry, pages):
+    """Returns where a signature is to be seen, and with which drawing, in a document with so many pages."""
+    if not isinstance(entry, dict):
+        raise Refused("broken")
+    ink = entry.get("ink")
+    if ink is not None:
+        if not isinstance(ink, dict):
+            raise Refused("broken")
+        ink = {"area": room(ink.get("area")), "strokes": drawing(ink.get("strokes")),
+               "line": number(ink.get("line"), 0.1, 100)}
+    return {"page": int(number(entry.get("page"), 0, pages - 1)), "area": room(entry.get("area")),
+            "words": room(entry.get("words")), "ink": ink}
+
+
 def spot(value):
     """Returns the value if it is a place [x, y]."""
     if not isinstance(value, list) or len(value) != 2:

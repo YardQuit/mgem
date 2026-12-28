@@ -550,8 +550,8 @@ def bare(source, packing, pages, pictures):
     qpdf(*source, *changing(after), *packing, "-")
 
 
-def main(path):
-    """Does what the input asks for."""
+def begun(path):
+    """Sets the limits, and returns the request and the document as qpdf is to be told of it."""
     # As in inside.py.
     resource.setrlimit(resource.RLIMIT_NPROC, (8, 8))
     room = os.statvfs("/tmp")
@@ -562,6 +562,12 @@ def main(path):
         with open(SECRET, "w", encoding="utf-8") as file:
             file.write(request["password"])
         source.append("--password-file=" + SECRET)
+    return request, source
+
+
+def main(path):
+    """Does what the input asks for."""
+    request, source = begun(path)
     source, packing = unpacked(source)
     if request.get("hidden"):
         print(json.dumps({"hidden": hidden(source)}))

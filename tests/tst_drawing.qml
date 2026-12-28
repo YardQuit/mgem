@@ -52,4 +52,15 @@ TestCase {
         compare(Drawing.sized([10, 50, 20, 10], 1, 500, 500, size), [10, 50, 50, 50], "or leave the page");
         compare(Drawing.sized([10, 10, 20, 10], 0, 50, 90, size), [10, 10, 40, 80]);
     }
+
+    function test_parts() {
+        const area = [10, 20, 200, 100], alone = Drawing.parts(area, 0);
+        compare(alone.ink, null);
+        const { ink, words } = Drawing.parts(area, 3);
+        verify(ink[1] + ink[3] <= words[1], "the words are below the drawing");
+        for (const part of [ink, words, alone.words])
+            verify(part[0] >= 10 && part[1] >= 20 && part[0] + part[2] <= 210 && part[1] + part[3] <= 120
+                && part[2] > 0 && part[3] > 0, String(part));
+        fuzzyCompare(ink[2] / ink[3], 3, 0.001);
+    }
 }

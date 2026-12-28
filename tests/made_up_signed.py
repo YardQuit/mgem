@@ -15,7 +15,12 @@ with more after it, "hidden" with a later part that has no form, "dated" with on
 document that was prepared for that, "stamp" of a kind that is not checked, "junk" with digits that mean nothing, and
 "quoted" with something before the PDF. "inserted" can have been signed without the digits in it, and so can "covered",
 "emptied" and "misled", which hide that. "painted" shows the digits on its page, where some were changed, and "doubted"
-and "bent" are "anna" and "altered" with a mark after them that looks like one more signature."""
+and "bent" are "anna" and "altered" with a mark after them that looks like one more signature. "certified" was signed so
+that nothing may be added any more, "open" so that others may sign it too, and "shut" by someone who shut it after that.
+
+The certificates to sign with are .p12 files with the password "sesame": "anna", "old", "web" and "sealed" are those of
+above, "early" is not valid yet, "curve" has a key on an elliptic curve, "chain" is by an issuer in between, that is in
+the file, "legacy" is "anna" as older programs write it, "bare" has no password and "nokey" only the certificate."""
 import os
 import subprocess
 import sys
@@ -39,11 +44,11 @@ def issuer(name):
             "/CN=Made-up Issuer", "-days", "3650")
 
 
-def certificate(name, subject, uses, by="issuers", dates=("-days", "300"), more=""):
+def certificate(name, subject, uses, by="issuers", dates=("-days", "300"), more="", key=("rsa:2048",)):
     """Makes a certificate and its key. Uses are as openssl names them, or empty."""
     with open(f"{folder}/{name}.ext", "w", encoding="utf-8") as file:
         file.write((more or "basicConstraints=CA:FALSE") + "\n" + (f"extendedKeyUsage={uses}\n" if uses else ""))
-    openssl("req", "-newkey", "rsa:2048", "-nodes", "-keyout", name + ".key", "-out", name + ".csr", "-utf8", "-subj",
+    openssl("req", "-newkey", *key, "-nodes", "-keyout", name + ".key", "-out", name + ".csr", "-utf8", "-subj",
             subject)
     openssl("x509", "-req", "-in", name + ".csr", "-CA", by + ".pem", "-CAkey", by + ".key", "-out", name + ".pem",
             "-extfile", name + ".ext", *dates)
@@ -207,3 +212,39 @@ prepared = written(b"%PDF-1.7\n", {
 painted = signed(later(prepared, {number: document()[number] for number in (1, 4, 5)}), "anna")
 end = painted.index(b"0>", painted.index(b"/Contents <3"))
 store("painted", painted[:end - 1500] + b"f" * 1500 + painted[end:])
+
+
+def rule(kind, after):
+    """Returns the empty signature of someone who says what may be done with the document later: 1 for nothing."""
+    return empty().replace("/ByteRange", f"/Reference [<< /Type /SigRef /TransformMethod /{kind} "
+                                         f"/TransformParams << /Type /TransformParams /P {after} /V /1.2 >> >>] "
+                                         "/ByteRange")
+
+
+for name, after in (("certified", 1), ("open", 2)):
+    parts = document()
+    parts[1] = parts[1].replace("/AcroForm", "/Perms << /DocMDP 5 0 R >> /AcroForm")
+    store(name, signed(written(b"%PDF-1.7\n", {**parts, 5: rule("DocMDP", after)}, 7), "anna"))
+store("shut", signed(written(b"%PDF-1.7\n", {**document(), 4: field(5).replace(
+    "/V", "/Lock << /Type /SigFieldLock /Action /All /P 1 >> /V")}, 7), "anna"))
+
+
+def identity(name, *more, password="sesame"):
+    """Writes the .p12 file of a certificate."""
+    openssl("pkcs12", "-export", "-in", name + ".pem", "-inkey", name + ".key", "-passout", "pass:" + password, "-out",
+            name + ".p12", *more)
+
+
+certificate("early", "/CN=Early One", "", dates=("-not_before", "20900101000000Z", "-not_after", "20910101000000Z"))
+certificate("curve", "/CN=Cu Rve", "emailProtection", key=("ec", "-pkeyopt", "ec_paramgen_curve:P-256"))
+certificate("middle", "/CN=Issuer in between", "", more="basicConstraints=critical,CA:TRUE")
+certificate("chain", "/CN=\u0410\u043d\u043d\u0430", "", by="middle")
+for who in ("old", "web", "sealed", "early", "curve"):
+    identity(who)
+identity("anna", "-legacy")
+os.rename(f"{folder}/anna.p12", f"{folder}/legacy.p12")
+identity("anna", password="")
+os.rename(f"{folder}/anna.p12", f"{folder}/bare.p12")
+identity("anna", "-certfile", "issuers.pem")
+identity("chain", "-certfile", "middle.pem")
+openssl("pkcs12", "-export", "-nokeys", "-in", "anna.pem", "-out", "nokey.p12", "-passout", "pass:sesame")

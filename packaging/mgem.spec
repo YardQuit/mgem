@@ -22,6 +22,7 @@ Requires:       kitty
 Requires:       libseccomp
 Requires:       openssl
 Requires:       pam
+Requires:       pango
 Requires:       polkit
 Requires:       poppler-glib
 Requires:       python3-cairo

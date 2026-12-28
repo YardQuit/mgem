@@ -84,8 +84,12 @@ FrameWindow {
     readonly property bool changed: altered || arranging && grid.changed
     // The signatures in the file, checked, as read.py tells them.
     property var signatures: []
-    // What is being put on a page: { page, drawing, then }, or null. \c then takes the area that it is given.
+    // What is being put on a page: { page, drawing, lines, then }, or null. \c then takes the area that it is given.
+    // Lines of text are those of a signature by a certificate.
     property var placing: null
+    // Whether a certificate is being asked for, and what "save" of read.py is to sign with once it is known.
+    property bool signing: false
+    property var wish: null
     // From where links were followed, to go back.
     property var past: []
 
@@ -121,7 +125,7 @@ FrameWindow {
     // Whether the file is read again when the changes are given up.
     property bool rereading: false
     // What the last question was about: the file to save as, and the page to go to when changes are given up.
-    property string wish: ""
+    property string target: ""
     property int goal: -1
     // The password that opened the document. What is saved has the same.
     property string password: ""
@@ -164,7 +168,8 @@ FrameWindow {
         stopBoxing();
         gathering = false;
         changes = taken = stored = undone = [];
-        rereading = false;
+        rereading = signing = false;
+        wish = null;
         signatures = [];
         signers.visible = false;
         past = [];
@@ -286,13 +291,84 @@ FrameWindow {
             saving = false;
             if (answer.problem) {
                 tell(refusals[answer.problem] ?? refusals.broken);
-            } else if (blackKept().length) {
-                final.signed = answer.signed;
-                final.visible = true;
-            } else if (answer.signed)
-                signature.visible = true;
+            } else {
+                warn(answer.signed);
+            }
+        });
+    }
+
+    // Says what is lost when the changes are saved, and goes on after that.
+    function warn(signed: bool) {
+        if (blackKept().length) {
+            final.signed = signed;
+            final.visible = true;
+        } else if (signed && changed) {
+            signature.visible = true;
+        } else {
+            goOn();
+        }
+    }
+
+    // Asks for the name to save the document by, or first for the certificate to sign it with.
+    function goOn() {
+        if (signing)
+            signer.begin();
+        else
+            askName();
+    }
+
+    /*! Signs the document as it is now with a certificate, and saves it as another file. */
+    function signDocument() {
+        settleField();
+        if (saving || arranging || !sizes.length)
+            return;
+        if (gathering) {
+            tell(refusals.gathering);
+            return;
+        }
+        notice = "";
+        signing = true;
+        askWorking({ do: "signable" }, answer => {
+            if (answer.problem)
+                tell(reasonFor(answer.problem));
             else
-                askName();
+                warn(answer.signed);
+        });
+    }
+
+    // Asks the reader while the window says that it works, and nothing is changed.
+    function askWorking(request: var, then: var) {
+        saving = true;
+        askReader(request, answer => {
+            saving = false;
+            then(answer);
+            Qt.callLater(settle);
+        });
+    }
+
+    // Says why something could not be saved, or signed.
+    function reasonFor(problem: string): string {
+        return signing && Signatures.refusal(problem) || refusals[problem] || refusals.failed;
+    }
+
+    // Goes on with the certificate \a chosen, whose signature is seen with these lines and with a drawing if \a drawn.
+    function signWith(chosen: var, lines: var, drawn: bool) {
+        wish = chosen;
+        if (!lines.length)
+            askName();
+        else if (drawn)
+            drawer.open();
+        else
+            placeSignature(null, lines);
+    }
+
+    // Has the box with the signature moved to its place.
+    function placeSignature(drawing: var, lines: var) {
+        place(drawing, lines, area => {
+            const { ink, words } = Drawing.parts(area, drawing?.shape ?? 0);
+            wish = Object.assign({}, wish, { seen: { page: placing.page, area: area, words: words, ink: ink
+                ? { area: ink, strokes: drawing.strokes, line: Drawing.pen(ink) } : null } });
+            askName();
         });
     }
 
@@ -315,7 +391,7 @@ FrameWindow {
     // Asks for the name to save the document by.
     function askName() {
         picker.save(folder, Listing.besideName(Listing.nameOf(Listing.uriOf(path)),
-            blackKept().length ? ".redacted" : ".copy"));
+            wish ? ".signed" : blackKept().length ? ".redacted" : ".copy"));
     }
 
     // Returns the places that become black, without those on pages that are taken out.
@@ -330,12 +406,13 @@ FrameWindow {
         settleField();
         const kept = changes;
         saving = true;
-        wish = uri;
+        target = uri;
+        const signed = wish !== null;
         const pages = arranging && grid.changed ? grid.order.map(entry => [entry.page, entry.turn]) : undefined;
-        askReader({ do: "save", pages: pages, uri: uri, how: how }, answer => {
+        askReader({ do: "save", pages: pages, uri: uri, how: how, sign: wish ?? undefined }, answer => {
             saving = false;
-            if (answer.problem === "exists" && answer.own && black.length) {
-                tell(refusals.own);
+            if (answer.problem === "exists" && answer.own && (black.length || wish)) {
+                tell(wish ? Signatures.refusal("signedown") : refusals.own);
             } else if (answer.problem === "exists") {
                 over.own = answer.own;
                 over.target = answer.target;
@@ -343,7 +420,7 @@ FrameWindow {
             } else if (answer.problem === "changed" || answer.problem === "missing" && how === "unchanged") {
                 visible = outside.visible = true;
             } else if (answer.problem) {
-                tell(refusals[answer.problem] ?? refusals.failed);
+                tell(reasonFor(answer.problem));
             } else if (closing) {
                 finished();
             } else {
@@ -354,8 +431,9 @@ FrameWindow {
                     path = answer.path;
                     read(password);
                 }
-                notice = qsTr("Saved.");
+                notice = signed ? qsTr("Signed and saved.") : qsTr("Saved.");
             }
+            Qt.callLater(settle);
         });
     }
 
@@ -368,7 +446,13 @@ FrameWindow {
 
     // A question was answered or not. If nothing is being saved, the window is not being left any more.
     function settle() {
-        if (![signature, final, picker, over, outside].some(window => window.visible) && !saving && closing) {
+        if (saving || placing || signer.open || drawer.visible
+            || [signature, final, picker, over, outside].some(window => window.visible))
+            return;
+        // Nothing is to know the password any longer.
+        signing = false;
+        wish = null;
+        if (closing) {
             closing = false;
             // It may have been closed from outside meanwhile.
             visible = true;
@@ -726,12 +810,12 @@ FrameWindow {
 
     /*! Has a drawing moved to its place on a page, where the right button was pressed or on the page that is seen. */
     function placeDrawing(drawing: var) {
-        place(drawing, area => add({ mark: "ink", page: placing.page, area: area, strokes: drawing.strokes,
+        place(drawing, [], area => add({ mark: "ink", page: placing.page, area: area, strokes: drawing.strokes,
                                      line: Drawing.pen(area) }));
     }
 
-    // Shows a box with a drawing on a page, to be moved and sized. \a then takes its area.
-    function place(drawing: var, then: var) {
+    // Shows a box with a drawing and lines of text on a page, to be moved and sized. \a then takes its area.
+    function place(drawing: var, lines: var, then: var) {
         settleField();
         if (saving)
             return;
@@ -740,7 +824,7 @@ FrameWindow {
         finding = false;
         const at = spot ?? Pages.placeAt(places.boxes, scale, view.contentX + view.width / 2,
             view.contentY + view.height / 2);
-        placing = { page: at.page, drawing: drawing, then: then };
+        placing = { page: at.page, drawing: drawing, lines: lines, then: then };
         placer.begin(at);
         notice = qsTr("Drag it to its place, and its corner to size it. Escape gives it up.");
     }
@@ -756,11 +840,15 @@ FrameWindow {
         placing = null;
         notice = "";
         view.forceActiveFocus();
+        Qt.callLater(settle);
     }
 
-    // Leaves the field with what was typed in it, or what is being put on a page where it is.
+    // Leaves the field with what was typed in it, or a drawing where it is. A signature by a certificate is not made
+    // unasked.
     function settleField() {
-        if (placing)
+        if (placing?.lines.length)
+            leavePlacing();
+        else if (placing)
             settlePlacing();
         const entry = field;
         if (!entry)
@@ -1154,6 +1242,8 @@ FrameWindow {
                 : Qt.IBeamCursor
 
             onPressed: event => {
+                if (win.placing?.lines.length)
+                    return;
                 win.settleField();
                 win.fieldBefore = null;
                 view.forceActiveFocus();
@@ -1210,6 +1300,8 @@ FrameWindow {
             }
             onReleased: event => {
                 beyond = 0;
+                if (win.placing)
+                    return;
                 if (win.boxing && event.button === Qt.LeftButton) {
                     const drawn = win.box;
                     win.box = null;
@@ -1307,6 +1399,7 @@ FrameWindow {
             size: win.sizes[win.placing?.page ?? 0] ?? [0, 0]
             enlarged: win.scale
             drawing: win.placing?.drawing ?? null
+            lines: win.placing?.lines ?? []
             pixels: win.pixels
             onSettled: win.settlePlacing()
             onRefused: win.leavePlacing()
@@ -1485,6 +1578,11 @@ FrameWindow {
             enabled: (win.changed || editor.changed) && !win.saving
             onTriggered: win.save()
         }
+        MenuItem {
+            text: qsTr("Sign with certificate...")
+            enabled: win.sizes.length > 0 && !win.arranging && !win.saving
+            onTriggered: win.signDocument()
+        }
         MenuItem { line: true }
         MenuItem { text: qsTr("Close"); keys: "^W"; onTriggered: win.leave() }
     }
@@ -1658,7 +1756,21 @@ FrameWindow {
 
     DrawingWindow {
         id: drawer
-        onChosen: drawing => win.placeDrawing(drawing)
+        onChosen: drawing => win.wish ? win.placeSignature(drawing, signer.lines) : win.placeDrawing(drawing)
+        onVisibleChanged: Qt.callLater(win.settle)
+    }
+
+    Signer {
+        id: signer
+        // The lines of text of the signature that is being made.
+        property var lines: []
+        ask: (request, then) => win.askWorking(request, then)
+        onChosen: (wish, words, drawn) => {
+            lines = words;
+            win.signWith(wish, words, drawn);
+        }
+        onRefused: reason => win.tell(reason)
+        onOpenChanged: Qt.callLater(win.settle)
     }
 
     FilePicker {
@@ -1705,7 +1817,7 @@ FrameWindow {
                 + "be taken for valid.")) + " "
             + qsTr("The file as it is now keeps its signature, unless you replace it.")
         answer: qsTr("Go on")
-        onAnswered: win.askName()
+        onAnswered: win.goOn()
         onVisibleChanged: Qt.callLater(win.settle)
     }
 
@@ -1729,7 +1841,7 @@ FrameWindow {
             + (signed ? " " + qsTr("The signature is lost.") : "") + "\n\n"
             + qsTr("The document as it is now stays, with everything in it.")
         answer: qsTr("Go on")
-        onAnswered: win.askName()
+        onAnswered: win.goOn()
         onVisibleChanged: Qt.callLater(win.settle)
     }
 
@@ -1743,10 +1855,10 @@ FrameWindow {
         text: (!own ? qsTr("There is a file \"%1\" already. Is it to be replaced?")
             : win.arranging && grid.order.length < win.sizes.length
             ? qsTr("Replace \"%1\" itself? The pages that were taken out are then gone.")
-            : qsTr("Replace \"%1\" itself?")).arg(Listing.shown(Listing.nameOf(win.wish)))
+            : qsTr("Replace \"%1\" itself?")).arg(Listing.shown(Listing.nameOf(win.target)))
             + (target ? "\n\n" + qsTr("It is a link. What is replaced is %1.").arg(Listing.shown(target)) : "")
         answer: qsTr("Replace")
-        onAnswered: win.keep(win.wish, "unchanged")
+        onAnswered: win.keep(win.target, "unchanged")
         onVisibleChanged: Qt.callLater(win.settle)
     }
 
@@ -1755,9 +1867,9 @@ FrameWindow {
         pausing: true
         title: qsTr("Changed elsewhere")
         text: qsTr("Another program has changed \"%1\" or taken it away since it was opened. Save yours in its place?")
-            .arg(Listing.shown(Listing.nameOf(win.wish)))
+            .arg(Listing.shown(Listing.nameOf(win.target)))
         answer: qsTr("Save mine")
-        onAnswered: win.keep(win.wish, "any")
+        onAnswered: win.keep(win.target, "any")
         onVisibleChanged: Qt.callLater(win.settle)
     }
 

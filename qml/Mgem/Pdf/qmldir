@@ -7,3 +7,4 @@ internal PageGrid PageGrid.qml
 internal PdfPage PdfPage.qml
 internal PdfReader PdfReader.qml
 internal Placer Placer.qml
+internal Signer Signer.qml

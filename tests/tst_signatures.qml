@@ -59,6 +59,31 @@ TestCase {
         compare(lines[2], "Name in the certificate: " + words);
     }
 
+    function test_certificate() {
+        const mine = { trust: "trusted", signer: good.signer, issuer: "Issuer", ends: "2027-01-01T00:00:00+00:00" };
+        compare(Signatures.certificate(mine, moment), "This computer trusts the issuer of this certificate.\n"
+            + "Name in the certificate: Anna\nFirm: Firm\nMail: anna@example.org\nIssuer: Issuer\n"
+            + "Valid until: <1798761600000>");
+        verify(Signatures.certificate(Object.assign({}, mine, { trust: "unknown" }), moment)
+            .startsWith("This computer does not know who issued"));
+    }
+
+    function test_lines() {
+        const at = new Date(2026, 0, 2, 3, 4);
+        const [name, time] = Signatures.lines(good, at);
+        compare(name, "Anna");
+        verify(/^2026-01-02 03:04 [+-]\d\d:\d\d$/.test(time), time);
+        compare(new Date(time.replace(" ", "T").replace(" ", "")).getTime(), at.getTime());
+        compare(Signatures.lines({ signer: { name: "", firm: "Firm", mail: "" } }, at)[0], "Firm");
+    }
+
+    function test_refusal() {
+        for (const problem of ["wrong", "nokey", "unread", "expired", "early", "unfit", "swapped", "locked",
+                "forbidden", "unsigned", "broken"])
+            verify(Signatures.refusal(problem).endsWith("."), problem);
+        compare(Signatures.refusal("full"), "", "that is told as for any document");
+    }
+
     function test_report() {
         const parts = Signatures.report([altered, good, good, unchecked, good], moment).split("\n\n");
         compare(parts.length, 5);

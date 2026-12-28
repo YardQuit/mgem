@@ -254,10 +254,23 @@ issuers is the one for mail, and many companies that issue certificates for docu
 name may then be right, but nothing here proves it. Whether a certificate was taken back is not looked up,
 the time is that of the signer's own clock, and signatures made in old, unsafe ways are not checked.
 
+Sign with certificate... in the menu File signs the document as it is now, with a certificate that you
+have in a .p12 or .pfx file and its password. You are shown whose certificate it is, who issued it, until
+when it is valid and whether this computer knows the issuer, and choose whether the signature is seen on
+the page: as your name and the time, with a drawn signature too, or not at all. The box is dragged and
+sized like a drawn signature, and Return goes on to the name of the new file, `letter.signed.pdf` for
+`letter.pdf`. Your document stays as it was. The signature is added after all that was in it, so those of
+others still hold, unless you had changed something, which you are told first. What was made is checked
+before it is saved. A certificate that is not valid today or not for signing is refused, and so is a
+document that has a password or that a signer has closed for more signatures. Save pages that you have
+rearranged before you sign them. The password is not stored. Signatures have the time of your own
+computer, without proof of it from elsewhere, and cards with a chip cannot be used.
+
 Each PDF is read by [poppler](https://poppler.freedesktop.org) and written by
 [qpdf](https://qpdf.org) in a sandbox, without the network and without sight of your files. Signatures
-are checked by [openssl](https://openssl-library.org) in a sandbox of its own. If the
-sandbox cannot be made, the PDF is not shown.
+are checked by [openssl](https://openssl-library.org) in a sandbox of its own, and made in another that has
+your key and nothing of the PDF but the bytes to sign. If the sandbox cannot be made, the PDF is not
+shown.
 
 ## Texts
 
