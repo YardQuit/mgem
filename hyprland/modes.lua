@@ -65,6 +65,13 @@ local function save()
     os.rename(path .. ".new", path)
 end
 
+-- Returns the name of the screen that a workspace is on, if there is one.
+local function screen_of(workspace)
+    local found = hl.get_workspace(workspace)
+    local screen = found and found.monitor
+    return screen and screen.name ~= "FALLBACK" and screen.name or nil
+end
+
 -- Gives Hyprland its rules for a workspace. A rule with the same name is replaced.
 local function set_rules(workspace)
     local mode = chosen[workspace]
@@ -76,6 +83,8 @@ local function set_rules(workspace)
         layout = layouts[mode],
         default = workspace == "1",
         persistent = usual[workspace] ~= nil,
+        -- Without a screen, Hyprland takes one that is kept to the screen in use whenever screens change.
+        monitor = usual[workspace] and screen_of(workspace),
         no_rounding = meet,
         no_shadow = meet,
     })
@@ -229,6 +238,13 @@ function modes.start(file, values)
     if framed then
         hl.window_rule({ name = "frame-own", match = { class = "^mgem-.*" }, ["mgem_frame:form"] = "none" })
     end
+
+    -- A workspace that is moved by hand stays where it was put.
+    local function stay()
+        for workspace in pairs(usual) do set_rules(workspace) end
+    end
+    hl.on("hyprland.start", stay)
+    hl.on("workspace.move_to_monitor", function() hl.timer(stay, { timeout = 1, type = "oneshot" }) end)
 
     hl.on("window.open_early", function(window)
         local numbered = window.workspace and chosen[window.workspace.name]

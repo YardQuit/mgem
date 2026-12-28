@@ -8,6 +8,7 @@
 #   screens.sh trial     trying, keeping and going back
 #   screens.sh main      which screen has the icons
 #   screens.sh locked    that the lock screen can be used on both
+#   screens.sh stay      that workspaces stay on their screen when others come and go
 #   screens.sh lost      a screen that is pulled out, and a shell that ends in a trial
 set -uo pipefail
 failed=0
@@ -25,6 +26,31 @@ ask() { quickshell ipc --path /usr/share/mgem/apps/shell.qml call screens attemp
 wanted() { echo "{\"on\": $1, \"mode\": \"preferred\", \"scale\": $2, \"turn\": $3, \"x\": null, \"y\": null}"; }
 
 hyprctl output create headless SECOND > /dev/null; sleep 1
+
+# Tells the screen of each workspace that is always there, and what each screen shows.
+places() {
+    hyprctl -j workspaces | jq -r '[.[] | select(.name | IN("1", "2", "3")) | "\(.name) \(.monitor)"] | sort | join(", ")'
+}
+shown() { hyprctl -j monitors | jq -r '.[] | select(.name == "WAYLAND-1").activeWorkspace.name'; }
+use() { hyprctl eval "hl.dispatch(hl.dsp.$1)" > /dev/null; sleep 0.5; }
+
+stay() {
+    local home="1 WAYLAND-1, 2 WAYLAND-1, 3 WAYLAND-1"
+    # A remote desktop makes a screen, uses it and gives it a size.
+    use 'focus({ monitor = "SECOND" })'
+    hyprctl eval 'hl.monitor({ output = "SECOND", mode = "1000x700@60", position = "auto", scale = 1 })' > /dev/null; sleep 1
+    hyprctl output create headless THIRD > /dev/null; sleep 1
+    check "new screens take no workspace" "$(places), shown $(shown)" "$home, shown 1"
+    hyprctl output remove THIRD > /dev/null; sleep 1
+    use 'workspace.move({ workspace = 2, monitor = "SECOND" })'
+    use 'focus({ monitor = "WAYLAND-1" })'
+    hyprctl output create headless THIRD > /dev/null; sleep 1
+    check "one that is moved stays where it was put" "$(places)" "1 WAYLAND-1, 2 SECOND, 3 WAYLAND-1"
+    hyprctl reload > /dev/null; sleep 1.5
+    check "also when the settings are read again" "$(places)" "1 WAYLAND-1, 2 SECOND, 3 WAYLAND-1"
+    hyprctl output remove THIRD > /dev/null; hyprctl output remove SECOND > /dev/null; sleep 1.2
+    check "without its screen it comes back" "$(places), shown $(shown)" "$home, shown 1"
+}
 
 trial() {
     check "two screens" "$(screens)" "SECOND 1 0, WAYLAND-1 1 0"
@@ -114,7 +140,7 @@ lost() {
 }
 
 case "${1:-}" in
-    trial | main | locked | lost) "$1" ;;
+    trial | main | locked | stay | lost) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"
