@@ -35,7 +35,7 @@ const settingRules = {
     textWrap: { value: true },
     textNumbers: { value: true },
     clickFocus: { value: false },
-    firefoxTitle: { value: false },
+    firefoxTitle: { value: true },
     // Whether programs that draw a title bar themselves have a close button in it.
     ownClose: { value: true },
     dimOthers: { value: 0, from: 0, to: 60 },

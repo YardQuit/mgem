@@ -209,8 +209,8 @@ Item {
 
         function test_firefox() {
             panel.current = 0;
-            press("firefoxTitle-true");
-            compare(scene.asked, { firefoxTitle: true });
+            press("firefoxTitle-false");
+            compare(scene.asked, { firefoxTitle: false });
             compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0);
         }
 
