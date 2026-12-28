@@ -4,6 +4,7 @@
 # Checks the menus of programs in the bar at the top in a real MGEM session:
 #   menus.sh choose    what can be chosen, with the text editor
 #   menus.sh follow    that the bar goes by the window in use
+#   menus.sh mouse     that a click in a menu leaves the keyboard with the window in use
 #   menus.sh picker    the window to choose a file in
 #   menus.sh hurry     the same, when the person is faster than the drive
 #   menus.sh typed     names that are typed, and a file that is no text
@@ -101,6 +102,24 @@ follow)
     check "and lets them go when it leaves" "$(bar)" "$desktop"
     kill "$(hyprctl -j clients | jq '.[] | select(.class == "mgem-text") | .pid')"
     check "a program that is gone has no menus" "$(bar)" "$desktop" ;;
+mouse)
+    mkdir -p ~/.config/mgem; echo '{"clickFocus": true}' > ~/.config/mgem/settings.json; sleep 1
+    # Undo is in the menu that hangs from Edit. It is over the desktop first, and then over another window.
+    undo() { point $edit 14; click; sleep 0.3; point $((edit + 15)) 42; click; sleep 0.6; }
+    place() { hyprctl dispatch "hl.dsp.window.move({ window = \"class:$1\", x = $2, y = $3, relative = false })" > /dev/null; }
+    text; place mgem-text 700 300; point 800 500; click
+    for time in first second third; do
+        type "a"; check "the window has the keyboard, the $time time" "$(titles)" "New text *"
+        undo; check "a click in its menu does what it says" "$(titles)" "New text"
+        check "and leaves its menus in the bar" "$(bar)" 4
+    done
+    point 30 14; click; sleep 0.3; point 600 600; click; sleep 0.3
+    type "a"; check "a menu closed without a choice gives the keyboard back too" "$(titles)" "New text *"
+    mgem-control > /dev/null 2>&1 & sleep 2; place mgem-control 100 30
+    point 800 500; click; undo
+    check "over another window it does the same" "$(titles)" "Control Panel / New text"
+    type "a"; check "and the window in use stays so" "$(titles)" "Control Panel / New text *"
+    [ "$failed" = 0 ] || picture menus-mouse ;;
 picker)
     mkdir -p ~/letters; printf 'dear\n' > ~/letters/one.txt; printf 'x\n' > ~/b.txt
     text

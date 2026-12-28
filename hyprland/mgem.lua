@@ -197,6 +197,23 @@ for _, button in ipairs({ "mouse:272", "mouse:273", "mouse:274" }) do
     end, { non_consuming = true })
 end
 
+-- A click in a menu of the bar gives the keyboard to the menu, and Hyprland leaves it with nobody when
+-- the menu goes, while it still calls the window used before the active one. The sheet under an open menu
+-- goes with it. No window gets the keyboard before the bar has let go of it.
+local function give_back(tries)
+    for _, layer in ipairs(hl.get_layers()) do
+        if layer.namespace == "mgem-bar" and layer.keyboard_interactivity ~= 0 then
+            if tries > 0 then hl.timer(function() give_back(tries - 1) end, { timeout = 10, type = "oneshot" }) end
+            return
+        end
+    end
+    local window = hl.get_active_window()
+    if window and not mgem.desktop_used then hl.dispatch(hl.dsp.focus({ window = window })) end
+end
+hl.on("layer.closed", function(layer)
+    if layer.namespace == "mgem-sheet" then give_back(50) end
+end)
+
 hl.on("hyprland.start", function()
     hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP "
         .. "XDG_SESSION_DESKTOP HYPRLAND_INSTANCE_SIGNATURE && systemctl --user start hyprland-session.target")
