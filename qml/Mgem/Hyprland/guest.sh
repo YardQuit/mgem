@@ -4,11 +4,14 @@
 # In a virtual machine, keeps the screens as large as the window that the machine is shown in.
 # The window then offers the screen a new size, and Hyprland takes no notice of a screen that is
 # there already. This writes the sizes for hyprland/mgem.lua and tells Hyprland to use them.
-# Another folder than the kernel's can be given, for the tests.
+# With SPICE, as in virt-manager and Boxes, the window offers a size only while spice-vdagent runs
+# in the session. It is started here. It also lets that window share the clipboard and send files.
+# Another folder than the kernel's and another channel can be given, for the tests.
 set -uo pipefail
 systemd-detect-virt --quiet --vm || exit 0
 file="$XDG_RUNTIME_DIR/mgem-guest.lua"
 screens="${1:-/sys/class/drm}"
+channel="${2:-/dev/virtio-ports/com.redhat.spice.0}"
 before="$(cat "$file" 2> /dev/null)"
 
 # Has Hyprland take the sizes that are offered now, when they are other ones than before.
@@ -27,12 +30,17 @@ fit() {
     echo "$text" > "$file.new" && mv "$file.new" "$file" && hyprctl eval 'mgem.fit()' > /dev/null
 }
 
+listener="" agent=""
+# mgem-shell stops only this script when it ends.
+trap 'kill $listener $agent 2> /dev/null' EXIT
+trap exit TERM INT HUP
 # It says a few words once it listens, so that nothing is missed before.
 exec 3< <(exec stdbuf -oL udevadm monitor --udev --subsystem-match=drm)
 listener=$!
-# mgem-shell stops only this script when it ends.
-trap 'kill "$listener" 2> /dev/null' EXIT
-trap exit TERM INT HUP
+if [ -e "$channel" ] && command -v spice-vdagent > /dev/null; then
+    spice-vdagent -x > /dev/null 2>&1 3<&- &
+    agent=$!
+fi
 fit
 while read -r -u 3 _; do
     # Several come at once while a window is dragged larger, and the last one counts.

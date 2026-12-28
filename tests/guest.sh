@@ -17,11 +17,12 @@ offer() { printf '%s\n' "$1" 640x480 > "$folder/card0-$name/modes"; echo change 
 mkfifo /tmp/events; exec 3<> /tmp/events
 printf '#!/bin/sh\nexit ${NO_MACHINE:-0}\n' > /tmp/bin/systemd-detect-virt
 printf '#!/bin/sh\nexec cat /tmp/events\n' > /tmp/bin/udevadm
+printf '#!/bin/sh\necho "$@" > /tmp/agent; exec sleep 1000.5\n' > /tmp/bin/spice-vdagent
 chmod +x /tmp/bin/*
 export PATH="/tmp/bin:$PATH"
 # Counts the processes of the script, and of what listens for it.
 running() { cat /proc/[0-9]*/cmdline 2> /dev/null | tr '\0' '\n' | grep -cE '^(/tmp/events|/tmp/drm)$'; }
-follow() { exec bash /usr/share/mgem/qml/Mgem/Hyprland/guest.sh "$folder"; }
+follow() { exec bash /usr/share/mgem/qml/Mgem/Hyprland/guest.sh "$folder" "${1:-/tmp/none}"; }
 
 echo 1000x700 > "$folder/card0-$name/modes"
 (NO_MACHINE=1 follow)
@@ -50,5 +51,10 @@ check "so does a size from a file of one's own" "$(size)" 1024x640
 check "it runs, with one that listens" "$(running)" 2
 kill "$!"; sleep 0.5
 check "nothing stays behind" "$(running)" 0
+agents() { cat /proc/[0-9]*/cmdline 2> /dev/null | tr '\0' '\n' | grep -c '^1000.5$'; }
+check "without a SPICE channel there is no agent" "$(ls /tmp/agent 2> /dev/null)" ""
+touch /tmp/channel; follow /tmp/channel >> /tmp/guest.log 2>&1 &
+sleep 1; check "with one it runs, so that the window can offer its size" "$(cat /tmp/agent 2> /dev/null) $(agents)" "-x 1"
+kill "$!"; sleep 0.5; check "and ends with the session" "$(agents)" 0
 check "there are no complaints" "$(cat /tmp/guest.log)" ""
 exit "$failed"

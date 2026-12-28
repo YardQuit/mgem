@@ -14,13 +14,14 @@ it with a right-click in a file window, or with `mgem wallpaper`. The Control Pa
 the look, the windows, the pointer and the keyboard with its layouts. It also sets up the
 screens and which of them is the main one, with the desktop icons: a change goes back by
 itself unless it is kept. In a virtual machine the screen is as large as the machine's
-window, unless a size was chosen. Sound has the devices, the microphone, the volume of each
-program that plays, and how much a step of the wheel over the volume in the menu bar
-changes. A click there opens a slider, and the right button mutes. Power has the battery,
-the power profile, and when the screens go off, the computer sleeps and the screen is
-locked. Stay awake in the Desk menu holds all of that off until it is switched off or you
-log out. Where [Homeport](https://github.com/YardQuit/homeport) is installed, Drives shows
-the computer's drives and where they are mounted. Where
+window, unless a size was chosen. With SPICE, as in virt-manager, that window can also
+share the clipboard and send files to it. Sound has the devices, the microphone, the
+volume of each program that plays, and how much a step of the wheel over the volume in the
+menu bar changes. A click there opens a slider, and the right button mutes. Power has the
+battery, the power profile, and when the screens go off, the computer sleeps and the
+screen is locked. Stay awake in the Desk menu holds all of that off until it is switched
+off or you log out. Where [Homeport](https://github.com/YardQuit/homeport) is installed,
+Drives shows the computer's drives and where they are mounted. Where
 [Gliff](https://github.com/omacom/gliff) is installed, it opens the desktop of another
 computer with Hyprland, over SSH. In a session, `mgem-demo frame`, `mgem-demo icons` and
 `mgem-demo controls` show the parts it is made of. [uri](https://github.com/YardQuit/uri)
