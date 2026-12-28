@@ -8,6 +8,8 @@ Item {
     property alias text: input.text
     /*! Whether dots are shown in place of the text. It cannot be copied then, and nothing pasted. */
     property bool secret: false
+    /*! Whether the box has the keyboard. */
+    readonly property alias typing: input.activeFocus
     /*! What is typed here, for screen readers. */
     property string label
     /*! The pixels of the screen the box is on. */

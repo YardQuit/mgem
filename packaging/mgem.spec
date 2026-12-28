@@ -19,6 +19,7 @@ Requires:       gsettings-desktop-schemas
 Requires:       gvfs
 Requires:       hyprland >= 0.57
 Requires:       kitty
+Requires:       libseccomp
 Requires:       pam
 Requires:       polkit
 Requires:       poppler-glib

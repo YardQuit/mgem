@@ -17,6 +17,9 @@ FrameWindow {
     /*! Text of a button for another answer, or empty for none. */
     property string other: ""
 
+    /*! Whether the answer waits half a second, so that a key that was meant for something else does not give it. */
+    property bool pausing: false
+
     /*! Whether something is to be typed. */
     property bool typing: false
     /*! What is in the box. */
@@ -40,6 +43,10 @@ FrameWindow {
         visible = false;
         answered();
     }
+
+    onVisibleChanged: if (visible && pausing) pause.restart()
+
+    Timer { id: pause; interval: 500 }
 
     visible: false
     form: Frame.Accessory
@@ -109,7 +116,7 @@ FrameWindow {
         y: question.pixels.snap(parent.height - height - 18)
         text: question.answer
         primary: true
-        enabled: !question.typing || question.entry.trim() !== ""
+        enabled: !pause.running && (!question.typing || question.entry.trim() !== "")
         pixels: question.pixels
         onClicked: question.give()
     }

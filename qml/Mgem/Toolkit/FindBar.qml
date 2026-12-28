@@ -8,6 +8,8 @@ Rectangle {
     default property alias more: rows.data
     /*! What is looked for. */
     readonly property alias text: wanted.text
+    /*! Whether the box has the keyboard. */
+    readonly property alias typing: wanted.typing
     /*! Width of the box, for others below it. */
     readonly property alias boxWidth: wanted.width
     property PixelGrid pixels: PixelGrid {}

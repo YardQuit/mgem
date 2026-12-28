@@ -15,7 +15,9 @@ function fitting(sizes, width) {
 
 /** Returns the pages as boxes { x, y, width, height } at a scale, with the `width` and `height` of it all. */
 function layout(sizes, scale, room) {
-    const width = sizes.reduce((most, size) => Math.max(most, size[0] * scale + 2 * gap), room);
+    // Pages that fill the room are not to be a hair wider than it.
+    const widest = sizes.reduce((most, size) => Math.max(most, size[0] * scale + 2 * gap), 0);
+    const width = widest < room + 0.5 ? room : widest;
     let y = gap;
     const boxes = sizes.map(size => {
         const box = { x: (width - size[0] * scale) / 2, y: y, width: size[0] * scale, height: size[1] * scale };

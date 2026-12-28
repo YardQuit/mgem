@@ -5,32 +5,46 @@ import Quickshell.Io
 import Mgem.Files
 
 /*!
-    Asks read.py about one PDF, one thing at a time. For the file as it is later on, another one is made. The pages that are wanted as pictures are drawn when
-    nothing else is asked, and a picture that is not wanted any more is taken away.
+    Asks read.py about one PDF, one thing at a time. For the file as it is later on, another one is made.
+    First come the questions, then the pages that are wanted as pictures, and then what can wait. A
+    picture that is not wanted any more is taken away.
 */
 Scope {
     id: reader
 
     /*! The path of the file. */
     required property string path
-    /*! The path of a folder for the pictures, for this reader alone. */
+    /*! The path of a folder for the pictures. */
     required property string folder
     /*! The pages to draw, the most urgent first: { page, width, height }, in pixels. */
     property var wanted: []
-    /*! The pages that are drawn, a URI for each by its keyOf. An empty one could not be drawn. */
+    /*! The pages that are drawn, a \c file for each by its keyOf. An empty one could not be drawn. */
     property var drawn: ({})
 
+    /*! read.py has ended by itself. All questions are answered with a problem from then on. */
+    signal broken
+
+    // Whether the document could be opened, so that there are pages to draw.
+    property bool opened: false
+    property bool ended: false
+    property bool retired: false
+    // { request, then, later } each.
     property var questions: []
-    // What is asked now: { then } with what to do with the answer.
+    // What to do with the answer that is waited for.
     property var job: null
 
+    /*! Returns the name of a page at a size, as in \l wanted. */
     function keyOf(want: var): string {
         return [want.page, want.width, want.height].join(" ");
     }
 
-    /*! Asks something, as in read.py, and calls \a then with the answer. */
-    function ask(request: var, then: var) {
-        questions.push({ request: request, then: then });
+    /*! Asks something, as in read.py, and calls \a then with the answer. With \a later it can wait. */
+    function ask(request: var, then: var, later: bool) {
+        if (ended) {
+            then({ problem: "broken" });
+            return;
+        }
+        questions.push({ request: request, then: then, later: later });
         next();
     }
 
@@ -39,28 +53,40 @@ Scope {
         questions = questions.filter(question => question.request.do !== kind);
     }
 
+    /*! Ends it. No question is answered any more. */
+    function retire() {
+        retired = true;
+        destroy();
+    }
+
+    // Sends the next thing, when nothing is being answered.
     function next() {
-        if (job || !process.running)
+        if (job || retired || ended || !process.running)
             return;
+        const urgent = questions.findIndex(question => !question.later);
+        if (urgent >= 0) {
+            put(questions.splice(urgent, 1)[0]);
+            return;
+        }
         const keys = wanted.map(keyOf), old = Object.keys(drawn).find(key => !keys.includes(key));
-        const question = questions.shift();
-        if (question) {
-            send(question.request, question.then);
-        } else if (old !== undefined) {
+        if (old !== undefined) {
             const picture = drawn[old].picture;
             keep(old, null);
             if (picture)
-                send({ do: "drop", picture: picture }, () => {});
+                put({ request: { do: "drop", picture: picture }, then: () => {} });
             else
                 next();
-        } else {
-            const want = wanted.find(entry => !(keyOf(entry) in drawn));
-            if (want)
-                send(Object.assign({ do: "draw" }, want), answer => keep(keyOf(want),
-                    { picture: answer.picture ?? 0, file: answer.file ? Listing.uriOf(answer.file) : "" }));
+            return;
         }
+        const want = opened ? wanted.find(entry => !(keyOf(entry) in drawn)) : undefined;
+        if (want)
+            put({ request: Object.assign({ do: "draw" }, want), then: answer => keep(keyOf(want),
+                { picture: answer.picture ?? 0, file: answer.file ? Listing.uriOf(answer.file) : "" }) });
+        else if (questions.length)
+            put(questions.shift());
     }
 
+    // Notes that a page is drawn, or forgets it.
     function keep(key: string, entry: var) {
         const all = Object.assign({}, drawn);
         if (entry)
@@ -70,32 +96,45 @@ Scope {
         drawn = all;
     }
 
-    function send(request: var, then: var) {
-        job = { then: then };
-        process.write(JSON.stringify(request) + "\n");
+    // Sends a question.
+    function put(question: var) {
+        job = answer => {
+            if (question.request.do === "open")
+                opened = !answer.problem;
+            question.then(answer);
+        };
+        process.write(JSON.stringify(question.request) + "\n");
     }
 
     onWantedChanged: Qt.callLater(next)
 
     Process {
         id: process
-        command: ["/usr/bin/python3", "-I", Listing.pathOf(Qt.resolvedUrl("read.py").toString()), reader.path, reader.folder]
+        command: ["/usr/bin/python3", "-I", Listing.pathOf(Qt.resolvedUrl("read.py").toString()), reader.path,
+                  reader.folder]
         environment: ({ PYTHONIOENCODING: "utf-8" })
         stdinEnabled: true
         running: true
         onStarted: reader.next()
         stdout: SplitParser {
             onRead: line => {
-                const answer = JSON.parse(line), job = reader.job;
+                if (reader.retired)
+                    return;
+                const then = reader.job;
                 reader.job = null;
-                job.then(answer);
+                then?.(JSON.parse(line));
                 reader.next();
             }
         }
         onExited: {
-            const job = reader.job;
+            if (reader.retired)
+                return;
+            const left = [reader.job, ...reader.questions.map(question => question.then)];
+            reader.ended = true;
             reader.job = null;
-            job?.then({ problem: "broken" });
+            reader.questions = [];
+            left.forEach(then => then?.({ problem: "broken" }));
+            reader.broken();
         }
     }
 }

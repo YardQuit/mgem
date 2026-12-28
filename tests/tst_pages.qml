@@ -45,7 +45,9 @@ TestCase {
 
     function test_host() {
         const hosts = { "https://example.org/a": "example.org", "https://bank.com@example.org/": "example.org",
-            "HTTP://example.org:81?x@y": "example.org:81", "https://a@b@example.org#@c": "example.org", "mailto:me@example.org?subject=a": "me@example.org" };
+            "HTTP://example.org:81?x@y": "example.org:81",
+            "https://a@b@example.org#@c": "example.org",
+            "mailto:me@example.org?subject=a": "me@example.org" };
         for (const uri in hosts)
             compare(Pages.hostOf(uri), hosts[uri], uri);
     }

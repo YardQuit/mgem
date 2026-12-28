@@ -2,13 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Reads one PDF with poppler. read.py runs this in a sandbox, and nothing else should.
 
-    inside.py FD
+    inside.py PATH
 
-FD is the open file. Each line of the input is a request as JSON, and each has one answer: a line
+Each line of the input is a request as JSON, and each has one answer: a line
 of JSON, after which come as many bytes as its "bytes" says. Places are in points from the upper
 left corner of a page. What the requests are is told in read.py, which passes them on."""
 import json
 import os
+import resource
 import sys
 
 import cairo
@@ -21,24 +22,32 @@ STYLES = {"letters": Poppler.SelectionStyle.GLYPH, "words": Poppler.SelectionSty
           "lines": Poppler.SelectionStyle.LINE}
 
 
+def lengths(area, high):
+    """Returns an area of poppler's, which counts from the foot of a page, as [x, y, width, height]."""
+    return [area.x1, high - area.y2, area.x2 - area.x1, area.y2 - area.y1]
+
+
 class Reader:
     """The file, once it is open. A method for each request."""
 
-    def __init__(self, file):
-        self.file = file
+    def __init__(self, path):
+        self.path = path
         self.document = None
 
     def open(self, password=None):
+        """Opens the document, and returns the sizes of its pages and its title."""
         try:
-            self.document = Poppler.Document.new_from_fd(os.dup(self.file), password)
+            self.document = Poppler.Document.new_from_fd(os.open(self.path, os.O_RDONLY), password)
         except GLib.GError as error:
-            return {"problem": "password" if error.matches(Poppler.error_quark(), Poppler.Error.ENCRYPTED) else "broken"}
+            locked = error.matches(Poppler.error_quark(), Poppler.Error.ENCRYPTED)
+            return {"problem": "password" if locked else "broken"}
         pages = (self.document.get_page(number) for number in range(self.document.get_n_pages()))
         # A page that is broken keeps its place, with the size of a letter.
         return {"pages": [list(page.get_size()) if page else [612, 792] for page in pages],
                 "title": self.document.get_title() or ""}
 
     def draw(self, page, width, height):
+        """Returns a page as points of 4 bytes, from the top row down."""
         page = self.document.get_page(page)
         surface = cairo.ImageSurface(cairo.FORMAT_RGB24, width, height)
         context = cairo.Context(surface)
@@ -51,12 +60,13 @@ class Reader:
         return {}, surface.get_data()
 
     def links(self, page):
+        """Returns where the links of a page are, and what they do as far as that is known here."""
         page = self.document.get_page(page)
         high = page.get_size()[1]
         found = []
         for link in page.get_link_mapping():
             area, action = link.area, link.action
-            entry = {"area": [area.x1, high - area.y2, area.x2 - area.x1, area.y2 - area.y1]}
+            entry = {"area": lengths(area, high)}
             if action.type == Poppler.ActionType.URI:
                 entry["uri"] = action.uri.uri or ""
             elif action.type == Poppler.ActionType.GOTO_DEST:
@@ -77,6 +87,7 @@ class Reader:
         return {"page": target.page_num - 1, "top": max(0, high - target.top) if target.top > 0 else 0}
 
     def select(self, page, start, end, style):
+        """Returns the text from one place to another, and where it is."""
         page = self.document.get_page(page)
         area = Poppler.Rectangle()
         area.x1, area.y1, area.x2, area.y2 = *start, *end
@@ -86,13 +97,18 @@ class Reader:
                 "areas": [[part.x, part.y, part.width, part.height] for part in parts]}
 
     def find(self, page, text):
+        """Returns where a text is on a page."""
         page = self.document.get_page(page)
         high = page.get_size()[1]
-        return {"areas": [[area.x1, high - area.y2, area.x2 - area.x1, area.y2 - area.y1] for area in page.find_text(text)]}
+        return {"areas": [lengths(area, high) for area in page.find_text(text)]}
 
 
-def main(file):
-    reader = Reader(file)
+def main(path):
+    """Answers until there are no more requests."""
+    # The sandbox does not count these, and nothing here needs another program or a file.
+    resource.setrlimit(resource.RLIMIT_NPROC, (8, 8))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
+    reader = Reader(path)
     # What a library prints must not come between the answers.
     answers = os.fdopen(os.dup(1), "wb")
     os.dup2(2, 1)
@@ -111,4 +127,4 @@ def main(file):
 
 
 if __name__ == "__main__":
-    main(int(sys.argv[1]))
+    main(sys.argv[1])

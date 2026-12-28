@@ -39,7 +39,10 @@ FrameWindow {
     readonly property real paper: 96 / 72
     readonly property real scale: zoom ? zoom * paper : Pages.fitting(sizes, view.width)
     readonly property var places: Pages.layout(sizes, scale, view.width)
-    readonly property int current: sizes.length ? Pages.pageAt(places.boxes, view.contentY + view.height / 3) : 0
+    // The page that was gone to, as long as it stays where it is. Several short ones can be seen at once.
+    property int aimed: -1
+    readonly property int current: aimed >= first && aimed <= last ? aimed
+        : sizes.length && view.contentY > 0 ? Pages.pageAt(places.boxes, view.contentY + view.height / 3) : 0
     readonly property int first: sizes.length ? Pages.pageAt(places.boxes, view.contentY) : 0
     readonly property int last: sizes.length ? Pages.pageAt(places.boxes, view.contentY + view.height) : -1
     // Points in the picture of a page. It is read as 4 bytes each.
@@ -54,11 +57,19 @@ FrameWindow {
     property var selection: null
     property var selected: ({})
 
+    // Letters that were read for copying, and how many there may be.
+    property int gathered: 0
+    readonly property int mostCopied: 20000000
+
     property bool finding: false
     // Where the text was found: { page, areas }, and which of the areas is the present one.
     property var found: null
     property int present: 0
     property string soughtText: ""
+    // Counts the searches, so that one that was given up is known.
+    property int search: 0
+    // The layout that was shown last, and the height in it, to stay there when it changes.
+    property var before: ({ boxes: [], scale: 1, y: 0 })
 
     readonly property var problems: ({
         broken: qsTr("This PDF cannot be read. It may be damaged."),
@@ -72,15 +83,18 @@ FrameWindow {
 
     /*! Reads the file, or reads it again. */
     function read() {
-        reader?.destroy();
+        reader?.retire();
         problem = notice = "";
         links = {};
+        past = [];
+        ++search;
         found = null;
         deselect();
         reader = path === "" ? null : maker.createObject(win, { path: path });
         unlock("");
     }
 
+    // Opens the document, and asks for the password when it needs another one.
     function unlock(password: string) {
         reader?.ask({ do: "open", password: password }, answer => {
             if (answer.problem === "password") {
@@ -98,8 +112,10 @@ FrameWindow {
     /*! Goes to a page, by its number from 0, and a height on it in points. */
     function goTo(page: int, top: real) {
         const box = places.boxes[Math.max(0, Math.min(sizes.length - 1, page))];
-        if (box)
-            moveTo(view.contentX, box.y + (top > 0 ? top * scale : 0) - Pages.gap);
+        if (!box)
+            return;
+        moveTo(view.contentX, box.y + (top > 0 ? top * scale : 0) - Pages.gap);
+        aimed = places.boxes.indexOf(box);
     }
 
     /*! Goes to a page and remembers where it was. */
@@ -117,12 +133,24 @@ FrameWindow {
         moveTo(view.contentX, places.boxes[before.place.page].y + before.place.y * scale);
     }
 
+    // Moves the pages to a point of the layout, as far as it goes.
     function moveTo(x: real, y: real) {
         view.cancelFlick();
-        view.contentX = Math.max(0, Math.min(view.contentWidth - view.width, x));
-        view.contentY = Math.max(0, Math.min(view.contentHeight - view.height, y));
+        view.contentX = Math.max(0, Math.min(places.width - view.width, x));
+        view.contentY = Math.max(0, Math.min(places.height - view.height, y));
     }
 
+    // Another width of the window or another size: the same line stays at the top.
+    onPlacesChanged: {
+        const { boxes, scale: was, y } = before;
+        if (boxes.length && boxes.length === places.boxes.length && was !== scale) {
+            const place = Pages.placeAt(boxes, was, 0, y);
+            moveTo(view.contentX, places.boxes[place.page].y + place.y * scale + Math.min(0, y - boxes[place.page].y));
+        }
+        before = { boxes: places.boxes, scale: scale, y: view.contentY };
+    }
+
+    // Moves the pages up by so much.
     function scroll(by: real) {
         moveTo(view.contentX, view.contentY + by);
     }
@@ -137,6 +165,7 @@ FrameWindow {
         moveTo(box.x + place.x * scale - x, box.y + place.y * scale - y);
     }
 
+    // Shows it larger or smaller by a factor.
     function enlargeBy(by: real) {
         enlarge(scale / paper * by, view.width / 2, view.height / 3);
     }
@@ -156,17 +185,20 @@ FrameWindow {
     onFirstChanged: Qt.callLater(seen)
     onLastChanged: Qt.callLater(seen)
 
+    // Returns the link at a point of the layout, or null.
     function linkAt(x: real, y: real): var {
         const place = Pages.placeAt(places.boxes, scale, x, y);
         return (links[place.page] ?? []).find(link => place.x >= link.area[0] && place.x <= link.area[0] + link.area[2]
             && place.y >= link.area[1] && place.y <= link.area[1] + link.area[3]) ?? null;
     }
 
+    // Goes where a link leads, after a question when that is not in the document.
     function open(link: var) {
         if (link.page !== undefined) {
             follow(link.page, link.top);
         } else if (link.named) {
-            follow({ NextPage: current + 1, PrevPage: current - 1, FirstPage: 0, LastPage: sizes.length - 1 }[link.named], 0);
+            const pages = { NextPage: current + 1, PrevPage: current - 1, FirstPage: 0, LastPage: sizes.length - 1 };
+            follow(pages[link.named], 0);
         } else if (link.uri) {
             leaving.uri = link.uri;
             leaving.visible = true;
@@ -175,6 +207,7 @@ FrameWindow {
         }
     }
 
+    /*! Selects nothing any more. */
     function deselect() {
         selection = null;
         selected = {};
@@ -187,15 +220,18 @@ FrameWindow {
         learn();
     }
 
+    /*! Selects all pages. */
     function selectAll() {
-        if (sizes.length)
-            select({ page: 0, x: 0, y: 0 }, { page: sizes.length - 1, x: sizes[sizes.length - 1][0], y: sizes[sizes.length - 1][1] }, "letters");
+        const end = sizes[sizes.length - 1];
+        if (end)
+            select({ page: 0, x: 0, y: 0 }, { page: sizes.length - 1, x: end[0], y: end[1] }, "letters");
     }
 
     // Asks what is selected on the pages that are seen, or on all of them.
     function learn(all: bool, then: var) {
         const chosen = selection, parts = Pages.parts(sizes, chosen.from, chosen.to);
         const known = {};
+        gathered = 0;
         for (const part of parts) {
             const key = JSON.stringify([part.start, part.end, chosen.style]);
             // What was selected there before stays until the answer comes.
@@ -203,13 +239,22 @@ FrameWindow {
             if (known[part.page].key === key || !all && (part.page < first || part.page > last))
                 continue;
             reader.ask(Object.assign({ do: "select", style: chosen.style }, part), answer => {
-                if (selection === chosen)
-                    selected = Object.assign({}, selected, { [part.page]: { key: key, text: answer.text ?? "", areas: answer.areas ?? [] } });
-            });
+                if (selection !== chosen)
+                    return;
+                selected[part.page] = { key: key, text: answer.text ?? "", areas: answer.areas ?? [] };
+                if (part.page >= first - 1 && part.page <= last + 1)
+                    selected = Object.assign({}, selected);
+                if (all && (gathered += selected[part.page].text.length) > mostCopied) {
+                    reader.forget("select");
+                    gathered = 0;
+                    deselect();
+                    notice = qsTr("That is too much text to copy at once.");
+                }
+            }, !!all);
         }
         selected = known;
         if (then)
-            reader.ask({ do: "links", page: parts[0].page }, () => { if (selection === chosen) then(parts); });
+            reader.ask({ do: "links", page: parts[0].page }, () => { if (selection === chosen) then(parts); }, true);
     }
 
     /*! Puts the selected text on the clipboard. */
@@ -230,6 +275,7 @@ FrameWindow {
         });
     }
 
+    /*! Shows the bar to find something. */
     function find() {
         finding = sizes.length > 0;
         if (finding)
@@ -240,6 +286,7 @@ FrameWindow {
     function seek(back: bool) {
         const text = bar.text, step = back ? -1 : 1;
         notice = "";
+        ++search;
         reader.forget("find");
         if (found && soughtText === text && found.areas[present + step]) {
             present += step;
@@ -249,11 +296,11 @@ FrameWindow {
         // From the page after the present place, or from the one that is seen.
         const start = found && soughtText === text ? found.page + step : current;
         soughtText = text;
-        look(start, step, text, sizes.length);
+        look(start, step, text, sizes.length, search);
     }
 
-    // Looks at one page after the other, and gives way to other questions between them.
-    function look(page: int, step: int, text: string, left: int) {
+    // Looks at one page after the other, as many as are left, and gives way to what is more urgent between them.
+    function look(page: int, step: int, text: string, left: int, asked: int) {
         const at = (page + sizes.length) % sizes.length;
         if (left === 0) {
             found = null;
@@ -261,19 +308,20 @@ FrameWindow {
             return;
         }
         reader.ask({ do: "find", page: at, text: text }, answer => {
-            if (text !== soughtText || !finding)
+            if (asked !== search || !finding)
                 return;
             if (!answer.areas?.length) {
-                look(at + step, step, text, left - 1);
+                look(at + step, step, text, left - 1, asked);
                 return;
             }
             found = { page: at, areas: answer.areas };
             present = step > 0 ? 0 : answer.areas.length - 1;
             notice = "";
             showFound();
-        });
+        }, true);
     }
 
+    // Moves the pages so that the present place that was found is seen.
     function showFound() {
         const area = found.areas[present], box = places.boxes[found.page];
         const x = box.x + area[0] * scale, y = box.y + area[1] * scale;
@@ -283,12 +331,15 @@ FrameWindow {
             moveTo(x - view.width / 2, y - view.height / 3);
     }
 
+    // Shows a file that was chosen, in another window when this one has a file.
     function openFile(uri: string) {
-        if (path !== "") {
+        const chosen = Listing.pathOf(uri);
+        if (path !== "" || chosen === "") {
+            // mgem-pdf finds the path of one on another computer.
             anotherAsked(uri);
             return;
         }
-        path = Listing.pathOf(uri);
+        path = chosen;
         read();
     }
 
@@ -307,16 +358,19 @@ FrameWindow {
         id: maker
         PdfReader {
             folder: win.work
+            onBroken: win.notice = qsTr("The reader has stopped. F5 reads the file again.")
             // Those that are seen, then the one after and the one before.
             wanted: {
                 const pages = [];
                 for (let page = win.first; page <= win.last; ++page)
                     pages.push(page);
-                return pages.concat(win.last + 1, win.first - 1).filter(page => win.sizes[page]).map(page => win.wantFor(page));
+                return pages.concat(win.last + 1, win.first - 1).filter(page => win.sizes[page])
+                    .map(page => win.wantFor(page));
             }
         }
     }
 
+    // Returns what to ask the reader for to draw a page as it is shown.
     function wantFor(page: int): var {
         const [width, height] = Pages.pixels(sizes[page], scale * devicePixelRatio, most);
         return { page: page, width: width, height: height };
@@ -333,6 +387,12 @@ FrameWindow {
         acceptedButtons: Qt.NoButton
         clip: true
         focus: true
+        onContentYChanged: {
+            win.aimed = -1;
+            // While the layout changes it can be moved by the view itself.
+            if (win.before.boxes === win.places.boxes)
+                win.before.y = contentY;
+        }
 
         MouseArea {
             id: mouse
@@ -344,6 +404,8 @@ FrameWindow {
             // How far it is from the view's edge, for text beyond it.
             property real beyond: 0
             property real lastPress: 0
+            // Where the pointer is in the view, which moves under it.
+            property point at
 
             function placeAt(x: real, y: real): var {
                 return Pages.placeAt(win.places.boxes, win.scale, x, y);
@@ -364,12 +426,13 @@ FrameWindow {
                     menu.openAt(view, event.x - view.contentX, event.y - view.contentY);
                     return;
                 }
-                from = placeAt(event.x, event.y);
+                const before = win.selection?.from ?? from, here = placeAt(event.x, event.y);
+                from = here;
                 // A third click soon after a second takes the line.
                 const third = style === "words" && Date.now() - lastPress < Qt.styleHints.mouseDoubleClickInterval;
                 style = third ? "lines" : "letters";
-                if (event.modifiers & Qt.ShiftModifier && win.selection)
-                    win.select(from = win.selection.from, placeAt(event.x, event.y), "letters");
+                if (event.modifiers & Qt.ShiftModifier && before)
+                    win.select(from = before, here, "letters");
                 else if (third)
                     win.select(from, from, style);
                 else
@@ -385,8 +448,8 @@ FrameWindow {
             }
             onPositionChanged: event => {
                 if (pressedButtons & Qt.LeftButton && from) {
-                    const y = event.y - view.contentY;
-                    beyond = y < 0 ? y : y > view.height ? y - view.height : 0;
+                    at = Qt.point(event.x - view.contentX, event.y - view.contentY);
+                    beyond = at.y < 0 ? at.y : at.y > view.height ? at.y - view.height : 0;
                     const to = placeAt(event.x, event.y);
                     // A hand that shakes does not select.
                     if (win.selection || Math.abs(to.x - from.x) + Math.abs(to.y - from.y) > 3 || to.page !== from.page)
@@ -410,19 +473,24 @@ FrameWindow {
                 running: mouse.beyond !== 0 && mouse.pressed
                 onTriggered: {
                     win.scroll(Math.max(-40, Math.min(40, mouse.beyond / 2)));
-                    win.select(mouse.from, mouse.placeAt(mouse.mouseX, mouse.mouseY), mouse.style);
+                    win.select(mouse.from, mouse.placeAt(view.contentX + mouse.at.x, view.contentY + mouse.at.y),
+                        mouse.style);
                 }
             }
         }
 
         // The pages that are seen, and one more on each side.
         Repeater {
-            model: ScriptModel { values: win.sizes.map((_, page) => page).slice(Math.max(0, win.first - 1), win.last + 2) }
+            model: ScriptModel {
+                values: Array.from({ length: win.last - win.first + 3 }, (_, by) => win.first - 1 + by)
+                    .filter(page => win.sizes[page])
+            }
 
             PdfPage {
                 required property int modelData
                 readonly property var box: win.places.boxes[modelData] ?? { x: 0, y: 0, width: 0, height: 0 }
-                readonly property var drawn: win.sizes[modelData] ? win.reader?.drawn[win.reader.keyOf(win.wantFor(modelData))] : undefined
+                readonly property var drawn: win.sizes[modelData] && win.reader
+                    ? win.reader.drawn[win.reader.keyOf(win.wantFor(modelData))] : undefined
                 x: win.pixels.snap(box.x)
                 y: win.pixels.snap(box.y)
                 width: win.pixels.snap(box.width)
@@ -462,8 +530,8 @@ FrameWindow {
         onSought: back => win.seek(back)
     }
 
-    // The box in the bar has the letters while it is open.
-    component Key: Shortcut { enabled: !win.finding && !menu.visible }
+    // The box in the bar has the letters while something is typed there.
+    component Key: Shortcut { enabled: !(win.finding && bar.typing) && !menu.visible }
 
     Key { sequences: ["Down", "J"]; onActivated: win.scroll(60) }
     Key { sequences: ["Up", "K"]; onActivated: win.scroll(-60) }
@@ -509,6 +577,7 @@ FrameWindow {
 
     readonly property string folder: path === "" ? "" : Listing.parentOf(Listing.uriOf(path))
 
+    // Asks for the number of a page to go to.
     function askPage() {
         if (sizes.length)
             going.askFor(String(current + 1), 20);
@@ -582,6 +651,11 @@ FrameWindow {
         secret: true
         answer: qsTr("Open")
         property bool given: false
+        // Says why nothing is shown when no password was given.
+        function settle() {
+            if (!given && !visible)
+                win.problem = qsTr("This PDF is locked. F5 asks for its password again.");
+        }
         onAnswered: {
             given = true;
             win.unlock(entry);
@@ -591,16 +665,20 @@ FrameWindow {
             if (visible)
                 given = false;
             else
-                Qt.callLater(() => { if (!locked.given && !locked.visible) win.problem = qsTr("This PDF is locked. F5 asks for its password again."); });
+                Qt.callLater(settle);
         }
     }
 
     Question {
         id: leaving
         property string uri
+        // The start of a long one says where it goes, and the buttons stay on the screen.
+        readonly property string brief: uri.length <= 300 ? uri
+            : qsTr("%1... and %2 more letters").arg(uri.slice(0, 300)).arg(uri.length - 300)
+        pausing: true
         title: qsTr("Leave the document")
-        text: (uri.startsWith("mailto:") ? qsTr("Write a mail to %1? The link has:") : qsTr("Open a page of %1 in the browser? The address is:"))
-            .arg(Pages.hostOf(uri)) + "\n\n" + uri
+        text: (/^mailto:/i.test(uri) ? qsTr("Write a mail to %1? The link has:")
+            : qsTr("Open a page of %1 in the browser? The address is:")).arg(Pages.hostOf(uri)) + "\n\n" + brief
         answer: qsTr("Open")
         onAnswered: Quickshell.execDetached(Listing.openCommand(uri))
     }

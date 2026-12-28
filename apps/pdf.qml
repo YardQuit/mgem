@@ -3,7 +3,6 @@
 // The window with a PDF, as a program. bin/mgem-pdf starts it.
 import QtQuick
 import Quickshell
-import Mgem.Files
 import Mgem.Hyprland
 import Mgem.Menus
 import Mgem.Pdf
@@ -19,7 +18,7 @@ ShellRoot {
         corner: mode.corner
         path: Quickshell.env("MGEM_PDF") ?? ""
         work: Quickshell.env("MGEM_WORK")
-        onAnotherAsked: uri => Quickshell.execDetached(["mgem-pdf", Listing.pathOf(uri)])
+        onAnotherAsked: uri => Quickshell.execDetached(["mgem-pdf", uri])
         onFinished: Qt.quit()
     }
 

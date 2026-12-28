@@ -49,12 +49,15 @@ def tricks():
     actions = ["/S /URI /URI (file:///etc/passwd)", "/S /URI /URI (javascript:alert\\(1\\))",
                "/S /Launch /F (/usr/bin/xterm)", "/S /JavaScript /JS (app.alert\\(1\\))",
                "/S /GoToR /F (other.pdf) /D [0 /Fit]", "/S /URI /URI (https://example.org/ --option)",
-               "/S /URI /URI (https://example.org\\\\@example.com/)", "/S /URI /URI (mailto:a@example.org?attach=/etc/passwd)",
+               "/S /URI /URI (https://example.org\\\\@example.com/)",
+               "/S /URI /URI (mailto:a@example.org?attach=/etc/passwd)",
+               "/S /URI /URI (mailto:a@example.org?%61ttach=/etc/passwd)", "/S /URI /URI (https:///example.org/)",
                "/S /URI /URI (HTTPS://example.org/fine)"]
     parts = ["<< /Type /Catalog /Pages 2 0 R /OpenAction << /S /Launch /F (/usr/bin/xterm) >> >>",
              "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Annots [" + " ".join(
-                 f"<< /Type /Annot /Subtype /Link /Rect [10 {20 + 30 * place} 90 {40 + 30 * place}] /A << {action} >> >>"
+             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 460] /Annots [" + " ".join(
+                 f"<< /Type /Annot /Subtype /Link /Rect [10 {20 + 30 * place} 90 {40 + 30 * place}] "
+                 f"/A << {action} >> >>"
                  for place, action in enumerate(actions)) + "] >>"]
     write("tricks", parts)
 
