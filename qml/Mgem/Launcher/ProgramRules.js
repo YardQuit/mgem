@@ -30,80 +30,108 @@ function ranked(items, text) {
         .map(found => found.item);
 }
 
-/**
- * Returns the words of an Exec line as it stands in a .desktop file, with its codes, such as %f. What is in
- * quotes is one word. The rules are those of the Desktop Entry Specification.
- */
-function words(exec) {
+// Returns the words of an Exec line as it stands in a .desktop file, by the rules of the Desktop Entry Specification.
+// Each has its `text`, with its codes such as %f, and whether it is `plain`: without quotes and without signs that
+// the specification wants in quotes.
+function parse(exec) {
     const signs = { s: " ", n: "\n", t: "\t", r: "\r", "\\": "\\" };
     const line = exec.replace(/\\(.)/g, (all, sign) => signs[sign] ?? all);
     const found = [];
     let word = null;
     for (const part of line.match(/"(?:[^"\\]|\\[^])*"|'[^']*'|\\[^]|[^\s"'\\]+|\s+|[^]/g) ?? []) {
         if (/^\s/.test(part)) {
-            if (word !== null)
-                found.push(word);
             word = null;
-        } else if (part.length > 1 && /^["']/.test(part)) {
-            const within = part.slice(1, -1);
-            word = (word ?? "") + (part[0] === '"' ? within.replace(/\\(["`$\\])/g, "$1") : within);
-        } else {
-            word = (word ?? "") + part.replace(/^\\([^])/, "$1");
+            continue;
         }
+        if (word === null)
+            found.push(word = { text: "", plain: true });
+        word.plain = word.plain && !/["'\\><~|&;$*?#()`]/.test(part);
+        if (part.length > 1 && part[0] === '"')
+            word.text += part.slice(1, -1).replace(/\\(["`$\\])/g, "$1");
+        else if (part.length > 1 && part[0] === "'")
+            word.text += part.slice(1, -1);
+        else
+            word.text += part.replace(/^\\([^])/, "$1");
     }
-    return word === null ? found : [...found, word];
+    return found;
 }
 
-// Returns the letters of the codes in a word, such as "f" for "--file=%f".
-function codes(word) {
-    return (word.match(/%./g) ?? []).map(code => code[1]).join("");
+/** Returns the words of an Exec line. What is in quotes is one word. */
+function words(exec) {
+    return parse(exec).map(word => word.text);
 }
 
-/** Returns what files a program takes by its Exec line: "uri" for those anywhere, "path" for those with a path, or "". */
-function takes(exec) {
-    const all = words(exec).map(codes).join("");
-    return /[uU]/.test(all) ? "uri" : /[fF]/.test(all) ? "path" : "";
+// Returns the codes for files in a word, such as "f" for "--file=%f".
+function codes(text) {
+    return (text.match(/%./g) ?? []).map(code => code[1]).filter(code => /[fFuU]/.test(code)).join("");
 }
 
 /**
- * Returns the commands, each a list of words, that start a program with files. There is one for each file when the
- * program takes one at a time. A file stands in them as its URI between two bytes 1, which start.sh turns into its
- * path. `name` and `icon` are the program's own.
+ * Returns what files a program takes by its Exec line: "uri" for those anywhere, "path" for those with a path, or "".
+ * One with a file code in quotes takes none. The specification forbids that, and in a line for a shell the name of a
+ * file would be read as a command.
+ */
+function takes(exec) {
+    const asking = parse(exec).filter(word => codes(word.text) !== "");
+    if (!asking.every(word => word.plain))
+        return "";
+    const all = asking.map(word => codes(word.text)).join("");
+    return /[uU]/.test(all) ? "uri" : all !== "" ? "path" : "";
+}
+
+/** Whether a program takes one file at a time, so that it is started once for each. */
+function single(exec) {
+    return words(exec).some(word => codes(word) !== "" && !/^%[FU]$/.test(word));
+}
+
+/**
+ * Returns the commands, each a list of words, that start a program with files, or none when it takes no files by
+ * `takes`. There is one for each file when the program takes one at a time. A file stands in them as its URI between
+ * two bytes 1, which start.sh turns into its path. `name` and `icon` are the program's own.
  */
 function commands(exec, uris, name, icon) {
-    const all = words(exec), whole = /^%[FU]$/;
-    const single = all.some(word => !whole.test(word) && /[fFuU]/.test(codes(word)));
+    if (uris.length > 0 && takes(exec) === "")
+        return [];
     const expand = (word, given) => {
-        if (whole.test(word))
+        if (/^%[FU]$/.test(word))
             return given;
         if (word === "%i")
             return icon ? ["--icon", icon] : [];
         const text = word.replace(/%(.)/g, (_, code) => /[fFuU]/.test(code) ? given.join("") : { "%": "%", c: name }[code] ?? "");
         return text === "" && word !== "" ? [] : [text];
     };
-    const files = uris.map(uri => "\x01" + uri + "\x01");
-    return (single && files.length > 0 ? files.map(file => [file]) : [files])
+    const files = uris.map(uri => "\x01" + uri + "\x01"), all = words(exec);
+    return (single(exec) && files.length > 0 ? files.map(file => [file]) : [files])
         .map(given => [].concat(...all.map(word => expand(word, given))));
 }
 
 /**
- * Returns what kinds.sh told about files: their `type`, or "" when it is not known or they are not of one, whether
- * they are `mixed`, the `name` of the kind, the ids of the `usual` program and of those that `fit`, whether one is
- * `away`, without a path, and whether one may be a `program`.
+ * Returns what `count` files are, by what Listing.facts read of them: their `type`, or "" when one is gone or no file
+ * or they are not of one, whether they are `mixed`, whether one is `away`, without a path, and whether one may be a
+ * `program`.
  */
-function kind(text) {
-    const told = word => text.split("\n").filter(line => line.startsWith(word + " ")).map(line => line.slice(word.length + 1));
-    const files = told("file").map(line => line.split(" ")), types = new Set(files.map(([type]) => type));
-    const type = types.size === 1 && !types.has("none") ? files[0][0] : "";
+function kind(facts, count) {
+    // A server can say anything of its files.
+    const known = facts.length >= count && facts.every(({ type }) =>
+        /^[a-z][a-z-]*\/[A-Za-z0-9][A-Za-z0-9.+_-]*$/.test(type) && !/^(inode|x-scheme-handler)\//.test(type));
+    const mixed = known && facts.some(({ type }) => type !== facts[0].type);
     return {
-        type, mixed: types.size > 1 && !types.has("none"), name: told("name")[0] ?? type, usual: told("usual")[0] ?? "", fit: told("fits"),
-        away: files.some(([, , place]) => place === "away"),
-        program: files.some(([type, runs]) => Files.Listing.isProgram(type, runs !== "FALSE"))
+        mixed, type: known && !mixed ? facts[0].type : "", away: facts.some(({ here }) => !here),
+        program: facts.some(({ type, runs }) => Files.Listing.isProgram(type, runs))
     };
 }
 
 /**
- * Returns those of the programs that can be given files of a `kind`, as `kind` returns it: the usual one first,
+ * Returns what kinds.sh told about a kind of files: its `name` in words or "", and the ids of the `usual` program,
+ * or "", and of those that `fit`.
+ */
+function programsFor(text) {
+    const told = word => text.split("\n").filter(line => line.startsWith(word + " ")).map(line => line.slice(word.length + 1));
+    return { name: told("name")[0] ?? "", usual: told("usual")[0] ?? "", fit: told("fits") };
+}
+
+/**
+ * Returns those of the programs that can be given files of a `kind`, with what `kind` and `programsFor` return: the usual one first,
  * then those that say they open them, then the others. Each has `usual` or `fits` set if it is so.
  */
 function openers(programs, kind) {

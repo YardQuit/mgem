@@ -195,7 +195,7 @@ Item {
                 { tag: "within a word", exec: "a --f=%F", found: [["a", "--f=" + one], ["a", "--f=" + two]] },
                 { tag: "other codes", exec: "a %i -t %c %k 5%% %d%f",
                     found: [["a", "--icon", "pen", "-t", "My %f", "5%", one], ["a", "--icon", "pen", "-t", "My %f", "5%", two]] },
-                { tag: "no code", exec: "a b", found: [["a", "b"]] },
+                { tag: "no code", exec: "a b", files: [], found: [["a", "b"]] },
                 { tag: "without files", exec: "a @@u %U @@ x%u %f", files: [], found: [["a", "@@u", "@@", "x"]] }
             ];
         }
@@ -204,18 +204,81 @@ Item {
             compare(ProgramRules.commands(row.exec, row.files ?? ["file:///1", "file:///2"], "My %f", "pen"), row.found);
         }
 
+        function test_quoted_codes_data() {
+            return [
+                { tag: "for a shell", exec: 'sh -c "say %f"' },
+                { tag: "alone", exec: 'say "%f"' },
+                { tag: "single", exec: "sh -c 'say %u'" },
+                { tag: "beside quotes", exec: 'sh -c "say "%f' },
+                { tag: "a space by a backslash", exec: String.raw`sh -c say\\ %F` },
+                { tag: "a sign that belongs in quotes", exec: "sh -c true;%f" },
+                { tag: "besides a good one", exec: 'say %f "x %f"' }
+            ];
+        }
+
+        function test_quoted_codes(row) {
+            compare(ProgramRules.takes(row.exec), "", "it takes no files");
+            compare(ProgramRules.commands(row.exec, ["file:///$(touch%20x)"], "n", "").length, 0, "and is given none");
+            compare(ProgramRules.commands(row.exec, [], "n", "").length, 1, "but starts without");
+        }
+
+        function test_quotes_elsewhere() {
+            compare(ProgramRules.takes('"/opt/my app/run" "a;b" --x=%f'), "path");
+            compare(ProgramRules.commands("a b", ["file:///1"], "n", "").length, 0, "one without a code is given none either");
+        }
+
+        function test_single() {
+            verify(ProgramRules.single("a %f"));
+            verify(ProgramRules.single("a --x=%F"));
+            verify(!ProgramRules.single("a %F"));
+            verify(!ProgramRules.single("a %i"));
+        }
+
         function test_kind() {
-            const text = ProgramRules.kind("file text/plain FALSE here\nfile text/plain TRUE away\nname Plain text\nusual a.b\nfits c\nfits a.b\n");
-            compare([text.type, text.name, text.usual, text.fit.join(), text.away, text.program, text.mixed].join("|"),
-                "text/plain|Plain text|a.b|c,a.b|true|false|false");
-            verify(ProgramRules.kind("file text/x-python FALSE here\nfile text/x-python TRUE here\n").program, "one of them is enough");
-            verify(ProgramRules.kind("file application/x-executable FALSE here\n").program);
-            const mixed = ProgramRules.kind("file text/plain FALSE here\nfile image/png FALSE here\n");
+            const file = (type, runs, here) => ({ type, runs, here });
+            const text = ProgramRules.kind([file("text/plain", false, true), file("text/plain", true, false)], 2);
+            compare([text.type, text.away, text.program, text.mixed].join(), "text/plain,true,false,false");
+            verify(ProgramRules.kind([file("text/x-python", false, true), file("text/x-python", true, true)], 2).program, "one of them is enough");
+            const mixed = ProgramRules.kind([file("text/plain", false, true), file("image/png", false, true)], 2);
             verify(mixed.mixed && mixed.type === "");
-            const gone = ProgramRules.kind("file text/plain FALSE here\nfile none TRUE away\n");
+            const gone = ProgramRules.kind([file("text/plain", false, true)], 2);
             verify(!gone.mixed && gone.type === "");
-            compare(ProgramRules.kind("").type, "");
-            compare(ProgramRules.kind("file a/b FALSE here\n").name, "a/b", "a kind without a name");
+            compare(ProgramRules.kind([], 1).type, "");
+            for (const type of ["", "inode/directory", "x-scheme-handler/http", "a/../../b", "-a/b", "a/b\nusual c", "a/b c"])
+                compare(ProgramRules.kind([file(type, false, true)], 1).type, "", type);
+        }
+
+        function test_programs_for() {
+            const found = ProgramRules.programsFor("name Plain text\nusual a.b\nfits c\nfits a.b\n");
+            compare([found.name, found.usual, ...found.fit].join("|"), "Plain text|a.b|c|a.b");
+            compare(ProgramRules.programsFor("").usual, "");
+        }
+
+        function test_what_is_lit_stays() {
+            const finder = createTemporaryObject(fresh, scene, { y: 400, width: 560 });
+            chosen.target = finder;
+            chosen.clear();
+            finder.takeFocus();
+            const some = names => scene.programs.filter(item => names.includes(item.name));
+            finder.programs = some(["Files", "Firefox", "Profiler"]);
+            wait(0);
+            keyClick(Qt.Key_Down);
+            finder.programs = scene.programs;
+            keyClick(Qt.Key_Return);
+            compare(chosen.signalArguments[0][0], "firefox", "also right after the change");
+            finder.programs = some(["Calculator", "Files"]);
+            wait(0);
+            verify(!finder.lit, "one that is gone leaves none lit");
+            keyClick(Qt.Key_Return);
+            compare(chosen.count, 1);
+            finder.programs = scene.programs;
+            wait(0);
+            verify(finder.lit, "until it is back");
+            keyClick("p");
+            wait(0);
+            keyClick(Qt.Key_Return);
+            compare(chosen.signalArguments[1][0], "profiler", "typing goes to the first");
+            chosen.target = shared;
         }
 
         function test_openers() {

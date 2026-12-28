@@ -157,17 +157,36 @@ function isProgram(type, executable) {
     return executable && (scripts.test(type) || type === "" || type === "application/octet-stream");
 }
 
-/** Returns the command that finds out what a file really is, from its contents. */
-function checkCommand(uri) {
-    return ["gio", "info", "--attributes=standard::type,standard::content-type,access::can-execute", uri];
+/** What is said when a program is to be opened. */
+const programRefused = "This file may be a program. Programs are not started from here.";
+
+/** Returns the command that finds out what files really are, from their contents. `facts` reads what it prints. */
+function checkCommand(uris) {
+    // Some of the words that are read would be in the person's language.
+    return ["env", "-u", "LANGUAGE", "LC_ALL=C.UTF-8",
+        "gio", "info", "--attributes=standard::type,standard::content-type,access::can-execute", ...uris];
 }
 
-/** Whether the file may be opened, by what `checkCommand` printed. */
+/**
+ * Returns what `checkCommand` printed about each file: its `type`, or "", whether it may be marked as one that `runs`,
+ * and whether it is `here`, with a path. One that is gone is left out. A path with line feeds in it could look like an
+ * answer or like another file. That only adds to the list, since what is true of each file is printed after its path.
+ */
+function facts(output) {
+    return ("\n" + output).split("\nuri: ").slice(1).map(part => {
+        const lines = part.split("\n");
+        const last = label => lines.filter(line => line.startsWith("  " + label + ": ")).pop()?.slice(label.length + 4);
+        return {
+            type: last("standard::content-type") ?? "", runs: last("access::can-execute") !== "FALSE",
+            here: lines.some(line => line.startsWith("local path: "))
+        };
+    });
+}
+
+/** Whether a file may be opened, by what `checkCommand` printed about it. */
 function mayOpen(output) {
-    // The path comes first and could hold lines that look like answers, so the last ones count.
-    const last = label => output.split("\n").filter(line => line.startsWith("  " + label + ": ")).pop()?.slice(label.length + 4);
-    const type = last("standard::content-type");
-    return !!type && !isProgram(type, last("access::can-execute") !== "FALSE");
+    const found = facts(output);
+    return found.length > 0 && found.every(({ type, runs }) => type !== "" && !isProgram(type, runs));
 }
 
 /** Whether the items are files, all of one kind and to be read, so that one program can be asked to open them. */

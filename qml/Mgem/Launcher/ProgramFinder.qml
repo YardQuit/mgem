@@ -66,6 +66,7 @@ Item {
         width: parent.width
         height: finder.rows * rowHeight
         clip: true
+        searched: finder.text
         first: finder.eager || finder.text !== ""
         parting: finder.text === "" ? finder.parting : 0
         items: ProgramRules.ranked(finder.programs, finder.text)

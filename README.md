@@ -152,7 +152,9 @@ kept in `~/.config/mimeapps.list`, which other desktops read too, so it holds th
 they have a list of their own. Should you have a `mgem-mimeapps.list` or `hyprland-mimeapps.list` in
 `~/.config`, what it says goes first, and MGEM tells you so. The window also comes when you open a
 file that no program is known for. Scripts and other programs are never started from a file window
-or the desktop, but "Open with..." can give one to a text editor, each time anew.
+or the desktop, but "Open with..." can give one to a text editor, each time anew. A program whose
+`.desktop` file has the place for the file in quotes is not listed: a file with a bad name could
+make it run something else.
 
 ## Pictures
 

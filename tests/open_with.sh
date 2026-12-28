@@ -10,6 +10,10 @@
 #   open_with.sh desktop   the same on the desktop, and for a program
 #   open_with.sh trash     the same for a file in the trash
 #   open_with.sh terminal  a usual program that needs a terminal which GIO does not know
+#   open_with.sh changes   programs that come and go while the window is there
+#   open_with.sh quoted    programs that would read the name of a file as a command
+#   open_with.sh slow      a system that does not answer, and a file that becomes a program
+#   open_with.sh many      more files than are opened at a time
 #   open_with.sh none      a computer without any program that takes files
 # All but the first run in a session on a screen of 1280 x 720 at scale 1, started by "dev session", which gives them
 # "point", "click", "double" and "type". The programs are made up and write down what they were given.
@@ -73,23 +77,15 @@ with_all() { click right; sleep 0.4; type -k Home -k Return; sleep 1.2; }
 case "$1" in
 kinds)
     programs
-    printf '\1\2' > ~/work/one.apple; printf '\1\2' > ~/work/two.plum; printf '#!/bin/sh\n' > ~/work/run; chmod +x ~/work/run
     of() { bash "$tools/kinds.sh" of "$@" | paste -sd,; }
-    here="file://$HOME/work"
-    check "a kind with programs" "$(of "$here/one.apple")" \
-        "file application/x-apple FALSE here,name Apple & pear,fits Apple,fits Banana,fits Damson,fits Elder,usual Apple"
-    check "one without" "$(LANGUAGE=sv LANG=sv_SE.UTF-8 of "$here/two.plum")" "file application/x-plum FALSE here,name Plum"
-    check "a program" "$(of "$here/run" | cut -d, -f1)" "file text/x-shellscript TRUE here"
-    check "two kinds" "$(of "$here/one.apple" "$here/two.plum" | tr , '\n' | sort | paste -sd,)" \
-        "file application/x-apple FALSE here,file application/x-plum FALSE here"
-    check "what is gone" "$(of "$here/gone")" "file none TRUE away"
-    check "a folder" "$(of "$here" | cut -d' ' -f1,2)" "file none"
-    odd=$'a\n  standard::content-type: application'
-    mkdir ~/work/"$odd"; printf '\1\2' > ~/work/"$odd"/$'x-plum\n.apple'
-    check "a name that looks like an answer" "$(of "$here/a%0A%20%20standard::content-type:%20application/x-plum%0A.apple" | cut -d, -f1)" \
-        "file application/x-apple FALSE here"
+    check "a kind with programs" "$(of application/x-apple)" "name Apple & pear,fits Apple,fits Banana,fits Damson,fits Elder,usual Apple"
+    check "one without" "$(LANGUAGE=sv LANG=sv_SE.UTF-8 of application/x-plum)" "name Plum"
     check "the usual one is changed" "$(bash "$tools/kinds.sh" keep application/x-plum Cherry | paste -sd,)" "fits Cherry,usual Cherry"
     check "in the file that all desktops read" "$(grep -c '^application/x-plum=Cherry.desktop' ~/.config/mimeapps.list)" 2
+    check "one that cannot be kept is told by nothing" "$(bash "$tools/kinds.sh" keep application/x-plum Nothing 2> /dev/null)" ""
+    chmod 555 ~/.config
+    check "nor by one that cannot be written" "$(bash "$tools/kinds.sh" keep application/x-plum Apple 2> /dev/null)" ""
+    chmod 755 ~/.config
     printf '[Default Applications]\napplication/x-plum=Apple.desktop\n' > ~/.config/mgem-mimeapps.list
     check "one that MGEM has for itself goes before" "$(bash "$tools/kinds.sh" keep application/x-plum Cherry | grep usual)" "usual Apple"
     start() { bash "$tools/start.sh" ~/bin/say "$@"; got; }
@@ -138,6 +134,11 @@ several)
     for name in "${names[@]}"; do printf '\1\2' > ~/work/"$name.apple"; done
     window; first; with
     check "the window stands over its own" "$(hyprctl -j clients | jq -r '[.[].title] | join(" < ")')" "Home/work/ < Open with"
+    hyprctl dispatch 'hl.dsp.focus({ window = "title:Home/work/" })' > /dev/null; sleep 0.3
+    point 300 600; click right; sleep 0.4; type -k Escape; type -M ctrl -k a -m ctrl
+    # The menu key is not there, so the pointer goes to what is seen of the first file.
+    point 335 230; with_all; picture twice
+    check "asked again, it is there once" "$(titles)" "Home/work/ / Open with"
     type -k Escape; sleep 0.3
     first; click; type -M ctrl -k a -m ctrl; with_all; picture several; type "banana" -k Return
     check "several go to one that takes them all, whatever their names" "$(got | tr -d '\n')" \
@@ -164,13 +165,14 @@ desktop)
 trash)
     programs; printf '\1\2' > ~/Desktop/"a b.plum"
     gio trash ~/Desktop/"a b.plum"
-    # Without the desktop there are inotify instances left, one of which the trash service needs. It starts again by itself.
+    # Without the desktop there are inotify instances left, one of which the trash service needs. It starts again by itself,
+    # before the window that needs some too.
     for process in /proc/[0-9]*; do
-        if { tr '\0' ' ' < "$process/cmdline"; } 2> /dev/null | grep -qE '^quickshell.*apps/shell.qml|gvfsd-trash'; then kill "${process#/proc/}"; fi
+        if { tr '\0' ' ' < "$process/cmdline"; } 2> /dev/null | grep -qE '^quickshell.*apps/shell.qml|gvfsd-trash|xdg-desktop-portal'; then kill "${process#/proc/}"; fi
     done
     sleep 1
     # From Hyprland, whose bus has the trash.
-    hyprctl eval "hl.dispatch(hl.dsp.exec_cmd('mgem-files trash:///'))" > /dev/null; sleep 3
+    hyprctl eval "hl.dispatch(hl.dsp.exec_cmd('gio list trash:/// > /dev/null; mgem-files trash:///'))" > /dev/null; sleep 3
     first; with; picture trash; type "apple" -k Return
     check "one that needs a path is not there for a file in the trash" "$(got) $(titles)" " Open with / Trash/"
     type -M ctrl -k a -m ctrl; type "cher" -k Return
@@ -182,7 +184,8 @@ terminal)
     export PATH="/mgem/bin:$HOME/system"
     check "GIO cannot start it" "$(gio open ~/work/one.grape 2>&1 | grep -ci terminal)" 1
     window; first; double; sleep 1.5
-    check "it is opened in ours" "$(got) $(titles)" "[Grape][~/work/one.grape] Home/work/"; picture terminal; faults ;;
+    check "it is opened in ours" "$(got) $(titles)" "[Grape][~/work/one.grape] Home/work/"; picture terminal
+    check "nothing went wrong" "$(faults)" "" ;;
 found)
     programs; printf '\1\2' > ~/work/one.apple; window; first
     for hidden in damson elder fig; do
@@ -199,6 +202,64 @@ found)
     check "one click only selects" "$(got) $(titles)" " Home/work/ / Open with"
     double
     check "two open" "$(got) $(titles)" "[Banana][--all][~/work/one.apple] Home/work/"
+    check "nothing went wrong" "$(faults)" "" ;;
+changes)
+    programs; printf '\1\2' > ~/work/one.apple; window; first; with
+    add() { printf '%s\n' "[Desktop Entry]" "Type=Application" "Name=$1" "Exec=/bin/true" > "$own/$1.desktop"; sleep 2; }
+    type -k Down; add Aardvark; type -k Return
+    check "a new program does not change which one is lit" "$(got)" "[Banana][--all][~/work/one.apple]"
+    with; type -k Down -k Down -k Tab -k space; add Zebra; type -M shift -k Tab -m shift -k Return
+    check "nor which one is kept" "$(got) $(grep -m 1 x-apple ~/.config/mimeapps.list)" "[Cherry][~/work/one.apple] application/x-apple=Cherry.desktop"
+    with; type "bana"; rm "$own/Banana.desktop"; sleep 2; picture gone; type -k Return
+    check "one that is gone is not replaced" "$(got) $(titles)" " Home/work/ / Open with"
+    kill %1; soon "the window goes with its own" "" titles
+    check "nothing went wrong" "$(faults)" "" ;;
+quoted)
+    programs; own_name='a$(touch pwned);touch pwned.grape'
+    printf '%s\n' "[Desktop Entry]" "Type=Application" "Name=Quoted" "Exec=sh -c \"$HOME/bin/say Quoted %f\"" > "$own/Quoted.desktop"
+    sed "s/Name=Quoted/Name=Terminal/; \$aTerminal=true" "$own/Quoted.desktop" > "$own/Terminal.desktop"
+    printf '%s\n' "[MIME Cache]" "application/x-grape=Terminal.desktop;Quoted.desktop;" > "$own/mimeinfo.cache"
+    printf '\1\2' > ~/work/"$own_name"
+    # GIO finds no terminal then.
+    mkdir ~/system; ln -s /usr/bin/* ~/system; rm ~/system/xterm; export PATH="/mgem/bin:$HOME/system"
+    made() { find / -name 'pwned*' 2> /dev/null; }
+    window; first; with; type "quoted" -k Return; sleep 0.5
+    check "a program with the file in quotes is not there" "$(got) $(made) $(titles)" "  Home/work/ / Open with"
+    type -k Escape; sleep 0.3; double; sleep 2.5; picture quoted
+    check "nor is a usual one in a terminal started" "$(got) $(made) $(titles)" "  Home/work/"
+    check "nothing went wrong" "$(faults)" "" ;;
+slow)
+    # A gio that does what the files in the home folder say.
+    programs; mkdir ~/slow; printf '\1\2\3' > ~/work/thing
+    cat > ~/slow/gio <<'SH'
+#!/usr/bin/bash
+if [ "$1" = open ]; then
+    [ ! -e ~/swap ] || { printf '#!/bin/sh\n' > ~/work/thing; chmod +x ~/work/thing; }
+    [ ! -e ~/hold ] || touch ~/wait
+    exit 2
+fi
+[ ! -e ~/wait ] || sleep 60
+exec /usr/bin/gio "$@"
+SH
+    chmod +x ~/slow/gio; export PATH="$HOME/slow:$PATH"; window; first
+    touch ~/hold; double; sleep 2; picture slow
+    check "something is seen while the answer is waited for" "$(titles)" "Home/work/ / Open with"
+    type "cher" -k Return
+    check "nothing is opened before it is there" "$(got) $(titles)" " Home/work/ / Open with"
+    sleep 17; picture slow-end
+    check "the wait has an end" "$(titles)" "Home/work/"
+    rm ~/hold ~/wait; touch ~/swap; double; sleep 2.5; picture swapped
+    check "the window does not come by itself for a program" "$(titles)" "Home/work/"
+    check "nothing went wrong" "$(faults)" "" ;;
+many)
+    programs; for i in $(seq 60); do printf '\1\2' > ~/work/$i.apple; done; window
+    first; click; type -M ctrl -k a -m ctrl; with_all; type "banana" -k Return
+    check "sixty files go to a program that takes them all" "$(got | grep -o '\.apple\]' | wc -l)" 60
+    with_all; type "apple" -k Return; sleep 0.5; picture many
+    check "but no program is started sixty times" "$(got) $(titles)" " Home/work/"
+    for i in $(seq 61 1001); do printf '\1\2' > ~/work/$i.apple; done; sleep 6
+    first; click; type -M ctrl -k a -m ctrl; with_all; sleep 1; picture too-many
+    check "more than a thousand are not looked at" "$(titles)" "Home/work/"
     check "nothing went wrong" "$(faults)" "" ;;
 none)
     mkdir -p ~/work ~/none; ln -s /usr/share/mime ~/none/mime; printf '\1\2' > ~/work/one.plum

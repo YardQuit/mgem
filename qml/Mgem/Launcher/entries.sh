@@ -6,7 +6,7 @@
 #   icon PATH   an icon named by its path that is a file. Opening something else could take for ever.
 set -uo pipefail
 IFS=: read -ra desktops <<< "${XDG_CURRENT_DESKTOP:-}"
-IFS=: read -ra folders <<< "${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+source "$(dirname "$0")/folders.sh"
 declare -A seen
 
 # Whether this desktop is in a list such as "GNOME;KDE;".

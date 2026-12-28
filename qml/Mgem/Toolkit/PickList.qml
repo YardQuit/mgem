@@ -17,7 +17,9 @@ ListView {
     property var items: []
     /*! The value in use. */
     property string current
-    /*! Whether the first one is selected each time the items change, as for what is searched for. */
+    /*! What the items were searched for with, if they were. */
+    property string searched
+    /*! Whether the first one is selected when there are items at last, and again each time \l searched changes. */
     property bool first: false
     /*! Whether one click only selects and two choose. The keyboard then stays where it is, such as in a box to search with. */
     property bool twice: false
@@ -34,17 +36,24 @@ ListView {
     // The selected value stays selected when the items get another order.
     property var before: []
     property string kept
+    // Whether the first one is to be selected next.
+    property bool renewed: true
+    onSearchedChanged: renewed = true
 
     onCurrentIndexChanged: if (items === before) kept = items[currentIndex]?.value ?? ""
     // Later, since the view goes to another row by itself when the number of items changes.
     onItemsChanged: Qt.callLater(settle)
 
     function settle() {
-        const value = kept;
+        const value = kept, toFirst = first && renewed && items.length > 0;
         before = items;
-        currentIndex = first ? Math.min(0, items.length - 1) : items.findIndex(item => item.value === value);
-        if (first)
+        currentIndex = toFirst ? 0 : items.findIndex(item => item.value === value);
+        if (toFirst)
             positionViewAtBeginning();
+        // One that is gone may come back.
+        kept = items[currentIndex]?.value ?? value;
+        if (items.length > 0)
+            renewed = false;
     }
 
     /*! Selects the value in use and brings it into view. */

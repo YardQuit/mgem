@@ -223,6 +223,7 @@ FrameWindow {
         visible: win.choosing !== "" && win.choosing !== "colour"
         clip: true
         first: finder.text !== ""
+        searched: finder.text
         items: win.searching ? Search.found(win.choosing === "zone" ? time.zones : win.regions, finder.text) : win.choosingDevice
             ? sound[win.choosing + "s"].map(device => ({ name: device.title, value: String(device.id) }))
             : ({ font: win.fonts, layout: win.layouts, mode: win.modes })[win.choosing] ?? []

@@ -25,13 +25,9 @@ Scope {
         else if (!item.readable)
             refused("You have no permission to read this file.");
         else if (Listing.isProgram(item.type, item.executable))
-            refuseProgram();
+            refused(Listing.programRefused);
         else
             checker.createObject(root, { uri: item.uri });
-    }
-
-    function refuseProgram() {
-        refused("This file may be a program. Programs are not started from here.");
     }
 
     // The name may say one thing and the contents another. The system opens a file
@@ -50,11 +46,11 @@ Scope {
                 if (Listing.mayOpen(answer.text))
                     opener.createObject(root, { uri: uri });
                 else
-                    root.refuseProgram();
+                    root.refused(Listing.programRefused);
                 destroy();
             }
 
-            command: Listing.checkCommand(uri)
+            command: Listing.checkCommand([uri])
             running: true
             stdout: StdioCollector { id: answer; onStreamFinished: check.part() }
             onExited: part()

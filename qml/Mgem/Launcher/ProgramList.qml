@@ -12,8 +12,8 @@ Scope {
 
     /*!
         The programs by name, in the form that FileGrid and PickList have their items. The \c value
-        is the id of the .desktop file, \c takes is what ProgramRules.takes says of it, and \c terminal
-        whether it needs a terminal.
+        is the id of the .desktop file, \c takes and \c single are what ProgramRules says of it, and
+        \c terminal is whether it needs a terminal.
     */
     property var items: []
     /*! Whether the programs have been read. */
@@ -21,19 +21,20 @@ Scope {
 
     /*!
         Starts the program with this id, in a terminal if it needs one, with the files \a uris if there are any.
-        Returns whether there is such a program.
+        Returns whether there is such a program and it takes files, if there are any.
     */
     function start(id: string, uris: var): bool {
         const entry = DesktopEntries.applications.values.find(entry => entry.id === id);
         if (!entry)
             return false;
-        for (const command of ProgramRules.commands(entry.execString, uris ?? [], entry.name, entry.icon)) {
+        const commands = ProgramRules.commands(entry.execString, uris ?? [], entry.name, entry.icon);
+        for (const command of commands) {
             Quickshell.execDetached({
                 command: ["bash", script("start.sh"), ...(entry.runInTerminal ? ["kitty", "--"] : []), ...command],
                 workingDirectory: entry.workingDirectory
             });
         }
-        return true;
+        return commands.length > 0;
     }
 
     function script(name: string): string {
@@ -46,7 +47,7 @@ Scope {
         return {
             uri: "program:" + entry.id, value: entry.id, name: Listing.shown(entry.name), key: entry.name.toLowerCase(), detail: Listing.shown(entry.genericName || entry.comment),
             words: [entry.comment, ...entry.keywords].join(" "), folder: false, emblem: "",
-            takes: ProgramRules.takes(entry.execString), terminal: entry.runInTerminal,
+            takes: ProgramRules.takes(entry.execString), single: ProgramRules.single(entry.execString), terminal: entry.runInTerminal,
             icon: drawn ? entry.icon : "application-x-executable",
             picture: drawn || !entry.icon || path && !files.has(entry.icon) ? "" : path ? Listing.uriOf(entry.icon) : Quickshell.iconPath(entry.icon, true)
         };

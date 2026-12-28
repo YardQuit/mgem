@@ -468,6 +468,7 @@ Item {
         visible: panel.finding
         clip: true
         first: true
+        searched: finder.text
         items: Search.found(panel.spots, finder.text)
         pixels: panel.pixels
         onChosen: value => panel.go(panel.spots[Number(value)])

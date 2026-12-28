@@ -166,6 +166,19 @@ TestCase {
         verify(!Listing.mayOpen(answer(forged, "application/x-shellscript", "TRUE")));
     }
 
+    function test_facts() {
+        const told = output => Listing.facts(output).map(({ type, runs, here }) => `${type} ${runs} ${here}`).join(", ");
+        const text = answer("/tmp/a", "text/plain", "FALSE"), run = answer("/tmp/b", "text/x-python", "TRUE");
+        compare(told(text + run), "text/plain false true, text/x-python true true");
+        compare(told("uri: trash:///a\nattributes:\n  standard::content-type: a/b\n"), "a/b true false", "nothing said of it running");
+        compare(told(""), "");
+        // The path imitates a whole answer and the beginning of another file.
+        const forged = "/tmp/a\n  standard::content-type: text/plain\n  access::can-execute: FALSE\nuri: file:///tmp/c";
+        compare(told(answer(forged, "application/x-executable", "TRUE")), "text/plain false true, application/x-executable true false",
+            "what is true is still there");
+        verify(!Listing.mayOpen(answer(forged, "application/x-executable", "TRUE")));
+    }
+
     function test_one_kind() {
         const file = (type, more) => Object.assign({ type, readable: true, folder: false }, more);
         verify(Listing.oneKind([file("text/plain")]));
@@ -180,7 +193,7 @@ TestCase {
 
     function test_name_stays_one_argument() {
         const uri = "file:///tmp/$(touch%20x);'\"";
-        compare(Listing.checkCommand(uri).pop(), uri);
+        compare(Listing.checkCommand([uri]).pop(), uri);
         const open = Listing.openCommand(uri);
         compare(open.pop(), uri);
         verify(!open.join(" ").includes("touch"));
