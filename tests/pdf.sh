@@ -8,6 +8,9 @@
 #   pdf.sh links    links, and zooming
 #   pdf.sh locked   a file with a password
 #   pdf.sh save     the script that writes the pages in another order, and its sandbox
+#   pdf.sh form     filling in forms by the script, and saving them
+#   pdf.sh fields   filling in forms in the window
+#   pdf.sh undo     taking that back, and what is asked before it is lost
 #   pdf.sh pages    moving, turning and taking out pages in the window
 #   pdf.sh several  doing so with several at once
 #   pdf.sh keep     saving them there, and what is asked before
@@ -105,7 +108,7 @@ seen = [path for path in (os.environ.get("X", "/home"), "/mgem", "/run/user", "/
 def attempt(what):
     try: what(); return True
     except OSError: return False
-seen.append(attempt(lambda: open("/usr/new", "w")))
+seen.append(any(attempt(lambda: open(place + "/new", "w")) for place in ("/usr", "/run", "/dev", "/dev/shm", "")))
 seen.append(attempt(lambda: open(sys.argv[1], "r+b")))
 seen.append(attempt(lambda: os.chmod(sys.argv[1], 0o777)))
 seen.append(attempt(lambda: os.utime(sys.argv[1])))
@@ -241,6 +244,113 @@ subprocess.run(["qpdf", "--password=sesame", "--decrypt", sys.argv[1], "-"])'
     check "nothing is left behind" "$(ls -A /var/tmp | grep -c mgem) $(find "$work" -name '.mgem-*' | wc -l)" "0 0"
 }
 
+form() {
+    local open='{"do":"open"}' blank="$work/form.pdf" new="$work/new.pdf"
+    fields() { ask "$1" ".[-1].fields | $2" "${unlock:-$open}" "${@:3}" '{"do":"fields","page":0}'; }
+    # The number of a field, by its name and its place among those of the same name.
+    id() { ask "$blank" "[.[1:][].fields[] | select(.name == \"$1\")][${2:-0}].field" "$open" '{"do":"fields","page":0}' \
+        '{"do":"fields","page":1}'; }
+    name="$(id "Your name")"; story="$(id story)"; agree="$(id agree)"; red="$(id colour)"; blue="$(id colour 1)"
+    land="$(id land)"; many="$(id many)"; own="$(id own)"; turned="$(id turned)"
+    fill() { echo "{\"do\":\"fill\",\"changes\":[$1]}"; }
+    store() { echo "{\"do\":\"save\",\"uri\":\"file://${2:-$new}\",\"how\":\"any\"${1:+,\"pages\":$1}}"; }
+    values='map(.value)'
+    full="[$name,\"Žofie 日本\"],[$story,\"One\nTwo\"],[$agree,true],[$red,true],[$blue,true],[$land,[2]],[$many,[0,2]],[$own,\"Mine\"]"
+    filled='["Žofie 日本","One\nTwo",true,false,true,[2],[0,2],"Fixed","Mine",false,""]'
+
+    check "the fields are told in their order" "$(fields "$blank" 'map(.name + ":" + .kind) | join(" ")')" \
+        '"Your name:text story:lines agree:check colour:radio colour:radio land:choice many:choice fixed:text own:choice send:push secret:secret"'
+    check "with what is in them" "$(fields "$blank" "$values")" '["","Old",false,false,false,[0],[],"Fixed","",false,""]'
+    check "and what may be" "$(fields "$blank" '[.[0].most, .[5].choices, .[6].several, .[8].own, (map(select(.fixed)) | length)]')" \
+        '[20,["Here","There","Far"],true,true,1]'
+    check "where they are" "$(fields "$blank" '.[0].area | map(floor)')" "[20,20,180,20]"
+    check "on a turned page too" "$(ask "$blank" '.[1].fields[0].area | map(floor)' "$open" '{"do":"fields","page":1}')" "[340,10,20,180]"
+    check "a document without a form has none" "$(fields "$work/plain.pdf" length)" 0
+    check "a form is filled in" "$(fields "$blank" "$values" "$(fill "$full")")" "$filled"
+    check "one change after the other" "$(fields "$blank" "[.[0,2].value]" "$(fill "[$name,\"A\"]")" \
+        "$(fill "[$name,\"A\"],[$agree,true]")")" '["A",true]'
+    check "with a shorter list a round button is off again" "$(fields "$blank" "[.[0,3,4].value]" \
+        "$(fill "[$name,\"A\"],[$red,true]")" "$(fill "[$name,\"A\"]")")" '["A",false,false]'
+    before="$(md5sum < "$blank")"
+    check "the file stays as it is" "$(ask "$blank" '.[-1]' "$open" "$(fill "$full")") $(md5sum < "$blank")" "{} $before"
+    draw='{"do":"draw","page":0,"width":300,"height":400}'
+    (printf '%s\n' "$open" "$(fill "[$agree,true]")" "$draw"; sleep 2) | python3 -I "$reader" "$blank" "$work/out" > /dev/null &
+    sleep 1.5; check "it is seen on the page" "$(colour "$work/out"/*/1.bmp 30 130)" 000000; wait $!
+    check "a field that is not there" "$(ask "$blank" '[.[2].problem, .[3].fields[0].value]' "$open" "$(fill "[$name,\"A\"]")" \
+        "$(fill "[$name,\"A\"],[$agree,true],[999,\"B\"]")" '{"do":"fields","page":0}' | jq -c .)" '["broken","A"]'
+    for wrong in "[-1,true]" "[$name,{}]" "[$name,5]" "[$many,[0.5e9]]"; do
+        check "no change such as $wrong" "$(ask "$blank" '.[1].problem' "$open" "$(fill "$wrong")")" '"broken"'
+    done
+
+    check "it is saved" "$(ask "$blank" '.[-1].path' "$open" "$(fill "$full,[$turned,\"T\"]")" "$(store)")" "\"$new\""
+    check "and there when it is opened again" "$(fields "$new" "$values")" "$filled"
+    check "after what was in the file" "$(cmp -n "$(stat -c %s "$blank")" "$blank" "$new" && echo same)" same
+    check "sound" "$(qpdf --check "$new" > /dev/null 2>&1; echo $?)" "$(qpdf --check "$blank" > /dev/null 2>&1; echo $?)"
+    check "without a change there is nothing to save" "$(ask "$blank" '.[-1].problem' "$open" "$(store "" "$work/wrong.pdf")") $(
+        ls "$work/wrong.pdf" 2> /dev/null)" '"broken" '
+    ask "$blank" . "$open" "$(fill "[$name,\"A\"],[$turned,\"T\"]")" "$(store "[[1,90],[0,0]]")" > /dev/null
+    check "together with pages that were moved" "$(ask "$new" '[(.[0].pages[0] | map(floor)), .[1].fields[0].value, .[2].fields[0].value]' \
+        "$open" '{"do":"fields","page":0}' '{"do":"fields","page":1}')" '[[280,370],"T","A"]'
+    letters() { qpdf --qdf "$new" - 2> /dev/null | grep -ac Annabel; }
+    ask "$blank" . "$open" "$(fill "[$name,\"Annabel\"]")" "$(store "[[1,0],[0,0]]")" > /dev/null; there="$(letters)"
+    ask "$blank" . "$open" "$(fill "[$name,\"Annabel\"]")" "$(store "[[1,0]]")" > /dev/null
+    check "what is on a page taken out goes with it" "$([ "$there" -gt 0 ] && echo yes) $(letters)" "yes 0"
+    qpdf --warning-exit-0 --encrypt sesame sesame 256 -- "$blank" "$work/shut.pdf" 2> /dev/null
+    unlock='{"do":"open","password":"sesame"}'
+    ask "$work/shut.pdf" . "$unlock" "$(fill "[$name,\"Hidden\"]")" "$(store)" > /dev/null
+    check "a locked form can be filled in" "$(fields "$new" '.[0].value')" '"Hidden"'
+    unlock=""; check "and stays locked" "$(ask "$new" '.[0].problem' "$open") $(grep -ac Hidden "$new")" '"password" 0'
+
+    # The sandbox is ended between two requests, as after an answer that takes too long.
+    mkdir -p "$work/other"; cp -r "$scripts/Pdf" "$scripts/Files" "$work/other/"
+    sed -i 's/^        name = request\["do"\]$/&\n        if name == "links": self.sandbox.stop()/' "$work/other/Pdf/read.py"
+    check "a new sandbox has what was filled in" "$(reader="$work/other/Pdf/read.py" fields "$blank" "$values" "$(fill "$full")" \
+        '{"do":"links","page":0}')" "$filled"
+    # Something else writes the document than what was asked for.
+    sed -i 's/^    reader.fill(request\["changes"\])$/    pass/' "$work/other/Pdf/inside.py"
+    echo mine > "$work/real.pdf"
+    check "a form that came out otherwise is not saved" "$(reader="$work/other/Pdf/read.py" ask "$blank" '.[-1].problem' "$open" \
+        "$(fill "[$name,\"A\"]")" "$(store "" "$work/real.pdf")") $(cat "$work/real.pdf")" '"broken" mine'
+    cat > "$work/other/Pdf/inside.py" <<'PY'
+import json, sys
+def answer(**what): print(json.dumps({**what, "bytes": 0}), flush=True)
+sys.stdin.readline(); answer(pages=[[100, 100]], title="")
+good = {"field": 1, "area": [0, 0, 1, 1], "kind": "choice", "name": "", "fixed": False, "value": [0], "choices": ["a"]}
+wrong = [{"kind": "file"}, {"field": -1}, {"area": 5}, {"value": [1]}, {"value": [0, 0], "choices": ["a", "b"]}, {"value": True}, {"choices": [5]}, {"name": None}, {}]
+for line, part in zip(sys.stdin, wrong): answer(fields=[{**good, **part}])
+PY
+    check "a field that makes no sense" "$(for part in 0 1 2 3 4 5 6 7 8; do
+        sed "s/wrong = \[\(.*\)\]\$/wrong = [\1][$part:]/" "$work/other/Pdf/inside.py" > "$work/part.py"
+        mkdir -p "$work/part/Pdf"; cp -r "$scripts/Files" "$work/part/"; cp "$reader" "$work/part/Pdf/"; cp "$work/part.py" "$work/part/Pdf/inside.py"
+        reader="$work/part/Pdf/read.py" ask "$blank" '.[1].problem // "fine"' "$open" '{"do":"fields","page":0}'; done | tr -d '"' | paste -sd ' ')" \
+        "broken broken broken broken broken broken broken broken fine"
+    cat > "$work/part/Pdf/inside.py" <<'PY'
+import json, sys
+with open(sys.argv[1], "rb") as file: whole = file.read()
+if sys.argv[2:] == ["write"]:
+    wish = json.loads(sys.stdin.readline())["changes"][0][1]
+    if wish == "other start": whole = b"%PDF-1.4" + whole[8:-1] + b"?"
+    sys.stdout.buffer.write(whole + b"\n% " + wish.encode() + (b"\n%%EO" if wish == "cut" else b"\n%%EOF\n")); sys.exit()
+for line in sys.stdin:
+    asked = json.loads(line)["do"]
+    what = {"values": ["same"]} if asked == "filled" else {}
+    if asked == "open": what = {"pages": [[612, 792] if b"% unreadable" in whole else [300, 400]], "title": ""}
+    print(json.dumps({**what, "bytes": 0}), flush=True)
+PY
+    for wish in good unreadable "other start" cut; do
+        check "a new file that is $wish" "$(reader="$work/part/Pdf/read.py" ask "$blank" '.[-1].problem // "fine"' "$open" \
+            "$(fill "[1,\"$wish\"]")" "$(store "" "$work/part.pdf")")" "$([ "$wish" = good ] && echo '"fine"' || echo '"broken"')"
+    done
+    # The table of a PDF's objects is lost, and poppler has to put it together again.
+    sed 's/^startxref/startxxxx/' "$blank" > "$work/damaged.pdf"
+    ask "$work/damaged.pdf" . "$open" "$(fill "[$name,\"Mended\"]")" "$(store)" > /dev/null
+    check "a damaged form can be filled in" "$(fields "$new" '.[0].value')" '"Mended"'
+    mkdir /var/tmp/mgem-pdf-old /var/tmp/mgem-pdf-now; touch /var/tmp/mgem-pdf-old/filled.pdf; touch -d "2 hours ago" /var/tmp/mgem-pdf-old
+    ask "$blank" . "$open" > /dev/null
+    check "what a save that was killed left is cleared away" "$(ls /var/tmp | grep mgem)" mgem-pdf-now; rmdir /var/tmp/mgem-pdf-now
+    check "nothing is left behind" "$(ls -A /var/tmp | grep -c mgem)" 0
+}
+
 # Opens a PDF. The window of 820 x 692 is at 230, 28 then, and the first page of plain.pdf at 372, 94.
 show() {
     hyprctl dismissnotify > /dev/null
@@ -364,6 +474,59 @@ locked() {
     check "there are no complaints" "$(complaints)" ""
 }
 
+# Prints where a place on the first page of form.pdf is on the screen.
+on() { echo $((316 + $1 * 21 / 10)) $((94 + $2 * 21 / 10)); }
+# Prints what is in the fields of a form.
+values() { ask "$1" '[.[1:][].fields[].value]' '{"do":"open"}' '{"do":"fields","page":0}' '{"do":"fields","page":1}'; }
+
+fields() {
+    local copy="$work/form copy.pdf"
+    show "$work/form.pdf"; point $(on 110 30); click; sleep 0.4; wtype jkl; wtype -k Tab; wtype " and new"
+    wtype -k Tab; wtype -k space; wtype -k Tab -k Tab; wtype -k space; sleep 0.4; wtype -k Tab; sleep 0.4
+    seen pdf-choices 0 0 > /dev/null; wtype -k Down -k Return; sleep 0.4
+    check "a change shows in the title" "$(titles)" "form.pdf *"
+    wtype -k Tab; wtype -k space -k Down -k Down; wtype -k space; wtype -k Tab; sleep 0.3
+    wtype Mine; wtype -k Tab; sleep 0.3; wtype word; wtype -k Tab; sleep 0.8; wtype far; sleep 0.3
+    seen pdf-fields 0 0 > /dev/null
+    wtype -M ctrl s; sleep 1.2; wtype -k Return; sleep 2.2; check "the new file is shown" "$(titles)" "form copy.pdf"
+    check "a form is filled in by keys, over its pages" "$(values "$copy")" \
+        '["jkl","Old and new",true,false,true,[1],[0,2],"Fixed","Mine",false,"word","far"]'
+    wtype -k Home; sleep 0.6; point $(on 30 130); click; sleep 0.3; point $(on 30 160); click; sleep 0.3
+    point $(on 110 190); click; sleep 0.5; point $(on 60 208); click; sleep 0.4
+    point $(on 110 280); click; sleep 0.3; point $(on 50 340); click; sleep 0.3; seen pdf-pressed 0 0 > /dev/null
+    wtype -M ctrl s; sleep 1.2; wtype -M ctrl a; wtype "$work/two.pdf"; wtype -k Return; sleep 2.2
+    check "and with the mouse" "$(titles) $(values "$work/two.pdf")" \
+        'two.pdf ["jkl","Old and new",false,true,false,[0],[0,2],"Fixed","Mine",false,"word","far"]'
+    # The reader is held up while it looks for a field on the next page.
+    show "$work/form.pdf"; sleep 0.5; wtype -M shift -k Tab; sleep 0.6
+    held() { for process in /proc/[0-9]*; do
+        tr '\0' ' ' 2> /dev/null < "$process/cmdline" | grep -q '^/usr/bin/python3 -I .*Pdf/read.py' && kill "-$1" "${process#/proc/}"
+    done; }
+    held STOP; wtype -k Tab; sleep 0.2; wtype -M ctrl f; sleep 0.3; held CONT; sleep 0.8; wtype find; sleep 0.2; wtype -k Tab; sleep 0.4
+    check "what is looked for is not typed into a field that comes late" "$(titles)" "form.pdf,two.pdf"
+    check "there are no complaints" "$(complaints)" ""
+}
+
+undo() {
+    show "$work/form.pdf"; point $(on 30 130); click; sleep 0.5; check "a box is ticked" "$(titles)" "form.pdf *"
+    wtype -k Escape; sleep 0.2; wtype -M ctrl z; sleep 0.5; check "and no longer" "$(titles)" form.pdf
+    wtype -M ctrl y; sleep 0.4; point $(on 70 160); click; sleep 0.3; wtype -k Escape; sleep 0.2; wtype -M ctrl z; sleep 0.4
+    point $(on 110 30); click; sleep 0.3; wtype gone; wtype -k Escape; sleep 0.3
+    wtype -k F5; sleep 0.6; check "reading it again asks" "$(titles)" "Not saved,form.pdf *"
+    wtype -k Escape; sleep 0.5; wtype -M ctrl w; sleep 0.6; check "so does closing" "$(titles)" "Not saved,form.pdf *"
+    wtype -k Escape; sleep 0.5; check "without an answer it stays" "$(titles)" "form.pdf *"
+    for process in /proc/[0-9]*; do
+        tr '\0' ' ' 2> /dev/null < "$process/cmdline" | grep -q '^/usr/bin/python3 -I .*Pdf/read.py' && kill -9 "${process#/proc/}"
+    done; sleep 0.6
+    point $(on 110 30); click; sleep 0.3; wtype late; wtype -M ctrl w; sleep 0.8; wtype -k Return; sleep 1.5
+    wtype -k Return; sleep 2.2
+    check "a reader that stopped takes nothing with it" "$(titles) $(values "$work/form copy.pdf")" \
+        ' ["late","Old",true,false,false,[0],[],"Fixed","",false,"",""]'
+    show "$work/form.pdf"; point $(on 30 130); click; sleep 0.4; wtype -k F5; sleep 0.6; type -k Tab -k Tab -k space; sleep 1.2
+    check "what is given up is gone" "$(titles)" form.pdf
+    check "there are no complaints" "$(complaints)" ""
+}
+
 # Prints the number that is on each page of a file, with a letter for how wide it is: W or H for high.
 numbers() { python3 -c 'import gi, sys; gi.require_version("Poppler", "0.18"); from gi.repository import Gio, Poppler
 document = Poppler.Document.new_from_file(Gio.File.new_for_path(sys.argv[1]).get_uri(), None)
@@ -474,7 +637,7 @@ replace() {
 }
 
 case "${1:-}" in
-    file | text | place | links | locked | save | pages | several | keep | replace | lost | cancel | stopped) "$@" ;;
+    file | text | place | links | locked | save | form | fields | undo | pages | several | keep | replace | lost | cancel | stopped) "$@" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"

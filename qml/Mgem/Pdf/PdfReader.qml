@@ -21,6 +21,9 @@ Scope {
     /*! The pages that are drawn, a \c file for each by its keyOf. An empty one could not be drawn. */
     property var drawn: ({})
 
+    /*! Counts what was changed on the pages. After another change they are drawn anew. */
+    property int version: 0
+
     /*! read.py has ended by itself. All questions are answered with a problem from then on. */
     signal broken
 
@@ -35,7 +38,7 @@ Scope {
 
     /*! Returns the name of a page at a size, as in \l wanted. */
     function keyOf(want: var): string {
-        return [want.page, want.width, want.height].join(" ");
+        return [version, want.page, want.width, want.height].join(" ");
     }
 
     /*! Asks something, as in read.py, and calls \a then with the answer. With \a later it can wait. */
@@ -79,10 +82,11 @@ Scope {
             return;
         }
         const want = opened ? wanted.find(entry => !(keyOf(entry) in drawn)) : undefined;
-        if (want)
-            put({ request: Object.assign({ do: "draw" }, want), then: answer => keep(keyOf(want),
+        if (want) {
+            const key = keyOf(want);
+            put({ request: Object.assign({ do: "draw" }, want), then: answer => keep(key,
                 { picture: answer.picture ?? 0, file: answer.file ? Listing.uriOf(answer.file) : "" }) });
-        else if (questions.length)
+        } else if (questions.length)
             put(questions.shift());
     }
 
@@ -107,6 +111,7 @@ Scope {
     }
 
     onWantedChanged: Qt.callLater(next)
+    onVersionChanged: Qt.callLater(next)
 
     Process {
         id: process

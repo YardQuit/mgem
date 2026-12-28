@@ -10,7 +10,8 @@ import "Pages.js" as Pages
 /*!
     A window that shows a PDF, its pages one below the other. Text can be selected, copied and found.
     Links in the document are followed. An address of the web is opened only after a question that shows
-    it, and nothing else that a PDF could start is.
+    it, and nothing else that a PDF could start is. Forms can be filled in, and are saved as a new file or, after a
+    question, in place of the old one.
 
     Its pages can also be shown small, to move them, turn them and take them out. What is shown at full size is
     always the file as it is, so that view is left only once the pages are saved or their changes given up.
@@ -52,8 +53,22 @@ FrameWindow {
     // Points in the picture of a page. It is read as 4 bytes each.
     readonly property int most: 24000000
 
-    // The links of the pages that were seen, by page.
+    // The links of the pages that were seen, by page, and the fields of the form.
     property var links: ({})
+    property var fields: ({})
+    // The field that is being filled in, with its page, or null.
+    property var field: null
+    // The one before it, from which Tab goes on.
+    property var fieldBefore: null
+    // What was filled in, as in read.py, one after the other. The list as the reader took it last, as it was last
+    // saved, and what was undone.
+    property var changes: []
+    property var taken: []
+    property var stored: []
+    property var undone: []
+    readonly property bool filled: changes.length !== stored.length || changes.some((one, at) => one !== stored[at])
+    // Whether something would be lost.
+    readonly property bool changed: filled || arranging && grid.changed
     // From where links were followed, to go back.
     property var past: []
 
@@ -74,9 +89,11 @@ FrameWindow {
     property int search: 0
     /*! Whether all pages are shown small, to be moved, turned and taken out. */
     property bool arranging: false
-    // Whether they are being saved, and whether the window closes after that.
+    // Whether the document is being saved, and whether the window closes after that.
     property bool saving: false
     property bool closing: false
+    // Whether the file is read again when the changes are given up.
+    property bool rereading: false
     // What the last question was about: the file to save as, and the page to go to when changes are given up.
     property string wish: ""
     property int goal: -1
@@ -93,13 +110,13 @@ FrameWindow {
         sandbox: qsTr("PDFs are read in a sandbox only, and bubblewrap, which makes it, is not installed.")
     })
     readonly property var refusals: ({
-        broken: qsTr("The pages cannot be saved. The PDF may be damaged, or qpdf is not installed."),
+        broken: qsTr("The document cannot be saved. It may be damaged, or qpdf is not installed."),
         slow: qsTr("Saving takes too long. Nothing was saved."),
         denied: qsTr("You have no permission to save there."),
         kind: qsTr("That is not a file."),
         full: qsTr("The drive is full. Nothing was saved."),
-        altered: qsTr("Another program has changed the document. Leave the pages, and F5 reads it again."),
-        failed: qsTr("The pages cannot be saved there.")
+        altered: qsTr("Another program has changed the document, so this cannot be saved. F5 reads it again."),
+        failed: qsTr("The document cannot be saved there.")
     })
 
     /*! The menus of the program, a list of AppMenu. */
@@ -110,12 +127,29 @@ FrameWindow {
         reader?.retire();
         problem = notice = "";
         links = {};
+        fields = {};
+        field = fieldBefore = null;
+        changes = taken = stored = undone = [];
+        rereading = false;
         past = [];
         ++search;
         found = null;
         deselect();
         reader = path === "" ? null : maker.createObject(win, { path: path });
         unlock(again ?? "");
+    }
+
+    /*! Reads the file again, and asks first when something is not saved. */
+    function readAgain() {
+        settleField();
+        if (saving)
+            return;
+        if (changed) {
+            rereading = true;
+            unsaved.visible = true;
+        } else {
+            read();
+        }
     }
 
     // Opens the document, and asks for the password when it needs another one.
@@ -141,6 +175,7 @@ FrameWindow {
         // After saving, the new file is not read at once.
         if (!sizes.length || arranging || !reader.opened)
             return;
+        settleField();
         notice = "";
         finding = false;
         deselect();
@@ -183,11 +218,12 @@ FrameWindow {
             goTo(goal, 0);
     }
 
-    /*! Saves the pages as they were arranged, after asking for a name. */
+    /*! Saves the document as it was filled in and its pages arranged, after asking for a name. */
     function save() {
-        if (!arranging || saving)
+        settleField();
+        if (saving || !arranging && !changed)
             return;
-        if (!grid.changed) {
+        if (!changed) {
             if (closing)
                 finished();
             else
@@ -220,21 +256,28 @@ FrameWindow {
                 then(answer);
             else if (JSON.stringify(answer.pages) !== JSON.stringify(sizes))
                 then({ problem: "altered" });
+            else if (changes.length && request.do !== "fill")
+                reader.ask({ do: "fill", changes: changes }, answer => {
+                    if (answer.problem)
+                        then(answer);
+                    else
+                        reader.ask(request, then);
+                });
             else
                 reader.ask(request, then);
         });
     }
 
-    // Asks for the name to save the pages by.
+    // Asks for the name to save the document by.
     function askName() {
         picker.save(folder, Listing.besideName(Listing.nameOf(Listing.uriOf(path)), qsTr(" copy")));
     }
 
-    // Saves them as a file. \a how is as in read.py.
+    // Saves it as a file. \a how is as in read.py.
     function keep(uri: string, how: string) {
         saving = true;
         wish = uri;
-        const pages = grid.order.map(entry => [entry.page, entry.turn]);
+        const pages = arranging && grid.changed ? grid.order.map(entry => [entry.page, entry.turn]) : undefined;
         askReader({ do: "save", pages: pages, uri: uri, how: how }, answer => {
             saving = false;
             if (answer.problem === "exists") {
@@ -249,6 +292,7 @@ FrameWindow {
                 finished();
             } else {
                 arranging = false;
+                stored = changes;
                 view.forceActiveFocus();
                 if (answer.path) {
                     path = answer.path;
@@ -277,9 +321,10 @@ FrameWindow {
 
     /*! Closes the window, and asks first when something is not saved. */
     function leave() {
-        if (arranging && saving && !closing) {
+        settleField();
+        if (saving && !closing) {
             closing = true;
-        } else if (arranging && (grid.changed || saving)) {
+        } else if (changed || saving) {
             // Asked a second time while a save goes on, it may be one that never ends.
             visible = true;
             closing = true;
@@ -367,9 +412,11 @@ FrameWindow {
         enlarge(scale / paper * by, view.width / 2, view.height / 3);
     }
 
-    // Asks for the links of the pages that are seen now.
+    // Asks for the links and the fields of the pages that are seen now.
     function seen() {
         for (let page = first; page <= last; ++page) {
+            if (!(page in fields))
+                learnFields(page);
             if (page in links)
                 continue;
             const at = page;
@@ -385,8 +432,151 @@ FrameWindow {
     // Returns the link at a point of the layout, or null.
     function linkAt(x: real, y: real): var {
         const place = Pages.placeAt(places.boxes, scale, x, y);
-        return (links[place.page] ?? []).find(link => place.x >= link.area[0] && place.x <= link.area[0] + link.area[2]
-            && place.y >= link.area[1] && place.y <= link.area[1] + link.area[3]) ?? null;
+        return (links[place.page] ?? []).find(link => Pages.within(link.area, place.x, place.y)) ?? null;
+    }
+
+    // Asks for the fields of a page. Those known before stay until the answer comes.
+    function learnFields(page: int) {
+        fields[page] = fields[page] ?? [];
+        reader.ask({ do: "fields", page: page }, answer => {
+            fields = Object.assign({}, fields, { [page]: answer.fields ?? [] });
+        });
+    }
+
+    // Returns the field at a point of the layout, with its page, or null.
+    function fieldAt(x: real, y: real): var {
+        const place = Pages.placeAt(places.boxes, scale, x, y);
+        const found = (fields[place.page] ?? []).find(entry => Pages.within(entry.area, place.x, place.y));
+        return found ? Object.assign({ page: place.page }, found) : null;
+    }
+
+    // Whether something can be put in a field.
+    function fillable(entry: var): bool {
+        return !entry.fixed && entry.kind !== "push";
+    }
+
+    // Begins to fill in a field, after a click also when that cannot be done, to say so.
+    function enterField(entry: var) {
+        settleField();
+        // What is filled in while the document is saved would not be in it.
+        if (saving)
+            return;
+        if (entry.kind === "push") {
+            notice = qsTr("This button would start something. It is not pressed.");
+        } else if (entry.fixed) {
+            notice = qsTr("This field cannot be changed.");
+        } else {
+            notice = "";
+            deselect();
+            field = entry;
+            reveal(entry.page, entry.area);
+        }
+    }
+
+    // Leaves the field with what was typed in it.
+    function settleField() {
+        const entry = field;
+        if (!entry)
+            return;
+        const value = editor.value, typed = editor.changed;
+        leaveField();
+        if (typed)
+            fillIn(entry.field, value);
+    }
+
+    // Leaves the field as it was.
+    function leaveField() {
+        fieldBefore = field;
+        field = null;
+        view.forceActiveFocus();
+    }
+
+    // Presses the box to tick, or the round button, that is the present field.
+    function pressField() {
+        const now = fields[field.page].find(entry => entry.field === field.field);
+        if (now?.kind !== "check" && (now?.kind !== "radio" || now.value))
+            return;
+        // Noted at once, for one that is pressed again before the reader has answered.
+        now.value = !now.value;
+        fillIn(now.field, now.value);
+    }
+
+    /*! Goes to the next field that can be filled in, or with -1 to the one before, also on other pages. */
+    function step(by: int) {
+        const from = field ?? fieldBefore, page = from?.page ?? current;
+        const known = (fields[page] ?? []).filter(fillable);
+        const at = from ? known.findIndex(entry => entry.field === from.field) + by : by > 0 ? 0 : known.length - 1;
+        settleField();
+        if (known[at])
+            enterField(Object.assign({ page: page }, known[at]));
+        else
+            seekField(page + by, by, sizes.length, ++fieldSearch);
+    }
+    // Counts the searches for a field on other pages.
+    property int fieldSearch: 0
+
+    // Looks for a field on one page after the other, as many as are left.
+    function seekField(page: int, by: int, left: int, asked: int) {
+        if (left === 0) {
+            notice = qsTr("There is nothing to fill in.");
+            return;
+        }
+        const at = (page + sizes.length) % sizes.length;
+        reader.ask({ do: "fields", page: at }, answer => {
+            if (asked !== fieldSearch || field || arranging)
+                return;
+            const found = (answer.fields ?? []).filter(fillable);
+            if (found.length)
+                enterField(Object.assign({ page: at }, found[by > 0 ? 0 : found.length - 1]));
+            else
+                seekField(at + by, by, left - 1, asked);
+        }, true);
+    }
+
+    // Puts a value in a field.
+    function fillIn(name: real, value: var) {
+        undone = [];
+        change(changes.concat([[name, value]]));
+    }
+
+    // Has the reader fill in the form with these changes, and shows the pages anew.
+    function change(next: var) {
+        changes = next;
+        askReader({ do: "fill", changes: next }, answer => {
+            if (answer.problem) {
+                reader.forget("fill");
+                changes = taken;
+                undone = [];
+                notice = qsTr("That cannot be filled in.");
+            } else {
+                taken = next;
+            }
+            ++reader.version;
+            // One field can stand on several pages.
+            const known = {};
+            for (let page = first; page <= last; ++page)
+                known[page] = fields[page] ?? [];
+            fields = known;
+            Object.keys(known).forEach(page => learnFields(Number(page)));
+        });
+    }
+
+    /*! Takes back what was filled in last. */
+    function undo() {
+        settleField();
+        if (saving || !changes.length)
+            return;
+        undone = undone.concat([changes[changes.length - 1]]);
+        change(changes.slice(0, -1));
+    }
+
+    /*! Fills in again what was taken back last. */
+    function redo() {
+        if (saving || !undone.length)
+            return;
+        const again = undone[undone.length - 1];
+        undone = undone.slice(0, -1);
+        change(changes.concat([again]));
     }
 
     // Goes where a link leads, after a question when that is not in the document.
@@ -474,6 +664,9 @@ FrameWindow {
 
     /*! Shows the bar to find something. */
     function find() {
+        settleField();
+        // One that is found later is not to take what is typed.
+        ++fieldSearch;
         finding = sizes.length > 0;
         if (finding)
             bar.takeFocus();
@@ -520,7 +713,12 @@ FrameWindow {
 
     // Moves the pages so that the present place that was found is seen.
     function showFound() {
-        const area = found.areas[present], box = places.boxes[found.page];
+        reveal(found.page, found.areas[present]);
+    }
+
+    // Moves the pages so that an area on one of them is seen.
+    function reveal(page: int, area: var) {
+        const box = places.boxes[page];
         const x = box.x + area[0] * scale, y = box.y + area[1] * scale;
         const inside = y > view.contentY + 20 && y + area[3] * scale < view.contentY + view.height - 20
             && x > view.contentX && x + area[2] * scale < view.contentX + view.width;
@@ -543,7 +741,7 @@ FrameWindow {
     Component.onCompleted: path === "" ? picker.open("") : read()
 
     title: path === "" ? qsTr("PDF") : Listing.shown(Listing.nameOf(Listing.uriOf(path)))
-        + (arranging && grid.changed ? " *" : "")
+        + (changed ? " *" : "")
     info: notice || (saving ? qsTr("Working...") : arranging ? qsTr("Pages: %1, chosen: %2").arg(grid.order.length)
         .arg(grid.chosen.length) : "") || mouse.hint || (sizes.length
         ? qsTr("Page %1 of %2").arg(current + 1).arg(sizes.length) + "  " + Math.round(scale / paper * 100) + " %"
@@ -563,7 +761,7 @@ FrameWindow {
         id: maker
         PdfReader {
             folder: win.work
-            onBroken: win.notice = win.arranging ? qsTr("The reader has stopped. The pages can still be saved.")
+            onBroken: win.notice = win.changed ? qsTr("The reader has stopped. The changes can still be saved.")
                 : qsTr("The reader has stopped. F5 reads the file again.")
             // Those that are seen, then the one after and the one before.
             wanted: {
@@ -609,6 +807,7 @@ FrameWindow {
             property var from: null
             property string style: "letters"
             property var link: null
+            property var under: null
             property string hint: ""
             // How far it is from the view's edge, for text beyond it.
             property real beyond: 0
@@ -626,9 +825,12 @@ FrameWindow {
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             preventStealing: true
-            cursorShape: link ? Qt.PointingHandCursor : Qt.IBeamCursor
+            cursorShape: link || under && !["text", "lines", "secret"].includes(under.kind)
+                ? Qt.PointingHandCursor : Qt.IBeamCursor
 
             onPressed: event => {
+                win.settleField();
+                win.fieldBefore = null;
                 view.forceActiveFocus();
                 win.notice = "";
                 if (event.button === Qt.RightButton) {
@@ -665,16 +867,24 @@ FrameWindow {
                         win.select(from, to, style);
                 } else {
                     link = win.linkAt(event.x, event.y);
-                    hint = link?.uri ?? "";
+                    under = win.fieldAt(event.x, event.y);
+                    hint = link?.uri ?? Listing.shown(under?.name ?? "");
                 }
             }
             onReleased: event => {
                 beyond = 0;
-                const link = win.linkAt(event.x, event.y);
-                if (event.button === Qt.LeftButton && link && !win.selection)
+                if (event.button !== Qt.LeftButton || win.selection)
+                    return;
+                const link = win.linkAt(event.x, event.y), entry = win.fieldAt(event.x, event.y);
+                if (entry) {
+                    win.enterField(entry);
+                    if (win.field)
+                        win.pressField();
+                } else if (link) {
                     win.open(link);
+                }
             }
-            onExited: { link = null; hint = ""; }
+            onExited: { link = under = null; hint = ""; }
 
             Timer {
                 interval: 30
@@ -711,7 +921,25 @@ FrameWindow {
                 selected: win.selected[modelData]?.areas ?? []
                 found: win.finding && win.found?.page === modelData ? win.found.areas : []
                 present: win.present
+                fields: (win.fields[modelData] ?? []).filter(win.fillable).map(entry => entry.area)
             }
+        }
+
+        FieldEditor {
+            id: editor
+            readonly property var box: win.places.boxes[win.field?.page ?? 0] ?? { x: 0, y: 0 }
+            readonly property var area: win.field?.area ?? [0, 0, 0, 0]
+            x: win.pixels.snap(box.x + area[0] * win.scale)
+            y: win.pixels.snap(box.y + area[1] * win.scale)
+            width: win.pixels.snap(area[2] * win.scale)
+            height: win.pixels.snap(area[3] * win.scale)
+            below: view.contentY + view.height - y
+            enlarged: win.scale
+            pixels: win.pixels
+            field: win.field
+            onStepped: by => win.step(by)
+            onAccepted: win.settleField()
+            onPressed: win.pressField()
         }
 
         WheelHandler {
@@ -770,10 +998,17 @@ FrameWindow {
     }
 
     // Keys for reading. The box in the bar has the letters while something is typed there.
-    component Key: Shortcut { enabled: !win.arranging && !(win.finding && bar.typing) && !menu.visible }
+    component Key: Shortcut {
+        enabled: !win.arranging && !(win.finding && bar.typing) && !menu.visible && !win.field
+    }
     component ReadingKey: Shortcut { enabled: !win.arranging }
     component PagesKey: Shortcut { enabled: win.arranging && !win.saving && !pagesPopup.visible }
 
+    Key { sequence: "Tab"; onActivated: win.step(1) }
+    Key { sequence: "Shift+Tab"; onActivated: win.step(-1) }
+    Key { sequences: [StandardKey.Undo]; onActivated: win.undo() }
+    Key { sequences: ["Ctrl+Y", "Ctrl+Shift+Z"]; onActivated: win.redo() }
+    ReadingKey { sequences: [StandardKey.Save, "Ctrl+Shift+S"]; onActivated: win.save() }
     Key { sequences: ["Down", "J"]; onActivated: win.scroll(60) }
     Key { sequences: ["Up", "K"]; onActivated: win.scroll(-60) }
     Key { sequences: ["Right", "L", "N"]; onActivated: win.goTo(win.current + 1, 0) }
@@ -800,7 +1035,7 @@ FrameWindow {
     ReadingKey { sequence: "F3"; onActivated: win.finding ? bar.find(false) : win.find() }
     ReadingKey { sequence: "Shift+F3"; onActivated: win.finding ? bar.find(true) : win.find() }
     ReadingKey { sequence: "Ctrl+G"; onActivated: win.askPage() }
-    ReadingKey { sequences: [StandardKey.Refresh]; onActivated: win.read() }
+    ReadingKey { sequences: [StandardKey.Refresh]; onActivated: win.readAgain() }
     Shortcut { sequences: [StandardKey.Close]; onActivated: win.leave() }
     ReadingKey { sequence: "F4"; onActivated: win.arrange() }
     PagesKey { sequence: "F4"; onActivated: win.finishArranging(-1) }
@@ -816,14 +1051,16 @@ FrameWindow {
     ReadingKey {
         sequences: [StandardKey.Cancel]
         onActivated: {
-            if (win.finding) {
+            if (win.field) {
+                win.leaveField();
+            } else if (win.finding) {
                 win.finding = false;
                 view.forceActiveFocus();
             } else if (win.selection) {
                 win.notice = "";
                 win.deselect();
             } else {
-                win.finished();
+                win.leave();
             }
         }
     }
@@ -845,13 +1082,13 @@ FrameWindow {
             text: qsTr("Read again")
             keys: "F5"
             enabled: win.path !== "" && !win.arranging
-            onTriggered: win.read()
+            onTriggered: win.readAgain()
         }
         MenuItem { line: true }
         MenuItem {
-            text: qsTr("Save pages as...")
+            text: qsTr("Save as...")
             keys: "^S"
-            enabled: win.arranging && grid.changed && !win.saving
+            enabled: (win.changed || editor.changed) && !win.saving
             onTriggered: win.save()
         }
         MenuItem { line: true }
@@ -865,6 +1102,21 @@ FrameWindow {
         id: editMenu
         title: qsTr("Edit")
 
+        MenuItem {
+            text: qsTr("Undo")
+            keys: "^Z"
+            enabled: !win.arranging && !win.saving && (win.changes.length > 0 || editor.changed)
+            onTriggered: win.undo()
+        }
+        MenuItem {
+            text: qsTr("Redo")
+            keys: "^Y"
+            enabled: !win.arranging && !win.saving && win.undone.length > 0
+            onTriggered: win.redo()
+        }
+        MenuItem { line: true }
+        PdfItem { text: qsTr("Next field"); keys: "Tab"; onTriggered: win.step(1) }
+        MenuItem { line: true }
         MenuItem { text: qsTr("Copy"); keys: "^C"; enabled: win.selection !== null; onTriggered: win.copy() }
         PdfItem { text: qsTr("Select all"); keys: "^A"; onTriggered: win.selectAll() }
         MenuItem { line: true }
@@ -978,16 +1230,16 @@ FrameWindow {
         // Without an answer the window stays, and so does what is shown in it.
         property bool given: false
         title: qsTr("Not saved")
-        text: qsTr("Save the changed pages of \"%1\"?").arg(Listing.shown(Listing.nameOf(Listing.uriOf(win.path))))
+        text: qsTr("Save the changes to \"%1\"?").arg(Listing.shown(Listing.nameOf(Listing.uriOf(win.path))))
         answer: qsTr("Save as...")
         other: qsTr("Don't save")
         onAnswered: { given = true; win.save(); }
-        onOthered: win.closing ? win.finished() : win.stopArranging()
+        onOthered: win.closing ? win.finished() : win.rereading ? win.read() : win.stopArranging()
         onVisibleChanged: {
             if (visible)
                 given = false;
             else
-                Qt.callLater(() => { if (!given) win.closing = false; });
+                Qt.callLater(() => { win.rereading = false; if (!given) win.closing = false; });
         }
     }
 
@@ -995,8 +1247,11 @@ FrameWindow {
         id: signature
         pausing: true
         title: qsTr("Signed document")
-        text: qsTr("This document is signed. With its pages changed the signature is no longer valid. The file as it is "
-            + "now keeps its signature, unless you replace it.")
+        text: (win.arranging && grid.changed
+            ? qsTr("This document is signed. With its pages changed the signature is no longer valid.")
+            : qsTr("This document is signed. What you filled in was not there then, and the signature may no longer "
+                + "be taken for valid.")) + " "
+            + qsTr("The file as it is now keeps its signature, unless you replace it.")
         answer: qsTr("Go on")
         onAnswered: win.askName()
         onVisibleChanged: Qt.callLater(win.settle)
@@ -1010,7 +1265,7 @@ FrameWindow {
         pausing: true
         title: qsTr("Save as")
         text: (!own ? qsTr("There is a file \"%1\" already. Is it to be replaced?")
-            : grid.order.length < win.sizes.length
+            : win.arranging && grid.order.length < win.sizes.length
             ? qsTr("Replace \"%1\" itself? The pages that were taken out are then gone.")
             : qsTr("Replace \"%1\" itself?")).arg(Listing.shown(Listing.nameOf(win.wish)))
             + (target ? "\n\n" + qsTr("It is a link. What is replaced is %1.").arg(Listing.shown(target)) : "")

@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Mgem.Toolkit
 
-/*! One page of a PDF: its picture, and marks on what is selected and what was found. */
+/*! One page of a PDF: its picture, and marks on what is selected, what was found and what can be filled in. */
 Rectangle {
     id: page
 
@@ -18,6 +18,8 @@ Rectangle {
     /*! What was found, as such areas, and which of them is the present one. */
     property var found: []
     property int present: -1
+    /*! What can be filled in, as such areas. */
+    property var fields: []
     property PixelGrid pixels: PixelGrid {}
 
     // Paper is white in every theme, as what is printed on it was made for that.
@@ -45,6 +47,10 @@ Rectangle {
         }
     }
 
+    Repeater {
+        model: page.fields
+        Mark { color: "#285078b4" }
+    }
     Repeater {
         model: page.found
         Mark {

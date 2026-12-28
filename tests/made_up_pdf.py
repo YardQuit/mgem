@@ -3,7 +3,8 @@
 """Writes PDFs for pdf.sh into a folder: "plain.pdf" with three pages of different sizes and links,
 "tricks.pdf" with links that want out of the document, "locked.pdf" with the password "sesame", and
 "marked.pdf" with four pages, bookmarks and a signature, which is only in name one, "shared.pdf" with a drawing
-that only its second page shows and both name, and "words.pdf" with a bookmark that is a word for qpdf."""
+that only its second page shows and both name, "words.pdf" with a bookmark that is a word for qpdf, and
+"form.pdf" with a form on two pages, the second of them turned."""
 import hashlib
 import sys
 
@@ -148,9 +149,41 @@ def words():
                     "<< /Title (One) /Parent 5 0 R /Dest [4 0 R /Fit] /Next (s\\n--show-npages) >>"])
 
 
+def form():
+    look = "/Type /Annot /Subtype /Widget /F 4 /DA (/F 12 Tf 0 g)"
+    box = "/AS /Off /AP << /N << /{} 18 0 R /Off 19 0 R >> >>"
+    fields = [f"{look} /FT /Tx /T (name) /TU (Your name) /MaxLen 20 /Rect [20 360 200 380]",
+              f"{look} /FT /Tx /Ff 4096 /T (story) /V (Old) /Rect [20 290 200 350]",
+              f"{look} /FT /Btn /T (agree) /V /Off /Rect [20 260 40 280] {box.format('Yes')}",
+              "/FT /Btn /Ff 49152 /T (colour) /V /Off /Kids [9 0 R 10 0 R]",
+              f"{look} /Parent 8 0 R /Rect [20 230 40 250] {box.format('Red')}",
+              f"{look} /Parent 8 0 R /Rect [60 230 80 250] {box.format('Blue')}",
+              f"{look} /FT /Ch /Ff 131072 /T (land) /Opt [(Here) (There) [(x) (Far)]] /V (Here) "
+              "/Rect [20 200 200 220]",
+              f"{look} /FT /Ch /Ff 2097152 /T (many) /Opt [(One) (Two) (Three)] /Rect [20 140 200 190]",
+              f"{look} /FT /Tx /Ff 1 /T (fixed) /V (Fixed) /Rect [20 110 200 130]",
+              f"{look} /FT /Ch /Ff 393216 /T (own) /Opt [(A) (B)] /Rect [20 80 200 100]",
+              f"{look} /FT /Tx /T (turned) /Rect [20 360 200 380]",
+              f"{look} /FT /Btn /Ff 65536 /T (send) /A << /S /SubmitForm /F (https://example.org/) >> "
+              "/Rect [20 50 80 70]",
+              f"{look} /FT /Tx /Ff 8192 /T (secret) /Rect [100 50 200 70]"]
+    names = [f"{place} 0 R" for place in range(5, 5 + len(fields))]
+    write("form", ["<< /Type /Catalog /Pages 2 0 R /AcroForm << /DA (/F 12 Tf 0 g) /DR << /Font << /F 20 0 R >> >> "
+                   f"/Fields [{' '.join(name for name in names if name not in ('9 0 R', '10 0 R'))}] >> >>",
+                   "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 300 400] /Resources << >> >>",
+                   "<< /Type /Page /Parent 2 0 R "
+                   f"/Annots [{' '.join(name for name in names if name not in ('8 0 R', '15 0 R'))}] >>",
+                   "<< /Type /Page /Parent 2 0 R /Rotate 90 /CropBox [10 20 290 390] /Annots [15 0 R] >>",
+                   *(f"<< {field} >>" for field in fields),
+                   *(f"<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] /Length 14 >>\nstream\n2 2 16 16 re {how}\n"
+                     "endstream" for how in "fS"),
+                   "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"])
+
+
 plain()
 tricks()
 locked()
 marked()
 shared()
 words()
+form()

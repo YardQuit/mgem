@@ -29,6 +29,12 @@ TestCase {
         compare(Pages.placeAt(boxes, 2, 0, 9999), { page: 2, x: 0, y: 200 });
     }
 
+    function test_within() {
+        const area = [10, 20, 30, 5];
+        verify(Pages.within(area, 10, 25) && Pages.within(area, 40, 20));
+        verify(!Pages.within(area, 9, 22) && !Pages.within(area, 20, 26));
+    }
+
     function test_parts() {
         const a = { page: 0, x: 5, y: 10 }, b = { page: 2, x: 7, y: 8 };
         const all = [{ page: 0, start: [5, 10], end: [100, 200] }, { page: 1, start: [0, 0], end: [300, 100] },

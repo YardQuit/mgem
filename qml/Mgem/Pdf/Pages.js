@@ -53,6 +53,11 @@ function placeAt(boxes, scale, x, y) {
     return { page: page, x: within(x - box.x, box.width), y: within(y - box.y, box.height) };
 }
 
+/** Returns whether a point is in an area [x, y, width, height]. */
+function within(area, x, y) {
+    return x >= area[0] && x <= area[0] + area[2] && y >= area[1] && y <= area[1] + area[3];
+}
+
 /** Returns what of each page is selected from one place to another, as { page, start, end }. */
 function parts(sizes, from, to) {
     const turned = to.page < from.page, first = turned ? to : from, last = turned ? from : to;

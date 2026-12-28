@@ -20,21 +20,34 @@ Each line of the input is a request as JSON, and each has one answer:
     {"do": "select", "page": 0, "start": [x, y], "end": [x, y], "style": "letters"}
         {"text": "...", "areas": [...]}, by "letters", "words" or "lines"
     {"do": "find", "page": 0, "text": "..."}   {"areas": [...]}
+    {"do": "fields", "page": 0}   {"fields": [{"field": 65536, "area": [...], "kind": "text", ...}]}
+        the fields of the form on a page, in the order of the document. All have a "name", which can be empty,
+        "fixed" when they cannot be changed, and a "value". The kinds are "text", "lines" for more than one line
+        and "secret" for a password, with the "most" letters or 0 and the "size" of the letters or 0; "check" and
+        "radio" with a value of true or false; "choice" with its "choices", "several" when more than one can be
+        chosen, "own" when another text can be written, and as value the places of those chosen or such a
+        text; and "push" for a button that would start something
+    {"do": "fill", "changes": [[field, value], ...]}   {}
+        fills in the form as the file has it with these values, one after the other. It is always the whole list
+        of changes: this program keeps it, and a new sandbox gets it again. The file is not changed
     {"do": "signed"}   {"signed": true} when someone has signed the document
     {"do": "save", "pages": [[page, turn], ...], "uri": "...", "how": "new"}   {"path": "..."}
-        writes a PDF with these pages in this order, each turned to the right by 0, 90, 180 or 270
-        degrees. "how" is "new" for a file that is not there yet, "unchanged" to replace one unless it
-        is the file that was opened and has changed since, and "any" to replace it in any case. "path" is
-        empty for a file in a place that has none. With the problem "exists" comes whether it is the "own"
-        file that was opened, and as "target" what it leads to when it is a link
+        writes a PDF with the form as it is filled in and with these pages in this order, each turned to the right
+        by 0, 90, 180 or 270 degrees. Without "pages" they stay as they are. "how" is "new" for a file that
+        is not there yet, "unchanged" to replace one unless it is the file that was opened and has changed since,
+        and "any" to replace it in any case. "path" is empty for a file in a place that has none. With the
+        problem "exists" comes whether it is the "own" file that was opened, and as "target" what it leads to
+        when it is a link
 
 Places are in points from the upper left corner of the page. An answer with a "problem" says what
 went wrong: "password" for a missing or wrong one, "broken", "slow", "missing" for a file that
 cannot be read, or "sandbox" when there is none. There is no reading without the sandbox. For a file that
 was not saved it can also be "exists", "changed", "denied", "kind", "full" or "failed", and "altered" when
 another program has written into the document itself, so that its pages may not be those that were seen."""
+import contextlib
 import ctypes
 import errno
+import glob
 import json
 import mmap
 import os
@@ -70,6 +83,10 @@ MOST_SHOWN = 40_000_000
 MOST_PAGES = 50_000
 # Links or areas on one page.
 MOST_AREAS = 20_000
+MOST_FIELDS = 5_000
+# Changes to a form, and choices of a field.
+MOST_CHANGES = 100_000
+MOST_CHOICES = 10_000
 # The addresses that a link may have, in the letters that the standard allows. Browsers take a backslash
 # for a slash, and some mail programs attach a file that a link names.
 WEB = re.compile(r"(?=[!-\[\]-~]{1,2000}$)(https?://[^/?#].*"
@@ -174,6 +191,43 @@ def link(entry, pages):
     return found
 
 
+def filling(value, choices=MOST_CHOICES):
+    """Returns the value if it can be that of a field: a text, true or false, or places in a list of choices."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, list) and len(value) <= choices:
+        places = [int(number(place, 0, choices - 1)) for place in value]
+        # A long one that came again and again would fill the memory of the window.
+        if len(set(places)) != len(places):
+            raise Refused("broken")
+        return places
+    return text(value)
+
+
+def field(entry):
+    """Returns what a field of a form is."""
+    if not isinstance(entry, dict):
+        raise Refused("broken")
+    kind = entry.get("kind")
+    found = {"field": int(number(entry.get("field"), 0, 2 ** 32)), "area": area(entry.get("area")), "kind": kind,
+             "name": text(entry.get("name")), "fixed": entry.get("fixed") is not False}
+    if kind in ("text", "lines", "secret"):
+        found.update(value=text(entry.get("value")), most=int(number(entry.get("most"))))
+    elif kind in ("check", "radio", "push"):
+        found["value"] = entry.get("value") is True
+    elif kind == "choice":
+        choices = entry.get("choices")
+        if not isinstance(choices, list) or len(choices) > MOST_CHOICES or isinstance(entry.get("value"), bool):
+            raise Refused("broken")
+        found.update(choices=[text(choice) for choice in choices], value=filling(entry.get("value"), len(choices)),
+                     several=entry.get("several") is True, own=entry.get("own") is True)
+    else:
+        raise Refused("broken")
+    if "size" in entry:
+        found["size"] = number(entry["size"], 0)
+    return found
+
+
 def seccomp():
     """Returns an open file with the filter for bubblewrap that refuses what is FORBIDDEN."""
     library = ctypes.CDLL("libseccomp.so.2", use_errno=True)
@@ -205,9 +259,10 @@ def wait(files, until, writing=False):
 
 
 class Sandbox:
-    """A script of ours with one file, in bubblewrap: inside.py, or another one."""
+    """A script of ours with one file, in bubblewrap: inside.py, or another one. It gets the words after the path of
+    the file, and has room for so many bytes of files of its own, which are in memory."""
 
-    def __init__(self, file, script="inside.py"):
+    def __init__(self, file, script="inside.py", *words, room=100_000_000):
         self.file = file
         self.filter = seccomp()
         self.command = [
@@ -216,10 +271,10 @@ class Sandbox:
             "--setenv", "LANG", "C.UTF-8", "--setenv", "HOME", "/tmp", "--ro-bind", "/usr", "/usr",
             "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/lib", "/lib", "--symlink", "usr/bin", "/bin",
             "--ro-bind-try", "/etc/fonts", "/etc/fonts", "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
-            "--dev", "/dev", "--size", "100000000", "--tmpfs", "/tmp",
+            "--dev", "/dev", "--size", str(room), "--tmpfs", "/tmp",
             "--ro-bind", os.path.join(HERE, script), "/run/" + script,
-            "--seccomp", str(self.filter), "--chdir", "/",
-            "/usr/bin/python3", "-I", "/run/" + script, "/run/file.pdf"]
+            "--seccomp", str(self.filter), "--remount-ro", "/dev", "--remount-ro", "/", "--chdir", "/",
+            "/usr/bin/python3", "-I", "/run/" + script, "/run/file.pdf", *words]
         self.process = None
 
     def way(self):
@@ -336,6 +391,9 @@ class Reader:
         self.folder = tempfile.mkdtemp(dir=folder)
         self.password = None
         self.pages = []
+        # What was filled in in the form, as [field, value] one after the other. It is kept here, since a sandbox
+        # that is ended loses it.
+        self.changes = []
         self.drawn = 0
 
     def ask(self, request, expected=0):
@@ -343,7 +401,7 @@ class Reader:
         begun = self.sandbox.process is not None
         try:
             if not begun and request["do"] != "open":
-                self.sandbox.ask({"do": "open", "password": self.password})
+                self.begin(self.sandbox, self.changes)
             answer, data = self.sandbox.ask(request, expected)
         except Refused:
             self.sandbox.stop()
@@ -351,6 +409,14 @@ class Reader:
         if "problem" in answer:
             raise Refused("password" if answer["problem"] == "password" else "broken")
         return answer, data
+
+    def begin(self, sandbox, changes):
+        """Opens the document in a sandbox and fills in its form."""
+        answer, _ = sandbox.ask({"do": "open", "password": self.password})
+        if changes and "problem" not in answer:
+            answer, _ = sandbox.ask({"do": "fill", "changes": changes})
+        if "problem" in answer:
+            raise Refused("broken")
 
     def answer(self, request):
         """Returns the answer to a request of the program."""
@@ -363,6 +429,8 @@ class Reader:
             return {}
         if name == "open":
             return self.open(request.get("password") or None)
+        if name == "fill":
+            return self.fill(request["changes"])
         if name == "signed":
             return self.signed()
         if name == "save":
@@ -377,6 +445,7 @@ class Reader:
         answer, _ = self.ask({"do": "open", "password": password})
         self.pages = sizes(answer)
         self.password = password
+        self.changes = []
         return {"pages": self.pages, "title": text(answer.get("title"))}
 
     def draw(self, page, request):
@@ -420,6 +489,33 @@ class Reader:
         answer, _ = self.ask({"do": "find", "page": page, "text": request["text"]})
         return {"areas": areas(answer.get("areas"))}
 
+    def fields(self, page, request):
+        """Returns the fields of the form on a page."""
+        answer, _ = self.ask({"do": "fields", "page": page})
+        if not isinstance(answer.get("fields"), list) or len(answer["fields"]) > MOST_FIELDS:
+            raise Refused("broken")
+        return {"fields": [field(entry) for entry in answer["fields"]]}
+
+    def fill(self, changes):
+        """Fills in the form. What was filled in before stays when that goes wrong."""
+        if len(changes) > MOST_CHANGES:
+            raise Refused("broken")
+        changes = [[int(number(name, 0, 2 ** 32)), filling(value)] for name, value in changes]
+        known = len(self.changes)
+        try:
+            if changes[:known] == self.changes:
+                self.ask({"do": "fill", "changes": changes[known:]})
+            else:
+                # Not every field can be put back to what it was, such as a round button that was off.
+                self.ask({"do": "open", "password": self.password})
+                self.ask({"do": "fill", "changes": changes})
+        except Refused:
+            # A part of it may be filled in. The next sandbox begins with what was there before.
+            self.sandbox.stop()
+            raise
+        self.changes = changes
+        return {}
+
     def state(self):
         """Returns what changes when something is written into the open file."""
         facts = os.fstat(self.file)
@@ -439,10 +535,13 @@ class Reader:
         return {"signed": isinstance(answer, dict) and answer.get("signed") is True}
 
     def save(self, request):
-        """Writes the pages in another order as a file."""
-        pages, how, file = request["pages"], request["how"], Gio.File.new_for_uri(request["uri"])
-        known = {page for page, turn in pages if 0 <= page < len(self.pages) and turn in (0, 90, 180, 270)}
-        if not pages or len(known) != len(pages) or how not in ("new", "unchanged", "any"):
+        """Writes the document as a file, with its form filled in and its pages in another order."""
+        pages, how, file = request.get("pages"), request["how"], Gio.File.new_for_uri(request["uri"])
+        if pages is not None:
+            known = {page for page, turn in pages if 0 <= page < len(self.pages) and turn in (0, 90, 180, 270)}
+            if not pages or len(known) != len(pages):
+                raise Refused("broken")
+        if pages is None and not self.changes or how not in ("new", "unchanged", "any"):
             raise Refused("broken")
         # It can be named in another way, by a link.
         place, own = (os.path.realpath(one.get_path() or one.get_uri()) for one in (file, self.origin))
@@ -455,15 +554,8 @@ class Reader:
         try:
             # On the disk, as it can be large.
             with tempfile.TemporaryDirectory(prefix="mgem-pdf-", dir="/var/tmp") as folder:
-                path = os.path.join(folder, "new.pdf")
-                asked = {"password": self.password, "pages": pages}
-                most = 2 * os.fstat(self.file).st_size + 50_000_000
-                with open(path, "xb") as new:
-                    for data in Sandbox(self.file, "rewrite.py").pour(asked, most):
-                        new.write(data)
-                self.unaltered()
-                self.check(path, pages)
-                with open(path, "rb") as new:
+                with self.written_anew(folder, pages) as new:
+                    self.unaltered()
                     data = memoryview(mmap.mmap(new.fileno(), 0, access=mmap.ACCESS_READ))
                 # The copy of a private document is private too.
                 mode = 0o666 & os.fstat(self.file).st_mode
@@ -474,27 +566,75 @@ class Reader:
             raise Refused("full" if error.errno in (errno.ENOSPC, errno.EDQUOT) else "failed") from error
         return {"path": file.get_path() or ""}
 
-    def check(self, path, pages):
-        """Reads the new document, which is to have the pages that were asked for, and the password."""
-        with open(path, "rb") as file:
-            sandbox = Sandbox(file.fileno())
-            try:
-                if self.password is not None:
-                    answer, _ = sandbox.ask({"do": "open", "password": None})
-                    if answer.get("problem") != "password":
-                        raise Refused("broken")
-                answer, _ = sandbox.ask({"do": "open", "password": self.password})
-                found = sizes(answer)
-            finally:
-                sandbox.stop()
-                os.close(sandbox.filter)
+    def written_anew(self, folder, pages):
+        """Returns the new document as an open file in the folder. The form is filled in first, since its fields
+        are counted by the page that they are on."""
+        new = None
+        if self.changes:
+            most = 2 * os.fstat(self.file).st_size + 50_000_000
+            new = self.poured(Sandbox(self.file, "inside.py", "write", room=most), {"changes": self.changes}, most,
+                              os.path.join(folder, "filled.pdf"))
+            if not self.continued(new):
+                raise Refused("broken")
+            self.check(new, [[page, 0] for page in range(len(self.pages))], self.changes)
+        if pages is not None:
+            with new or open(self.file, "rb", closefd=False) as old:
+                most = 2 * os.fstat(old.fileno()).st_size + 50_000_000
+                new = self.poured(Sandbox(old.fileno(), "rewrite.py"), {"pages": pages}, most,
+                                  os.path.join(folder, "new.pdf"))
+            self.check(new, pages)
+        return new
+
+    def poured(self, sandbox, request, most, path):
+        """Writes what comes out of a sandbox to a new file, and returns that open."""
+        with open(path, "xb") as new:
+            for data in sandbox.pour({"password": self.password, **request}, most):
+                new.write(data)
+        return open(path, "rb")
+
+    def continued(self, new):
+        """Returns whether a file is the document as it was with more after it, up to the mark at the end of a PDF.
+        poppler writes it so, and nothing in the sandbox is to be believed for that."""
+        size, piece = os.fstat(self.file).st_size, 1 << 20
+        return all(os.pread(self.file, min(piece, size - at), at) == os.pread(new.fileno(), min(piece, size - at), at)
+                   for at in range(0, size, piece)) \
+            and os.pread(new.fileno(), 32, max(size, os.fstat(new.fileno()).st_size - 32)).rstrip().endswith(b"%%EOF")
+
+    def check(self, file, pages, changes=()):
+        """Reads the new document, which is to have the pages that were asked for, the password, and in the fields
+        that were changed what is in them here."""
+        sandbox = Sandbox(file.fileno())
+        try:
+            if self.password is not None:
+                answer, _ = sandbox.ask({"do": "open", "password": None})
+                if answer.get("problem") != "password":
+                    raise Refused("broken")
+            answer, _ = sandbox.ask({"do": "open", "password": self.password})
+            found = sizes(answer)
+            if changes:
+                asked = {"do": "filled", "fields": sorted({name for name, _ in changes})}
+                values = sandbox.ask(asked)[0].get("values")
+                if values is None or values != self.ask(asked)[0].get("values"):
+                    raise Refused("broken")
+        finally:
+            sandbox.stop()
+            os.close(sandbox.filter)
         if len(found) != len(pages):
             raise Refused("broken")
         for size, (page, turn) in zip(found, pages):
             wanted = self.pages[page][::-1] if turn % 180 else self.pages[page]
-            # One that poppler cannot read has the size of a letter, however it is turned.
-            if size != [612, 792] and any(abs(a - b) > 1 for a, b in zip(size, wanted)):
+            # One that poppler could not read before either has the size of a letter, however it is turned.
+            if not size == self.pages[page] == [612, 792] and any(abs(a - b) > 1 for a, b in zip(size, wanted)):
                 raise Refused("broken")
+
+
+def clear():
+    """Removes what a save of ours left behind when it was killed. One that is still at work is not that old."""
+    for folder in glob.glob("/var/tmp/mgem-pdf-*"):
+        with contextlib.suppress(OSError):
+            facts = os.lstat(folder)
+            if stat.S_ISDIR(facts.st_mode) and facts.st_uid == os.getuid() and facts.st_mtime < time.time() - 3600:
+                shutil.rmtree(folder, ignore_errors=True)
 
 
 def main(path, folder):
@@ -502,6 +642,7 @@ def main(path, folder):
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     # The window ends it so. What is below is still to be cleared away then.
     signal.signal(signal.SIGTERM, Ending.told)
+    clear()
     reader, problem = None, "missing"
     try:
         origin = Gio.File.new_for_path(path)
