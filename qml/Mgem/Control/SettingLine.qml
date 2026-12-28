@@ -2,7 +2,7 @@
 import QtQuick
 import Mgem.Toolkit
 
-/*! A line of a page, with a name at the left and what is put in it at the right. */
+/*! A line of a page, with a name at the left and what is put in it at the right. A long name takes more lines. */
 Item {
     id: line
 
@@ -23,17 +23,19 @@ Item {
 
     visible: offered
     width: page.width
-    height: page.pixels.snap(Theme.fontSize + 14)
+    // What is put in it is as high as one line of the name, which the further lines go below.
+    readonly property real usual: page.pixels.snap(Theme.fontSize + 14)
+    height: Math.max(usual, page.pixels.snap(name.y + name.height + 2))
 
     Lit { on: line.lit; label: name; x: name.x - 4; y: name.y - 2 }
 
     Label {
         id: name
-        y: line.page.pixels.snap((parent.height - height) / 2)
+        y: line.page.pixels.snap((line.usual - height / lineCount) / 2)
         width: line.page.labelWidth - 4
         text: line.label
         color: line.lit ? Theme.paper : Theme.ink
-        elide: Text.ElideRight
+        wrapMode: Text.Wrap
     }
 
     Row {
