@@ -106,8 +106,6 @@ PanelWindow {
         workspaces: workspaces.list
         cells: [
             { id: "doing", text: win.doing },
-            { id: "mode", text: win.modeName(win.mode)
-                + (ModeRules.isClean(win.mode, win.settings.values) ? qsTr(", clean") : "") },
             { id: "awake", text: win.awake ? qsTr("Awake") : "" },
             { id: "layout", text: win.layouts.text },
             { id: "volume", icon: win.status.volumeIcon, text: win.status.volume,
@@ -150,10 +148,6 @@ PanelWindow {
         }
         onCellRightClicked: id => { if (id === "volume") win.status.toggleMute(); }
         onCellTurned: (id, steps) => { if (id === "volume") win.status.changeVolume(steps); }
-    }
-
-    function modeName(mode: string): string {
-        return { desktop: qsTr("Desktop"), strip: qsTr("Strip"), grid: qsTr("Grid") }[mode];
     }
 
     VolumePopup {
@@ -251,7 +245,7 @@ PanelWindow {
 
     component ModeItem: MenuItem {
         required property string mode
-        text: win.modeName(mode)
+        text: ({ desktop: qsTr("Desktop"), strip: qsTr("Strip"), grid: qsTr("Grid") })[mode]
         checked: win.mode === mode
         onTriggered: win.modes.set(mode, workspaces.active)
     }

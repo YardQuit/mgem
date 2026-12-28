@@ -87,9 +87,9 @@ choices() {
     check "dark mode is switched" "$(jq .dark ~/.config/mgem/settings.json)" true
     grim /tmp/dark.png
 
-    point 992 14; click; sleep 0.5
+    point 1073 14; click; sleep 0.5
     check "a workspace is chosen" "$(hyprctl -j activeworkspace | jq .id)" 2
-    point 965 14; click; sleep 0.5
+    point 1046 14; click; sleep 0.5
 
     point 30 14; click; sleep 0.3; grim /tmp/desk.png; point 60 45; click; sleep 0.8
     check "About opens" "$(titles)" "About MGEM Home/"

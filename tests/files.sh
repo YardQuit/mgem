@@ -89,7 +89,7 @@ SH
     point 30 14; click; type -k Up -k Return; sleep 0.8; picture desktop-logout
     check "logging out asks" "$(titles)" "Log out"
     type -k Escape; sleep 0.3
-    point 955 14; click; sleep 0.8; picture desktop-stop
+    point 1036 14; click; sleep 0.8; picture desktop-stop
     check "a click on it asks whether to stop" "$(titles)" "Stop copying"
     type -k Return
     soon "stopped, it leaves nothing" "" parts

@@ -86,7 +86,8 @@ if [ "$1" = bar ]; then
     echo '{ "volumeStep": 1 }' > ~/.config/mgem/settings.json; sleep 0.8
     outer_hold wheel 1
     check "or by what is set" "$(volume speakers)" "Volume: 0.41"
-    grim /mgem/.project/tools/check/tmp-loud.png 2> /dev/null;     point 1072 14; click; sleep 0.6; grim /mgem/.project/tools/check/tmp-volume.png 2> /dev/null
+    grim /mgem/.project/tools/check/tmp-loud.png 2> /dev/null
+    point 1072 14; click; sleep 0.6; grim /mgem/.project/tools/check/tmp-volume.png 2> /dev/null
     type -k Right; type -k Right
     check "a click opens a slider, which has the keys" "$(volume speakers)" "Volume: 0.43"
     point 1060 48; click; sleep 0.3
