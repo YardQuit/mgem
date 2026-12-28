@@ -161,6 +161,9 @@ end
 -- MGEM's own windows draw their outer line themselves.
 hl.window_rule({ name = "own-line", match = { class = "^mgem-.*" }, border_size = 0 })
 
+-- One that is open already comes to the front when it is asked for again.
+hl.window_rule({ name = "own-front", match = { class = "^mgem-.*" }, focus_on_activate = true })
+
 -- Accessories float in every mode, as dialogs do.
 hl.window_rule({ name = "accessories", match = { class = "^mgem-(bluetooth|control|drives|firewall|network|shell|shortcuts|ssh|users)$" }, float = true, tag = "+mgem-small" })
 

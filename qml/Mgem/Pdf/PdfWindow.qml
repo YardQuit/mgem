@@ -1596,6 +1596,7 @@ FrameWindow {
 
     FilePicker {
         id: picker
+        parentWindow: win
         onChosen: uri => {
             if (picker.saving)
                 win.keep(uri, "new");

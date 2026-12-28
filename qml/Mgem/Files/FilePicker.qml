@@ -34,10 +34,13 @@ FrameWindow {
     function start(where: string) {
         go(where || places.home);
         visible = true;
+        // It can be open already, under another window. Before it was ever shown there is none.
+        grid.Window.window?.requestActivate();
     }
 
     function go(uri: string) {
-        if (uri === "")
+        // A folder that is shown already is not read again.
+        if (uri === "" || visible && uri === folder)
             return;
         // Nothing of the folder before may be chosen in this one.
         grid.show([], []);

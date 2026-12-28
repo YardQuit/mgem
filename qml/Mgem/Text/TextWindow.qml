@@ -327,6 +327,7 @@ FrameWindow {
 
     FilePicker {
         id: picker
+        parentWindow: win
         onVisibleChanged: Qt.callLater(win.settle)
         onChosen: uri => {
             if (saving)

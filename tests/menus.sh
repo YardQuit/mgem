@@ -6,6 +6,7 @@
 #   menus.sh follow    that the bar goes by the window in use
 #   menus.sh mouse     that a click in a menu leaves the keyboard with the window in use
 #   menus.sh picker    the window to choose a file in
+#   menus.sh front     that this window is over its own, also when it is asked for twice
 #   menus.sh hurry     the same, when the person is faster than the drive
 #   menus.sh typed     names that are typed, and a file that is no text
 #   menus.sh flood     a program that says far too much
@@ -145,6 +146,19 @@ picker)
     type -M ctrl a -m ctrl; type "one.txt" -k Return; sleep 0.8
     check "a folder's name goes into it, and a file is asked about" \
         "$(titles) $(cat ~/letters/one.txt)" "Save as / c d%.txt.txt / one.txt dear" ;;
+front)
+    # Hyprland lists the windows from the lowest to the highest.
+    order() { hyprctl -j clients | jq -r '[.[].title] | join(" < ")'; }
+    printf 'x\n' > ~/one.txt
+    mgem-pdf > /tmp/pdf.log 2>&1 & sleep 2.5
+    check "a program without a file asks for one over its window" "$(order)" "PDF < Open"
+    point 300 690; click; sleep 0.3
+    check "a click brings its window to the front" "$(order)" "Open < PDF"
+    choose $file 1; sleep 0.5; picture front-again
+    check "Open brings back the one that is there" "$(order)" "PDF < Open"
+    type "one" -k Return; sleep 1
+    check "and what is in the folder is still listed" "$(titles)" "one.txt"
+    check "nothing went wrong in it" "$(grep -c FilePicker /tmp/pdf.log)" "0" ;;
 hurry)
     # A folder that takes its time to be listed.
     mkdir -p ~/bin ~/slow; printf 'home\n' > ~/one.txt; printf 'slow\n' > ~/slow/one.txt; printf 'a\n' > ~/a.txt
