@@ -75,43 +75,34 @@ cannot be read, or "sandbox" when there is none. There is no reading without the
 was not saved it can also be "exists", "changed", "denied", "kind", "full", "large" or "failed", and "altered" when
 another program has written into the document itself, so that its pages may not be those that were seen."""
 import contextlib
-import ctypes
-import datetime
 import errno
 import glob
 import json
 import math
 import mmap
 import os
-import re
 import resource
-import select
 import shutil
 import signal
 import stat
 import struct
-import subprocess
 import sys
 import tempfile
 import time
-import unicodedata
 import zlib
 
 from gi.repository import Gio, GLib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Python leaves out the folder of a script with -I.
-sys.path.insert(0, os.path.join(HERE, "../Files"))
+sys.path[:0] = [HERE, os.path.join(HERE, "../Files")]
 sys.dont_write_bytecode = True
 import saving  # noqa: E402
+from answers import (MOST_AREAS, MOST_CHANGES, MOST_NOTE, alike, areas, change, field, link, mark, number,  # noqa: E402
+                     sizes, text)
+from sandbox import MOST_MEMORY, MOST_TEXT, Refused, Sandbox  # noqa: E402
+from signed import SignedFile  # noqa: E402
 
-# Seconds for one answer, after which the sandbox is ended and begun again.
-PATIENCE = 20
-# Seconds to write the document anew.
-LONG_PATIENCE = 300
-# Bytes for the sandbox, and for one line of an answer.
-MOST_MEMORY = 4_000_000_000
-MOST_TEXT = 8_000_000
 # Points in a picture, 4 bytes each.
 MOST_SHOWN = 40_000_000
 # How sharp a page is that becomes a picture, in points of the picture to one of the page: 200 to an inch.
@@ -120,59 +111,7 @@ SHARP = 200 / 72
 MOST_PICTURES = 1_000_000_000
 # How far black goes beyond an area, in points of the page. A slanted letter can reach out of its own.
 BEYOND = 1
-MOST_PAGES = 50_000
-# Links or areas on one page.
-MOST_AREAS = 20_000
 MOST_FIELDS = 5_000
-# Letters in a note. The window gives no room for more either.
-MOST_NOTE = 100_000
-# Signatures in one document that are checked, digits of one, bytes looked at on either side of these, and letters of a
-# name in its certificate.
-MOST_SIGNATURES = 100
-MOST_DIGITS = 1_000_000
-MOST_AROUND = 50_000
-MOST_NAME = 60
-# Letters that show as nothing, though Unicode has them for letters or signs.
-UNSEEN = "\u115f\u1160\u2800\u3164\uffa0"
-# How a signature is written in the file: the parts that it is for, its kind and its time.
-# The table of the objects of a PDF, or the object that it is in.
-TABLE = re.compile(rb"xref\b|\d+[\0\s]+\d+[\0\s]+obj\b")
-# What a reader of a PDF passes over, and the end of a part of it, that says where its table is.
-NOTHING = re.compile(rb"(?:[\0\s]|%[^\r\n]*[\r\n])*")
-LEADS = re.compile(rb"startxref\s+(\d{1,15})\s+%%EOF\s*")
-RANGE = re.compile(rb"/ByteRange\s*\[\s*(\d{1,15})\s+(\d{1,15})\s+(\d{1,15})\s+(\d{1,15})\s*\]")
-KIND = re.compile(rb"/SubFilter\s*(/[\w.]+)")
-WRITTEN = re.compile(rb"/M\s*\(([ -'*-~]+)\)")
-# The kinds of signature that are checked, which are made in the same way.
-KINDS = ("/adbe.pkcs7.detached", "/ETSI.CAdES.detached")
-# The issuers of certificates that this computer trusts for mail between people. There is no list for documents.
-ISSUERS = "/etc/pki/ca-trust/extracted/pem/email-ca-bundle.pem"
-# The time of a signature, of which only the year has to be there.
-TIME = re.compile(r"D:(\d{4})(\d\d)?(\d\d)?(\d\d)?(\d\d)?(\d\d)?(?:Z.*|([+-]\d\d)'?(\d\d)?'?)?", re.ASCII)
-# How far a selection goes: by letters, by words or by lines.
-STYLES = ("letters", "words", "lines")
-# Changes to a document, and choices of a field.
-MOST_CHANGES = 100_000
-MOST_CHOICES = 10_000
-# The addresses that a link may have, in the letters that the standard allows. Browsers take a backslash
-# for a slash, and some mail programs attach a file that a link names.
-WEB = re.compile(r"(?=[!-\[\]-~]{1,2000}$)(https?://[^/?#].*"
-                 r"|mailto:[^?]+(\?(subject|body|cc|bcc|to)=[^&]*(&(subject|body|cc|bcc|to)=[^&]*)*)?)", re.IGNORECASE)
-# What the sandbox may not ask of the kernel: to look into other processes, to use its store of keys, and
-# to reach anything through sockets, which do not all belong to the network.
-FORBIDDEN = """ptrace process_vm_readv process_vm_writev process_madvise pidfd_getfd pidfd_open kcmp keyctl add_key
-    request_key socket socketpair io_uring_setup io_uring_enter io_uring_register userfaultfd bpf perf_event_open
-    unshare setns mount umount2 move_mount open_tree fsopen fsconfig fsmount fspick mount_setattr pivot_root chroot
-    syslog kexec_load init_module finit_module delete_module""".split()
-
-
-class Refused(Exception):
-    """What came out of the sandbox is not what was asked for, or did not come. Holds the problem, and more to
-    answer with it."""
-
-    def __init__(self, problem, **more):
-        super().__init__(problem)
-        self.more = more
 
 
 class Ending:
@@ -198,167 +137,6 @@ class Ending:
             cls.held = False
             if cls.asked:
                 sys.exit()
-
-
-def number(value, least=-1e6, most=1e6):
-    """Returns the value if it is a number between the two."""
-    # Compared first: a whole number can be too long for math. None of the comparisons holds for NaN.
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not least <= value <= most:
-        raise Refused("broken")
-    return value
-
-
-def text(value):
-    """Returns the value if it is a text, with only letters that can be written."""
-    if not isinstance(value, str):
-        raise Refused("broken")
-    # Half of a pair cannot be written as UTF-8.
-    return value.encode("utf-8", "replace").decode()
-
-
-def areas(value):
-    """Returns the value if it is a list of areas."""
-    if not isinstance(value, list) or len(value) > MOST_AREAS:
-        raise Refused("broken")
-    return [area(entry) for entry in value]
-
-
-def area(value):
-    """Returns the value if it is [x, y, width, height]."""
-    if not isinstance(value, list) or len(value) != 4:
-        raise Refused("broken")
-    return [number(side) for side in value]
-
-
-def sizes(answer):
-    """Returns the sizes of the pages from the answer to "open"."""
-    pages = answer.get("pages")
-    if not isinstance(pages, list) or not 0 < len(pages) <= MOST_PAGES:
-        raise Refused("broken")
-    for size in pages:
-        if not isinstance(size, list) or len(size) != 2:
-            raise Refused("broken")
-    return [[number(side, 0.01) for side in size] for size in pages]
-
-
-def link(entry, pages):
-    """Returns what a link does, with "refused" for all that could reach out of the document."""
-    if not isinstance(entry, dict):
-        raise Refused("broken")
-    found = {"area": area(entry.get("area"))}
-    uri = text(entry.get("uri", ""))
-    if "page" in entry:
-        found.update(page=int(number(entry["page"], 0, pages - 1)), top=number(entry.get("top")))
-    elif WEB.fullmatch(uri):
-        found["uri"] = uri
-    elif entry.get("named") in ("NextPage", "PrevPage", "FirstPage", "LastPage"):
-        found["named"] = entry["named"]
-    else:
-        found["refused"] = True
-    return found
-
-
-def filling(value, choices=MOST_CHOICES):
-    """Returns the value if it can be that of a field: a text, true or false, or places in a list of choices."""
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, list) and len(value) <= choices:
-        places = [int(number(place, 0, choices - 1)) for place in value]
-        # A long one that came again and again would fill the memory of the window.
-        if len(set(places)) != len(places):
-            raise Refused("broken")
-        return places
-    return text(value)
-
-
-def field(entry):
-    """Returns what a field of a form is."""
-    if not isinstance(entry, dict):
-        raise Refused("broken")
-    kind = entry.get("kind")
-    found = {"field": int(number(entry.get("field"), 0, 2 ** 32)), "area": area(entry.get("area")), "kind": kind,
-             "name": text(entry.get("name")), "fixed": entry.get("fixed") is not False}
-    if kind in ("text", "lines", "secret"):
-        found.update(value=text(entry.get("value")), most=int(number(entry.get("most"))))
-    elif kind in ("check", "radio", "push"):
-        found["value"] = entry.get("value") is True
-    elif kind == "choice":
-        choices = entry.get("choices")
-        if not isinstance(choices, list) or len(choices) > MOST_CHOICES or isinstance(entry.get("value"), bool):
-            raise Refused("broken")
-        found.update(choices=[text(choice) for choice in choices], value=filling(entry.get("value"), len(choices)),
-                     several=entry.get("several") is True, own=entry.get("own") is True)
-    else:
-        raise Refused("broken")
-    if "size" in entry:
-        found["size"] = number(entry["size"], 0)
-    return found
-
-
-def mark(entry):
-    """Returns what a mark on a page is."""
-    if not isinstance(entry, dict) or entry.get("kind") not in ("note", "highlight", "underline", "strikeout"):
-        raise Refused("broken")
-    words = text(entry.get("text"))
-    return {"kind": entry["kind"], "area": area(entry.get("area")), "text": words[:MOST_NOTE],
-            "fixed": entry.get("fixed") is not False or len(words) > MOST_NOTE}
-
-
-def redaction(entry, pages):
-    """Returns the place if it is one that can become black, in a document with so many pages."""
-    if not isinstance(entry, dict) or not entry.get("areas"):
-        raise Refused("broken")
-    found = areas(entry["areas"])
-    if any(wide <= 0 or high <= 0 for _, _, wide, high in found):
-        raise Refused("broken")
-    return {"page": int(number(entry.get("page"), 0, pages - 1)), "areas": found}
-
-
-def certified(value):
-    """Returns a name from a certificate as one short line. Letters that are not seen or that turn the direction of
-    others are left out, and so are marks piled up on one letter."""
-    letters, marks = "", 0
-    for letter in " ".join(text(value).split()):
-        kind = unicodedata.category(letter)
-        marks = marks + 1 if kind[0] == "M" else 0
-        if kind[0] != "C" and letter not in UNSEEN and marks <= 2:
-            letters += letter
-    letters = letters.strip()
-    return letters if len(letters) <= MOST_NAME else letters[:MOST_NAME] + "..."
-
-
-def moment(value):
-    """Returns a time of a PDF as in ISO 8601, or an empty text when it is none."""
-    found = TIME.fullmatch(value)
-    if not found:
-        return ""
-    year, month, day, *clock = (int(part) if part else least for part, least in zip(found.groups(), (1, 1, 1, 0, 0, 0)))
-    zone = None
-    try:
-        if found[7]:
-            ahead = datetime.timedelta(hours=int(found[7][1:]), minutes=int(found[8] or 0))
-            zone = datetime.timezone(-ahead if found[7][0] == "-" else ahead)
-        elif "Z" in value:
-            zone = datetime.timezone.utc
-        return datetime.datetime(year, month, day, *clock, tzinfo=zone).isoformat()
-    except ValueError:
-        return ""
-
-
-def signature(entry):
-    """Returns what was found of a signature."""
-    if not isinstance(entry, dict) or entry.get("state") not in ("unchanged", "altered", "unchecked"):
-        raise Refused("broken")
-    if entry["state"] != "unchanged":
-        return {"state": entry["state"]}
-    signer, issuer = entry.get("signer"), entry.get("issuer")
-    if not isinstance(signer, dict) or not isinstance(issuer, dict):
-        raise Refused("broken")
-    trust = entry.get("trust")
-    return {"state": "unchanged", "trust": trust if trust in ("trusted", "expired") else "unknown",
-            "signer": {"name": certified(signer.get("CN", "")), "firm": certified(signer.get("O", "")),
-                       "mail": certified(signer.get("emailAddress", ""))},
-            "issuer": certified(issuer.get("CN") or issuer.get("O") or "")}
 
 
 def for_poppler(changes):
@@ -408,43 +186,6 @@ def blackened(data, size, shown, black):
     return points
 
 
-def spot(value):
-    """Returns the value if it is a place [x, y]."""
-    if not isinstance(value, list) or len(value) != 2:
-        raise Refused("broken")
-    return [number(side) for side in value]
-
-
-def change(entry, pages):
-    """Returns a change if it is one that can be made in a document with so many pages."""
-    def page(where):
-        return int(number(where.get("page"), 0, pages - 1))
-
-    if isinstance(entry, list) and len(entry) == 2:
-        return [int(number(entry[0], 0, 2 ** 32)), filling(entry[1])]
-    if not isinstance(entry, dict):
-        raise Refused("broken")
-    kind = entry.get("mark")
-    if kind == "highlight":
-        parts = entry.get("parts")
-        if not isinstance(parts, list) or not 0 < len(parts) <= pages or entry.get("style") not in STYLES:
-            raise Refused("broken")
-        return {"mark": kind, "style": entry["style"], "text": text(entry.get("text")),
-                "parts": [{"page": page(part), "start": spot(part.get("start")), "end": spot(part.get("end"))}
-                          for part in parts]}
-    if kind == "note":
-        return {"mark": kind, "page": page(entry), "at": spot(entry.get("at")), "text": text(entry.get("text"))}
-    if kind in ("redact", "spare"):
-        places = entry.get("places")
-        if not isinstance(places, list) or not 0 < len(places) <= MOST_CHANGES:
-            raise Refused("broken")
-        return {"mark": kind, "places": [redaction(place, pages) for place in places]}
-    if kind not in ("text", "remove"):
-        raise Refused("broken")
-    found = {"mark": kind, "page": page(entry), "place": int(number(entry.get("place"), 0, MOST_AREAS))}
-    return {**found, "text": text(entry.get("text"))} if kind == "text" else found
-
-
 def touched(changes):
     """Returns the fields that changes put something in, and the pages whose marks they change."""
     fields = {one[0] for one in changes if isinstance(one, list)}
@@ -466,170 +207,6 @@ def words(changes):
     return found
 
 
-def alike(some, others):
-    """Returns whether two lists of marks are the same, but for how exactly a file has their places."""
-    return len(some) == len(others) and all(
-        {**one, "area": 0} == {**other, "area": 0} and all(abs(a - b) < 0.1 for a, b in zip(one["area"], other["area"]))
-        for one, other in zip(some, others))
-
-
-def seccomp():
-    """Returns an open file with the filter for bubblewrap that refuses what is FORBIDDEN."""
-    library = ctypes.CDLL("libseccomp.so.2", use_errno=True)
-    library.seccomp_init.restype = ctypes.c_void_p
-    library.seccomp_init.argtypes = [ctypes.c_uint32]
-    library.seccomp_rule_add_array.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int, ctypes.c_uint,
-                                               ctypes.c_void_p]
-    library.seccomp_export_bpf.argtypes = [ctypes.c_void_p, ctypes.c_int]
-    allow, refuse = 0x7fff0000, 0x00050000 | errno.EPERM
-    rules = library.seccomp_init(allow)
-    if not rules:
-        raise OSError("no filter")
-    for name in FORBIDDEN:
-        call = library.seccomp_syscall_resolve_name(name.encode())
-        # This computer's kind may not have it.
-        if call != -1 and library.seccomp_rule_add_array(rules, refuse, call, 0, None) != 0:
-            raise OSError(f"no filter for {name}")
-    file = os.memfd_create("filter")
-    if library.seccomp_export_bpf(rules, file) != 0:
-        raise OSError("no filter")
-    return file
-
-
-def wait(files, until, writing=False):
-    """Waits until one of the files can be read, or written to."""
-    ready = select.select([] if writing else files, files if writing else [], [], max(0, until - time.monotonic()))
-    if not any(ready):
-        raise Refused("slow")
-
-
-class Sandbox:
-    """A script of ours with one file, in bubblewrap: inside.py, or another one. It gets the words after the path of
-    the file, and has room for so many bytes of files of its own, which are in memory. It can read the files or folders
-    that "beside" names, each by its name in /run."""
-
-    def __init__(self, file, script="inside.py", *words, room=100_000_000, beside=None):
-        self.file = file
-        self.filter = seccomp()
-        self.command = [
-            "/usr/bin/bwrap", "--unshare-all", "--unshare-user", "--disable-userns", "--die-with-parent",
-            "--new-session", "--cap-drop", "ALL", "--clearenv", "--setenv", "PATH", "/usr/bin",
-            "--setenv", "LANG", "C.UTF-8", "--setenv", "HOME", "/tmp", "--ro-bind", "/usr", "/usr",
-            "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/lib", "/lib", "--symlink", "usr/bin", "/bin",
-            "--ro-bind-try", "/etc/fonts", "/etc/fonts", "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
-            "--dev", "/dev", "--size", str(room), "--tmpfs", "/tmp",
-            "--ro-bind", os.path.join(HERE, script), "/run/" + script,
-            *(word for name, path in (beside or {}).items() for word in ("--ro-bind-try", path, "/run/" + name)),
-            "--seccomp", str(self.filter), "--remount-ro", "/dev", "--remount-ro", "/", "--chdir", "/",
-            "/usr/bin/python3", "-I", "/run/" + script, "/run/file.pdf", *words]
-        self.process = None
-
-    def way(self):
-        """Returns the option that brings the file in. It is bound, since an open file can have its times and rights
-        changed. One that another program has put a new one in the place of has no name to bind it by, and is
-        copied."""
-        try:
-            named = os.path.samestat(os.stat(os.readlink(f"/proc/self/fd/{self.file}")), os.fstat(self.file))
-        except OSError:
-            named = False
-        os.lseek(self.file, 0, os.SEEK_SET)
-        return "--ro-bind-fd" if named else "--ro-bind-data"
-
-    def start(self):
-        """Begins a new sandbox."""
-        def limit():
-            resource.setrlimit(resource.RLIMIT_AS, (MOST_MEMORY, MOST_MEMORY))
-
-        os.lseek(self.filter, 0, os.SEEK_SET)
-        at = self.command.index("--seccomp")
-        command = [*self.command[:at], self.way(), str(self.file), "/run/file.pdf", *self.command[at:]]
-        self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
-                                        stderr=subprocess.DEVNULL, pass_fds=(self.file, self.filter), preexec_fn=limit)
-        os.set_blocking(self.process.stdin.fileno(), False)
-        self.waiting = bytearray()
-
-    def stop(self):
-        """Ends it, without waiting for anything that it could keep open."""
-        if self.process:
-            self.process.kill()
-            self.process.stdin.close()
-            self.process.stdout.close()
-            self.process.wait()
-            self.process = None
-
-    def end(self):
-        """Ends it for good."""
-        self.stop()
-        os.close(self.filter)
-
-    def write(self, data, until):
-        """Hands over a request. One that is not taken in time is refused."""
-        while data:
-            wait([self.process.stdin], until, writing=True)
-            data = data[os.write(self.process.stdin.fileno(), data):]
-
-    def pour(self, request, most, patience=LONG_PATIENCE):
-        """Hands over the only request there is, and yields what comes out until the script ends, at most so many
-        bytes, for so many seconds. It is whole only if this comes to its end."""
-        self.start()
-        until = time.monotonic() + patience
-        try:
-            self.write(json.dumps(request).encode() + b"\n", until)
-            while True:
-                wait([self.process.stdout], until)
-                data = os.read(self.process.stdout.fileno(), 1 << 20)
-                if not data:
-                    break
-                most -= len(data)
-                if most < 0:
-                    raise Refused("broken")
-                yield data
-            if self.process.wait(max(0.1, until - time.monotonic())) != 0:
-                raise Refused("broken")
-        except BrokenPipeError as error:
-            raise Refused("broken") from error
-        except subprocess.TimeoutExpired as error:
-            raise Refused("slow") from error
-        finally:
-            self.end()
-
-    def more(self, until):
-        """Waits for more of an answer."""
-        wait([self.process.stdout], until)
-        data = os.read(self.process.stdout.fileno(), 1 << 20)
-        if not data:
-            raise Refused("broken")
-        self.waiting += data
-
-    def ask(self, request, expected=0):
-        """Returns the answer and its bytes, of which there are to be as many as expected."""
-        if not self.process:
-            self.start()
-        until = time.monotonic() + PATIENCE
-        try:
-            self.write(json.dumps(request).encode() + b"\n", until)
-            seen = 0
-            while (end := self.waiting.find(b"\n", seen)) < 0:
-                seen = len(self.waiting)
-                if seen > MOST_TEXT:
-                    raise Refused("broken")
-                self.more(until)
-            answer = json.loads(self.waiting[:end])
-            del self.waiting[:end + 1]
-            size = answer.pop("bytes", None) if isinstance(answer, dict) else None
-            if type(size) is not int or size not in (0, expected):
-                raise Refused("broken")
-            while len(self.waiting) < size:
-                self.more(until)
-            data = bytes(self.waiting[:size])
-            del self.waiting[:size]
-            if self.waiting:
-                raise Refused("broken")
-            return answer, data
-        except (OSError, ValueError, RecursionError) as error:
-            raise Refused("broken") from error
-
-
 class Reader:
     """Answers the requests, and begins again after one that went wrong."""
 
@@ -639,11 +216,9 @@ class Reader:
         self.origin, self.tag = origin, tag
         self.written = self.state()
         self.folder = tempfile.mkdtemp(dir=folder)
-        # What the file has of signatures, and the file that is shown, printed and saved.
         try:
-            self.signed = self.signings()
-            self.shown = self.without_digits()
-            self.sandbox = Sandbox(self.shown)
+            self.signed = SignedFile(file, self.folder)
+            self.sandbox = Sandbox(self.signed.shown)
         except BaseException:
             # It is in memory, and nobody else knows of it yet.
             shutil.rmtree(self.folder, ignore_errors=True)
@@ -693,9 +268,12 @@ class Reader:
         if name == "fill":
             return self.fill(request["changes"])
         if name == "signed":
-            return {"signed": bool(self.signed)}
+            return {"signed": bool(self.signed.found)}
         if name == "signatures":
-            return self.signatures()
+            self.unaltered()
+            found = self.signed.checked()
+            self.unaltered()
+            return {"signatures": found}
         if name == "save":
             return self.save(request)
         page = request["page"]
@@ -766,7 +344,7 @@ class Reader:
         try:
             if not self.flat:
                 with tempfile.TemporaryDirectory(prefix="mgem-pdf-", dir="/var/tmp") as folder:
-                    with self.filled(folder) or open(self.shown, "rb", closefd=False) as old:
+                    with self.filled(folder) or open(self.signed.shown, "rb", closefd=False) as old:
                         most = 2 * os.fstat(old.fileno()).st_size + 50_000_000
                         # It is kept open for a sandbox that is begun again.
                         self.flat_file = self.poured(self.rewriter(old.fileno()), {"flat": True}, most,
@@ -850,150 +428,6 @@ class Reader:
         return Sandbox(file, "rewrite.py", room=min(10 * os.fstat(file).st_size + 200_000_000, MOST_MEMORY),
                        beside={"pictures": pictures} if pictures else None)
 
-    @staticmethod
-    def told(sandbox, request, most, patience=LONG_PATIENCE):
-        """Returns what a script tells in a sandbox that is used once."""
-        try:
-            answer = json.loads(b"".join(sandbox.pour(request, most, patience)))
-        except (ValueError, RecursionError) as error:
-            raise Refused("broken") from error
-        if not isinstance(answer, dict):
-            raise Refused("broken")
-        return answer
-
-    def signings(self):
-        """Returns what the file has of signatures, in the order of the places where they end: for each its "range" as
-        end_of() wants it, that "end", or 0 when it is none, whether it is "clear" that this is what was signed, and
-        its "kind" and "time" as they are written there.
-        A signature names its own place in the file, so this cannot be packed. It is looked for in the bytes of the
-        file, as a program that reads the PDF could be led astray by it, and later parts of the file can hide it. Of
-        more than MOST_SIGNATURES one too many is told, and none is clear."""
-        size, piece, found = os.fstat(self.file).st_size, 1 << 20, []
-        for at in range(0, size, piece):
-            data = os.pread(self.file, piece + 200, at)
-            place = data.find(b"/ByteRange")
-            while 0 <= place < piece and len(found) <= MOST_SIGNATURES:
-                fits = RANGE.match(data, place)
-                found.append([int(side) for side in fits.groups()] if fits else None)
-                place = data.find(b"/ByteRange", place + 1)
-        covered = [signed[1] + signed[3] for signed in found if signed]
-        # One that cannot be read could be the one that tells of a trick.
-        clear, answers = len(covered) == len(found) <= MOST_SIGNATURES, []
-        for signed in found:
-            end = self.end_of(signed) if signed else 0
-            around = self.around(signed) if end else b""
-            kind, time_of = (one.search(around) for one in (KIND, WRITTEN))
-            # The same bytes are signed wherever the digits stand, and a document can be made so that it reads otherwise
-            # once they are moved. The range that the signer's program wrote is still in it then, and covers as much.
-            alone = end and covered.count(signed[1] + signed[3]) == 1
-            answers.append({"range": signed, "end": end, "clear": bool(clear and alone and self.in_place(signed)),
-                            "kind": kind[1].decode() if kind else "", "time": time_of[1].decode() if time_of else ""})
-        return sorted(answers, key=lambda one: one["end"])
-
-    def in_place(self, signed):
-        """Returns whether the digits of a signature stood where they are when it was made, as far as that can be told.
-        A document can also be signed as any file is, with the digits in a file of their own, and be made so that it
-        reads otherwise once they are put into it. The table that its end leads to is then in two places: where it is
-        without the digits and where it is with them."""
-        _, length, second, rest = signed
-        last = min(rest, 1000)
-        data = os.pread(self.file, last, second + rest - last)
-        # The last one is what a reader goes by, also when it makes no sense.
-        leads = LEADS.fullmatch(data, max(0, data.rfind(b"startxref")))
-        if not leads or int(leads[1]) < second:
-            return False
-        there, without = (os.pread(self.file, 1000, place)
-                          for place in (int(leads[1]), int(leads[1]) + second - length))
-        passed = NOTHING.match(without).end()
-        # A thousand bytes of nothing hide what comes after them.
-        return bool(TABLE.match(there, NOTHING.match(there).end())) \
-            and not TABLE.match(without, passed) and (passed < len(without) or len(without) < 1000)
-
-    def without_digits(self):
-        """Returns the file as it is to be read, open: a copy with zeros for the digits of its signatures, if it has
-        any. Nobody signs the digits themselves, and a document can be made so that they are a part of its pages."""
-        places = [entry["range"][1:3] for entry in self.signed if entry["end"]]
-        if not places:
-            return self.file
-        path, size, piece = os.path.join(self.folder, "shown.pdf"), os.fstat(self.file).st_size, 1 << 20
-        try:
-            # The folder is in memory, and other programs have files there too.
-            room = os.statvfs(self.folder)
-            if size > room.f_bavail * room.f_frsize // 2:
-                raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
-            with open(path, "xb") as copy:
-                for at in range(0, size, piece):
-                    copy.write(os.pread(self.file, piece, at))
-                for start, end in places:
-                    copy.seek(start + 1)
-                    copy.write(b"0" * (end - start - 2))
-            return os.open(path, os.O_RDONLY | os.O_CLOEXEC)
-        except OSError:
-            with contextlib.suppress(FileNotFoundError):
-                os.unlink(path)
-            # What is shown then is not what was signed for certain.
-            for entry in self.signed:
-                entry["clear"] = False
-            return self.file
-
-    def with_digits(self, new):
-        """Puts the digits of the signatures back in a file that is the document as it is shown with more after it."""
-        with open(new.name, "r+b") as file:
-            for entry in self.signed:
-                if entry["end"]:
-                    _, start, end, _ = entry["range"]
-                    file.seek(start)
-                    file.write(os.pread(self.file, end - start, start))
-
-    def around(self, signed):
-        """Returns what is in the object of a signature besides its digits."""
-        _, length, second, rest = signed
-        wide = min(length, MOST_AROUND)
-        before = re.split(rb"\d\s+obj\b", os.pread(self.file, wide, length - wide))
-        after = re.split(rb"\bendobj\b", os.pread(self.file, min(rest, MOST_AROUND), second))
-        return before[-1] + after[0]
-
-    def signatures(self):
-        """Returns the signatures of the document, checked. openssl gets the parts of the file that they are for, in a
-        sandbox where nothing reads the PDF."""
-        self.unaltered()
-        asked = [entry for entry in self.signed if entry["end"] and entry["kind"] in KINDS][-MOST_SIGNATURES:]
-        checked = []
-        if asked:
-            sandbox = Sandbox(self.file, "signatures.py", beside={"issuers.pem": ISSUERS},
-                              room=min(os.fstat(self.file).st_size + 50_000_000, MOST_MEMORY))
-            with contextlib.suppress(Refused):
-                told = self.told(sandbox, {"ranges": [entry["range"] for entry in asked]}, MOST_TEXT, PATIENCE)
-                told = told.get("signatures")
-                if isinstance(told, list) and len(told) == len(asked):
-                    checked = [signature(entry) for entry in told]
-        # None of them is taken for checked when that went wrong.
-        states = iter(checked or [{"state": "unchecked"}] * len(asked))
-        answers = []
-        for entry in self.signed:
-            state = next(states) if any(entry is one for one in asked) else {"state": "unchecked"}
-            if state["state"] == "unchanged" and not entry["clear"]:
-                state = {"state": "unchecked"}
-            answers.append({**state, "later": self.goes_on(entry["end"]), "time": moment(entry["time"])})
-        self.unaltered()
-        return {"signatures": answers}
-
-    def end_of(self, signed):
-        """Returns where in the file the parts end that a signature is for, or 0 when they are not what they are to be:
-        all from the beginning, but for the digits of the signature itself."""
-        first, length, second, rest = signed
-        if first != 0 or not 0 < length < second <= length + MOST_DIGITS or second + rest > os.fstat(self.file).st_size:
-            return 0
-        before = os.pread(self.file, min(length, 32), max(0, length - 32))
-        digits = os.pread(self.file, second - length, length)
-        fits = os.pread(self.file, 5, 0) == b"%PDF-" and before.rstrip().endswith(b"/Contents") \
-            and len(digits) % 2 == 0 and re.fullmatch(rb"<[0-9A-Fa-f]+>", digits)
-        return second + rest if fits else 0
-
-    def goes_on(self, end):
-        """Returns whether there is more in the file after this place than the end of a line."""
-        return os.pread(self.file, 1000, end).strip() != b"" or os.fstat(self.file).st_size > end + 1000
-
     def save(self, request):
         """Writes the document as a file, with what was changed and its pages in another order."""
         pages, how, file = request.get("pages"), request["how"], Gio.File.new_for_uri(request["uri"])
@@ -1039,16 +473,16 @@ class Reader:
         if pages is None and (black or not new):
             pages = [[page, 0] for page in range(len(self.pages))]
         if black:
-            with new or open(self.shown, "rb", closefd=False) as old:
+            with new or open(self.signed.shown, "rb", closefd=False) as old:
                 return self.redacted(old.fileno(), folder, pages, black)
         if pages is not None:
-            with new or open(self.shown, "rb", closefd=False) as old:
+            with new or open(self.signed.shown, "rb", closefd=False) as old:
                 most = 2 * os.fstat(old.fileno()).st_size + 50_000_000
                 new = self.poured(self.rewriter(old.fileno()), {"pages": pages}, most,
                                   os.path.join(folder, "new.pdf"))
             self.check(new, pages)
-        elif self.shown != self.file:
-            self.with_digits(new)
+        elif self.signed.shown != self.file:
+            self.signed.with_digits(new)
         return new
 
     def filled(self, folder):
@@ -1058,7 +492,7 @@ class Reader:
         if not changes:
             return None
         most = 2 * os.fstat(self.file).st_size + 50_000_000
-        new = self.poured(Sandbox(self.shown, "inside.py", "write", room=most), {"changes": changes}, most,
+        new = self.poured(Sandbox(self.signed.shown, "inside.py", "write", room=most), {"changes": changes}, most,
                           os.path.join(folder, "filled.pdf"))
         if not self.continued(new):
             raise Refused("broken")
@@ -1067,7 +501,7 @@ class Reader:
 
     def redacted(self, old, folder, pages, black):
         """Returns a new document as an open file in the folder, of which nothing is left where it is black."""
-        hidden = self.told(self.rewriter(old), {"password": self.password, "hidden": True}, MOST_TEXT).get("hidden")
+        hidden = self.rewriter(old).told({"password": self.password, "hidden": True}, MOST_TEXT).get("hidden")
         if not isinstance(hidden, list):
             raise Refused("broken")
         becoming = black.keys() | {int(number(page, 0, len(self.pages) - 1)) for page in hidden}
@@ -1116,8 +550,8 @@ class Reader:
     def continued(self, new):
         """Returns whether a file is the document as it is shown with more after it, up to the mark at the end of a PDF.
         poppler writes it so, and nothing in the sandbox is to be believed for that."""
-        size, piece = os.fstat(self.file).st_size, 1 << 20
-        return all(os.pread(self.shown, min(piece, size - at), at) == os.pread(new.fileno(), min(piece, size - at), at)
+        old, size, piece = self.signed.shown, os.fstat(self.file).st_size, 1 << 20
+        return all(os.pread(old, min(piece, size - at), at) == os.pread(new.fileno(), min(piece, size - at), at)
                    for at in range(0, size, piece)) \
             and os.pread(new.fileno(), 32, max(size, os.fstat(new.fileno()).st_size - 32)).rstrip().endswith(b"%%EOF")
 

@@ -111,7 +111,7 @@ file() {
             '["broken","fine"]'
 
     # Something else in the sandbox in place of inside.py, to see what it could reach, and what is made of its answers.
-    mkdir -p "$work/other/Pdf"; cp "$reader" "$work/other/Pdf/"; cp -r "$scripts/Files" "$work/other/"; echo secret > ~/secret
+    mkdir -p "$work/other/Pdf"; cp "$scripts/Pdf/"*.py "$work/other/Pdf/"; cp -r "$scripts/Files" "$work/other/"; echo secret > ~/secret
     other() { cat > "$work/other/Pdf/inside.py"; reader="$work/other/Pdf/read.py" ask "$plain" "$1" "$open" "${@:2}"; }
     check "the sandbox sees no files of one's own, and no network" "$(other '.[0].title' <<'PY'
 import ctypes, json, os, socket, sys
@@ -151,7 +151,7 @@ print('{\"bytes\": 0.0, \"links\": []}', flush=True)")" '["broken","broken"]'
 print('{\"bytes\": 0, \"links\": [{\"area\": [0, 0, 0, 1' + '0' * 400 + ']}]}', flush=True)")" '"broken"'
     check "more links than can be shown" "$(other '.[1].problem' "$links" <<< "$say
 answer(links=[{'area': [0, 0, 1, 1]}] * 20001, bytes=0)")" '"broken"'
-    sed -i 's/^PATIENCE = 20/PATIENCE = 2/' "$work/other/Pdf/read.py"
+    sed -i 's/^PATIENCE = 20/PATIENCE = 2/' "$work/other/Pdf/sandbox.py"
     check "one that does not answer is given up" "$(other '.[1].problem' "$links" <<< "$say
 while True: pass")" '"slow"'
     check "so is one that takes no questions" \
@@ -252,7 +252,7 @@ subprocess.run(["qpdf", "--password=sesame", "--decrypt", sys.argv[1], "-"])'
     check "a locked one that came out open" "$(unlock='{"do":"open","password":"sesame"}' reader="$work/other/Pdf/read.py" \
         keep "$work/locked.pdf" '[[0,0]]' "$work/real.pdf")" broken
     check "one that fails" "$(other <<< 'import sys; sys.exit(1)')" broken
-    sed -i 's/^LONG_PATIENCE = 300/LONG_PATIENCE = 2/' "$work/other/Pdf/read.py"
+    sed -i 's/^LONG_PATIENCE = 300/LONG_PATIENCE = 2/' "$work/other/Pdf/sandbox.py"
     check "one that never ends" "$(other <<< 'while True: pass')" slow
     check "the old file is as it was after all that" "$(md5sum < "$work/real.pdf")" "$before"
     check "nothing is left behind" "$(ls -A /var/tmp | grep -c mgem) $(find "$work" -name '.mgem-*' | wc -l)" "0 0"
@@ -335,7 +335,7 @@ for line, part in zip(sys.stdin, wrong): answer(fields=[{**good, **part}])
 PY
     check "a field that makes no sense" "$(for part in 0 1 2 3 4 5 6 7 8; do
         sed "s/wrong = \[\(.*\)\]\$/wrong = [\1][$part:]/" "$work/other/Pdf/inside.py" > "$work/part.py"
-        mkdir -p "$work/part/Pdf"; cp -r "$scripts/Files" "$work/part/"; cp "$reader" "$work/part/Pdf/"; cp "$work/part.py" "$work/part/Pdf/inside.py"
+        mkdir -p "$work/part/Pdf"; cp -r "$scripts/Files" "$work/part/"; cp "$scripts/Pdf/"*.py "$work/part/Pdf/"; cp "$work/part.py" "$work/part/Pdf/inside.py"
         reader="$work/part/Pdf/read.py" ask "$blank" '.[1].problem // "fine"' "$open" '{"do":"fields","page":0}'; done | tr -d '"' | paste -sd ' ')" \
         "broken broken broken broken broken broken broken broken fine"
     cat > "$work/part/Pdf/inside.py" <<'PY'
@@ -478,7 +478,7 @@ signed() {
     python3 -B "$(dirname "$0")/made_up_signed.py" "$work"
     # With the made-up issuer for one that the computer trusts.
     mkdir -p "$work/checking/Pdf"; cp "$scripts"/Pdf/*.py "$work/checking/Pdf/"; cp -r "$scripts/Files" "$work/checking/"
-    sed -i "s|^ISSUERS = .*|ISSUERS = \"$work/issuers.pem\"|" "$checking"
+    sed -i "s|^ISSUERS = .*|ISSUERS = \"$work/issuers.pem\"|" "$work/checking/Pdf/signed.py"
     # Prints for each signature of a file its state, whether something came later, the trust and the name.
     signs() { reader="$checking" ask "$work/$1.pdf" '.[-1] | .problem // (.signatures | map("\(.state) \(.later) \(.trust) \(.signer.name)"))' \
         "${2:-$open}" "$all"; }
