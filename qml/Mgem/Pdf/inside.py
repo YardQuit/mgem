@@ -12,6 +12,7 @@ left corner of a page. What the requests are is told in read.py, which passes th
 With "write" the input is one line, {"password": ..., "changes": [...]}, and the output is the PDF with its
 form filled in and its marks made so, with the same password. When it fails, the exit status is not 0."""
 import ctypes
+import hashlib
 import json
 import os
 import resource
@@ -166,9 +167,9 @@ class Reader:
         return {"pages": [list(page.get_size()) if page else [612, 792] for page in pages],
                 "title": self.document.get_title() or ""}
 
-    def draw(self, page, width, height, signs=True):
-        """Returns a page as points of 4 bytes, from the top row down. Without signs, those of notes and of attached
-        files are not on it, nor in what is drawn later."""
+    def draw(self, page, width, height, signs=True, printed=False):
+        """Returns a page as points of 4 bytes, from the top row down, as it is seen or as it is printed. Without
+        signs, those of notes and of attached files are not on it, nor in what is drawn later."""
         page = self.document.get_page(page)
         for entry in [] if signs else page.get_annot_mapping():
             if entry.annot.get_annot_type() in (Poppler.AnnotType.TEXT, Poppler.AnnotType.FILE_ATTACHMENT):
@@ -179,9 +180,16 @@ class Reader:
         context.paint()
         size = page.get_size()
         context.scale(width / size[0], height / size[1])
-        page.render(context)
+        if printed:
+            page.render_for_printing(context)
+        else:
+            page.render(context)
         surface.flush()
         return {}, surface.get_data()
+
+    def digest(self, *wanted, **named):
+        """Returns the SHA-256 of what draw() gives, for comparing pages without handing them over."""
+        return {"digest": hashlib.sha256(self.draw(*wanted, **named)[1]).hexdigest()}
 
     def has(self, kind):
         """Returns whether the document has anything for an iterator of this kind."""

@@ -261,9 +261,14 @@ the page: as your name and the time, with a drawn signature too, or not at all. 
 sized like a drawn signature, and Return goes on to the name of the new file, `letter.signed.pdf` for
 `letter.pdf`. Your document stays as it was. The signature is added after all that was in it, so those of
 others still hold, unless you had changed something, which you are told first. What was made is checked
-before it is saved. A certificate that is not valid today or not for signing is refused, and so is a
-document that has a password or that a signer has closed for more signatures. Save pages that you have
-rearranged before you sign them. The password is not stored. Signatures have the time of your own
+before it is saved, and all pages are compared with those you were shown, on the screen and as they are
+printed. That takes a while for a long document: the line above the pages says how far it is, and Escape
+gives it up. If the document holds what is not shown here, such as scripts, attached files, layers or
+marks that are only printed, you are told so first, with the pages where it is.
+
+A certificate that is not valid today or not for signing is refused, and so is a document that has a
+password, that a signer has closed for more signatures, or that is not written as a PDF is to be, since
+other programs could show something else of it. Save pages that you have rearranged before you sign them. The password is not stored. Signatures have the time of your own
 computer, without proof of it from elsewhere, and cards with a chip cannot be used.
 
 Each PDF is read by [poppler](https://poppler.freedesktop.org) and written by

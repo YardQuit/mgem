@@ -1,66 +1,80 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Writes what is to be added to the end of one PDF for a signature. read.py runs this in a sandbox, and nothing else
+"""Writes what is to be added to the end of one PDF for a signature. signing.py runs this in a sandbox, and nothing else
 should. It sees nothing of the key or the certificate.
 
     append.py PATH
 
 The input is one line of JSON with the "password" of the PDF or null. Alone it asks whether a signature can be added,
-and the output is {"problem": ...}: null, "locked" for a PDF with a password or limits, or "forbidden" when these, or
-someone who has signed it before, do not allow any more signatures. With "signature", the text of the object of the
-signature, the output is the added part itself. The signature is then in a field of its own on the "page" with that
-number. With an "area" of the page it is seen there, with the "lines" of text in the area "words" and, unless "ink" is
-null, a drawing as in read.py. All areas are in points from the upper left corner of the page as it is seen."""
-import base64
+with the "ends" of the older signatures: the places in the file up to which they are for. The output is
+{"problem": ..., "noteless": false, "unseen": ...}. The problem is null, "locked" for a PDF with a password or limits,
+"forbidden" when these, or someone who has signed it before, do not allow any more signatures, or "damaged" when it is
+not written as it is to be, so that other programs could read something else. It is "noteless" when someone who signed
+it allows no notes and marks besides. What is "unseen" is as rewrite.py tells it.
+
+With "signature", the text of the object of the signature, the output is the added part itself. The signature is then in
+a field of its own on the "page" with that number. With an "area" of the page, in points from the upper left corner as
+it is seen, it is seen there. How it looks is one of the "looks", the texts of an object for a page that is turned by 0,
+90, 180 or 270 degrees."""
 import decimal
 import json
 import os
 import re
 import secrets
+import shutil
 import sys
-import zlib
 
-import cairo
-import gi
-
-# Where read.py puts the other script. Python leaves out the folder of a script with -I.
+# Where signing.py puts the other script. Python leaves out the folder of a script with -I.
 sys.path.insert(0, "/run")
 sys.dont_write_bytecode = True
-from rewrite import REFERENCE, Document, begun, drawing, facts, penned  # noqa: E402
-
-gi.require_version("Pango", "1.0")
-gi.require_version("PangoCairo", "1.0")
-from gi.repository import Pango, PangoCairo  # noqa: E402
+from rewrite import REFERENCE, Document, Repaired, begun, facts, tables, unseen  # noqa: E402
 
 LEADS = re.compile(rb"startxref\s+(\d+)")
 # Letters of a name that need no other form.
 PLAIN = re.compile(rb"[!\"$&'*+,\-.0-9:;=?@A-Z\\^_`a-z|~]")
-# How the content of a page draws the parts of an outline.
-OUTLINE = {cairo.PATH_MOVE_TO: "m", cairo.PATH_LINE_TO: "l", cairo.PATH_CURVE_TO: "c", cairo.PATH_CLOSE_PATH: "h"}
 # What a widget is that is printed and cannot be moved.
 SETTLED = 4 | 128
+# A document as it was when someone signed it.
+EARLIER = "/tmp/earlier.pdf"
 
 
-def refusal(source, document):
-    """Returns why no signature can be added, or None."""
+def allowed(document):
+    """Returns what those who signed a document allow after that, as the standard counts it: 1 for nothing, 2 for forms
+    and signatures, and 3 for notes too."""
+    rules, limits = [], [3]
+    for entry in document.objects.values():
+        for one in tables(entry.get("value")):
+            if document.value(one.get("/TransformMethod")) == "/DocMDP":
+                rules.append(document.table(one.get("/TransformParams")).get("/P", 2))
+            # A lock of a field goes for the document once the field is signed.
+            if "/Lock" in one and document.value(document.trait(one, "/V")) is not None:
+                rules.append(document.table(one["/Lock"]).get("/P", 3))
+    for rule in map(document.value, rules):
+        # What makes no sense is not taken for leave.
+        limits.append(rule if rule in (2, 3) else 1)
+    return min(limits)
+
+
+def verdict(path, source, ends):
+    """Returns the answer to whether a signature can be added."""
     lock = facts(source, "--json-key=encrypt")["encrypt"]
     if lock["encrypted"]:
         may = lock["capabilities"]
-        return "locked" if may["modifyother"] and may["modifyannotations"] else "forbidden"
-    root = document.table(document.trailer["/Root"])
-    signatures = [document.table(document.table(root.get("/Perms")).get("/DocMDP"))]
-    # Wherever a field is, as a form can hide it.
-    for name in document.objects:
-        entry = document.table(name)
-        if entry.get("/V") is not None and document.value(document.trait(name, "/FT")) == "/Sig":
-            signatures.append(document.table(entry["/V"]))
-            if document.value(document.table(entry.get("/Lock")).get("/P")) == 1:
-                return "forbidden"
-    for rule in (document.table(rule) for one in signatures for rule in document.row(one.get("/Reference"))):
-        if document.value(rule.get("/TransformMethod")) == "/DocMDP" \
-                and document.value(document.table(rule.get("/TransformParams")).get("/P")) == 1:
-            return "forbidden"
-    return None
+        return {"problem": "locked" if may["modifyother"] and may["modifyannotations"] else "forbidden"}
+    try:
+        document = Document(source, mended=False)
+    except Repaired:
+        return {"problem": "damaged"}
+    limits = [allowed(document)]
+    for end in ends:
+        # A later part can have written over a rule. It holds all the same.
+        with open(path, "rb") as file, open(EARLIER, "wb") as copy:
+            shutil.copyfileobj(file, copy)
+            copy.truncate(end)
+        limits.append(allowed(Document([EARLIER])))
+    if min(limits) == 1:
+        return {"problem": "forbidden"}
+    return {"problem": None, "noteless": min(limits) == 2, "unseen": unseen(source, document)}
 
 
 def written(value):
@@ -86,45 +100,6 @@ def written(value):
     return f"<{(words.encode() if words.isascii() else ('\ufeff' + words).encode('utf-16-be')).hex()}>"
 
 
-def outline(lines, area):
-    """Returns the content that draws lines of text as large as they fit in an area [x, y, width, height], counted from
-    its foot, at its left side. The letters are drawn as shapes, so that no font has to be in the file, whatever the
-    language of a name."""
-    context = cairo.Context(cairo.RecordingSurface(cairo.CONTENT_ALPHA, None))
-    layout = PangoCairo.create_layout(context)
-    layout.set_font_description(Pango.FontDescription("Sans 100"))
-    layout.set_text("\n".join(lines), -1)
-    PangoCairo.layout_path(context, layout)
-    left, top, right, foot = context.path_extents()
-    if right <= left or foot <= top:
-        return ""
-    scale = min(area[2] / (right - left), area[3] / (foot - top))
-    # In the middle of its height.
-    high = area[1] + (area[3] + (foot - top) * scale) / 2
-    parts = []
-    for kind, places in context.copy_path():
-        parts += [f"{area[0] + (x - left) * scale:.2f} {high - (y - top) * scale:.2f}"
-                  for x, y in zip(places[::2], places[1::2])] + [OUTLINE[kind]]
-    return " ".join([*parts, "f"])
-
-
-def look(request, turn):
-    """Returns the object of what is seen of a signature on a page that is turned so far."""
-    left, top, wide, high = request["area"]
-
-    def within(area):
-        return [area[0] - left, high - (area[1] - top) - area[3], area[2], area[3]]
-
-    content = outline(request["lines"], within(request["words"]))
-    if request["ink"]:
-        x, y, across, up = within(request["ink"]["area"])
-        content += " " + penned([[(x + right * across, y + (1 - down) * up) for right, down in stroke]
-                                 for stroke in request["ink"]["strokes"]], request["ink"]["line"])
-    # It stands upright when the page is seen. Its place and size come from the area of the field.
-    upright = {0: [1, 0, 0, 1, 0, 0], 90: [0, 1, -1, 0, 0, 0], 180: [-1, 0, 0, -1, 0, 0], 270: [0, -1, 1, 0, 0, 0]}
-    return drawing([0, 0, wide, high], content, Matrix=upright[turn], Resources={})
-
-
 def on_page(document, page, area):
     """Returns how far a page is turned, and an area as it is seen on it by its corners in the page itself."""
     def box(key):
@@ -143,8 +118,8 @@ def on_page(document, page, area):
 
 
 def additions(document, request):
-    """Returns the objects to add, by their names: new ones, and those of the document that are not as they were. The
-    signature is the last."""
+    """Returns the objects to add, by their names: new ones, and those of the document that are not as they were. Each
+    is a value of qpdf's JSON, or the text of the object as bytes."""
     size = document.value(document.trailer.get("/Size"))
     names = (f"{at} 0 R" for at in range(max(document.last + 1, size if isinstance(size, int) else 0), 10 ** 9))
     page, field, signature = document.pages[request["page"]], next(names), next(names)
@@ -154,7 +129,8 @@ def additions(document, request):
         """Adds the field to an array in a dictionary, or to the array's own object if it has one."""
         array = holder.get(key)
         if isinstance(array, str) and isinstance(document.value(array), list):
-            changed[array] = [*changed.get(array, document.row(array)), field]
+            # The form and the page can have the same one.
+            changed[array] = [*document.row(array), field]
             return holder
         return {**holder, key: [*document.row(array), field]}
 
@@ -180,9 +156,9 @@ def additions(document, request):
     if request["area"]:
         turn, widget["/Rect"] = on_page(document, page, request["area"])
         seen = next(names)
-        changed[seen] = look(request, turn)
+        changed[seen] = request["looks"][turn // 90].encode()
         widget["/AP"] = {"/N": seen}
-    return {**changed, field: widget, signature: None}
+    return {**changed, field: widget, signature: request["signature"].encode()}
 
 
 def table(document, places, start, size, old):
@@ -227,14 +203,7 @@ def appended(path, document, request):
     for name, value in additions(document, request).items():
         number, generation, _ = name.split()
         places[int(number)] = (int(generation), whole + len(data))
-        if value is None:
-            text = request["signature"].encode()
-        elif isinstance(value, dict) and "stream" in value:
-            packed = zlib.compress(base64.b64decode(value["stream"]["data"]))
-            means = {**value["stream"]["dict"], "/Filter": "/FlateDecode", "/Length": len(packed)}
-            text = written(means).encode() + b"\nstream\n" + packed + b"\nendstream"
-        else:
-            text = written(value).encode()
+        text = value if isinstance(value, bytes) else written(value).encode()
         data += f"{number} {generation} obj\n".encode() + text + b"\nendobj\n"
     start = whole + len(data)
     size = max(max(places) + 1, document.last + 1, document.value(document.trailer.get("/Size")) or 0)
@@ -244,11 +213,10 @@ def appended(path, document, request):
 def main(path):
     """Does what the input asks for."""
     request, source = begun(path)
-    document = Document(source)
     if "signature" in request:
-        sys.stdout.buffer.write(appended(path, document, request))
+        sys.stdout.buffer.write(appended(path, Document(source), request))
     else:
-        print(json.dumps({"problem": refusal(source, document)}))
+        print(json.dumps(verdict(path, source, request["ends"])))
 
 
 if __name__ == "__main__":

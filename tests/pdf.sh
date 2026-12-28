@@ -17,8 +17,15 @@
 #   pdf.sh sign     signing with a certificate by the script
 #   pdf.sh unsigned what is not signed, and with what
 #   pdf.sh lies     what is made of a sandbox that lies while a document is signed, and of a full disk
+#   pdf.sh added    what is added to a document for a signature, when it is more than that
+#   pdf.sh compared pages that are not the same after it
+#   pdf.sh tricks   documents that were made to be signed for something else, and files changed meanwhile
+#   pdf.sh given    giving it up, and how far it is
+#   pdf.sh keys     which certificate is taken of several, and what is sent of the others
 #   pdf.sh look     how a signature is seen on the page, and changes that are signed with it
 #   pdf.sh window   signing in the window
+#   pdf.sh asking   what is asked before signing in the window
+#   pdf.sh escape   giving up signing there
 #   pdf.sh closing  signing with a drawing, and the window closed meanwhile
 #   pdf.sh signer   what the window tells of them
 #   pdf.sh redact   what is left in a file that was redacted by the script
@@ -53,6 +60,13 @@ ask() {
     mkdir -p "$work/out"; rm -rf "$work/out"/*
     printf '%s\n' "$@" | python3 -I "$reader" "$file" "$work/out" 2> "$work/errors" | jq -sc "$filter"
 }
+# Draws a page of a file as "$work/page.bmp", so wide and high, after some requests.
+drawing() { local file="$1" page="$2" wide="$3" high="$4"; shift 4; rm -f "$work/page.bmp"; mkdir -p "$work/out"
+    (printf '%s\n' '{"do":"open"}' "$@" "{\"do\":\"draw\",\"page\":$page,\"width\":$wide,\"height\":$high}"
+     for _ in $(seq 100); do ls "$work/out"/*/1.bmp > /dev/null 2>&1 && break; sleep 0.05; done; sleep 0.2
+     cp "$work/out"/*/1.bmp "$work/page.bmp") | python3 -I "$reader" "$file" "$work/out" > /dev/null; }
+# Prints the colours at places of a page that is drawn so.
+shown() { local places="$5"; drawing "${@:1:4}" "${@:6}"; colour "$work/page.bmp" $places; }
 # Prints the colour of a point in a picture of the reader's, or of several: x y x y...
 colour() { python3 -c 'import gi; gi.require_version("GdkPixbuf", "2.0"); from gi.repository import GdkPixbuf; import sys
 p = GdkPixbuf.Pixbuf.new_from_file(sys.argv[1]); data, places = p.get_pixels(), [int(side) for side in sys.argv[2:]]
@@ -488,10 +502,6 @@ drawn() {
     ink() { echo "{\"mark\":\"ink\",\"page\":$1,\"area\":$2,\"strokes\":[[[0,0],[1,1]],[[0,1],[0.1,0.9]]],\"line\":4}"; }
     fill() { echo "{\"do\":\"fill\",\"changes\":[$1]}"; }
     keep() { echo "{\"do\":\"save\",\"uri\":\"file://${1:-$new}\",\"how\":\"any\"}"; }
-    # Draws the pages of a file in its own size after some requests, and prints the colours at places on the first.
-    shown() { local file="$1" page="$2" wide="$3" high="$4" places="$5"; shift 5
-        (printf '%s\n' "$open" "$@" "{\"do\":\"draw\",\"page\":$page,\"width\":$wide,\"height\":$high}"; sleep 1.5) \
-            | python3 -I "$reader" "$file" "$work/out" > /dev/null & sleep 1.2; colour "$work/out"/*/1.bmp $places; wait; }
     mkdir -p "$work/out"
     check "a drawing is on the page where it was put" "$(shown "$work/plain.pdf" 0 400 600 "150 420 199 459 101 381 199 381" \
         "$(fill "$(ink 0 '[100,380,100,80]')")")" "000000 000000 000000 ffffff"
@@ -518,11 +528,7 @@ drawn() {
 }
 
 signed() {
-    local checking="$work/checking/Pdf/read.py" all='{"do":"signatures"}'
-    python3 -B "$(dirname "$0")/made_up_signed.py" "$work"
-    # With the made-up issuer for one that the computer trusts.
-    mkdir -p "$work/checking/Pdf"; cp "$scripts"/Pdf/*.py "$work/checking/Pdf/"; cp -r "$scripts/Files" "$work/checking/"
-    sed -i "s|^ISSUERS = .*|ISSUERS = \"$work/issuers.pem\"|" "$work/checking/Pdf/signed.py"
+    prepare; local checking="$reader" reader="$scripts/Pdf/read.py" all='{"do":"signatures"}'
     # Prints for each signature of a file its state, whether something came later, the trust and the name.
     signs() { reader="$checking" ask "$work/$1.pdf" '.[-1] | .problem // (.signatures | map("\(.state) \(.later) \(.trust) \(.signer.name)"))' \
         "${2:-$open}" "$all"; }
@@ -552,10 +558,8 @@ signed() {
         "$(head -c "$(stat -c %s "$work/twice.pdf")" "$work/noted.pdf" | cmp - "$work/twice.pdf" 2>&1)" ""
     check "a mark at the end does not hide that a page was changed" "$(signs bent)" '["unchecked true null null","altered true null null"]'
     check "nor is a good one certain then" "$(signs doubted)" '["unchecked true null null","unchecked true null null"]'
-    check "the digits themselves are not on the page" "$(
-        (printf '%s\n' "$open" '{"do":"draw","page":0,"width":300,"height":300}'; sleep 2) \
-            | python3 -I "$checking" "$work/painted.pdf" "$work/out" > /dev/null &
-        sleep 1.5; colour "$work/out"/*/1.bmp 150 285; wait) $(signs painted)" 'ffffff ["unchanged false trusted Anna Åberg"]'
+    check "the digits themselves are not on the page" "$(shown "$work/painted.pdf" 0 300 300 "150 285")" ffffff
+    check "a signature whose digits are a part of a picture is not certain" "$(signs painted) $(signs trapped)" "$whole $whole"
     check "nor a PDF within something else" "$(signs quoted)" "$none"
     check "an impossible time is none" "$(times zone)" '[""]'
     check "nor is one from a later part" "$(times dated)" '["","2026-12-24T18:00:00+01:00"]'
@@ -594,6 +598,7 @@ prepare() {
     python3 -B "$(dirname "$0")/made_up_signed.py" "$work"
     mkdir -p "$work/checking/Pdf" "$work/out"; cp "$scripts"/Pdf/*.py "$work/checking/Pdf/"; cp -r "$scripts/Files" "$work/checking/"
     sed -i "s|^ISSUERS = .*|ISSUERS = \"$work/issuers.pem\"|" "$work/checking/Pdf/signed.py"
+    cp -r "$work/checking/Pdf" "$work/honest"
     reader="$work/checking/Pdf/read.py"; open='{"do":"open"}'; new="$work/new.pdf"
 }
 identity() { ask "$work/plain.pdf" "${3:-.[-1].problem // .[-1].signer.name}" "$open" \
@@ -679,10 +684,21 @@ same'
     done
 }
 
+# Signs a document with something else in the place of one of the scripts, and prints the problem and what was saved.
+instead() { local script="$1"; cat > "$work/planted.py"; shift; cp "$work/planted.py" "$work/checking/Pdf/$script"
+    sign_it "${1:-plain}" "${2:-anna}" "${3:-}" "${@:4}"; ls "$new" 2> /dev/null; cp "$work/honest/$script" "$work/checking/Pdf/$script"; }
+# Prints a script with something else in the place of a part of it, and with more such pairs.
+changed() { python3 -c 'import sys
+text = open(sys.argv[1]).read()
+for old, new in zip(sys.argv[2::2], sys.argv[3::2]):
+    assert old in text, old
+    text = text.replace(old, new)
+print(text)' "$work/honest/$1" "${@:2}"; }
+
 lies() {
     prepare
-    # The password is looked for in all command lines and environments while a document is signed, and in files after it.
-    python3 - "$work/spied" <<'PY' &
+    # The password is looked for in all command lines and environments and in all files that are made while a document is signed, and in files after it.
+    python3 - "$work/spied" "$work/out" <<'PY' &
 import glob, sys, time
 found, until = set(), time.monotonic() + 4
 while time.monotonic() < until:
@@ -691,6 +707,12 @@ while time.monotonic() < until:
             with open(path, "rb") as file: data = file.read()
         except OSError: continue
         if b"signer.py" in data: found.add("signer.py")
+        if b"correct horse" in data: found.add(path)
+    for path in glob.glob("/var/tmp/mgem-pdf-*/**", recursive=True) + glob.glob(sys.argv[2] + "/**", recursive=True):
+        try:
+            with open(path, "rb") as file: data = file.read()
+        except OSError: continue
+        found.add("files")
         if b"correct horse" in data: found.add(path)
 open(sys.argv[1], "w").write(" ".join(sorted(found)))
 PY
@@ -701,15 +723,10 @@ PY
     local request; request="$(signing spied)"
     printf '%s\n' "$open" "${request/sesame/correct horse}" | python3 -I "$reader" "$work/plain.pdf" "$work/out" \
         2> "$work/errors" | jq -r '.problem // "fine"' | tail -1 > "$work/result"
-    wait $spy; check "the password is in no command line or environment" "$(cat "$work/result" "$work/spied")" "fine
-signer.py"
+    wait $spy; check "the password is in no command line, environment or file" "$(cat "$work/result" "$work/spied")" "fine
+files signer.py"
     check "nor left in a file" "$(grep -rl "correct horse" "$work" /tmp /var/tmp "$XDG_RUNTIME_DIR" ~ 2> /dev/null | sort -u)" ""
 
-    # Something else in the place of append.py or signer.py. None of what they say is saved.
-    instead() { cp "$work/checking/Pdf/$1" "$work/real.py"; cat > "$work/checking/Pdf/$1"; sign_it "${2:-plain}" anna ""
-        ls "$new" 2> /dev/null; cp "$work/real.py" "$work/checking/Pdf/$1"; }
-    changed() { python3 -c 'import sys
-text = open(sys.argv[1]).read(); assert sys.argv[2] in text; print(text.replace(sys.argv[2], sys.argv[3]))' "$work/checking/Pdf/$1" "$2" "$3"; }
     # What each of the two can see: all files outside the system's own, and the network.
     look='import os, socket, sys
 request = sys.stdin.readline()
@@ -734,28 +751,24 @@ print(NAME, "sesame" in text, "%PDF-" in text, *sorted(found), reach, file=sys.s
         "signer.py True False /run/file.pdf /run/issuers.pem /run/signatures.py /run/signer.py no network"
     check "the one with the PDF no key" "$(spying append.py '{"do":"signable"}')" \
         "append.py False True /run/append.py /run/file.pdf /run/rewrite.py no network"
+    check "the one that draws the signature neither" "$(spying look.py "$(signing anna "$(seen_at 0 "[50,290,200,90]")")")" \
+        "look.py False False /run/look.py /run/rewrite.py no network"
     check "what is no addition" "$(instead append.py <<< 'print("{}")')" broken
-    write='sys.stdout.buffer.write(appended(path, document, request))'
-    whole='sys.stdout.buffer.write(open(path, "rb").read().replace(b"fox", b"cat") + appended(path, document, request))'
-    changed append.py "$write" "$whole" > "$work/lie.py"
-    check "the old bytes written anew by the sandbox" "$(instead append.py < "$work/lie.py")" unsigned
-    changed append.py "return {**changed, field" 'changed[page] = {**document.table(changed.get(page) or page), "/MediaBox": [0, 0, 300, 600]}
-    return {**changed, field' > "$work/lie.py"
-    check "a page that is changed on the way" "$(instead append.py < "$work/lie.py")" unsigned
-    changed append.py "return {**changed, field" 'name = next(names); changed[name] = drawing([0, 0, 1, 1], "0 0 1 rg 50 50 90 90 re f")
-    old = sheet["/Contents"]
-    changed[page] = {**(changed.get(page) or sheet), "/Contents": [*(old if isinstance(old, list) else [old]), name]}
-    return {**changed, field' > "$work/lie.py"
-    check "something drawn on it" "$(instead append.py < "$work/lie.py")" unsigned
-    changed append.py 'text = request["signature"].encode()' 'text = request["signature"].encode() + b" % /ByteRange [0 1 2 3]"' > "$work/lie.py"
-    check "a second range" "$(instead append.py < "$work/lie.py")" broken
-    changed append.py 'text = request["signature"].encode()' 'text = request["signature"].replace("/M (D:2", "/M (D:1").encode()' > "$work/lie.py"
-    check "another signature than was asked for" "$(instead append.py < "$work/lie.py")" broken
     changed signer.py '"signature": digits,' '"signature": digits[:-2] + "00",' > "$work/lie.py"
     check "a signature that does not hold" "$(instead signer.py < "$work/lie.py")" unsigned
     changed signer.py '"signature": digits,' '"signature": "zz",' > "$work/lie.py"
     check "one that is no signature" "$(instead signer.py < "$work/lie.py")" broken
     check "one that says nothing" "$(instead signer.py <<< 'import sys; sys.exit(1)')" broken
+    check "one by another certificate the second time" "$(changed signer.py 'hashlib.sha256(der)' \
+        'hashlib.sha256(der + (b"x" if os.path.exists(CONTENT) else b""))' | instead signer.py)" swapped
+    check "one by another name than was told" "$(changed signer.py '**found, "signature"' \
+        '**found, "signer": {"CN": "Mallory"}, "signature"' | instead signer.py)" unsigned
+    check "one that is said to be trusted" "$(changed signer.py '**found, "signature"' \
+        '**found, "trust": "expired", "signature"' | instead signer.py)" unsigned
+    check "an older signature that is not as it was" "$(changed signatures.py 'print(json.dumps({"signatures": ' \
+        'if len(found) > 1: found[0] = {"state": "altered"}
+    print(json.dumps({"signatures": ' | instead signatures.py anna)" unsigned
+    check "a look with more in it than lines" "$(instead look.py plain anna "$(seen_at 0 "[50,290,200,90]")" <<< 'print("/I Do")')" broken
     # The disk that the new file is made on is full, and then the one that it is saved to.
     mkdir -p /dev/shm/full; sed -i 's|dir="/var/tmp"|dir="/dev/shm/full"|' "$reader"
     head -c 100G /dev/zero > /dev/shm/filling 2> /dev/null
@@ -766,23 +779,171 @@ print(NAME, "sesame" in text, "%PDF-" in text, *sorted(found), reach, file=sys.s
     check "nothing is left behind" "$(ls -A /var/tmp | grep -c mgem) $(ls -A "$work/out")" "0 "
 }
 
+added() {
+    prepare; local end='return {**changed, field: widget, signature: request["signature"].encode()}'
+    # What append.py adds besides. The pages look the same but for the first two.
+    more() { check "$1" "$(changed append.py "$end" "$2
+    $end" | instead append.py "${3:-clean}" anna "${4:-}")" "${5:-unsigned}"; }
+    check "what is added is no more than it is to be" "$(changed append.py "$end" "pass; $end" | instead append.py clean)" "fine
+$new"
+    more "a page of another size" 'changed[page] = {**changed[page], "/MediaBox": [0, 0, 300, 600]}'
+    more "something drawn on it" 'name = next(names); changed[name] = b"<< /Length 24 >>\nstream\n0 0 1 rg 50 50 90 90 re f\nendstream"
+    changed[page] = {**changed[page], "/Contents": [changed[page]["/Contents"], name]}'
+    more "a mark that is only printed" 'name = next(names)
+    changed[name] = {"/Type": "/Annot", "/Subtype": "/Square", "/F": 36, "/Rect": [20, 190, 220, 230], "/IC": [0], "/C": [0]}
+    changed[page]["/Annots"].append(name)'
+    more "a script" 'changed[root] = {**changed[root], "/OpenAction": {"/S": "/JavaScript", "/JS": "u:app.alert(1)"}}'
+    more "a field with a value" 'name = next(names); changed[name] = {"/FT": "/Tx", "/T": "u:Sum", "/V": "u:9000"}
+    changed[root]["/AcroForm"]["/Fields"].append(name)'
+    more "the older field taken out" 'changed[root]["/AcroForm"]["/Fields"] = [field]; changed[page]["/Annots"] = [field]' anna
+    more "the signature in no field" 'widget["/V"] = None'
+    more "or in one that is not in the form" 'changed[root]["/AcroForm"]["/Fields"] = []'
+    more "or not on the page" 'changed[page]["/Annots"] = []'
+    more "one that is seen elsewhere" 'widget["/Rect"] = [0, 0, 50, 50]' clean "$(seen_at 0 "[20,150,100,30]")"
+    more "one that is not said to be seen" 'widget["/F"] = 2' clean "$(seen_at 0 "[20,150,100,30]")"
+    more "an object that belongs to nothing" 'changed[next(names)] = {"/Hidden": True}'
+    more "an older object written anew" 'changed[document.table(page)["/Parent"]] = {**document.table(document.table(page)["/Parent"]), "/Rotate": 0}'
+    check "another look than was drawn" "$(changed append.py 'request["looks"][turn // 90].encode()' \
+        'request["looks"][turn // 90].replace(" m ", " l ").encode()' | instead append.py clean anna "$(seen_at 0 "[20,150,100,30]")")" broken
+    check "a look that lies on its side" "$(changed append.py '"looks"][turn // 90]' '"looks"][1]' \
+        | instead append.py clean anna "$(seen_at 0 "[20,150,100,30]")")" unsigned
+    check "a second range" "$(changed append.py 'text = value if isinstance(value, bytes)' \
+        'text = value + b" % /ByteRange [0 1 2 3]" if isinstance(value, bytes)' | instead append.py clean)" broken
+    check "another signature than was asked for" "$(changed append.py 'request["signature"].encode()' \
+        'request["signature"].replace("/M (D:2", "/M (D:1").encode()' | instead append.py clean)" broken
+    check "what is no addition" "$(changed append.py 'sys.stdout.buffer.write(appended' 'sys.stdout.buffer.write(open(path, "rb").read() + appended' \
+        | instead append.py clean)" unsigned
+}
+
+compared() {
+    prepare; local end='return {**changed, field: widget, signature: request["signature"].encode()}'
+    # Nothing but the pages tells it here.
+    echo 'print("{\"holds\": true}")' > "$work/checking/Pdf/proof.py"
+    more() { check "$1" "$(changed append.py "$end" "$2
+    $end" | instead append.py plain anna "${3:-}")" "${4:-unsigned}"; }
+    draw='name = next(names); changed[name] = b"<< /Length 24 >>\nstream\n0 0 1 rg 50 50 90 90 re f\nendstream"
+    sheet = document.pages[AT]; old = document.table(changed.get(sheet) or sheet)
+    changed[sheet] = {**old, "/Contents": [*(old["/Contents"] if isinstance(old["/Contents"], list) else [old["/Contents"]]), name]}'
+    more "an honest one is signed" pass "" "fine
+$new"
+    more "a page that is changed is noticed" "${draw/AT/0}"
+    more "also on the page with the signature" "${draw/AT/0}" "$(seen_at 0 "[200,30,100,30]")"
+    more "and on any other" "${draw/AT/2}"
+    more "or one that is so only in print" 'name, look = next(names), next(names)
+    changed[look] = b"<< /Type /XObject /Subtype /Form /BBox [0 0 90 90] /Length 17 >>\nstream\n0 0 90 90 re f   \nendstream"
+    changed[name] = {"/Type": "/Annot", "/Subtype": "/Stamp", "/F": 36, "/Rect": [50, 50, 140, 140], "/AP": {"/N": look}}
+    changed[page] = {**document.table(changed.get(page) or page), "/Annots": [field, name]}'
+    check "a signature that is not seen is not made" "$(sign_it ink anna "$(seen_at 0 "[20,150,100,30]")") $(ls "$new" 2> /dev/null)" "unseen "
+    # The script that writes the changes does more than it is told, or the one that redacts.
+    note='{"do":"fill","changes":[{"mark":"note","page":0,"at":[250,20],"text":"Seen"}]}'
+    changed inside.py '        shutil.copyfileobj(file, sys.stdout.buffer)' '        data = file.read()
+    words = b"BT /F 20 Tf 20 200 Td (Pay 9000 to Mallory) Tj ET"
+    more = b"6 0 obj\n<< /Length %d >>\nstream\n%s\nendstream\nendobj\n" % (len(words), words)
+    start = len(data) + len(more)
+    sys.stdout.buffer.write(data + more + b"xref\n6 1\n%010d 00000 n \ntrailer << /Size 9 /Root 1 0 R /Prev %d >>\nstartxref\n%d\n%%%%EOF\n"
+        % (len(data), int(data.split()[-2]), start))' > "$work/other.py"
+    check "changes are compared with what was shown" "$(instead inside.py clean anna "" "$note" < "$work/other.py")" unsigned
+    check "without a lie they are signed" "$(sign_it clean anna "" "$note")" fine
+    redact='{"do":"fill","changes":[{"mark":"redact","places":[{"page":0,"areas":[[40,45,200,20]]}]}]}'
+    check "so is a redacted document" "$(changed rewrite.py 'cm /Page Do Q"' 'cm /Page Do Q 9 0 0 9 250 100 cm 0 0 1 1 re f"' \
+        | instead rewrite.py plain anna "" "$redact")" unsigned
+    cp "$work/honest/proof.py" "$work/checking/Pdf/"
+    # With the refusal of documents that are to be mended taken away.
+    check "a picture over the digits is seen" "$(cp "$work/honest/rewrite.py" "$work/kept.py"
+        changed rewrite.py 'if done.returncode and not mended:' 'if False:' > "$work/checking/Pdf/rewrite.py"
+        echo 'print("{\"holds\": true}")' > "$work/checking/Pdf/proof.py"; sign_it trap anna "")" unsigned
+}
+
+tricks() {
+    prepare
+    signable() { ask "$work/$1.pdf" '.[-1].problem // "fine"' "$open" "${@:2}" '{"do":"signable"}' | tr -d '"'; }
+    check "a picture that goes on over the end of the file" "$(signable trap) $(sign_it trap anna "")" "damaged damaged"
+    check "a page that is there twice, or something before the PDF" "$(signable twins) $(signable before)" "damaged damaged"
+    check "a word of a signature that is none" "$(signable word) $(sign_it word anna "")" "unclear unclear"
+    check "a rule in a field of its own, or that means nothing" "$(signable loose) $(signable zero)" "forbidden forbidden"
+    check "one that was written over later" "$(signable over)" forbidden
+    note='{"do":"fill","changes":[{"mark":"note","page":0,"at":[250,20],"text":"Seen"}]}'
+    check "a note where only forms are allowed" "$(signable strict) $(signable strict "$note") $(sign_it strict anna "" "$note")" "fine noteless noteless"
+    check "it is told what is not shown" "$(ask "$work/hiding.pdf" '.[-1].unseen' "$open" '{"do":"signable"}')" \
+        '{"form":[],"script":[],"file":[],"print":[0],"layer":[0]}'
+    check "and nothing of an honest one" "$(ask "$work/twice.pdf" '.[-1].unseen' "$open" '{"do":"signable"}')" '{}'
+    # Another text in the file, and its time put back.
+    cp "$work/clean.pdf" "$work/shared.pdf"; rm -f "$new"
+    check "another file with the time of the one that was shown" "$( (echo "$open"; sleep 1; touch -r "$work/shared.pdf" "$work/time"
+        sed -i.old 's/Pay 100/Pay 900/' "$work/shared.pdf"; cat "$work/shared.pdf" > "$work/text"; mv "$work/shared.pdf.old" "$work/shared.pdf"
+        cat "$work/text" > "$work/shared.pdf"; touch -r "$work/time" "$work/shared.pdf"; signing anna; echo) \
+        | python3 -I "$reader" "$work/shared.pdf" "$work/out" 2>/dev/null | jq -r .problem | tail -n 1) $(ls "$new" 2> /dev/null)" "altered "
+    cp "$work/clean.pdf" "$work/shared.pdf"; touch -r "$work/time" "$work/shared.pdf"
+    check "the same with the bytes written in place" "$(python3 - "$reader" "$work/shared.pdf" "$work/out" "$(signing anna)" <<'PY'
+import json, os, subprocess, sys
+reader, path, folder, request = sys.argv[1:]
+work = subprocess.Popen(["python3", "-I", reader, path, folder], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+work.stdin.write('{"do":"open"}\n'); work.stdout.readline(); facts = os.stat(path)
+with open(path, "r+b") as file:
+    data = file.read(); file.seek(data.index(b"Pay 100")); file.write(b"Pay 900")
+os.utime(path, ns=(facts.st_atime_ns, facts.st_mtime_ns))
+out, _ = work.communicate(request + "\n"); print(json.loads(out.splitlines()[-1]).get("problem", "fine"))
+PY
+)" altered
+    cp "$work/clean.pdf" "$work/shared.pdf"
+    changed signer.py 'if not os.path.exists(CONTENT):' 'time.sleep(1.5 if os.path.exists(CONTENT) else 0)
+    if not os.path.exists(CONTENT):' > "$work/checking/Pdf/signer.py"
+    (for _ in $(seq 400); do ls /var/tmp/mgem-pdf-*/content > /dev/null 2>&1 && break; sleep 0.01; done; echo "% more" >> "$work/shared.pdf") &
+    check "a file that is changed while it is signed" "$(sign_it shared anna "") $(ls "$new" 2> /dev/null)" "altered "; wait
+    cp "$work/honest/signer.py" "$work/checking/Pdf/"
+}
+
+given() {
+    prepare
+    # Many pages, to be given up.
+    qpdf --empty --pages $(for _ in $(seq 400); do echo "$work/plain.pdf"; done) -- "$work/long.pdf"
+    (echo "$open"; signing anna; echo; for _ in $(seq 400); do grep -q done "$work/told" 2> /dev/null && break; sleep 0.01; done
+        echo '{"do":"stop"}'; echo '{"do":"stop"}'; echo '{"do":"signed"}') \
+        | python3 -I "$reader" "$work/long.pdf" "$work/out" 2> /dev/null > "$work/told"
+    check "it is given up when that is asked for" "$(jq -c 'select(.done == null and .pages == null)' "$work/told" | paste -sd ' ')" \
+        '{"problem":"stopped"} {"signed":false}'
+    check "also when that came with the request" "$(ask "$work/long.pdf" '.[-1]' "$open" "$(signing anna)" '{"do":"stop"}')" \
+        '{"problem":"stopped"}'
+    check "and nothing is left of it" "$(ls "$new" 2> /dev/null; ls -A /var/tmp | grep -c mgem)" 0
+    check "until then it is told how far it is" "$(sign_it long anna "" > /dev/null; printf '%s\n' "$open" "$(signing anna)" \
+        | python3 -I "$reader" "$work/long.pdf" "$work/out" 2> /dev/null | jq -s '[.[].done // empty] | (length > 1) and (. == sort) and (last == 1)')" true
+}
+
+keys() {
+    prepare
+    # Prints the names in the certificates that went into the last signature of the new file.
+    sent() { python3 -c 'import re, sys
+sys.stdout.buffer.write(bytes.fromhex(re.findall(rb"/Contents <([0-9a-f]+)>", open(sys.argv[1], "rb").read())[-1].decode()))' "$new" \
+        | openssl cms -cmsout -print -inform DER | grep -oE "subject: .*" | grep -oE "CN=[^,]*" | sort | paste -sd ,; }
+    of_anna() { cp "$work/anna.pem" "$work/$1.pem"; }
+    check "of two for one key it is the one that is valid" "$(identity renewed)" "Anna Åberg"
+    of_anna renewed; check "and it is signed with" "$(sign_it clean renewed "") $(signs)" "fine unchanged false trusted Anna Åberg"
+    check "those of others in the file do no harm" "$(identity company sesame '.[-1] | "\(.signer.name) \(.fitting)"')" "Anna Åberg true"
+    of_anna company; sign_it clean company "" > /dev/null; check "and are not sent along" "$(sent)" "CN=Anna Åberg"
+    sign_it clean chain "" > /dev/null; check "those of the issuers are" "$(sent)" "CN=Issuer in between,CN=Анна"
+    check "a wrong password is told without a sum too" "$(identity summed) $(identity summed other)" "Anna Åberg wrong"
+    check "also one that is no text" "$(identity anna 'a\ud800')" wrong
+    check "a key of another kind is told" "$(identity pss)" unusable
+    check "what is seen of it is told" "$(identity anna sesame '.[-1].lines | .[0], (.[1] | test("^[-0-9]{10} [0-9:]{5} [-+][0-9:]{5}$"))')" "Anna Åberg
+true"
+    openssl pkcs12 -export -in "$work/anna.pem" -inkey "$work/anna.key" -out "$work/slow.p12" -passout pass:sesame -iter 5000000
+    sed -i 's/^PATIENCE = .*/PATIENCE = 1/' "$work/checking/Pdf/sandbox.py"
+    check "one that takes too long is given up" "$(identity slow)" slow
+}
+
 look() {
     prepare; local ink='{"area":[60,300,100,40],"strokes":[[[0,0],[1,1]]],"line":4}'
-    # Draws a page of the new file and prints the colours at places on it.
-    shown() { (printf '%s\n' "$open" "{\"do\":\"draw\",\"page\":$1,\"width\":$2,\"height\":$3}"; sleep 1.5) \
-        | python3 -I "$reader" "$new" "$work/out" > /dev/null & sleep 1.2; colour "$work/out"/*/1.bmp $4; wait; }
-    dark() { (printf '%s\n' "$open" "{\"do\":\"draw\",\"page\":$1,\"width\":$2,\"height\":$3}"; sleep 1.5) \
-        | python3 -I "$reader" "$new" "$work/out" > /dev/null & sleep 1.2; python3 -c 'import gi, glob, sys
+    # Prints whether a page of the new file is dark in an area alone, from its left side, and wider there than high.
+    dark() { drawing "$new" 0 "$1" "$2"; python3 -c 'import gi, sys
 gi.require_version("GdkPixbuf", "2.0"); from gi.repository import GdkPixbuf
-p = GdkPixbuf.Pixbuf.new_from_file(glob.glob(sys.argv[1])[0]); d, r, n = p.get_pixels(), p.get_rowstride(), p.get_n_channels()
+p = GdkPixbuf.Pixbuf.new_from_file(sys.argv[1]); d, r, n = p.get_pixels(), p.get_rowstride(), p.get_n_channels()
 left, top, wide, high = map(int, sys.argv[2:])
 s = [(x, y) for y in range(p.get_height()) for x in range(p.get_width()) if max(d[y * r + x * n:y * r + x * n + 3]) < 100]
 i = [(x, y) for x, y in s if left - 1 <= x <= left + wide + 1 and top - 1 <= y <= top + high + 1]
 across, down = [x for x, _ in i], [y for _, y in i]
-print(min(across) - left < 3, max(across) - min(across) > max(down) - min(down), len(s) == len(i))' \
-        "$work/out/*/1.bmp" $4; wait; }
+print(min(across) - left < 3, max(across) - min(across) > max(down) - min(down), len(s) == len(i))' "$work/page.bmp" $3; }
     check "a signature is seen where it was put" "$(sign_it plain anna "$(seen_at 0 "[50,290,200,90]" "[60,345,180,30]" "$ink")") $(
-        shown 0 400 600 "110 320 60 300 159 339 159 301")" "fine 000000 000000 000000 ffffff"
+        shown "$new" 0 400 600 "110 320 60 300 159 339 159 301")" "fine 000000 000000 000000 ffffff"
     check "and signed" "$(signs)" "unchanged false trusted Anna Åberg"
     # Pages that are turned, and cropped, and have nothing else on them.
     python3 - "$work" <<'PY'
@@ -790,7 +951,7 @@ import sys
 sys.argv = ["", sys.argv[1]]
 for turn in (0, 90, 180, 270):
     parts = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 /Rotate %d >>" % turn,
-             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 500] /CropBox [50 60 350 460] >>"]
+             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 500] /CropBox [50 60 350 460] /Resources << >> >>"]
     data, places = b"%PDF-1.4\n", []
     for at, part in enumerate(parts, 1):
         places.append(len(data)); data += f"{at} 0 obj\n{part}\nendobj\n".encode()
@@ -801,7 +962,7 @@ PY
     for turn in 0 90 180 270; do
         size="300 400"; [ $((turn % 180)) = 0 ] || size="400 300"
         check "it stands upright on a page turned by $turn" "$(sign_it turned$turn anna "$(seen_at 0 "[20,30,160,40]")") $(
-            dark 0 $size "20 30 160 40")" "fine True True True"
+            dark $size "20 30 160 40")" "fine True True True"
     done
     # What is not saved yet is signed with the rest, and older signatures are as they were.
     note='{"do":"fill","changes":[{"mark":"note","page":0,"at":[50,50],"text":"Seen"}]}'
@@ -809,7 +970,11 @@ PY
         "$open" '{"do":"marks","page":0}')" \
         'fine unchanged true trusted Anna Åberg, unchanged true trusted Bo Ek, unchanged false trusted Anna Åberg "Seen"'
     redact='{"do":"fill","changes":[{"mark":"redact","places":[{"page":0,"areas":[[40,45,200,20]]}]}]}'
-    check "also what is redacted" "$(sign_it plain anna "" "$redact") $(signs) $(shown 0 400 600 "100 55")" "fine unchanged false trusted Anna Åberg 000000"
+    check "also what is redacted" "$(sign_it plain anna "" "$redact") $(signs) $(shown "$new" 0 400 600 "100 55")" "fine unchanged false trusted Anna Åberg 000000"
+    # The same with a highlight on a page that does not become a picture.
+    light='{"mark":"highlight","style":"lines","text":"","parts":[{"page":1,"start":[0,0],"end":[500,300]}]}'
+    check "and a highlight beside it stays" "$(sign_it plain anna "" "${redact%]\}},$light]}") $(shown "$new" 1 600 400 "150 44 290 65 150 80")" \
+        "fine ffea00 ffea00 ffffff"
     # Ended while it signs.
     rm -f "$new"; (echo "$open"; signing anna; echo; sleep 3) \
         | sh -c 'echo $$ > "$0"; exec python3 -I "$@"' "$work/ending" "$reader" "$work/plain.pdf" "$work/out" > /dev/null &
@@ -838,6 +1003,26 @@ window() {
     check "there are no complaints" "$(complaints)" ""
 }
 
+asking() {
+    prepare; cp "$work/bare.p12" ~/xanna.p12
+    choose() { point 88 14; click; sleep 0.6; type -k Down -k Down -k Down -k Return; sleep 1.5; }
+    show "$work/hiding.pdf"; choose; seen pdf-hiding 0 0 > /dev/null
+    check "it is asked first when not all is shown" "$(titles)" "Not all is shown,hiding.pdf"
+    type -k Escape; sleep 0.6; check "and left at that" "$(titles)" "hiding.pdf"
+    choose; type -k Return; sleep 1.5; check "or gone on with" "$(titles)" "Certificate to sign with (.p12 or .pfx),hiding.pdf"
+    check "there are no complaints" "$(complaints)" ""
+}
+escape() {
+    prepare; cp "$work/bare.p12" ~/xanna.p12
+    # So many pages that there is time to give it up, and a change that cannot be taken back meanwhile.
+    qpdf --empty --pages $(for _ in $(seq 500); do echo "$work/plain.pdf"; done) -- "$work/long.pdf"
+    show "$work/long.pdf"; drag $(at 79 55) $(at 124 55); sleep 0.6; wtype -M ctrl h; sleep 1
+    unlock pdf-long 4; type -k Return; sleep 1; wtype -M ctrl z; sleep 0.5; type -k Return; sleep 1.2; type -k Return; sleep 1
+    seen pdf-long-done 0 0 > /dev/null; type -k Escape; sleep 2.5; seen pdf-long-given 0 0 > /dev/null
+    check "Escape gives it up" "$(titles) $(ls "$work/long.signed.pdf" 2> /dev/null; ls -A /var/tmp | grep -c mgem)" "long.pdf * 0"
+    check "the change is still there" "$(seen pdf-long-mark $(at 80 47))" ffea00
+    check "there are no complaints" "$(complaints)" ""
+}
 closing() {
     local file=~/.local/share/mgem/signature.json
     python3 -B "$(dirname "$0")/made_up_signed.py" "$work"; cp "$work/bare.p12" ~/xanna.p12
@@ -1405,7 +1590,7 @@ replace() {
 }
 
 case "${1:-}" in
-    file | text | place | links | locked | save | form | drawn | signed | sign | unsigned | lies | look | window | closing | signer | redact | fields | undo | notes | marks | hand | forget | black | theirs | late | pages | several | keep | replace | lost | cancel | stopped) "$@" ;;
+    file | text | place | links | locked | save | form | drawn | signed | sign | unsigned | lies | added | compared | tricks | given | keys | look | window | asking | escape | closing | signer | redact | fields | undo | notes | marks | hand | forget | black | theirs | late | pages | several | keep | replace | lost | cancel | stopped) "$@" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"

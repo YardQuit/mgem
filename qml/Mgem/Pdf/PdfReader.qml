@@ -27,6 +27,9 @@ Scope {
     /*! Why the document that was open before cannot be gone on with, a problem of read.py's, or empty. */
     property string refusal: ""
 
+    /*! How much of what is worked on is done, up to 1, or -1 when that is not told. */
+    property real done: -1
+
     /*! read.py has ended by itself. All questions are answered with a problem from then on. */
     signal broken
 
@@ -57,6 +60,12 @@ Scope {
     /*! Forgets the questions of a kind that have not been asked yet. */
     function forget(kind: string) {
         questions = questions.filter(question => question.request.do !== kind);
+    }
+
+    /*! Gives up the signing that is worked on. It is answered with the problem "stopped", if it was not done yet. */
+    function giveUp() {
+        if (job)
+            process.write(JSON.stringify({ do: "stop" }) + "\n");
     }
 
     /*! Ends it. No question is answered any more. */
@@ -128,9 +137,13 @@ Scope {
             onRead: line => {
                 if (reader.retired)
                     return;
+                const answer = JSON.parse(line);
+                reader.done = answer.done ?? -1;
+                if (answer.done !== undefined)
+                    return;
                 const then = reader.job;
                 reader.job = null;
-                then?.(JSON.parse(line));
+                then?.(answer);
                 reader.next();
             }
         }

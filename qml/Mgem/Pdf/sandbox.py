@@ -67,9 +67,9 @@ def wait(files, until, writing=False):
 
 
 class Sandbox:
-    """A script of ours with one file, in bubblewrap: inside.py, or another one. It gets the words after the path of
-    the file, and has room for so many bytes of files of its own, which are in memory. It can read the files or folders
-    that "beside" names, each by its name in /run."""
+    """A script of ours with one file, in bubblewrap: inside.py, or another one. The file can be None for a script that
+    needs none. It gets the words after the path of the file, and has room for so many bytes of files of its own, which
+    are in memory. It can read the files or folders that "beside" names, each by its name in /run."""
 
     def __init__(self, file, script="inside.py", *words, room=100_000_000, beside=None):
         self.file = file
@@ -84,7 +84,7 @@ class Sandbox:
             "--ro-bind", os.path.join(HERE, script), "/run/" + script,
             *(word for name, path in (beside or {}).items() for word in ("--ro-bind-try", path, "/run/" + name)),
             "--seccomp", str(self.filter), "--remount-ro", "/dev", "--remount-ro", "/", "--chdir", "/",
-            "/usr/bin/python3", "-I", "/run/" + script, "/run/file.pdf", *words]
+            "/usr/bin/python3", "-I", "/run/" + script, *(["/run/file.pdf"] if file is not None else []), *words]
         self.process = None
 
     def way(self):
@@ -104,12 +104,20 @@ class Sandbox:
             resource.setrlimit(resource.RLIMIT_AS, (MOST_MEMORY, MOST_MEMORY))
 
         os.lseek(self.filter, 0, os.SEEK_SET)
-        at = self.command.index("--seccomp")
-        command = [*self.command[:at], self.way(), str(self.file), "/run/file.pdf", *self.command[at:]]
+        command, files = self.command, [self.filter]
+        if self.file is not None:
+            at = command.index("--seccomp")
+            command = [*command[:at], self.way(), str(self.file), "/run/file.pdf", *command[at:]]
+            files.append(self.file)
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
-                                        stderr=subprocess.DEVNULL, pass_fds=(self.file, self.filter), preexec_fn=limit)
+                                        stderr=subprocess.DEVNULL, pass_fds=files, preexec_fn=limit)
         os.set_blocking(self.process.stdin.fileno(), False)
         self.waiting = bytearray()
+
+    def kill(self):
+        """Ends it while something else may be waiting for its answer, which is then refused. It is still to be stopped
+        after that."""
+        self.process.kill()
 
     def stop(self):
         """Ends it, without waiting for anything that it could keep open."""

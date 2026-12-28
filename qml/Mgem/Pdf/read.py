@@ -65,15 +65,19 @@ Each line of the input is a request as JSON, and each has one answer:
         Only one that is "unchanged" has the "signer" with "name", "firm" and "mail", the name of the "issuer" of the
         certificate, and as "trust" whether this computer knows that issuer: "trusted", "expired" when it does and
         the certificate is not valid today, or "unknown". Whether a certificate was taken back is not looked up
-    {"do": "signable"}   {"signed": true}
-        as "signed", or the problem "locked" when the document has a password or limits, which are not signed here, or
-        "forbidden" when these or someone who signed it do not allow another signature
+    {"do": "signable"}   {"signed": true, "unseen": {"print": [2], "script": []}}
+        as "signed", and what the document holds that is not shown here, by its kind as rewrite.py tells it, each with
+        the pages where it is, or none when it belongs to the whole document. The problem is "locked" when the document
+        has a password or limits, which are not signed here, "forbidden" when these or someone who signed it do not
+        allow another signature, "noteless" when they allow one without the notes and marks that are not saved yet,
+        "unclear" when something in it only looks like a signature, or "damaged" when it is not written as a PDF is to
+        be
     {"do": "identity", "path": "...", "password": "..."}   {"signer": {...}, "issuer": "...", "trust": "trusted", ...}
         whose certificate is in a .p12 or .pfx file, as "signatures" tells it, with the times when it "begins" and
         "ends" and its "certificate", which tells it from others. The problem is "wrong" for the password, "nokey"
         for a file without a key and its certificate, "unread" for one that cannot be read, "expired" or "early" when
-        it is not valid today, "unfit" when it is not for signing by a person, and "unsigned" when nothing can be signed
-        with it
+        it is not valid today, "unfit" when it is not for signing by a person, and "unusable" when nothing can be signed
+        with it. "lines" is what is seen of a signature by it, but for the time, which goes on
     {"do": "save", "pages": [[page, turn], ...], "uri": "...", "how": "new"}   {"path": "..."}
         writes a PDF with these changes and with these pages in this order, each turned to the right
         by 0, 90, 180 or 270 degrees. Without "pages" they stay as they are. "how" is "new" for a file that
@@ -88,7 +92,10 @@ Each line of the input is a request as JSON, and each has one answer:
         the area in it for the name and the time, and null or a drawing with "area", "strokes" and "line", as in
         "fill".
         Besides the problems of "signable" and "identity" there are "swapped" when the certificate is another one by
-        then, and "unsigned" when what came out does not hold or anything else in the document would be changed
+        then, "unseen" when nothing would be seen of the signature in that place, and "unsigned" when what came out does
+        not hold or anything else in the document would be changed.
+        Before the answer to this come lines {"done": 0.4} with the part of the pages that has been compared. It is
+        given up by {"do": "stop"}, which has no answer of its own: the problem is "stopped" then
 
 Places are in points from the upper left corner of the page. An answer with a "problem" says what
 went wrong: "password" for a missing or wrong one, "broken", "slow", "missing" for a file that
@@ -98,11 +105,12 @@ another program has written into the document itself, so that its pages may not 
 import contextlib
 import errno
 import glob
+import hashlib
 import json
-import math
 import mmap
 import os
 import resource
+import select
 import shutil
 import signal
 import stat
@@ -121,19 +129,48 @@ sys.dont_write_bytecode = True
 import saving  # noqa: E402
 from answers import (MOST_AREAS, MOST_CHANGES, MOST_NOTE, alike, areas, change, field, link, mark, number,  # noqa: E402
                      sizes, text)
+from pictures import MOST_SHOWN, PAIRS, Comparison, blackened, pictured  # noqa: E402
 from sandbox import MOST_MEMORY, MOST_TEXT, Refused, Sandbox  # noqa: E402
 from signed import SignedFile  # noqa: E402
-from signing import look_at, refuse_unsignable, sign  # noqa: E402
+from signing import copied, lines, look_at, sign, signable  # noqa: E402
 
-# Points in a picture, 4 bytes each.
-MOST_SHOWN = 40_000_000
-# How sharp a page is that becomes a picture, in points of the picture to one of the page: 200 to an inch.
-SHARP = 200 / 72
 # Bytes for all pictures of pages in a new document.
 MOST_PICTURES = 1_000_000_000
-# How far black goes beyond an area, in points of the page. A slanted letter can reach out of its own.
-BEYOND = 1
 MOST_FIELDS = 5_000
+# The request that gives up what is being done.
+STOP = {"do": "stop"}
+
+
+class Requests:
+    """The lines of the input, and what is said to the other side while one of them is worked on."""
+
+    def __init__(self):
+        # Those that have come and are not worked on yet, and the beginning of the next.
+        self.waiting, self.begun = [], b""
+
+    def __iter__(self):
+        """Yields each request that has an answer."""
+        while self.waiting or self.taken():
+            # A stop can come when the work that it was for is just done.
+            if self.waiting and (request := self.waiting.pop(0)) != STOP:
+                yield request
+
+    def taken(self):
+        """Takes what has come, and waits for it if there is nothing. Returns False at the end of the input."""
+        # Not by sys.stdin, which can hold a line back that select() then does not tell of.
+        data = os.read(sys.stdin.fileno(), 1 << 16)
+        *whole, self.begun = (self.begun + data).split(b"\n")
+        self.waiting += map(json.loads, whole)
+        return bool(data)
+
+    def step(self, part):
+        """Tells how far the work is, and gives it up when that was asked for."""
+        print(json.dumps({"done": round(part, 3)}), flush=True)
+        while select.select([sys.stdin], [], [], 0)[0] and self.taken():
+            pass
+        if STOP in self.waiting:
+            self.waiting.remove(STOP)
+            raise Refused("stopped")
 
 
 class Ending:
@@ -183,31 +220,6 @@ def blackening(changes):
     return found
 
 
-def blackened(data, size, shown, black):
-    """Returns the points of a page, of 4 bytes each, as ones of 3 bytes with these areas of the page in black."""
-    width, height = size
-    points = bytearray(width * height * 3)
-    for to, by in enumerate((2, 1, 0)):
-        points[to::3] = data[by::4]
-    across, down = width / shown[0], height / shown[1]
-    rows = {}
-    for left, top, wide, high in black:
-        part = tuple(max(0, min(width, side)) for side in (math.floor((left - BEYOND) * across),
-                                                           math.ceil((left + wide + BEYOND) * across)))
-        for row in range(max(0, math.floor((top - BEYOND) * down)),
-                         min(height, math.ceil((top + high + BEYOND) * down))):
-            rows.setdefault(row, set()).add(part)
-    for row, parts in rows.items():
-        done = 0
-        # Each point once, however many areas there are.
-        for start, end in sorted(parts):
-            start = max(start, done)
-            if end > start:
-                points[(row * width + start) * 3:(row * width + end) * 3] = bytes((end - start) * 3)
-                done = end
-    return points
-
-
 def touched(changes):
     """Returns the fields that changes put something in, and the pages whose marks they change."""
     fields = {one[0] for one in changes if isinstance(one, list)}
@@ -232,8 +244,10 @@ def words(changes):
 class Reader:
     """Answers the requests, and begins again after one that went wrong."""
 
-    def __init__(self, file, folder, origin, tag):
+    def __init__(self, file, folder, origin, tag, step):
         self.file = file
+        # Called with the part of long work that is done. It ends the work by what it raises.
+        self.step = step
         # Where the file is, and how it was when it was opened.
         self.origin, self.tag = origin, tag
         self.written = self.state()
@@ -293,14 +307,14 @@ class Reader:
             return {"signed": bool(self.signed.found)}
         if name == "signatures":
             self.unaltered()
-            found = self.signed.checked()
+            found = self.signed.checked(self.password)
             self.unaltered()
             return {"signatures": found}
         if name == "signable":
-            refuse_unsignable(self.file, self.password)
-            return {"signed": bool(self.signed.found)}
+            return {"unseen": self.signable(blackening(self.changes)), "signed": bool(self.signed.found)}
         if name == "identity":
-            return look_at(request["path"], request["password"])[0]
+            found = look_at(request["path"], request["password"])[0]
+            return {**found, "lines": lines(found, time.localtime())}
         if name == "save":
             return self.save(request)
         page = request["page"]
@@ -500,9 +514,61 @@ class Reader:
 
     def signed_anew(self, folder, black, wish):
         """Returns the document as it is with its changes, and signed, as an open file in the folder."""
-        changed = black or for_poppler(self.changes)
-        with self.written_anew(folder, None, black) if changed else open(self.file, "rb", closefd=False) as old:
-            return sign(old.fileno(), folder, self.password, wish, self.pages)
+        # Told before the work. What was signed before stays as it was then.
+        self.signable(black)
+        with self.settled(folder, black) as old:
+            # The very bytes that are signed are those of the file that was opened, whatever its time says.
+            if self.digest(old.fileno() if not black else self.file) != self.signed.digest:
+                raise Refused("altered")
+            return sign(old.fileno(), folder, self.password, wish, self.pages,
+                        lambda new, seen: self.same(new, black, seen), self.step)
+
+    def signable(self, black):
+        """Refuses a document that cannot be signed with its changes, and returns what it holds that is not shown. A
+        redacted one holds nothing of that, nor of what others have signed."""
+        if black:
+            return {}
+        return signable(self.signed, self.password,
+                        any(isinstance(one, dict) for one in for_poppler(self.changes)))
+
+    def settled(self, folder, black):
+        """Returns the document as it is with its changes as an open file in the folder, which nobody else writes to."""
+        if black or for_poppler(self.changes):
+            return self.written_anew(folder, None, black)
+        path = os.path.join(folder, "old.pdf")
+        with open(path, "xb") as new:
+            copied(self.file, new, 0, self.written[0])
+        return open(path, "rb")
+
+    def digest(self, file):
+        """Returns the SHA-256 of as much of an open file as the document had when it was opened."""
+        found, size, piece = hashlib.sha256(), self.written[0], 1 << 20
+        for at in range(0, size, piece):
+            found.update(os.pread(file, min(piece, size - at), at))
+        return found.hexdigest()
+
+    def same(self, new, black, seen):
+        """Refuses a new document whose pages do not look like those that are shown, with these areas black. It tells
+        how far it is, and is given up when that is asked for."""
+        changes, count = for_poppler(self.changes), min(PAIRS, len(self.pages))
+        # The sandbox that the window is shown from is one of them, and the others are begun as it was.
+        self.ask({"do": "links", "page": 0})
+        olds, news = [Sandbox(self.signed.shown) for _ in range(count - 1)], [Sandbox(new) for _ in range(count)]
+        try:
+            for sandbox in olds:
+                self.begin(sandbox, changes)
+            for sandbox in news:
+                found = sizes(sandbox.ask({"do": "open", "password": self.password})[0])
+                if len(found) != len(self.pages) or any(abs(one - other) > 1 for pair in zip(found, self.pages)
+                                                        for one, other in zip(*pair)):
+                    raise Refused("unsigned")
+            Comparison(list(zip([self.sandbox, *olds], news)), self.pages, black, seen).run(self.step)
+        except BaseException:
+            self.sandbox.stop()
+            raise
+        finally:
+            for sandbox in olds + news:
+                sandbox.end()
 
     def written_anew(self, folder, pages, black):
         """Returns the new document as an open file in the folder, with these areas of its pages black. The changes
@@ -562,8 +628,7 @@ class Reader:
         """Writes a page as a picture for rewrite.py, with these areas black, and returns what it is to know of it. The
         black is put in here and not in the sandbox."""
         shown = self.pages[page]
-        sharp = min(SHARP, math.sqrt(MOST_SHOWN / (shown[0] * shown[1])), 60_000 / max(shown))
-        size = [max(1, math.floor(side * sharp)) for side in shown]
+        size = pictured(shown)
         sandbox = Sandbox(file)
         try:
             answer, _ = sandbox.ask({"do": "open", "password": self.password})
@@ -574,8 +639,11 @@ class Reader:
                 raise Refused("broken")
         finally:
             sandbox.end()
+        points, plain = blackened(data, size, shown, black), bytearray(size[0] * size[1] * 3)
+        for to, by in enumerate((2, 1, 0)):
+            plain[to::3] = points[by::4]
         with open(os.path.join(folder, str(page)), "xb") as picture:
-            picture.write(zlib.compress(blackened(data, size, shown, black)))
+            picture.write(zlib.compress(plain))
         return [page, *shown, *size]
 
     def poured(self, sandbox, request, most, path):
@@ -645,7 +713,7 @@ def main(path, folder):
     # The window ends it so. What is below is still to be cleared away then.
     signal.signal(signal.SIGTERM, Ending.told)
     clear()
-    reader, problem = None, "missing"
+    reader, problem, requests = None, "missing", Requests()
     try:
         origin = Gio.File.new_for_path(path)
         # Before it is opened, so that a change in between is noticed.
@@ -655,18 +723,18 @@ def main(path, folder):
         if stat.S_ISREG(os.fstat(file).st_mode):
             problem = "sandbox"
             if os.access("/usr/bin/bwrap", os.X_OK):
-                reader = Reader(file, folder, origin, tag)
+                reader = Reader(file, folder, origin, tag, requests.step)
     except (OSError, GLib.Error) as error:
         print(error, file=sys.stderr)
     try:
-        for line in sys.stdin:
+        for request in requests:
             try:
-                answer = reader.answer(json.loads(line)) if reader else {"problem": problem}
+                answer = reader.answer(request) if reader else {"problem": problem}
             except Refused as refused:
                 answer = {"problem": str(refused), **refused.more}
             print(json.dumps(answer), flush=True)
             # The next one can be long in coming, and there may be a password in this one.
-            del line
+            del request
     finally:
         if reader:
             reader.sandbox.stop()

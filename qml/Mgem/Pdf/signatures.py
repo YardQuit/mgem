@@ -92,6 +92,18 @@ def uses(certificate, kind):
     return {use.strip() for line in lines.split("\n")[1:] for use in line.split(",")} - {""}
 
 
+def meant(certificate):
+    """Returns whether a certificate is for persons, as far as it says what it is for."""
+    named = uses(certificate, "extendedKeyUsage")
+    return not named or bool(named & USES)
+
+
+def signing(certificate):
+    """Returns whether a certificate is for persons and its key one to sign with."""
+    named = uses(certificate, "keyUsage")
+    return meant(certificate) and (not named or bool(named & SIGNING))
+
+
 def fitting():
     """Returns whether the certificates in the signature, the signer's and those of issuers, are for persons."""
     with open(ALL, encoding="ascii") as file:
@@ -101,11 +113,9 @@ def fitting():
     for part in every:
         with open(ONE, "w", encoding="ascii") as file:
             file.write("-----BEGIN CERTIFICATE-----" + part)
-        named = uses(ONE, "extendedKeyUsage")
-        if named and not named & USES:
+        if not meant(ONE):
             return False
-    named = uses(SIGNER, "keyUsage")
-    return not named or bool(named & SIGNING)
+    return signing(SIGNER)
 
 
 def trust():

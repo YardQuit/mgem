@@ -20,7 +20,16 @@ that nothing may be added any more, "open" so that others may sign it too, and "
 
 The certificates to sign with are .p12 files with the password "sesame": "anna", "old", "web" and "sealed" are those of
 above, "early" is not valid yet, "curve" has a key on an elliptic curve, "chain" is by an issuer in between, that is in
-the file, "legacy" is "anna" as older programs write it, "bare" has no password and "nokey" only the certificate."""
+the file, "legacy" is "anna" as older programs write it, "bare" has no password and "nokey" only the certificate.
+"renewed" has an older certificate for the same key before the one that is valid, "company" has those of others beside
+"anna", "summed" has no sum of its own that tells a wrong password, and "pss" a key of a kind that is not known.
+
+"trap" is not signed: its page has a picture that goes on over the end of the file, where the digits of a signature
+would be. "trapped" was signed by another program, and its picture ends where a stream after the signature does. Some
+that were signed have their rules in odd places: "loose" in a field that is no object, "zero" as a number that means
+nothing, and "over" where a later part has written over them. "strict" allows forms and signatures alone. "hiding" holds
+much that is not shown, "twins" has one page twice, "ink" is black, "clean" has no signature, "word" has a word of one
+in it, and "before" something before the PDF."""
 import os
 import subprocess
 import sys
@@ -203,12 +212,19 @@ store("misled", signed(plain + f"startxref\n{place:020}\n%%EOF\n".encode(), "ann
 colours = "".join("00" if letter == ord("f") else "ff" for letter in range(256))
 drawing = "q 300 0 0 300 0 0 cm /I Do Q"
 rows = (ROOM + 500) // 50
+
+
+def picture(high):
+    """Returns the beginning of the object of the picture with so many rows."""
+    return (f"<< /Type /XObject /Subtype /Image /Width 50 /Height {high:05} /BitsPerComponent 8 "
+            f"/Length {50 * high:07} /ColorSpace [/Indexed /DeviceGray 255 <{colours}>] >>\nstream")
+
+
 prepared = written(b"%PDF-1.7\n", {
     1: "<< /Type /Catalog /Pages 2 0 R >>", 2: document()[2],
     3: PAGE.replace("/Annots [4 0 R]", "/Annots [4 0 R] /Resources << /XObject << /I 9 0 R >> >>"),
     6: f"<< /Length {len(drawing)} >>\nstream\n{drawing}\nendstream",
-    9: f"<< /Type /XObject /Subtype /Image /Width 50 /Height {rows} /BitsPerComponent 8 /Length {50 * rows} "
-       f"/ColorSpace [/Indexed /DeviceGray 255 <{colours}>] >>\nstream"}, 10)
+    9: picture(rows)}, 10)
 painted = signed(later(prepared, {number: document()[number] for number in (1, 4, 5)}), "anna")
 end = painted.index(b"0>", painted.index(b"/Contents <3"))
 store("painted", painted[:end - 1500] + b"f" * 1500 + painted[end:])
@@ -241,6 +257,19 @@ certificate("middle", "/CN=Issuer in between", "", more="basicConstraints=critic
 certificate("chain", "/CN=\u0410\u043d\u043d\u0430", "", by="middle")
 for who in ("old", "web", "sealed", "early", "curve"):
     identity(who)
+openssl("x509", "-req", "-in", "anna.csr", "-CA", "issuers.pem", "-CAkey", "issuers.key", "-out", "before.pem",
+        "-extfile", "anna.ext", "-not_before", "20200101000000Z", "-not_after", "20210101000000Z")
+for name, others in (("renewed", ("before", "anna")), ("company", ("anna", "mail", "web"))):
+    with open(f"{folder}/{name}.all", "wb") as every:
+        for other in others:
+            with open(f"{folder}/{other}.pem", "rb") as one:
+                every.write(one.read())
+    openssl("pkcs12", "-export", "-in", name + ".all", "-inkey", "anna.key", "-passout", "pass:sesame", "-out",
+            name + ".p12")
+certificate("pss", "/CN=Odd One", "", key=("rsa-pss",))
+identity("pss")
+identity("anna", "-nomac")
+os.rename(f"{folder}/anna.p12", f"{folder}/summed.p12")
 identity("anna", "-legacy")
 os.rename(f"{folder}/anna.p12", f"{folder}/legacy.p12")
 identity("anna", password="")
@@ -248,3 +277,56 @@ os.rename(f"{folder}/anna.p12", f"{folder}/bare.p12")
 identity("anna", "-certfile", "issuers.pem")
 identity("chain", "-certfile", "middle.pem")
 openssl("pkcs12", "-export", "-nokeys", "-in", "anna.pem", "-out", "nokey.p12", "-passout", "pass:sesame")
+
+
+def certified_as(name, rules, size=7, **parts):
+    """Writes a document that was signed with these rules for what may be done with it later."""
+    changed = {**document(), 5: rule("DocMDP", rules), **{int(key[1:]): value for key, value in parts.items()}}
+    store(name, signed(written(b"%PDF-1.7\n", changed, size), "anna"))
+
+
+certified_as("loose", 1, _4="null", _1=document()[1].replace("[4 0 R]", "[<< /FT /Sig /T (In) /V 5 0 R >>]"))
+certified_as("zero", 0)
+certified_as("strict", 2)
+first = open(f"{folder}/certified.pdf", "rb").read()
+store("over", written(first, {1: "<< /Type /Catalog /Pages 2 0 R >>", 4: "null", 5: "null"}, 7,
+                      since=int(first.split()[-2])))
+
+bare = {**document(page=PAGE.replace("/Annots [4 0 R]", "")), 1: "<< /Type /Catalog /Pages 2 0 R >>", 4: "null",
+        5: "null"}
+store("clean", written(b"%PDF-1.7\n", bare, 7))
+store("word", written(b"%PDF-1.7\n% /ByteRange here\n", bare, 7))
+store("before", b"\n\n" + written(b"%PDF-1.7\n", bare, 7))
+store("twins", written(b"%PDF-1.7\n", {**bare, 2: bare[2].replace("[3 0 R] /Count 1", "[3 0 R 3 0 R] /Count 2")}, 7))
+store("trap", prepared)
+store("ink", written(b"%PDF-1.7\n", {**bare, 6: "<< /Length 16 >>\nstream\n0 0 300 300 re f\nendstream"}, 7))
+
+content = "/OC /L BDC 0 0 300 100 re f EMC"
+store("hiding", written(b"%PDF-1.7\n", {
+    1: "<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [7 0 R] /D << /OFF [7 0 R] >> >> /AcroForm << /Fields [] "
+       "/XFA 10 0 R >> /OpenAction << /S /JavaScript /JS (app.alert\\(1\\)) >> "
+       "/Names << /EmbeddedFiles << /Names [(a) 11 0 R] >> >> >>",
+    2: document()[2],
+    3: PAGE.replace("/Annots [4 0 R]", "/Annots [8 0 R] /Resources << /Properties << /L 7 0 R >> >>"),
+    6: f"<< /Length {len(content)} >>\nstream\n{content}\nendstream", 7: "<< /Type /OCG /Name (More) >>",
+    8: "<< /Type /Annot /Subtype /Stamp /F 36 /Rect [20 190 220 230] /AP << /N 9 0 R >> >>",
+    9: "<< /Type /XObject /Subtype /Form /BBox [0 0 200 40] /Length 22 >>\nstream\n0 g 0 0 200 20 re f   \nendstream",
+    10: "<< /Length 6 >>\nstream\n<xdp/>\nendstream", 11: "<< /Type /Filespec /F (a) /EF << /F 12 0 R >> >>",
+    12: "<< /Type /EmbeddedFile /Length 1 >>\nstream\na\nendstream"}, 13))
+
+
+def trapped(high, more):
+    """Returns the document with a picture of so many rows over its end, where a stream has so many bytes."""
+    parts = {**bare, 3: bare[3].replace("/Contents", "/Resources << /XObject << /I 9 0 R >> >> /Contents"),
+             6: f"<< /Length {len(drawing)} >>\nstream\n{drawing}\nendstream",
+             9: picture(high)}
+    ready = written(b"%PDF-1.7\n", parts, 10)
+    # What the picture says of its end is only so once the document is signed.
+    after = f"<< /Length {more} >>\nstream\n{'x' * more}\nendstream"
+    return written(ready, {1: document()[1], 4: field(5), 5: empty(), 11: after}, 12, since=int(ready.split()[-2]))
+
+
+data = trapped(1, 10)
+size = data.rindex(b"\nendstream") - data.index(b"stream\n", data.index(b"9 0 obj")) - 7
+data = trapped(size // 50 + 1, 60 - size % 50)
+store("trapped", signed(data, "anna"))

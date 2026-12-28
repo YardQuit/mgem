@@ -15,7 +15,7 @@ signatures.py tells of the signature that was made, with
     "fitting"           whether it is one for persons to sign with
 
 The problems are "wrong" for the password, "nokey" for a file without a key and its certificate, "unread" for one that
-cannot be read, and "unsigned" when no signature came out that holds."""
+cannot be read, and "unusable" when no signature came out that holds, as with a key of a kind that is not known here."""
 import base64
 import contextlib
 import hashlib
@@ -25,6 +25,7 @@ import re
 import resource
 import subprocess
 import sys
+import time
 
 # Where read.py puts the other script. Python leaves out the folder of a script with -I.
 sys.path.insert(0, "/run")
@@ -34,7 +35,9 @@ from signatures import openssl  # noqa: E402
 
 CONTENT = "/run/content"
 # In memory, and gone with the sandbox.
-KEY, CERTIFICATE, OTHERS = "/tmp/key", "/tmp/certificate", "/tmp/others"
+KEY, CERTIFICATE, OTHERS, ONE = "/tmp/key", "/tmp/certificate", "/tmp/others", "/tmp/another"
+# What openssl says of a wrong password.
+WRONG = re.compile(rb"Mac verify error|pkcs12 cipherfinal error")
 BLOCK = re.compile(r"-----BEGIN ([A-Z ]+)-----.*?-----END \1-----\n", re.DOTALL)
 
 
@@ -52,7 +55,8 @@ def unlocked(path, password):
             blocks = [(found[1], found[0]) for found in BLOCK.finditer(done.stdout.decode("ascii", "replace"))]
             return [block for kind, block in blocks if kind.endswith("PRIVATE KEY")], \
                 [block for kind, block in blocks if kind == "CERTIFICATE"]
-        if b"Mac verify error" in done.stderr:
+        # The second is for a file without a sum of its own that tells it.
+        if WRONG.search(done.stderr):
             raise Failed("wrong")
     raise Failed("unread")
 
@@ -63,30 +67,61 @@ def keep(path, text):
         file.write(text)
 
 
+def told(certificate):
+    """Returns what matters of a certificate for the choice: its key, its owner, its issuer and its dates."""
+    keep(ONE, certificate)
+    lines = openssl("x509", "-in", ONE, "-noout", "-pubkey", "-subject", "-issuer", "-startdate", "-enddate",
+                    "-dateopt", "iso_8601", "-nameopt", "RFC2253")[1]
+    key, _, rest = lines.partition("-----END PUBLIC KEY-----\n")
+    return {"key": key, **dict(line.split("=", 1) for line in rest.splitlines() if "=" in line)}
+
+
+def chain(certificate, known):
+    """Returns the certificates of those who issued a certificate, one after the other, as far as they are known."""
+    found = []
+    while True:
+        keep(ONE, certificate)
+        issuers = [one for one in known if one not in found and known[one]["subject"] == known[certificate]["issuer"]]
+        for one in issuers:
+            keep(OTHERS, one)
+            # Another one can have the same name.
+            if openssl("verify", "-partial_chain", "-no_check_time", "-trusted", OTHERS, ONE)[0]:
+                break
+        else:
+            return found
+        if one == certificate:
+            return found
+        found.append(one)
+        certificate = one
+
+
 def chosen(keys, certificates):
-    """Puts a key, its certificate and the other certificates where openssl is to find them, and returns the
-    certificate. Of several keys it is the first with a certificate for signing."""
-    pairs = []
+    """Puts a key, its certificate and those of its issuers where openssl is to find them, and returns the certificate
+    and what is told of it. Of several it is one that is valid today, then one for signing, then the one that is valid
+    the longest."""
+    known = {certificate: told(certificate) for certificate in certificates}
+    now, pairs = time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime()), []
     for key in keys:
         keep(KEY, key)
-        half = openssl("pkey", "-in", KEY, "-pubout")[1]
-        for certificate in certificates:
-            keep(CERTIFICATE, certificate)
-            if half and openssl("x509", "-in", CERTIFICATE, "-noout", "-pubkey")[1] == half:
-                named = signatures.uses(CERTIFICATE, "keyUsage")
-                pairs.append((bool(named) and not named & signatures.SIGNING, len(pairs), key, certificate))
+        half = openssl("pkey", "-in", KEY, "-pubout")[1].partition("-----END PUBLIC KEY-----\n")[0]
+        for certificate, facts in known.items():
+            if half and facts["key"] == half:
+                keep(ONE, certificate)
+                pairs.append((facts["notBefore"] <= now <= facts["notAfter"], signatures.signing(ONE),
+                              facts["notAfter"], key, certificate))
     if not pairs:
         raise Failed("nokey")
-    _, _, key, certificate = min(pairs)
+    *_, key, certificate = max(pairs)
     keep(KEY, key)
+    issuers = "".join(chain(certificate, known))
+    keep(OTHERS, issuers)
     keep(CERTIFICATE, certificate)
-    keep(OTHERS, "".join(other for other in certificates if other != certificate))
-    return certificate
+    return certificate, known[certificate]
 
 
 def signed(path, password):
     """Returns the answer: the signature, and what is known of it and of the certificate."""
-    certificate = chosen(*unlocked(path, password))
+    certificate, facts = chosen(*unlocked(path, password))
     if not os.path.exists(CONTENT):
         keep(signatures.SIGNED, "")
     else:
@@ -100,12 +135,10 @@ def signed(path, password):
         if found["state"] == "unchanged":
             with open(signatures.SIGNATURE, "rb") as file:
                 digits = file.read().hex()
-            dates = dict(line.split("=", 1) for line in openssl(
-                "x509", "-in", CERTIFICATE, "-noout", "-startdate", "-enddate", "-dateopt", "iso_8601")[1].splitlines())
             der = base64.b64decode("".join(certificate.splitlines()[1:-1]))
             return {**found, "signature": digits, "certificate": hashlib.sha256(der).hexdigest(),
-                    "begins": dates["notBefore"], "ends": dates["notAfter"], "fitting": signatures.fitting()}
-    raise Failed("unsigned")
+                    "begins": facts["notBefore"], "ends": facts["notAfter"], "fitting": signatures.fitting()}
+    raise Failed("unusable")
 
 
 def main(path):

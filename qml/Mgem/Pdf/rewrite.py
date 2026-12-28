@@ -68,24 +68,31 @@ LAST = re.compile(rb"/(" + NAME + rb")(?:" + SPACE + rb"[-+.\d]+)?" + rb"(?:" + 
 STROKING = {1: "G", 3: "RG", 4: "K"}
 # The flag of a field that shows dots in place of what is typed.
 SECRET_FIELD = 1 << 13
-# Flags of an annotation that is not seen: invisible, hidden and not to be viewed.
-UNSEEN = 1 | 2 | 32
+# Flags of an annotation that is not seen: invisible, hidden and not to be viewed. The other is for one that is printed.
+UNSEEN, PRINTED = 1 | 2 | 32, 4
+
+
+class Repaired(Exception):
+    """The document is not written as it is to be. qpdf has made something of it, and others can make something else."""
 
 
 def qpdf(*words, **options):
-    """Runs qpdf with a word to a line of a file, and returns its output."""
+    """Runs qpdf with a word to a line of a file, and returns it when it is done."""
     with open(WORDS, "w", encoding="utf-8") as file:
         file.write("".join(word + "\n" for word in words))
     done = subprocess.run(["/usr/bin/qpdf", "@" + WORDS], stdin=subprocess.DEVNULL, check=False, **options)
     # With 3 there was something to mend, and it was.
     if done.returncode not in (0, 3):
         sys.exit(1)
-    return done.stdout
+    return done
 
 
-def facts(source, *words):
-    """Returns what qpdf tells about the document as JSON."""
-    return json.loads(qpdf(*source, "--json=2", *words, stdout=subprocess.PIPE))
+def facts(source, *words, mended=True):
+    """Returns what qpdf tells about the document as JSON. One that it has to mend is Repaired without "mended"."""
+    done = qpdf(*source, "--json=2", *words, stdout=subprocess.PIPE)
+    if done.returncode and not mended:
+        raise Repaired
+    return json.loads(done.stdout)
 
 
 def unpacked(source):
@@ -190,9 +197,9 @@ def plain(key):
 class Document:
     """The objects of a document, by their names in the JSON of qpdf, and its pages in order."""
 
-    def __init__(self, source):
+    def __init__(self, source, mended=True):
         self.source = source
-        found = facts(source, "--json-key=qpdf", "--json-key=pages")
+        found = facts(source, "--json-key=qpdf", "--json-key=pages", mended=mended)
         self.last = found["qpdf"][0]["maxobjectid"]
         self.objects = {name.removeprefix("obj:"): entry for name, entry in found["qpdf"][1].items()}
         self.pages = [page["object"] for page in found["pages"]]
@@ -391,9 +398,63 @@ def cropped(document, page):
     return left > whole[0] + 1 or foot > whole[1] + 1 or right < whole[2] - 1 or top < whole[3] - 1
 
 
+def tables(value):
+    """Returns all dictionaries that are written into a value."""
+    parts = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
+    return ([value] if isinstance(value, dict) else []) + [one for part in parts for one in tables(part)]
+
+
+def scripted(document, page):
+    """Returns whether there is a script that belongs to a page, or to a field or mark on it."""
+    todo = [document.table(page).get("/AA")]
+    for mark in map(document.table, document.row(document.table(page).get("/Annots"))):
+        todo += [mark.get("/A"), document.trait(mark, "/AA")]
+    seen = set()
+    while todo:
+        value = todo.pop()
+        if isinstance(value, str):
+            if value in seen:
+                continue
+            seen.add(value)
+        for one in tables(document.value(value)):
+            if "/JS" in one:
+                return True
+            # One action can lead to the next, and a page has several for what happens to it.
+            todo += [part for key, part in one.items() if key not in ("/D", "/Dest", "/P", "/Parent")
+                     and isinstance(part, str) and REFERENCE.fullmatch(part)]
+    return False
+
+
+def unseen(source, document):
+    """Returns what a document holds that is not shown here and that others could show, by its kind: "print" for marks
+    that are only printed, "layer" for what can be in a layer that is off, "script", "file" for attached files, and
+    "form" for one in XFA, which is another document beside the pages. Each has a list of the pages where it is known to
+    be, which is empty for one that belongs to the whole document."""
+    root = document.table(document.trailer["/Root"])
+    written = [one for entry in document.objects.values() for one in tables(entry.get("value"))]
+    found = {}
+    if document.value(document.table(root.get("/AcroForm")).get("/XFA")) is not None:
+        found["form"] = []
+    if any("/JS" in one for one in written):
+        found["script"] = [at for at, page in enumerate(document.pages) if scripted(document, page)]
+    if any("/EF" in one for one in written):
+        found["file"] = []
+    for at, page in enumerate(document.pages):
+        for mark in map(document.table, document.row(document.table(page).get("/Annots"))):
+            flags = document.value(mark.get("/F"))
+            if isinstance(flags, int) and flags & (PRINTED | UNSEEN) in (PRINTED | 32, PRINTED | 32 | 1):
+                found.setdefault("print", []).append(at)
+            if document.value(mark.get("/Subtype")) == "/FileAttachment":
+                found.setdefault("file", []).append(at)
+    if document.table(root.get("/OCProperties")) and (layers := hidden(unpacked(source)[0])["layer"]):
+        found["layer"] = layers
+    return {kind: sorted({*pages}) for kind, pages in found.items()}
+
+
 def hidden(source):
-    """Returns the pages that can hide something: in a layer that is not shown, outside of the edge, under a mark for
-    redacting that another program has not carried out, or in content that qpdf cannot read."""
+    """Returns the pages that can hide something, by where it can be: in a "layer" that is not shown, or in "other"
+    places: outside of the edge, under a mark for redacting that another program has not carried out, or in content that
+    qpdf cannot read."""
     before = Document(source)
     layers = before.table(before.table(before.trailer["/Root"]).get("/OCProperties"))
     usual = before.table(layers.get("/D"))
@@ -404,33 +465,62 @@ def hidden(source):
     flattened(source)
     document = Document([FLAT, *source[1:]])
     document.learn()
-    found = []
+    found = {"layer": [], "other": []}
     for at, (page, old) in enumerate(zip(document.pages, before.pages, strict=True)):
         drawn = Drawn(document, [page])
         marks = list(map(before.table, before.row(before.table(old).get("/Annots"))))
         used = drawn.layers + [before.table(mark["/OC"]) for mark in marks if "/OC" in mark]
         if not document.unread.isdisjoint(drawn.kept) or cropped(document, page) \
-                or any(before.value(mark.get("/Subtype")) == "/Redact" for mark in marks) \
-                or used and (shut or any(layer.get("/Type") != "/OCG" for layer in used)):
-            found.append(at)
+                or any(before.value(mark.get("/Subtype")) == "/Redact" for mark in marks):
+            found["other"].append(at)
+        if used and (shut or any(layer.get("/Type") != "/OCG" for layer in used)):
+            found["layer"].append(at)
     return found
 
 
-def inked(document, mark):
-    """Returns what a mark looks like that is a drawing by hand, as an object of its own, or None for any other mark
-    and one that has that already. poppler and others leave it out, and qpdf would then leave out the drawing."""
-    if document.value(mark.get("/Subtype")) != "/Ink" or document.table(mark.get("/AP")):
+def looks(document, mark):
+    """Returns what a mark looks like that is a drawing by hand or a highlight, as an object of its own with the area
+    of the mark as its box. For any other mark, and one that has that already, it is None. poppler and others leave it
+    out, and qpdf would then leave out the mark."""
+    if document.table(mark.get("/AP")):
         return None
+
     def numbers(value):
+        """Returns the numbers in an array."""
         return [side for side in map(document.value, document.row(value)) if isinstance(side, (int, float))]
 
+    kind = document.value(mark.get("/Subtype"))
+    if kind == "/Highlight":
+        return highlighted(numbers(mark.get("/QuadPoints")), numbers(mark.get("/C")))
+    if kind != "/Ink":
+        return None
     lines = [numbers(line) for line in document.row(mark.get("/InkList"))]
     box, border, colour = (numbers(mark.get(key)) for key in ("/Rect", "/Border", "/C"))
     wide = document.value(document.table(mark.get("/BS")).get("/W", border[2] if len(border) > 2 else 1))
     if len(box) != 4 or not isinstance(wide, (int, float)):
         return None
     ink = " ".join([*map(str, colour), STROKING[len(colour)]]) + " " if len(colour) in STROKING else ""
-    return drawing(box, ink + penned([list(zip(line[::2], line[1::2])) for line in lines if len(line) > 3], wide))
+    return drawing(box, ink + penned([list(zip(line[::2], line[1::2])) for line in lines if len(line) > 3], wide,
+                                     # poppler draws it so.
+                                     "0 J 0 j"))
+
+
+def highlighted(corners, colour):
+    """Returns the object of a highlight over areas, of which each has four corners, or None when it has none. It has
+    round ends, as poppler draws it."""
+    if len(corners) < 8 or len(corners) % 8 or len(colour) not in STROKING:
+        return None
+    parts, round_by = [], 0
+    for at in range(0, len(corners), 8):
+        (ax, ay), (bx, by), (cx, cy), (dx, dy) = zip(corners[at:at + 8:2], corners[at + 1:at + 8:2])
+        out = abs(ay - cy) / 4
+        round_by = max(round_by, out)
+        places = (cx, cy), (cx - out, cy + out), (ax - out, ay - out), (ax, ay), \
+            (bx, by), (bx + out, by - out), (dx + out, dy + out), (dx, dy)
+        parts.append("{} m {} {} {} c {} l {} {} {} c f".format(*(f"{x:.2f} {y:.2f}" for x, y in places)))
+    box = [min(corners[::2]) - round_by, min(corners[1::2]), max(corners[::2]) + round_by, max(corners[1::2])]
+    return drawing(box, " ".join(["/Over gs", *map(str, colour), STROKING[len(colour)].lower(), *parts]),
+                   Resources={"/ExtGState": {"/Over": {"/BM": "/Multiply"}}})
 
 
 def flattened(source):
@@ -451,21 +541,22 @@ def flattened(source):
     for page in document.pages:
         found = []
         for mark in filter(stays, document.row(document.table(page).get("/Annots"))):
-            drawn = inked(document, document.table(mark))
+            drawn = looks(document, document.table(mark))
             if drawn:
                 name = next(names)
                 changed[name] = drawn
-                mark = {**document.table(mark), "/AP": {"/N": name}}
+                mark = {**document.table(mark), "/AP": {"/N": name}, "/Rect": drawn["stream"]["dict"]["/BBox"]}
             found.append(mark)
         if document.row(document.table(page).get("/Annots")):
             changed[page] = {"value": {**document.table(page), "/Annots": found}}
     qpdf(*source, *changing(changed), "--generate-appearances", "--flatten-annotations=all", FLAT)
 
 
-def penned(strokes, wide):
-    """Returns the content that draws lines through these places with a round pen."""
+def penned(strokes, wide, pen="1 J 1 j"):
+    """Returns the content that draws lines through these places with a pen that is so wide, and round unless it is told
+    to be another."""
     lines = (" ".join(f"{x:.3f} {y:.3f} {'l' if at else 'm'}" for at, (x, y) in enumerate(line)) for line in strokes)
-    return f"{wide:.3f} w 1 J 1 j " + " ".join(line + " S" for line in lines)
+    return f"{wide:.3f} w {pen} " + " ".join(line + " S" for line in lines)
 
 
 def drawing(box, content, **more):
@@ -570,7 +661,7 @@ def main(path):
     request, source = begun(path)
     source, packing = unpacked(source)
     if request.get("hidden"):
-        print(json.dumps({"hidden": hidden(source)}))
+        print(json.dumps({"hidden": sorted({page for pages in hidden(source).values() for page in pages})}))
         return
     if request.get("flat"):
         flattened(source)

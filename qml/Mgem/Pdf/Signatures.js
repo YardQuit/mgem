@@ -62,13 +62,25 @@ function certificate(identity, moment) {
     ].join("\n");
 }
 
-/** Returns the lines of text of a signature by a certificate at a \a date, as signing.py writes them on the page. */
-function lines({ signer }, date) {
-    const two = number => String(number).padStart(2, "0"), ahead = -date.getTimezoneOffset(), far = Math.abs(ahead);
-    return [signer.name || signer.mail || signer.firm,
-        `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} `
-        + `${two(date.getHours())}:${two(date.getMinutes())} `
-        + `${ahead < 0 ? "-" : "+"}${two(Math.floor(far / 60))}:${two(far % 60)}`].filter(line => line);
+/** Returns what a document holds that is not shown here, by its kind as read.py tells it, for who is to sign it. */
+function unseen(kinds) {
+    const names = {
+        print: qsTr("marks that are only seen in print"),
+        layer: qsTr("parts that can be in a layer that is switched off"),
+        script: qsTr("scripts, which can change what other programs show"),
+        file: qsTr("attached files"),
+        form: qsTr("a second form of the kind XFA, which other programs can show in place of these pages")
+    };
+    const found = Object.keys(names).filter(kind => kinds[kind]).map(kind => "- " + names[kind]
+        + (kinds[kind].length ? " (" + pagesOf(kinds[kind]) + ")" : ""));
+    return [qsTr("The document holds what is not shown here, and you would sign that too:"), ...found, "",
+        qsTr("Go on only if you know what it is.")].join("\n");
+}
+
+// Returns the names of pages, by their numbers from 0. Of many only the first are named.
+function pagesOf(pages) {
+    const some = pages.slice(0, 10).map(page => page + 1).join(", ") + (pages.length > 10 ? "..." : "");
+    return pages.length === 1 ? qsTr("page %1").arg(some) : qsTr("pages %1").arg(some);
 }
 
 /** Returns why a document is not signed, for a problem of read.py's. The text is empty if it is not about signing. */
@@ -83,7 +95,16 @@ function refusal(problem) {
         swapped: qsTr("The certificate is not the one that was shown. Nothing was signed."),
         locked: qsTr("The document has a password or limits what may be done with it, and cannot be signed here."),
         forbidden: qsTr("The document does not allow any more signatures."),
-        unsigned: qsTr("No signature could be made that holds. Nothing was saved."),
+        unusable: qsTr("Nothing can be signed with this certificate here. Its key may be of a kind that is not known."),
+        damaged: qsTr("The document is not written as a PDF is to be, and other programs could show something else "
+            + "than is seen here. It cannot be signed."),
+        unclear: qsTr("Something in the document looks like a signature and is none, such as an attached signed "
+            + "document. Yours could not be checked beside it, so the document cannot be signed."),
+        noteless: qsTr("Someone who signed the document allows no notes and marks. Take yours back to sign it."),
+        unseen: qsTr("The signature would not be seen there. Nothing was saved. Choose another place."),
+        stopped: qsTr("Given up. Nothing was signed."),
+        unsigned: qsTr("No signature could be made that holds and leaves the document as it is shown. Nothing was "
+            + "saved."),
         signedown: qsTr("A signed document is saved as another file, never in place of the old one."),
         broken: qsTr("The document cannot be signed. It may be damaged.")
     }[problem] ?? "";

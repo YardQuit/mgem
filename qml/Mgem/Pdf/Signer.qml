@@ -34,6 +34,11 @@ Scope {
         picker.open("");
     }
 
+    /*! Closes its windows, without an answer. */
+    function close() {
+        picker.visible = locked.visible = shown.visible = false;
+    }
+
     // Tries a password on the file. Without one it is tried first, as not every file has one.
     function unlock(word: string) {
         ask({ do: "identity", path: path, password: word }, answer => {
@@ -86,7 +91,7 @@ Scope {
         property string look: "words"
 
         function give() {
-            const lines = look === "no" ? [] : Signatures.lines(identity, new Date());
+            const lines = look === "no" ? [] : identity.lines;
             const wish = { path: signer.path, password: password, certificate: identity.certificate, seen: null };
             signer.chosen(wish, lines, look === "drawn");
             visible = false;

@@ -89,6 +89,8 @@ FrameWindow {
     property var placing: null
     // Whether a certificate is being asked for, and what "save" of read.py is to sign with once it is known.
     property bool signing: false
+    // Nothing is changed in the document while it is being saved, or what was told about it goes for signing it.
+    readonly property bool held: saving || signing
     property var wish: null
     // From where links were followed, to go back.
     property var past: []
@@ -169,6 +171,7 @@ FrameWindow {
         gathering = false;
         changes = taken = stored = undone = [];
         rereading = signing = false;
+        signer.close();
         wish = null;
         signatures = [];
         signers.visible = false;
@@ -183,7 +186,7 @@ FrameWindow {
     /*! Reads the file again, and asks first when something is not saved. */
     function readAgain() {
         settleField();
-        if (saving)
+        if (held)
             return;
         if (changed) {
             rereading = true;
@@ -222,7 +225,7 @@ FrameWindow {
     /*! Shows all pages small, to be moved, turned and taken out. */
     function arrange() {
         // After saving, the new file is not read at once.
-        if (!sizes.length || arranging || !reader.opened)
+        if (!sizes.length || arranging || signing || !reader.opened)
             return;
         settleField();
         notice = "";
@@ -257,7 +260,7 @@ FrameWindow {
 
     // Goes back to the pages at full size. What was asked about saving them is no longer a question.
     function stopArranging() {
-        for (const window of [signature, final, over, outside])
+        for (const window of [hiding, signature, final, over, outside])
             window.visible = false;
         if (picker.saving)
             picker.visible = false;
@@ -271,7 +274,7 @@ FrameWindow {
     /*! Saves the document as it was changed and its pages arranged, after asking for a name. */
     function save() {
         settleField();
-        if (saving || !arranging && !changed)
+        if (held || !arranging && !changed)
             return;
         // Some of it would be left in the file.
         if (gathering) {
@@ -320,7 +323,7 @@ FrameWindow {
     /*! Signs the document as it is now with a certificate, and saves it as another file. */
     function signDocument() {
         settleField();
-        if (saving || arranging || !sizes.length)
+        if (held || arranging || !sizes.length)
             return;
         if (gathering) {
             tell(refusals.gathering);
@@ -329,10 +332,14 @@ FrameWindow {
         notice = "";
         signing = true;
         askWorking({ do: "signable" }, answer => {
+            hiding.kinds = answer.unseen ?? {};
+            hiding.signed = answer.signed === true;
             if (answer.problem)
                 tell(reasonFor(answer.problem));
+            else if (Object.keys(hiding.kinds).length)
+                hiding.visible = true;
             else
-                warn(answer.signed);
+                warn(hiding.signed);
         });
     }
 
@@ -447,7 +454,7 @@ FrameWindow {
     // A question was answered or not. If nothing is being saved, the window is not being left any more.
     function settle() {
         if (saving || placing || signer.open || drawer.visible
-            || [signature, final, picker, over, outside].some(window => window.visible))
+            || [hiding, signature, final, picker, over, outside].some(window => window.visible))
             return;
         // Nothing is to know the password any longer.
         signing = false;
@@ -631,7 +638,7 @@ FrameWindow {
     function enterField(entry: var) {
         settleField();
         // What is filled in while the document is saved would not be in it.
-        if (saving)
+        if (held)
             return;
         if (entry.kind === "push") {
             notice = qsTr("This button would start something. It is not pressed.");
@@ -653,7 +660,7 @@ FrameWindow {
     // Shows the words of a note below an area of a page, to be written there. \a then takes them when they change.
     function write(page: int, area: var, text: string, fixed: bool, then: var) {
         settleField();
-        if (saving)
+        if (held)
             return;
         begin({ page: page, area: [area[0], area[1], Math.max(area[2], noteWidth / scale),
                                    area[3] + (noteHeight + 12) / scale], under: area,
@@ -680,7 +687,7 @@ FrameWindow {
     /*! Takes a mark away. */
     function removeMark(entry: var) {
         settleField();
-        if (saving)
+        if (held)
             return;
         if (entry.fixed)
             notice = qsTr("This mark cannot be changed.");
@@ -691,7 +698,7 @@ FrameWindow {
     /*! Highlights what is selected, with some words to it or none. */
     function highlight(chosen: var, text: string) {
         settleField();
-        if (saving)
+        if (held)
             return;
         deselect();
         add({ mark: "highlight", parts: Pages.parts(sizes, chosen.from, chosen.to), style: chosen.style, text: text },
@@ -726,14 +733,14 @@ FrameWindow {
     function redact(places: var, stay: bool) {
         settleField();
         const some = stay ? places : Redaction.fresh(black, places);
-        if (!saving && some.length)
+        if (!held && some.length)
             add({ mark: stay ? "spare" : "redact", places: some });
     }
 
     /*! Marks the selected text to become black. */
     function redactSelected() {
         settleField();
-        if (!selection || saving || gathering)
+        if (!selection || held || gathering)
             return;
         gathering = true;
         learn(true, parts => {
@@ -757,7 +764,7 @@ FrameWindow {
     /*! Marks every place with the text in the bar to become black, also in fields and stamps. */
     function redactAll() {
         const text = bar.text;
-        if (text.trim() === "" || saving || gathering)
+        if (text.trim() === "" || held || gathering)
             return;
         settleField();
         reader.forget("find");
@@ -817,7 +824,7 @@ FrameWindow {
     // Shows a box with a drawing and lines of text on a page, to be moved and sized. \a then takes its area.
     function place(drawing: var, lines: var, then: var) {
         settleField();
-        if (saving)
+        if (saving || signing && !lines.length)
             return;
         stopBoxing();
         deselect();
@@ -962,7 +969,7 @@ FrameWindow {
     /*! Takes back the last change. */
     function undo() {
         settleField();
-        if (saving || !changes.length)
+        if (held || !changes.length)
             return;
         undone = undone.concat([changes[changes.length - 1]]);
         change(changes.slice(0, -1));
@@ -971,7 +978,7 @@ FrameWindow {
     /*! Makes the change again that was taken back last. */
     function redo() {
         settleField();
-        if (saving || !undone.length)
+        if (held || !undone.length)
             return;
         const again = undone[undone.length - 1];
         undone = undone.slice(0, -1);
@@ -1150,7 +1157,10 @@ FrameWindow {
 
     title: path === "" ? qsTr("PDF") : Listing.shown(Listing.nameOf(Listing.uriOf(path)))
         + (changed ? " *" : "")
-    info: notice || (saving ? qsTr("Working...") : arranging ? qsTr("Pages: %1, chosen: %2").arg(grid.order.length)
+    info: notice || (saving && wish ? (reader?.done >= 0
+            ? qsTr("Looking at the pages before signing: %1 %.").arg(Math.floor(reader.done * 100))
+            : qsTr("Signing...")) + " " + qsTr("Escape gives it up.")
+        : saving ? qsTr("Working...") : arranging ? qsTr("Pages: %1, chosen: %2").arg(grid.order.length)
         .arg(grid.chosen.length) : "") || mouse.hint || (sizes.length
         ? qsTr("Page %1 of %2").arg(current + 1).arg(sizes.length) + "  " + Math.round(scale / paper * 100) + " %"
             + (black.length ? "  " + qsTr("To be redacted: %1").arg(black.length) : "")
@@ -1432,7 +1442,7 @@ FrameWindow {
         Button {
             objectName: "redactall"
             text: qsTr("Redact all")
-            enabled: bar.text.trim() !== "" && !win.saving && !win.gathering
+            enabled: bar.text.trim() !== "" && !win.held && !win.gathering
             pixels: win.pixels
             onClicked: win.redactAll()
         }
@@ -1528,7 +1538,9 @@ FrameWindow {
         enabled: !win.arranging && !menu.visible
         sequences: [StandardKey.Cancel]
         onActivated: {
-            if (win.field) {
+            if (win.saving && win.wish) {
+                win.reader.giveUp();
+            } else if (win.field) {
                 win.leaveField();
             } else if (win.placing) {
                 win.leavePlacing();
@@ -1563,7 +1575,7 @@ FrameWindow {
         MenuItem {
             text: qsTr("Read again")
             keys: "F5"
-            enabled: win.path !== "" && !win.arranging
+            enabled: win.path !== "" && !win.arranging && !win.held
             onTriggered: win.readAgain()
         }
         MenuItem {
@@ -1575,12 +1587,12 @@ FrameWindow {
         MenuItem {
             text: qsTr("Save as...")
             keys: "^S"
-            enabled: (win.changed || editor.changed) && !win.saving
+            enabled: (win.changed || editor.changed) && !win.held
             onTriggered: win.save()
         }
         MenuItem {
             text: qsTr("Sign with certificate...")
-            enabled: win.sizes.length > 0 && !win.arranging && !win.saving
+            enabled: win.sizes.length > 0 && !win.arranging && !win.held
             onTriggered: win.signDocument()
         }
         MenuItem { line: true }
@@ -1588,7 +1600,7 @@ FrameWindow {
     }
 
     component PdfItem: MenuItem { enabled: win.sizes.length > 0 && !win.arranging }
-    component PagesItem: MenuItem { enabled: win.arranging && grid.chosen.length > 0 && !win.saving }
+    component PagesItem: MenuItem { enabled: win.arranging && grid.chosen.length > 0 && !win.held }
 
     AppMenu {
         id: editMenu
@@ -1597,13 +1609,13 @@ FrameWindow {
         MenuItem {
             text: qsTr("Undo")
             keys: "^Z"
-            enabled: !win.arranging && !win.saving && (win.changes.length > 0 || editor.changed)
+            enabled: !win.arranging && !win.held && (win.changes.length > 0 || editor.changed)
             onTriggered: win.undo()
         }
         MenuItem {
             text: qsTr("Redo")
             keys: "^Y"
-            enabled: !win.arranging && !win.saving && win.undone.length > 0
+            enabled: !win.arranging && !win.held && win.undone.length > 0
             onTriggered: win.redo()
         }
         MenuItem { line: true }
@@ -1611,30 +1623,30 @@ FrameWindow {
         MenuItem {
             text: qsTr("Highlight")
             keys: "^H"
-            enabled: win.selection !== null && !win.saving
+            enabled: win.selection !== null && !win.held
             onTriggered: win.highlight(win.selection, "")
         }
         MenuItem {
             text: qsTr("Add note...")
             keys: "^M"
-            enabled: win.sizes.length > 0 && !win.arranging && !win.saving
+            enabled: win.sizes.length > 0 && !win.arranging && !win.held
             onTriggered: win.annotate()
         }
         MenuItem {
             text: qsTr("Draw signature...")
-            enabled: win.sizes.length > 0 && !win.arranging && !win.saving
+            enabled: win.sizes.length > 0 && !win.arranging && !win.held
             onTriggered: drawer.open()
         }
         MenuItem {
             text: qsTr("Redact")
             keys: "^E"
-            enabled: win.selection !== null && !win.saving && !win.gathering
+            enabled: win.selection !== null && !win.held && !win.gathering
             onTriggered: win.redactSelected()
         }
         MenuItem {
             text: qsTr("Redact with boxes")
             keys: "Shift+^E"
-            enabled: win.sizes.length > 0 && !win.arranging && !win.saving
+            enabled: win.sizes.length > 0 && !win.arranging && !win.held
             checked: win.boxing
             onTriggered: win.boxing ? win.stopBoxing() : win.startBoxing()
         }
@@ -1805,6 +1817,19 @@ FrameWindow {
             else
                 Qt.callLater(() => { win.rereading = false; if (!given) win.closing = false; });
         }
+    }
+
+    Question {
+        id: hiding
+        // What the document holds that is not shown, as read.py tells it, and whether someone has signed it.
+        property var kinds: ({})
+        property bool signed: false
+        pausing: true
+        title: qsTr("Not all is shown")
+        text: Signatures.unseen(kinds)
+        answer: qsTr("Go on")
+        onAnswered: win.warn(signed)
+        onVisibleChanged: Qt.callLater(win.settle)
     }
 
     Question {

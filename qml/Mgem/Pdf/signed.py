@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Finds the signatures in a PDF by its bytes alone, and has them checked by signatures.py in a sandbox."""
+"""Finds the signatures in a PDF by its bytes alone, and has them checked by signatures.py and proof.py, each in a
+sandbox of its own."""
 import contextlib
 import errno
+import hashlib
 import os
 import re
 
 from answers import moment, signature
-from sandbox import MOST_MEMORY, MOST_TEXT, PATIENCE, Refused, Sandbox
+from sandbox import HERE, MOST_MEMORY, MOST_TEXT, PATIENCE, Refused, Sandbox
 
 # Signatures in one document that are checked, digits of one, and bytes looked at on either side of these.
 MOST_SIGNATURES = 100
@@ -28,15 +30,15 @@ ISSUERS = "/etc/pki/ca-trust/extracted/pem/email-ca-bundle.pem"
 
 
 class SignedFile:
-    """An open PDF and what it has of signatures, if any."""
+    """An open PDF and what it has of signatures, if any. With a folder for a copy there is also a file that is to be
+    shown, printed and saved."""
 
-    def __init__(self, file, folder):
-        self.file = file
-        # Where a copy can be made.
-        self.folder = folder
+    def __init__(self, file, folder=None):
+        self.file, self.folder = file, folder
+        # The SHA-256 of the file as it was read here.
+        self.digest = None
         self.found = self.signings()
-        # The file that is to be shown, printed and saved.
-        self.shown = self.without_digits()
+        self.shown = self.without_digits() if folder else None
 
     def signings(self):
         """Returns what the file has of signatures, in the order of the places where they end: for each its "range" as
@@ -46,13 +48,16 @@ class SignedFile:
         file, as a program that reads the PDF could be led astray by it, and later parts of the file can hide it. Of
         more than MOST_SIGNATURES one too many is told, and none is clear."""
         size, piece, found = os.fstat(self.file).st_size, 1 << 20, []
+        digest = hashlib.sha256()
         for at in range(0, size, piece):
             data = os.pread(self.file, piece + 200, at)
+            digest.update(data[:piece])
             place = data.find(b"/ByteRange")
             while 0 <= place < piece and len(found) <= MOST_SIGNATURES:
                 fits = RANGE.match(data, place)
                 found.append([int(side) for side in fits.groups()] if fits else None)
                 place = data.find(b"/ByteRange", place + 1)
+        self.digest = digest.hexdigest()
         covered = [signed[1] + signed[3] for signed in found if signed]
         # One that cannot be read could be the one that tells of a trick.
         clear, answers = len(covered) == len(found) <= MOST_SIGNATURES, []
@@ -113,13 +118,6 @@ class SignedFile:
                 entry["clear"] = False
             return self.file
 
-    def forget(self):
-        """Takes away the copy that is shown."""
-        if self.shown != self.file:
-            os.close(self.shown)
-            os.unlink(os.path.join(self.folder, "shown.pdf"))
-            self.shown = self.file
-
     def with_digits(self, new):
         """Puts the digits of the signatures back in a file that is the document as it is shown with more after it."""
         with open(new.name, "r+b") as file:
@@ -137,9 +135,21 @@ class SignedFile:
         after = re.split(rb"\bendobj\b", os.pread(self.file, min(rest, MOST_AROUND), second))
         return before[-1] + after[0]
 
-    def checked(self):
-        """Returns what "signatures" of read.py tells of them. openssl gets the parts of the file that they are for, in
-        a sandbox where nothing reads the PDF."""
+    def alone(self, password):
+        """Returns whether the digits of the signatures are nothing else in the document, such as a part of a picture.
+        Who has changed them then has changed the document, and the signatures hold all the same."""
+        size = os.fstat(self.file).st_size
+        # For a copy and for what is in it.
+        sandbox = Sandbox(self.file, "proof.py", room=min(3 * size + 200_000_000, MOST_MEMORY),
+                          beside={name: os.path.join(HERE, name) for name in ("rewrite.py", "append.py")})
+        with contextlib.suppress(Refused):
+            places = [entry["range"][1:3] for entry in self.found if entry["end"]]
+            return sandbox.told({"password": password, "digits": places}, MOST_TEXT)["holds"] is True
+        return False
+
+    def checked(self, password=None):
+        """Returns what "signatures" of read.py tells of them, of a document with this password. openssl gets the parts
+        of the file that they are for, in a sandbox where nothing reads the PDF."""
         asked = [entry for entry in self.found if entry["end"] and entry["kind"] in KINDS][-MOST_SIGNATURES:]
         states = []
         if asked:
@@ -151,6 +161,8 @@ class SignedFile:
                 if isinstance(told, list) and len(told) == len(asked):
                     states = [signature(entry) for entry in told]
         # None of them is taken for checked when that went wrong.
+        if any(state["state"] == "unchanged" for state in states) and not self.alone(password):
+            states = []
         states = iter(states or [{"state": "unchecked"}] * len(asked))
         answers = []
         for entry in self.found:

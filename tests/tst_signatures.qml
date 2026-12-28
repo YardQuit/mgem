@@ -68,18 +68,20 @@ TestCase {
             .startsWith("This computer does not know who issued"));
     }
 
-    function test_lines() {
-        const at = new Date(2026, 0, 2, 3, 4);
-        const [name, time] = Signatures.lines(good, at);
-        compare(name, "Anna");
-        verify(/^2026-01-02 03:04 [+-]\d\d:\d\d$/.test(time), time);
-        compare(new Date(time.replace(" ", "T").replace(" ", "")).getTime(), at.getTime());
-        compare(Signatures.lines({ signer: { name: "", firm: "Firm", mail: "" } }, at)[0], "Firm");
+    function test_unseen() {
+        const text = Signatures.unseen({ print: [2], script: [], layer: Array.from({ length: 12 }, (_, at) => at) });
+        const lines = text.split("\n");
+        compare(lines[1], "- marks that are only seen in print (page 3)");
+        compare(lines[2], "- parts that can be in a layer that is switched off "
+            + "(pages 1, 2, 3, 4, 5, 6, 7, 8, 9, 10...)");
+        compare(lines[3], "- scripts, which can change what other programs show");
+        verify(!text.includes("attached") && !text.includes("XFA"));
+        verify(Signatures.unseen({ file: [0, 4], form: [] }).includes("attached files (pages 1, 5)\n- a second form"));
     }
 
     function test_refusal() {
         for (const problem of ["wrong", "nokey", "unread", "expired", "early", "unfit", "swapped", "locked",
-                "forbidden", "unsigned", "broken"])
+                "forbidden", "unsigned", "broken", "unusable", "damaged", "unclear", "noteless", "unseen", "stopped"])
             verify(Signatures.refusal(problem).endsWith("."), problem);
         compare(Signatures.refusal("full"), "", "that is told as for any document");
     }
