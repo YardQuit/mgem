@@ -11,6 +11,10 @@
 #   pdf.sh form     filling in forms by the script, and saving them
 #   pdf.sh fields   filling in forms in the window
 #   pdf.sh undo     taking that back, and what is asked before it is lost
+#   pdf.sh notes    highlighting and notes by the script, and saving them
+#   pdf.sh marks    highlighting and notes in the window
+#   pdf.sh theirs   changing and removing the notes of another program there
+#   pdf.sh late     what is typed while the name is asked for, or while the reader has stopped
 #   pdf.sh pages    moving, turning and taking out pages in the window
 #   pdf.sh several  doing so with several at once
 #   pdf.sh keep     saving them there, and what is asked before
@@ -49,7 +53,7 @@ file() {
     check "a page is drawn" \
         "$(ask "$plain" '.[1].picture' "$open" '{"do":"draw","page":0,"width":800,"height":1200}')" 1
     check "and gone when the reader ends" "$(ls "$work/out")" ""
-    (printf '%s\n' "$open" '{"do":"draw","page":0,"width":800,"height":1200}'; sleep 2) \
+    (printf '%s\n' "$open" '{"do":"draw","page":0,"width":800,"height":1200}'; sleep 4) \
         | python3 -I "$reader" "$plain" "$work/out" > /dev/null &
     sleep 1.5
     check "in its colours" "$(colour "$work/out"/*/1.bmp 660 1060)" ff0000
@@ -274,7 +278,7 @@ form() {
     before="$(md5sum < "$blank")"
     check "the file stays as it is" "$(ask "$blank" '.[-1]' "$open" "$(fill "$full")") $(md5sum < "$blank")" "{} $before"
     draw='{"do":"draw","page":0,"width":300,"height":400}'
-    (printf '%s\n' "$open" "$(fill "[$agree,true]")" "$draw"; sleep 2) | python3 -I "$reader" "$blank" "$work/out" > /dev/null &
+    (printf '%s\n' "$open" "$(fill "[$agree,true]")" "$draw"; sleep 4) | python3 -I "$reader" "$blank" "$work/out" > /dev/null &
     sleep 1.5; check "it is seen on the page" "$(colour "$work/out"/*/1.bmp 30 130)" 000000; wait $!
     check "a field that is not there" "$(ask "$blank" '[.[2].problem, .[3].fields[0].value]' "$open" "$(fill "[$name,\"A\"]")" \
         "$(fill "[$name,\"A\"],[$agree,true],[999,\"B\"]")" '{"do":"fields","page":0}' | jq -c .)" '["broken","A"]'
@@ -348,6 +352,114 @@ PY
     mkdir /var/tmp/mgem-pdf-old /var/tmp/mgem-pdf-now; touch /var/tmp/mgem-pdf-old/filled.pdf; touch -d "2 hours ago" /var/tmp/mgem-pdf-old
     ask "$blank" . "$open" > /dev/null
     check "what a save that was killed left is cleared away" "$(ls /var/tmp | grep mgem)" mgem-pdf-now; rmdir /var/tmp/mgem-pdf-now
+    check "nothing is left behind" "$(ls -A /var/tmp | grep -c mgem)" 0
+}
+
+notes() {
+    local open='{"do":"open"}' plain="$work/plain.pdf" theirs="$work/notes.pdf" new="$work/new.pdf"
+    fill() { echo "{\"do\":\"fill\",\"changes\":[$1]}"; }
+    store() { echo "{\"do\":\"save\",\"uri\":\"file://${2:-$new}\",\"how\":\"any\"${1:+,\"pages\":$1}}"; }
+    # What jq makes of the marks on the first page, or on the page $page.
+    marks() { ask "$1" ".[-1].marks | $2" "${unlock:-$open}" "${@:3}" "{\"do\":\"marks\",\"page\":${page:-0}}"; }
+    light() { echo "{\"mark\":\"highlight\",\"style\":\"letters\",\"text\":\"${2:-}\",\"parts\":[$1]}"; }
+    note() { echo "{\"mark\":\"note\",\"page\":$1,\"at\":[$2],\"text\":\"$3\"}"; }
+    quick='{"page":0,"start":[79,55],"end":[124,55]}'; wide='{"page":1,"start":[0,0],"end":[600,400]}'
+    brief='map(.kind + ":" + .text) | join(" ")'
+
+    check "the marks of another program are told" "$(marks "$theirs" 'map([.kind, .text, .fixed])')" \
+        '[["note","Theirs",false],["note","Locked",true],["underline","",false]]'
+    check "and where they are" "$(marks "$theirs" 'map(.area | map(floor))')" "[[50,76,24,24],[50,276,24,24],[50,380,100,20]]"
+    check "words are highlighted" "$(marks "$plain" "$brief" "$(fill "$(light "$quick" "Žofie 日本")")")" '"highlight:Žofie 日本"'
+    check "just those" "$(marks "$plain" '.[0].area | .[0] > 70 and .[0] < 82 and .[2] > 40 and .[2] < 60 and .[3] < 30' \
+        "$(fill "$(light "$quick")")")" true
+    check "on several pages, with the words on the first" "$(marks "$plain" "$brief" "$(fill "$(light "$quick,$wide" Here)")") $(
+        page=1 marks "$plain" "$brief" "$(fill "$(light "$quick,$wide" Here)")")" '"highlight:Here" "highlight:"'
+    check "words where there is no text become a note" "$(marks "$plain" '.[0] | [.kind, .text, (.area[:2] | map(floor))]' \
+        "$(fill "$(light '{"page":0,"start":[300,400],"end":[310,410]}' Kept)")")" '["note","Kept",[300,400]]'
+    check "one that poppler cannot change is locked, and so is a long one" "$(marks "$work/loose.pdf" \
+        'map([(.text | length), .fixed])')" '[[4,false],[5,true],[100000,true]]'
+    check "none is larger than the page" "$(marks "$work/loose.pdf" '.[0].area | map(floor)')" "[0,576,400,24]"
+    for what in remove 'text","text":"New'; do
+        check "a loose one is not changed by $what" "$(ask "$work/loose.pdf" '.[1].problem' "$open" \
+            "$(fill "{\"page\":0,\"place\":1,\"mark\":\"$what\"}")")" '"broken"'
+    done
+    check "one after it is found" "$(marks "$work/loose.pdf" 'map(.text | length)' "$(fill "$(note 0 9,9 abc)")" \
+        "$(fill "$(note 0 9,9 abc),{\"mark\":\"remove\",\"page\":0,\"place\":0}")")" "[5,100000,3]"
+    state="$(ask "$theirs" '.[0].state' "$open")"
+    again() { echo "{\"do\":\"open\",\"state\":$state,\"changes\":[${1:-}]}"; }
+    check "it is opened again with its changes" "$(unlock="$(again "$(note 0 9,9 New)")" marks "$theirs" "$brief")" \
+        '"note:Theirs note:Locked underline: note:New"'
+    cp "$theirs" "$work/kept.pdf"; echo "% more" >> "$theirs"
+    check "but not when it is another file" "$(ask "$theirs" '.[0].problem' "$(again)")" '"altered"'; mv "$work/kept.pdf" "$theirs"
+    check "where there is no text nothing is" "$(ask "$plain" '[.[1].problem, .[2].marks]' "$open" \
+        "$(fill "$(light '{"page":0,"start":[300,400],"end":[310,410]}')")" '{"do":"marks","page":0}')" '["broken",[]]'
+    draw='{"do":"draw","page":0,"width":400,"height":600}'
+    (printf '%s\n' "$open" "$(fill "$(light "$quick")")" "$draw"; sleep 4) | python3 -I "$reader" "$plain" "$work/out" > /dev/null &
+    sleep 1.5; check "it is seen on the page, and only there" "$(colour "$work/out"/*/1.bmp 100 47) $(
+        colour "$work/out"/*/1.bmp 60 47)" "ffea00 ffffff"; wait $!
+    check "a note has its place" "$(marks "$plain" '.[0] | [(.area | map(floor)), .text]' "$(fill "$(note 0 100,200 "One\nTwo")")")" \
+        '[[100,200,24,24],"One\nTwo"]'
+    check "and stays on the page" "$(marks "$plain" 'map(.area[:2] | map(floor))' "$(fill "$(note 0 399,599 a),$(note 0 -5,-5 b)")")" "[[376,576],[0,0]]"
+    check "on a turned page too" "$(page=1 marks "$work/form.pdf" '.[0].area | map(floor)' "$(fill "$(note 1 100,200 a)")")" "[100,200,24,24]"
+    check "other words" "$(marks "$theirs" "$brief" "$(fill '{"mark":"text","page":0,"place":0,"text":"Mine"}')")" \
+        '"note:Mine note:Locked underline:"'
+    gone='{"mark":"remove","page":0,"place":0}'
+    check "a mark is taken away" "$(marks "$theirs" "$brief" "$(fill "$gone")")" '"note:Locked underline:"'
+    check "and is there again with a shorter list" "$(marks "$theirs" "$brief" "$(fill "$gone")" "$(fill "")")" \
+        '"note:Theirs note:Locked underline:"'
+    check "places are those of the list by then" "$(marks "$theirs" "$brief" "$(fill "$gone,$gone,$(note 0 9,9 New),$gone")")" '"note:New"'
+    for wrong in '{"mark":"note","page":9,"at":[1,1],"text":"a"}' '{"mark":"note","page":0,"at":[1],"text":"a"}' \
+        '{"mark":"remove","page":0,"place":-1}' '{"mark":"remove","page":0,"place":7}' '{"mark":"text","page":0,"place":0}' \
+        '{"mark":"draw"}' '{"mark":"highlight","style":"other","parts":[],"text":""}' '{}' '5'; do
+        check "no change such as $wrong" "$(ask "$theirs" '[.[1].problem, (.[2].marks | length)]' "$open" "$(fill "$wrong")" \
+            '{"do":"marks","page":0}')" '["broken",3]'
+    done
+
+    all="$(light "$quick,$wide" "Žofie 日本"),$(note 0 100.123,200.456 "One\nTwo")"
+    kept='"highlight:Žofie 日本 note:One\nTwo"'
+    check "they are saved" "$(ask "$plain" '.[-1].path' "$open" "$(fill "$all")" "$(store)")" "\"$new\""
+    check "and there when it is opened again" "$(marks "$new" "$brief") $(page=1 marks "$new" "$brief")" "$kept \"highlight:\""
+    check "after what was in the file" "$(cmp -n "$(stat -c %s "$plain")" "$plain" "$new" && echo same)" same
+    check "sound" "$(qpdf --check "$new" > /dev/null 2>&1; echo $?)" 0
+    check "without a name of anybody" "$(qpdf --qdf "$new" - | grep -acE '^ */T ')" 0
+    ask "$plain" . "$open" "$(fill "$all")" "$(store "[[1,90],[0,0]]")" > /dev/null
+    check "together with pages that were moved" "$(marks "$new" "$brief") $(page=1 marks "$new" "$brief")" "\"highlight:\" $kept"
+    ask "$theirs" . "$open" "$(fill "$gone")" "$(store "[[0,0]]")" > /dev/null
+    check "what was taken away is gone from the pages" "$(marks "$new" "$brief") $(qpdf --qdf "$new" - | grep -ac Theirs)" \
+        '"note:Locked underline:" 0'
+    field="$(ask "$work/form.pdf" '.[-1].fields[0].field' "$open" '{"do":"fields","page":0}')"
+    ask "$work/form.pdf" . "$open" "$(fill "[$field,\"A\"],$(note 0 9,9 New)")" "$(store)" > /dev/null
+    check "together with a form" "$(marks "$new" "$brief") $(ask "$new" '.[-1].fields[0].value' "$open" '{"do":"fields","page":0}')" \
+        '"note:New" "A"'
+    unlock='{"do":"open","password":"sesame"}'
+    ask "$work/locked.pdf" . "$unlock" "$(fill "$(note 0 9,9 Secret)")" "$(store)" > /dev/null
+    check "in a locked document too" "$(marks "$new" "$brief") $(grep -ac Secret "$new")" '"note:Secret" 0'; unlock=""
+
+    # The sandbox is ended between two requests, and then another document comes out than what was asked for.
+    mkdir -p "$work/other"; cp -r "$scripts/Pdf" "$scripts/Files" "$work/other/"
+    sed -i 's/^        name = request\["do"\]$/&\n        if name == "links": self.sandbox.stop()/' "$work/other/Pdf/read.py"
+    check "a new sandbox has them" "$(reader="$work/other/Pdf/read.py" marks "$plain" "$brief" "$(fill "$all")" \
+        '{"do":"links","page":0}')" "$kept"
+    sed -i 's/^    reader.fill(request\["changes"\])$/    pass/' "$work/other/Pdf/inside.py"
+    # Both sandboxes leave out what was asked for.
+    cp -r "$work/other" "$work/both"; cp "$scripts/Pdf/inside.py" "$work/both/Pdf/"
+    sed -i 's/^        page.add_annot(mark)$/        pass/; s/^        loose.append(False)$/        pass/' "$work/both/Pdf/inside.py"
+    check "nor are words that were lost on the way" "$(reader="$work/both/Pdf/read.py" ask "$plain" '.[-1].problem' "$open" \
+        "$(fill "$(note 0 9,9 Lost)")" "$(store "" "$work/wrong.pdf")")" '"broken"'
+    check "a document that came out without them is not saved" "$(reader="$work/other/Pdf/read.py" ask "$plain" '.[-1].problem' "$open" \
+        "$(fill "$all")" "$(store "" "$work/wrong.pdf")") $(ls "$work/wrong.pdf" 2> /dev/null)" '"broken" '
+    cat > "$work/other/Pdf/inside.py" <<'PY'
+import json, sys
+def answer(**what): print(json.dumps({**what, "bytes": 0}), flush=True)
+sys.stdin.readline(); answer(pages=[[100, 100]], title="")
+good = {"area": [0, 0, 1, 1], "kind": "note", "text": "", "fixed": False}
+for line, part in zip(sys.stdin, [PART]): answer(marks=[{**good, **part}])
+PY
+    for part in '{"kind": "file"}' '{"area": 5}' '{"text": None}' '{}'; do
+        cp -r "$work/other" "$work/part"; sed -i "s/PART/$part/" "$work/part/Pdf/inside.py"
+        check "a mark with $part" "$(reader="$work/part/Pdf/read.py" ask "$plain" '.[1].problem // "fine"' "$open" \
+            '{"do":"marks","page":0}')" "$([ "$part" = '{}' ] && echo '"fine"' || echo '"broken"')"; rm -r "$work/part"
+    done
     check "nothing is left behind" "$(ls -A /var/tmp | grep -c mgem)" 0
 }
 
@@ -471,6 +583,8 @@ locked() {
     wtype sesame; wtype -k Return; sleep 1.2; check "the password opens it" "$(titles) $(seen pdf-locked 640 400)" "locked.pdf ffffff"
     empty="$(mark 260 110 700 560)"; wtype -k F5; sleep 1; wtype sesame; wtype -k Return; sleep 1.2
     check "it can be read again" "$(titles) $(mark 260 110 700 560)" "locked.pdf $empty"
+    point 640 400; click right; sleep 0.5; type -k Escape; sleep 0.3
+    check "Escape closes the menu and not the window" "$(titles)" locked.pdf
     check "there are no complaints" "$(complaints)" ""
 }
 
@@ -524,6 +638,69 @@ undo() {
         ' ["late","Old",true,false,false,[0],[],"Fixed","",false,"",""]'
     show "$work/form.pdf"; point $(on 30 130); click; sleep 0.4; wtype -k F5; sleep 0.6; type -k Tab -k Tab -k space; sleep 1.2
     check "what is given up is gone" "$(titles)" form.pdf
+    check "there are no complaints" "$(complaints)" ""
+}
+
+# Prints the marks on the first page of a file.
+told() { ask "$1" '[.[-1].marks[] | .kind + ":" + .text]' '{"do":"open"}' '{"do":"marks","page":0}'; }
+
+marks() {
+    local copy="$work/plain copy.pdf"
+    show "$work/plain.pdf"; drag $(at 79 55) $(at 124 55); sleep 0.6; wtype -M ctrl h; sleep 0.8
+    check "what is selected is highlighted" "$(seen pdf-highlight $(at 80 47)) $(titles)" "ffea00 plain.pdf *"
+    wtype -M ctrl z; sleep 0.8; check "and no longer" "$(seen pdf-highlight $(at 80 47)) $(titles)" "ffffff plain.pdf"
+    wtype -M ctrl y; sleep 0.8; check "and again" "$(seen pdf-highlight $(at 80 47))" ffea00
+    drag $(at 41 85) $(at 80 85); sleep 0.6; wtype -M ctrl m; sleep 0.6; wtype "A word"; sleep 0.2
+    seen pdf-note 0 0 > /dev/null; point $(at 300 450); click; sleep 0.8
+    point $(at 250 240); click right; sleep 0.5; seen pdf-menu 0 0 > /dev/null; type -k Escape; wtype -M ctrl m; sleep 0.6
+    wtype "First"; wtype -k Return; wtype "Second"; point $(at 100 450); click; sleep 0.8
+    check "a note has its sign on the page" "$(seen pdf-sign $(at 253 252))" ffea00
+    point $(at 260 250); click; sleep 0.6; wtype -M ctrl a; wtype gone; wtype -k Escape; sleep 0.4
+    point $(at 260 250); click; sleep 0.6; wtype -M ctrl -k End; wtype " more"
+    # The words that are still being typed are saved too.
+    wtype -M ctrl s; sleep 1.2; wtype -k Return; sleep 2.4
+    check "they are saved, and Escape leaves words as they were" "$(titles) $(told "$copy")" \
+        'plain copy.pdf ["highlight:","highlight:A word","note:First\nSecond more"]'
+    drag $(at 200 400) $(at 260 420); sleep 0.5; wtype -M ctrl h; sleep 0.8
+    check "where there is no text nothing changes" "$(titles)" "plain copy.pdf"
+    check "there are no complaints" "$(complaints)" ""
+}
+
+# Prints where a place on the page of notes.pdf is on the screen.
+over() { echo $((243 + $1 * 1945 / 1000)) $((94 + $2 * 1945 / 1000)); }
+
+theirs() {
+    show "$work/notes.pdf"; point $(over 62 88); click; sleep 0.6; seen pdf-theirs 0 0 > /dev/null
+    wtype -M ctrl -k End; wtype " and mine"; point $(over 300 250); click; sleep 0.8
+    check "a note of another program can be changed" "$(titles)" "notes.pdf *"
+    wtype -M ctrl s; sleep 1.2; wtype -k Return; sleep 2.2
+    check "and is saved" "$(told "$work/notes copy.pdf")" '["note:Theirs and mine","note:Locked","underline:"]'
+    point $(over 62 288); click; sleep 0.6; wtype -k x; seen pdf-reading 0 0 > /dev/null; point $(over 300 250); click; sleep 0.5
+    wtype -k Home; sleep 0.4; point $(over 62 288); click right; sleep 0.5; type -k Down -k Down -k Return; sleep 0.8
+    check "one that is locked can only be read" "$(titles)" "notes copy.pdf"
+    point $(over 62 88); click right; sleep 0.5; seen pdf-remove 0 0 > /dev/null; type -k Down -k Down -k Return; sleep 0.8
+    check "a mark is taken away by the menu" "$(titles)" "notes copy.pdf *"
+    wtype -M ctrl z; sleep 0.8; check "and comes back" "$(titles)" "notes copy.pdf"
+    point $(over 62 88); click; sleep 0.6; wtype -M ctrl a; wtype -k BackSpace; seen pdf-emptied 0 0 > /dev/null
+    point $(over 300 250); click; sleep 0.8; wtype -M ctrl s; sleep 1.2; wtype -M ctrl a; wtype "$work/two.pdf"; wtype -k Return; sleep 2.2
+    check "a note goes with its words" "$(titles) $(told "$work/two.pdf")" 'two.pdf ["note:Locked","underline:"]'
+    check "there are no complaints" "$(complaints)" ""
+}
+
+late() {
+    show "$work/form.pdf"; point $(on 30 130); click; sleep 0.4; wtype -M ctrl s; sleep 1.2
+    window() { hyprctl dispatch "hl.dsp.focus({ window = \"title:$1.*\" })" > /dev/null; sleep 0.4; }
+    window form.pdf; type -M shift -k Tab; sleep 0.4; type " and late"; window "Save as"; wtype -k Return; sleep 2.4
+    check "what is typed while the name is asked for is saved" "$(titles) $(values "$work/form copy.pdf" | jq -c '.[1:3]')" \
+        'form copy.pdf ["Old and late",true]'
+    wtype -M ctrl w; sleep 0.6; show "$work/plain.pdf"
+    jot() { wtype -M ctrl m; sleep 0.5; wtype "$1"; point $(at 100 450); click; }
+    jot One; sleep 0.6
+    for process in /proc/[0-9]*; do
+        tr '\0' ' ' 2> /dev/null < "$process/cmdline" | grep -q '^/usr/bin/python3 -I .*Pdf/read.py' && kill -9 "${process#/proc/}"
+    done; sleep 0.4
+    jot Two; jot Three; sleep 1; wtype -M ctrl s; sleep 1.2; wtype -k Return; sleep 2.2
+    check "a reader that stops between them loses no note" "$(told "$work/plain copy.pdf")" '["note:One","note:Two","note:Three"]'
     check "there are no complaints" "$(complaints)" ""
 }
 
@@ -637,7 +814,7 @@ replace() {
 }
 
 case "${1:-}" in
-    file | text | place | links | locked | save | form | fields | undo | pages | several | keep | replace | lost | cancel | stopped) "$@" ;;
+    file | text | place | links | locked | save | form | fields | undo | notes | marks | theirs | late | pages | several | keep | replace | lost | cancel | stopped) "$@" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"

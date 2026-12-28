@@ -58,6 +58,13 @@ function within(area, x, y) {
     return x >= area[0] && x <= area[0] + area[2] && y >= area[1] && y <= area[1] + area[3];
 }
 
+/** Returns the smallest of some entries whose `area` a point is in, or null. */
+function smallestAt(entries, x, y) {
+    const size = entry => entry.area[2] * entry.area[3];
+    return entries.filter(entry => within(entry.area, x, y))
+        .reduce((least, entry) => least && size(least) <= size(entry) ? least : entry, null);
+}
+
 /** Returns what of each page is selected from one place to another, as { page, start, end }. */
 function parts(sizes, from, to) {
     const turned = to.page < from.page, first = turned ? to : from, last = turned ? from : to;

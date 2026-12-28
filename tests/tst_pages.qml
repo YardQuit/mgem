@@ -52,6 +52,15 @@ TestCase {
         compare(Pages.pixels([0.01, 14400], 1, 1e6)[0], 1);
     }
 
+    function test_smallest() {
+        const large = { area: [0, 0, 100, 100] }, small = { area: [40, 40, 10, 10] };
+        for (const entries of [[large, small], [small, large]]) {
+            compare(Pages.smallestAt(entries, 45, 45), small);
+            compare(Pages.smallestAt(entries, 5, 5), large);
+            compare(Pages.smallestAt(entries, 200, 5), null);
+        }
+    }
+
     function test_host() {
         const hosts = { "https://example.org/a": "example.org", "https://bank.com@example.org/": "example.org",
             "HTTP://example.org:81?x@y": "example.org:81",

@@ -10,7 +10,7 @@ of JSON, after which come as many bytes as its "bytes" says. Places are in point
 left corner of a page. What the requests are is told in read.py, which passes them on.
 
 With "write" the input is one line, {"password": ..., "changes": [...]}, and the output is the PDF with its
-form filled in so, with the same password. When it fails, the exit status is not 0."""
+form filled in and its marks made so, with the same password. When it fails, the exit status is not 0."""
 import json
 import os
 import resource
@@ -28,6 +28,13 @@ STYLES = {"letters": Poppler.SelectionStyle.GLYPH, "words": Poppler.SelectionSty
 TEXTS = {Poppler.FormTextType.NORMAL: "text", Poppler.FormTextType.MULTILINE: "lines"}
 BUTTONS = {Poppler.FormButtonType.CHECK: "check", Poppler.FormButtonType.RADIO: "radio",
            Poppler.FormButtonType.PUSH: "push"}
+# The marks on a page that are told and changed: notes, and what stands out in the text.
+MARKS = {Poppler.AnnotType.TEXT: "note", Poppler.AnnotType.HIGHLIGHT: "highlight",
+         Poppler.AnnotType.UNDERLINE: "underline", Poppler.AnnotType.SQUIGGLY: "underline",
+         Poppler.AnnotType.STRIKE_OUT: "strikeout"}
+FIXED = Poppler.AnnotFlag.READ_ONLY | Poppler.AnnotFlag.LOCKED | Poppler.AnnotFlag.LOCKED_CONTENTS
+# The width and height of the sign of a note.
+SIGN = 24
 # Where a document is written before it goes out. poppler needs a file that it can go back and forth in.
 WRITTEN = "/tmp/written.pdf"
 
@@ -40,6 +47,32 @@ def lengths(area, high):
 def sides(area):
     """Returns the sides of an area of poppler's, to tell it from others."""
     return tuple(round(side, 2) for side in (area.x1, area.y1, area.x2, area.y2))
+
+
+def corners(left, foot, right, top):
+    """Returns the area between these sides as poppler wants it."""
+    area = Poppler.Rectangle()
+    area.x1, area.y1, area.x2, area.y2 = left, foot, right, top
+    return area
+
+
+def quad(area):
+    """Returns the four corners of an area, in the order of a PDF: the upper ones first."""
+    found = Poppler.Quadrilateral()
+    # Set whole, as what is read from it is a copy.
+    for name, x, y in (("p1", area.x1, area.y2), ("p2", area.x2, area.y2), ("p3", area.x1, area.y1),
+                       ("p4", area.x2, area.y1)):
+        point = Poppler.Point()
+        point.x, point.y = x, y
+        setattr(found, name, point)
+    return found
+
+
+def yellow():
+    """Returns the colour of the marks that are made here."""
+    colour = Poppler.Color()
+    colour.red, colour.green, colour.blue = 65535, 60000, 0
+    return colour
 
 
 def text_field(field):
@@ -77,12 +110,18 @@ class Reader:
 
     def __init__(self, path):
         self.path = path
-        self.document = None
+        self.document = self.password = None
+        # By page, for each of its marks whether it is loose, as loose_on() tells.
+        self.loose = {}
+
+    def read(self, password):
+        """Returns the document as the file has it."""
+        return Poppler.Document.new_from_fd(os.open(self.path, os.O_RDONLY), password)
 
     def open(self, password=None):
         """Opens the document, and returns the sizes of its pages and its title."""
         try:
-            self.document = Poppler.Document.new_from_fd(os.open(self.path, os.O_RDONLY), password)
+            self.document, self.password, self.loose = self.read(password), password, {}
         except GLib.GError as error:
             locked = error.matches(Poppler.error_quark(), Poppler.Error.ENCRYPTED)
             return {"problem": "password" if locked else "broken"}
@@ -134,8 +173,7 @@ class Reader:
     def select(self, page, start, end, style):
         """Returns the text from one place to another, and where it is."""
         page = self.document.get_page(page)
-        area = Poppler.Rectangle()
-        area.x1, area.y1, area.x2, area.y2 = *start, *end
+        area = corners(*start, *end)
         region = page.get_selected_region(1.0, STYLES[style], area)
         parts = (region.get_rectangle(number) for number in range(region.num_rectangles()))
         return {"text": page.get_selected_text(STYLES[style], area) or "",
@@ -161,6 +199,47 @@ class Reader:
                  if entry.field.get_field_type() in FIELDS and sides(entry.area) in seen]
         return {"fields": found[::-1]}
 
+    def marked(self, page):
+        """Returns the marks on a page that can be seen, as poppler has them."""
+        return [entry for entry in page.get_annot_mapping()
+                if entry.annot.get_annot_type() in MARKS and not entry.annot.get_flags() & Poppler.AnnotFlag.HIDDEN]
+
+    def loose_on(self, page):
+        """Returns for each mark on a page whether it is written into the page's list, and is no object of its own.
+        poppler takes such a one for changed or removed, and then leaves it in the file as it was. It does not tell
+        them apart, so this is tried on a second copy of the document, before the first change to the page."""
+        number = page.get_index()
+        if number not in self.loose:
+            twin = self.read(self.password).get_page(number)
+            marks = self.marked(twin)
+            for entry in marks:
+                twin.remove_annot(entry.annot)
+            self.loose[number] = [False] * len(marks)
+            if self.marked(twin):
+                twin = self.read(self.password).get_page(number)
+                for place in reversed(range(len(marks))):
+                    left = self.marked(twin)
+                    twin.remove_annot(left[place].annot)
+                    self.loose[number][place] = len(self.marked(twin)) == len(left)
+        return self.loose[number]
+
+    def marks(self, page):
+        """Returns the marks on a page. They are counted from 0 in this order."""
+        page = self.document.get_page(page)
+        wide, high = page.get_size()
+
+        def inside(area):
+            """Returns the part of an area that is on the page."""
+            left, top, width, height = area
+            ends = [max(0, min(most, end)) for end, most in ((left, wide), (top, high), (left + width, wide),
+                                                             (top + height, high))]
+            return [ends[0], ends[1], ends[2] - ends[0], ends[3] - ends[1]]
+
+        return {"marks": [{"kind": MARKS[entry.annot.get_annot_type()], "area": inside(lengths(entry.area, high)),
+                           "text": entry.annot.get_contents() or "",
+                           "fixed": loose or bool(entry.annot.get_flags() & FIXED)}
+                          for entry, loose in zip(self.marked(page), self.loose_on(page))]}
+
     def filled(self, fields):
         """Returns what is in the fields with these numbers."""
         return {"values": [self.described(self.document.get_form_field(field))["value"] for field in fields]}
@@ -171,8 +250,13 @@ class Reader:
                 "fixed": field.is_read_only(), **FIELDS[field.get_field_type()](field)}
 
     def fill(self, changes):
-        """Puts something in fields, one after the other."""
-        for number, value in changes:
+        """Puts something in fields and makes marks, one after the other."""
+        for change in changes:
+            if isinstance(change, dict):
+                {"highlight": self.highlight, "note": self.note, "text": self.reword,
+                 "remove": self.remove}[change.pop("mark")](**change)
+                continue
+            number, value = change
             field = self.document.get_form_field(number)
             kind = field.get_field_type()
             if kind == Poppler.FormFieldType.TEXT:
@@ -187,9 +271,65 @@ class Reader:
                     field.choice_select_item(item)
         return {}
 
+    def highlight(self, parts, style, text):
+        """Highlights the lines of text between two places, on each of the pages. The words belong to the first. Where
+        there is no text to highlight, they become a note."""
+        found = False
+        for part in parts:
+            page = self.document.get_page(part["page"])
+            high = page.get_size()[1]
+            # What select() uses cuts lines that touch into strips. Only this one, though older, tells whole lines.
+            lines = [corners(line.x1, high - line.y2, line.x2, high - line.y1) for line in page.get_selection_region(
+                1.0, STYLES[style], corners(*part["start"], *part["end"])) if line.x2 > line.x1 and line.y2 > line.y1]
+            if not lines:
+                continue
+            around = corners(min(line.x1 for line in lines), min(line.y1 for line in lines),
+                             max(line.x2 for line in lines), max(line.y2 for line in lines))
+            self.add(page, Poppler.AnnotTextMarkup.new_highlight(self.document, around, [quad(line) for line in lines]),
+                     "" if found else text)
+            found = True
+        if not found:
+            if not text:
+                raise ValueError("no text")
+            self.note(parts[0]["page"], parts[0]["start"], text)
+
+    def note(self, page, at, text):
+        """Puts a note on a page, with the upper left corner of its sign at a place, or as near as it fits."""
+        page = self.document.get_page(page)
+        wide, high = page.get_size()
+        left, top = (max(0, min(place, most - SIGN)) for place, most in zip(at, (wide, high)))
+        mark = Poppler.AnnotText.new(self.document, corners(left, high - top - SIGN, left + SIGN, high - top))
+        mark.set_icon("Note")
+        self.add(page, mark, text)
+
+    def add(self, page, mark, text):
+        """Puts a new mark on a page."""
+        loose = self.loose_on(page)
+        mark.set_color(yellow())
+        if text:
+            mark.set_contents(text)
+        page.add_annot(mark)
+        loose.append(False)
+
+    def firm(self, page, place):
+        """Returns the mark at a place in the list of a page, if it is one that can be changed."""
+        if self.loose_on(page)[place]:
+            raise ValueError("a loose mark")
+        return self.marked(page)[place].annot
+
+    def reword(self, page, place, text):
+        """Changes the words of a mark."""
+        self.firm(self.document.get_page(page), place).set_contents(text)
+
+    def remove(self, page, place):
+        """Takes a mark away."""
+        page = self.document.get_page(page)
+        page.remove_annot(self.firm(page, place))
+        del self.loose_on(page)[place]
+
 
 def write(path):
-    """Writes out the document with its form filled in."""
+    """Writes out the document with its form filled in and its marks."""
     request = json.loads(sys.stdin.buffer.readline())
     reader = Reader(path)
     if "problem" in reader.open(request["password"]):
@@ -222,7 +362,7 @@ def main(path, wish=""):
         name = request.pop("do")
         try:
             answer = getattr(reader, name)(**request)
-        except (GLib.GError, AttributeError, TypeError, ValueError, cairo.Error) as error:
+        except (GLib.GError, AttributeError, LookupError, TypeError, ValueError, cairo.Error) as error:
             print(name, error, file=sys.stderr)
             answer = {"problem": "broken"}
         answer, data = answer if isinstance(answer, tuple) else (answer, b"")

@@ -49,6 +49,12 @@ TestCase {
         }
     }
 
+    function test_fixed() {
+        const editor = begun({ kind: "lines", value: "ab", fixed: true });
+        keyClick(Qt.Key_C);
+        verify(!editor.changed, "a note that is locked can only be read");
+    }
+
     function test_choices_are_shown_on_one_line() {
         const editor = begun({ kind: "choice", value: [0], choices: ["a\nb\u202e"] });
         compare(findChild(editor, "list").items[0].name, "a\ufffdb\ufffd");

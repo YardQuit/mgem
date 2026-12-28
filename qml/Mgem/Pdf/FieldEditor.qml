@@ -5,8 +5,9 @@ import Mgem.Toolkit
 import "../Files/Listing.js" as Listing
 
 /*!
-    Fills in one field of a form, where it stands on the page. A text is typed there, choices are in a list below
-    it, and Space presses a box to tick. What is typed is given out as \l value; whoever uses it takes it from there.
+    Fills in one field of a form, where it stands on the page, or the words of a note. A text is typed there, choices
+    are in a list below it, and Space presses a box to tick. What is typed is given out as \l value; whoever uses it
+    takes it from there.
 */
 Item {
     id: editor
@@ -156,6 +157,7 @@ Item {
             wrapMode: TextEdit.Wrap
             textFormat: TextEdit.PlainText
             selectByMouse: true
+            readOnly: editor.field?.fixed ?? false
             color: "black"
             selectionColor: "black"
             selectedTextColor: "white"

@@ -24,6 +24,9 @@ Scope {
     /*! Counts what was changed on the pages. After another change they are drawn anew. */
     property int version: 0
 
+    /*! Why the document that was open before cannot be gone on with, a problem of read.py's, or empty. */
+    property string refusal: ""
+
     /*! read.py has ended by itself. All questions are answered with a problem from then on. */
     signal broken
 

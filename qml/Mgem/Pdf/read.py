@@ -10,7 +10,9 @@ are taken, and looked at here before they are passed on.
 
 Each line of the input is a request as JSON, and each has one answer:
 
-    {"do": "open", "password": "..."}   {"pages": [[width, height], ...], "title": "..."}
+    {"do": "open", "password": "..."}   {"pages": [[width, height], ...], "title": "...", "state": "..."}
+        With "changes", as for "fill", they are made at once. With the "state" of an earlier answer the problem is
+        "altered" when the file is not as it was then
     {"do": "draw", "page": 0, "width": 800, "height": 1100}   {"picture": 7, "file": "..."}
         in a new folder in FOLDER
     {"do": "drop", "picture": 7}   {}
@@ -27,12 +29,24 @@ Each line of the input is a request as JSON, and each has one answer:
         "radio" with a value of true or false; "choice" with its "choices", "several" when more than one can be
         chosen, "own" when another text can be written, and as value the places of those chosen or such a
         text; and "push" for a button that would start something
-    {"do": "fill", "changes": [[field, value], ...]}   {}
-        fills in the form as the file has it with these values, one after the other. It is always the whole list
-        of changes: this program keeps it, and a new sandbox gets it again. The file is not changed
+    {"do": "marks", "page": 0}   {"marks": [{"kind": "note", "area": [...], "text": "...", "fixed": false}, ...]}
+        the notes on a page, and the "highlight", "underline" and "strikeout" of its text, which can have words too.
+        One that is "fixed" is not to be changed. A very long text is cut, and "fixed" for that
+    {"do": "fill", "changes": [...]}   {}
+        changes the document as the file has it, one change after the other. It is always the whole list
+        of them: this program keeps it, and a new sandbox gets it again. The file is not changed. A change is
+        [field, value]
+            for a field of the form
+        {"mark": "highlight", "parts": [{"page": 0, "start": [x, y], "end": [x, y]}, ...],
+         "style": "letters", "text": "..."}
+            for the text that "select" finds there. The words are kept with the first part. If there is no text, they
+            become a note where it starts, and without words it is a problem
+        {"mark": "note", "page": 0, "at": [x, y], "text": "..."}
+        {"mark": "text", "page": 0, "place": 2, "text": "..."} and {"mark": "remove", "page": 0, "place": 2}
+            for other words, or to take away the mark that has this place in the list of "marks" by then, from 0
     {"do": "signed"}   {"signed": true} when someone has signed the document
     {"do": "save", "pages": [[page, turn], ...], "uri": "...", "how": "new"}   {"path": "..."}
-        writes a PDF with the form as it is filled in and with these pages in this order, each turned to the right
+        writes a PDF with these changes and with these pages in this order, each turned to the right
         by 0, 90, 180 or 270 degrees. Without "pages" they stay as they are. "how" is "new" for a file that
         is not there yet, "unchanged" to replace one unless it is the file that was opened and has changed since,
         and "any" to replace it in any case. "path" is empty for a file in a place that has none. With the
@@ -84,7 +98,11 @@ MOST_PAGES = 50_000
 # Links or areas on one page.
 MOST_AREAS = 20_000
 MOST_FIELDS = 5_000
-# Changes to a form, and choices of a field.
+# Letters in a note. The window gives no room for more either.
+MOST_NOTE = 100_000
+# How far a selection goes: by letters, by words or by lines.
+STYLES = ("letters", "words", "lines")
+# Changes to a document, and choices of a field.
 MOST_CHANGES = 100_000
 MOST_CHOICES = 10_000
 # The addresses that a link may have, in the letters that the standard allows. Browsers take a backslash
@@ -226,6 +244,75 @@ def field(entry):
     if "size" in entry:
         found["size"] = number(entry["size"], 0)
     return found
+
+
+def mark(entry):
+    """Returns what a mark on a page is."""
+    if not isinstance(entry, dict) or entry.get("kind") not in ("note", "highlight", "underline", "strikeout"):
+        raise Refused("broken")
+    words = text(entry.get("text"))
+    return {"kind": entry["kind"], "area": area(entry.get("area")), "text": words[:MOST_NOTE],
+            "fixed": entry.get("fixed") is not False or len(words) > MOST_NOTE}
+
+
+def spot(value):
+    """Returns the value if it is a place [x, y]."""
+    if not isinstance(value, list) or len(value) != 2:
+        raise Refused("broken")
+    return [number(side) for side in value]
+
+
+def change(entry, pages):
+    """Returns a change if it is one that can be made in a document with so many pages."""
+    def page(where):
+        return int(number(where.get("page"), 0, pages - 1))
+
+    if isinstance(entry, list) and len(entry) == 2:
+        return [int(number(entry[0], 0, 2 ** 32)), filling(entry[1])]
+    if not isinstance(entry, dict):
+        raise Refused("broken")
+    kind = entry.get("mark")
+    if kind == "highlight":
+        parts = entry.get("parts")
+        if not isinstance(parts, list) or not 0 < len(parts) <= pages or entry.get("style") not in STYLES:
+            raise Refused("broken")
+        return {"mark": kind, "style": entry["style"], "text": text(entry.get("text")),
+                "parts": [{"page": page(part), "start": spot(part.get("start")), "end": spot(part.get("end"))}
+                          for part in parts]}
+    if kind == "note":
+        return {"mark": kind, "page": page(entry), "at": spot(entry.get("at")), "text": text(entry.get("text"))}
+    if kind not in ("text", "remove"):
+        raise Refused("broken")
+    found = {"mark": kind, "page": page(entry), "place": int(number(entry.get("place"), 0, MOST_AREAS))}
+    return {**found, "text": text(entry.get("text"))} if kind == "text" else found
+
+
+def touched(changes):
+    """Returns the fields that changes put something in, and the pages whose marks they change."""
+    fields = {one[0] for one in changes if isinstance(one, list)}
+    marks = [one for one in changes if isinstance(one, dict)]
+    return sorted(fields), sorted({part["page"] for one in marks for part in one.get("parts", [one])})
+
+
+def words(changes):
+    """Returns the words that are to be in the marks of the document after these changes. Those on a page where a mark
+    was changed or taken away later are left out, as they may be the ones."""
+    found, unsure = [], set()
+    for one in reversed([one for one in changes if isinstance(one, dict)]):
+        pages = {part["page"] for part in one.get("parts", [one])}
+        # poppler leaves out a mark of the order of bytes at the beginning.
+        if one.get("text") and not pages & unsure:
+            found.append(one["text"].removeprefix("\ufeff")[:MOST_NOTE])
+        if one["mark"] in ("text", "remove"):
+            unsure |= pages
+    return found
+
+
+def alike(some, others):
+    """Returns whether two lists of marks are the same, but for how exactly a file has their places."""
+    return len(some) == len(others) and all(
+        {**one, "area": 0} == {**other, "area": 0} and all(abs(a - b) < 0.1 for a, b in zip(one["area"], other["area"]))
+        for one, other in zip(some, others))
 
 
 def seccomp():
@@ -391,8 +478,8 @@ class Reader:
         self.folder = tempfile.mkdtemp(dir=folder)
         self.password = None
         self.pages = []
-        # What was filled in in the form, as [field, value] one after the other. It is kept here, since a sandbox
-        # that is ended loses it.
+        # What was changed in the document, one after the other, as "fill" has it. It is kept here, since a
+        # sandbox that is ended loses it.
         self.changes = []
         self.drawn = 0
 
@@ -411,7 +498,7 @@ class Reader:
         return answer, data
 
     def begin(self, sandbox, changes):
-        """Opens the document in a sandbox and fills in its form."""
+        """Opens the document in a sandbox and changes it."""
         answer, _ = sandbox.ask({"do": "open", "password": self.password})
         if changes and "problem" not in answer:
             answer, _ = sandbox.ask({"do": "fill", "changes": changes})
@@ -428,7 +515,7 @@ class Reader:
                 pass
             return {}
         if name == "open":
-            return self.open(request.get("password") or None)
+            return self.open(request.get("password") or None, request.get("changes"), request.get("state"))
         if name == "fill":
             return self.fill(request["changes"])
         if name == "signed":
@@ -440,13 +527,18 @@ class Reader:
             raise Refused("broken")
         return getattr(self, name)(page, request)
 
-    def open(self, password):
-        """Opens the document, with a password when it is not None."""
+    def open(self, password, changes=None, state=None):
+        """Opens the document, with a password when it is not None, and changes it."""
+        now = json.dumps([self.tag, *self.written])
+        if state not in (None, now):
+            raise Refused("altered")
         answer, _ = self.ask({"do": "open", "password": password})
         self.pages = sizes(answer)
         self.password = password
         self.changes = []
-        return {"pages": self.pages, "title": text(answer.get("title"))}
+        if changes:
+            self.fill(changes)
+        return {"pages": self.pages, "title": text(answer.get("title")), "state": now}
 
     def draw(self, page, request):
         """Writes a page as a picture."""
@@ -496,11 +588,23 @@ class Reader:
             raise Refused("broken")
         return {"fields": [field(entry) for entry in answer["fields"]]}
 
+    def marks(self, page, request):
+        """Returns the marks on a page."""
+        return {"marks": self.marks_of(page, self.ask)}
+
+    @staticmethod
+    def marks_of(page, ask):
+        """Returns the marks on a page, from whatever answers such questions."""
+        found = ask({"do": "marks", "page": page})[0].get("marks")
+        if not isinstance(found, list) or len(found) > MOST_AREAS:
+            raise Refused("broken")
+        return [mark(entry) for entry in found]
+
     def fill(self, changes):
-        """Fills in the form. What was filled in before stays when that goes wrong."""
+        """Changes the document. What was changed before stays so when that goes wrong."""
         if len(changes) > MOST_CHANGES:
             raise Refused("broken")
-        changes = [[int(number(name, 0, 2 ** 32)), filling(value)] for name, value in changes]
+        changes = [change(entry, len(self.pages)) for entry in changes]
         known = len(self.changes)
         try:
             if changes[:known] == self.changes:
@@ -510,7 +614,7 @@ class Reader:
                 self.ask({"do": "open", "password": self.password})
                 self.ask({"do": "fill", "changes": changes})
         except Refused:
-            # A part of it may be filled in. The next sandbox begins with what was there before.
+            # A part of it may be done. The next sandbox begins with what was there before.
             self.sandbox.stop()
             raise
         self.changes = changes
@@ -535,7 +639,7 @@ class Reader:
         return {"signed": isinstance(answer, dict) and answer.get("signed") is True}
 
     def save(self, request):
-        """Writes the document as a file, with its form filled in and its pages in another order."""
+        """Writes the document as a file, with what was changed and its pages in another order."""
         pages, how, file = request.get("pages"), request["how"], Gio.File.new_for_uri(request["uri"])
         if pages is not None:
             known = {page for page, turn in pages if 0 <= page < len(self.pages) and turn in (0, 90, 180, 270)}
@@ -567,8 +671,8 @@ class Reader:
         return {"path": file.get_path() or ""}
 
     def written_anew(self, folder, pages):
-        """Returns the new document as an open file in the folder. The form is filled in first, since its fields
-        are counted by the page that they are on."""
+        """Returns the new document as an open file in the folder. The changes come first, since fields and
+        marks are counted by the page that they are on."""
         new = None
         if self.changes:
             most = 2 * os.fstat(self.file).st_size + 50_000_000
@@ -601,8 +705,8 @@ class Reader:
             and os.pread(new.fileno(), 32, max(size, os.fstat(new.fileno()).st_size - 32)).rstrip().endswith(b"%%EOF")
 
     def check(self, file, pages, changes=()):
-        """Reads the new document, which is to have the pages that were asked for, the password, and in the fields
-        that were changed what is in them here."""
+        """Reads the new document, which is to have the pages that were asked for, the password, and the same as
+        here in the fields and on the pages that were changed."""
         sandbox = Sandbox(file.fileno())
         try:
             if self.password is not None:
@@ -611,11 +715,18 @@ class Reader:
                     raise Refused("broken")
             answer, _ = sandbox.ask({"do": "open", "password": self.password})
             found = sizes(answer)
-            if changes:
-                asked = {"do": "filled", "fields": sorted({name for name, _ in changes})}
+            fields, marked = touched(changes)
+            if fields:
+                asked = {"do": "filled", "fields": fields}
                 values = sandbox.ask(asked)[0].get("values")
                 if values is None or values != self.ask(asked)[0].get("values"):
                     raise Refused("broken")
+            there = {page: self.marks_of(page, sandbox.ask) for page in marked}
+            if not all(alike(marks, self.marks_of(page, self.ask)) for page, marks in there.items()):
+                raise Refused("broken")
+            # Both could have left out the same.
+            if not {*words(changes)} <= {one["text"] for marks in there.values() for one in marks}:
+                raise Refused("broken")
         finally:
             sandbox.stop()
             os.close(sandbox.filter)

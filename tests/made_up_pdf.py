@@ -3,8 +3,9 @@
 """Writes PDFs for pdf.sh into a folder: "plain.pdf" with three pages of different sizes and links,
 "tricks.pdf" with links that want out of the document, "locked.pdf" with the password "sesame", and
 "marked.pdf" with four pages, bookmarks and a signature, which is only in name one, "shared.pdf" with a drawing
-that only its second page shows and both name, "words.pdf" with a bookmark that is a word for qpdf, and
-"form.pdf" with a form on two pages, the second of them turned."""
+that only its second page shows and both name, "words.pdf" with a bookmark that is a word for qpdf,
+"form.pdf" with a form on two pages, the second of them turned, and "notes.pdf" and "loose.pdf"
+with marks of another program."""
 import hashlib
 import sys
 
@@ -180,6 +181,24 @@ def form():
                    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"])
 
 
+def notes():
+    note = "/Type /Annot /Subtype /Text /Name /Comment"
+    write("notes", ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Annots [4 0 R 5 0 R 6 0 R 7 0 R 8 0 R] >>",
+                    f"<< {note} /Rect [50 500 74 524] /Contents (Theirs) /T (Somebody) /Popup 5 0 R >>",
+                    "<< /Type /Annot /Subtype /Popup /Rect [100 400 300 500] /Parent 4 0 R >>",
+                    f"<< {note} /Rect [50 400 74 424] /Contents (Hidden) /F 2 >>",
+                    f"<< {note} /Rect [50 300 74 324] /Contents (Locked) /F 128 >>",
+                    "<< /Type /Annot /Subtype /Underline /Rect [50 200 150 220] /C [1 0 0] "
+                    "/QuadPoints [50 220 150 220 50 200 150 200] >>"])
+    # Written into the list of the page, one that is far larger than the page, and one with a very long text.
+    write("loose", ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Annots [4 0 R "
+                    f"<< {note} /Rect [50 400 74 424] /Contents (Loose) >> 5 0 R] >>",
+                    f"<< {note} /Rect [-20000000 0 20000000 24] /Contents (Wide) >>",
+                    f"<< {note} /Rect [50 300 74 324] /Contents ({'a' * 100_001}) >>"])
+
+
 plain()
 tricks()
 locked()
@@ -187,3 +206,4 @@ marked()
 shared()
 words()
 form()
+notes()

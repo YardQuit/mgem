@@ -10,8 +10,8 @@ import "Pages.js" as Pages
 /*!
     A window that shows a PDF, its pages one below the other. Text can be selected, copied and found.
     Links in the document are followed. An address of the web is opened only after a question that shows
-    it, and nothing else that a PDF could start is. Forms can be filled in, and are saved as a new file or, after a
-    question, in place of the old one.
+    it, and nothing else that a PDF could start is. Forms can be filled in, text can be highlighted and notes be
+    written. That is saved as a new file or, after a question, in place of the old one.
 
     Its pages can also be shown small, to move them, turn them and take them out. What is shown at full size is
     always the file as it is, so that view is left only once the pages are saved or their changes given up.
@@ -56,19 +56,27 @@ FrameWindow {
     // The links of the pages that were seen, by page, and the fields of the form.
     property var links: ({})
     property var fields: ({})
-    // The field that is being filled in, with its page, or null.
+    // The notes and what is highlighted, by page, as read.py tells them. A change empties it until they are told anew,
+    // since they are known by their place in the list.
+    property var marks: ({})
+    // The mark that the right button was pressed on, with its page and its place in the list, or null, and where that
+    // was, for a new note.
+    property var pointed: null
+    property var spot: null
+    // The field that is being filled in, with its page, or null. The words of a note are filled in in the same way,
+    // and have a function \c finish that takes them.
     property var field: null
     // The one before it, from which Tab goes on.
     property var fieldBefore: null
-    // What was filled in, as in read.py, one after the other. The list as the reader took it last, as it was last
+    // What was changed, as in read.py, one after the other. The list as the reader took it last, as it was last
     // saved, and what was undone.
     property var changes: []
     property var taken: []
     property var stored: []
     property var undone: []
-    readonly property bool filled: changes.length !== stored.length || changes.some((one, at) => one !== stored[at])
+    readonly property bool altered: changes.length !== stored.length || changes.some((one, at) => one !== stored[at])
     // Whether something would be lost.
-    readonly property bool changed: filled || arranging && grid.changed
+    readonly property bool changed: altered || arranging && grid.changed
     // From where links were followed, to go back.
     property var past: []
 
@@ -99,6 +107,8 @@ FrameWindow {
     property int goal: -1
     // The password that opened the document. What is saved has the same.
     property string password: ""
+    // How the file was when it was opened, as read.py tells it.
+    property string fileState: ""
 
     // The layout that was shown last, and the height in it, to stay there when it changes.
     property var before: ({ boxes: [], scale: 1, y: 0 })
@@ -128,7 +138,8 @@ FrameWindow {
         problem = notice = "";
         links = {};
         fields = {};
-        field = fieldBefore = null;
+        marks = {};
+        pointed = spot = field = fieldBefore = null;
         changes = taken = stored = undone = [];
         rereading = false;
         past = [];
@@ -163,6 +174,7 @@ FrameWindow {
             }
             problem = answer.problem ? problems[answer.problem] ?? problems.broken : "";
             password = word;
+            fileState = answer.state ?? "";
             sizes = answer.pages ?? [];
             // It can have fewer pages than before.
             moveTo(view.contentX, view.contentY);
@@ -218,7 +230,7 @@ FrameWindow {
             goTo(goal, 0);
     }
 
-    /*! Saves the document as it was filled in and its pages arranged, after asking for a name. */
+    /*! Saves the document as it was changed and its pages arranged, after asking for a name. */
     function save() {
         settleField();
         if (saving || !arranging && !changed)
@@ -245,27 +257,18 @@ FrameWindow {
 
     // Asks the reader, or a new one when it has stopped, so that the work on the pages is not lost with it.
     function askReader(request: var, then: var) {
-        if (!reader.ended) {
-            reader.ask(request, then);
-            return;
+        if (reader.ended || reader.refusal) {
+            reader.retire();
+            const next = reader = maker.createObject(win, { path: path });
+            // In one request, so that nothing that is asked meanwhile comes between.
+            next.ask({ do: "open", password: password, state: fileState,
+                       changes: request.do === "fill" ? taken : changes }, answer => {
+                next.refusal = answer.problem
+                    ?? (JSON.stringify(answer.pages) !== JSON.stringify(sizes) ? "altered" : "");
+            });
         }
-        reader.retire();
-        reader = maker.createObject(win, { path: path });
-        reader.ask({ do: "open", password: password }, answer => {
-            if (answer.problem)
-                then(answer);
-            else if (JSON.stringify(answer.pages) !== JSON.stringify(sizes))
-                then({ problem: "altered" });
-            else if (changes.length && request.do !== "fill")
-                reader.ask({ do: "fill", changes: changes }, answer => {
-                    if (answer.problem)
-                        then(answer);
-                    else
-                        reader.ask(request, then);
-                });
-            else
-                reader.ask(request, then);
-        });
+        const asked = reader;
+        asked.ask(request, answer => then(asked.refusal ? { problem: asked.refusal } : answer));
     }
 
     // Asks for the name to save the document by.
@@ -275,6 +278,9 @@ FrameWindow {
 
     // Saves it as a file. \a how is as in read.py.
     function keep(uri: string, how: string) {
+        // Something can have been written while the name was asked for.
+        settleField();
+        const kept = changes;
         saving = true;
         wish = uri;
         const pages = arranging && grid.changed ? grid.order.map(entry => [entry.page, entry.turn]) : undefined;
@@ -292,7 +298,7 @@ FrameWindow {
                 finished();
             } else {
                 arranging = false;
-                stored = changes;
+                stored = kept;
                 view.forceActiveFocus();
                 if (answer.path) {
                     path = answer.path;
@@ -412,11 +418,13 @@ FrameWindow {
         enlarge(scale / paper * by, view.width / 2, view.height / 3);
     }
 
-    // Asks for the links and the fields of the pages that are seen now.
+    // Asks for the links, the fields and the marks of the pages that are seen now.
     function seen() {
         for (let page = first; page <= last; ++page) {
             if (!(page in fields))
                 learnFields(page);
+            if (!(page in marks))
+                learnMarks(page);
             if (page in links)
                 continue;
             const at = page;
@@ -443,6 +451,36 @@ FrameWindow {
         });
     }
 
+    // Asks for the marks of a page.
+    function learnMarks(page: int) {
+        const asked = changes;
+        marks[page] = [];
+        reader.ask({ do: "marks", page: page }, answer => {
+            // After another change they are asked for again.
+            if (changes !== asked)
+                return;
+            // Those of pages far away are forgotten, as their words can be long.
+            const known = { [page]: answer.marks ?? [] };
+            for (let near = first - 3; near <= last + 3; ++near) {
+                if (near in marks && near !== page)
+                    known[near] = marks[near];
+            }
+            marks = known;
+        });
+    }
+
+    // Returns the mark at a point of the layout, with its page and its place in the list, or null.
+    function markAt(x: real, y: real): var {
+        const place = Pages.placeAt(places.boxes, scale, x, y), known = marks[place.page] ?? [];
+        const found = Pages.smallestAt(known, place.x, place.y);
+        return found ? Object.assign({ page: place.page, place: known.indexOf(found) }, found) : null;
+    }
+
+    // Whether a click on a mark shows its words. Text that is only highlighted can be clicked as any other.
+    function readable(entry: var): bool {
+        return entry.kind === "note" || entry.text !== "";
+    }
+
     // Returns the field at a point of the layout, with its page, or null.
     function fieldAt(x: real, y: real): var {
         const place = Pages.placeAt(places.boxes, scale, x, y);
@@ -466,11 +504,81 @@ FrameWindow {
         } else if (entry.fixed) {
             notice = qsTr("This field cannot be changed.");
         } else {
-            notice = "";
-            deselect();
-            field = entry;
-            reveal(entry.page, entry.area);
+            begin(entry);
         }
+    }
+
+    // Shows the editor for a field, or for a note.
+    function begin(entry: var) {
+        notice = "";
+        deselect();
+        field = entry;
+        reveal(entry.page, entry.area);
+    }
+
+    // Shows the words of a note below an area of a page, to be written there. \a then takes them when they change.
+    function write(page: int, area: var, text: string, fixed: bool, then: var) {
+        settleField();
+        if (saving)
+            return;
+        begin({ page: page, area: [area[0], area[1], Math.max(area[2], noteWidth / scale),
+                                   area[3] + (noteHeight + 12) / scale], under: area,
+                kind: "lines", name: qsTr("Note"), value: text, size: 14, most: mostWritten,
+                fixed: fixed, finish: then });
+        if (fixed)
+            notice = qsTr("This note cannot be changed.");
+    }
+    readonly property int noteWidth: 280
+    readonly property int noteHeight: 120
+    // Letters in a note, as in read.py.
+    readonly property int mostWritten: 100000
+
+    /*! Shows the words of a mark, to be changed. A note without any is taken away. */
+    function openMark(entry: var) {
+        write(entry.page, entry.area, entry.text, entry.fixed, text => {
+            if (text.trim() === "" && entry.kind === "note")
+                add({ mark: "remove", page: entry.page, place: entry.place });
+            else
+                add({ mark: "text", page: entry.page, place: entry.place, text: text });
+        });
+    }
+
+    /*! Takes a mark away. */
+    function removeMark(entry: var) {
+        settleField();
+        if (saving)
+            return;
+        if (entry.fixed)
+            notice = qsTr("This mark cannot be changed.");
+        else
+            add({ mark: "remove", page: entry.page, place: entry.place });
+    }
+
+    /*! Highlights what is selected, with some words to it or none. */
+    function highlight(chosen: var, text: string) {
+        settleField();
+        if (saving)
+            return;
+        deselect();
+        add({ mark: "highlight", parts: Pages.parts(sizes, chosen.from, chosen.to), style: chosen.style, text: text },
+            qsTr("There is no text in what is selected."));
+    }
+
+    /*! Begins a note: on what is selected, which it highlights, or where the right button was pressed. */
+    function annotate() {
+        const chosen = selection;
+        if (chosen) {
+            const from = Pages.parts(sizes, chosen.from, chosen.to)[0], areas = selected[from.page]?.areas ?? [];
+            const last = areas[areas.length - 1] ?? [...from.start, 0, 0];
+            write(from.page, last, "", false, text => highlight(chosen, text));
+            return;
+        }
+        const at = spot ?? Pages.placeAt(places.boxes, scale, view.contentX + view.width / 2,
+            view.contentY + view.height / 3);
+        write(at.page, [at.x, at.y, 0, 0], "", false, text => {
+            if (text.trim() !== "")
+                add({ mark: "note", page: at.page, at: [at.x, at.y], text: text });
+        });
     }
 
     // Leaves the field with what was typed in it.
@@ -480,13 +588,18 @@ FrameWindow {
             return;
         const value = editor.value, typed = editor.changed;
         leaveField();
-        if (typed)
-            fillIn(entry.field, value);
+        if (!typed || entry.fixed)
+            return;
+        if (entry.finish)
+            entry.finish(value);
+        else
+            add([entry.field, value]);
     }
 
     // Leaves the field as it was.
     function leaveField() {
-        fieldBefore = field;
+        if (!field.finish)
+            fieldBefore = field;
         field = null;
         view.forceActiveFocus();
     }
@@ -498,12 +611,12 @@ FrameWindow {
             return;
         // Noted at once, for one that is pressed again before the reader has answered.
         now.value = !now.value;
-        fillIn(now.field, now.value);
+        add([now.field, now.value]);
     }
 
     /*! Goes to the next field that can be filled in, or with -1 to the one before, also on other pages. */
     function step(by: int) {
-        const from = field ?? fieldBefore, page = from?.page ?? current;
+        const from = field?.finish ? fieldBefore : field ?? fieldBefore, page = from?.page ?? current;
         const known = (fields[page] ?? []).filter(fillable);
         const at = from ? known.findIndex(entry => entry.field === from.field) + by : by > 0 ? 0 : known.length - 1;
         settleField();
@@ -533,21 +646,30 @@ FrameWindow {
         }, true);
     }
 
-    // Puts a value in a field.
-    function fillIn(name: real, value: var) {
+    // Makes one more change. \a refusal is said when it cannot be made.
+    function add(one: var, refusal: var) {
         undone = [];
-        change(changes.concat([[name, value]]));
+        change(changes.concat([one]), refusal);
     }
 
-    // Has the reader fill in the form with these changes, and shows the pages anew.
-    function change(next: var) {
+    // Has the reader change the document so, and shows the pages anew.
+    function change(next: var, refusal: var) {
         changes = next;
+        marks = {};
         askReader({ do: "fill", changes: next }, answer => {
             if (answer.problem) {
+                // What was changed after it is still to be done.
                 reader.forget("fill");
-                changes = taken;
+                const wrong = next.filter(one => !taken.includes(one));
+                const rest = wrong.length ? changes.filter(one => !wrong.includes(one)) : taken;
                 undone = [];
-                notice = qsTr("That cannot be filled in.");
+                if (rest.some(one => !taken.includes(one)))
+                    change(rest);
+                else
+                    changes = taken;
+                notice = answer.problem === "altered" ? refusals.altered : refusal || qsTr("That cannot be changed.");
+                if (changes !== taken)
+                    return;
             } else {
                 taken = next;
             }
@@ -557,11 +679,14 @@ FrameWindow {
             for (let page = first; page <= last; ++page)
                 known[page] = fields[page] ?? [];
             fields = known;
-            Object.keys(known).forEach(page => learnFields(Number(page)));
+            Object.keys(known).forEach(page => {
+                learnFields(Number(page));
+                learnMarks(Number(page));
+            });
         });
     }
 
-    /*! Takes back what was filled in last. */
+    /*! Takes back the last change. */
     function undo() {
         settleField();
         if (saving || !changes.length)
@@ -570,8 +695,9 @@ FrameWindow {
         change(changes.slice(0, -1));
     }
 
-    /*! Fills in again what was taken back last. */
+    /*! Makes the change again that was taken back last. */
     function redo() {
+        settleField();
         if (saving || !undone.length)
             return;
         const again = undone[undone.length - 1];
@@ -796,6 +922,7 @@ FrameWindow {
         visible: !win.arranging
         onContentYChanged: {
             win.aimed = -1;
+            win.spot = null;
             // While the layout changes it can be moved by the view itself.
             if (win.before.boxes === win.places.boxes)
                 win.before.y = contentY;
@@ -808,6 +935,7 @@ FrameWindow {
             property string style: "letters"
             property var link: null
             property var under: null
+            property var mark: null
             property string hint: ""
             // How far it is from the view's edge, for text beyond it.
             property real beyond: 0
@@ -825,7 +953,7 @@ FrameWindow {
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             preventStealing: true
-            cursorShape: link || under && !["text", "lines", "secret"].includes(under.kind)
+            cursorShape: link || mark || under && !["text", "lines", "secret"].includes(under.kind)
                 ? Qt.PointingHandCursor : Qt.IBeamCursor
 
             onPressed: event => {
@@ -833,7 +961,10 @@ FrameWindow {
                 win.fieldBefore = null;
                 view.forceActiveFocus();
                 win.notice = "";
+                win.spot = win.pointed = null;
                 if (event.button === Qt.RightButton) {
+                    win.spot = placeAt(event.x, event.y);
+                    win.pointed = win.markAt(event.x, event.y);
                     menu.openAt(view, event.x - view.contentX, event.y - view.contentY);
                     return;
                 }
@@ -868,7 +999,9 @@ FrameWindow {
                 } else {
                     link = win.linkAt(event.x, event.y);
                     under = win.fieldAt(event.x, event.y);
-                    hint = link?.uri ?? Listing.shown(under?.name ?? "");
+                    const found = win.markAt(event.x, event.y);
+                    mark = !under && found && win.readable(found) ? found : null;
+                    hint = link?.uri ?? Listing.shown(under?.name ?? mark?.text.slice(0, 200) ?? "");
                 }
             }
             onReleased: event => {
@@ -876,15 +1009,18 @@ FrameWindow {
                 if (event.button !== Qt.LeftButton || win.selection)
                     return;
                 const link = win.linkAt(event.x, event.y), entry = win.fieldAt(event.x, event.y);
+                const mark = win.markAt(event.x, event.y);
                 if (entry) {
                     win.enterField(entry);
                     if (win.field)
                         win.pressField();
                 } else if (link) {
                     win.open(link);
+                } else if (mark && win.readable(mark)) {
+                    win.openMark(mark);
                 }
             }
-            onExited: { link = under = null; hint = ""; }
+            onExited: { link = under = mark = null; hint = ""; }
 
             Timer {
                 interval: 30
@@ -928,13 +1064,17 @@ FrameWindow {
         FieldEditor {
             id: editor
             readonly property var box: win.places.boxes[win.field?.page ?? 0] ?? { x: 0, y: 0 }
+            // The words of a note stand below what they belong to, and are as large at every size of the page.
+            readonly property var under: win.field?.under ?? null
             readonly property var area: win.field?.area ?? [0, 0, 0, 0]
-            x: win.pixels.snap(box.x + area[0] * win.scale)
-            y: win.pixels.snap(box.y + area[1] * win.scale)
-            width: win.pixels.snap(area[2] * win.scale)
-            height: win.pixels.snap(area[3] * win.scale)
+            x: win.pixels.snap(under ? Math.max(8, Math.min(view.contentWidth - width - 8,
+                box.x + under[0] * win.scale)) : box.x + area[0] * win.scale)
+            y: win.pixels.snap(under ? Math.min(view.contentHeight - height - 8,
+                box.y + (under[1] + under[3]) * win.scale + 6) : box.y + area[1] * win.scale)
+            width: win.pixels.snap(under ? win.noteWidth : area[2] * win.scale)
+            height: win.pixels.snap(under ? win.noteHeight : area[3] * win.scale)
             below: view.contentY + view.height - y
-            enlarged: win.scale
+            enlarged: under ? 1 : win.scale
             pixels: win.pixels
             field: win.field
             onStepped: by => win.step(by)
@@ -1028,6 +1168,8 @@ FrameWindow {
     ReadingKey { sequence: "Ctrl+-"; onActivated: win.enlargeBy(0.8) }
     ReadingKey { sequence: "Ctrl+0"; onActivated: win.resetSize() }
     ReadingKey { sequence: "Alt+Left"; onActivated: win.back() }
+    Key { sequence: "Ctrl+H"; onActivated: if (win.selection) win.highlight(win.selection, "") }
+    Key { sequence: "Ctrl+M"; onActivated: if (win.sizes.length) win.annotate() }
     Key { sequences: [StandardKey.Copy]; onActivated: win.copy() }
     Key { sequences: [StandardKey.SelectAll]; onActivated: win.selectAll() }
     Shortcut { sequences: [StandardKey.Open]; onActivated: picker.open(win.folder) }
@@ -1049,6 +1191,8 @@ FrameWindow {
     PagesKey { sequences: [StandardKey.Undo]; onActivated: grid.undo() }
     PagesKey { sequences: ["Ctrl+Y", "Ctrl+Shift+Z"]; onActivated: grid.redo() }
     ReadingKey {
+        // With the menu open it closes only that.
+        enabled: !win.arranging && !menu.visible
         sequences: [StandardKey.Cancel]
         onActivated: {
             if (win.field) {
@@ -1116,6 +1260,18 @@ FrameWindow {
         }
         MenuItem { line: true }
         PdfItem { text: qsTr("Next field"); keys: "Tab"; onTriggered: win.step(1) }
+        MenuItem {
+            text: qsTr("Highlight")
+            keys: "^H"
+            enabled: win.selection !== null && !win.saving
+            onTriggered: win.highlight(win.selection, "")
+        }
+        MenuItem {
+            text: qsTr("Add note...")
+            keys: "^M"
+            enabled: win.sizes.length > 0 && !win.arranging && !win.saving
+            onTriggered: win.annotate()
+        }
         MenuItem { line: true }
         MenuItem { text: qsTr("Copy"); keys: "^C"; enabled: win.selection !== null; onTriggered: win.copy() }
         PdfItem { text: qsTr("Select all"); keys: "^A"; onTriggered: win.selectAll() }
@@ -1207,7 +1363,21 @@ FrameWindow {
     MenuPopup {
         id: menu
         readonly property MenuItem line: MenuItem { line: true }
-        items: [].concat(Array.from(editMenu.items), line, Array.from(viewMenu.items))
+        // For the mark that was pressed on.
+        readonly property list<MenuItem> marking: [
+            MenuItem {
+                text: qsTr("Edit its note...")
+                present: win.pointed !== null
+                onTriggered: win.openMark(win.pointed)
+            },
+            MenuItem {
+                text: qsTr("Remove mark")
+                present: win.pointed !== null
+                onTriggered: win.removeMark(win.pointed)
+            },
+            MenuItem { line: true; present: win.pointed !== null }
+        ]
+        items: [].concat(Array.from(marking), Array.from(editMenu.items), line, Array.from(viewMenu.items))
     }
 
     FilePicker {
@@ -1249,7 +1419,7 @@ FrameWindow {
         title: qsTr("Signed document")
         text: (win.arranging && grid.changed
             ? qsTr("This document is signed. With its pages changed the signature is no longer valid.")
-            : qsTr("This document is signed. What you filled in was not there then, and the signature may no longer "
+            : qsTr("This document is signed. What you added was not there then, and the signature may no longer "
                 + "be taken for valid.")) + " "
             + qsTr("The file as it is now keeps its signature, unless you replace it.")
         answer: qsTr("Go on")

@@ -166,14 +166,23 @@ over all pages; Space ticks a box, and Escape leaves a field as it was. Ctrl+Z t
 filled in, and Ctrl+S saves the form as a new PDF. What a form would do by a script, such as adding
 up numbers, does not happen, and a button that would send it is not pressed.
 
+Ctrl+H highlights the text you have selected. Ctrl+M writes a note to it, or, with nothing selected,
+puts a note on the page; from the menu under the right button the note goes where you clicked. Click
+a note to read or change it, and anywhere else when you are done. A note without words is taken
+away, and so is any mark by Remove mark in that menu. Notes, highlights and underlined text from
+other programs work the same way, and they can show and change yours. A mark holds the time it was
+made, but not your name. They are undone and saved like a form. Two things to know about notes from
+other programs: answers to a note stay when it is removed, and one with formatted text can keep its
+old words beside your new ones, where another reader may show them.
+
 F4, or Arrange pages in the menu Pages, shows all pages small. Drag one to move it, press R to turn
 it to the right, Shift+R to the left, and Delete to take it out. With Ctrl or Shift you choose
 several, Alt and an arrow moves them too, and Ctrl+Z undoes. Cancel, or the button that closes the
 window, gives the changes up and goes back to the document. Ctrl+S saves the pages as a new PDF;
 your document is replaced only if you give its own name and say so. Bookmarks of pages that are
 taken out go with them, except headings with others left below them, and a password stays. If the
-document is signed you are told that the signature will not hold. What you filled in is saved with
-the pages. The document's title, its attached files and, in some documents, words or pictures of a
+document is signed you are told that the signature will not hold. What you filled in or marked is
+saved with the pages. The document's title, its attached files and, in some documents, words or pictures of a
 page that was taken out stay in the new file, so this is no way to remove a secret.
 
 Each PDF is read by [poppler](https://poppler.freedesktop.org) and written by
