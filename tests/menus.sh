@@ -89,13 +89,22 @@ follow)
     check "a program without menus leaves the desktop's" "$(bar)" "$desktop"
     hyprctl dispatch 'hl.dsp.window.move({ x = 60, y = 30, relative = false })' > /dev/null
     hyprctl dispatch 'hl.dsp.window.move({ window = "class:mgem-text", x = 760, y = 94, relative = false })' > /dev/null
-    # The way to the bar leads over the desktop and the other window, which gets the focus.
+    # The way to the bar leads over the desktop and the other window, where a slow pointer rests.
+    # After a rest Hyprland looks for the window under the pointer only at the second movement.
+    way() {
+        move() { WAYLAND_DISPLAY=wayland-0 wlrctl pointer move "$@"; }
+        move -170 0; move -580 -340
+        if [ "$1" = slow ]; then move 2 0; move 2 0; sleep 1; fi
+        move 0 -286; sleep 0.5
+    }
+    point 900 640; click; way slow
+    check "the window in use stays so on a slow way to the bar" "$(hyprctl -j activewindow | jq -r .class)" mgem-text
+    check "and its menus stay" "$(bar)" "$mine"
+    mkdir -p ~/.config/mgem; echo '{"clickFocus": false}' > ~/.config/mgem/settings.json; sleep 1
+    # Now the other window gets the focus on the way.
     point 730 690; point 900 640
-    check "the focus follows the pointer" "$(bar)" "$mine"
-    WAYLAND_DISPLAY=wayland-0 wlrctl pointer move -170 0
-    WAYLAND_DISPLAY=wayland-0 wlrctl pointer move -580 -340
-    WAYLAND_DISPLAY=wayland-0 wlrctl pointer move 0 -286
-    sleep 0.5
+    check "the focus follows the pointer where that is chosen" "$(bar)" "$mine"
+    way quick
     check "it is over the other one now" "$(hyprctl -j activewindow | jq -r .class)" mgem-control
     check "the bar keeps the menus the pointer was on the way to" "$(bar)" "$mine"
     point 150 300
@@ -103,7 +112,6 @@ follow)
     kill "$(hyprctl -j clients | jq '.[] | select(.class == "mgem-text") | .pid')"
     check "a program that is gone has no menus" "$(bar)" "$desktop" ;;
 mouse)
-    mkdir -p ~/.config/mgem; echo '{"clickFocus": true}' > ~/.config/mgem/settings.json; sleep 1
     # Undo is in the menu that hangs from Edit. It is over the desktop first, and then over another window.
     undo() { point $edit 14; click; sleep 0.3; point $((edit + 15)) 42; click; sleep 0.6; }
     place() { hyprctl dispatch "hl.dsp.window.move({ window = \"class:$1\", x = $2, y = $3, relative = false })" > /dev/null; }

@@ -201,10 +201,10 @@ Item {
 
         function test_focus() {
             panel.current = 0;
-            press("clickFocus-true");
-            compare(scene.asked, { clickFocus: true });
-            verify(findChild(panel, "clickFocus-true").checked);
-            verify(!findChild(panel, "clickFocus-false").checked);
+            press("clickFocus-false");
+            compare(scene.asked, { clickFocus: false });
+            verify(findChild(panel, "clickFocus-false").checked);
+            verify(!findChild(panel, "clickFocus-true").checked);
         }
 
         function test_firefox() {

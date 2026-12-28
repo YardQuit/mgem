@@ -17,7 +17,7 @@ Page {
         page: page
         label: qsTr("Focus")
         setting: "clickFocus"
-        choices: [{ name: qsTr("Under the pointer"), value: false }, { name: qsTr("By a click"), value: true }]
+        choices: [{ name: qsTr("By a click"), value: true }, { name: qsTr("Under the pointer"), value: false }]
     }
 
     SettingSlider { page: page; label: qsTr("Dim the others"); setting: "dimOthers"; unit: "%"; zero: qsTr("Off") }

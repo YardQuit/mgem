@@ -18,17 +18,18 @@ hover() { point "$1" "$2"; outer pointer move 2 0; outer pointer move 2 0; sleep
 settings() { echo "$1" > ~/.config/mgem/settings.json; sleep 1; }
 
 settings '{}'
-check "the usual values" "$(option input:follow_mouse) $(option input:repeat_delay) $(option decoration:dim_inactive)" "1 600 false"
+check "the usual values" "$(option input:follow_mouse) $(option input:repeat_delay) $(option decoration:dim_inactive)" "2 600 false"
 
 mkdir -p ~/one ~/two
 mgem mode grid > /dev/null
 mgem-files ~/one > /dev/null 2>&1 & sleep 1.5
 mgem-files ~/two > /dev/null 2>&1 & sleep 1.5
+settings '{"clickFocus": false}'
 hover 300 400; left="$(active)"
 hover 1000 400; right="$(active)"
-check "the focus follows the pointer" "$([ "$left" != "$right" ] && echo yes)" yes
+check "the focus follows the pointer where that is chosen" "$([ "$left" != "$right" ] && echo yes)" yes
 
-settings '{"clickFocus": true}'
+settings '{}'
 hover 300 400
 check "it stays until a click" "$(active)" "$right"
 click; sleep 0.3

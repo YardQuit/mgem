@@ -14,7 +14,7 @@ local look = {
     font = "Cascadia Mono NF", font_size = 14,
     corners = 9, gap = 10, shadow = 22,
     strip_titles = true, grid_titles = true, active_frame = true, frame_width = 3,
-    click_focus = false, dim_others = 0,
+    click_focus = true, dim_others = 0,
     pointer_speed = 0, pointer_acceleration = true, left_handed = false,
     hide_pointer = 0, hide_pointer_typing = false, mouse_natural = false,
     pad_natural = true, pad_tap = true, pad_drag = true, pad_drag_lock = false, pad_off_typing = true,

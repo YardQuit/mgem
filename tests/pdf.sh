@@ -824,6 +824,8 @@ theirs() {
     point $(over 62 88); click right; sleep 0.5; seen pdf-remove 0 0 > /dev/null; type -k Down -k Down -k Return; sleep 0.8
     check "a mark is taken away by the menu" "$(titles)" "notes.copy.pdf *"
     wtype -M ctrl z; sleep 0.8; check "and comes back" "$(titles)" "notes.copy.pdf"
+    # Hyprland loses a click on the spot where a menu was, until the pointer moves.
+    outer pointer move 1 0
     point $(over 62 88); click; sleep 0.6; wtype -M ctrl a; wtype -k BackSpace; seen pdf-emptied 0 0 > /dev/null
     point $(over 300 250); click; sleep 0.8; wtype -M ctrl s; sleep 1.2; wtype -M ctrl a; wtype "$work/two.pdf"; wtype -k Return; sleep 2.2
     check "a note goes with its words" "$(titles) $(told "$work/two.pdf")" 'two.pdf ["note:Locked","underline:"]'

@@ -5,7 +5,7 @@
 # bar or another window. Runs inside a session on a screen of 1280 x 720 at scale 1, started by
 # "dev session", which gives it "point", "click" and "type".
 #   click_focus.sh pointer    where the focus follows the pointer
-#   click_focus.sh click      where it goes by a click
+#   click_focus.sh click      where it goes by a click, as when nothing was chosen
 set -uo pipefail
 failed=0
 [ -e /run/.containerenv ] || { echo "This types into windows, so it runs only in the container." >&2; exit 2; }
@@ -17,7 +17,7 @@ check() {
 typed() { : > /tmp/keys; sleep 0.2; type abc; sleep 0.2; cat /tmp/keys; }
 
 mkdir -p ~/.config/mgem
-[ "$1" = click ] && echo '{"clickFocus": true}' > ~/.config/mgem/settings.json && sleep 1
+[ "$1" = pointer ] && echo '{"clickFocus": false}' > ~/.config/mgem/settings.json && sleep 1
 kitty --title terminal -o remember_window_size=no -o initial_window_width=500 -o initial_window_height=300 \
     sh -c 'stty -icanon -echo; cat >> /tmp/keys' 2> /dev/null &
 sleep 2
