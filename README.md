@@ -269,8 +269,9 @@ the colour of the paper, and a field that shows something else than its value, a
 
 A certificate that is not valid today or not for signing is refused, and so is a document that has a
 password, that a signer has closed for more signatures, or that is not written as a PDF is to be, since
-other programs could show something else of it. Save pages that you have rearranged before you sign them. The password is not stored. Signatures have the time of your own
-computer, without proof of it from elsewhere, and cards with a chip cannot be used.
+other programs could show something else of it. Save pages that you have rearranged before you sign
+them. The password is not stored. Signatures have the time of your own computer, without proof of it
+from elsewhere, and cards with a chip cannot be used.
 
 Each PDF is read by [poppler](https://poppler.freedesktop.org) and written by [qpdf](https://qpdf.org) in
 a sandbox, without the network and without sight of your files. What you see is a copy of the file as it
