@@ -450,6 +450,9 @@ def actions(document, *starts):
             found.append(one)
             todo += [part for key, part in one.items() if key not in ("/D", "/Dest", "/P", "/Parent", "/T")
                      and isinstance(part, str) and REFERENCE.fullmatch(part)]
+            # Only here is a list one of actions. Elsewhere it can be a place to go to, or a part of the text.
+            todo += [part for part in document.row(one.get("/Next"))
+                     if isinstance(part, str) and REFERENCE.fullmatch(part)]
     return found
 
 

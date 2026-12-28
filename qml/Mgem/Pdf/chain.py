@@ -98,7 +98,8 @@ def tables(data):
             raise Unclear
         found[place] = end
         for key in (b"Prev", b"XRefStm"):
-            if key in means:
+            # Some programs write 0 when there is no other table.
+            if means.get(key, 0) != 0:
                 if not isinstance(means[key], int):
                     raise Unclear
                 todo.append(means[key])

@@ -561,6 +561,8 @@ signed() {
     check "nor is a good one certain then" "$(signs doubted)" '["unchecked true null null","unchecked true null null"]'
     check "the digits themselves are not on the page" "$(shown "$work/painted.pdf" 0 300 300 "150 285")" ffffff
     check "nor is one whose digits are a part of a table, or the words of a mark" "$(signs tabled) $(signs worded)" "$whole $whole"
+    check "even when nothing that is shown hangs on them" "$(signs covering) $(signs hybrid)" "$whole $whole"
+    check "a table before the first one at 0 is none" "$(signs rooted)" '["unchanged false trusted Anna Åberg"]'
     check "a signature whose digits are a part of a picture is not certain" "$(signs painted) $(signs trapped)" "$whole $whole"
     check "nor a PDF within something else" "$(signs quoted)" "$none"
     check "an impossible time is none" "$(times zone)" '[""]'
@@ -872,9 +874,10 @@ tricks() {
     unseen() { ask "$work/$1.pdf" '.[-1].unseen | to_entries | sort_by(.key) | from_entries' "$open" '{"do":"signable"}'; }
     check "a picture that goes on over the end of the file" "$(signable trap) $(sign_it trap anna "")" "damaged damaged"
     check "a page that is there twice, or something before the PDF" "$(signable twins) $(signable before)" "damaged damaged"
-    check "what can only be read in one way is no fault" "$(for one in wide hollow scanty; do sign_it $one anna ""; signs; done | paste -sd ,)" \
-        "$(for one in 1 2 3; do echo "fine,unchanged false trusted Anna Åberg"; done | paste -sd ,)"
+    check "what can only be read in one way is no fault" "$(for one in wide roomy hollow scanty alone; do sign_it $one anna ""; signs; done | paste -sd ,)" \
+        "$(for one in 1 2 3 4 5; do echo "fine,unchanged false trusted Anna Åberg"; done | paste -sd ,)"
     check "but objects beyond the number of them are" "$(signable short)" damaged
+    check "and more than there is room for in the file" "$(signable vast) $(signable endless)" "damaged damaged"
     check "a word of a signature that is none" "$(signable word) $(sign_it word anna "")" "unclear unclear"
     check "a rule in a field of its own, or that means nothing" "$(signable loose) $(signable zero)" "forbidden forbidden"
     check "one that was written over later" "$(signable over)" forbidden
@@ -884,6 +887,7 @@ tricks() {
     check "nor what an action shows, or does when it is opened" "$(unseen turning)" '{"action":[0],"mark":[0]}'
     check "what is played, and a program that is started" "$(unseen played)" '{"action":[0],"mark":[0]}'
     check "a form that is drawn anew, and a drawing from another file" "$(unseen redrawn)" '{"look":[],"other":[0]}'
+    check "what is done after a jump, in a list" "$(unseen listed)" '{"action":[]}'
     check "but nothing of what many documents have" "$(unseen usual)" '{}'
     check "and nothing of an honest one" "$(ask "$work/twice.pdf" '.[-1].unseen' "$open" '{"do":"signable"}')" '{}'
     # Another text in the file, and its time put back.

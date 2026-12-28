@@ -30,11 +30,14 @@ that were signed have their rules in odd places: "loose" in a field that is no o
 nothing, and "over" where a later part has written over them. "strict" allows forms and signatures alone. "hiding" holds
 much that is not shown, "twins" has one page twice, "ink" is black, "clean" has no signature, "word" has a word of one
 in it, and "before" something before the PDF. "tabled" has an older table that its digits are a part of, and "worded" a
-signature that is a mark with its digits as words.
+signature that is a mark with its digits as words. In "covering" and "hybrid" the digits are a part of such a table too,
+but nothing that is shown hangs on them, and "hybrid" has it beside its table and not before it. "rooted" is by Anna,
+and "alone" not signed, and both say that the table before theirs is at 0, which is none.
 
 "wide" tells of more objects than it has and "short" of fewer, "scanty" has a page without resources and "hollow" an
-object with nothing in it. "turning", "played" and "redrawn" hold more that is not shown, and "usual" has what many
-documents have and nobody needs to be told of."""
+object with nothing in it. "vast" and "endless" tell of more than there is room for in the file, and "roomy" of as many
+as there is. "turning", "played" and "redrawn" hold more that is not shown, "listed" opens
+an address after a jump, and "usual" has what many documents have and nobody needs to be told of."""
 import os
 import subprocess
 import sys
@@ -337,37 +340,47 @@ data = trapped(size // 50 + 1, 60 - size % 50)
 store("trapped", signed(data, "anna"))
 
 
-def tabled():
+def tabled(means=6, key="Prev"):
     """Returns a document with an older table that begins before the digits and ends after them. Its rows are two bytes
-    each, and one says where the content of the page is. For digits that are all 0 or all 7 that is the right one, and
-    for AB another."""
+    each, and one says where the object of a number is. If that is 6, the content of the page, digits that are all 0 or
+    all 7 lead to the right one, and AB to another. The key is what the newer table has for the place of the older."""
     parts, data, places = document(), b"%PDF-1.7\n", {}
     for number, part in {**{number: parts[number] for number in (1, 2, 3, 4)}, 7: "null"}.items():
         places[number] = len(data)
         data += f"{number} 0 obj\n{part}\nendobj\n".encode()
     other = parts[6].replace("Pay 100 to Anna", "Pay 9000 to Bo ")
     for digits, part in ((b"00", parts[6]), (b"77", parts[6]), (b"AB", other)):
-        data = data.ljust(int.from_bytes(digits) - 1) + f"\n6 0 obj\n{part}\nendobj\n".encode()
+        data = data.ljust(int.from_bytes(digits) - 1)
+        if means != 6:
+            places.setdefault(6, len(data) + 1)
+        data += f"\n6 0 obj\n{part}\nendobj\n".encode()
     # The newer table has another object of the number 7, so that nobody looks for this one.
     count, older = 4000, len(data)
-    index = " ".join("6 1" if at == 2500 else "1 1" for at in range(count))
+    index = " ".join(f"{means} 1" if at == 2500 else "1 1" for at in range(count))
     data += (f"7 0 obj\n<< /Type /XRef /W [0 2 0] /Index [{index}] /Size 8 /Root 1 0 R /Length {2 * count} >>\n"
              "stream\n").encode()
     ends = len(data) + 2 * count
     places[5] = len(data) + 1
     data = (data + f"\n5 0 obj\n{parts[5]}\nendobj\n".encode()).ljust(ends, b"%") + b"\nendstream\nendobj\n"
     rows = "".join(f"{number} 1\n{place:010} 00000 n \n" for number, place in places.items())
-    return data + (f"xref\n0 1\n0000000000 65535 f \n{rows}trailer << /Size 8 /Root 1 0 R /Prev {older} >>\n"
+    return data + (f"xref\n0 1\n0000000000 65535 f \n{rows}trailer << /Size 8 /Root 1 0 R /{key} {older} >>\n"
                    f"startxref\n{len(data)}\n%%EOF\n").encode()
 
 
 store("tabled", signed(tabled(), "anna"))
+store("covering", signed(tabled(means=1), "anna"))
+store("hybrid", signed(tabled(means=1, key="XRefStm"), "anna"))
+store("rooted", signed(written(b"%PDF-1.7\n", document(), 7, "/Prev 0"), "anna"))
+store("alone", written(b"%PDF-1.7\n", bare, 7, "/Prev 0"))
 words = empty().replace("/Type /Sig", "/Type /Annot /Subtype /FreeText /DA (/F 14 Tf 0 g) /Rect [10 50 290 280] /F 4")
 store("worded", signed(written(b"%PDF-1.7\n", {**document(page=PAGE.replace("[4 0 R]", "[4 0 R 5 0 R]")), 5: words}, 7),
                        "anna"))
 
 clean = written(b"%PDF-1.7\n", bare, 7)
 store("wide", clean.replace(b"/Size 7", b"/Size 9"))
+store("vast", clean.replace(b"/Size 7", b"/Size 5000"))
+store("endless", clean.replace(b"/Size 7", b"/Size 2147483647"))
+store("roomy", clean.replace(b"/Size 7", b"/Size %d" % ((len(clean) + 2) // 3)))
 store("short", clean.replace(b"/Size 7", b"/Size 6"))
 store("hollow", written(b"%PDF-1.7\n", {**bare, 4: ""}, 7))
 store("scanty", written(b"%PDF-1.7\n", {**bare, 2: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -392,6 +405,8 @@ holding("redrawn", "/AcroForm << /Fields [7 0 R] /DA (/F 12 Tf) /NeedAppearances
         "/Annots [7 0 R] /Resources << /XObject << /I 9 0 R >> >>",
         "<< /Type /Annot /Subtype /Widget /FT /Tx /T (Sum) /V (9000) /F 4 /Rect [20 190 220 230] /AP << /N 8 0 R >> >>",
         box, box.replace("/Length", "/Ref << /F (other.pdf) /Page 0 >> /Length"))
+holding("listed", "/OpenAction << /S /GoTo /D [3 0 R /Fit] /Next [7 0 R] >>", "",
+        "<< /S /URI /URI (http://example.org) >>")
 holding("usual", "/OpenAction [3 0 R /Fit] /AcroForm << /Fields [10 0 R] >>", "/Annots [7 0 R 8 0 R 9 0 R 10 0 R]",
         "<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] /A << /S /URI /URI (http://example.org) >> >>",
         "<< /Type /Annot /Subtype /Text /Rect [20 20 40 40] /Contents (Seen) /Popup 9 0 R >>",

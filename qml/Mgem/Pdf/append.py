@@ -34,6 +34,9 @@ from rewrite import REFERENCE, Document, Repaired, begun, facts, tables, unseen 
 PLAIN = re.compile(rb"[!\"$&'*+,\-.0-9:;=?@A-Z\\^_`a-z|~]")
 # What a widget is that is printed and cannot be moved.
 SETTLED = 4 | 128
+# How many bytes a file has at least for each object. qpdf leaves out all with a number that is too high for that, so
+# that what is added after such a number would be lost.
+LEAST = 3
 # A document as it was when someone signed it.
 EARLIER = "/tmp/earlier.pdf"
 
@@ -64,6 +67,9 @@ def verdict(path, source, ends):
     try:
         document = Document(source, mended=False)
     except Repaired:
+        return {"problem": "damaged"}
+    size = document.value(document.trailer.get("/Size"))
+    if isinstance(size, int) and size > os.path.getsize(path) // LEAST:
         return {"problem": "damaged"}
     limits = [allowed(document)]
     for end in ends:
