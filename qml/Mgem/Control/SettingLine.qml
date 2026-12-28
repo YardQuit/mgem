@@ -17,6 +17,8 @@ Item {
     /*! Whether the name is shown dark, for a moment, as what was searched for. */
     property bool lit: false
     property alias spacing: row.spacing
+    /*! How wide the line has to be for all that is in it, where that has a width of its own. */
+    readonly property real needed: page.labelWidth + row.implicitWidth
     default property alias content: row.data
 
     visible: offered

@@ -237,7 +237,21 @@ Item {
 
     onCurrentChanged: pane.contentY = 0
 
-    implicitWidth: Theme.fontSize * 50
+    // How wide the widest line of choices is, in all sections, so that the window keeps its size.
+    readonly property real widest: {
+        let most = 0;
+        for (const section of sections)
+            for (const page of section.pages)
+                for (const line of page.children)
+                    if (line instanceof SettingChoice)
+                        most = Math.max(most, line.needed);
+        return most;
+    }
+
+    // Room at the right of the lines, where the scroll bar is.
+    readonly property int margin: 18
+
+    implicitWidth: Math.max(Theme.fontSize * 50, Math.ceil(pane.x + widest + margin + 6))
     implicitHeight: pixels.snap(Theme.fontSize * 36)
 
     Column {
@@ -301,7 +315,7 @@ Item {
         Column {
             id: place
             y: 18
-            width: pane.width - 18
+            width: pane.width - panel.margin
             spacing: panel.pixels.snap(28)
 
             LookPage {

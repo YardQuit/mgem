@@ -250,6 +250,24 @@ Item {
             panel.time = {};
         }
 
+        function test_choices_have_room_data() {
+            return [10, 11, 14, 20].map(size => ({ tag: size, size: size }));
+        }
+
+        // The room for a button's edges is the same in all sizes, so small letters need more of the width.
+        function test_choices_have_room(row) {
+            const size = Theme.fontSize;
+            Theme.fontSize = row.size;
+            for (const [index, name] of [[0, "clickFocus-false"], [2, "powerKey-none"], [5, "weekStart-sunday"]]) {
+                panel.current = index;
+                waitForPolish(panel.Window.window);
+                const button = findChild(panel.view, name);
+                const right = button.mapToItem(panel.view, button.width, 0).x;
+                verify(right <= panel.view.width - 18, name + " ends at " + right + " of " + panel.view.width);
+            }
+            Theme.fontSize = size;
+        }
+
         function test_search_by_other_words_data() {
             return ["hover", "monitor zoom", "suspend", "microphone", "background", "language", "browser", "fahrenheit"]
                 .map((words, index) => ({ tag: words,
