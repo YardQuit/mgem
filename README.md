@@ -263,8 +263,9 @@ sized like a drawn signature, and Return goes on to the name of the new file, `l
 others still hold, unless you had changed something, which you are told first. What was made is checked
 before it is saved, and all pages are compared with those you were shown, on the screen and as they are
 printed. That takes a while for a long document: the line above the pages says how far it is, and Escape
-gives it up. If the document holds what is not shown here, such as scripts, attached files, layers or
-marks that are only printed, you are told so first, with the pages where it is.
+gives it up. If the document holds what is not shown here, such as scripts, attached files, layers,
+hidden marks or actions that start something, you are told so first, with the pages where it is. Text in
+the colour of the paper, and a field that shows something else than its value, are not told of.
 
 A certificate that is not valid today or not for signing is refused, and so is a document that has a
 password, that a signer has closed for more signatures, or that is not written as a PDF is to be, since

@@ -66,10 +66,14 @@ function certificate(identity, moment) {
 function unseen(kinds) {
     const names = {
         print: qsTr("marks that are only seen in print"),
+        mark: qsTr("marks that are hidden, or of a kind that is not shown here"),
         layer: qsTr("parts that can be in a layer that is switched off"),
         script: qsTr("scripts, which can change what other programs show"),
+        action: qsTr("actions that can show or hide something, or start a program or open an address"),
         file: qsTr("attached files"),
-        form: qsTr("a second form of the kind XFA, which other programs can show in place of these pages")
+        other: qsTr("pictures or drawings with another one for print or from another file"),
+        form: qsTr("a second form of the kind XFA, which other programs can show in place of these pages"),
+        look: qsTr("a form that other programs draw anew from what is filled in, which can look different")
     };
     const found = Object.keys(names).filter(kind => kinds[kind]).map(kind => "- " + names[kind]
         + (kinds[kind].length ? " (" + pagesOf(kinds[kind]) + ")" : ""));

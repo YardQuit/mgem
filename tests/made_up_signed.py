@@ -29,7 +29,12 @@ would be. "trapped" was signed by another program, and its picture ends where a 
 that were signed have their rules in odd places: "loose" in a field that is no object, "zero" as a number that means
 nothing, and "over" where a later part has written over them. "strict" allows forms and signatures alone. "hiding" holds
 much that is not shown, "twins" has one page twice, "ink" is black, "clean" has no signature, "word" has a word of one
-in it, and "before" something before the PDF."""
+in it, and "before" something before the PDF. "tabled" has an older table that its digits are a part of, and "worded" a
+signature that is a mark with its digits as words.
+
+"wide" tells of more objects than it has and "short" of fewer, "scanty" has a page without resources and "hollow" an
+object with nothing in it. "turning", "played" and "redrawn" hold more that is not shown, and "usual" has what many
+documents have and nobody needs to be told of."""
 import os
 import subprocess
 import sys
@@ -330,3 +335,65 @@ data = trapped(1, 10)
 size = data.rindex(b"\nendstream") - data.index(b"stream\n", data.index(b"9 0 obj")) - 7
 data = trapped(size // 50 + 1, 60 - size % 50)
 store("trapped", signed(data, "anna"))
+
+
+def tabled():
+    """Returns a document with an older table that begins before the digits and ends after them. Its rows are two bytes
+    each, and one says where the content of the page is. For digits that are all 0 or all 7 that is the right one, and
+    for AB another."""
+    parts, data, places = document(), b"%PDF-1.7\n", {}
+    for number, part in {**{number: parts[number] for number in (1, 2, 3, 4)}, 7: "null"}.items():
+        places[number] = len(data)
+        data += f"{number} 0 obj\n{part}\nendobj\n".encode()
+    other = parts[6].replace("Pay 100 to Anna", "Pay 9000 to Bo ")
+    for digits, part in ((b"00", parts[6]), (b"77", parts[6]), (b"AB", other)):
+        data = data.ljust(int.from_bytes(digits) - 1) + f"\n6 0 obj\n{part}\nendobj\n".encode()
+    # The newer table has another object of the number 7, so that nobody looks for this one.
+    count, older = 4000, len(data)
+    index = " ".join("6 1" if at == 2500 else "1 1" for at in range(count))
+    data += (f"7 0 obj\n<< /Type /XRef /W [0 2 0] /Index [{index}] /Size 8 /Root 1 0 R /Length {2 * count} >>\n"
+             "stream\n").encode()
+    ends = len(data) + 2 * count
+    places[5] = len(data) + 1
+    data = (data + f"\n5 0 obj\n{parts[5]}\nendobj\n".encode()).ljust(ends, b"%") + b"\nendstream\nendobj\n"
+    rows = "".join(f"{number} 1\n{place:010} 00000 n \n" for number, place in places.items())
+    return data + (f"xref\n0 1\n0000000000 65535 f \n{rows}trailer << /Size 8 /Root 1 0 R /Prev {older} >>\n"
+                   f"startxref\n{len(data)}\n%%EOF\n").encode()
+
+
+store("tabled", signed(tabled(), "anna"))
+words = empty().replace("/Type /Sig", "/Type /Annot /Subtype /FreeText /DA (/F 14 Tf 0 g) /Rect [10 50 290 280] /F 4")
+store("worded", signed(written(b"%PDF-1.7\n", {**document(page=PAGE.replace("[4 0 R]", "[4 0 R 5 0 R]")), 5: words}, 7),
+                       "anna"))
+
+clean = written(b"%PDF-1.7\n", bare, 7)
+store("wide", clean.replace(b"/Size 7", b"/Size 9"))
+store("short", clean.replace(b"/Size 7", b"/Size 6"))
+store("hollow", written(b"%PDF-1.7\n", {**bare, 4: ""}, 7))
+store("scanty", written(b"%PDF-1.7\n", {**bare, 2: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                                       6: "<< /Length 15 >>\nstream\n0 0 90 90 re f \nendstream"}, 7))
+
+
+def holding(name, catalog, page, *more):
+    """Writes a document with these entries in its catalog and its page, and these objects from the number 7 on."""
+    store(name, written(b"%PDF-1.7\n", {**bare, 1: f"<< /Type /Catalog /Pages 2 0 R {catalog} >>",
+                                       3: bare[3].replace("/Contents", page + " /Contents"),
+                                       **dict(enumerate(more, 7))}, 7 + len(more)))
+
+
+box = "<< /Type /XObject /Subtype /Form /BBox [0 0 200 40] /Length 20 >>\nstream\n0 g 0 0 200 20 re f \nendstream"
+holding("turning", "/OpenAction << /S /Hide /T 7 0 R /H false >>",
+        "/Annots [7 0 R] /AA << /O << /S /URI /URI (a:) >> >>",
+        "<< /Type /Annot /Subtype /Stamp /F 2 /Rect [20 190 220 230] /AP << /N 8 0 R >> >>", box)
+holding("played", "", "/Annots [7 0 R 8 0 R]",
+        "<< /Type /Annot /Subtype /Screen /F 4 /Rect [20 190 220 230] /AP << /N 9 0 R >> >>",
+        "<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] /A << /S /Launch /F (a.sh) >> >>", box)
+holding("redrawn", "/AcroForm << /Fields [7 0 R] /DA (/F 12 Tf) /NeedAppearances true >>",
+        "/Annots [7 0 R] /Resources << /XObject << /I 9 0 R >> >>",
+        "<< /Type /Annot /Subtype /Widget /FT /Tx /T (Sum) /V (9000) /F 4 /Rect [20 190 220 230] /AP << /N 8 0 R >> >>",
+        box, box.replace("/Length", "/Ref << /F (other.pdf) /Page 0 >> /Length"))
+holding("usual", "/OpenAction [3 0 R /Fit] /AcroForm << /Fields [10 0 R] >>", "/Annots [7 0 R 8 0 R 9 0 R 10 0 R]",
+        "<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] /A << /S /URI /URI (http://example.org) >> >>",
+        "<< /Type /Annot /Subtype /Text /Rect [20 20 40 40] /Contents (Seen) /Popup 9 0 R >>",
+        "<< /Type /Annot /Subtype /Popup /F 2 /Rect [50 20 90 40] /Parent 8 0 R >>",
+        "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Here) /F 2 /Rect [0 0 0 0] >>")

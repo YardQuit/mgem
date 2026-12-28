@@ -70,6 +70,30 @@ STROKING = {1: "G", 3: "RG", 4: "K"}
 SECRET_FIELD = 1 << 13
 # Flags of an annotation that is not seen: invisible, hidden and not to be viewed. The other is for one that is printed.
 UNSEEN, PRINTED = 1 | 2 | 32, 4
+# The marks that poppler draws when they have no look of their own. Two others are told of in another way or belong to
+# one that is, and a field without a look is most often empty.
+SKETCHED = {"/" + kind for kind in """
+    Text Link FreeText Line Square Circle Polygon PolyLine Highlight Underline Squiggly StrikeOut Stamp Ink
+    FileAttachment Popup Widget""".split()}
+# Marks that play or show something besides their look, which is only a picture of it.
+PLAYED = {"/Screen", "/RichMedia", "/Movie", "/Sound", "/3D"}
+# Actions that show other things in the document or start a program, whoever sets them off.
+TURNING = {"/Hide", "/SetOCGState", "/Launch"}
+# What a picture or drawing has when others can show something else in its place: another picture for print, and a page
+# or picture of another file.
+REPLACED = ("/Alternates", "/Ref", "/OPI")
+# What qpdf complains of though it can only be read in one way. Any other complaint is one too many, above all about
+# streams or a table that it has to put together itself.
+SAID = r"WARNING: [^ ]+(?:, object \d+ \d+ at offset \d+| \((?:object \d+ \d+, )?offset \d+\))?: "
+HARMLESS = [re.compile(SAID + words) for words in (
+    # A page that draws nothing by a name can leave them out, and one that does shows the same without them.
+    r"kid \d+ \(from 0\) Resources is missing or invalid; repairing",
+    # That is what the standard says of an object that is not there, too.
+    r"empty object treated as null")]
+# More objects told of than there are does no harm. Objects beyond the number told are to be left out by the standard,
+# and most programs show them.
+COUNTED = re.compile(SAID + r"reported number of objects \((\d+)\) is not one plus the highest object number \((\d+)\)")
+DONE = "qpdf: operation succeeded with warnings"
 
 
 class Repaired(Exception):
@@ -87,10 +111,19 @@ def qpdf(*words, **options):
     return done
 
 
+def harmless(line):
+    """Returns whether a line of what qpdf complains of is nothing that another program could read differently."""
+    counted = COUNTED.fullmatch(line)
+    return line == DONE or any(one.fullmatch(line) for one in HARMLESS) \
+        or bool(counted) and int(counted[1]) > int(counted[2])
+
+
 def facts(source, *words, mended=True):
-    """Returns what qpdf tells about the document as JSON. One that it has to mend is Repaired without "mended"."""
-    done = qpdf(*source, "--json=2", *words, stdout=subprocess.PIPE)
-    if done.returncode and not mended:
+    """Returns what qpdf tells about the document as JSON. One that it has to mend is Repaired without "mended", unless
+    that is harmless."""
+    done = qpdf(*source, "--json=2", *words, stdout=subprocess.PIPE, stderr=None if mended else subprocess.PIPE)
+    if done.returncode and not mended \
+            and not all(map(harmless, done.stderr.decode(errors="replace").splitlines())):
         raise Repaired
     return json.loads(done.stdout)
 
@@ -404,12 +437,9 @@ def tables(value):
     return ([value] if isinstance(value, dict) else []) + [one for part in parts for one in tables(part)]
 
 
-def scripted(document, page):
-    """Returns whether there is a script that belongs to a page, or to a field or mark on it."""
-    todo = [document.table(page).get("/AA")]
-    for mark in map(document.table, document.row(document.table(page).get("/Annots"))):
-        todo += [mark.get("/A"), document.trait(mark, "/AA")]
-    seen = set()
+def actions(document, *starts):
+    """Returns all actions that these values lead to, as dictionaries, one after the other or by what sets them off."""
+    todo, seen, found = list(starts), set(), []
     while todo:
         value = todo.pop()
         if isinstance(value, str):
@@ -417,38 +447,82 @@ def scripted(document, page):
                 continue
             seen.add(value)
         for one in tables(document.value(value)):
-            if "/JS" in one:
-                return True
-            # One action can lead to the next, and a page has several for what happens to it.
-            todo += [part for key, part in one.items() if key not in ("/D", "/Dest", "/P", "/Parent")
+            found.append(one)
+            todo += [part for key, part in one.items() if key not in ("/D", "/Dest", "/P", "/Parent", "/T")
                      and isinstance(part, str) and REFERENCE.fullmatch(part)]
-    return False
+    return found
+
+
+def acts(document, by_itself, by_hand):
+    """Returns the kinds of unseen() that actions belong to: "script", and "action" for one that turns something in the
+    document or starts a program, or does more than go to a place in it without being asked."""
+    alone, asked = actions(document, *by_itself), actions(document, *by_hand)
+    found = {"script"} if any("/JS" in one for one in alone + asked) else set()
+    if any(document.value(one.get("/S")) not in (None, "/GoTo", "/JavaScript") for one in alone) \
+            or any(document.value(one.get("/S")) in TURNING for one in asked):
+        found.add("action")
+    return found
+
+
+def unseen_mark(document, mark):
+    """Returns the kinds of unseen() that a mark on a page belongs to for what it is itself."""
+    flags, kind = document.value(mark.get("/F")), document.value(mark.get("/Subtype"))
+    flags = flags if isinstance(flags, int) else 0
+    found = {"file"} if kind == "/FileAttachment" else set()
+    if flags & (PRINTED | UNSEEN) in (PRINTED | 32, PRINTED | 32 | 1):
+        return found | {"print"}
+    # A signature that is not to be seen is often hidden, and so is the paper of a note that is shut.
+    if kind == "/Popup" or kind == "/Widget" and document.value(document.trait(mark, "/FT")) == "/Sig":
+        return found
+    if flags & (2 | 32) or kind in PLAYED or kind not in SKETCHED and not document.table(mark.get("/AP")).get("/N"):
+        found.add("mark")
+    return found
 
 
 def unseen(source, document):
-    """Returns what a document holds that is not shown here and that others could show, by its kind: "print" for marks
-    that are only printed, "layer" for what can be in a layer that is off, "script", "file" for attached files, and
-    "form" for one in XFA, which is another document beside the pages. Each has a list of the pages where it is known to
-    be, which is empty for one that belongs to the whole document."""
+    """Returns what a document holds that is not shown here and that others could show, by its kind:
+
+    "print"   marks that are only printed
+    "mark"    marks that are hidden, or that poppler does not draw or play
+    "layer"   what can be in a layer that is off
+    "script"  scripts
+    "action"  actions that show or hide something, start a program, or do anything when the document or a page is opened
+              but go to a place in it
+    "file"    attached files
+    "other"   pictures and drawings with another one for print or from another file
+    "form"    one in XFA, which is another document beside the pages
+    "look"    a form that others are to draw anew from what is filled in
+
+    Each has a list of the pages where it is known to be, which is empty for one that belongs to the whole document."""
     root = document.table(document.trailer["/Root"])
-    written = [one for entry in document.objects.values() for one in tables(entry.get("value"))]
+    form = document.table(root.get("/AcroForm"))
+    written = [one for entry in document.objects.values()
+               for one in tables(entry["stream"]["dict"] if "stream" in entry else entry.get("value"))]
     found = {}
-    if document.value(document.table(root.get("/AcroForm")).get("/XFA")) is not None:
+    if document.value(form.get("/XFA")) is not None:
         found["form"] = []
-    if any("/JS" in one for one in written):
-        found["script"] = [at for at, page in enumerate(document.pages) if scripted(document, page)]
+    if document.value(form.get("/NeedAppearances")) is True and document.row(form.get("/Fields")):
+        found["look"] = []
     if any("/EF" in one for one in written):
         found["file"] = []
+    # Also those that no page or mark leads to, as a form or the names of the document can.
+    if any("/JS" in one for one in written):
+        found["script"] = []
+    if any(document.value(one.get("/S")) in TURNING for one in written) \
+            or "action" in acts(document, (root.get("/OpenAction"), root.get("/AA")), ()):
+        found["action"] = []
+    replaced = any(key in one for one in written for key in REPLACED)
     for at, page in enumerate(document.pages):
-        for mark in map(document.table, document.row(document.table(page).get("/Annots"))):
-            flags = document.value(mark.get("/F"))
-            if isinstance(flags, int) and flags & (PRINTED | UNSEEN) in (PRINTED | 32, PRINTED | 32 | 1):
-                found.setdefault("print", []).append(at)
-            if document.value(mark.get("/Subtype")) == "/FileAttachment":
-                found.setdefault("file", []).append(at)
+        marks = list(map(document.table, document.row(document.table(page).get("/Annots"))))
+        kinds = acts(document, [document.table(page).get("/AA"), *(document.trait(mark, "/AA") for mark in marks)],
+                     [mark.get("/A") for mark in marks]).union(*(unseen_mark(document, mark) for mark in marks))
+        if replaced and any(key in document.table(name) for name in Drawn(document, [page]).kept for key in REPLACED):
+            kinds.add("other")
+        for kind in kinds:
+            found.setdefault(kind, []).append(at)
     if document.table(root.get("/OCProperties")) and (layers := hidden(unpacked(source)[0])["layer"]):
         found["layer"] = layers
-    return {kind: sorted({*pages}) for kind, pages in found.items()}
+    return found
 
 
 def hidden(source):

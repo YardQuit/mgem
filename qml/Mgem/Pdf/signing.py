@@ -20,7 +20,9 @@ MOST_IDENTITY = 10_000_000
 SPARE = 200
 # What stands for the digits while the pages are compared, so that any of them would be seen on a page.
 LETTERS = b"0123456789abcdefABCDEF"
-KINDS = ("print", "layer", "script", "file", "form")
+# How much of the work is done when the pages have been compared.
+COMPARED = 0.99
+KINDS = ("print", "mark", "layer", "script", "action", "file", "other", "form", "look")
 
 
 def look_at(path, password, content=None):

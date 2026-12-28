@@ -850,15 +850,14 @@ $new"
     cp "$work/honest/proof.py" "$work/checking/Pdf/"
     # With the refusal of documents that are to be mended taken away.
     check "a picture over the digits is seen" "$(cp "$work/honest/rewrite.py" "$work/kept.py"
-        changed rewrite.py 'if done.returncode and not mended:' 'if False:' > "$work/checking/Pdf/rewrite.py"
+        changed rewrite.py 'if done.returncode and not mended ' 'if False ' > "$work/checking/Pdf/rewrite.py"
         echo 'print("{\"holds\": true}")' > "$work/checking/Pdf/proof.py"; sign_it trap anna "")" unsigned
 }
 
 tricks() {
     prepare
     signable() { ask "$work/$1.pdf" '.[-1].problem // "fine"' "$open" "${@:2}" '{"do":"signable"}' | tr -d '"'; }
-    check "also when it is as pale as can be" "$(changed rewrite.py 'cm /Page Do Q"' 'cm /Page Do Q .99 g 9 0 0 9 250 100 cm 0 0 1 1 re f"' \
-        | instead rewrite.py plain anna "" "$redact")" unsigned
+    unseen() { ask "$work/$1.pdf" '.[-1].unseen | to_entries | sort_by(.key) | from_entries' "$open" '{"do":"signable"}'; }
     check "a picture that goes on over the end of the file" "$(signable trap) $(sign_it trap anna "")" "damaged damaged"
     check "a page that is there twice, or something before the PDF" "$(signable twins) $(signable before)" "damaged damaged"
     check "a word of a signature that is none" "$(signable word) $(sign_it word anna "")" "unclear unclear"
@@ -866,13 +865,19 @@ tricks() {
     check "one that was written over later" "$(signable over)" forbidden
     note='{"do":"fill","changes":[{"mark":"note","page":0,"at":[250,20],"text":"Seen"}]}'
     check "a note where only forms are allowed" "$(signable strict) $(signable strict "$note") $(sign_it strict anna "" "$note")" "fine noteless noteless"
-    check "it is told what is not shown" "$(ask "$work/hiding.pdf" '.[-1].unseen' "$open" '{"do":"signable"}')" \
-        '{"form":[],"script":[],"file":[],"print":[0],"layer":[0]}'
+    check "it is told what is not shown" "$(unseen hiding)" '{"file":[],"form":[],"layer":[0],"print":[0],"script":[]}'
+    check "nor what an action shows, or does when it is opened" "$(unseen turning)" '{"action":[0],"mark":[0]}'
+    check "what is played, and a program that is started" "$(unseen played)" '{"action":[0],"mark":[0]}'
+    check "a form that is drawn anew, and a drawing from another file" "$(unseen redrawn)" '{"look":[],"other":[0]}'
+    check "but nothing of what many documents have" "$(unseen usual)" '{}'
     check "and nothing of an honest one" "$(ask "$work/twice.pdf" '.[-1].unseen' "$open" '{"do":"signable"}')" '{}'
     # Another text in the file, and its time put back.
     cp "$work/clean.pdf" "$work/shared.pdf"; rm -f "$new"
     check "another file with the time of the one that was shown" "$( (echo "$open"; sleep 1; touch -r "$work/shared.pdf" "$work/time"
         sed -i.old 's/Pay 100/Pay 900/' "$work/shared.pdf"; cat "$work/shared.pdf" > "$work/text"; mv "$work/shared.pdf.old" "$work/shared.pdf"
+    check "what can only be read in one way is no fault" "$(for one in wide hollow scanty; do sign_it $one anna ""; signs; done | paste -sd ,)" \
+        "$(for one in 1 2 3; do echo "fine,unchanged false trusted Anna Åberg"; done | paste -sd ,)"
+    check "but objects beyond the number of them are" "$(signable short)" damaged
         cat "$work/text" > "$work/shared.pdf"; touch -r "$work/time" "$work/shared.pdf"; signing anna; echo) \
         | python3 -I "$reader" "$work/shared.pdf" "$work/out" 2>/dev/null | jq -r .problem | tail -n 1) $(ls "$new" 2> /dev/null)" "altered "
     cp "$work/clean.pdf" "$work/shared.pdf"; touch -r "$work/time" "$work/shared.pdf"
