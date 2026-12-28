@@ -11,6 +11,9 @@ import "Pages.js" as Pages
     A window that shows a PDF, its pages one below the other. Text can be selected, copied and found.
     Links in the document are followed. An address of the web is opened only after a question that shows
     it, and nothing else that a PDF could start is.
+
+    Its pages can also be shown small, to move them, turn them and take them out. What is shown at full size is
+    always the file as it is, so that view is left only once the pages are saved or their changes given up.
 */
 FrameWindow {
     id: win
@@ -68,6 +71,17 @@ FrameWindow {
     property string soughtText: ""
     // Counts the searches, so that one that was given up is known.
     property int search: 0
+    /*! Whether all pages are shown small, to be moved, turned and taken out. */
+    property bool arranging: false
+    // Whether they are being saved, and whether the window closes after that.
+    property bool saving: false
+    property bool closing: false
+    // What the last question was about: the file to save as, and the page to go to when changes are given up.
+    property string wish: ""
+    property int goal: -1
+    // The password that opened the document. What is saved has the same.
+    property string password: ""
+
     // The layout that was shown last, and the height in it, to stay there when it changes.
     property var before: ({ boxes: [], scale: 1, y: 0 })
 
@@ -77,12 +91,21 @@ FrameWindow {
         missing: qsTr("The file cannot be opened."),
         sandbox: qsTr("PDFs are read in a sandbox only, and bubblewrap, which makes it, is not installed.")
     })
+    readonly property var refusals: ({
+        broken: qsTr("The pages cannot be saved. The PDF may be damaged, or qpdf is not installed."),
+        slow: qsTr("Saving takes too long. Nothing was saved."),
+        denied: qsTr("You have no permission to save there."),
+        kind: qsTr("That is not a file."),
+        full: qsTr("The drive is full. Nothing was saved."),
+        altered: qsTr("Another program has changed the document. Leave the pages, and F5 reads it again."),
+        failed: qsTr("The pages cannot be saved there.")
+    })
 
     /*! The menus of the program, a list of AppMenu. */
-    readonly property var menus: [fileMenu, editMenu, viewMenu]
+    readonly property var menus: [fileMenu, editMenu, pagesMenu, viewMenu]
 
-    /*! Reads the file, or reads it again. */
-    function read() {
+    /*! Reads the file, or reads it again. The password \a again is tried first. */
+    function read(again: var) {
         reader?.retire();
         problem = notice = "";
         links = {};
@@ -91,22 +114,170 @@ FrameWindow {
         found = null;
         deselect();
         reader = path === "" ? null : maker.createObject(win, { path: path });
-        unlock("");
+        unlock(again ?? "");
     }
 
     // Opens the document, and asks for the password when it needs another one.
-    function unlock(password: string) {
-        reader?.ask({ do: "open", password: password }, answer => {
+    function unlock(word: string) {
+        reader?.ask({ do: "open", password: word }, answer => {
             if (answer.problem === "password") {
-                locked.text = password === "" ? qsTr("This PDF is locked. Its password:")
+                locked.text = word === "" ? qsTr("This PDF is locked. Its password:")
                     : qsTr("That is not the password. The password:");
                 locked.askFor("", 0);
                 return;
             }
             problem = answer.problem ? problems[answer.problem] ?? problems.broken : "";
+            password = word;
             sizes = answer.pages ?? [];
+            // It can have fewer pages than before.
+            moveTo(view.contentX, view.contentY);
             seen();
         });
+    }
+
+    /*! Shows all pages small, to be moved, turned and taken out. */
+    function arrange() {
+        // After saving, the new file is not read at once.
+        if (!sizes.length || arranging || !reader.opened)
+            return;
+        notice = "";
+        finding = false;
+        deselect();
+        arranging = true;
+        grid.begin(current);
+    }
+
+    /*!
+        Shows the pages at full size again, the one with the number \a page first unless that is -1. Asks when
+        changes would be lost.
+    */
+    function finishArranging(page: int) {
+        if (saving)
+            return;
+        goal = page;
+        if (grid.changed)
+            unsaved.visible = true;
+        else
+            stopArranging();
+    }
+
+    // Goes back to the pages at full size. What was asked about saving them is no longer a question.
+    function stopArranging() {
+        for (const window of [signature, over, outside])
+            window.visible = false;
+        if (picker.saving)
+            picker.visible = false;
+        arranging = closing = false;
+        notice = "";
+        view.forceActiveFocus();
+        if (goal >= 0)
+            goTo(goal, 0);
+    }
+
+    /*! Saves the pages as they were arranged, after asking for a name. */
+    function save() {
+        if (!arranging || saving)
+            return;
+        if (!grid.changed) {
+            if (closing)
+                finished();
+            else
+                notice = qsTr("The pages are as they are in the file.");
+            return;
+        }
+        notice = "";
+        saving = true;
+        askReader({ do: "signed" }, answer => {
+            saving = false;
+            if (answer.problem)
+                tell(refusals[answer.problem] ?? refusals.broken);
+            else if (answer.signed)
+                signature.visible = true;
+            else
+                askName();
+        });
+    }
+
+    // Asks the reader, or a new one when it has stopped, so that the work on the pages is not lost with it.
+    function askReader(request: var, then: var) {
+        if (!reader.ended) {
+            reader.ask(request, then);
+            return;
+        }
+        reader.retire();
+        reader = maker.createObject(win, { path: path });
+        reader.ask({ do: "open", password: password }, answer => {
+            if (answer.problem)
+                then(answer);
+            else if (JSON.stringify(answer.pages) !== JSON.stringify(sizes))
+                then({ problem: "altered" });
+            else
+                reader.ask(request, then);
+        });
+    }
+
+    // Asks for the name to save the pages by.
+    function askName() {
+        picker.save(folder, Listing.besideName(Listing.nameOf(Listing.uriOf(path)), qsTr(" copy")));
+    }
+
+    // Saves them as a file. \a how is as in read.py.
+    function keep(uri: string, how: string) {
+        saving = true;
+        wish = uri;
+        const pages = grid.order.map(entry => [entry.page, entry.turn]);
+        askReader({ do: "save", pages: pages, uri: uri, how: how }, answer => {
+            saving = false;
+            if (answer.problem === "exists") {
+                over.own = answer.own;
+                over.target = answer.target;
+                visible = over.visible = true;
+            } else if (answer.problem === "changed" || answer.problem === "missing" && how === "unchanged") {
+                visible = outside.visible = true;
+            } else if (answer.problem) {
+                tell(refusals[answer.problem] ?? refusals.failed);
+            } else if (closing) {
+                finished();
+            } else {
+                arranging = false;
+                view.forceActiveFocus();
+                if (answer.path) {
+                    path = answer.path;
+                    read(password);
+                }
+                notice = qsTr("Saved.");
+            }
+        });
+    }
+
+    // Says why something was not saved. The window is to be seen then, also when it was closed meanwhile.
+    function tell(reason: string) {
+        closing = false;
+        visible = true;
+        notice = reason;
+    }
+
+    // A question was answered or not. If nothing is being saved, the window is not being left any more.
+    function settle() {
+        if (![signature, picker, over, outside].some(window => window.visible) && !saving && closing) {
+            closing = false;
+            // It may have been closed from outside meanwhile.
+            visible = true;
+        }
+    }
+
+    /*! Closes the window, and asks first when something is not saved. */
+    function leave() {
+        if (arranging && saving && !closing) {
+            closing = true;
+        } else if (arranging && (grid.changed || saving)) {
+            // Asked a second time while a save goes on, it may be one that never ends.
+            visible = true;
+            closing = true;
+            unsaved.visible = true;
+        } else {
+            finished();
+        }
     }
 
     /*! Goes to a page, by its number from 0, and a height on it in points. */
@@ -346,21 +517,31 @@ FrameWindow {
     Component.onCompleted: path === "" ? picker.open("") : read()
 
     title: path === "" ? qsTr("PDF") : Listing.shown(Listing.nameOf(Listing.uriOf(path)))
-    info: notice || mouse.hint || (sizes.length ? qsTr("Page %1 of %2").arg(current + 1).arg(sizes.length) + "  "
-        + Math.round(scale / paper * 100) + " %" : problem || path === "" ? "" : qsTr("Reading..."))
+        + (arranging && grid.changed ? " *" : "")
+    info: notice || (saving ? qsTr("Working...") : arranging ? qsTr("Pages: %1, chosen: %2").arg(grid.order.length)
+        .arg(grid.chosen.length) : "") || mouse.hint || (sizes.length
+        ? qsTr("Page %1 of %2").arg(current + 1).arg(sizes.length) + "  " + Math.round(scale / paper * 100) + " %"
+        : problem || path === "" ? "" : qsTr("Reading..."))
     implicitWidth: 820
     implicitHeight: 760
-    flickable: view
-    onCloseRequested: finished()
-    onClosed: finished()
+    flickable: arranging ? grid.view : view
+    onCloseRequested: leave()
+    // Closed from outside, such as by a key of the desktop. It comes back when it has to ask.
+    onClosed: {
+        visible = false;
+        Qt.callLater(leave);
+    }
 
     Component {
         id: maker
         PdfReader {
             folder: win.work
-            onBroken: win.notice = qsTr("The reader has stopped. F5 reads the file again.")
+            onBroken: win.notice = win.arranging ? qsTr("The reader has stopped. The pages can still be saved.")
+                : qsTr("The reader has stopped. F5 reads the file again.")
             // Those that are seen, then the one after and the one before.
             wanted: {
+                if (win.arranging)
+                    return grid.wanted;
                 const pages = [];
                 for (let page = win.first; page <= win.last; ++page)
                     pages.push(page);
@@ -387,6 +568,7 @@ FrameWindow {
         acceptedButtons: Qt.NoButton
         clip: true
         focus: true
+        visible: !win.arranging
         onContentYChanged: {
             win.aimed = -1;
             // While the layout changes it can be moved by the view itself.
@@ -530,8 +712,34 @@ FrameWindow {
         onSought: back => win.seek(back)
     }
 
-    // The box in the bar has the letters while something is typed there.
-    component Key: Shortcut { enabled: !(win.finding && bar.typing) && !menu.visible }
+    PageGrid {
+        id: grid
+        anchors.fill: parent
+        visible: win.arranging
+        // It is not changed while it is being saved.
+        enabled: !win.saving
+        sizes: win.sizes
+        drawnFor: want => win.reader?.drawn[win.reader.keyOf(want)]
+        pixels: win.pixels
+        onOpened: at => win.finishArranging(order[at].page)
+        onMenuRequested: (x, y) => pagesPopup.openAt(grid, x, y)
+        onRefused: reason => win.notice = reason
+        onActed: win.notice = ""
+
+        Button {
+            objectName: "save"
+            text: qsTr("Save as...")
+            enabled: grid.changed
+            pixels: win.pixels
+            onClicked: win.save()
+        }
+        Button { objectName: "done"; text: qsTr("Done"); pixels: win.pixels; onClicked: win.finishArranging(-1) }
+    }
+
+    // Keys for reading. The box in the bar has the letters while something is typed there.
+    component Key: Shortcut { enabled: !win.arranging && !(win.finding && bar.typing) && !menu.visible }
+    component ReadingKey: Shortcut { enabled: !win.arranging }
+    component PagesKey: Shortcut { enabled: win.arranging && !win.saving && !pagesPopup.visible }
 
     Key { sequences: ["Down", "J"]; onActivated: win.scroll(60) }
     Key { sequences: ["Up", "K"]; onActivated: win.scroll(-60) }
@@ -545,22 +753,33 @@ FrameWindow {
     Key { sequence: "-"; onActivated: win.enlargeBy(0.8) }
     Key { sequence: "0"; onActivated: win.enlarge(0, 0, 0) }
     Key { sequence: "1"; onActivated: win.enlarge(1, view.width / 2, 0) }
-    Shortcut { sequence: "PgDown"; onActivated: win.scroll(view.height * 0.9) }
-    Shortcut { sequence: "PgUp"; onActivated: win.scroll(-view.height * 0.9) }
-    Shortcut { sequences: ["Ctrl++", "Ctrl+="]; onActivated: win.enlargeBy(1.25) }
-    Shortcut { sequence: "Ctrl+-"; onActivated: win.enlargeBy(0.8) }
-    Shortcut { sequence: "Ctrl+0"; onActivated: win.enlarge(0, 0, 0) }
-    Shortcut { sequence: "Alt+Left"; onActivated: win.back() }
+    ReadingKey { sequence: "PgDown"; onActivated: win.scroll(view.height * 0.9) }
+    ReadingKey { sequence: "PgUp"; onActivated: win.scroll(-view.height * 0.9) }
+    ReadingKey { sequences: ["Ctrl++", "Ctrl+="]; onActivated: win.enlargeBy(1.25) }
+    ReadingKey { sequence: "Ctrl+-"; onActivated: win.enlargeBy(0.8) }
+    ReadingKey { sequence: "Ctrl+0"; onActivated: win.enlarge(0, 0, 0) }
+    ReadingKey { sequence: "Alt+Left"; onActivated: win.back() }
     Key { sequences: [StandardKey.Copy]; onActivated: win.copy() }
     Key { sequences: [StandardKey.SelectAll]; onActivated: win.selectAll() }
     Shortcut { sequences: [StandardKey.Open]; onActivated: picker.open(win.folder) }
-    Shortcut { sequences: [StandardKey.Find]; onActivated: win.find() }
-    Shortcut { sequence: "F3"; onActivated: win.finding ? bar.find(false) : win.find() }
-    Shortcut { sequence: "Shift+F3"; onActivated: win.finding ? bar.find(true) : win.find() }
-    Shortcut { sequence: "Ctrl+G"; onActivated: win.askPage() }
-    Shortcut { sequences: [StandardKey.Refresh]; onActivated: win.read() }
-    Shortcut { sequences: [StandardKey.Close]; onActivated: win.finished() }
-    Shortcut {
+    ReadingKey { sequences: [StandardKey.Find]; onActivated: win.find() }
+    ReadingKey { sequence: "F3"; onActivated: win.finding ? bar.find(false) : win.find() }
+    ReadingKey { sequence: "Shift+F3"; onActivated: win.finding ? bar.find(true) : win.find() }
+    ReadingKey { sequence: "Ctrl+G"; onActivated: win.askPage() }
+    ReadingKey { sequences: [StandardKey.Refresh]; onActivated: win.read() }
+    Shortcut { sequences: [StandardKey.Close]; onActivated: win.leave() }
+    ReadingKey { sequence: "F4"; onActivated: win.arrange() }
+    PagesKey { sequence: "F4"; onActivated: win.finishArranging(-1) }
+    PagesKey {
+        enabled: win.arranging && !win.saving && !pagesPopup.visible && !grid.dragging
+        sequences: [StandardKey.Cancel]
+        onActivated: win.finishArranging(-1)
+    }
+    PagesKey { sequences: [StandardKey.Save, "Ctrl+Shift+S"]; onActivated: win.save() }
+    PagesKey { sequences: [StandardKey.SelectAll]; onActivated: grid.selectAll() }
+    PagesKey { sequences: [StandardKey.Undo]; onActivated: grid.undo() }
+    PagesKey { sequences: ["Ctrl+Y", "Ctrl+Shift+Z"]; onActivated: grid.redo() }
+    ReadingKey {
         sequences: [StandardKey.Cancel]
         onActivated: {
             if (win.finding) {
@@ -588,12 +807,25 @@ FrameWindow {
         title: qsTr("File")
 
         MenuItem { text: qsTr("Open..."); keys: "^O"; onTriggered: picker.open(win.folder) }
-        MenuItem { text: qsTr("Read again"); keys: "F5"; enabled: win.path !== ""; onTriggered: win.read() }
+        MenuItem {
+            text: qsTr("Read again")
+            keys: "F5"
+            enabled: win.path !== "" && !win.arranging
+            onTriggered: win.read()
+        }
         MenuItem { line: true }
-        MenuItem { text: qsTr("Close"); keys: "^W"; onTriggered: win.finished() }
+        MenuItem {
+            text: qsTr("Save pages as...")
+            keys: "^S"
+            enabled: win.arranging && grid.changed && !win.saving
+            onTriggered: win.save()
+        }
+        MenuItem { line: true }
+        MenuItem { text: qsTr("Close"); keys: "^W"; onTriggered: win.leave() }
     }
 
-    component PdfItem: MenuItem { enabled: win.sizes.length > 0 }
+    component PdfItem: MenuItem { enabled: win.sizes.length > 0 && !win.arranging }
+    component PagesItem: MenuItem { enabled: win.arranging && grid.chosen.length > 0 && !win.saving }
 
     AppMenu {
         id: editMenu
@@ -614,7 +846,12 @@ FrameWindow {
         PdfItem { text: qsTr("Next page"); keys: "Right"; onTriggered: win.goTo(win.current + 1, 0) }
         PdfItem { text: qsTr("Previous page"); keys: "Left"; onTriggered: win.goTo(win.current - 1, 0) }
         PdfItem { text: qsTr("Go to page..."); keys: "^G"; onTriggered: win.askPage() }
-        MenuItem { text: qsTr("Back"); keys: "Alt+Left"; enabled: win.past.length > 0; onTriggered: win.back() }
+        MenuItem {
+            text: qsTr("Back")
+            keys: "Alt+Left"
+            enabled: win.past.length > 0 && !win.arranging
+            onTriggered: win.back()
+        }
         MenuItem { line: true }
         PdfItem { text: qsTr("Zoom in"); keys: "+"; onTriggered: win.enlargeBy(1.25) }
         PdfItem { text: qsTr("Zoom out"); keys: "-"; onTriggered: win.enlargeBy(0.8) }
@@ -632,6 +869,49 @@ FrameWindow {
         }
     }
 
+    AppMenu {
+        id: pagesMenu
+        title: qsTr("Pages")
+
+        MenuItem {
+            text: qsTr("Arrange pages")
+            keys: "F4"
+            checked: win.arranging
+            enabled: win.sizes.length > 0 && !win.saving
+            onTriggered: win.arranging ? win.finishArranging(-1) : win.arrange()
+        }
+        MenuItem { line: true }
+        PagesItem { text: qsTr("Turn right"); keys: "R"; onTriggered: grid.turn(90) }
+        PagesItem { text: qsTr("Turn left"); keys: "Shift+R"; onTriggered: grid.turn(-90) }
+        PagesItem { text: qsTr("Take out"); keys: "Del"; onTriggered: grid.takeOut() }
+        PagesItem { text: qsTr("Move to the beginning"); onTriggered: grid.move(0) }
+        PagesItem { text: qsTr("Move to the end"); onTriggered: grid.move(grid.order.length) }
+        MenuItem { line: true }
+        MenuItem {
+            text: qsTr("Choose all")
+            keys: "^A"
+            enabled: win.arranging && !win.saving
+            onTriggered: grid.selectAll()
+        }
+        MenuItem {
+            text: qsTr("Undo")
+            keys: "^Z"
+            enabled: win.arranging && grid.canUndo && !win.saving
+            onTriggered: grid.undo()
+        }
+        MenuItem {
+            text: qsTr("Redo")
+            keys: "^Y"
+            enabled: win.arranging && grid.canRedo && !win.saving
+            onTriggered: grid.redo()
+        }
+    }
+
+    MenuPopup {
+        id: pagesPopup
+        items: Array.from(pagesMenu.items)
+    }
+
     MenuPopup {
         id: menu
         readonly property MenuItem line: MenuItem { line: true }
@@ -640,8 +920,74 @@ FrameWindow {
 
     FilePicker {
         id: picker
-        onChosen: uri => win.openFile(uri)
-        onVisibleChanged: if (!visible && win.path === "") Qt.callLater(() => { if (win.path === "") win.finished(); })
+        onChosen: uri => {
+            if (picker.saving)
+                win.keep(uri, "new");
+            else
+                win.openFile(uri);
+        }
+        onVisibleChanged: {
+            if (!visible && win.path === "")
+                Qt.callLater(() => { if (win.path === "") win.finished(); });
+            Qt.callLater(win.settle);
+        }
+    }
+
+    Question {
+        id: unsaved
+        // Without an answer the window stays, and so does what is shown in it.
+        property bool given: false
+        title: qsTr("Not saved")
+        text: qsTr("Save the changed pages of \"%1\"?").arg(Listing.shown(Listing.nameOf(Listing.uriOf(win.path))))
+        answer: qsTr("Save as...")
+        other: qsTr("Don't save")
+        onAnswered: { given = true; win.save(); }
+        onOthered: win.closing ? win.finished() : win.stopArranging()
+        onVisibleChanged: {
+            if (visible)
+                given = false;
+            else
+                Qt.callLater(() => { if (!given) win.closing = false; });
+        }
+    }
+
+    Question {
+        id: signature
+        pausing: true
+        title: qsTr("Signed document")
+        text: qsTr("This document is signed. With its pages changed the signature is no longer valid. The file as it is "
+            + "now keeps its signature, unless you replace it.")
+        answer: qsTr("Go on")
+        onAnswered: win.askName()
+        onVisibleChanged: Qt.callLater(win.settle)
+    }
+
+    Question {
+        id: over
+        // Whether it is the document itself, and what it leads to when it is a link.
+        property bool own: false
+        property string target: ""
+        pausing: true
+        title: qsTr("Save as")
+        text: (!own ? qsTr("There is a file \"%1\" already. Is it to be replaced?")
+            : grid.order.length < win.sizes.length
+            ? qsTr("Replace \"%1\" itself? The pages that were taken out are then gone.")
+            : qsTr("Replace \"%1\" itself?")).arg(Listing.shown(Listing.nameOf(win.wish)))
+            + (target ? "\n\n" + qsTr("It is a link. What is replaced is %1.").arg(Listing.shown(target)) : "")
+        answer: qsTr("Replace")
+        onAnswered: win.keep(win.wish, "unchanged")
+        onVisibleChanged: Qt.callLater(win.settle)
+    }
+
+    Question {
+        id: outside
+        pausing: true
+        title: qsTr("Changed elsewhere")
+        text: qsTr("Another program has changed \"%1\" or taken it away since it was opened. Save yours in its place?")
+            .arg(Listing.shown(Listing.nameOf(win.wish)))
+        answer: qsTr("Save mine")
+        onAnswered: win.keep(win.wish, "any")
+        onVisibleChanged: Qt.callLater(win.settle)
     }
 
     Question {

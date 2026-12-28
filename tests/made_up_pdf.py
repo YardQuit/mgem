@@ -1,7 +1,9 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Writes PDFs for pdf.sh into a folder: "plain.pdf" with three pages of different sizes and links,
-"tricks.pdf" with links that want out of the document, and "locked.pdf" with the password "sesame"."""
+"tricks.pdf" with links that want out of the document, "locked.pdf" with the password "sesame", and
+"marked.pdf" with four pages, bookmarks and a signature, which is only in name one, "shared.pdf" with a drawing
+that only its second page shows and both name, and "words.pdf" with a bookmark that is a word for qpdf."""
 import hashlib
 import sys
 
@@ -102,6 +104,53 @@ def locked():
           f"/Encrypt 4 0 R /ID [<{name.hex()}> <{name.hex()}>]")
 
 
+def marked():
+    pages = range(1, 5)
+    parts = ["<< /Type /Catalog /Pages 2 0 R /Outlines 11 0 R /Dests << /third [5 0 R /Fit] >> "
+             "/AcroForm << /Fields [17 0 R] /SigFlags 3 >> >>",
+             "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R 6 0 R] /Count 4 /MediaBox [0 0 200 300] "
+             "/Resources << /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>"]
+    parts += [f"<< /Type /Page /Parent 2 0 R /Contents {6 + page} 0 R"
+              f"{' /Rotate 90' if page == 4 else ''}{' /Annots [17 0 R]' if page == 1 else ''} >>" for page in pages]
+    for page in pages:
+        words = f"BT /F 20 Tf 20 200 Td (Number {page}) Tj ET"
+        parts.append(f"<< /Length {len(words)} >>\nstream\n{words}\nendstream")
+    # First, with Second and the web below it; Third, by a name; Second again, with Fourth below it.
+    parts += ["<< /Type /Outlines /First 12 0 R /Last 15 0 R /Count 5 >>",
+              "<< /Title (First) /Parent 11 0 R /Next 14 0 R /First 13 0 R /Last 18 0 R /Count 2 /Dest [3 0 R /Fit] >>",
+              "<< /Title (Second) /Parent 12 0 R /Next 18 0 R /Dest [4 0 R /Fit] >>",
+              "<< /Title (Third) /Parent 11 0 R /Prev 12 0 R /Next 15 0 R /A << /S /GoTo /D /third >> >>",
+              "<< /Title (Second again) /Parent 11 0 R /Prev 14 0 R /First 16 0 R /Last 16 0 R /Count -1 "
+              "/Dest [4 0 R /Fit] >>",
+              "<< /Title (Fourth) /Parent 15 0 R /Dest [6 0 R /Fit] >>",
+              "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Signed) /Rect [10 10 90 40] /P 3 0 R /V 19 0 R >>",
+              "<< /Title (Web) /Parent 12 0 R /Prev 13 0 R /A << /S /URI /URI (https://example.org/) >> >>",
+              "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 1 2 3] /Contents <00> >>"]
+    write("marked", parts)
+
+
+def shared():
+    means = "/Resources << /XObject << /Drawing 7 0 R >> >>"
+    drawing = "BT (Hidden drawing) Tj ET"
+    write("shared", ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+                     f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 5 0 R {means} >>",
+                     f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 6 0 R {means} >>",
+                     "<< /Length 13 >>\nstream\n0 0 9 9 re f \nendstream", "<< /Length 11 >>\nstream\n/Drawing Do\nendstream",
+                     f"<< /Type /XObject /Subtype /Form /BBox [0 0 9 9] /Length {len(drawing)} >>\n"
+                     f"stream\n{drawing}\nendstream"])
+
+
+def words():
+    write("words", ["<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R >>",
+                    "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 300] >>",
+                    "<< /Type /Page /Parent 2 0 R >>", "<< /Type /Page /Parent 2 0 R >>",
+                    "<< /Type /Outlines /First 6 0 R /Last 6 0 R /Count 1 >>",
+                    "<< /Title (One) /Parent 5 0 R /Dest [4 0 R /Fit] /Next (s\\n--show-npages) >>"])
+
+
 plain()
 tricks()
 locked()
+marked()
+shared()
+words()

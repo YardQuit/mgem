@@ -7,13 +7,21 @@
 #   pdf.sh place    keeping the place, and selecting beyond the edge
 #   pdf.sh links    links, and zooming
 #   pdf.sh locked   a file with a password
+#   pdf.sh save     the script that writes the pages in another order, and its sandbox
+#   pdf.sh pages    moving, turning and taking out pages in the window
+#   pdf.sh several  doing so with several at once
+#   pdf.sh keep     saving them there, and what is asked before
+#   pdf.sh replace  saving them in place of the document
+#   pdf.sh lost     giving up the changes while a name is asked for
+#   pdf.sh stopped  a reader that stops, and closing the window from outside
 set -uo pipefail
 failed=0
 [ -e /run/.containerenv ] || { echo "This makes files, so it runs only in the container." >&2; exit 2; }
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 python3 "$(dirname "$0")/made_up_pdf.py" "$work"
-reader=/usr/share/mgem/qml/Mgem/Pdf/read.py
+scripts=/usr/share/mgem/qml/Mgem
+reader="$scripts/Pdf/read.py"
 
 check() {
     if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi
@@ -88,8 +96,8 @@ file() {
             '["broken","fine"]'
 
     # Something else in the sandbox in place of inside.py, to see what it could reach, and what is made of its answers.
-    mkdir "$work/other"; cp "$reader" "$work/other/"; echo secret > ~/secret
-    other() { cat > "$work/other/inside.py"; reader="$work/other/read.py" ask "$plain" "$1" "$open" "${@:2}"; }
+    mkdir -p "$work/other/Pdf"; cp "$reader" "$work/other/Pdf/"; cp -r "$scripts/Files" "$work/other/"; echo secret > ~/secret
+    other() { cat > "$work/other/Pdf/inside.py"; reader="$work/other/Pdf/read.py" ask "$plain" "$1" "$open" "${@:2}"; }
     check "the sandbox sees no files of one's own, and no network" "$(other '.[0].title' <<'PY'
 import ctypes, json, os, socket, sys
 seen = [path for path in (os.environ.get("X", "/home"), "/mgem", "/run/user", "/etc/passwd", "/var", "/root") if os.path.exists(path)]
@@ -128,7 +136,7 @@ print('{\"bytes\": 0.0, \"links\": []}', flush=True)")" '["broken","broken"]'
 print('{\"bytes\": 0, \"links\": [{\"area\": [0, 0, 0, 1' + '0' * 400 + ']}]}', flush=True)")" '"broken"'
     check "more links than can be shown" "$(other '.[1].problem' "$links" <<< "$say
 answer(links=[{'area': [0, 0, 1, 1]}] * 20001, bytes=0)")" '"broken"'
-    sed -i 's/^PATIENCE = 20/PATIENCE = 2/' "$work/other/read.py"
+    sed -i 's/^PATIENCE = 20/PATIENCE = 2/' "$work/other/Pdf/read.py"
     check "one that does not answer is given up" "$(other '.[1].problem' "$links" <<< "$say
 while True: pass")" '"slow"'
     check "so is one that takes no questions" \
@@ -137,6 +145,99 @@ sys.stdin.readline(); print(json.dumps({'pages': [[1, 1]], 'title': '', 'bytes':
 time.sleep(60)")" '"slow"'
     sleep 0.3
     check "and ended" "$(cat /proc/[0-9]*/cmdline 2> /dev/null | tr '\0' '\n' | grep -c '^/run/inside.py$')" 0
+}
+
+save() {
+    local open='{"do":"open"}' marked="$work/marked.pdf" new="$work/new.pdf"
+    # Saves pages of a file as another one, new.pdf unless there is a third word, and prints what was wrong.
+    keep() { ask "$1" '.[-1].problem // "fine"' "${unlock:-$open}" \
+        "{\"do\":\"save\",\"pages\":$2,\"uri\":\"file://${3:-$new}\",\"how\":\"${4:-any}\"}" | tr -d '"'; }
+    # Prints the words of each page of the new file.
+    words() { ask "$new" '[.[1:][].text] | join(",")' "${unlock:-$open}" $(for page in "$@"; do
+        echo "{\"do\":\"select\",\"page\":$page,\"start\":[0,0],\"end\":[300,300],\"style\":\"letters\"}"; done) | tr -d '"'; }
+    # Prints the bookmarks: the title, its page or -, and those below it, with a + when they are seen.
+    marks() { qpdf --json=2 --json-key=outlines "$new" | jq -r 'def all: map("\(.title):\(.destpageposfrom1 // "-")"
+        + if .kids == [] then "" else (if .open then "+" else "" end) + "(\(.kids | all))" end) | join(" "); .outlines | all'; }
+
+    check "pages are moved and taken out" "$(keep "$marked" '[[3,0],[0,0],[2,0]]') $(words 0 1 2)" "fine Number 4,Number 1,Number 3"
+    check "what was on the others is gone" "$(qpdf --qdf "$new" - | grep -ac 'Number 2')" 0
+    check "so are their bookmarks" "$(marks)" "First:2+(Web:-) Third:3 Second again:-(Fourth:1)"
+    check "how many are seen is right" "$(qpdf --json=2 "$new" | jq -c '[.qpdf[1][].value | select(type == "object" and has("/Count")
+        and (has("/Kids") | not)) | ."/Count"] | sort')" "[-1,1,4]"
+    check "the file is sound" "$(qpdf --check "$new" > /dev/null 2>&1; echo $?)" 0
+    keep "$marked" '[[1,0]]' > /dev/null
+    check "a heading stays while there is something below it" "$(marks)" "First:-+(Second:1 Web:-) Second again:1"
+    keep "$work/plain.pdf" '[[1,90],[0,180],[2,270]]' > /dev/null
+    check "pages are turned" "$(ask "$new" '.[0].pages | map(map(floor))' "$open")" "[[400,600],[400,600],[600,400]]"
+    keep "$marked" '[[3,90],[0,0]]' > /dev/null
+    check "one that was turned before goes on from there" \
+        "$(ask "$new" '.[0].pages | map(map(floor))' "$open") $(qpdf --json=2 "$new" | jq -c '[.qpdf[1][].value."/Rotate"? // empty]')" \
+        "[[200,300],[200,300]] [180]"
+    check "a signature is told" "$(ask "$marked" '.[1].signed' "$open" '{"do":"signed"}')" true
+    check "and that there is none" "$(ask "$work/plain.pdf" '.[1].signed' "$open" '{"do":"signed"}')" false
+    unlock='{"do":"open","password":"sesame"}'
+    check "a locked one can be changed" "$(keep "$work/locked.pdf" '[[0,90]]')" fine
+    unlock=""; check "and stays locked" "$(ask "$new" 'map(.problem // "open")' "$open" '{"do":"open","password":"sesame"}')" '["password","open"]'
+
+    echo mine > "$new"; ln -s real.pdf "$work/link.pdf"; cp "$marked" "$work/real.pdf"; chmod 640 "$work/real.pdf"
+    check "another file is not replaced unasked" "$(keep "$marked" '[[0,0]]' "$new" new) $(cat "$new")" "exists mine"
+    check "a link and the permissions stay" "$(keep "$work/link.pdf" '[[0,0]]' "$work/link.pdf" unchanged) $(readlink "$work/link.pdf") $(
+        stat -c %a "$work/real.pdf")" "fine real.pdf 640"
+    # Another program puts a new file in the place of the old one, or writes into it.
+    swap() { cp "$1" "$1.new"; echo "% more" >> "$1.new"; mv "$1.new" "$1"; }
+    into() { echo "% more" >> "$1"; }
+    changed() { (echo "$open"; sleep 1; ${2:-swap} "$work/real.pdf"
+        echo "{\"do\":\"save\",\"pages\":[[0,0]],\"uri\":\"file://$work/${3:-real}.pdf\",\"how\":\"$1\"}") \
+        | python3 -I "$reader" "$work/real.pdf" "$work/out" | jq -r '.problem // "fine"' | tail -1; }
+    check "what another program wrote stays" "$(changed unchanged) $(tail -n 1 "$work/real.pdf")" "changed % more"
+    check "also when it is named by a link" "$(changed unchanged swap link)" changed
+    check "pages that another program wrote over are not saved as the old ones" "$(changed any into)" altered
+    check "unless it is to go" "$(changed any) $(tail -n 1 "$work/real.pdf")" "fine %%EOF"
+    mkdir "$work/shut"; chmod 500 "$work/shut"
+    check "a folder that is not one's own" "$(keep "$marked" '[[0,0]]' "$work/shut/a.pdf" new)" denied
+    for wrong in '[]' '[[0,0],[0,0]]' '[[4,0]]' '[[-1,0]]' '[[0,45]]'; do
+        check "no pages such as $wrong" "$(keep "$marked" "$wrong" "$work/wrong.pdf") $(ls "$work/wrong.pdf" 2> /dev/null)" "broken "
+    done
+
+    keep "$work/shared.pdf" '[[0,0]]' > /dev/null
+    check "a drawing that only a page taken out shows is gone" "$(qpdf --qdf "$new" - | grep -ac 'Hidden')" 0
+    check "words in a document are none for qpdf" "$(keep "$work/words.pdf" '[[0,0]]' "$work/wrong.pdf")" broken
+    chmod 600 "$work/plain.pdf"; keep "$work/plain.pdf" '[[0,0]]' "$work/private.pdf" new > /dev/null
+    check "the copy of a private file is private" "$(stat -c %a "$work/private.pdf")" 600
+    check "a link is told, with what it leads to" "$(ask "$marked" '.[1] | [.problem, .target, .own]' "$open" \
+        "{\"do\":\"save\",\"pages\":[[0,0]],\"uri\":\"file://$work/link.pdf\",\"how\":\"new\"}")" \
+        "[\"exists\",\"$work/real.pdf\",false]"
+
+    # Ended while it writes into a file with two names, which cannot be replaced by another. With a session bus GIO
+    # has threads, and any of them can be the one that is told to end.
+    mkdir -p "$work/slow"; cp -r "$scripts/Pdf" "$scripts/Files" "$work/slow/"
+    sed -i 's/^        at += os.pwrite(fd, data\[at:\], at)/        at += os.pwrite(fd, data[at:at + 600], at); __import__("time").sleep(0.3)/' \
+        "$work/slow/Files/saving.py"
+    cp "$marked" "$work/twice.pdf"; ln "$work/twice.pdf" "$work/twice2.pdf"
+    (echo "$open"; echo "{\"do\":\"save\",\"pages\":[[1,0],[0,0]],\"uri\":\"file://$work/twice.pdf\",\"how\":\"any\"}"; sleep 6) \
+        | dbus-run-session -- sh -c 'echo $$ > "$0"; exec python3 -I "$@"' "$work/ending" "$work/slow/Pdf/read.py" \
+            "$marked" "$work/out" > /dev/null 2>&1 &
+    for _ in $(seq 60); do cmp -s "$marked" "$work/twice.pdf" || break; sleep 0.05; done
+    kill -TERM "$(cat "$work/ending")"; wait $!
+    check "a save goes on to its end when the program is ended" \
+        "$(qpdf --check "$work/twice.pdf" > /dev/null 2>&1; echo $?) $(numbers "$work/twice.pdf")" "0 2H 1H"
+
+    # Something else in the sandbox in place of rewrite.py. What it says is not saved unless it is what was asked for.
+    mkdir -p "$work/other"; cp -r "$scripts/Pdf" "$scripts/Files" "$work/other/"
+    other() { cat > "$work/other/Pdf/rewrite.py"; reader="$work/other/Pdf/read.py" keep "$marked" '[[0,0]]' "$work/real.pdf"; }
+    before="$(md5sum < "$work/real.pdf")"
+    check "what is no PDF" "$(other <<< 'print("no PDF")')" broken
+    check "another number of pages" "$(other <<< 'import sys; sys.stdout.write(open(sys.argv[1]).read())')" broken
+    check "output without end" "$(other <<< 'while True: print("x" * 1000000)')" broken
+    cat > "$work/other/Pdf/rewrite.py" <<< 'import subprocess, sys
+subprocess.run(["qpdf", "--password=sesame", "--decrypt", sys.argv[1], "-"])'
+    check "a locked one that came out open" "$(unlock='{"do":"open","password":"sesame"}' reader="$work/other/Pdf/read.py" \
+        keep "$work/locked.pdf" '[[0,0]]' "$work/real.pdf")" broken
+    check "one that fails" "$(other <<< 'import sys; sys.exit(1)')" broken
+    sed -i 's/^LONG_PATIENCE = 300/LONG_PATIENCE = 2/' "$work/other/Pdf/read.py"
+    check "one that never ends" "$(other <<< 'while True: pass')" slow
+    check "the old file is as it was after all that" "$(md5sum < "$work/real.pdf")" "$before"
+    check "nothing is left behind" "$(ls -A /var/tmp | grep -c mgem) $(find "$work" -name '.mgem-*' | wc -l)" "0 0"
 }
 
 # Opens a PDF. The window of 820 x 692 is at 230, 28 then, and the first page of plain.pdf at 372, 94.
@@ -257,8 +358,105 @@ locked() {
     check "there are no complaints" "$(complaints)" ""
 }
 
+# Prints the number that is on each page of a file, with a letter for how wide it is: W or H for high.
+numbers() { python3 -c 'import gi, sys; gi.require_version("Poppler", "0.18"); from gi.repository import Gio, Poppler
+document = Poppler.Document.new_from_file(Gio.File.new_for_path(sys.argv[1]).get_uri(), None)
+pages = map(document.get_page, range(document.get_n_pages()))
+print(*(page.get_text().split()[-1] + "HW"[page.get_size()[0] > page.get_size()[1]] for page in pages))' "$1" 2>&1 | tail -1; }
+# Goes through the questions of saving a signed document under the name that is offered.
+store() { wtype -M ctrl s; sleep 1.2; wtype -k Return; sleep 0.8; wtype -k Return; sleep "${1:-2}"; }
+
+# The pages of marked.pdf are at 341, 534, 727 and 920, 175 when they are small.
+pages() {
+    local copy="$work/marked copy.pdf"
+    show "$work/marked.pdf"; before="$(mark 240 90 780 550)"; wtype -k F4; sleep 1.2
+    drag 341 175 820 175; sleep 0.5; seen pdf-moved 0 0 > /dev/null
+    check "a change shows in the title" "$(titles)" "marked.pdf *"
+    wtype -M ctrl z; sleep 0.4; check "no more once it is undone" "$(titles)" marked.pdf
+    wtype -M ctrl y; sleep 0.4
+    point 341 175; click; wtype -M alt -k Right; sleep 0.3; wtype r; sleep 0.3
+    point 920 175; click; wtype -k Delete; sleep 0.4
+    store; check "the new file is shown" "$(titles)" "marked copy.pdf"
+    check "pages are dragged, moved by keys, turned and taken out" "$(numbers "$copy")" "3H 2W 1H"
+    check "the old file is as it was" "$(numbers "$work/marked.pdf")" "1H 2H 3H 4W"
+    check "there are no complaints" "$(complaints)" ""
+}
+
+several() {
+    local copy="$work/marked copy.pdf"
+    show "$work/marked.pdf"; wtype -k F4; sleep 1
+    point 341 175; click; point 727 175; sleep 0.5; wtype -M ctrl -s 1500 -m ctrl & sleep 0.6; click; wait $!
+    point 534 175; sleep 0.3; drag 727 175 1015 175; sleep 0.4
+    point 341 175; click; sleep 0.5; wtype -M shift -k Right -m shift; wtype -M shift -k r -m shift; sleep 0.3
+    store; check "several are moved and turned together" "$(numbers "$copy")" "2W 4H 1H 3H"
+    wtype -k F4; sleep 1; wtype -M ctrl a; wtype -k Delete; sleep 0.4
+    check "not all can be taken out" "$(titles)" "marked copy.pdf"
+    wtype -k F4; sleep 0.6; wtype -M ctrl w; sleep 0.8; check "without a change nothing is asked" "$(titles)" ""
+    check "there are no complaints" "$(complaints)" ""
+}
+
+# What is given up is not saved later, and what stopped or was closed does not take the pages with it.
+lost() {
+    local copy="$work/marked copy.pdf"
+    show "$work/marked.pdf"; wtype -k F4; sleep 1; wtype -k Delete; sleep 0.4
+    wtype -M ctrl s; sleep 1.2; wtype -k Return; sleep 0.8; check "the name is asked for" "$(titles)" "Save as,marked.pdf *"
+    hyprctl dispatch 'hl.dsp.focus({ window = "title:marked.pdf.*" })' > /dev/null; sleep 0.4
+    type -k Escape; sleep 0.6; type -k Tab -k Tab -k space; sleep 0.8
+    check "it is no longer once the changes are given up" "$(titles) $(ls "$copy" 2> /dev/null)" "marked.pdf "
+    check "there are no complaints" "$(complaints)" ""
+}
+
+stopped() {
+    local copy="$work/marked copy.pdf"
+    show "$work/marked.pdf"; wtype -k F4; sleep 1; wtype -k Delete; sleep 0.4
+    for process in /proc/[0-9]*; do
+        tr '\0' ' ' 2> /dev/null < "$process/cmdline" | grep -q '^/usr/bin/python3 -I .*Pdf/read.py' && kill -9 "${process#/proc/}"
+    done; sleep 0.6
+    check "the pages stay when the reader stops" "$(titles)" "marked.pdf *"
+    wtype -M ctrl s; sleep 1.8; check "and it is asked again" "$(titles)" "Signed document,marked.pdf *"
+    hyprctl dispatch 'hl.dsp.focus({ window = "title:marked.pdf.*" })' > /dev/null; sleep 0.3
+    hyprctl dispatch 'hl.dsp.window.close()' > /dev/null; sleep 0.8
+    check "closed from outside it asks" "$(titles)" "Not saved,Signed document,marked.pdf *"
+    for window in "Not saved" "Signed document"; do
+        hyprctl dispatch "hl.dsp.focus({ window = \"title:$window\" })" > /dev/null; sleep 0.3; type -k Escape
+    done; sleep 0.5; check "and stays without an answer" "$(titles)" "marked.pdf *"
+    check "there are no complaints" "$(complaints)" ""
+}
+
+keep() {
+    local copy="$work/marked copy.pdf"
+    show "$work/marked.pdf"; wtype -k F4; sleep 1; wtype -k Delete; sleep 0.4
+    wtype -k Escape; sleep 0.6; check "leaving the pages asks" "$(titles)" "Not saved,marked.pdf *"
+    wtype -k Escape; sleep 0.6; check "without an answer they stay" "$(titles)" "marked.pdf *"
+    wtype -M ctrl w; sleep 0.6; check "so does closing the window" "$(titles)" "Not saved,marked.pdf *"
+    wtype -k Return; sleep 1.2; check "a signature is spoken of" "$(titles)" "Signed document,marked.pdf *"
+    seen pdf-signed 0 0 > /dev/null
+    wtype -k Return; sleep 0.8; check "and then the name" "$(titles)" "Save as,marked.pdf *"
+    type -k Escape; sleep 0.6; check "which can be given up" "$(titles) $(ls "$copy" 2> /dev/null)" "marked.pdf * "
+    echo mine > "$copy"
+    store; check "a file that is there is asked about" "$(titles) $(head -c 4 "$copy")" "Save as,marked.pdf * mine"
+    wtype -k Return; sleep 1.8; check "and replaced" "$(titles) $(numbers "$copy")" "marked copy.pdf 2H 3H 4W"
+    check "there are no complaints" "$(complaints)" ""
+}
+
+replace() {
+    local copy="$work/one.pdf"; cp "$work/marked.pdf" "$copy"
+    show "$copy"; wtype -k F4; sleep 1; wtype -k Delete; sleep 0.4
+    cp "$copy" "$work/new"; echo "% more" >> "$work/new"; mv "$work/new" "$copy"
+    wtype -M ctrl s; sleep 1.2; wtype -k Return; sleep 0.8; wtype -M ctrl a; wtype "$copy"; wtype -k Return; sleep 1
+    check "so is the document itself" "$(titles)" "Save as,one.pdf *"
+    wtype -k Return; sleep 1; check "what another program wrote is told" "$(titles)" "Changed elsewhere,one.pdf *"
+    wtype -k Return; sleep 2
+    check "and replaced only then" "$(titles) $(numbers "$copy")" "one.pdf 2H 3H 4W"
+
+    wtype -k F4; sleep 1; wtype r; wtype -M ctrl w; sleep 0.6; wtype -k Return; sleep 1.2; wtype -k Return; sleep 0.8
+    wtype -k Return; sleep 2
+    check "saved while it is closed, it closes" "$(titles) $(numbers "$work/one copy.pdf")" " 2W 3H 4W"
+    check "there are no complaints" "$(complaints)" ""
+}
+
 case "${1:-}" in
-    file | text | place | links | locked) "$@" ;;
+    file | text | place | links | locked | save | pages | several | keep | replace | lost | stopped) "$@" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"

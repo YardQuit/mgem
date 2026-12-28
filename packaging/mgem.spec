@@ -25,6 +25,7 @@ Requires:       polkit
 Requires:       poppler-glib
 Requires:       python3-cairo
 Requires:       python3-gobject
+Requires:       qpdf
 Requires:       qt6-qtsvg
 Requires:       qt6-qtwayland
 Requires:       quickshell >= 0.3.2

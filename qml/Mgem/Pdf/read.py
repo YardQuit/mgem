@@ -20,13 +20,23 @@ Each line of the input is a request as JSON, and each has one answer:
     {"do": "select", "page": 0, "start": [x, y], "end": [x, y], "style": "letters"}
         {"text": "...", "areas": [...]}, by "letters", "words" or "lines"
     {"do": "find", "page": 0, "text": "..."}   {"areas": [...]}
+    {"do": "signed"}   {"signed": true} when someone has signed the document
+    {"do": "save", "pages": [[page, turn], ...], "uri": "...", "how": "new"}   {"path": "..."}
+        writes a PDF with these pages in this order, each turned to the right by 0, 90, 180 or 270
+        degrees. "how" is "new" for a file that is not there yet, "unchanged" to replace one unless it
+        is the file that was opened and has changed since, and "any" to replace it in any case. "path" is
+        empty for a file in a place that has none. With the problem "exists" comes whether it is the "own"
+        file that was opened, and as "target" what it leads to when it is a link
 
 Places are in points from the upper left corner of the page. An answer with a "problem" says what
 went wrong: "password" for a missing or wrong one, "broken", "slow", "missing" for a file that
-cannot be read, or "sandbox" when there is none. There is no reading without the sandbox."""
+cannot be read, or "sandbox" when there is none. There is no reading without the sandbox. For a file that
+was not saved it can also be "exists", "changed", "denied", "kind", "full" or "failed", and "altered" when
+another program has written into the document itself, so that its pages may not be those that were seen."""
 import ctypes
 import errno
 import json
+import mmap
 import os
 import re
 import resource
@@ -40,8 +50,18 @@ import sys
 import tempfile
 import time
 
+from gi.repository import Gio, GLib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+# Python leaves out the folder of a script with -I.
+sys.path.insert(0, os.path.join(HERE, "../Files"))
+sys.dont_write_bytecode = True
+import saving  # noqa: E402
+
 # Seconds for one answer, after which the sandbox is ended and begun again.
 PATIENCE = 20
+# Seconds to write the document anew.
+LONG_PATIENCE = 300
 # Bytes for the sandbox, and for one line of an answer.
 MOST_MEMORY = 4_000_000_000
 MOST_TEXT = 8_000_000
@@ -63,7 +83,37 @@ FORBIDDEN = """ptrace process_vm_readv process_vm_writev process_madvise pidfd_g
 
 
 class Refused(Exception):
-    """What came out of the sandbox is not what was asked for, or did not come. Holds the problem."""
+    """What came out of the sandbox is not what was asked for, or did not come. Holds the problem, and more to
+    answer with it."""
+
+    def __init__(self, problem, **more):
+        super().__init__(problem)
+        self.more = more
+
+
+class Ending:
+    """Ends the program when it is told to, but not halfway through a file of the person's. The signal cannot be
+    held back instead: GIO has threads, and any of them would take it."""
+
+    held = asked = False
+
+    @classmethod
+    def told(cls, *_):
+        """Takes the signal."""
+        cls.asked = True
+        if not cls.held:
+            sys.exit()
+
+    @classmethod
+    def hold(cls, work):
+        """Does the work to its end, and ends the program after it if that was asked meanwhile."""
+        cls.held = True
+        try:
+            return work()
+        finally:
+            cls.held = False
+            if cls.asked:
+                sys.exit()
 
 
 def number(value, least=-1e6, most=1e6):
@@ -94,6 +144,17 @@ def area(value):
     if not isinstance(value, list) or len(value) != 4:
         raise Refused("broken")
     return [number(side) for side in value]
+
+
+def sizes(answer):
+    """Returns the sizes of the pages from the answer to "open"."""
+    pages = answer.get("pages")
+    if not isinstance(pages, list) or not 0 < len(pages) <= MOST_PAGES:
+        raise Refused("broken")
+    for size in pages:
+        if not isinstance(size, list) or len(size) != 2:
+            raise Refused("broken")
+    return [[number(side, 0.01) for side in size] for size in pages]
 
 
 def link(entry, pages):
@@ -136,24 +197,41 @@ def seccomp():
     return file
 
 
-class Sandbox:
-    """inside.py with one file, in bubblewrap."""
+def wait(files, until, writing=False):
+    """Waits until one of the files can be read, or written to."""
+    ready = select.select([] if writing else files, files if writing else [], [], max(0, until - time.monotonic()))
+    if not any(ready):
+        raise Refused("slow")
 
-    def __init__(self, file):
-        here = os.path.dirname(os.path.abspath(__file__))
+
+class Sandbox:
+    """A script of ours with one file, in bubblewrap: inside.py, or another one."""
+
+    def __init__(self, file, script="inside.py"):
         self.file = file
         self.filter = seccomp()
         self.command = [
             "/usr/bin/bwrap", "--unshare-all", "--unshare-user", "--disable-userns", "--die-with-parent",
             "--new-session", "--cap-drop", "ALL", "--clearenv", "--setenv", "PATH", "/usr/bin",
-            "--setenv", "LANG", "C.UTF-8", "--setenv", "HOME", "/tmp", "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib64", "/lib64",
-            "--symlink", "usr/lib", "/lib", "--symlink", "usr/bin", "/bin", "--ro-bind-try", "/etc/fonts", "/etc/fonts",
-            "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache", "--dev", "/dev", "--tmpfs", "/tmp",
-            "--ro-bind", os.path.join(here, "inside.py"), "/run/inside.py",
-            # Bound, since an open file can have its times and rights changed.
-            "--ro-bind-fd", str(file), "/run/file.pdf", "--seccomp", str(self.filter), "--chdir", "/",
-            "/usr/bin/python3", "-I", "/run/inside.py", "/run/file.pdf"]
+            "--setenv", "LANG", "C.UTF-8", "--setenv", "HOME", "/tmp", "--ro-bind", "/usr", "/usr",
+            "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/lib", "/lib", "--symlink", "usr/bin", "/bin",
+            "--ro-bind-try", "/etc/fonts", "/etc/fonts", "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
+            "--dev", "/dev", "--size", "100000000", "--tmpfs", "/tmp",
+            "--ro-bind", os.path.join(HERE, script), "/run/" + script,
+            "--seccomp", str(self.filter), "--chdir", "/",
+            "/usr/bin/python3", "-I", "/run/" + script, "/run/file.pdf"]
         self.process = None
+
+    def way(self):
+        """Returns the option that brings the file in. It is bound, since an open file can have its times and rights
+        changed. One that another program has put a new one in the place of has no name to bind it by, and is
+        copied."""
+        try:
+            named = os.path.samestat(os.stat(os.readlink(f"/proc/self/fd/{self.file}")), os.fstat(self.file))
+        except OSError:
+            named = False
+        os.lseek(self.file, 0, os.SEEK_SET)
+        return "--ro-bind-fd" if named else "--ro-bind-data"
 
     def start(self):
         """Begins a new sandbox."""
@@ -161,7 +239,9 @@ class Sandbox:
             resource.setrlimit(resource.RLIMIT_AS, (MOST_MEMORY, MOST_MEMORY))
 
         os.lseek(self.filter, 0, os.SEEK_SET)
-        self.process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
+        at = self.command.index("--seccomp")
+        command = [*self.command[:at], self.way(), str(self.file), "/run/file.pdf", *self.command[at:]]
+        self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
                                         stderr=subprocess.DEVNULL, pass_fds=(self.file, self.filter), preexec_fn=limit)
         os.set_blocking(self.process.stdin.fileno(), False)
         self.waiting = bytearray()
@@ -178,16 +258,38 @@ class Sandbox:
     def write(self, data, until):
         """Hands over a request. One that is not taken in time is refused."""
         while data:
-            _, ready, _ = select.select([], [self.process.stdin], [], max(0, until - time.monotonic()))
-            if not ready:
-                raise Refused("slow")
+            wait([self.process.stdin], until, writing=True)
             data = data[os.write(self.process.stdin.fileno(), data):]
+
+    def pour(self, request, most):
+        """Hands over the only request there is, and yields what comes out until the script ends, at most so many
+        bytes. It is whole only if this comes to its end."""
+        self.start()
+        until = time.monotonic() + LONG_PATIENCE
+        try:
+            self.write(json.dumps(request).encode() + b"\n", until)
+            while True:
+                wait([self.process.stdout], until)
+                data = os.read(self.process.stdout.fileno(), 1 << 20)
+                if not data:
+                    break
+                most -= len(data)
+                if most < 0:
+                    raise Refused("broken")
+                yield data
+            if self.process.wait(max(0.1, until - time.monotonic())) != 0:
+                raise Refused("broken")
+        except BrokenPipeError as error:
+            raise Refused("broken") from error
+        except subprocess.TimeoutExpired as error:
+            raise Refused("slow") from error
+        finally:
+            self.stop()
+            os.close(self.filter)
 
     def more(self, until):
         """Waits for more of an answer."""
-        ready, _, _ = select.select([self.process.stdout], [], [], max(0, until - time.monotonic()))
-        if not ready:
-            raise Refused("slow")
+        wait([self.process.stdout], until)
         data = os.read(self.process.stdout.fileno(), 1 << 20)
         if not data:
             raise Refused("broken")
@@ -225,7 +327,11 @@ class Sandbox:
 class Reader:
     """Answers the requests, and begins again after one that went wrong."""
 
-    def __init__(self, file, folder):
+    def __init__(self, file, folder, origin, tag):
+        self.file = file
+        # Where the file is, and how it was when it was opened.
+        self.origin, self.tag = origin, tag
+        self.written = self.state()
         self.sandbox = Sandbox(file)
         self.folder = tempfile.mkdtemp(dir=folder)
         self.password = None
@@ -257,6 +363,10 @@ class Reader:
             return {}
         if name == "open":
             return self.open(request.get("password") or None)
+        if name == "signed":
+            return self.signed()
+        if name == "save":
+            return self.save(request)
         page = request["page"]
         if not isinstance(page, int) or not 0 <= page < len(self.pages):
             raise Refused("broken")
@@ -265,13 +375,7 @@ class Reader:
     def open(self, password):
         """Opens the document, with a password when it is not None."""
         answer, _ = self.ask({"do": "open", "password": password})
-        pages = answer.get("pages")
-        if not isinstance(pages, list) or not 0 < len(pages) <= MOST_PAGES:
-            raise Refused("broken")
-        for size in pages:
-            if not isinstance(size, list) or len(size) != 2:
-                raise Refused("broken")
-        self.pages = [[number(side, 0.01) for side in size] for size in pages]
+        self.pages = sizes(answer)
         self.password = password
         return {"pages": self.pages, "title": text(answer.get("title"))}
 
@@ -316,28 +420,107 @@ class Reader:
         answer, _ = self.ask({"do": "find", "page": page, "text": request["text"]})
         return {"areas": areas(answer.get("areas"))}
 
+    def state(self):
+        """Returns what changes when something is written into the open file."""
+        facts = os.fstat(self.file)
+        return facts.st_size, facts.st_mtime_ns
+
+    def unaltered(self):
+        """Refuses to go on when the open file is not as it was. One that was put in its place does not matter."""
+        if self.state() != self.written:
+            raise Refused("altered")
+
+    def signed(self):
+        """Returns whether the document is signed."""
+        try:
+            answer = json.loads(b"".join(Sandbox(self.file, "rewrite.py").pour({"password": self.password}, 1000)))
+        except (ValueError, RecursionError) as error:
+            raise Refused("broken") from error
+        return {"signed": isinstance(answer, dict) and answer.get("signed") is True}
+
+    def save(self, request):
+        """Writes the pages in another order as a file."""
+        pages, how, file = request["pages"], request["how"], Gio.File.new_for_uri(request["uri"])
+        known = {page for page, turn in pages if 0 <= page < len(self.pages) and turn in (0, 90, 180, 270)}
+        if not pages or len(known) != len(pages) or how not in ("new", "unchanged", "any"):
+            raise Refused("broken")
+        # It can be named in another way, by a link.
+        place, own = (os.path.realpath(one.get_path() or one.get_uri()) for one in (file, self.origin))
+        # Told at once, and not after the work.
+        if how == "new" and file.query_exists():
+            raise Refused("exists", own=place == own, target=place if os.path.islink(file.get_path() or "") else "")
+        if how == "unchanged":
+            how = self.tag if place == own else "any"
+        self.unaltered()
+        try:
+            # On the disk, as it can be large.
+            with tempfile.TemporaryDirectory(prefix="mgem-pdf-", dir="/var/tmp") as folder:
+                path = os.path.join(folder, "new.pdf")
+                asked = {"password": self.password, "pages": pages}
+                most = 2 * os.fstat(self.file).st_size + 50_000_000
+                with open(path, "xb") as new:
+                    for data in Sandbox(self.file, "rewrite.py").pour(asked, most):
+                        new.write(data)
+                self.unaltered()
+                self.check(path, pages)
+                with open(path, "rb") as new:
+                    data = memoryview(mmap.mmap(new.fileno(), 0, access=mmap.ACCESS_READ))
+                # The copy of a private document is private too.
+                mode = 0o666 & os.fstat(self.file).st_mode
+                Ending.hold(lambda: saving.save(file, how, data, mode))
+        except saving.NotSaved as error:
+            raise Refused(str(error)) from error
+        except OSError as error:
+            raise Refused("full" if error.errno in (errno.ENOSPC, errno.EDQUOT) else "failed") from error
+        return {"path": file.get_path() or ""}
+
+    def check(self, path, pages):
+        """Reads the new document, which is to have the pages that were asked for, and the password."""
+        with open(path, "rb") as file:
+            sandbox = Sandbox(file.fileno())
+            try:
+                if self.password is not None:
+                    answer, _ = sandbox.ask({"do": "open", "password": None})
+                    if answer.get("problem") != "password":
+                        raise Refused("broken")
+                answer, _ = sandbox.ask({"do": "open", "password": self.password})
+                found = sizes(answer)
+            finally:
+                sandbox.stop()
+                os.close(sandbox.filter)
+        if len(found) != len(pages):
+            raise Refused("broken")
+        for size, (page, turn) in zip(found, pages):
+            wanted = self.pages[page][::-1] if turn % 180 else self.pages[page]
+            # One that poppler cannot read has the size of a letter, however it is turned.
+            if size != [612, 792] and any(abs(a - b) > 1 for a, b in zip(size, wanted)):
+                raise Refused("broken")
+
 
 def main(path, folder):
     """Answers until there are no more requests."""
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     # The window ends it so. What is below is still to be cleared away then.
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit())
+    signal.signal(signal.SIGTERM, Ending.told)
     reader, problem = None, "missing"
     try:
+        origin = Gio.File.new_for_path(path)
+        # Before it is opened, so that a change in between is noticed.
+        tag = saving.tag_of(origin)
         # Not waiting for a pipe that nobody writes to.
         file = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NONBLOCK)
         if stat.S_ISREG(os.fstat(file).st_mode):
             problem = "sandbox"
             if os.access("/usr/bin/bwrap", os.X_OK):
-                reader = Reader(file, folder)
-    except OSError as error:
+                reader = Reader(file, folder, origin, tag)
+    except (OSError, GLib.Error) as error:
         print(error, file=sys.stderr)
     try:
         for line in sys.stdin:
             try:
                 answer = reader.answer(json.loads(line)) if reader else {"problem": problem}
             except Refused as refused:
-                answer = {"problem": str(refused)}
+                answer = {"problem": str(refused), **refused.more}
             print(json.dumps(answer), flush=True)
     finally:
         if reader:

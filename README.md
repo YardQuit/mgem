@@ -159,8 +159,18 @@ A link within the document goes there, and Alt+Left goes back. For a link to the
 address you are asked first, and see where it leads. Nothing else in a PDF is followed: no
 programs, scripts or other files.
 
-Each PDF is read by [poppler](https://poppler.freedesktop.org) in a sandbox, without the network
-and without sight of your files. If the sandbox cannot be made, the PDF is not shown.
+F4, or Arrange pages in the menu Pages, shows all pages small. Drag one to move it, press R to turn
+it to the right, Shift+R to the left, and Delete to take it out. With Ctrl or Shift you choose
+several, Alt and an arrow moves them too, and Ctrl+Z undoes. Ctrl+S saves the pages as a new PDF;
+your document is replaced only if you give its own name and say so. Bookmarks of pages that are
+taken out go with them, except headings with others left below them, and a password stays. If the
+document is signed you are told that the signature will not hold. The document's title, its attached
+files and, in some documents, words or pictures of a page that was taken out stay in the new file,
+so this is no way to remove a secret.
+
+Each PDF is read by [poppler](https://poppler.freedesktop.org) and written by
+[qpdf](https://qpdf.org) in a sandbox, without the network and without sight of your files. If the
+sandbox cannot be made, the PDF is not shown.
 
 ## Texts
 
