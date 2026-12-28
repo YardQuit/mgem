@@ -22,6 +22,9 @@ ShellRoot {
         colours: config.colours
     }
 
+    // For mgem-session, which passes it on to all programs at the next login.
+    GeneratedFile { name: "region"; text: config.values.region + "\n" }
+
     Shortcuts { id: shortcuts }
 
     ProgramsLook {

@@ -71,6 +71,8 @@ const settingRules = {
     sleepLocks: { value: true },
     fingerUnlock: { value: true },
     lid: { value: "", form: /^(|none)$/ },
+    // The locale that dates, numbers and money are written by, or empty for that of the session.
+    region: { value: "", form: /^(|[a-z]{2,3}_[A-Z]{2})$/ },
     clockHours: { value: "", form: /^(|12|24)$/ },
     clockSeconds: { value: false },
     clockDate: { value: true },

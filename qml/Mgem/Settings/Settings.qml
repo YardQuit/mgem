@@ -77,6 +77,7 @@ Scope {
         Theme.shadow = values.shadow / 100;
         Theme.iconSheets = values.sheets;
         Theme.iconSize = values.iconSize;
+        Format.region = values.region;
         Format.hours = values.clockHours;
         Format.weekStart = values.weekStart;
     }

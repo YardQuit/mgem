@@ -9,12 +9,14 @@ import QtQuick
 QtObject {
     id: format
 
+    /*! The region by the name of its locale, such as "sv_SE", or empty for that of the session. */
+    property string region
     /*! The hours of a clock, "12" or "24", or empty for those of the region. */
     property string hours
     /*! The day a week begins with, "monday", "saturday" or "sunday", or empty for that of the region. */
     property string weekStart
 
-    readonly property var locale: Qt.locale()
+    readonly property var locale: region === "" ? Qt.locale() : Qt.locale(region)
     readonly property string shortTime: timeFormat(locale.timeFormat(Locale.ShortFormat), hours, false)
     readonly property string longTime: timeFormat(locale.timeFormat(Locale.ShortFormat), hours, true)
 
@@ -36,6 +38,11 @@ QtObject {
     /*! Returns a number with so many \a decimals. */
     function number(value: real, decimals = 0): string {
         return Number(value).toLocaleString(locale, "f", decimals);
+    }
+
+    /*! Returns an amount of the region's money. */
+    function money(value: real): string {
+        return Number(value).toLocaleCurrencyString(locale);
     }
 
     /*!

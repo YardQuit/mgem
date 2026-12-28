@@ -29,6 +29,7 @@ EOF
 # Changes the look as mgem-shell would, then runs until the time is up or it is stopped.
 cat > "$WORK/bin/start-hyprland" <<'EOF'
 #!/usr/bin/sh
+env | grep "^LC_" | sort | paste -sd " " > "$HOME/region"
 for key in gtk-theme icon-theme color-scheme font-name monospace-font-name; do
     gsettings set org.gnome.desktop.interface "$key" "of MGEM"
 done
@@ -37,6 +38,10 @@ trap 'sleep 0.2; echo ended > "$HOME/ended"; exit' TERM
 sleep "${LASTS:-0.1}" &
 wait
 EOF
+printf '#!/usr/bin/sh\nprintf "C\\nC.utf8\\nsv_SE\\nsv_SE.utf8\\n"\n' > "$WORK/bin/locale"
+for program in dbus-update-activation-environment systemctl; do
+    printf '#!/usr/bin/sh\necho "%s $*" >> "$HOME/told"\n' "$program" > "$WORK/bin/$program"
+done
 chmod +x "$WORK"/bin/*
 
 chosen() { (cd "$CHOSEN" && grep -r . . | sort); }
@@ -71,4 +76,23 @@ wait "$session" 2>/dev/null
 check "cut off" "$(cat "$CHOSEN/font-name")" "'of MGEM'"
 "$SESSION"
 check "after a session that was cut off" "$(chosen)" "$before"
+
+region() { cat "$WORK/region"; }
+told() { cat "$WORK/told" 2>/dev/null; }
+unset LC_ALL LC_TIME LC_NUMERIC LC_MONETARY LC_MEASUREMENT LC_PAPER
+"$SESSION"
+check "no region chosen" "$(region),$(told)" ","
+echo > "$WORK/.local/state/mgem/region"
+"$SESSION"
+check "that of the system" "$(region),$(told)" ","
+echo xx_YY > "$WORK/.local/state/mgem/region"
+"$SESSION"
+check "one that is not installed" "$(region),$(told)" ","
+echo sv_SE > "$WORK/.local/state/mgem/region"
+"$SESSION"
+check "programs get the region" "$(region)" \
+    "LC_MEASUREMENT=sv_SE.UTF-8 LC_MONETARY=sv_SE.UTF-8 LC_NUMERIC=sv_SE.UTF-8 LC_PAPER=sv_SE.UTF-8 LC_TIME=sv_SE.UTF-8"
+parts="LC_TIME LC_NUMERIC LC_MONETARY LC_MEASUREMENT LC_PAPER"
+check "and so does systemd, until the end" "$(told)" "dbus-update-activation-environment --systemd $parts
+systemctl --user unset-environment $parts"
 exit "$failed"

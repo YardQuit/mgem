@@ -94,6 +94,11 @@ The desk and the frame of the active window can have a colour of your own: press
 them, and set it with the sliders or type a code such as `#2f6bff`. It stays when you change
 the theme, until you choose the theme's colour again.
 
+"Region" says how dates, numbers and money are written, whatever the language is: an English desktop
+can have Swedish dates. It is found by a country or a language, and holds for you alone. MGEM follows
+at once, other programs from the next login. The names of days and months are those of the region.
+The regions are those your system has; Fedora has more in the packages `glibc-langpack-*`.
+
 "Date and time" sets the time zone, found by a city or a country: type `stockholm` or `sweden`.
 The list has a city or more for each country, not every city. The time comes from the network, or
 is set by hand once that is off. This holds for everyone who uses the computer, so the system may

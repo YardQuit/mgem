@@ -32,8 +32,8 @@ FrameWindow {
     /*! Why the last change could not be saved, or empty. */
     property string problem: ""
     /*!
-        What is being chosen in place of the pages: "font", "layout", "mode", "output", "input" or
-        "zone" from a list, or the "colour" for the setting \l colouring, or empty.
+        What is being chosen in place of the pages: "font", "layout", "mode", "output", "input",
+        "zone" or "region" from a list, or the "colour" for the setting \l colouring, or empty.
     */
     property string choosing: ""
     property string colouring: "frameColour"
@@ -43,7 +43,9 @@ FrameWindow {
     readonly property bool choosingDevice: choosing === "output" || choosing === "input"
     readonly property var layouts: Keyboard.known(rules.text())
     /*! Whether the list is a long one that is searched. */
-    readonly property bool searching: choosing === "zone"
+    readonly property bool searching: choosing === "zone" || choosing === "region"
+    /*! The regions there are, as Regions.known returns them. */
+    property var regions: []
 
     function choose(what: string) {
         choosing = what;
@@ -69,6 +71,11 @@ FrameWindow {
         }
         if (choosing === "zone") {
             time.setZone(value);
+            choosing = "";
+            return;
+        }
+        if (choosing === "region") {
+            change({ region: value });
             choosing = "";
             return;
         }
@@ -123,6 +130,7 @@ FrameWindow {
         : choosing === "layout" ? qsTr("Control Panel/Layout/")
         : choosing === "mode" ? qsTr("Control Panel/Resolution/")
         : choosing === "output" ? qsTr("Control Panel/Output/")
+        : choosing === "region" ? qsTr("Control Panel/Region/")
         : choosing === "zone" ? qsTr("Control Panel/Time zone/")
         : choosing === "input" ? qsTr("Control Panel/Input/") : qsTr("Control Panel")
     form: Frame.Accessory
@@ -167,6 +175,8 @@ FrameWindow {
         power: power
         fingers: fingers
         time: time
+        regions: win.regions
+        onRegionRequested: win.choose("region")
         onZoneRequested: win.choose("zone")
         onAutomaticAsked: on => time.setAutomatic(on)
         onTimeAsked: moment => time.setTime(moment)
@@ -207,11 +217,12 @@ FrameWindow {
         visible: win.choosing !== "" && win.choosing !== "colour"
         clip: true
         first: finder.text !== ""
-        items: win.searching ? Search.found(time.zones, finder.text) : win.choosingDevice
+        items: win.searching ? Search.found(win.choosing === "zone" ? time.zones : win.regions, finder.text) : win.choosingDevice
             ? sound[win.choosing + "s"].map(device => ({ name: device.title, value: String(device.id) }))
             : ({ font: win.fonts, layout: win.layouts, mode: win.modes })[win.choosing] ?? []
         current: win.choosingDevice ? String(sound[win.choosing]?.id ?? "")
-            : ({ font: panel.values.font, mode: panel.screen?.wanted.mode, zone: time.zone })[win.choosing] ?? ""
+            : ({ font: panel.values.font, mode: panel.screen?.wanted.mode, zone: time.zone,
+                region: panel.values.region })[win.choosing] ?? ""
         pixels: win.pixels
         onChosen: value => win.pick(value)
     }
@@ -235,6 +246,13 @@ FrameWindow {
         whole: true
         // The microphone is open only while its level is seen.
         listening: win.visible && win.choosing === "" && panel.soundShown
+    }
+
+    Process {
+        command: ["locale", "-av"]
+        environment: ({ LC_ALL: "C.UTF-8" })
+        running: panel.timeShown && win.regions.length === 0
+        stdout: StdioCollector { onStreamFinished: win.regions = Regions.known(text) }
     }
 
     TimeDate { id: time; whole: panel.timeShown }

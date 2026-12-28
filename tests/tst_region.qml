@@ -11,6 +11,7 @@ TestCase {
     readonly property date afternoon: new Date(2026, 0, 5, 15, 4, 9)
 
     function cleanup() {
+        Format.region = "";
         Format.hours = "";
         Format.weekStart = "";
     }
@@ -125,5 +126,37 @@ TestCase {
         const date = new Date(2026, 0, 5, 9, 7);
         compare(Zones.written(date), "2026-01-05 09:07");
         compare(Zones.read(Zones.written(date)), date.getTime());
+    }
+
+    function test_regions() {
+        const list = "locale: C.utf8  directory: x\n----\n title | none\n\n"
+            + "locale: sv_SE   archive: x\n----\n language | Swedish\nterritory | Sweden\n codeset | ISO-8859-1\n\n"
+            + "locale: sv_SE.utf8  archive: x\n----\n language | Swedish\nterritory | Sweden\n codeset | UTF-8\n\n"
+            + "locale: sr_RS.utf8@lati archive: x\n----\n language | Serbian\nterritory | Serbia\n\n"
+            + "locale: eo.utf8 archive: x\n----\n language | Esperanto\n\n"
+            + "locale: aa_BB.utf8 archive: x\n----\n title | none\n";
+        const regions = Regions.known(list);
+        compare(regions[0].value, "", "that of the system is the first");
+        // The rest is in the order of the language that the test runs in.
+        compare(regions.slice(1).map(region => region.value).sort(), ["aa_BB", "sv_SE"]);
+        compare(regions.find(region => region.value === "aa_BB").name, "aa_BB", "one that says nothing of itself");
+        compare(Regions.nameOf("sv_SE", regions), "Sweden, Swedish");
+        compare(Regions.nameOf("", regions), regions[0].name);
+        compare(Regions.nameOf("fi_FI", regions), "fi_FI");
+    }
+
+    function test_a_region_writes_everything() {
+        Format.region = "sv_SE";
+        compare(Format.day(afternoon, "dddd d MMMM"), "m\u00e5ndag 5 januari");
+        compare(Format.moment(afternoon), "2026-01-05 15:04");
+        compare(Listing.sizeText(3.2e9), "3,2 GB");
+        compare(Format.week(new Date(2027, 0, 1)), 53);
+        verify(/kr/.test(Format.money(5)), Format.money(5));
+        Format.region = "en_US";
+        compare(Format.time(afternoon), "3:04\u202fPM", "with the narrow space that Americans have there");
+        compare(Format.week(new Date(2027, 0, 1)), 1);
+        compare(Listing.sizeText(3.2e9), "3.2 GB");
+        Format.hours = "24";
+        compare(Format.time(afternoon), "15:04");
     }
 }
