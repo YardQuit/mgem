@@ -110,7 +110,8 @@ PanelWindow {
                 + (ModeRules.isClean(win.mode, win.settings.values) ? qsTr(", clean") : "") },
             { id: "awake", text: win.awake ? qsTr("Awake") : "" },
             { id: "layout", text: win.layouts.text },
-            { id: "volume", text: win.status.volume },
+            { id: "volume", icon: win.status.volumeIcon, text: win.status.volume,
+                spoken: win.status.volume ? qsTr("Volume %1").arg(win.status.volume) : qsTr("Muted") },
             { id: "battery", text: win.status.battery },
             { id: "clock", text: win.status.clock }
         ]

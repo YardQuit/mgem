@@ -15,6 +15,7 @@ const boxes = '<path d="M8.5 5.5q0-1.5 1.5-1.5h4.4l1-1.4h3.2l1 1.4q1.4.1 1.4 1.5
 const disc = '<circle cx="12" cy="12" r="9.5"/><path d="M12 5.5A6.5 6.5 0 0 1 18.5 12M12 18.5A6.5 6.5 0 0 1 5.5 12" fill="none"/>'
     + '<circle cx="12" cy="12" r="2.8" fill="@accent"/>';
 const bin = '<path d="M5.4 8.5l.8 11.5q.1 1.5 1.6 1.5h8.4q1.5 0 1.6-1.5l.8-11.5z"/><path d="M8.7 11.2l.3 7.6M12 11.2v7.6M15.3 11.2l-.3 7.6" fill="none"/>';
+const speaker = '<path d="M2.5 8.6h4l5-4.8v15l-5-4.8h-4z" fill="@ink"/>';
 const band = '<path d="M5.5 12.2h13v6.3h-13z" fill="@accent"/>';
 
 // Drawn on a sheet of paper, see sheet().
@@ -51,6 +52,9 @@ const drawings = new Map(Object.entries({
     "x-office-presentation": '<path d="M12 16.5v2M8 21.5l4-3 4 3" fill="none"/><rect x="3.5" y="4.5" width="17" height="12" rx="1"/><path d="M2.5 4.5h19" fill="none"/><path d="M7 13.5v-3h2.5v3zM10.8 13.5v-5h2.5v5zM14.6 13.5V7.3h2.5v6.2z" fill="@accent"/>',
 
     "applications-other": folder + '<path d="M8.2 10h3v3h-3zM12.8 10h3v3h-3zM8.2 14.4h3v3h-3zM12.8 14.4h3v3h-3z"/>',
+    "audio-volume-high": speaker + '<path d="M14.8 8.3a4.4 4.4 0 0 1 0 6M17.7 5.2a8.6 8.6 0 0 1 0 12.2" fill="none" stroke-width="1.8"/>',
+    "audio-volume-low": speaker + '<path d="M14.8 8.3a4.4 4.4 0 0 1 0 6" fill="none" stroke-width="1.8"/>',
+    "audio-volume-muted": speaker + '<path d="M15.2 8.6l5.4 5.4M20.6 8.6l-5.4 5.4" fill="none" stroke-width="1.8"/>',
     "drive-harddisk": boxes + '<rect x="5.2" y="11.6" width="7.1" height="3.4" rx=".7" fill="@accent"/><path d="M6.6 18.3h4.3" fill="none"/>',
     "drive-removable-media": boxes + '<path d="M7 11.3h3.5v2.2H7zM6 13.5h5.5V18q0 1.2-1.2 1.2H7.2Q6 19.2 6 18z" fill="@accent"/>',
     "media-flash": boxes + '<path d="M5.5 12.2q0-.9.9-.9h3.4l2.2 2.2v4.8q0 .9-.9.9H6.4q-.9 0-.9-.9z" fill="@accent"/><path d="M7.2 13v1.5M8.7 13v1.5" fill="none"/>',

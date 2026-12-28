@@ -17,7 +17,7 @@ Item {
         height: implicitHeight
         menus: ["Desk", "File", "View"]
         workspaces: [{ name: "1", active: true }, { name: "2", active: false }]
-        cells: [{ id: "volume", text: "Vol 40%" }, { id: "battery", text: "" }, { id: "clock", text: "10:36" }]
+        cells: [{ id: "volume", icon: "audio-volume-low", text: "40%", spoken: "Volume 40%" }, { id: "battery", text: "" }, { id: "clock", text: "10:36" }]
         onMenuRequested: (index, item) => {
             scene.log.push("menu" + index + " " + item.objectName);
             open = index;
@@ -74,6 +74,19 @@ Item {
             bar.openCell = "volume";
             verify(volume.lit, "while its slider is open");
             bar.openCell = "";
+        }
+
+        function test_icon_of_a_text() {
+            const cells = bar.cells, wide = findChild(bar, "cell-volume");
+            compare(wide.Accessible.name, "Volume 40%");
+            compare(findChild(bar, "cell-clock").Accessible.name, "10:36");
+            const width = wide.width;
+            bar.cells = [{ id: "volume", icon: "audio-volume-muted", text: "", spoken: "Muted" }];
+            const muted = findChild(bar, "cell-volume");
+            verify(muted, "an icon alone is shown");
+            verify(muted.width > 20 && muted.width < width);
+            compare(muted.Accessible.name, "Muted");
+            bar.cells = cells;
         }
     }
 }

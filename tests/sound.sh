@@ -76,6 +76,7 @@ if [ "$1" = bar ]; then
     louder="$(grim -g "1035,0 75x27" - | md5sum)"
     point 1072 14; click right; sleep 0.3
     check "the right button mutes" "$(volume speakers)" "Volume: 0.40 [MUTED]"
+    grim /mgem/.project/tools/check/tmp-muted.png 2> /dev/null
     check "the bar shows it" "$([ "$(grim -g "1035,0 75x27" - | md5sum)" != "$louder" ] && echo yes)" yes
     # The text is shorter now, so the clock's neighbour begins further right.
     point 1086 14; click right; sleep 0.3
@@ -85,7 +86,7 @@ if [ "$1" = bar ]; then
     echo '{ "volumeStep": 1 }' > ~/.config/mgem/settings.json; sleep 0.8
     outer_hold wheel 1
     check "or by what is set" "$(volume speakers)" "Volume: 0.41"
-    point 1072 14; click; sleep 0.6; grim /mgem/.project/tools/check/tmp-volume.png 2> /dev/null
+    grim /mgem/.project/tools/check/tmp-loud.png 2> /dev/null;     point 1072 14; click; sleep 0.6; grim /mgem/.project/tools/check/tmp-volume.png 2> /dev/null
     type -k Right; type -k Right
     check "a click opens a slider, which has the keys" "$(volume speakers)" "Volume: 0.43"
     point 1060 48; click; sleep 0.3

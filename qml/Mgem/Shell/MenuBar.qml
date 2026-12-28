@@ -17,7 +17,10 @@ Item {
     property int open: -1
     /*! The workspaces, each with a \c name and whether it is \c active. */
     property var workspaces: []
-    /*! Short texts at the right, each with an \c id and a \c text. Those without text are left out. */
+    /*!
+        Short texts at the right, each with an \c id and a \c text. One can have an \c icon before the text, by its
+        name, and is then \c spoken of in words. Those with neither text nor icon are left out.
+    */
     property var cells: []
     /*! The \c id of the text from which something hangs now, or empty. */
     property string openCell
@@ -47,16 +50,19 @@ Item {
     component Cell: Item {
         id: cell
         property string text
+        property string icon
+        property string spoken: text
         property bool lit: false
+        readonly property color ink: lit ? Theme.paper : Theme.ink
         property real space: 10
 
         signal clicked
 
-        implicitWidth: bar.pixels.snap(Math.ceil(name.implicitWidth) + 2 * space)
+        implicitWidth: bar.pixels.snap(name.x + Math.ceil(name.implicitWidth) + space)
         implicitHeight: bar.lineHeight - bar.pixels.line
 
         Accessible.role: Accessible.Button
-        Accessible.name: text
+        Accessible.name: spoken
         Accessible.onPressAction: clicked()
 
         Rectangle {
@@ -68,12 +74,23 @@ Item {
             color: Theme.ink
         }
 
-        Label {
-            id: name
+        Icon {
+            id: sign
+            visible: cell.icon !== ""
             x: bar.pixels.snap(cell.space)
             y: bar.pixels.snap((parent.height - height) / 2)
+            name: cell.icon
+            size: bar.pixels.snap(Theme.fontSize + 6)
+            ratio: bar.pixels.ratio
+            ink: cell.ink
+        }
+
+        Label {
+            id: name
+            x: bar.pixels.snap(cell.space + (sign.visible ? sign.size + (text === "" ? 0 : 5) : 0))
+            y: bar.pixels.snap((parent.height - height) / 2)
             text: cell.text
-            color: cell.lit ? Theme.paper : Theme.ink
+            color: cell.ink
         }
     }
 
@@ -142,12 +159,14 @@ Item {
         }
 
         Repeater {
-            model: bar.cells.filter(cell => cell.text !== "")
+            model: bar.cells.filter(cell => cell.text || cell.icon)
             Cell {
                 id: status
                 required property var modelData
                 objectName: "cell-" + modelData.id
                 text: modelData.text
+                icon: modelData.icon ?? ""
+                spoken: modelData.spoken ?? text
                 lit: bar.openCell === modelData.id
                 onClicked: bar.cellClicked(modelData.id, status)
 

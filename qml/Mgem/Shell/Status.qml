@@ -18,8 +18,11 @@ Scope {
         values.clockWeek ? qsTr("Week %1").arg(Format.week(time.date)) : "",
         Format.time(time.date, values.clockSeconds)
     ].filter(part => part !== "").join("  ")
-    readonly property string volume: !output ? "" : output.muted ? qsTr("Mute")
-        : qsTr("Vol %1%").arg(Math.round(output.volume))
+    /*! How loud the output is, in percent. Empty when it is muted, which \l volumeIcon shows. */
+    readonly property string volume: !output || output.muted ? "" : qsTr("%1%").arg(Math.round(output.volume))
+    /*! The icon that stands before it, or empty without an output. */
+    readonly property string volumeIcon: !output ? "" : output.muted ? "audio-volume-muted"
+        : output.volume > 50 ? "audio-volume-high" : "audio-volume-low"
     readonly property string battery: !power.battery ? ""
         : (power.battery.charging ? qsTr("Chg %1%") : qsTr("Bat %1%")).arg(power.battery.percent)
 
