@@ -857,6 +857,8 @@ $new"
 tricks() {
     prepare
     signable() { ask "$work/$1.pdf" '.[-1].problem // "fine"' "$open" "${@:2}" '{"do":"signable"}' | tr -d '"'; }
+    check "also when it is as pale as can be" "$(changed rewrite.py 'cm /Page Do Q"' 'cm /Page Do Q .99 g 9 0 0 9 250 100 cm 0 0 1 1 re f"' \
+        | instead rewrite.py plain anna "" "$redact")" unsigned
     check "a picture that goes on over the end of the file" "$(signable trap) $(sign_it trap anna "")" "damaged damaged"
     check "a page that is there twice, or something before the PDF" "$(signable twins) $(signable before)" "damaged damaged"
     check "a word of a signature that is none" "$(signable word) $(sign_it word anna "")" "unclear unclear"

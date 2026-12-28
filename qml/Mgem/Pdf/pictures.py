@@ -5,8 +5,6 @@ import os
 import threading
 from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 
-import cairo
-
 from sandbox import Refused
 
 # Points in a picture, 4 bytes each.
@@ -18,8 +16,6 @@ BEYOND = 1
 # Points of the longer side of a page when it is compared, and pairs of documents that are drawn at once.
 COMPARED = 900
 PAIRS = max(1, min(4, (os.cpu_count() or 1) // 2))
-# How much a part of 4 by 4 points can differ, of 255, when a page has become a picture and its edges are softer.
-SOFT = 40
 
 
 def pictured(shown):
@@ -41,31 +37,6 @@ def blackened(data, size, shown, black, beyond=BEYOND):
                          min(height, math.ceil((top + high + beyond) * down))):
             points[(row * width + start) * 4:(row * width + start) * 4 + len(line)] = line
     return points
-
-
-def softened(points, size):
-    """Returns a picture of a quarter of the width and height."""
-    small = cairo.ImageSurface(cairo.FORMAT_RGB24, max(1, size[0] // 4), max(1, size[1] // 4))
-    context = cairo.Context(small)
-    context.scale(small.get_width() / size[0], small.get_height() / size[1])
-    context.set_source_surface(cairo.ImageSurface.create_for_data(points, cairo.FORMAT_RGB24, *size, size[0] * 4))
-    context.paint()
-    return small
-
-
-def alike(one, other, size):
-    """Returns whether two pictures show the same, but for how soft the edges are."""
-    if one == other:
-        return True
-    small = softened(one, size)
-    context = cairo.Context(small)
-    context.set_operator(cairo.OPERATOR_DIFFERENCE)
-    context.set_source_surface(softened(other, size))
-    context.paint()
-    small.flush()
-    data = bytes(small.get_data())
-    # The fourth of the bytes of a point means nothing.
-    return max(max(data[part::4]) for part in range(3)) <= SOFT
 
 
 class Comparison:
@@ -103,7 +74,7 @@ class Comparison:
     def page(self, old, new, page):
         """Refuses a page that does not look the same in both."""
         shown = self.pages[page]
-        # A page that became a picture is the same only as large as that is.
+        # A page that became a picture is the same to the last point, as large as that is.
         size = pictured(shown) if self.black else [max(1, round(side * COMPARED / max(shown))) for side in shown]
         # Of a document with black areas nothing is kept that is only printed.
         special = self.black.get(page) or self.seen and self.seen["page"] == page
@@ -121,7 +92,7 @@ class Comparison:
                 if one == other:
                     raise Refused("unseen")
                 one, other = without
-            if one != other and not (self.black and alike(one, other, size)):
+            if one != other:
                 raise Refused("unsigned")
 
     def work(self, old, new):
