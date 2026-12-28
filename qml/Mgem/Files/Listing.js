@@ -261,6 +261,12 @@ function same(one, other) {
     return one === other || pathOf(one) !== "" && pathOf(one) === pathOf(other);
 }
 
+/** Returns a name for another version of a file, with `word` before the ending that tells its kind. */
+function besideName(name, word) {
+    const stem = stemLength({ name: name, folder: false });
+    return name.slice(0, stem) + word + name.slice(stem);
+}
+
 /** Returns how many letters of a name come before the ending that tells its kind. */
 function stemLength(item) {
     const dot = item.name.lastIndexOf(".");
