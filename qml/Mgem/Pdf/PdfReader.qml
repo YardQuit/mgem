@@ -64,7 +64,7 @@ Scope {
 
     /*! Gives up the signing that is worked on. It is answered with the problem "stopped", if it was not done yet. */
     function giveUp() {
-        if (job)
+        if (job && done < 1)
             process.write(JSON.stringify({ do: "stop" }) + "\n");
     }
 

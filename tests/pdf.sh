@@ -20,6 +20,7 @@
 #   pdf.sh added    what is added to a document for a signature, when it is more than that
 #   pdf.sh compared pages that are not the same after it
 #   pdf.sh tricks   documents that were made to be signed for something else, and files changed meanwhile
+#   pdf.sh private  the copy of a document that is shown and signed, and no room for it
 #   pdf.sh given    giving it up, and how far it is
 #   pdf.sh keys     which certificate is taken of several, and what is sent of the others
 #   pdf.sh look     how a signature is seen on the page, and changes that are signed with it
@@ -559,6 +560,7 @@ signed() {
     check "a mark at the end does not hide that a page was changed" "$(signs bent)" '["unchecked true null null","altered true null null"]'
     check "nor is a good one certain then" "$(signs doubted)" '["unchecked true null null","unchecked true null null"]'
     check "the digits themselves are not on the page" "$(shown "$work/painted.pdf" 0 300 300 "150 285")" ffffff
+    check "nor is one whose digits are a part of a table, or the words of a mark" "$(signs tabled) $(signs worded)" "$whole $whole"
     check "a signature whose digits are a part of a picture is not certain" "$(signs painted) $(signs trapped)" "$whole $whole"
     check "nor a PDF within something else" "$(signs quoted)" "$none"
     check "an impossible time is none" "$(times zone)" '[""]'
@@ -619,7 +621,8 @@ sign() {
     check "it is told whose a certificate is" "$(identity anna sesame '.[-1] | [.signer.name, .issuer, .trust, .fitting] | join(",")')" \
         "Anna Åberg,Made-up Issuer,trusted,true"
     qpdf --object-streams=generate "$work/plain.pdf" "$work/packed.pdf"
-    for file in plain packed form nowhere; do
+    qpdf --linearize "$work/plain.pdf" "$work/linear.pdf"
+    for file in plain packed form nowhere linear; do
         cp "$work/$file.pdf" "$work/before"; result="$(sign_it $file anna "")"
         check "a document is signed: $file" "$result $(signs) $(cmp -n "$(stat -c %s "$work/before")" "$work/before" "$new" && echo same)" \
             "fine $([ $file = nowhere ] && echo "unchanged true trusted Anna Åberg, ")unchanged false trusted Anna Åberg same"
@@ -750,7 +753,7 @@ print(NAME, "sesame" in text, "%PDF-" in text, *sorted(found), reach, file=sys.s
     check "the one with the key sees no PDF" "$(spying signer.py "{\"do\":\"identity\",\"path\":\"$work/anna.p12\",\"password\":\"sesame\"}")" \
         "signer.py True False /run/file.pdf /run/issuers.pem /run/signatures.py /run/signer.py no network"
     check "the one with the PDF no key" "$(spying append.py '{"do":"signable"}')" \
-        "append.py False True /run/append.py /run/file.pdf /run/rewrite.py no network"
+        "append.py False True /run/append.py /run/chain.py /run/file.pdf /run/rewrite.py no network"
     check "the one that draws the signature neither" "$(spying look.py "$(signing anna "$(seen_at 0 "[50,290,200,90]")")")" \
         "look.py False False /run/look.py /run/rewrite.py no network"
     check "what is no addition" "$(instead append.py <<< 'print("{}")')" broken
@@ -766,7 +769,7 @@ print(NAME, "sesame" in text, "%PDF-" in text, *sorted(found), reach, file=sys.s
     check "one that is said to be trusted" "$(changed signer.py '**found, "signature"' \
         '**found, "trust": "expired", "signature"' | instead signer.py)" unsigned
     check "an older signature that is not as it was" "$(changed signatures.py 'print(json.dumps({"signatures": ' \
-        'if len(found) > 1: found[0] = {"state": "altered"}
+        'if len(found) > 1: found[-1] = {"state": "altered"}
     print(json.dumps({"signatures": ' | instead signatures.py anna)" unsigned
     check "a look with more in it than lines" "$(instead look.py plain anna "$(seen_at 0 "[50,290,200,90]")" <<< 'print("/I Do")')" broken
     # The disk that the new file is made on is full, and then the one that it is saved to.
@@ -793,6 +796,13 @@ $new"
     changed[name] = {"/Type": "/Annot", "/Subtype": "/Square", "/F": 36, "/Rect": [20, 190, 220, 230], "/IC": [0], "/C": [0]}
     changed[page]["/Annots"].append(name)'
     more "a script" 'changed[root] = {**changed[root], "/OpenAction": {"/S": "/JavaScript", "/JS": "u:app.alert(1)"}}'
+    more "a field with a name that says something" 'widget["/T"] = "u:I will pay 9000 to Mallory"'
+    check "an object that no table names" "$(changed append.py "return data + ending(" \
+        'data += b"6 0 obj\n<< /Length 20 >>\nstream\n0 0 1 rg 9 9 9 9 re f\nendstream\nendobj\n"
+    return data + ending(' | instead append.py clean)" unsigned
+    check "one in a remark within another" "$(changed append.py "text = value if" 'value = {**value, "/More": 0} if isinstance(value, dict) and "/Pages" in value else value
+        text = value if' 'data += f"{number}' 'text = text.replace(b"/More 0", b"% 6 0 obj << >> endobj\n")
+        data += f"{number}' | instead append.py clean)" unsigned
     more "a field with a value" 'name = next(names); changed[name] = {"/FT": "/Tx", "/T": "u:Sum", "/V": "u:9000"}
     changed[root]["/AcroForm"]["/Fields"].append(name)'
     more "the older field taken out" 'changed[root]["/AcroForm"]["/Fields"] = [field]; changed[page]["/Annots"] = [field]' anna
@@ -847,6 +857,8 @@ $new"
     redact='{"do":"fill","changes":[{"mark":"redact","places":[{"page":0,"areas":[[40,45,200,20]]}]}]}'
     check "so is a redacted document" "$(changed rewrite.py 'cm /Page Do Q"' 'cm /Page Do Q 9 0 0 9 250 100 cm 0 0 1 1 re f"' \
         | instead rewrite.py plain anna "" "$redact")" unsigned
+    check "also when it is as pale as can be" "$(changed rewrite.py 'cm /Page Do Q"' 'cm /Page Do Q .99 g 9 0 0 9 250 100 cm 0 0 1 1 re f"' \
+        | instead rewrite.py plain anna "" "$redact")" unsigned
     cp "$work/honest/proof.py" "$work/checking/Pdf/"
     # With the refusal of documents that are to be mended taken away.
     check "a picture over the digits is seen" "$(cp "$work/honest/rewrite.py" "$work/kept.py"
@@ -860,6 +872,9 @@ tricks() {
     unseen() { ask "$work/$1.pdf" '.[-1].unseen | to_entries | sort_by(.key) | from_entries' "$open" '{"do":"signable"}'; }
     check "a picture that goes on over the end of the file" "$(signable trap) $(sign_it trap anna "")" "damaged damaged"
     check "a page that is there twice, or something before the PDF" "$(signable twins) $(signable before)" "damaged damaged"
+    check "what can only be read in one way is no fault" "$(for one in wide hollow scanty; do sign_it $one anna ""; signs; done | paste -sd ,)" \
+        "$(for one in 1 2 3; do echo "fine,unchanged false trusted Anna Åberg"; done | paste -sd ,)"
+    check "but objects beyond the number of them are" "$(signable short)" damaged
     check "a word of a signature that is none" "$(signable word) $(sign_it word anna "")" "unclear unclear"
     check "a rule in a field of its own, or that means nothing" "$(signable loose) $(signable zero)" "forbidden forbidden"
     check "one that was written over later" "$(signable over)" forbidden
@@ -875,12 +890,27 @@ tricks() {
     cp "$work/clean.pdf" "$work/shared.pdf"; rm -f "$new"
     check "another file with the time of the one that was shown" "$( (echo "$open"; sleep 1; touch -r "$work/shared.pdf" "$work/time"
         sed -i.old 's/Pay 100/Pay 900/' "$work/shared.pdf"; cat "$work/shared.pdf" > "$work/text"; mv "$work/shared.pdf.old" "$work/shared.pdf"
-    check "what can only be read in one way is no fault" "$(for one in wide hollow scanty; do sign_it $one anna ""; signs; done | paste -sd ,)" \
-        "$(for one in 1 2 3; do echo "fine,unchanged false trusted Anna Åberg"; done | paste -sd ,)"
-    check "but objects beyond the number of them are" "$(signable short)" damaged
         cat "$work/text" > "$work/shared.pdf"; touch -r "$work/time" "$work/shared.pdf"; signing anna; echo) \
         | python3 -I "$reader" "$work/shared.pdf" "$work/out" 2>/dev/null | jq -r .problem | tail -n 1) $(ls "$new" 2> /dev/null)" "altered "
     cp "$work/clean.pdf" "$work/shared.pdf"; touch -r "$work/time" "$work/shared.pdf"
+    check "what is shown and signed is the file as it was opened" "$(python3 - "$reader" "$work/shared.pdf" "$work/out" "$(signing anna)" "$new" <<'PY'
+import json, os, re, subprocess, sys
+reader, path, folder, request, new = sys.argv[1:]
+work = subprocess.Popen(["python3", "-I", reader, path, folder], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+def ask(line):
+    work.stdin.write(line + "\n")
+    while "done" in (answer := json.loads(work.stdout.readline())): pass
+    return answer
+def put(old, words):
+    facts = os.stat(path)
+    with open(path, "r+b") as file:
+        data = file.read(); file.seek(data.index(old)); file.write(words)
+    os.utime(path, ns=(facts.st_atime_ns, facts.st_mtime_ns))
+ask('{"do":"open"}'); put(b"Pay 100", b"Pay 900")
+text = ask('{"do":"select","page":0,"start":[0,0],"end":[299,299],"style":"lines"}')["text"].strip(); put(b"Pay 900", b"Pay 100")
+print(text, "|", ask(request).get("problem", "fine"), re.search(rb"Pay \d+ to Anna", open(new, "rb").read())[0].decode())
+PY
+)" "Pay 100 to Anna | fine Pay 100 to Anna"
     check "the same with the bytes written in place" "$(python3 - "$reader" "$work/shared.pdf" "$work/out" "$(signing anna)" <<'PY'
 import json, os, subprocess, sys
 reader, path, folder, request = sys.argv[1:]
@@ -900,8 +930,43 @@ PY
     cp "$work/honest/signer.py" "$work/checking/Pdf/"
 }
 
+private() {
+    prepare
+    signable() { ask "$work/clean.pdf" 'map(.problem // "fine") | join(" ")' "$open" '{"do":"signable"}' '{"do":"select","page":0,"start":[0,0],"end":[299,299],"style":"lines"}'; }
+    check "with room for a copy it can be signed" "$(signable)" '"fine fine fine"'
+    mkdir -p ~/.cache; chmod 500 ~/.cache; check "also when the cache cannot be written to" "$(signable)" '"fine fine fine"'; chmod 700 ~/.cache
+    mkdir -p /dev/shm/full; sed -i 's|^USUAL = .*|USUAL = "/dev/shm/full"|; s|^PLACES = .*|PLACES = (USUAL,)|' "$work/checking/Pdf/copies.py"
+    head -c 100G /dev/zero > /dev/shm/filling 2> /dev/null
+    check "without it can be read, and it is told why it is not signed" "$(signable) $(sign_it clean anna "") $(ls -A /dev/shm/full)" \
+        '"fine room fine" room '
+    rm -r /dev/shm/filling /dev/shm/full; cp "$work/honest/copies.py" "$work/checking/Pdf/"
+    # Killed, so that it cannot clear anything away.
+    (echo "$open"; sleep 1.5) | sh -c 'echo $$ > "$0"; exec python3 -I "$@"' "$work/ending" "$reader" "$work/clean.pdf" "$work/out" > /dev/null &
+    sleep 1; there="$(ls -A /var/tmp | grep -c mgem)"; kill -KILL "$(cat "$work/ending")"; wait
+    check "the copy is gone with the program, however that ends" "$there $(ls -A /var/tmp | grep -c mgem)" "1 0"
+    # Another program is still showing the one, however old it is.
+    mkdir /var/tmp/mgem-pdf-{left,held}; touch -d "2 days ago" /var/tmp/mgem-pdf-{left,held}
+    flock -s /var/tmp/mgem-pdf-held sleep 3 & sleep 0.3
+    signable > /dev/null; check "a copy that was left behind is removed, and one in use is not" "$(ls /var/tmp | grep mgem)" mgem-pdf-held
+    wait; signable > /dev/null; check "until it is not any more" "$(ls /var/tmp | grep mgem)" ""
+}
+
 given() {
     prepare
+    check "it can be given up until it is saved" "$(rm -f "$new"; python3 - "$reader" "$work/clean.pdf" "$work/out" "$(signing anna)" <<'PY'
+import json, subprocess, sys
+reader, path, folder, request = sys.argv[1:]
+work = subprocess.Popen(["python3", "-I", reader, path, folder], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+work.stdin.write('{"do":"open"}\n' + request + "\n"); stopped = False
+for line in work.stdout:
+    answer = json.loads(line)
+    if "pages" in answer: continue
+    if "done" not in answer: break
+    # All pages are compared by then.
+    if answer["done"] >= 0.99 and not stopped: work.stdin.write('{"do":"stop"}\n'); stopped = True
+print(answer.get("problem", "fine")); work.stdin.close()
+PY
+) $(ls "$new" 2> /dev/null)" "stopped "
     # Many pages, to be given up.
     qpdf --empty --pages $(for _ in $(seq 400); do echo "$work/plain.pdf"; done) -- "$work/long.pdf"
     (echo "$open"; signing anna; echo; for _ in $(seq 400); do grep -q done "$work/told" 2> /dev/null && break; sleep 0.01; done
@@ -982,12 +1047,13 @@ PY
     light='{"mark":"highlight","style":"lines","text":"","parts":[{"page":1,"start":[0,0],"end":[500,300]}]}'
     check "and a highlight beside it stays" "$(sign_it plain anna "" "${redact%]\}},$light]}") $(shown "$new" 1 600 400 "150 44 290 65 150 80")" \
         "fine ffea00 ffea00 ffffff"
-    # Ended while it signs.
+    # Ended while it signs, with so many pages that it is not done by then.
+    qpdf --empty --pages $(for _ in $(seq 300); do echo "$work/plain.pdf"; done) -- "$work/long.pdf"
     rm -f "$new"; (echo "$open"; signing anna; echo; sleep 3) \
-        | sh -c 'echo $$ > "$0"; exec python3 -I "$@"' "$work/ending" "$reader" "$work/plain.pdf" "$work/out" > /dev/null &
+        | sh -c 'echo $$ > "$0"; exec python3 -I "$@"' "$work/ending" "$reader" "$work/long.pdf" "$work/out" > /dev/null &
     for _ in $(seq 400); do ls /var/tmp/mgem-pdf-*/signed.pdf > /dev/null 2>&1 && break; sleep 0.01; done
     there="$(ls /var/tmp | grep -c mgem)"; kill -TERM "$(cat "$work/ending")"; wait
-    check "one that is ended leaves nothing" "$there $(ls "$new" 2> /dev/null; ls -A /var/tmp | grep -c mgem) $(ls -A "$work/out")" "1 0 "
+    check "one that is ended leaves nothing" "$there $(ls "$new" 2> /dev/null; ls -A /var/tmp | grep -c mgem) $(ls -A "$work/out")" "2 0 "
 }
 
 # Opens the window that signs, and the certificate that is alone in the home folder, with its password.
@@ -1026,7 +1092,7 @@ escape() {
     show "$work/long.pdf"; drag $(at 79 55) $(at 124 55); sleep 0.6; wtype -M ctrl h; sleep 1
     unlock pdf-long 4; type -k Return; sleep 1; wtype -M ctrl z; sleep 0.5; type -k Return; sleep 1.2; type -k Return; sleep 1
     seen pdf-long-done 0 0 > /dev/null; type -k Escape; sleep 2.5; seen pdf-long-given 0 0 > /dev/null
-    check "Escape gives it up" "$(titles) $(ls "$work/long.signed.pdf" 2> /dev/null; ls -A /var/tmp | grep -c mgem)" "long.pdf * 0"
+    check "Escape gives it up" "$(titles) $(ls "$work/long.signed.pdf" 2> /dev/null; ls /var/tmp/mgem-pdf-*)" "long.pdf * own.pdf"
     check "the change is still there" "$(seen pdf-long-mark $(at 80 47))" ffea00
     check "there are no complaints" "$(complaints)" ""
 }
@@ -1597,7 +1663,7 @@ replace() {
 }
 
 case "${1:-}" in
-    file | text | place | links | locked | save | form | drawn | signed | sign | unsigned | lies | added | compared | tricks | given | keys | look | window | asking | escape | closing | signer | redact | fields | undo | notes | marks | hand | forget | black | theirs | late | pages | several | keep | replace | lost | cancel | stopped) "$@" ;;
+    file | text | place | links | locked | save | form | drawn | signed | sign | unsigned | lies | added | compared | tricks | private | given | keys | look | window | asking | escape | closing | signer | redact | fields | undo | notes | marks | hand | forget | black | theirs | late | pages | several | keep | replace | lost | cancel | stopped) "$@" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"

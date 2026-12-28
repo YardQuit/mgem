@@ -81,7 +81,7 @@ TestCase {
 
     function test_refusal() {
         for (const problem of ["wrong", "nokey", "unread", "expired", "early", "unfit", "swapped", "locked",
-                "forbidden", "unsigned", "broken", "unusable", "damaged", "unclear", "noteless", "unseen", "stopped"])
+                "forbidden", "unsigned", "broken", "unusable", "damaged", "room", "unclear", "noteless", "unseen", "stopped"])
             verify(Signatures.refusal(problem).endsWith("."), problem);
         compare(Signatures.refusal("full"), "", "that is told as for any document");
     }

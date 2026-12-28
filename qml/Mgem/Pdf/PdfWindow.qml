@@ -1157,9 +1157,9 @@ FrameWindow {
 
     title: path === "" ? qsTr("PDF") : Listing.shown(Listing.nameOf(Listing.uriOf(path)))
         + (changed ? " *" : "")
-    info: notice || (saving && wish ? (reader?.done >= 0
-            ? qsTr("Looking at the pages before signing: %1 %.").arg(Math.floor(reader.done * 100))
-            : qsTr("Signing...")) + " " + qsTr("Escape gives it up.")
+    info: notice || (saving && wish ? (reader?.done === 1 ? qsTr("Saving...")
+            : (reader?.done >= 0 ? qsTr("Looking at the pages before signing: %1 %.").arg(Math.floor(reader.done * 100))
+                : qsTr("Signing...")) + " " + qsTr("Escape gives it up."))
         : saving ? qsTr("Working...") : arranging ? qsTr("Pages: %1, chosen: %2").arg(grid.order.length)
         .arg(grid.chosen.length) : "") || mouse.hint || (sizes.length
         ? qsTr("Page %1 of %2").arg(current + 1).arg(sizes.length) + "  " + Math.round(scale / paper * 100) + " %"

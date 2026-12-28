@@ -24,12 +24,12 @@ import secrets
 import shutil
 import sys
 
-# Where signing.py puts the other script. Python leaves out the folder of a script with -I.
+# Where signing.py puts the other scripts. Python leaves out the folder of a script with -I.
 sys.path.insert(0, "/run")
 sys.dont_write_bytecode = True
+from chain import LEADS  # noqa: E402
 from rewrite import REFERENCE, Document, Repaired, begun, facts, tables, unseen  # noqa: E402
 
-LEADS = re.compile(rb"startxref\s+(\d+)")
 # Letters of a name that need no other form.
 PLAIN = re.compile(rb"[!\"$&'*+,\-.0-9:;=?@A-Z\\^_`a-z|~]")
 # What a widget is that is printed and cannot be moved.
@@ -161,14 +161,32 @@ def additions(document, request):
     return {**changed, field: widget, signature: request["signature"].encode()}
 
 
-def table(document, places, start, size, old):
-    """Returns the table of the added objects, of the same kind as the one before it, which begins at \"old\"."""
+def last_table(path):
+    """Returns the "place" of the last table in a file, and whether it is "packed", which is an object."""
+    with open(path, "rb") as file:
+        file.seek(max(0, os.fstat(file.fileno()).st_size - 2000))
+        leads = LEADS.findall(file.read())
+        if not leads:
+            sys.exit(1)
+        file.seek(int(leads[-1]))
+        return {"place": int(leads[-1]), "packed": not file.read(20).lstrip().startswith(b"xref")}
+
+
+def ending(document, places, start, old, mark):
+    """Returns the end of the added part: the table of the added objects, of the same kind as the last one before it, by
+    their places in the file. It begins at "start". The mark tells this file from the one before."""
+    size = max(max(places) + 1, document.last + 1, document.value(document.trailer.get("/Size")) or 0)
+    return table(document, places, start, size, old, mark) + f"startxref\n{start}\n%%EOF\n".encode()
+
+
+def table(document, places, start, size, old, mark):
+    """Returns the table of ending(), whose highest number is one below the size."""
     trailer = {"/Size": size, "/Root": document.trailer["/Root"], "/Prev": old["place"]}
     if "/Info" in document.trailer:
         trailer["/Info"] = document.trailer["/Info"]
     name = document.row(document.trailer.get("/ID"))
     if len(name) == 2:
-        trailer["/ID"] = [document.value(name[0]), "b:" + secrets.token_hex(16)]
+        trailer["/ID"] = [document.value(name[0]), "b:" + mark]
     if old["packed"]:
         # The table is an object too, and has itself in it.
         places = {**places, size: (0, start)}
@@ -191,23 +209,13 @@ def table(document, places, start, size, old):
 
 def appended(path, document, request):
     """Returns the part that is added to the file."""
-    with open(path, "rb") as file:
-        whole = os.fstat(file.fileno()).st_size
-        file.seek(max(0, whole - 2000))
-        leads = LEADS.findall(file.read())
-        if not leads:
-            sys.exit(1)
-        file.seek(int(leads[-1]))
-        old = {"place": int(leads[-1]), "packed": not file.read(20).lstrip().startswith(b"xref")}
-    data, places = b"\n", {}
+    whole, data, places = os.path.getsize(path), b"\n", {}
     for name, value in additions(document, request).items():
         number, generation, _ = name.split()
         places[int(number)] = (int(generation), whole + len(data))
         text = value if isinstance(value, bytes) else written(value).encode()
         data += f"{number} {generation} obj\n".encode() + text + b"\nendobj\n"
-    start = whole + len(data)
-    size = max(max(places) + 1, document.last + 1, document.value(document.trailer.get("/Size")) or 0)
-    return data + table(document, places, start, size, old) + f"startxref\n{start}\n%%EOF\n".encode()
+    return data + ending(document, places, whole + len(data), last_table(path), secrets.token_hex(16))
 
 
 def main(path):

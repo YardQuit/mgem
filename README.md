@@ -272,11 +272,12 @@ password, that a signer has closed for more signatures, or that is not written a
 other programs could show something else of it. Save pages that you have rearranged before you sign them. The password is not stored. Signatures have the time of your own
 computer, without proof of it from elsewhere, and cards with a chip cannot be used.
 
-Each PDF is read by [poppler](https://poppler.freedesktop.org) and written by
-[qpdf](https://qpdf.org) in a sandbox, without the network and without sight of your files. Signatures
-are checked by [openssl](https://openssl-library.org) in a sandbox of its own, and made in another that has
-your key and nothing of the PDF but the bytes to sign. If the sandbox cannot be made, the PDF is not
-shown.
+Each PDF is read by [poppler](https://poppler.freedesktop.org) and written by [qpdf](https://qpdf.org) in
+a sandbox, without the network and without sight of your files. What you see is a copy of the file as it
+was when you opened it, in `~/.cache` or `/var/tmp` and gone when the window is closed, so that nobody
+can change it under your eyes. Signatures are checked by [openssl](https://openssl-library.org) in a
+sandbox of its own, and made in another that has your key and nothing of the PDF but the bytes to sign.
+If the sandbox cannot be made, the PDF is not shown.
 
 ## Texts
 

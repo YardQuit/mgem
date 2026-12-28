@@ -2,12 +2,12 @@
 """Finds the signatures in a PDF by its bytes alone, and has them checked by signatures.py and proof.py, each in a
 sandbox of its own."""
 import contextlib
-import errno
 import hashlib
 import os
 import re
 
 from answers import moment, signature
+from copies import doubled
 from sandbox import HERE, MOST_MEMORY, MOST_TEXT, PATIENCE, Refused, Sandbox
 
 # Signatures in one document that are checked, digits of one, and bytes looked at on either side of these.
@@ -29,9 +29,16 @@ KINDS = ("/adbe.pkcs7.detached", "/ETSI.CAdES.detached")
 ISSUERS = "/etc/pki/ca-trust/extracted/pem/email-ca-bundle.pem"
 
 
+def reading(file, script, **beside):
+    """Returns a sandbox for a script that reads a PDF by qpdf, with room for its objects as JSON."""
+    scripts = {name: os.path.join(HERE, name) for name in ("rewrite.py", "append.py", "chain.py") if name != script}
+    return Sandbox(file, script, room=min(10 * os.fstat(file).st_size + 200_000_000, MOST_MEMORY),
+                   beside={**scripts, **beside})
+
+
 class SignedFile:
-    """An open PDF and what it has of signatures, if any. With a folder for a copy there is also a file that is to be
-    shown, printed and saved."""
+    """An open PDF and what it has of signatures, if any. With a folder for a copy there is also "shown", the open file
+    that is to be shown, printed and saved."""
 
     def __init__(self, file, folder=None):
         self.file, self.folder = file, folder
@@ -97,15 +104,10 @@ class SignedFile:
         places = [entry["range"][1:3] for entry in self.found if entry["end"]]
         if not places:
             return self.file
-        path, size, piece = os.path.join(self.folder, "shown.pdf"), os.fstat(self.file).st_size, 1 << 20
+        path = os.path.join(self.folder, "shown.pdf")
         try:
-            # The folder is in memory, and other programs have files there too.
-            room = os.statvfs(self.folder)
-            if size > room.f_bavail * room.f_frsize // 2:
-                raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
-            with open(path, "xb") as copy:
-                for at in range(0, size, piece):
-                    copy.write(os.pread(self.file, piece, at))
+            doubled(self.file, path)
+            with open(path, "r+b") as copy:
                 for start, end in places:
                     copy.seek(start + 1)
                     copy.write(b"0" * (end - start - 2))
@@ -138,13 +140,10 @@ class SignedFile:
     def alone(self, password):
         """Returns whether the digits of the signatures are nothing else in the document, such as a part of a picture.
         Who has changed them then has changed the document, and the signatures hold all the same."""
-        size = os.fstat(self.file).st_size
-        # For a copy and for what is in it.
-        sandbox = Sandbox(self.file, "proof.py", room=min(3 * size + 200_000_000, MOST_MEMORY),
-                          beside={name: os.path.join(HERE, name) for name in ("rewrite.py", "append.py")})
         with contextlib.suppress(Refused):
             places = [entry["range"][1:3] for entry in self.found if entry["end"]]
-            return sandbox.told({"password": password, "digits": places}, MOST_TEXT)["holds"] is True
+            answer = reading(self.file, "proof.py").told({"password": password, "digits": places}, MOST_TEXT)
+            return answer.get("holds") is True
         return False
 
     def checked(self, password=None):

@@ -11,8 +11,9 @@ import stat
 import time
 
 from answers import appearance, identity, text
-from sandbox import HERE, MOST_MEMORY, MOST_TEXT, PATIENCE, Refused, Sandbox
-from signed import ISSUERS, MOST_DIGITS, SignedFile
+from copies import copied, doubled
+from sandbox import HERE, MOST_TEXT, PATIENCE, Refused, Sandbox
+from signed import ISSUERS, MOST_DIGITS, SignedFile, reading
 
 # Bytes of a file with a certificate.
 MOST_IDENTITY = 10_000_000
@@ -66,13 +67,6 @@ def lines(found, now):
     zone = time.strftime("%z", now)
     name = found["signer"]["name"] or found["signer"]["mail"] or found["signer"]["firm"]
     return [line for line in (name, f"{time.strftime('%Y-%m-%d %H:%M', now)} {zone[:3]}:{zone[3:]}") if line]
-
-
-def reading(file, script, **beside):
-    """Returns a sandbox for a script that reads a PDF by qpdf, with room for its objects as JSON."""
-    scripts = {name: os.path.join(HERE, name) for name in ("rewrite.py", "append.py") if name != script}
-    return Sandbox(file, script, room=min(10 * os.fstat(file).st_size + 200_000_000, MOST_MEMORY),
-                   beside={**scripts, **beside})
 
 
 def signable(signed, password, marks=False):
@@ -132,21 +126,12 @@ def drawn(seen, text_lines):
         for upright in ("1 0 0 1", "0 1 -1 0", "-1 0 0 -1", "0 -1 1 0")]
 
 
-def copied(file, new, start, size):
-    """Writes a part of an open file to the end of a new one."""
-    while size > 0:
-        data = os.pread(file, min(size, 1 << 20), start)
-        if not data:
-            raise Refused("broken")
-        new.write(data)
-        start, size = start + len(data), size - len(data)
-
-
 def sign(old, folder, password, wish, pages, same, step):
     """Returns an open PDF, whose pages have these sizes, with a signature after it, as an open file in the folder. The
     wish is that of "save" in read.py. The new file is shown to a function before it is signed, with where the signature
     is seen, which refuses it when its pages are not the same as those that were shown. Between the parts of the work
-    before that, another function is called with 0 for how much is done, and can give it up by what it raises."""
+    another function is called with how much of it is done, up to 1 when all is, and can give it up by what it
+    raises."""
     before, seen = SignedFile(old), wish.get("seen")
     seen = None if seen is None else appearance(seen, len(pages))
     signable(before, password)
@@ -167,9 +152,10 @@ def sign(old, folder, password, wish, pages, same, step):
     begins = size + signature + empty.index(b"<0")
     ends, whole = begins + wide + 2, size + len(part)
     span = [0, begins, ends, whole - ends]
-    with open(path, "xb") as new:
-        # What was there is taken from the document itself, and not from the sandbox.
-        copied(old, new, 0, size)
+    # What was there is taken from the document itself, and not from the sandbox.
+    doubled(old, path)
+    with open(path, "r+b") as new:
+        new.seek(size)
         new.write(part)
         new.seek(size + signature + len(head))
         new.write(b"[%010d %010d %010d %010d]" % tuple(span))
@@ -186,18 +172,22 @@ def sign(old, folder, password, wish, pages, same, step):
         with open(content, "xb") as signed:
             copied(new.fileno(), signed, 0, begins)
             copied(new.fileno(), signed, ends, whole - ends)
+    step(COMPARED)
     made, digits = look_at(wish["path"], wish["password"], content)
     os.unlink(content)
     if made["certificate"] != known["certificate"]:
         raise Refused("swapped")
     if len(digits) > wide:
         raise Refused("unsigned")
+    step(COMPARED)
     with open(path, "r+b") as new:
         new.seek(begins + 1)
         new.write(digits.encode().ljust(wide, b"0"))
     new = open(path, "rb")
     try:
         check(before, SignedFile(new.fileno()), known)
+        # From here on it is not to be given up any more.
+        step(1)
     except BaseException:
         new.close()
         raise

@@ -70,8 +70,9 @@ Each line of the input is a request as JSON, and each has one answer:
         the pages where it is, or none when it belongs to the whole document. The problem is "locked" when the document
         has a password or limits, which are not signed here, "forbidden" when these or someone who signed it do not
         allow another signature, "noteless" when they allow one without the notes and marks that are not saved yet,
-        "unclear" when something in it only looks like a signature, or "damaged" when it is not written as a PDF is to
-        be
+        "unclear" when something in it only looks like a signature, "damaged" when it is not written as a PDF is to be,
+        or "room" when there was none on the disk for a copy of it. All that is shown is that copy, and nothing else is
+        signed
     {"do": "identity", "path": "...", "password": "..."}   {"signer": {...}, "issuer": "...", "trust": "trusted", ...}
         whose certificate is in a .p12 or .pfx file, as "signatures" tells it, with the times when it "begins" and
         "ends" and its "certificate", which tells it from others. The problem is "wrong" for the password, "nokey"
@@ -94,8 +95,9 @@ Each line of the input is a request as JSON, and each has one answer:
         Besides the problems of "signable" and "identity" there are "swapped" when the certificate is another one by
         then, "unseen" when nothing would be seen of the signature in that place, and "unsigned" when what came out does
         not hold or anything else in the document would be changed.
-        Before the answer to this come lines {"done": 0.4} with the part of the pages that has been compared. It is
-        given up by {"do": "stop"}, which has no answer of its own: the problem is "stopped" then
+        Before the answer to this come lines {"done": 0.4} with how much of the work is done. It is given up by
+        {"do": "stop"}, which has no answer of its own: the problem is "stopped" then. After {"done": 1.0} it is too
+        late for that
 
 Places are in points from the upper left corner of the page. An answer with a "problem" says what
 went wrong: "password" for a missing or wrong one, "broken", "slow", "missing" for a file that
@@ -104,7 +106,6 @@ was not saved it can also be "exists", "changed", "denied", "kind", "full", "lar
 another program has written into the document itself, so that its pages may not be those that were seen."""
 import contextlib
 import errno
-import glob
 import hashlib
 import json
 import mmap
@@ -129,10 +130,11 @@ sys.dont_write_bytecode = True
 import saving  # noqa: E402
 from answers import (MOST_AREAS, MOST_CHANGES, MOST_NOTE, alike, areas, change, field, link, mark, number,  # noqa: E402
                      sizes, text)
+from copies import Own, clear  # noqa: E402
 from pictures import MOST_SHOWN, PAIRS, Comparison, blackened, pictured  # noqa: E402
 from sandbox import MOST_MEMORY, MOST_TEXT, Refused, Sandbox  # noqa: E402
 from signed import SignedFile  # noqa: E402
-from signing import copied, lines, look_at, sign, signable  # noqa: E402
+from signing import COMPARED, lines, look_at, sign, signable  # noqa: E402
 
 # Bytes for all pictures of pages in a new document.
 MOST_PICTURES = 1_000_000_000
@@ -252,12 +254,17 @@ class Reader:
         self.origin, self.tag = origin, tag
         self.written = self.state()
         self.folder = tempfile.mkdtemp(dir=folder)
+        # A copy of the file, or None when there is no room for it. All that is shown, checked and signed is this one,
+        # as another program can write something else into the file at any time and put it back.
+        self.own = None
         try:
-            self.signed = SignedFile(file, self.folder)
+            with contextlib.suppress(OSError):
+                self.own = Own(file)
+            self.signed = SignedFile(self.own.file, self.own.folder) if self.own else SignedFile(file, self.folder)
             self.sandbox = Sandbox(self.signed.shown)
         except BaseException:
-            # It is in memory, and nobody else knows of it yet.
-            shutil.rmtree(self.folder, ignore_errors=True)
+            # Nobody else knows of it yet.
+            self.clear_away()
             raise
         self.password = None
         self.pages = []
@@ -267,6 +274,12 @@ class Reader:
         # A sandbox with the document as it is with all that is on its pages drawn into them, once that is asked for.
         self.flat = None
         self.drawn = 0
+
+    def clear_away(self):
+        """Removes the pictures and the copy of the file."""
+        shutil.rmtree(self.folder, ignore_errors=True)
+        if self.own:
+            self.own.end()
 
     def ask(self, request, expected=0):
         """Asks the sandbox, a new one that opens the file first when the last one was ended."""
@@ -516,35 +529,29 @@ class Reader:
         """Returns the document as it is with its changes, and signed, as an open file in the folder."""
         # Told before the work. What was signed before stays as it was then.
         self.signable(black)
-        with self.settled(folder, black) as old:
-            # The very bytes that are signed are those of the file that was opened, whatever its time says.
-            if self.digest(old.fileno() if not black else self.file) != self.signed.digest:
-                raise Refused("altered")
+        # Whatever its time says. It would not be signed as it is now, and the person has to know.
+        if self.digest() != self.signed.digest:
+            raise Refused("altered")
+        with self.written_anew(folder, None, black) if black or for_poppler(self.changes) \
+                else open(self.signed.file, "rb", closefd=False) as old:
             return sign(old.fileno(), folder, self.password, wish, self.pages,
                         lambda new, seen: self.same(new, black, seen), self.step)
 
     def signable(self, black):
         """Refuses a document that cannot be signed with its changes, and returns what it holds that is not shown. A
         redacted one holds nothing of that, nor of what others have signed."""
+        if not self.own:
+            raise Refused("room")
         if black:
             return {}
         return signable(self.signed, self.password,
                         any(isinstance(one, dict) for one in for_poppler(self.changes)))
 
-    def settled(self, folder, black):
-        """Returns the document as it is with its changes as an open file in the folder, which nobody else writes to."""
-        if black or for_poppler(self.changes):
-            return self.written_anew(folder, None, black)
-        path = os.path.join(folder, "old.pdf")
-        with open(path, "xb") as new:
-            copied(self.file, new, 0, self.written[0])
-        return open(path, "rb")
-
-    def digest(self, file):
-        """Returns the SHA-256 of as much of an open file as the document had when it was opened."""
+    def digest(self):
+        """Returns the SHA-256 of as much of the file as there was when it was opened."""
         found, size, piece = hashlib.sha256(), self.written[0], 1 << 20
         for at in range(0, size, piece):
-            found.update(os.pread(file, min(piece, size - at), at))
+            found.update(os.pread(self.file, min(piece, size - at), at))
         return found.hexdigest()
 
     def same(self, new, black, seen):
@@ -562,7 +569,8 @@ class Reader:
                 if len(found) != len(self.pages) or any(abs(one - other) > 1 for pair in zip(found, self.pages)
                                                         for one, other in zip(*pair)):
                     raise Refused("unsigned")
-            Comparison(list(zip([self.sandbox, *olds], news)), self.pages, black, seen).run(self.step)
+            Comparison(list(zip([self.sandbox, *olds], news)), self.pages, black, seen).run(
+                lambda part: self.step(COMPARED * part))
         except BaseException:
             self.sandbox.stop()
             raise
@@ -585,7 +593,7 @@ class Reader:
                 new = self.poured(self.rewriter(old.fileno()), {"pages": pages}, most,
                                   os.path.join(folder, "new.pdf"))
             self.check(new, pages)
-        elif self.signed.shown != self.file:
+        elif self.signed.shown != self.signed.file:
             self.signed.with_digits(new)
         return new
 
@@ -595,7 +603,7 @@ class Reader:
         changes = for_poppler(self.changes)
         if not changes:
             return None
-        most = 2 * os.fstat(self.file).st_size + 50_000_000
+        most = 2 * os.fstat(self.signed.shown).st_size + 50_000_000
         new = self.poured(Sandbox(self.signed.shown, "inside.py", "write", room=most), {"changes": changes}, most,
                           os.path.join(folder, "filled.pdf"))
         if not self.continued(new):
@@ -656,7 +664,8 @@ class Reader:
     def continued(self, new):
         """Returns whether a file is the document as it is shown with more after it, up to the mark at the end of a PDF.
         poppler writes it so, and nothing in the sandbox is to be believed for that."""
-        old, size, piece = self.signed.shown, os.fstat(self.file).st_size, 1 << 20
+        old, piece = self.signed.shown, 1 << 20
+        size = os.fstat(old).st_size
         return all(os.pread(old, min(piece, size - at), at) == os.pread(new.fileno(), min(piece, size - at), at)
                    for at in range(0, size, piece)) \
             and os.pread(new.fileno(), 32, max(size, os.fstat(new.fileno()).st_size - 32)).rstrip().endswith(b"%%EOF")
@@ -698,15 +707,6 @@ class Reader:
                 raise Refused("broken")
 
 
-def clear():
-    """Removes what a save of ours left behind when it was killed. One that is still at work is not that old."""
-    for folder in glob.glob("/var/tmp/mgem-pdf-*"):
-        with contextlib.suppress(OSError):
-            facts = os.lstat(folder)
-            if stat.S_ISDIR(facts.st_mode) and facts.st_uid == os.getuid() and facts.st_mtime < time.time() - 3600:
-                shutil.rmtree(folder, ignore_errors=True)
-
-
 def main(path, folder):
     """Answers until there are no more requests."""
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
@@ -739,7 +739,7 @@ def main(path, folder):
         if reader:
             reader.sandbox.stop()
             reader.forget_flat()
-            shutil.rmtree(reader.folder, ignore_errors=True)
+            reader.clear_away()
 
 
 if __name__ == "__main__":

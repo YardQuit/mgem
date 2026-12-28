@@ -104,6 +104,8 @@ function refusal(problem) {
             + "than is seen here. It cannot be signed."),
         unclear: qsTr("Something in the document looks like a signature and is none, such as an attached signed "
             + "document. Yours could not be checked beside it, so the document cannot be signed."),
+        room: qsTr("There is no room on the disk for a copy of the document, and only a copy that nobody else can "
+            + "change is signed. Make room, and open it again."),
         noteless: qsTr("Someone who signed the document allows no notes and marks. Take yours back to sign it."),
         unseen: qsTr("The signature would not be seen there. Nothing was saved. Choose another place."),
         stopped: qsTr("Given up. Nothing was signed."),
