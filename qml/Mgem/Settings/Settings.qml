@@ -77,7 +77,8 @@ Scope {
         Theme.shadow = values.shadow / 100;
         Theme.iconSheets = values.sheets;
         Theme.iconSize = values.iconSize;
-        Format.region = values.region;
+        // What mgem-session gave to the programs may be a region that was chosen before.
+        Format.region = values.region || Quickshell.env("MGEM_SYSTEM_REGION") || "";
         Format.hours = values.clockHours;
         Format.weekStart = values.weekStart;
     }

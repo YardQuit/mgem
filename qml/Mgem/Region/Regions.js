@@ -15,9 +15,3 @@ function known(text) {
     found.sort((a, b) => a.name.localeCompare(b.name) || a.detail.localeCompare(b.detail));
     return [{ name: qsTr("As the system"), value: "", detail: "" }].concat(found);
 }
-
-/** Returns what a region is called, "Sweden, Swedish", or its value when it is not one of the `known`. */
-function nameOf(value, known) {
-    const item = known.find(item => item.value === value);
-    return item ? [item.name, item.detail].filter(part => part).join(", ") : value;
-}

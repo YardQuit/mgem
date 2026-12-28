@@ -22,25 +22,24 @@ function known(zones, countries) {
         .sort((a, b) => a.name.localeCompare(b.name) || (a.detail < b.detail ? -1 : 1));
 }
 
-/** Returns what a zone is called, "Stockholm, Sweden", or the zone itself when it is not one of the `known`. */
-function nameOf(zone, known) {
-    const item = known.find(item => item.value === zone || (zone === "UTC" && item.value === "Etc/UTC"));
-    return item ? [item.name, item.detail].filter(part => part).join(", ") : zone;
-}
-
 /** Returns a date and time as it is typed: "2026-12-28 15:04". */
 function written(date) {
     const two = number => String(number).padStart(2, "0");
     return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}`;
 }
 
-/** Returns the milliseconds since 1970 of a date and time that was typed, or NaN when there is no such time. */
-function read(text) {
+/**
+ * Returns the milliseconds since 1970 of a date and time that was typed, or NaN when there is no such time.
+ * Of the two in the hour that comes twice as summer time ends, it is the one nearer to `now`.
+ */
+function read(text, now) {
     const parts = /^(\d{4})-(\d\d?)-(\d\d?) +(\d\d?)[:.](\d\d)$/.exec(text.trim())?.slice(1).map(Number);
     if (!parts)
         return NaN;
-    const [year, month, day, hour, minute] = parts, date = new Date(year, month - 1, day, hour, minute);
+    const [year, month, day, hour, minute] = parts, first = new Date(year, month - 1, day, hour, minute).getTime();
+    const means = date => date.getMonth() === month - 1 && date.getDate() === day && date.getHours() === hour
+        && date.getMinutes() === minute;
     // The 31st of February would be a day in March.
-    return date.getMonth() === month - 1 && date.getDate() === day && date.getHours() === hour && date.getMinutes() === minute
-        ? date.getTime() : NaN;
+    const times = [first - 3600000, first, first + 3600000].filter(time => means(new Date(time)));
+    return times.sort((a, b) => Math.abs(a - now) - Math.abs(b - now))[0] ?? NaN;
 }

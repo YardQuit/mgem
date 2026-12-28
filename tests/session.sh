@@ -8,7 +8,7 @@ SESSION="$(cd "$(dirname "$0")/.." && pwd)/bin/mgem-session"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 export HOME="$WORK" CHOSEN="$WORK/chosen" PATH="$WORK/bin:$PATH"
-unset XDG_STATE_HOME XDG_CONFIG_HOME
+unset XDG_STATE_HOME XDG_CONFIG_HOME XDG_RUNTIME_DIR
 SAVED="$WORK/.local/state/mgem/interface.before"
 failed=0
 
@@ -29,7 +29,7 @@ EOF
 # Changes the look as mgem-shell would, then runs until the time is up or it is stopped.
 cat > "$WORK/bin/start-hyprland" <<'EOF'
 #!/usr/bin/sh
-env | grep "^LC_" | sort | paste -sd " " > "$HOME/region"
+env | grep -E "^(LC_|MGEM_)" | sort | paste -sd " " > "$HOME/region"
 for key in gtk-theme icon-theme color-scheme font-name monospace-font-name; do
     gsettings set org.gnome.desktop.interface "$key" "of MGEM"
 done
@@ -39,9 +39,15 @@ sleep "${LASTS:-0.1}" &
 wait
 EOF
 printf '#!/usr/bin/sh\nprintf "C\\nC.utf8\\nsv_SE\\nsv_SE.utf8\\n"\n' > "$WORK/bin/locale"
-for program in dbus-update-activation-environment systemctl; do
-    printf '#!/usr/bin/sh\necho "%s $*" >> "$HOME/told"\n' "$program" > "$WORK/bin/$program"
-done
+printf '#!/usr/bin/sh\necho "dbus $*" >> "$HOME/told"\n' > "$WORK/bin/dbus-update-activation-environment"
+# systemd, which has a value of its own for the time.
+cat > "$WORK/bin/systemctl" <<'EOF'
+#!/usr/bin/sh
+case "$2" in
+    show-environment) printf 'LANG=en_GB.UTF-8\nLC_TIME=en_GB.UTF-8\nLC_NAME=x\n' ;;
+    *) shift; echo "systemd $*" >> "$HOME/told" ;;
+esac
+EOF
 chmod +x "$WORK"/bin/*
 
 chosen() { (cd "$CHOSEN" && grep -r . . | sort); }
@@ -79,6 +85,7 @@ check "after a session that was cut off" "$(chosen)" "$before"
 
 region() { cat "$WORK/region"; }
 told() { cat "$WORK/told" 2>/dev/null; }
+export LANG=C.UTF-8
 unset LC_ALL LC_TIME LC_NUMERIC LC_MONETARY LC_MEASUREMENT LC_PAPER
 "$SESSION"
 check "no region chosen" "$(region),$(told)" ","
@@ -91,8 +98,18 @@ check "one that is not installed" "$(region),$(told)" ","
 echo sv_SE > "$WORK/.local/state/mgem/region"
 "$SESSION"
 check "programs get the region" "$(region)" \
-    "LC_MEASUREMENT=sv_SE.UTF-8 LC_MONETARY=sv_SE.UTF-8 LC_NUMERIC=sv_SE.UTF-8 LC_PAPER=sv_SE.UTF-8 LC_TIME=sv_SE.UTF-8"
+    "LC_MEASUREMENT=sv_SE.UTF-8 LC_MONETARY=sv_SE.UTF-8 LC_NUMERIC=sv_SE.UTF-8 LC_PAPER=sv_SE.UTF-8 LC_TIME=sv_SE.UTF-8 MGEM_SYSTEM_REGION=C.UTF-8"
 parts="LC_TIME LC_NUMERIC LC_MONETARY LC_MEASUREMENT LC_PAPER"
-check "and so does systemd, until the end" "$(told)" "dbus-update-activation-environment --systemd $parts
-systemctl --user unset-environment $parts"
+back="systemd unset-environment $parts
+systemd set-environment LC_TIME=en_GB.UTF-8"
+check "and so does systemd, which then gets its own back" "$(told)" "dbus --systemd $parts
+$back"
+LASTS=1 "$SESSION" & session=$!
+sleep 0.5
+kill -KILL "$session"
+wait "$session" 2>/dev/null
+rm "$WORK/told"
+echo > "$WORK/.local/state/mgem/region"
+"$SESSION"
+check "also after a session that was cut off" "$(told)" "$back"
 exit "$failed"

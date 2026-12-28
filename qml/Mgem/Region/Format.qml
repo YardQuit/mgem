@@ -9,7 +9,7 @@ import QtQuick
 QtObject {
     id: format
 
-    /*! The region by the name of its locale, such as "sv_SE", or empty for that of the session. */
+    /*! The region by the name of its locale, such as "sv_SE" or "sv_SE.UTF-8", or empty for that of the session. */
     property string region
     /*! The hours of a clock, "12" or "24", or empty for those of the region. */
     property string hours

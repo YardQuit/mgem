@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Mgem.System
+import Mgem.Toolkit
 import "Zones.js" as Zones
 
 /*!
@@ -18,7 +19,7 @@ Scope {
     /*! The zone, such as "Europe/Stockholm", or empty as long as it is not known. */
     property string zone
     /*! What the zone is called, such as "Stockholm, Sweden". */
-    readonly property string zoneName: Zones.nameOf(zone, zones)
+    readonly property string zoneName: Search.nameOf(zone, zones)
     /*! The zones to choose from, in the form that PickList has them. */
     readonly property var zones: begun ? Zones.known(zoneFile.text(), countryFile.text()) : []
     /*! Whether the time comes from the network. */
@@ -61,7 +62,8 @@ Scope {
                 trouble = line.item.reason(error);
                 return;
             }
-            zone = result[0].Timezone;
+            // It has two names, and the list one.
+            zone = result[0].Timezone === "UTC" ? "Etc/UTC" : result[0].Timezone;
             automatic = result[0].NTP;
             canAutomatic = result[0].CanNTP;
         });

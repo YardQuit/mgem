@@ -36,11 +36,23 @@ put_back() {
 # that is not installed would take the whole locale from many programs, so it is left out.
 region=$(cat "$state/region" 2>/dev/null)
 parts="LC_TIME LC_NUMERIC LC_MONETARY LC_MEASUREMENT LC_PAPER"
+# systemd's part of the login can last longer than the session. What it had is kept beside it, also for the
+# next session when this one is cut off.
+given="${XDG_RUNTIME_DIR:-$state}/mgem-region.before"
+region_back() {
+    [ -e "$given" ] || return
+    systemctl --user unset-environment $parts
+    before=$(cat "$given")
+    [ -z "$before" ] || systemctl --user set-environment $before
+    rm -f "$given"
+}
+region_back
 if [ -n "$region" ] && locale -a | grep -qx "$region\.utf8"; then
+    # For MGEM's own windows, when that of the system is chosen again.
+    export MGEM_SYSTEM_REGION="${LC_ALL:-${LC_TIME:-${LANG:-C}}}"
+    systemctl --user show-environment | grep -E "^($(echo $parts | tr ' ' '|'))=[A-Za-z0-9_.@-]+$" > "$given"
     for part in $parts; do export "$part=$region.UTF-8"; done
     dbus-update-activation-environment --systemd $parts
-else
-    region=
 fi
 
 # Told to stop, the shell still waits for Hyprland to end.
@@ -49,5 +61,4 @@ start-hyprland -- --config /usr/share/mgem/hypr/mgem.lua &
 hyprland=$!
 while kill -0 "$hyprland" 2>/dev/null; do wait "$hyprland"; done
 put_back
-# systemd's part of the login can last longer than the session.
-[ -z "$region" ] || systemctl --user unset-environment $parts
+region_back

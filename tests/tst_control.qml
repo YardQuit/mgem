@@ -41,6 +41,7 @@ Item {
     ColourPicker { id: colours; x: 700; width: 500; onChosen: colour => colours.colour = colour }
 
     SignalSpy { id: colourAsks; target: panel; signalName: "colourRequested" }
+    SignalSpy { id: timeAsks; target: panel; signalName: "timeAsked" }
     SignalSpy { id: saves; target: panel; signalName: "saved" }
     SignalSpy { id: cancels; target: panel; signalName: "cancelled" }
     SignalSpy { id: applies; target: panel; signalName: "screensApplied" }
@@ -113,6 +114,30 @@ Item {
             compare(scene.asked, { clockSeconds: true });
             press("weekStart-sunday");
             compare(scene.asked, { weekStart: "sunday" });
+        }
+
+        function test_time_by_hand() {
+            panel.current = panel.sections.findIndex(section => section.title === "Region and time");
+            panel.time = { zone: "Etc/UTC", zoneName: "UTC", automatic: false, canAutomatic: true, busy: false };
+            const box = findChild(panel, "moment"), set = findChild(panel, "set");
+            tryVerify(() => /^\d{4}-/.test(box.text));
+            verify(!set.enabled, "what the clock says is not to be set again");
+            box.text = "2001-01-01 00:00";
+            tryVerify(() => !box.text.startsWith("2001"), 3000, "it goes on with the clock");
+            panel.reveal(box);
+            box.takeFocus();
+            keyClick(Qt.Key_End);
+            for (let i = 0; i < 16; i++)
+                keyClick(Qt.Key_Backspace);
+            for (const letter of "2030-01-02 03:04")
+                keyClick(letter);
+            wait(1200);
+            compare(box.text, "2030-01-02 03:04", "what is typed stays");
+            press("set");
+            compare(timeAsks.count, 1);
+            compare(timeAsks.signalArguments[0][0], new Date(2030, 0, 2, 3, 4).getTime());
+            verify(!set.enabled);
+            panel.time = {};
         }
 
         function test_sheets() {

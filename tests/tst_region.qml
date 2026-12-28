@@ -87,10 +87,10 @@ TestCase {
         const zones = Zones.known(cities, countries);
         compare(zones.map(zone => zone.name), ["Buenos Aires", "Nowhere", "Stockholm", "UTC"]);
         compare(zones[0].value, "America/Argentina/Buenos_Aires");
-        compare(Zones.nameOf("Europe/Stockholm", zones), "Stockholm, Sweden");
-        compare(Zones.nameOf("Asia/Nowhere", zones), "Nowhere, XX", "a country without a name has its code");
-        compare(Zones.nameOf("UTC", zones), "UTC");
-        compare(Zones.nameOf("CET", zones), "CET", "one that is not in the list");
+        compare(Search.nameOf("Europe/Stockholm", zones), "Stockholm, Sweden");
+        compare(Search.nameOf("Asia/Nowhere", zones), "Nowhere, XX", "a country without a name has its code");
+        compare(Search.nameOf("UTC", zones), "UTC");
+        compare(Search.nameOf("CET", zones), "CET", "one that is not in the list");
         compare(Zones.known("", "").length, 1, "without the lists of the system");
     }
 
@@ -115,7 +115,7 @@ TestCase {
     }
 
     function test_typed_times(row) {
-        const read = Zones.read(row.text);
+        const read = Zones.read(row.text, Date.now());
         if (row.date)
             compare(read, row.date.getTime());
         else
@@ -125,7 +125,7 @@ TestCase {
     function test_written_times_are_read() {
         const date = new Date(2026, 0, 5, 9, 7);
         compare(Zones.written(date), "2026-01-05 09:07");
-        compare(Zones.read(Zones.written(date)), date.getTime());
+        compare(Zones.read(Zones.written(date), Date.now()), date.getTime());
     }
 
     function test_regions() {
@@ -140,9 +140,9 @@ TestCase {
         // The rest is in the order of the language that the test runs in.
         compare(regions.slice(1).map(region => region.value).sort(), ["aa_BB", "sv_SE"]);
         compare(regions.find(region => region.value === "aa_BB").name, "aa_BB", "one that says nothing of itself");
-        compare(Regions.nameOf("sv_SE", regions), "Sweden, Swedish");
-        compare(Regions.nameOf("", regions), regions[0].name);
-        compare(Regions.nameOf("fi_FI", regions), "fi_FI");
+        compare(Search.nameOf("sv_SE", regions), "Sweden, Swedish");
+        compare(Search.nameOf("", regions), regions[0].name);
+        compare(Search.nameOf("fi_FI", regions), "fi_FI");
     }
 
     function test_a_region_writes_everything() {
@@ -158,5 +158,15 @@ TestCase {
         compare(Listing.sizeText(3.2e9), "3.2 GB");
         Format.hours = "24";
         compare(Format.time(afternoon), "15:04");
+    }
+
+    // In a zone where summer time ends on the 25th of October, as "dev test" has it.
+    function test_the_hour_that_comes_twice() {
+        const first = Date.UTC(2026, 9, 25, 0, 30), second = first + 3600000;
+        if (new Date(first).getHours() !== new Date(second).getHours())
+            skip("There is no summer time in this zone.");
+        const text = Zones.written(new Date(first));
+        compare(Zones.read(text, first + 60000), first);
+        compare(Zones.read(text, second - 60000), second);
     }
 }

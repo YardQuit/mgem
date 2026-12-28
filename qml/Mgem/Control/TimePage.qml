@@ -20,15 +20,33 @@ Page {
     /*! The clock is to be set to this, in milliseconds since 1970. */
     signal timeAsked(moment: real)
 
+    // Whether something was typed that is not set yet.
+    property bool typed: false
+
     function set() {
-        const moment = Zones.read(box.text);
+        if (!typed)
+            return;
+        const moment = Zones.read(box.text, Date.now());
         misread.visible = isNaN(moment);
-        if (!misread.visible && free)
-            timeAsked(moment);
+        if (misread.visible || !free)
+            return;
+        typed = false;
+        timeAsked(moment);
     }
 
-    // What the clock says is there to be corrected.
-    onByHandChanged: if (byHand) box.text = Zones.written(new Date())
+    onByHandChanged: typed = false
+
+    // What the clock says is there to be corrected, and goes on until someone is at it.
+    Timer {
+        interval: 1000
+        repeat: true
+        triggeredOnStart: true
+        running: page.visible && page.byHand && !page.typed && !box.typing
+        onTriggered: {
+            misread.visible = false;
+            box.text = Zones.written(new Date());
+        }
+    }
 
     title: qsTr("Date and time")
 
@@ -73,13 +91,16 @@ Page {
             label: qsTr("Year-month-day hours:minutes")
             pixels: page.pixels
             onAccepted: page.set()
-            onEdited: misread.visible = false
+            onEdited: {
+                misread.visible = false;
+                page.typed = true;
+            }
         }
         Button {
             id: put
             objectName: "set"
             text: qsTr("Set")
-            enabled: page.free
+            enabled: page.free && page.typed
             pixels: page.pixels
             onClicked: page.set()
         }

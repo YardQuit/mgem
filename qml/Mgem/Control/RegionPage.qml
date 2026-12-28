@@ -24,7 +24,7 @@ Page {
         Button {
             objectName: "region"
             width: parent.width - 4
-            text: Regions.nameOf(page.values.region, page.known)
+            text: Search.nameOf(page.values.region, page.known)
             enabled: page.known.length > 0
             pixels: page.pixels
             onClicked: page.regionRequested()

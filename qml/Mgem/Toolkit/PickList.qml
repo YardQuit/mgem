@@ -114,7 +114,7 @@ ListView {
         color: lit ? Theme.ink : Theme.paper
 
         Accessible.role: Accessible.ListItem
-        Accessible.name: [item.name, item.detail].filter(part => part).join(", ")
+        Accessible.name: Search.called(item)
         Accessible.selected: lit
 
         Loader {

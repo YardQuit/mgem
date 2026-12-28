@@ -12,3 +12,14 @@ function found(items, text) {
         return words.every(word => said.includes(word));
     });
 }
+
+/** Returns what an item is called with its detail: "Stockholm, Sweden". */
+function called(item) {
+    return [item.name, item.detail].filter(part => part).join(", ");
+}
+
+/** Returns what the item with this `value` is called, or the value itself when there is none. */
+function nameOf(value, items) {
+    const item = items.find(item => item.value === value);
+    return item ? called(item) : value;
+}
