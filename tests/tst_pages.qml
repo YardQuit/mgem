@@ -16,6 +16,9 @@ TestCase {
         compare(places.boxes[1].y, 424);
         compare(Pages.layout(sizes, 1, 1000).width, 1000);
         compare(Pages.fitting(sizes, 324), 1);
+        compare(Pages.fittingWhole(sizes, 324, 124), 0.5, "the tallest is seen whole");
+        compare(Pages.fittingWhole(sizes, 174, 5000), 0.5, "and the widest");
+        compare(Pages.fittingWhole([], 100, 100), 1);
         compare(Pages.layout([], 1, 100).boxes, []);
     }
 

@@ -13,6 +13,7 @@
 #   pdf.sh keep     saving them there, and what is asked before
 #   pdf.sh replace  saving them in place of the document
 #   pdf.sh lost     giving up the changes while a name is asked for
+#   pdf.sh cancel   giving them up by Cancel and by the window's own button
 #   pdf.sh stopped  a reader that stops, and closing the window from outside
 set -uo pipefail
 failed=0
@@ -339,7 +340,12 @@ links() {
     check "a link in the document goes there" "$([ "$(info)" != "$before" ] && echo yes)" yes
     wtype -M alt -k Left; sleep 0.6; check "and back again" "$(info)" "$before"
     wtype 1; sleep 0.8; check "a key changes the size" "$([ "$(info)" != "$before" ] && echo yes)" yes
-    wtype 0; sleep 0.8; check "and fits it again" "$(info)" "$before"
+    reset="$(info)"; wtype 0; sleep 0.8; check "and fits it again" "$(info)" "$before"
+    wtype -M ctrl 0; sleep 0.8; check "Ctrl+0 resets it" "$(info)" "$reset"
+    wtype 2; sleep 0.8; check "a whole page fits in the window" "$(seen pdf-whole 640 700)" ffffff
+    whole="$(info)"; wtype l; sleep 0.5; wtype 0; sleep 0.6; second="$(number)"; wtype 2; sleep 0.6
+    check "and it is the present one" "$(number) $([ "$(info)" != "$whole" ] && echo another)" "$second another"
+    wtype -k Home; wtype 0; sleep 0.8; check "the width again" "$(info)" "$before"
     wtype -k q -M ctrl w; sleep 0.8
     show "$work/tricks.pdf"; wtype 1; sleep 0.6
     # The links are 40 units of length apart, the last one uppermost.
@@ -406,6 +412,18 @@ lost() {
     check "there are no complaints" "$(complaints)" ""
 }
 
+cancel() {
+    show "$work/marked.pdf"; before="$(mark 240 90 780 550)"; wtype -k F4; sleep 1; wtype -k Delete; sleep 0.4
+    seen pdf-cancel 0 0 > /dev/null; check "pages are changed" "$(titles)" "marked.pdf *"
+    point 245 43; click; sleep 1
+    check "X goes back to the document unasked" "$(titles) $(mark 240 90 780 550)" "marked.pdf $before"
+    wtype -k F4; sleep 1; check "with its old pages" "$(titles)" marked.pdf; wtype -k Delete; sleep 0.4
+    point 729 678; click; sleep 1
+    check "so does Cancel" "$(titles) $(mark 240 90 780 550)" "marked.pdf $before"
+    point 245 43; click; sleep 0.8; check "there X closes the window" "$(titles)" ""
+    check "there are no complaints" "$(complaints)" ""
+}
+
 stopped() {
     local copy="$work/marked copy.pdf"
     show "$work/marked.pdf"; wtype -k F4; sleep 1; wtype -k Delete; sleep 0.4
@@ -456,7 +474,7 @@ replace() {
 }
 
 case "${1:-}" in
-    file | text | place | links | locked | save | pages | several | keep | replace | lost | stopped) "$@" ;;
+    file | text | place | links | locked | save | pages | several | keep | replace | lost | cancel | stopped) "$@" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"

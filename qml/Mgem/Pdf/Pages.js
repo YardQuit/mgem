@@ -13,6 +13,12 @@ function fitting(sizes, width) {
     return widest > 0 ? Math.max(0.05, (width - 2 * gap) / widest) : 1;
 }
 
+/** Returns how many units of length a point takes, for any one page to be seen whole in `width` and `height`. */
+function fittingWhole(sizes, width, height) {
+    const tallest = sizes.reduce((most, size) => Math.max(most, size[1]), 0);
+    return tallest > 0 ? Math.max(0.05, Math.min(fitting(sizes, width), (height - 2 * gap) / tallest)) : 1;
+}
+
 /** Returns the pages as boxes { x, y, width, height } at a scale, with the `width` and `height` of it all. */
 function layout(sizes, scale, room) {
     // Pages that fill the room are not to be a hair wider than it.

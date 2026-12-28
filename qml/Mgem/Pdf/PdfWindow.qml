@@ -34,13 +34,14 @@ FrameWindow {
     property string problem: ""
     /*! The sizes of the pages in points, [width, height]. */
     property var sizes: []
-    /*! The size: 1 for that on paper, or 0 for the width of the window. */
+    /*! The size: 1 for that on paper, 0 for the width of the window, or -1 for a whole page in it. */
     property real zoom: 0
     property PdfReader reader: null
 
     // At its size on paper a point is a 72nd of an inch, and there are 96 units of length to an inch.
     readonly property real paper: 96 / 72
-    readonly property real scale: zoom ? zoom * paper : Pages.fitting(sizes, view.width)
+    readonly property real scale: zoom > 0 ? zoom * paper
+        : zoom < 0 ? Pages.fittingWhole(sizes, view.width, view.height) : Pages.fitting(sizes, view.width)
     readonly property var places: Pages.layout(sizes, scale, view.width)
     // The page that was gone to, as long as it stays where it is. Several short ones can be seen at once.
     property int aimed: -1
@@ -159,6 +160,14 @@ FrameWindow {
             unsaved.visible = true;
         else
             stopArranging();
+    }
+
+    /*! Gives up how the pages were arranged, without a question, and shows them at full size again. */
+    function cancelArranging() {
+        if (saving)
+            return;
+        goal = -1;
+        stopArranging();
     }
 
     // Goes back to the pages at full size. What was asked about saving them is no longer a question.
@@ -331,9 +340,26 @@ FrameWindow {
         if (!sizes.length)
             return;
         const place = Pages.placeAt(places.boxes, scale, view.contentX + x, view.contentY + y);
-        zoom = to === 0 ? 0 : Math.max(0.1, Math.min(8, to));
+        zoom = Math.max(0.1, Math.min(8, to));
         const box = places.boxes[place.page];
         moveTo(box.x + place.x * scale - x, box.y + place.y * scale - y);
+    }
+
+    /*! Makes the pages as wide as the window. */
+    function fitWidth() {
+        zoom = 0;
+    }
+
+    /*! Makes the pages small enough to be seen whole, and shows the present one so. */
+    function fitWindow() {
+        const page = current;
+        zoom = -1;
+        goTo(page, 0);
+    }
+
+    /*! Shows it at its size on paper, 100 %. */
+    function resetSize() {
+        enlarge(1, view.width / 2, 0);
     }
 
     // Shows it larger or smaller by a factor.
@@ -525,7 +551,8 @@ FrameWindow {
     implicitWidth: 820
     implicitHeight: 760
     flickable: arranging ? grid.view : view
-    onCloseRequested: leave()
+    // While pages are arranged its button leads back to the document.
+    onCloseRequested: arranging && !saving ? cancelArranging() : leave()
     // Closed from outside, such as by a key of the desktop. It comes back when it has to ask.
     onClosed: {
         visible = false;
@@ -733,6 +760,12 @@ FrameWindow {
             pixels: win.pixels
             onClicked: win.save()
         }
+        Button {
+            objectName: "cancel"
+            text: qsTr("Cancel")
+            pixels: win.pixels
+            onClicked: win.cancelArranging()
+        }
         Button { objectName: "done"; text: qsTr("Done"); pixels: win.pixels; onClicked: win.finishArranging(-1) }
     }
 
@@ -751,13 +784,14 @@ FrameWindow {
     Key { sequence: "End"; onActivated: win.moveTo(view.contentX, view.contentHeight) }
     Key { sequences: ["+", "="]; onActivated: win.enlargeBy(1.25) }
     Key { sequence: "-"; onActivated: win.enlargeBy(0.8) }
-    Key { sequence: "0"; onActivated: win.enlarge(0, 0, 0) }
-    Key { sequence: "1"; onActivated: win.enlarge(1, view.width / 2, 0) }
+    Key { sequence: "0"; onActivated: win.fitWidth() }
+    Key { sequence: "1"; onActivated: win.resetSize() }
+    Key { sequence: "2"; onActivated: win.fitWindow() }
     ReadingKey { sequence: "PgDown"; onActivated: win.scroll(view.height * 0.9) }
     ReadingKey { sequence: "PgUp"; onActivated: win.scroll(-view.height * 0.9) }
     ReadingKey { sequences: ["Ctrl++", "Ctrl+="]; onActivated: win.enlargeBy(1.25) }
     ReadingKey { sequence: "Ctrl+-"; onActivated: win.enlargeBy(0.8) }
-    ReadingKey { sequence: "Ctrl+0"; onActivated: win.enlarge(0, 0, 0) }
+    ReadingKey { sequence: "Ctrl+0"; onActivated: win.resetSize() }
     ReadingKey { sequence: "Alt+Left"; onActivated: win.back() }
     Key { sequences: [StandardKey.Copy]; onActivated: win.copy() }
     Key { sequences: [StandardKey.SelectAll]; onActivated: win.selectAll() }
@@ -856,16 +890,22 @@ FrameWindow {
         PdfItem { text: qsTr("Zoom in"); keys: "+"; onTriggered: win.enlargeBy(1.25) }
         PdfItem { text: qsTr("Zoom out"); keys: "-"; onTriggered: win.enlargeBy(0.8) }
         PdfItem {
-            text: qsTr("Fit the width")
+            text: qsTr("Fit to width")
             keys: "0"
             checked: win.zoom === 0
-            onTriggered: win.enlarge(0, 0, 0)
+            onTriggered: win.fitWidth()
         }
         PdfItem {
-            text: qsTr("Size on paper")
-            keys: "1"
+            text: qsTr("Fit to window")
+            keys: "2"
+            checked: win.zoom < 0
+            onTriggered: win.fitWindow()
+        }
+        PdfItem {
+            text: qsTr("Reset size")
+            keys: "^0"
             checked: win.zoom === 1
-            onTriggered: win.enlarge(1, view.width / 2, 0)
+            onTriggered: win.resetSize()
         }
     }
 

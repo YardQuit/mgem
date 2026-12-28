@@ -149,8 +149,9 @@ sight of your files. If the sandbox cannot be made, the picture is not shown.
 
 A PDF opens in `mgem-pdf`, unless you have chosen another program for its kind. Its pages stand
 one below the other. The arrows or J and K scroll, H and L go a page back and on, Space goes on by
-a screen, and Ctrl+G goes to a page by its number. `+` and `-`, or the wheel with Ctrl, zoom, `0`
-fits the width of the window and `1` shows it at its size on paper.
+a screen, and Ctrl+G goes to a page by its number. `+` and `-`, or the wheel with Ctrl, zoom. `0`
+fits the page to the width of the window, `2` fits a whole page in it, and `1` or Ctrl+0 resets it to
+its size on paper. All three are in the menu View.
 
 Drag over text to select it, or click twice for a word and three times for a line. Ctrl+C copies
 it, Ctrl+A selects everything and Ctrl+F finds words. A scanned page is a picture and has no text
@@ -162,7 +163,8 @@ programs, scripts or other files.
 
 F4, or Arrange pages in the menu Pages, shows all pages small. Drag one to move it, press R to turn
 it to the right, Shift+R to the left, and Delete to take it out. With Ctrl or Shift you choose
-several, Alt and an arrow moves them too, and Ctrl+Z undoes. Ctrl+S saves the pages as a new PDF;
+several, Alt and an arrow moves them too, and Ctrl+Z undoes. Cancel, or the button that closes the
+window, gives the changes up and goes back to the document. Ctrl+S saves the pages as a new PDF;
 your document is replaced only if you give its own name and say so. Bookmarks of pages that are
 taken out go with them, except headings with others left below them, and a password stays. If the
 document is signed you are told that the signature will not hold. The document's title, its attached
