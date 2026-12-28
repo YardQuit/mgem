@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Checks that bin/mgem-session puts back the look that other desktops had chosen.
+# Checks that bin/mgem-session puts back the look that other desktops had chosen, and ends the services.
 # Hyprland and gsettings are stand-ins, and the home folder is made up.
 set -uo pipefail
 SESSION="$(cd "$(dirname "$0")/.." && pwd)/bin/mgem-session"
@@ -45,6 +45,7 @@ cat > "$WORK/bin/systemctl" <<'EOF'
 #!/usr/bin/sh
 case "$2" in
     show-environment) printf 'LANG=en_GB.UTF-8\nLC_TIME=en_GB.UTF-8\nLC_NAME=x\n' ;;
+    stop) echo "$*, $(cat "$HOME/ended" 2>/dev/null || echo "not ended")" >> "$HOME/stopped" ;;
     *) shift; echo "systemd $*" >> "$HOME/told" ;;
 esac
 EOF
@@ -73,6 +74,9 @@ kill -TERM "$session"
 wait "$session"
 check "told to stop" "$(chosen)" "$before"
 check "after Hyprland has ended" "$(cat "$WORK/ended")" ended
+check "services end before a session and after it" "$(tail -n 2 "$WORK/stopped")" \
+    "--user stop mgem-session.target, not ended
+--user stop --no-block mgem-session.target, ended"
 
 # Killed, so that nothing is put back; the next session does it.
 LASTS=1 "$SESSION" & session=$!

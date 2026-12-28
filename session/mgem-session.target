@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Is there as long as MGEM runs. The desktop portals and other services start only in a graphical
+# session, and that target cannot be started by itself.
+[Unit]
+Description=MGEM session
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target
