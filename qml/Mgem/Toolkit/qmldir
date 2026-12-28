@@ -15,6 +15,7 @@ ListWindow 1.0 ListWindow.qml
 PickList 1.0 PickList.qml
 PixelGrid 1.0 PixelGrid.qml
 Question 1.0 Question.qml
+Search 1.0 Search.js
 ScrollBar 1.0 ScrollBar.qml
 Slider 1.0 Slider.qml
 TextBox 1.0 TextBox.qml

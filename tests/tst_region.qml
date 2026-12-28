@@ -3,6 +3,7 @@ import QtQuick
 import QtTest
 import Mgem.Files
 import Mgem.Region
+import Mgem.Toolkit
 
 TestCase {
     name: "Region"
@@ -75,5 +76,54 @@ TestCase {
             Format.weekStart = start;
             compare(Format.week(row.date), row[start], start);
         }
+    }
+
+    readonly property string cities: "# made up\nSE\t+5920+01803\tEurope/Stockholm\n"
+        + "AR\t-3436-05827\tAmerica/Argentina/Buenos_Aires\tBuenos Aires (BA, CF)\nXX\t+0+0\tAsia/Nowhere\n"
+    readonly property string countries: "#code\tname\nSE\tSweden\nAR\tArgentina\n"
+
+    function test_zones() {
+        const zones = Zones.known(cities, countries);
+        compare(zones.map(zone => zone.name), ["Buenos Aires", "Nowhere", "Stockholm", "UTC"]);
+        compare(zones[0].value, "America/Argentina/Buenos_Aires");
+        compare(Zones.nameOf("Europe/Stockholm", zones), "Stockholm, Sweden");
+        compare(Zones.nameOf("Asia/Nowhere", zones), "Nowhere, XX", "a country without a name has its code");
+        compare(Zones.nameOf("UTC", zones), "UTC");
+        compare(Zones.nameOf("CET", zones), "CET", "one that is not in the list");
+        compare(Zones.known("", "").length, 1, "without the lists of the system");
+    }
+
+    function test_search() {
+        const zones = Zones.known(cities, countries), found = text => Search.found(zones, text).map(zone => zone.name).join();
+        compare(found("  "), "Buenos Aires,Nowhere,Stockholm,UTC");
+        compare(found("SWED"), "Stockholm", "by country");
+        compare(found("aires arg"), "Buenos Aires", "all words, in any order");
+        compare(found("aires sweden"), "");
+    }
+
+    function test_typed_times_data() {
+        return [
+            { tag: "usual", text: "2026-12-28 15:04", date: new Date(2026, 11, 28, 15, 4) },
+            { tag: "short", text: " 2027-1-2  3.04 ", date: new Date(2027, 0, 2, 3, 4) },
+            { tag: "a leap day", text: "2028-02-29 00:00", date: new Date(2028, 1, 29) },
+            { tag: "no leap day", text: "2027-02-29 00:00" }, { tag: "month 13", text: "2027-13-01 00:00" },
+            { tag: "25 hours", text: "2027-01-01 25:00" }, { tag: "24 hours", text: "2027-01-01 24:00" },
+            { tag: "60 minutes", text: "2027-01-01 10:60" }, { tag: "no time", text: "2027-01-01" },
+            { tag: "another order", text: "01/02/2027 10:00" }, { tag: "nothing", text: "" }
+        ];
+    }
+
+    function test_typed_times(row) {
+        const read = Zones.read(row.text);
+        if (row.date)
+            compare(read, row.date.getTime());
+        else
+            verify(isNaN(read));
+    }
+
+    function test_written_times_are_read() {
+        const date = new Date(2026, 0, 5, 9, 7);
+        compare(Zones.written(date), "2026-01-05 09:07");
+        compare(Zones.read(Zones.written(date)), date.getTime());
     }
 }

@@ -44,6 +44,10 @@ Item {
     readonly property bool powerShown: powers.visible && isInView(powers)
     /*! The reader and the stored fingers, in the form of the properties of Fingers. */
     property var fingers: ({})
+    /*! The time zone and where the time comes from, in the form of the properties of TimeDate. */
+    property var time: ({})
+    /*! Whether the page for the time was shown. */
+    readonly property bool timeShown: times.visible
     /*! The programs that look after the computer, as Tools has them. */
     property var tools: []
     /*! Why something could not be saved, or empty. */
@@ -74,6 +78,12 @@ Item {
     signal soundAsked(id: int, changes: var)
     /*! Another power profile was asked for. */
     signal profileAsked(name: string)
+    /*! Another time zone is to be chosen from the list. */
+    signal zoneRequested
+    /*! The time is to come from the network, or no longer. */
+    signal automaticAsked(on: bool)
+    /*! The clock of the computer is to be set to this, in milliseconds since 1970. */
+    signal timeAsked(moment: real)
     /*! A finger is to be added, or, when it is empty, adding is to stop. */
     signal fingerAsked(finger: string)
     /*! A stored finger is to be removed. */
@@ -95,7 +105,7 @@ Item {
         { title: qsTr("Devices"), pages: [displays, sounds, powers], programs: [] },
         { title: qsTr("Connections"), pages: [], programs: ["mgem-network", "mgem-bluetooth", "mgem-drives", "gliff"] },
         { title: qsTr("Security"), pages: [prints], programs: ["mgem-firewall", "mgem-ssh", "mgem-users"] },
-        { title: qsTr("Region and time"), pages: [clocks], programs: [] },
+        { title: qsTr("Region and time"), pages: [times, clocks], programs: [] },
         { title: qsTr("About"), pages: [about], programs: [] }
     ]
 
@@ -286,6 +296,17 @@ Item {
                 onChanged: changes => panel.changed(changes)
                 onAddAsked: finger => panel.fingerAsked(finger)
                 onRemoveAsked: finger => panel.fingerRemoved(finger)
+            }
+
+            TimePage {
+                id: times
+                visible: panel.isShown(times)
+                width: place.width
+                time: panel.time
+                pixels: panel.pixels
+                onZoneRequested: panel.zoneRequested()
+                onAutomaticAsked: on => panel.automaticAsked(on)
+                onTimeAsked: moment => panel.timeAsked(moment)
             }
 
             ClockPage {

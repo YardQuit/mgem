@@ -94,6 +94,11 @@ The desk and the frame of the active window can have a colour of your own: press
 them, and set it with the sliders or type a code such as `#2f6bff`. It stays when you change
 the theme, until you choose the theme's colour again.
 
+"Date and time" sets the time zone, found by a city or a country: type `stockholm` or `sweden`.
+The list has a city or more for each country, not every city. The time comes from the network, or
+is set by hand once that is off. This holds for everyone who uses the computer, so the system may
+ask for a password, and Cancel does not take it back.
+
 "Clock" says what the menu bar shows: seconds, the date and the number of the week. Times have
 12 or 24 hours everywhere in MGEM, also in file windows and on the locked screen, as you choose
 or as the region has them. Weeks that begin on a Monday are numbered as ISO 8601 does; of others,

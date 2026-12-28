@@ -81,15 +81,10 @@ Item {
         list.showCurrent();
     }
 
-    function matches(item: var): bool {
-        const text = [item.name, item.detail, item.words].join("\n").toLowerCase();
-        return search.toLowerCase().split(/\s+/).every(word => text.includes(word));
-    }
-
     // What can be done below must not concern one that is not seen.
     onSearchChanged: {
         const item = items.find(item => item.value === chosen);
-        if (item && !matches(item))
+        if (item && Search.found([item], search).length === 0)
             chosen = "";
     }
 
@@ -201,7 +196,7 @@ Item {
         height: Math.max(0, foot.y - y)
         clip: true
         focus: true
-        items: panel.search.trim() === "" ? panel.items : panel.items.filter(panel.matches)
+        items: Search.found(panel.items, panel.search)
         pixels: panel.pixels
         onChosen: value => panel.picked(value)
 

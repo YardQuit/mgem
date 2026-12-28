@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A firewalld and an AccountsService that do not exist, for the tests. They write what they
+"""A firewalld, an AccountsService and a timedated that do not exist, for the tests. They write what they
 are told to do to the file told, and refuse while there is a file called refuse."""
 import os
 import sys
@@ -8,7 +8,7 @@ import sys
 from gi.repository import Gio, GLib
 
 STATE = sys.argv[1]
-FIREWALL, ACCOUNTS = "org.fedoraproject.FirewallD1", "org.freedesktop.Accounts"
+FIREWALL, ACCOUNTS, TIME = "org.fedoraproject.FirewallD1", "org.freedesktop.Accounts", "org.freedesktop.timedate1"
 
 
 def method(name, given="", result=""):
@@ -25,12 +25,14 @@ XML = f"""<node><interface name="{FIREWALL}">{method("getDefaultZone", "", "s")}
 <interface name="{FIREWALL}.config.zone">{method("getSettings2", "", "a{sv}")}{method("addService", "s")}{method("removeService", "s")}{method("removePort", "s s")}</interface>
 <interface name="{ACCOUNTS}">{method("ListCachedUsers", "", "ao")}{method("CreateUser", "s s i", "o")}{method("DeleteUser", "x b")}</interface>
 <interface name="{ACCOUNTS}.User">{method("SetPassword", "s s")}{method("SetAccountType", "i")}</interface>
+<interface name="{TIME}">{method("SetTimezone", "s b")}{method("SetNTP", "b b")}{method("SetTime", "x b b")}</interface>
 <interface name="org.freedesktop.DBus.Properties">{method("GetAll", "s", "a{sv}")}</interface></node>"""
 INTERFACES = {one.name: one for one in Gio.DBusNodeInfo.new_for_xml(XML).interfaces}
 usual = "public"
 services, ports = ["ssh"], [("1025-65535", "tcp")]
 later_services, later_ports = ["ssh"], [("1025-65535", "tcp")]
 users = {}
+time = {"Timezone": GLib.Variant("s", "Europe/Stockholm"), "NTP": GLib.Variant("b", True), "CanNTP": GLib.Variant("b", True)}
 
 
 def add_user(number, name, admin, real=""):
@@ -68,7 +70,7 @@ def called(_bus, _sender, path, interface, name, given, invocation):
              "getZones": ("as", ["trusted", "public", "home", "airport"]),
              "getZoneSettings2": settings(services, ports), "getSettings2": settings(later_services, later_ports),
              "getServiceSettings2": settings([], [("8080", "tcp")]), "getZoneByName": ("o", "/org/fedoraproject/FirewallD1/config/zone"),
-             "ListCachedUsers": ("ao", list(users)), "GetAll": ("a{sv}", users.get(path, {}))}
+             "ListCachedUsers": ("ao", list(users)), "GetAll": ("a{sv}", time if path.endswith("timedate1") else users.get(path, {}))}
     if name == "getZoneSettings2" and given[0] == "trusted":
         reads[name][1]["target"] = GLib.Variant("s", "ACCEPT")
     if name == "getZoneSettings2" and given[0] == "public":
@@ -103,6 +105,10 @@ def called(_bus, _sender, path, interface, name, given, invocation):
         result = GLib.Variant("(o)", (add_user(1000 + len(users), given[0], given[2], given[1]),))
     elif name == "DeleteUser":
         users.pop(f"/org/freedesktop/Accounts/User{given[0]}")
+    elif name == "SetTimezone":
+        time["Timezone"] = GLib.Variant("s", given[0])
+    elif name == "SetNTP":
+        time["NTP"] = GLib.Variant("b", given[0])
     elif name == "SetAccountType":
         users[path]["AccountType"] = GLib.Variant("i", given[0])
     invocation.return_value(result)
@@ -113,8 +119,10 @@ for place, names in (("", ["", ".zone"]), ("/config", [".config"]), ("/config/zo
     for one in names:
         bus.register_object(f"/org/fedoraproject/FirewallD1{place}", INTERFACES[FIREWALL + one], called, None, None)
 bus.register_object("/org/freedesktop/Accounts", INTERFACES[ACCOUNTS], called, None, None)
+for one in (TIME, "org.freedesktop.DBus.Properties"):
+    bus.register_object("/org/freedesktop/timedate1", INTERFACES[one], called, None, None)
 add_user(1000, "dev", 1)
 add_user(1001, "child", 0)
-for one in (FIREWALL, ACCOUNTS):
+for one in (FIREWALL, ACCOUNTS, TIME):
     Gio.bus_own_name_on_connection(bus, one, Gio.BusNameOwnerFlags.NONE, None, None)
 GLib.MainLoop().run()

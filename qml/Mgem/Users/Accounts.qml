@@ -99,9 +99,8 @@ Scope {
             if (!error)
                 then(result);
             else
-                trouble = /PermissionDenied|NotAuthorized|AccessDenied/.test(error.name) ? qsTr("Without the password this cannot be done.")
-                    : /ServiceUnknown|NameHasNoOwner/.test(error.name) ? qsTr("accountsservice is not installed.")
-                    : error.message.split("\n")[0].slice(0, 200);
+                trouble = /ServiceUnknown|NameHasNoOwner/.test(error.name) ? qsTr("accountsservice is not installed.")
+                    : bus.reason(error);
         });
     }
 

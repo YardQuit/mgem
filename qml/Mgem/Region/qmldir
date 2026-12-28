@@ -1,2 +1,4 @@
 module Mgem.Region
 singleton Format 1.0 Format.qml
+TimeDate 1.0 TimeDate.qml
+Zones 1.0 Zones.js

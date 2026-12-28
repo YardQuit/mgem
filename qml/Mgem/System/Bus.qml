@@ -34,6 +34,12 @@ Scope {
         }
     }
 
+    /*! Returns what a person is told of an \a error, as \l call hands it on. */
+    function reason(error: var): string {
+        return /PermissionDenied|NotAuthorized|AccessDenied|InteractiveAuthorization/.test(error.name + error.message)
+            ? qsTr("Without the password this cannot be done.") : error.message.split("\n")[0].slice(0, 200);
+    }
+
     function answer(id: var, result: var, error: var) {
         const then = waiting[id];
         const left = Object.assign({}, waiting);

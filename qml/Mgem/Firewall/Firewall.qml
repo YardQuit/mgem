@@ -222,8 +222,7 @@ Scope {
                 then(result ?? []);
                 return;
             }
-            const reason = /NotAuthorized|AccessDenied|InteractiveAuthorization/.test(error.name + error.message)
-                ? qsTr("Without the password this cannot be done.") : error.message.split("\n")[0].slice(0, 200);
+            const reason = bus.reason(error);
             if (otherwise)
                 otherwise(reason);
             else

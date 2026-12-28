@@ -6,6 +6,7 @@ import Mgem.Fingers
 import Mgem.Hyprland
 import Mgem.Power
 import Mgem.Programs
+import Mgem.Region
 import Mgem.Settings
 import Mgem.Sound
 import Mgem.Toolkit
@@ -13,7 +14,7 @@ import Mgem.Toolkit
 /*!
     The Control Panel. A change is saved at once, so that the whole desktop shows
     it. Save keeps it; Cancel and the close box put back what was there before. The
-    screens, the sound, the power profile and the fingers are not among the settings and
+    screens, the sound, the power profile, the time and the fingers are not among the settings and
     stay as they were made.
 */
 FrameWindow {
@@ -31,8 +32,8 @@ FrameWindow {
     /*! Why the last change could not be saved, or empty. */
     property string problem: ""
     /*!
-        What is being chosen in place of the pages: "font", "layout", "mode", "output" or "input" from a
-        list, or the "colour" for the setting \l colouring, or empty.
+        What is being chosen in place of the pages: "font", "layout", "mode", "output", "input" or
+        "zone" from a list, or the "colour" for the setting \l colouring, or empty.
     */
     property string choosing: ""
     property string colouring: "frameColour"
@@ -41,13 +42,19 @@ FrameWindow {
         .concat((panel.screen?.modes ?? []).map(mode => ({ name: ScreenRules.modeName(mode), value: mode })))
     readonly property bool choosingDevice: choosing === "output" || choosing === "input"
     readonly property var layouts: Keyboard.known(rules.text())
+    /*! Whether the list is a long one that is searched. */
+    readonly property bool searching: choosing === "zone"
 
     function choose(what: string) {
         choosing = what;
-        if (what === "colour")
+        finder.text = "";
+        if (what === "colour") {
             colours.takeFocus();
-        else
-            picker.showCurrent();
+            return;
+        }
+        picker.showCurrent();
+        if (searching)
+            finder.takeFocus();
     }
 
     function pick(value: string) {
@@ -57,6 +64,11 @@ FrameWindow {
         }
         if (choosing === "mode") {
             panel.setMode(value);
+            choosing = "";
+            return;
+        }
+        if (choosing === "zone") {
+            time.setZone(value);
             choosing = "";
             return;
         }
@@ -111,6 +123,7 @@ FrameWindow {
         : choosing === "layout" ? qsTr("Control Panel/Layout/")
         : choosing === "mode" ? qsTr("Control Panel/Resolution/")
         : choosing === "output" ? qsTr("Control Panel/Output/")
+        : choosing === "zone" ? qsTr("Control Panel/Time zone/")
         : choosing === "input" ? qsTr("Control Panel/Input/") : qsTr("Control Panel")
     form: Frame.Accessory
     resizable: true
@@ -153,6 +166,10 @@ FrameWindow {
         sound: sound
         power: power
         fingers: fingers
+        time: time
+        onZoneRequested: win.choose("zone")
+        onAutomaticAsked: on => time.setAutomatic(on)
+        onTimeAsked: moment => time.setTime(moment)
         onModeRequested: win.choose("mode")
         onDeviceRequested: kind => win.choose(kind)
         onSoundAsked: (id, changes) => sound.change(id, changes)
@@ -170,16 +187,31 @@ FrameWindow {
 
     Tools { id: tools }
 
+    TextBox {
+        id: finder
+        objectName: "search"
+        x: 18
+        y: 14
+        width: parent.width - 36
+        visible: win.searching
+        label: qsTr("Search")
+        pixels: win.pixels
+        onAccepted: picker.choose()
+        Keys.onDownPressed: picker.enter()
+    }
+
     PickList {
         id: picker
         anchors.fill: parent
+        anchors.topMargin: win.searching ? win.pixels.snap(finder.y + finder.height + 14) : 0
         visible: win.choosing !== "" && win.choosing !== "colour"
         clip: true
-        items: win.choosingDevice
+        first: finder.text !== ""
+        items: win.searching ? Search.found(time.zones, finder.text) : win.choosingDevice
             ? sound[win.choosing + "s"].map(device => ({ name: device.title, value: String(device.id) }))
             : ({ font: win.fonts, layout: win.layouts, mode: win.modes })[win.choosing] ?? []
         current: win.choosingDevice ? String(sound[win.choosing]?.id ?? "")
-            : ({ font: panel.values.font, mode: panel.screen?.wanted.mode })[win.choosing] ?? ""
+            : ({ font: panel.values.font, mode: panel.screen?.wanted.mode, zone: time.zone })[win.choosing] ?? ""
         pixels: win.pixels
         onChosen: value => win.pick(value)
     }
@@ -205,6 +237,7 @@ FrameWindow {
         listening: win.visible && win.choosing === "" && panel.soundShown
     }
 
+    TimeDate { id: time; whole: panel.timeShown }
     Power { id: power; whole: panel.powerShown }
     Fingers { id: fingers; whole: win.visible }
 
