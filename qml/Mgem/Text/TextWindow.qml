@@ -106,7 +106,7 @@ FrameWindow {
         let name = disk.uri === "" ? qsTr("text.txt") : Listing.nameOf(disk.uri);
         // Not everything in it can be kept, so it is not to go in its own place by chance.
         if (disk.lossy)
-            name = Listing.besideName(name, qsTr(" copy"));
+            name = Listing.besideName(name, ".copy");
         picker.save(folder, name);
     }
 

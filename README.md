@@ -202,6 +202,7 @@ has colours where KDE's `kf6-syntax-highlighting` is installed.
 When another program has changed the file in the meantime, saving asks first.
 Texts are in UTF-8 and at most 2 MB. One that could not be written back exactly
 as it was, such as a file that mixes two kinds of line ends, is only shown.
+Save as then offers `letter.copy.txt` for `letter.txt`.
 
 ## Menus of programs
 

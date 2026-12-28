@@ -111,6 +111,12 @@ window_part() {
     type "y"; type -M ctrl -k w -m ctrl; sleep 0.6; type -k Return; sleep 1.2
     check "saved and closed in one" "$(title) $(head -c 7 ~/t/a.txt)" " zero xy"
 
+    printf 'one\r\ntwo\n' > ~/t/mixed.txt
+    gio open ~/t/mixed.txt >> /tmp/text.log 2>&1; sleep 2
+    type -M ctrl -M shift -k s -m shift -m ctrl; sleep 0.8; type -k Return; sleep 1.2
+    check "a text that is only shown is saved beside itself" "$(title) $(ls ~/t | grep mixed | tr '\n' ' ')$(md5sum < ~/t/mixed.txt)" \
+        "mixed.copy.txt mixed.copy.txt mixed.txt $(printf 'one\r\ntwo\n' | md5sum)"
+
     check "there are no complaints" "$(grep -E 'WARN|ERROR' /tmp/text.log | grep -vE 'locale|textinput')" ""
 }
 

@@ -250,7 +250,7 @@ TestCase {
         const length = (name, folder) => Listing.stemLength({ name: name, folder: !!folder });
         compare(["letter.txt", "a.tar.gz", ".hidden", "none"].map(name => length(name)), [6, 5, 7, 4]);
         compare(length("v1.2", true), 4);
-        compare(["a.b.pdf", ".hidden", "none"].map(name => Listing.besideName(name, " copy")),
-            ["a.b copy.pdf", ".hidden copy", "none copy"]);
+        compare(["a.b.pdf", ".hidden", "none"].map(name => Listing.besideName(name, ".copy")),
+            ["a.b.copy.pdf", ".hidden.copy", "none.copy"]);
     }
 }
