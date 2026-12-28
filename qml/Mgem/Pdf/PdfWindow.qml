@@ -6,6 +6,7 @@ import Mgem.Files
 import Mgem.Menus
 import Mgem.Region
 import Mgem.Toolkit
+import "Drawing.js" as Drawing
 import "Pages.js" as Pages
 import "Redaction.js" as Redaction
 import "Signatures.js" as Signatures
@@ -83,6 +84,8 @@ FrameWindow {
     readonly property bool changed: altered || arranging && grid.changed
     // The signatures in the file, checked, as read.py tells them.
     property var signatures: []
+    // What is being put on a page: { page, drawing, then }, or null. \c then takes the area that it is given.
+    property var placing: null
     // From where links were followed, to go back.
     property var past: []
 
@@ -157,7 +160,7 @@ FrameWindow {
         links = {};
         fields = {};
         marks = {};
-        pointed = blackPointed = spot = field = fieldBefore = null;
+        pointed = blackPointed = spot = field = fieldBefore = placing = null;
         stopBoxing();
         gathering = false;
         changes = taken = stored = undone = [];
@@ -721,8 +724,44 @@ FrameWindow {
         box = null;
     }
 
-    // Leaves the field with what was typed in it.
+    /*! Has a drawing moved to its place on a page, where the right button was pressed or on the page that is seen. */
+    function placeDrawing(drawing: var) {
+        place(drawing, area => add({ mark: "ink", page: placing.page, area: area, strokes: drawing.strokes,
+                                     line: Drawing.pen(area) }));
+    }
+
+    // Shows a box with a drawing on a page, to be moved and sized. \a then takes its area.
+    function place(drawing: var, then: var) {
+        settleField();
+        if (saving)
+            return;
+        stopBoxing();
+        deselect();
+        finding = false;
+        const at = spot ?? Pages.placeAt(places.boxes, scale, view.contentX + view.width / 2,
+            view.contentY + view.height / 2);
+        placing = { page: at.page, drawing: drawing, then: then };
+        placer.begin(at);
+        notice = qsTr("Drag it to its place, and its corner to size it. Escape gives it up.");
+    }
+
+    // Leaves what is being put on a page where it is.
+    function settlePlacing() {
+        placing.then(placer.area);
+        leavePlacing();
+    }
+
+    // Gives up what is being put on a page.
+    function leavePlacing() {
+        placing = null;
+        notice = "";
+        view.forceActiveFocus();
+    }
+
+    // Leaves the field with what was typed in it, or what is being put on a page where it is.
     function settleField() {
+        if (placing)
+            settlePlacing();
         const entry = field;
         if (!entry)
             return;
@@ -1257,6 +1296,22 @@ FrameWindow {
             onPressed: win.pressField()
         }
 
+        Placer {
+            id: placer
+            readonly property var box: win.places.boxes[win.placing?.page ?? 0] ?? { x: 0, y: 0, width: 0, height: 0 }
+            x: win.pixels.snap(box.x)
+            y: win.pixels.snap(box.y)
+            width: box.width
+            height: box.height
+            visible: win.placing !== null
+            size: win.sizes[win.placing?.page ?? 0] ?? [0, 0]
+            enlarged: win.scale
+            drawing: win.placing?.drawing ?? null
+            pixels: win.pixels
+            onSettled: win.settlePlacing()
+            onRefused: win.leavePlacing()
+        }
+
         WheelHandler {
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             acceptedModifiers: Qt.ControlModifier
@@ -1322,7 +1377,7 @@ FrameWindow {
 
     // Keys for reading. The box in the bar has the letters while something is typed there.
     component Key: Shortcut {
-        enabled: !win.arranging && !(win.finding && bar.typing) && !menu.visible && !win.field
+        enabled: !win.arranging && !(win.finding && bar.typing) && !menu.visible && !win.field && !win.placing
     }
     component ReadingKey: Shortcut { enabled: !win.arranging }
     component PagesKey: Shortcut { enabled: win.arranging && !win.saving && !pagesPopup.visible }
@@ -1382,6 +1437,8 @@ FrameWindow {
         onActivated: {
             if (win.field) {
                 win.leaveField();
+            } else if (win.placing) {
+                win.leavePlacing();
             } else if (win.boxing) {
                 win.notice = "";
                 win.stopBoxing();
@@ -1464,6 +1521,11 @@ FrameWindow {
             keys: "^M"
             enabled: win.sizes.length > 0 && !win.arranging && !win.saving
             onTriggered: win.annotate()
+        }
+        MenuItem {
+            text: qsTr("Draw signature...")
+            enabled: win.sizes.length > 0 && !win.arranging && !win.saving
+            onTriggered: drawer.open()
         }
         MenuItem {
             text: qsTr("Redact")
@@ -1592,6 +1654,11 @@ FrameWindow {
         // pointer.
         items: [].concat(Array.from(marking), Array.from(editMenu.items),
             win.pointed || win.blackPointed ? [] : [line].concat(Array.from(viewMenu.items)))
+    }
+
+    DrawingWindow {
+        id: drawer
+        onChosen: drawing => win.placeDrawing(drawing)
     }
 
     FilePicker {

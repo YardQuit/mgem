@@ -11,6 +11,7 @@ left corner of a page. What the requests are is told in read.py, which passes th
 
 With "write" the input is one line, {"password": ..., "changes": [...]}, and the output is the PDF with its
 form filled in and its marks made so, with the same password. When it fails, the exit status is not 0."""
+import ctypes
 import json
 import os
 import resource
@@ -29,10 +30,10 @@ STYLES = {"letters": Poppler.SelectionStyle.GLYPH, "words": Poppler.SelectionSty
 TEXTS = {Poppler.FormTextType.NORMAL: "text", Poppler.FormTextType.MULTILINE: "lines"}
 BUTTONS = {Poppler.FormButtonType.CHECK: "check", Poppler.FormButtonType.RADIO: "radio",
            Poppler.FormButtonType.PUSH: "push"}
-# The marks on a page that are told and changed: notes, and what stands out in the text.
+# The marks on a page that are told and changed: notes, drawings by hand, and what stands out in the text.
 MARKS = {Poppler.AnnotType.TEXT: "note", Poppler.AnnotType.HIGHLIGHT: "highlight",
          Poppler.AnnotType.UNDERLINE: "underline", Poppler.AnnotType.SQUIGGLY: "underline",
-         Poppler.AnnotType.STRIKE_OUT: "strikeout"}
+         Poppler.AnnotType.STRIKE_OUT: "strikeout", Poppler.AnnotType.INK: "ink"}
 FIXED = Poppler.AnnotFlag.READ_ONLY | Poppler.AnnotFlag.LOCKED | Poppler.AnnotFlag.LOCKED_CONTENTS
 # The width and height of the sign of a note.
 SIGN = 24
@@ -78,11 +79,36 @@ def quad(area):
     return found
 
 
-def yellow():
-    """Returns the colour of the marks that are made here."""
+def coloured(*parts):
+    """Returns a colour by how much it has of red, green and blue, each up to 65535."""
     colour = Poppler.Color()
-    colour.red, colour.green, colour.blue = 65535, 60000, 0
+    colour.red, colour.green, colour.blue = parts
     return colour
+
+
+class Spot(ctypes.Structure):
+    """A PopplerPoint."""
+
+    _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
+
+
+def draw_lines(mark, strokes):
+    """Gives a drawing its lines, each a list of [x, y] on the page as it is seen, counted from its foot. poppler's own
+    interface for Python takes a line of one point only, and frees that twice."""
+    poppler, glib = ctypes.CDLL("libpoppler-glib.so.8"), ctypes.CDLL("libglib-2.0.so.0")
+    make, copy, put = poppler.poppler_path_new_from_array, glib.g_memdup2, poppler.poppler_annot_ink_set_ink_list
+    make.restype = copy.restype = ctypes.c_void_p
+    make.argtypes = copy.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+    put.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t]
+    paths = (ctypes.c_void_p * len(strokes))()
+    for at, stroke in enumerate(strokes):
+        spots = (Spot * len(stroke))(*stroke)
+        # The path takes its points over, and has to be able to free them.
+        paths[at] = make(copy(spots, ctypes.sizeof(spots)), len(stroke))
+    # The hash of an object of GLib is its address.
+    put(hash(mark), paths, len(strokes))
+    for path in paths:
+        poppler.poppler_path_free(ctypes.c_void_p(path))
 
 
 def text_field(field):
@@ -311,7 +337,7 @@ class Reader:
         """Puts something in fields and makes marks, one after the other."""
         for change in changes:
             if isinstance(change, dict):
-                {"highlight": self.highlight, "note": self.note, "text": self.reword,
+                {"highlight": self.highlight, "note": self.note, "ink": self.ink, "text": self.reword,
                  "remove": self.remove}[change.pop("mark")](**change)
                 continue
             number, value = change
@@ -360,10 +386,23 @@ class Reader:
         mark.set_icon("Note")
         self.add(page, mark, text)
 
-    def add(self, page, mark, text):
+    def ink(self, page, area, strokes, line):
+        """Draws with a pen in an area of a page. The points of its strokes are parts of the area, from 0 to 1."""
+        page = self.document.get_page(page)
+        left, top, wide, tall = area
+        high = page.get_size()[1]
+        mark = Poppler.AnnotInk.new(self.document, corners(left, high - top - tall, left + wide, high - top))
+        mark.set_border_width(line)
+        # Otherwise it is seen and not printed.
+        mark.set_flags(Poppler.AnnotFlag.PRINT)
+        self.add(page, mark, "", (0, 0, 0))
+        # Only on the page poppler knows how that is turned.
+        draw_lines(mark, [[(left + x * wide, high - top - y * tall) for x, y in stroke] for stroke in strokes])
+
+    def add(self, page, mark, text, colour=(65535, 60000, 0)):
         """Puts a new mark on a page."""
         loose = self.loose_on(page)
-        mark.set_color(yellow())
+        mark.set_color(coloured(*colour))
         if text:
             mark.set_contents(text)
         page.add_annot(mark)

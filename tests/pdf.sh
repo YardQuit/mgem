@@ -12,10 +12,13 @@
 #   pdf.sh fields   filling in forms in the window
 #   pdf.sh undo     taking that back, and what is asked before it is lost
 #   pdf.sh notes    highlighting and notes by the script, and saving them
+#   pdf.sh drawn    a signature drawn by hand, by the script, and saving it
 #   pdf.sh signed   checking signatures by the script
 #   pdf.sh signer   what the window tells of them
 #   pdf.sh redact   what is left in a file that was redacted by the script
 #   pdf.sh marks    highlighting and notes in the window
+#   pdf.sh hand     drawing a signature in the window, keeping it and putting it on a page
+#   pdf.sh forget   forgetting it again
 #   pdf.sh black    marking what is to be redacted in the window, and saving that
 #   pdf.sh theirs   changing and removing the notes of another program there
 #   pdf.sh late     what is typed while the name is asked for, or while the reader has stopped
@@ -473,6 +476,41 @@ PY
     check "nothing is left behind" "$(ls -A /var/tmp | grep -c mgem)" 0
 }
 
+drawn() {
+    local open='{"do":"open"}' new="$work/drawn.pdf" ink marks='{"do":"marks","page":0}'
+    # One long line from the upper left corner of an area of a page to the lower right one, and a short one.
+    ink() { echo "{\"mark\":\"ink\",\"page\":$1,\"area\":$2,\"strokes\":[[[0,0],[1,1]],[[0,1],[0.1,0.9]]],\"line\":4}"; }
+    fill() { echo "{\"do\":\"fill\",\"changes\":[$1]}"; }
+    keep() { echo "{\"do\":\"save\",\"uri\":\"file://${1:-$new}\",\"how\":\"any\"}"; }
+    # Draws the pages of a file in its own size after some requests, and prints the colours at places on the first.
+    shown() { local file="$1" page="$2" wide="$3" high="$4" places="$5"; shift 5
+        (printf '%s\n' "$open" "$@" "{\"do\":\"draw\",\"page\":$page,\"width\":$wide,\"height\":$high}"; sleep 1.5) \
+            | python3 -I "$reader" "$file" "$work/out" > /dev/null & sleep 1.2; colour "$work/out"/*/1.bmp $places; wait; }
+    mkdir -p "$work/out"
+    check "a drawing is on the page where it was put" "$(shown "$work/plain.pdf" 0 400 600 "150 420 199 459 101 381 199 381" \
+        "$(fill "$(ink 0 '[100,380,100,80]')")")" "000000 000000 000000 ffffff"
+    ask "$work/plain.pdf" . "$open" "$(fill "$(ink 0 '[100,380,100,80]')")" "$(keep)" > /dev/null
+    check "and in the saved file" "$(shown "$new" 0 400 600 "150 420 199 459 101 381 199 381")" "000000 000000 000000 ffffff"
+    check "as lines, which are printed" "$(qpdf --json=2 "$new" | jq -c '[.qpdf[1][].value? | select(."/Subtype"? == "/Ink")
+        | [(."/InkList" | map(length)), ."/F"]]')" '[[[4,4],4]]'
+    check "after all that was there" "$(cmp -n "$(stat -c %s "$work/plain.pdf")" "$work/plain.pdf" "$new" && echo same)" same
+    check "it is told as a mark, and can be taken away" "$(ask "$new" 'map(.marks // empty | map(.kind))' "$open" "$marks" \
+        "$(fill '{"mark":"remove","page":0,"place":0}')" "$marks")" '[["ink"],[]]'
+    check "it is undone" "$(ask "$work/plain.pdf" 'map(.marks // empty | map(.kind))' "$open" \
+        "$(fill "$(ink 0 '[100,380,100,80]')")" "$marks" "$(fill "")" "$marks")" '[["ink"],[]]'
+    # The last page of marked.pdf is turned, and seen as 300 wide and 200 high.
+    ask "$work/marked.pdf" . "$open" "$(fill "$(ink 3 '[200,100,60,40]')")" "$(keep)" > /dev/null
+    check "on a turned page it stands as it is seen" "$(shown "$new" 3 300 200 "230 120 201 101 259 101")" "000000 000000 ffffff"
+    ask "$work/plain.pdf" . "$open" "$(fill "$(ink 0 '[100,380,100,80]'),{\"mark\":\"redact\",\"places\":[{\"page\":1,\"areas\":[[10,10,20,20]]}]}")" \
+        "$(keep)" > /dev/null
+    check "it stays when another page is redacted" "$(shown "$new" 0 400 600 "150 420 199 459 199 381")" "000000 000000 ffffff"
+    rm -f "$work/wrong.pdf"
+    for wrong in '"strokes":[]' '"strokes":[[[0,0]]]' '"strokes":[[[0,0],[2,1]]]' '"strokes":[[[0,0],["a",1]]]' '"area":[0,0,0,10]' '"line":0'; do
+        check "no drawing with $wrong" "$(ask "$work/plain.pdf" '.[1].problem' "$open" \
+            "$(fill "$(ink 0 '[100,380,100,80]' | sed "s/}\$/,${wrong//\//}}/")")")" '"broken"'
+    done
+}
+
 signed() {
     local checking="$work/checking/Pdf/read.py" all='{"do":"signatures"}'
     python3 -B "$(dirname "$0")/made_up_signed.py" "$work"
@@ -871,6 +909,47 @@ marks() {
     check "there are no complaints" "$(complaints)" ""
 }
 
+hand() {
+    local copy="$work/plain.copy.pdf" file=~/.local/share/mgem/signature.json
+    # Opens the window to draw in, at 330, 164, from the menu under the right button.
+    draw() { point 700 300; click right; sleep 0.5; type -k Down -k Down -k Down -k Return; sleep 0.8; }
+    show "$work/plain.pdf"; draw
+    check "there is a window to draw in" "$(titles)" "Draw signature,plain.pdf"
+    drag 450 350 550 420; drag 550 350 700 400; seen pdf-draw 0 0 > /dev/null
+    check "nothing is kept unasked" "$(ls "$file" 2> /dev/null)" ""
+    point 488 551; click; sleep 0.6
+    check "it is kept for its owner alone" "$(stat -c %a "$file") $(jq '.strokes | length' "$file") $(ls "${file%/*}")" "600 2 signature.json"
+    type -k Return; sleep 0.8; seen pdf-place 0 0 > /dev/null
+    check "it is no change while it is being placed" "$(titles)" "plain.pdf"
+    wtype -k Escape; sleep 0.5; check "and none when that is given up" "$(titles)" "plain.pdf"
+
+    # The one that was kept is there again. It is placed around the point of the menu, 180 points wide.
+    draw; type -k Return; sleep 0.8; drag 700 300 600 500
+    drag 717 537 600 510; seen pdf-placed 0 0 > /dev/null; type -k Return; sleep 1
+    check "it is a change like the others" "$(titles)" "plain.pdf *"
+    wtype -M ctrl z; sleep 0.8; check "that is undone" "$(titles)" "plain.pdf"
+    wtype -M ctrl y; sleep 0.8; check "and done again" "$(titles)" "plain.pdf *"
+    wtype -M ctrl s; sleep 1.2; wtype -k Return; sleep 2.4
+    check "it is saved where it was put, and as large" "$(ask "$copy" '.[1].marks | map([.kind, (.area | map(. / 10 | floor * 10))])' \
+        '{"do":"open"}' '{"do":"marks","page":0}')" '[["ink",[80,280,100,30]]]'
+    check "there are no complaints" "$(complaints)" ""
+}
+
+forget() {
+    local file=~/.local/share/mgem/signature.json
+    draw() { point 700 300; click right; sleep 0.5; type -k Down -k Down -k Down -k Return; sleep 0.8; }
+    mkdir -p "${file%/*}"; echo '{"shape":2,"strokes":[[[0,0],[1,1]]]}' > "$file"
+    show "$work/plain.pdf"; draw; seen pdf-kept 0 0 > /dev/null; point 569 551; click; sleep 0.6
+    check "a signature that was kept can be forgotten" "$(ls -A "${file%/*}")" ""
+    type -k Return; sleep 0.5; check "there is nothing to place then" "$(titles)" "Draw signature,plain.pdf"
+    point 488 551; click; type -k Escape; sleep 0.4; check "or to keep" "$(titles) $(ls -A "${file%/*}")" "plain.pdf "
+    echo '{"shape":2,"strokes":[[[0,0],[9,1]]]}' > "$file"; draw; type -k Return; sleep 0.5
+    check "what is no signature is not shown" "$(titles)" "Draw signature,plain.pdf"; type -k Escape
+    rm "$file"; chmod 500 "${file%/*}"; draw; drag 450 350 550 420; point 488 551; click; sleep 0.6; seen pdf-unkept 0 0 > /dev/null
+    check "nor is one kept where nothing can be written" "$(ls -A "${file%/*}")" ""
+    chmod 700 "${file%/*}"; check "there are no complaints" "$(complaints)" ""
+}
+
 # Prints where a place on the page of notes.pdf is on the screen.
 over() { echo $((243 + $1 * 1945 / 1000)) $((94 + $2 * 1945 / 1000)); }
 
@@ -1050,7 +1129,7 @@ replace() {
 }
 
 case "${1:-}" in
-    file | text | place | links | locked | save | form | signed | signer | redact | fields | undo | notes | marks | black | theirs | late | pages | several | keep | replace | lost | cancel | stopped) "$@" ;;
+    file | text | place | links | locked | save | form | drawn | signed | signer | redact | fields | undo | notes | marks | hand | forget | black | theirs | late | pages | several | keep | replace | lost | cancel | stopped) "$@" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"

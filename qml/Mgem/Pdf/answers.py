@@ -22,6 +22,8 @@ TIME = re.compile(r"D:(\d{4})(\d\d)?(\d\d)?(\d\d)?(\d\d)?(\d\d)?(?:Z.*|([+-]\d\d
 STYLES = ("letters", "words", "lines")
 # Changes to a document, and choices of a field.
 MOST_CHANGES = 100_000
+# Points in the lines of a drawing by hand.
+MOST_POINTS = 20_000
 MOST_CHOICES = 10_000
 # The addresses that a link may have, in the letters that the standard allows. Browsers take a backslash
 # for a slash, and some mail programs attach a file that a link names.
@@ -126,7 +128,7 @@ def field(entry):
 
 def mark(entry):
     """Returns what a mark on a page is."""
-    if not isinstance(entry, dict) or entry.get("kind") not in ("note", "highlight", "underline", "strikeout"):
+    if not isinstance(entry, dict) or entry.get("kind") not in ("note", "highlight", "underline", "strikeout", "ink"):
         raise Refused("broken")
     words = text(entry.get("text"))
     return {"kind": entry["kind"], "area": area(entry.get("area")), "text": words[:MOST_NOTE],
@@ -135,12 +137,10 @@ def mark(entry):
 
 def redaction(entry, pages):
     """Returns the place if it is one that can become black, in a document with so many pages."""
-    if not isinstance(entry, dict) or not entry.get("areas"):
+    if not isinstance(entry, dict) or not isinstance(entry.get("areas"), list) \
+            or not 0 < len(entry["areas"]) <= MOST_AREAS:
         raise Refused("broken")
-    found = areas(entry["areas"])
-    if any(wide <= 0 or high <= 0 for _, _, wide, high in found):
-        raise Refused("broken")
-    return {"page": int(number(entry.get("page"), 0, pages - 1)), "areas": found}
+    return {"page": int(number(entry.get("page"), 0, pages - 1)), "areas": [room(one) for one in entry["areas"]]}
 
 
 def certified(value):
@@ -197,6 +197,22 @@ def spot(value):
     return [number(side) for side in value]
 
 
+def room(value):
+    """Returns the value if it is an area that something can be put in."""
+    found = area(value)
+    if found[2] <= 0 or found[3] <= 0:
+        raise Refused("broken")
+    return found
+
+
+def drawing(value):
+    """Returns the value if it is a drawing by hand: its lines, each as places [x, y] from 0 to 1."""
+    if not isinstance(value, list) or not value or not all(isinstance(line, list) and len(line) > 1 for line in value) \
+            or sum(map(len, value)) > MOST_POINTS:
+        raise Refused("broken")
+    return [[[number(side, 0, 1) for side in spot(place)] for place in line] for line in value]
+
+
 def change(entry, pages):
     """Returns a change if it is one that can be made in a document with so many pages."""
     def page(where):
@@ -216,6 +232,9 @@ def change(entry, pages):
                           for part in parts]}
     if kind == "note":
         return {"mark": kind, "page": page(entry), "at": spot(entry.get("at")), "text": text(entry.get("text"))}
+    if kind == "ink":
+        return {"mark": kind, "page": page(entry), "area": room(entry.get("area")),
+                "strokes": drawing(entry.get("strokes")), "line": number(entry.get("line"), 0.1, 100)}
     if kind in ("redact", "spare"):
         places = entry.get("places")
         if not isinstance(places, list) or not 0 < len(places) <= MOST_CHANGES:

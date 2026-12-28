@@ -205,6 +205,14 @@ made, but not your name. They are undone and saved like a form. Two things to kn
 other programs: answers to a note stay when it is removed, and one with formatted text can keep its
 old words beside your new ones, where another reader may show them.
 
+Draw signature... in the menu Edit, or in the menu under the right button, gives you a paper to draw
+your signature on with the mouse, a pen or a finger. Place puts it on the page: drag it to where it
+belongs, drag its corner to size it, and press Return. The arrows move it too, and with Shift they
+size it. It is undone and saved like a note, and it is printed. Keep stores the drawing for the next
+time, in `~/.local/share/mgem/signature.json`, which only you can read, and Forget deletes it from
+there. Such a signature is a drawing. It proves nothing about who made it, and anyone who has the PDF
+can copy it.
+
 F4, or Arrange pages in the menu Pages, shows all pages small. Drag one to move it, press R to turn
 it to the right, Shift+R to the left, and Delete to take it out. With Ctrl or Shift you choose
 several, Alt and an arrow moves them too, and Ctrl+Z undoes. Cancel, or the button that closes the

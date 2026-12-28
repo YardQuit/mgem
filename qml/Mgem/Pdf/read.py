@@ -32,7 +32,8 @@ Each line of the input is a request as JSON, and each has one answer:
         chosen, "own" when another text can be written, and as value the places of those chosen or such a
         text; and "push" for a button that would start something
     {"do": "marks", "page": 0}   {"marks": [{"kind": "note", "area": [...], "text": "...", "fixed": false}, ...]}
-        the notes on a page, and the "highlight", "underline" and "strikeout" of its text, which can have words too.
+        the notes on a page, the "highlight", "underline" and "strikeout" of its text, which can have words too, and
+        "ink" for what was drawn by hand.
         One that is "fixed" is not to be changed. A very long text is cut, and "fixed" for that
     {"do": "fill", "changes": [...]}   {}
         changes the document as the file has it, one change after the other. It is always the whole list
@@ -44,6 +45,9 @@ Each line of the input is a request as JSON, and each has one answer:
             for the text that "select" finds there. The words are kept with the first part. If there is no text, they
             become a note where it starts, and without words it is a problem
         {"mark": "note", "page": 0, "at": [x, y], "text": "..."}
+        {"mark": "ink", "page": 0, "area": [x, y, width, height], "strokes": [[[x, y], ...], ...], "line": 1.5}
+            for a drawing in that area, by a pen that is so wide. The places in its strokes are parts of the area,
+            from 0 to 1, and each stroke has two or more
         {"mark": "text", "page": 0, "place": 2, "text": "..."} and {"mark": "remove", "page": 0, "place": 2}
             for other words, or to take away the mark that has this place in the list of "marks" by then, from 0
         {"mark": "redact", "places": [{"page": 0, "areas": [[x, y, width, height], ...]}, ...]}

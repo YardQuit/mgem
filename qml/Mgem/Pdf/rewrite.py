@@ -64,6 +64,8 @@ USES = {kind: re.compile(rb"/(" + NAME + rb")" + after) for kind, after in (
     ("/ColorSpace", rb""), ("/Properties", SPACE + rb"(?:BDC|DP)"))}
 # A name at the end, and after it at most the size of a font.
 LAST = re.compile(rb"/(" + NAME + rb")(?:" + SPACE + rb"[-+.\d]+)?" + rb"(?:" + SPACE + rb")?\Z")
+# What sets the colour of a line, by how many numbers the colour has.
+STROKING = {1: "G", 3: "RG", 4: "K"}
 # The flag of a field that shows dots in place of what is typed.
 SECRET_FIELD = 1 << 13
 # Flags of an annotation that is not seen: invisible, hidden and not to be viewed.
@@ -414,6 +416,23 @@ def hidden(source):
     return found
 
 
+def inked(document, mark):
+    """Returns what a mark looks like that is a drawing by hand, as an object of its own, or None for any other mark
+    and one that has that already. poppler and others leave it out, and qpdf would then leave out the drawing."""
+    if document.value(mark.get("/Subtype")) != "/Ink" or document.table(mark.get("/AP")):
+        return None
+    def numbers(value):
+        return [side for side in map(document.value, document.row(value)) if isinstance(side, (int, float))]
+
+    lines = [numbers(line) for line in document.row(mark.get("/InkList"))]
+    box, border, colour = (numbers(mark.get(key)) for key in ("/Rect", "/Border", "/C"))
+    wide = document.value(document.table(mark.get("/BS")).get("/W", border[2] if len(border) > 2 else 1))
+    if len(box) != 4 or not isinstance(wide, (int, float)):
+        return None
+    ink = " ".join([*map(str, colour), STROKING[len(colour)]]) + " " if len(colour) in STROKING else ""
+    return drawing(box, ink + penned([list(zip(line[::2], line[1::2])) for line in lines if len(line) > 3], wide))
+
+
 def flattened(source):
     """Writes the document to FLAT with the fields of its form and the marks on its pages drawn into them, as they are
     seen. The signs of notes and of attached files are left out, since what they stand for is, and so are fields for a
@@ -428,9 +447,31 @@ def flattened(source):
             and not (isinstance(kind := document.value(document.trait(mark, "/Ff")), int) and kind & SECRET_FIELD
                      and document.value(document.trait(mark, "/FT")) == "/Tx")
 
-    changed = {page: {"value": {**document.table(page), "/Annots": list(filter(stays, marks))}}
-               for page in document.pages if (marks := document.row(document.table(page).get("/Annots")))}
+    changed, names = {}, (f"{at} 0 R" for at in range(document.last + 1, 10 ** 9))
+    for page in document.pages:
+        found = []
+        for mark in filter(stays, document.row(document.table(page).get("/Annots"))):
+            drawn = inked(document, document.table(mark))
+            if drawn:
+                name = next(names)
+                changed[name] = drawn
+                mark = {**document.table(mark), "/AP": {"/N": name}}
+            found.append(mark)
+        if document.row(document.table(page).get("/Annots")):
+            changed[page] = {"value": {**document.table(page), "/Annots": found}}
     qpdf(*source, *changing(changed), "--generate-appearances", "--flatten-annotations=all", FLAT)
+
+
+def penned(strokes, wide):
+    """Returns the content that draws lines through these places with a round pen."""
+    lines = (" ".join(f"{x:.3f} {y:.3f} {'l' if at else 'm'}" for at, (x, y) in enumerate(line)) for line in strokes)
+    return f"{wide:.3f} w 1 J 1 j " + " ".join(line + " S" for line in lines)
+
+
+def drawing(box, content, **more):
+    """Returns the object of a drawing for a mark or a field, in the JSON of qpdf."""
+    return {"stream": {"data": base64.b64encode(content.encode()).decode(), "dict": {
+        "/Type": "/XObject", "/Subtype": "/Form", "/BBox": box, **{"/" + key: value for key, value in more.items()}}}}
 
 
 def changing(objects):
