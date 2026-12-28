@@ -54,6 +54,13 @@ Each line of the input is a request as JSON, and each has one answer:
         {"mark": "spare", "places": [...]}
             for some of these places that are to stay after all
     {"do": "signed"}   {"signed": true} when someone has signed the document
+    {"do": "signatures"}   {"signatures": [{"state": "unchanged", "later": false, ...}, ...]}
+        the signatures in the file as it was opened, checked, the oldest first. The "state" is "unchanged" when what was
+        signed is as it was, "altered" when it is not, or "unchecked" when that cannot be told. With "later" something
+        was added to the file after the signature. "time" is when it was made, by the clock of who made it, or empty.
+        Only one that is "unchanged" has the "signer" with "name", "firm" and "mail", the name of the "issuer" of the
+        certificate, and as "trust" whether this computer knows that issuer: "trusted", "expired" when it does and
+        the certificate is not valid today, or "unknown". Whether a certificate was taken back is not looked up
     {"do": "save", "pages": [[page, turn], ...], "uri": "...", "how": "new"}   {"path": "..."}
         writes a PDF with these changes and with these pages in this order, each turned to the right
         by 0, 90, 180 or 270 degrees. Without "pages" they stay as they are. "how" is "new" for a file that
@@ -69,6 +76,7 @@ was not saved it can also be "exists", "changed", "denied", "kind", "full", "lar
 another program has written into the document itself, so that its pages may not be those that were seen."""
 import contextlib
 import ctypes
+import datetime
 import errno
 import glob
 import json
@@ -86,6 +94,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 import zlib
 
 from gi.repository import Gio, GLib
@@ -117,6 +126,29 @@ MOST_AREAS = 20_000
 MOST_FIELDS = 5_000
 # Letters in a note. The window gives no room for more either.
 MOST_NOTE = 100_000
+# Signatures in one document that are checked, digits of one, bytes looked at on either side of these, and letters of a
+# name in its certificate.
+MOST_SIGNATURES = 100
+MOST_DIGITS = 1_000_000
+MOST_AROUND = 50_000
+MOST_NAME = 60
+# Letters that show as nothing, though Unicode has them for letters or signs.
+UNSEEN = "\u115f\u1160\u2800\u3164\uffa0"
+# How a signature is written in the file: the parts that it is for, its kind and its time.
+# The table of the objects of a PDF, or the object that it is in.
+TABLE = re.compile(rb"xref\b|\d+[\0\s]+\d+[\0\s]+obj\b")
+# What a reader of a PDF passes over, and the end of a part of it, that says where its table is.
+NOTHING = re.compile(rb"(?:[\0\s]|%[^\r\n]*[\r\n])*")
+LEADS = re.compile(rb"startxref\s+(\d{1,15})\s+%%EOF\s*")
+RANGE = re.compile(rb"/ByteRange\s*\[\s*(\d{1,15})\s+(\d{1,15})\s+(\d{1,15})\s+(\d{1,15})\s*\]")
+KIND = re.compile(rb"/SubFilter\s*(/[\w.]+)")
+WRITTEN = re.compile(rb"/M\s*\(([ -'*-~]+)\)")
+# The kinds of signature that are checked, which are made in the same way.
+KINDS = ("/adbe.pkcs7.detached", "/ETSI.CAdES.detached")
+# The issuers of certificates that this computer trusts for mail between people. There is no list for documents.
+ISSUERS = "/etc/pki/ca-trust/extracted/pem/email-ca-bundle.pem"
+# The time of a signature, of which only the year has to be there.
+TIME = re.compile(r"D:(\d{4})(\d\d)?(\d\d)?(\d\d)?(\d\d)?(\d\d)?(?:Z.*|([+-]\d\d)'?(\d\d)?'?)?", re.ASCII)
 # How far a selection goes: by letters, by words or by lines.
 STYLES = ("letters", "words", "lines")
 # Changes to a document, and choices of a field.
@@ -282,6 +314,53 @@ def redaction(entry, pages):
     return {"page": int(number(entry.get("page"), 0, pages - 1)), "areas": found}
 
 
+def certified(value):
+    """Returns a name from a certificate as one short line. Letters that are not seen or that turn the direction of
+    others are left out, and so are marks piled up on one letter."""
+    letters, marks = "", 0
+    for letter in " ".join(text(value).split()):
+        kind = unicodedata.category(letter)
+        marks = marks + 1 if kind[0] == "M" else 0
+        if kind[0] != "C" and letter not in UNSEEN and marks <= 2:
+            letters += letter
+    letters = letters.strip()
+    return letters if len(letters) <= MOST_NAME else letters[:MOST_NAME] + "..."
+
+
+def moment(value):
+    """Returns a time of a PDF as in ISO 8601, or an empty text when it is none."""
+    found = TIME.fullmatch(value)
+    if not found:
+        return ""
+    year, month, day, *clock = (int(part) if part else least for part, least in zip(found.groups(), (1, 1, 1, 0, 0, 0)))
+    zone = None
+    try:
+        if found[7]:
+            ahead = datetime.timedelta(hours=int(found[7][1:]), minutes=int(found[8] or 0))
+            zone = datetime.timezone(-ahead if found[7][0] == "-" else ahead)
+        elif "Z" in value:
+            zone = datetime.timezone.utc
+        return datetime.datetime(year, month, day, *clock, tzinfo=zone).isoformat()
+    except ValueError:
+        return ""
+
+
+def signature(entry):
+    """Returns what was found of a signature."""
+    if not isinstance(entry, dict) or entry.get("state") not in ("unchanged", "altered", "unchecked"):
+        raise Refused("broken")
+    if entry["state"] != "unchanged":
+        return {"state": entry["state"]}
+    signer, issuer = entry.get("signer"), entry.get("issuer")
+    if not isinstance(signer, dict) or not isinstance(issuer, dict):
+        raise Refused("broken")
+    trust = entry.get("trust")
+    return {"state": "unchanged", "trust": trust if trust in ("trusted", "expired") else "unknown",
+            "signer": {"name": certified(signer.get("CN", "")), "firm": certified(signer.get("O", "")),
+                       "mail": certified(signer.get("emailAddress", ""))},
+            "issuer": certified(issuer.get("CN") or issuer.get("O") or "")}
+
+
 def for_poppler(changes):
     """Returns the changes without those that say what becomes black, which are not made in the sandbox."""
     return [one for one in changes if isinstance(one, list) or one["mark"] not in ("redact", "spare")]
@@ -426,10 +505,10 @@ def wait(files, until, writing=False):
 
 class Sandbox:
     """A script of ours with one file, in bubblewrap: inside.py, or another one. It gets the words after the path of
-    the file, and has room for so many bytes of files of its own, which are in memory. It can read a folder of
-    pictures."""
+    the file, and has room for so many bytes of files of its own, which are in memory. It can read the files or folders
+    that "beside" names, each by its name in /run."""
 
-    def __init__(self, file, script="inside.py", *words, room=100_000_000, pictures=None):
+    def __init__(self, file, script="inside.py", *words, room=100_000_000, beside=None):
         self.file = file
         self.filter = seccomp()
         self.command = [
@@ -440,7 +519,7 @@ class Sandbox:
             "--ro-bind-try", "/etc/fonts", "/etc/fonts", "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
             "--dev", "/dev", "--size", str(room), "--tmpfs", "/tmp",
             "--ro-bind", os.path.join(HERE, script), "/run/" + script,
-            *(("--ro-bind", pictures, "/run/pictures") if pictures else ()),
+            *(word for name, path in (beside or {}).items() for word in ("--ro-bind-try", path, "/run/" + name)),
             "--seccomp", str(self.filter), "--remount-ro", "/dev", "--remount-ro", "/", "--chdir", "/",
             "/usr/bin/python3", "-I", "/run/" + script, "/run/file.pdf", *words]
         self.process = None
@@ -489,11 +568,11 @@ class Sandbox:
             wait([self.process.stdin], until, writing=True)
             data = data[os.write(self.process.stdin.fileno(), data):]
 
-    def pour(self, request, most):
+    def pour(self, request, most, patience=LONG_PATIENCE):
         """Hands over the only request there is, and yields what comes out until the script ends, at most so many
-        bytes. It is whole only if this comes to its end."""
+        bytes, for so many seconds. It is whole only if this comes to its end."""
         self.start()
-        until = time.monotonic() + LONG_PATIENCE
+        until = time.monotonic() + patience
         try:
             self.write(json.dumps(request).encode() + b"\n", until)
             while True:
@@ -559,8 +638,16 @@ class Reader:
         # Where the file is, and how it was when it was opened.
         self.origin, self.tag = origin, tag
         self.written = self.state()
-        self.sandbox = Sandbox(file)
         self.folder = tempfile.mkdtemp(dir=folder)
+        # What the file has of signatures, and the file that is shown, printed and saved.
+        try:
+            self.signed = self.signings()
+            self.shown = self.without_digits()
+            self.sandbox = Sandbox(self.shown)
+        except BaseException:
+            # It is in memory, and nobody else knows of it yet.
+            shutil.rmtree(self.folder, ignore_errors=True)
+            raise
         self.password = None
         self.pages = []
         # What was changed in the document, one after the other, as "fill" has it. It is kept here, since a
@@ -606,7 +693,9 @@ class Reader:
         if name == "fill":
             return self.fill(request["changes"])
         if name == "signed":
-            return self.signed()
+            return {"signed": bool(self.signed)}
+        if name == "signatures":
+            return self.signatures()
         if name == "save":
             return self.save(request)
         page = request["page"]
@@ -677,7 +766,7 @@ class Reader:
         try:
             if not self.flat:
                 with tempfile.TemporaryDirectory(prefix="mgem-pdf-", dir="/var/tmp") as folder:
-                    with self.filled(folder) or open(self.file, "rb", closefd=False) as old:
+                    with self.filled(folder) or open(self.shown, "rb", closefd=False) as old:
                         most = 2 * os.fstat(old.fileno()).st_size + 50_000_000
                         # It is kept open for a sandbox that is begun again.
                         self.flat_file = self.poured(self.rewriter(old.fileno()), {"flat": True}, most,
@@ -759,21 +848,151 @@ class Reader:
         """Returns a sandbox for rewrite.py, with room for copies of the file and for its objects as JSON, which are far
         longer."""
         return Sandbox(file, "rewrite.py", room=min(10 * os.fstat(file).st_size + 200_000_000, MOST_MEMORY),
-                       pictures=pictures)
+                       beside={"pictures": pictures} if pictures else None)
 
-    def told(self, file, request, most):
-        """Returns what rewrite.py tells of a file."""
+    @staticmethod
+    def told(sandbox, request, most, patience=LONG_PATIENCE):
+        """Returns what a script tells in a sandbox that is used once."""
         try:
-            answer = json.loads(b"".join(self.rewriter(file).pour({"password": self.password, **request}, most)))
+            answer = json.loads(b"".join(sandbox.pour(request, most, patience)))
         except (ValueError, RecursionError) as error:
             raise Refused("broken") from error
         if not isinstance(answer, dict):
             raise Refused("broken")
         return answer
 
-    def signed(self):
-        """Returns whether the document is signed."""
-        return {"signed": self.told(self.file, {}, 1000).get("signed") is True}
+    def signings(self):
+        """Returns what the file has of signatures, in the order of the places where they end: for each its "range" as
+        end_of() wants it, that "end", or 0 when it is none, whether it is "clear" that this is what was signed, and
+        its "kind" and "time" as they are written there.
+        A signature names its own place in the file, so this cannot be packed. It is looked for in the bytes of the
+        file, as a program that reads the PDF could be led astray by it, and later parts of the file can hide it. Of
+        more than MOST_SIGNATURES one too many is told, and none is clear."""
+        size, piece, found = os.fstat(self.file).st_size, 1 << 20, []
+        for at in range(0, size, piece):
+            data = os.pread(self.file, piece + 200, at)
+            place = data.find(b"/ByteRange")
+            while 0 <= place < piece and len(found) <= MOST_SIGNATURES:
+                fits = RANGE.match(data, place)
+                found.append([int(side) for side in fits.groups()] if fits else None)
+                place = data.find(b"/ByteRange", place + 1)
+        covered = [signed[1] + signed[3] for signed in found if signed]
+        # One that cannot be read could be the one that tells of a trick.
+        clear, answers = len(covered) == len(found) <= MOST_SIGNATURES, []
+        for signed in found:
+            end = self.end_of(signed) if signed else 0
+            around = self.around(signed) if end else b""
+            kind, time_of = (one.search(around) for one in (KIND, WRITTEN))
+            # The same bytes are signed wherever the digits stand, and a document can be made so that it reads otherwise
+            # once they are moved. The range that the signer's program wrote is still in it then, and covers as much.
+            alone = end and covered.count(signed[1] + signed[3]) == 1
+            answers.append({"range": signed, "end": end, "clear": bool(clear and alone and self.in_place(signed)),
+                            "kind": kind[1].decode() if kind else "", "time": time_of[1].decode() if time_of else ""})
+        return sorted(answers, key=lambda one: one["end"])
+
+    def in_place(self, signed):
+        """Returns whether the digits of a signature stood where they are when it was made, as far as that can be told.
+        A document can also be signed as any file is, with the digits in a file of their own, and be made so that it
+        reads otherwise once they are put into it. The table that its end leads to is then in two places: where it is
+        without the digits and where it is with them."""
+        _, length, second, rest = signed
+        last = min(rest, 1000)
+        data = os.pread(self.file, last, second + rest - last)
+        # The last one is what a reader goes by, also when it makes no sense.
+        leads = LEADS.fullmatch(data, max(0, data.rfind(b"startxref")))
+        if not leads or int(leads[1]) < second:
+            return False
+        there, without = (os.pread(self.file, 1000, place)
+                          for place in (int(leads[1]), int(leads[1]) + second - length))
+        passed = NOTHING.match(without).end()
+        # A thousand bytes of nothing hide what comes after them.
+        return bool(TABLE.match(there, NOTHING.match(there).end())) \
+            and not TABLE.match(without, passed) and (passed < len(without) or len(without) < 1000)
+
+    def without_digits(self):
+        """Returns the file as it is to be read, open: a copy with zeros for the digits of its signatures, if it has
+        any. Nobody signs the digits themselves, and a document can be made so that they are a part of its pages."""
+        places = [entry["range"][1:3] for entry in self.signed if entry["end"]]
+        if not places:
+            return self.file
+        path, size, piece = os.path.join(self.folder, "shown.pdf"), os.fstat(self.file).st_size, 1 << 20
+        try:
+            # The folder is in memory, and other programs have files there too.
+            room = os.statvfs(self.folder)
+            if size > room.f_bavail * room.f_frsize // 2:
+                raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+            with open(path, "xb") as copy:
+                for at in range(0, size, piece):
+                    copy.write(os.pread(self.file, piece, at))
+                for start, end in places:
+                    copy.seek(start + 1)
+                    copy.write(b"0" * (end - start - 2))
+            return os.open(path, os.O_RDONLY | os.O_CLOEXEC)
+        except OSError:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(path)
+            # What is shown then is not what was signed for certain.
+            for entry in self.signed:
+                entry["clear"] = False
+            return self.file
+
+    def with_digits(self, new):
+        """Puts the digits of the signatures back in a file that is the document as it is shown with more after it."""
+        with open(new.name, "r+b") as file:
+            for entry in self.signed:
+                if entry["end"]:
+                    _, start, end, _ = entry["range"]
+                    file.seek(start)
+                    file.write(os.pread(self.file, end - start, start))
+
+    def around(self, signed):
+        """Returns what is in the object of a signature besides its digits."""
+        _, length, second, rest = signed
+        wide = min(length, MOST_AROUND)
+        before = re.split(rb"\d\s+obj\b", os.pread(self.file, wide, length - wide))
+        after = re.split(rb"\bendobj\b", os.pread(self.file, min(rest, MOST_AROUND), second))
+        return before[-1] + after[0]
+
+    def signatures(self):
+        """Returns the signatures of the document, checked. openssl gets the parts of the file that they are for, in a
+        sandbox where nothing reads the PDF."""
+        self.unaltered()
+        asked = [entry for entry in self.signed if entry["end"] and entry["kind"] in KINDS][-MOST_SIGNATURES:]
+        checked = []
+        if asked:
+            sandbox = Sandbox(self.file, "signatures.py", beside={"issuers.pem": ISSUERS},
+                              room=min(os.fstat(self.file).st_size + 50_000_000, MOST_MEMORY))
+            with contextlib.suppress(Refused):
+                told = self.told(sandbox, {"ranges": [entry["range"] for entry in asked]}, MOST_TEXT, PATIENCE)
+                told = told.get("signatures")
+                if isinstance(told, list) and len(told) == len(asked):
+                    checked = [signature(entry) for entry in told]
+        # None of them is taken for checked when that went wrong.
+        states = iter(checked or [{"state": "unchecked"}] * len(asked))
+        answers = []
+        for entry in self.signed:
+            state = next(states) if any(entry is one for one in asked) else {"state": "unchecked"}
+            if state["state"] == "unchanged" and not entry["clear"]:
+                state = {"state": "unchecked"}
+            answers.append({**state, "later": self.goes_on(entry["end"]), "time": moment(entry["time"])})
+        self.unaltered()
+        return {"signatures": answers}
+
+    def end_of(self, signed):
+        """Returns where in the file the parts end that a signature is for, or 0 when they are not what they are to be:
+        all from the beginning, but for the digits of the signature itself."""
+        first, length, second, rest = signed
+        if first != 0 or not 0 < length < second <= length + MOST_DIGITS or second + rest > os.fstat(self.file).st_size:
+            return 0
+        before = os.pread(self.file, min(length, 32), max(0, length - 32))
+        digits = os.pread(self.file, second - length, length)
+        fits = os.pread(self.file, 5, 0) == b"%PDF-" and before.rstrip().endswith(b"/Contents") \
+            and len(digits) % 2 == 0 and re.fullmatch(rb"<[0-9A-Fa-f]+>", digits)
+        return second + rest if fits else 0
+
+    def goes_on(self, end):
+        """Returns whether there is more in the file after this place than the end of a line."""
+        return os.pread(self.file, 1000, end).strip() != b"" or os.fstat(self.file).st_size > end + 1000
 
     def save(self, request):
         """Writes the document as a file, with what was changed and its pages in another order."""
@@ -820,14 +1039,16 @@ class Reader:
         if pages is None and (black or not new):
             pages = [[page, 0] for page in range(len(self.pages))]
         if black:
-            with new or open(self.file, "rb", closefd=False) as old:
+            with new or open(self.shown, "rb", closefd=False) as old:
                 return self.redacted(old.fileno(), folder, pages, black)
         if pages is not None:
-            with new or open(self.file, "rb", closefd=False) as old:
+            with new or open(self.shown, "rb", closefd=False) as old:
                 most = 2 * os.fstat(old.fileno()).st_size + 50_000_000
                 new = self.poured(self.rewriter(old.fileno()), {"pages": pages}, most,
                                   os.path.join(folder, "new.pdf"))
             self.check(new, pages)
+        elif self.shown != self.file:
+            self.with_digits(new)
         return new
 
     def filled(self, folder):
@@ -837,7 +1058,7 @@ class Reader:
         if not changes:
             return None
         most = 2 * os.fstat(self.file).st_size + 50_000_000
-        new = self.poured(Sandbox(self.file, "inside.py", "write", room=most), {"changes": changes}, most,
+        new = self.poured(Sandbox(self.shown, "inside.py", "write", room=most), {"changes": changes}, most,
                           os.path.join(folder, "filled.pdf"))
         if not self.continued(new):
             raise Refused("broken")
@@ -846,7 +1067,7 @@ class Reader:
 
     def redacted(self, old, folder, pages, black):
         """Returns a new document as an open file in the folder, of which nothing is left where it is black."""
-        hidden = self.told(old, {"hidden": True}, MOST_TEXT).get("hidden")
+        hidden = self.told(self.rewriter(old), {"password": self.password, "hidden": True}, MOST_TEXT).get("hidden")
         if not isinstance(hidden, list):
             raise Refused("broken")
         becoming = black.keys() | {int(number(page, 0, len(self.pages) - 1)) for page in hidden}
@@ -893,10 +1114,10 @@ class Reader:
         return open(path, "rb")
 
     def continued(self, new):
-        """Returns whether a file is the document as it was with more after it, up to the mark at the end of a PDF.
+        """Returns whether a file is the document as it is shown with more after it, up to the mark at the end of a PDF.
         poppler writes it so, and nothing in the sandbox is to be believed for that."""
         size, piece = os.fstat(self.file).st_size, 1 << 20
-        return all(os.pread(self.file, min(piece, size - at), at) == os.pread(new.fileno(), min(piece, size - at), at)
+        return all(os.pread(self.shown, min(piece, size - at), at) == os.pread(new.fileno(), min(piece, size - at), at)
                    for at in range(0, size, piece)) \
             and os.pread(new.fileno(), 32, max(size, os.fstat(new.fileno()).st_size - 32)).rstrip().endswith(b"%%EOF")
 

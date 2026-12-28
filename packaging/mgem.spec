@@ -20,6 +20,7 @@ Requires:       gvfs
 Requires:       hyprland >= 0.57
 Requires:       kitty
 Requires:       libseccomp
+Requires:       openssl
 Requires:       pam
 Requires:       polkit
 Requires:       poppler-glib

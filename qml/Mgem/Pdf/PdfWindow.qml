@@ -4,9 +4,11 @@ import QtQuick
 import Quickshell
 import Mgem.Files
 import Mgem.Menus
+import Mgem.Region
 import Mgem.Toolkit
 import "Pages.js" as Pages
 import "Redaction.js" as Redaction
+import "Signatures.js" as Signatures
 
 /*!
     A window that shows a PDF, its pages one below the other. Text can be selected, copied and found.
@@ -79,6 +81,8 @@ FrameWindow {
     readonly property bool altered: changes.length !== stored.length || changes.some((one, at) => one !== stored[at])
     // Whether something would be lost.
     readonly property bool changed: altered || arranging && grid.changed
+    // The signatures in the file, checked, as read.py tells them.
+    property var signatures: []
     // From where links were followed, to go back.
     property var past: []
 
@@ -158,6 +162,8 @@ FrameWindow {
         gathering = false;
         changes = taken = stored = undone = [];
         rereading = false;
+        signatures = [];
+        signers.visible = false;
         past = [];
         ++search;
         found = null;
@@ -195,7 +201,14 @@ FrameWindow {
             // It can have fewer pages than before.
             moveTo(view.contentX, view.contentY);
             seen();
+            if (!answer.problem)
+                learnSignatures();
         });
+    }
+
+    // Has the signatures checked, after what is waited for.
+    function learnSignatures() {
+        reader.ask({ do: "signatures" }, answer => signatures = answer.signatures ?? [], true);
     }
 
     /*! Shows all pages small, to be moved, turned and taken out. */
@@ -1014,6 +1027,7 @@ FrameWindow {
         .arg(grid.chosen.length) : "") || mouse.hint || (sizes.length
         ? qsTr("Page %1 of %2").arg(current + 1).arg(sizes.length) + "  " + Math.round(scale / paper * 100) + " %"
             + (black.length ? "  " + qsTr("To be redacted: %1").arg(black.length) : "")
+            + (signatures.length ? "  " + Signatures.brief(signatures) : "")
         : problem || path === "" ? "" : qsTr("Reading..."))
     implicitWidth: 820
     implicitHeight: 760
@@ -1402,6 +1416,11 @@ FrameWindow {
             enabled: win.path !== "" && !win.arranging
             onTriggered: win.readAgain()
         }
+        MenuItem {
+            text: qsTr("Signatures...")
+            enabled: win.signatures.length > 0
+            onTriggered: signers.visible = true
+        }
         MenuItem { line: true }
         MenuItem {
             text: qsTr("Save as...")
@@ -1620,6 +1639,13 @@ FrameWindow {
         answer: qsTr("Go on")
         onAnswered: win.askName()
         onVisibleChanged: Qt.callLater(win.settle)
+    }
+
+    Question {
+        id: signers
+        title: qsTr("Signatures")
+        text: Signatures.report(win.signatures, date => Format.moment(date))
+        cancellable: false
     }
 
     Question {

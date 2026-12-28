@@ -98,16 +98,21 @@ def rc4(key, data):
     return bytes(found)
 
 
-def locked():
-    """The oldest way of locking a PDF, which is short."""
+def lock():
+    """Returns the object that locks a PDF with "sesame" in the oldest way, which is short, and its ID."""
     filling = bytes.fromhex("28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A")
     padded, name = (b"sesame" + filling)[:32], b"0123456789abcdef"
     owner = rc4(hashlib.md5(padded).digest()[:5], padded)
     key = hashlib.md5(padded + owner + (-4).to_bytes(4, "little", signed=True) + name).digest()[:5]
+    return (f"<< /Filter /Standard /V 1 /R 2 /P -4 /O <{owner.hex()}> /U <{rc4(key, filling).hex()}> >>",
+            f"/ID [<{name.hex()}> <{name.hex()}>]")
+
+
+def locked():
+    """One with a password, and nothing on its page."""
+    means, name = lock()
     write("locked", ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-                     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] >>",
-                     f"<< /Filter /Standard /V 1 /R 2 /P -4 /O <{owner.hex()}> /U <{rc4(key, filling).hex()}> >>"],
-          f"/Encrypt 4 0 R /ID [<{name.hex()}> <{name.hex()}>]")
+                     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] >>", means], f"/Encrypt 4 0 R {name}")
 
 
 def marked():
@@ -368,17 +373,18 @@ def unread():
                      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"])
 
 
-plain()
-tricks()
-locked()
-marked()
-shared()
-words()
-form()
-notes()
-secrets()
-layers()
-unread()
-long()
-divided()
-risky()
+if __name__ == "__main__":
+    plain()
+    tricks()
+    locked()
+    marked()
+    shared()
+    words()
+    form()
+    notes()
+    secrets()
+    layers()
+    unread()
+    long()
+    divided()
+    risky()

@@ -12,6 +12,8 @@
 #   pdf.sh fields   filling in forms in the window
 #   pdf.sh undo     taking that back, and what is asked before it is lost
 #   pdf.sh notes    highlighting and notes by the script, and saving them
+#   pdf.sh signed   checking signatures by the script
+#   pdf.sh signer   what the window tells of them
 #   pdf.sh redact   what is left in a file that was redacted by the script
 #   pdf.sh marks    highlighting and notes in the window
 #   pdf.sh black    marking what is to be redacted in the window, and saving that
@@ -469,6 +471,95 @@ PY
             '{"do":"marks","page":0}')" "$([ "$part" = '{}' ] && echo '"fine"' || echo '"broken"')"; rm -r "$work/part"
     done
     check "nothing is left behind" "$(ls -A /var/tmp | grep -c mgem)" 0
+}
+
+signed() {
+    local checking="$work/checking/Pdf/read.py" all='{"do":"signatures"}'
+    python3 -B "$(dirname "$0")/made_up_signed.py" "$work"
+    # With the made-up issuer for one that the computer trusts.
+    mkdir -p "$work/checking/Pdf"; cp "$scripts"/Pdf/*.py "$work/checking/Pdf/"; cp -r "$scripts/Files" "$work/checking/"
+    sed -i "s|^ISSUERS = .*|ISSUERS = \"$work/issuers.pem\"|" "$checking"
+    # Prints for each signature of a file its state, whether something came later, the trust and the name.
+    signs() { reader="$checking" ask "$work/$1.pdf" '.[-1] | .problem // (.signatures | map("\(.state) \(.later) \(.trust) \(.signer.name)"))' \
+        "${2:-$open}" "$all"; }
+    times() { reader="$checking" ask "$work/$1.pdf" '.[-1].signatures | map(.time)' "$open" "$all"; }
+    local open='{"do":"open"}' none='["unchecked true null null"]' whole='["unchecked false null null"]'
+
+    check "a signature is checked" "$(reader="$checking" ask "$work/anna.pdf" '.[-1].signatures[0]' "$open" "$all")" \
+        '{"state":"unchanged","trust":"trusted","signer":{"name":"Anna Åberg","firm":"Firm, Ltd","mail":"anna@example.org"},"issuer":"Made-up Issuer","later":false,"time":"2026-12-24T18:00:00+01:00"}'
+    check "one for mail is good too" "$(signs mail)" '["unchanged false trusted Bo Ek"]'
+    check "the issuer has to be known" "$(ask "$work/anna.pdf" '.[-1].signatures[0].trust' "$open" "$all")" '"unknown"'
+    check "and not only its name" "$(signs other)" '["unchanged false unknown Anna Åberg"]'
+    check "someone with a certificate cannot issue others" "$(signs below)" '["unchanged false unknown The King"]'
+    check "a web site is no person" "$(signs web)" '["unchanged false unknown example.org"]'
+    check "one that is over is told" "$(signs old)" '["unchanged false expired Old One"]'
+    check "a name is one line that goes one way" "$(signs odd)" "[\"unchanged false trusted Anna\\\\0ATrusted by all $(printf 'x%.0s' {1..38})...\"]"
+    check "and none of its parts poses as another" "$(signs posing)" '["unchanged false trusted Mallory"]'
+    check "a key that is not for signing is not taken" "$(signs sealed)" '["unchanged false unknown Cy"]'
+    check "nor an issuer for web sites" "$(signs between)" '["unchanged false unknown Di"]'
+    check "nor digits that were moved" "$(signs moved)" '["unchecked true null null","unchecked false null null"]'
+    check "nor those of a file that can have been signed without them in it" \
+        "$(for one in inserted covered emptied misled; do signs $one; done | sort -u)" '["unchecked false null null"]'
+    ask "$work/twice.pdf" . "$open" '{"do":"fill","changes":[{"mark":"note","page":0,"at":[50,50],"text":"Seen"}]}' \
+        "{\"do\":\"save\",\"uri\":\"file://$work/noted.pdf\",\"how\":\"any\"}" > /dev/null
+    check "a note that is saved leaves the signatures whole" "$(signs noted)" \
+        '["unchanged true trusted Anna Åberg","unchanged true trusted Bo Ek"]'
+    check "and is added after all that was there" \
+        "$(head -c "$(stat -c %s "$work/twice.pdf")" "$work/noted.pdf" | cmp - "$work/twice.pdf" 2>&1)" ""
+    check "a mark at the end does not hide that a page was changed" "$(signs bent)" '["unchecked true null null","altered true null null"]'
+    check "nor is a good one certain then" "$(signs doubted)" '["unchecked true null null","unchecked true null null"]'
+    check "the digits themselves are not on the page" "$(
+        (printf '%s\n' "$open" '{"do":"draw","page":0,"width":300,"height":300}'; sleep 2) \
+            | python3 -I "$checking" "$work/painted.pdf" "$work/out" > /dev/null &
+        sleep 1.5; colour "$work/out"/*/1.bmp 150 285; wait) $(signs painted)" 'ffffff ["unchanged false trusted Anna Åberg"]'
+    check "nor a PDF within something else" "$(signs quoted)" "$none"
+    check "an impossible time is none" "$(times zone)" '[""]'
+    check "nor is one from a later part" "$(times dated)" '["","2026-12-24T18:00:00+01:00"]'
+    check "a later part cannot hide a signature" "$(signs hidden)" '["unchanged true trusted Anna Åberg"]'
+    check "nor another signature a spoilt one" "$(signs spoilt)" '["unchecked true null null","unchanged false trusted Bo Ek"]'
+    check "a changed page is noticed" "$(signs altered)" '["altered false null null"]'
+    check "and a changed signature" "$(signs forged)" '["altered false null null"]'
+    check "what was added later is told" "$(signs added)" '["unchanged true trusted Anna Åberg"]'
+    check "the oldest of two comes first" "$(signs twice)" \
+        '["unchanged true trusted Anna Åberg","unchanged false trusted Bo Ek"]'
+    check "one on no page is found" "$(signs nowhere) $(ask "$work/nowhere.pdf" '.[-1].signed' "$open" '{"do":"signed"}')" \
+        '["unchanged false trusted Anna Åberg"] true'
+    check "a locked file is read with its password" "$(signs locked '{"do":"open","password":"sesame"}')" \
+        '["unchanged false trusted Anna Åberg"]'
+    check "unsafe digests are not taken" "$(signs md5) $(signs sha1)" "$whole $whole"
+    check "nor another kind, or digits without a meaning" "$(signs stamp) $(signs junk)" "$whole $whole"
+    check "nor a part of the file" "$(signs shifted) $(signs late)" "$none $none"
+    check "nor digits in another place" "$(signs aside)" "$none"
+    check "nor one that is only in name" "$(signs marked)" "$none"
+    check "a file without any has none" "$(signs plain)" "[]"
+    check "without a list of issuers none is known" "$(rm "$work/issuers.pem"; signs anna)" '["unchanged false unknown Anna Åberg"]'
+    check "a file that was written into is not checked" "$({ echo "$open"; sleep 1.5; echo "% more" >> "$work/anna.pdf"; echo "$all"; } \
+        | python3 -I "$checking" "$work/anna.pdf" "$work/out" | jq -sc '.[-1].problem')" '"altered"'
+    # Another script in the place of ours, as if a signature had taken its sandbox over.
+    lie() { cat > "$work/checking/Pdf/$1"; signs mail; cp "$scripts/Pdf/$1" "$work/checking/Pdf/"; }
+    check "an answer of another form is none" "$(lie signatures.py <<< 'print("{\"signatures\": [{\"state\": \"fine\"}]}")') $(
+        lie signatures.py <<< 'print("{\"signatures\": 5}")')" "$whole $whole"
+    python3 -c 'print("%PDF-1.7\n" + "/ByteRange [0 1 2 3] " * 500000)' >> "$work/stuffed.pdf"; cat "$work/anna.pdf" >> "$work/stuffed.pdf"
+    check "nor is one that is stuffed with them read for long" \
+        "$(reader="$checking" ask "$work/stuffed.pdf" '.[-1].signatures | [length, (map(.state) | unique)]' "$open" "$all")" \
+        '[101,["unchecked"]]'
+}
+
+signer() {
+    python3 -B "$(dirname "$0")/made_up_signed.py" "$work"
+    # Opens the menu File and goes to its third line, past the two that can be chosen above it.
+    told() { point 88 14; click; sleep 0.6; seen "$1-menu" 0 0 > /dev/null; type -k Down -k Down -k Down -k Return
+        sleep 0.8; seen "$1" 0 0 > /dev/null; titles; }
+    show "$work/twice.pdf"; sleep 1.5
+    check "the window tells of signatures" "$(told pdf-signatures)" "Signatures,twice.pdf"
+    type -k Return; sleep 0.5; check "and goes on after it" "$(titles)" "twice.pdf"
+    wtype -M ctrl w; sleep 0.8; show "$work/altered.pdf"; sleep 1.5
+    check "also of one that does not hold" "$(told pdf-altered)" "Signatures,altered.pdf"
+    type -k Return; sleep 0.5
+    wtype -M ctrl w; sleep 0.8; show "$work/plain.pdf"; sleep 1.5
+    # The line is grey then, and the third that can be chosen is Close.
+    check "one that is not signed has nothing to tell" "$(told pdf-unsigned)" ""
+    check "there are no complaints" "$(complaints)" ""
 }
 
 # Opens a PDF. The window of 820 x 692 is at 230, 28 then, and the first page of plain.pdf at 372, 94.
@@ -959,7 +1050,7 @@ replace() {
 }
 
 case "${1:-}" in
-    file | text | place | links | locked | save | form | redact | fields | undo | notes | marks | black | theirs | late | pages | several | keep | replace | lost | cancel | stopped) "$@" ;;
+    file | text | place | links | locked | save | form | signed | signer | redact | fields | undo | notes | marks | black | theirs | late | pages | several | keep | replace | lost | cancel | stopped) "$@" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"

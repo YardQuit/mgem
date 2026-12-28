@@ -7,8 +7,7 @@ else should.
 
 The input is one line of JSON: the "password" or null, and "pages" as a list of [page, turn], with the
 number of the page in the file from 0 and the degrees that it is turned to the right. The output is the new
-PDF, with the same password. Without "pages" it is only told whether the document is signed:
-{"signed": true}. When it fails, the exit status is not 0.
+PDF, with the same password. When it fails, the exit status is not 0.
 
 With "pictures" some pages become pictures, and nothing is kept of the document but what the other pages draw. It is
 a list of [page, wide, high, across, down], with the size of the page in points and that of its picture in pixels.
@@ -93,12 +92,6 @@ def unpacked(source):
     packed = facts(source, "--json-key=qpdf", "--json-object=trailer")["qpdf"][1]["trailer"]["value"].get("/Type")
     qpdf(*source, "--object-streams=disable", OPEN)
     return [OPEN, *source[1:]], ["--object-streams=generate"] if packed == "/XRef" else []
-
-
-def signed(source):
-    """Returns whether someone has signed the document. A place for a signature alone is none."""
-    fields = facts(source, "--json-key=acroform")["acroform"]["fields"]
-    return any(field["fieldtype"] == "/Sig" and field["value"] for field in fields)
 
 
 def leaves(entry, kept):
@@ -528,9 +521,6 @@ def main(path):
         with open(SECRET, "w", encoding="utf-8") as file:
             file.write(request["password"])
         source.append("--password-file=" + SECRET)
-    if not any(request.get(wish) for wish in ("pages", "hidden", "flat")):
-        print(json.dumps({"signed": signed(source)}))
-        return
     source, packing = unpacked(source)
     if request.get("hidden"):
         print(json.dumps({"hidden": hidden(source)}))

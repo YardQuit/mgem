@@ -227,8 +227,16 @@ stay too. Which letters a font in the file has can tell something of the words t
 of a black place tells how long the words were. And your own document still has everything, so take care
 which of the two you send.
 
+If a PDF is signed, the line above its pages says so, and Signatures... in the menu File says by whom
+and when, whether it is still as it was signed, and whether something was added to the file afterwards.
+It also says whether this computer knows who issued the signer's certificate. Fedora's list of such
+issuers is the one for mail, and many companies that issue certificates for documents are not on it: the
+name may then be right, but nothing here proves it. Whether a certificate was taken back is not looked up,
+the time is that of the signer's own clock, and signatures made in old, unsafe ways are not checked.
+
 Each PDF is read by [poppler](https://poppler.freedesktop.org) and written by
-[qpdf](https://qpdf.org) in a sandbox, without the network and without sight of your files. If the
+[qpdf](https://qpdf.org) in a sandbox, without the network and without sight of your files. Signatures
+are checked by [openssl](https://openssl-library.org) in a sandbox of its own. If the
 sandbox cannot be made, the PDF is not shown.
 
 ## Texts
