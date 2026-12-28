@@ -33,6 +33,7 @@ Item {
         when: windowShown
 
         function init() {
+            waitForPolish(bar.Window.window);
             mouseMove(scene, 450, 150);
             bar.open = -1;
             scene.log = [];
