@@ -121,6 +121,8 @@ FrameWindow {
     function back() {
         if (choosing !== "")
             choosing = "";
+        else if (panel.finding)
+            panel.stopFinding();
         else
             finish(false);
     }
@@ -144,12 +146,16 @@ FrameWindow {
     onCloseRequested: entirely => entirely ? finish(false) : back()
     onClosed: finish(false)
 
-    Component.onCompleted: before = settings.snapshot()
+    Component.onCompleted: {
+        before = settings.snapshot();
+        panel.find();
+    }
 
     // A slider asks for more changes than need saving.
     Timer { id: pace; interval: 80; onTriggered: win.write() }
 
     Shortcut { sequences: [StandardKey.Cancel]; onActivated: win.back() }
+    Shortcut { sequences: [StandardKey.Find]; enabled: win.choosing === ""; onActivated: panel.find() }
 
     Panel {
         id: panel

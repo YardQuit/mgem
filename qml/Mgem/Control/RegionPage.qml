@@ -21,6 +21,7 @@ Page {
     SettingLine {
         page: page
         label: qsTr("Region")
+        words: qsTr("language country locale format money numbers")
         Button {
             objectName: "region"
             width: parent.width - 4
@@ -34,6 +35,7 @@ Page {
     SettingLine {
         page: page
         label: qsTr("Looks like")
+        words: qsTr("example format")
         Label {
             objectName: "example"
             width: parent.width

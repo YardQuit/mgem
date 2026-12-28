@@ -12,6 +12,8 @@ Item {
     readonly property alias typing: input.activeFocus
     /*! What is typed here, for screen readers. */
     property string label
+    /*! What stands in the box while it is empty. */
+    property string hint
     /*! The pixels of the screen the box is on. */
     property PixelGrid pixels: PixelGrid {}
 
@@ -39,6 +41,17 @@ Item {
         color: Theme.paper
         border.width: box.pixels.line
         border.color: box.enabled ? Theme.ink : Theme.dim
+    }
+
+    Label {
+        objectName: "hint"
+        x: input.x
+        y: box.pixels.snap((parent.height - height) / 2)
+        width: input.width
+        visible: box.text === ""
+        text: box.hint
+        elide: Text.ElideRight
+        color: Theme.dim
     }
 
     TextInput {

@@ -82,14 +82,15 @@ one, for files, the desktop and the programs. Ctrl, Shift and a frame then still
 The Control Panel, Super+C or `mgem-control`, has seven sections: Appearance, Keyboard and
 mouse, Devices, Connections, Security, Region and time, and About. A section shows all its
 settings and is scrolled. What is a window of its own, such as Network, is opened from its
-section. The panel sets the theme, light or dark mode, font, the size of icons, corners, shadow,
-gap, title bars and the frame of the active window. The terminal and most GTK and Qt programs
-take on the same look. Firefox has MGEM's title bar, from its next start and in other desktops
-too; a new profile gets it at the next login. "Firefox's title" gives it back its own. "Own
-buttons" takes the close button out of the title bars that programs draw themselves, such as
-VSCodium's under MGEM's title. They have none to minimize or enlarge. Super+Q closes such a
-window. In a terminal, `mgem theme` lists the themes, `mgem theme clay` changes to one, and
-`mgem dark` and `mgem light` switch the mode.
+section. Type a word, such as "focus" or "hover", to find a setting; Return goes to it, and
+Ctrl+F begins another search. The panel sets the theme, light or dark mode, font, the size of
+icons, corners, shadow, gap, title bars and the frame of the active window. The terminal and
+most GTK and Qt programs take on the same look. Firefox has MGEM's title bar, from its next
+start and in other desktops too; a new profile gets it at the next login. "Firefox's title"
+gives it back its own. "Own buttons" takes the close button out of the title bars that programs
+draw themselves, such as VSCodium's under MGEM's title. They have none to minimize or enlarge.
+Super+Q closes such a window. In a terminal, `mgem theme` lists the themes, `mgem theme clay`
+changes to one, and `mgem dark` and `mgem light` switch the mode.
 
 The desk and the frame of the active window can have a colour of your own: press Own... beside
 them, and set it with the sliders or type a code such as `#2f6bff`. It stays when you change

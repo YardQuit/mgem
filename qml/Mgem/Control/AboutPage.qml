@@ -11,6 +11,7 @@ Page {
     property var facts: ({})
 
     title: qsTr("About")
+    words: qsTr("version computer system")
 
     Repeater {
         model: [

@@ -61,6 +61,7 @@ Item {
             slider.value = 10;
             scene.asked = {};
             panel.values = Look.settings("{}").values;
+            panel.stopFinding();
             panel.current = 0;
         }
 
@@ -148,7 +149,7 @@ Item {
 
         // Scrolls to a button and clicks it.
         function press(name) {
-            const button = findChild(panel, name);
+            const button = findChild(panel.view, name) ?? findChild(panel, name);
             waitForPolish(panel.Window.window);
             panel.reveal(button);
             mouseClick(button);
@@ -197,6 +198,93 @@ Item {
             verify(panel.powerShown);
             panel.current = 0;
             verify(!panel.powerShown && !panel.soundShown);
+        }
+
+        // Types into the search and returns what is found, each as "name: where".
+        function searched(text) {
+            panel.find();
+            for (const letter of text)
+                keyClick(letter);
+            const results = findChild(panel, "results");
+            verify(results.visible);
+            return results.items.map(item => item.name + ": " + item.detail);
+        }
+
+        function test_search_finds() {
+            compare(searched("focus")[0], "Focus: Appearance, Windows");
+            verify(!panel.view.contentItem.children.includes(findChild(panel, "clickFocus-true")));
+            keyClick(Qt.Key_Return);
+            verify(!panel.finding);
+            compare(panel.current, 0);
+            const button = findChild(panel, "clickFocus-true");
+            verify(panel.view.contentY > 0);
+            const top = button.mapToItem(panel.view, 0, 0).y;
+            verify(top >= 0 && top + button.height <= panel.view.height, "it is in view");
+            verify(button.activeFocus, "and has the keyboard");
+            compare(scene.asked, {}, "but nothing is changed");
+        }
+
+        function test_search_in_another_section() {
+            compare(searched("trackpad palm"), ["Touchpad off in typing: Keyboard and mouse, Pointer"]);
+            keyClick(Qt.Key_Return);
+            compare(panel.current, 1);
+            const line = findChild(panel, "padOffTyping-true");
+            tryVerify(() => line.activeFocus);
+            const bottom = line.mapToItem(panel.view, 0, line.height).y;
+            verify(bottom > 0 && bottom <= panel.view.height, "it is in view");
+        }
+
+        function test_what_was_found_stays_in_view() {
+            compare(searched("week begins"), ["Week begins: Region and time, Clock"]);
+            keyClick(Qt.Key_Return);
+            const button = findChild(panel, "weekStart-");
+            const seen = () => {
+                const top = button.mapToItem(panel.view, 0, 0).y;
+                return top >= 0 && top + button.height <= panel.view.height;
+            };
+            tryVerify(seen);
+            const height = panel.view.contentHeight;
+            panel.time = { trouble: "Several lines. ".repeat(60) };
+            tryVerify(() => panel.view.contentHeight > height + 100);
+            tryVerify(seen, 1000, "when the page above it grows");
+            panel.time = {};
+        }
+
+        function test_search_by_other_words_data() {
+            return ["hover", "monitor zoom", "suspend", "microphone", "background", "language", "browser", "fahrenheit"]
+                .map((words, index) => ({ tag: words,
+                    found: ["Focus", "Scale", "Sleep after", "Input", "Desk colour", "Layouts", "Firefox's title", undefined][index] }));
+        }
+
+        function test_search_by_other_words(row) {
+            compare(searched(row.tag)[0]?.split(":")[0], row.found);
+            compare(findChild(panel, "nothing").visible, row.found === undefined);
+        }
+
+        function test_search_finds_only_what_is_there() {
+            compare(searched("fingerprint").length, 0, "without a reader");
+            panel.stopFinding();
+            compare(searched("lid").filter(name => name.startsWith("Closed")).length, 0, "without a battery");
+            panel.fingers = { present: true };
+            panel.stopFinding();
+            verify(searched("fingerprint").length > 0);
+            panel.fingers = {};
+        }
+
+        function test_search_finds_a_tool() {
+            panel.tools = [{ name: "Firewall", program: "mgem-firewall", about: "What other computers can reach." }];
+            compare(searched("firewall"), ["Firewall: Security"]);
+            keyClick(Qt.Key_Return);
+            compare(panel.current, 4);
+            tryVerify(() => findChild(panel, "mgem-firewall").activeFocus);
+            panel.tools = [];
+        }
+
+        function test_a_section_ends_the_search() {
+            searched("focus");
+            mouseClick(findChild(panel, "section2"));
+            verify(!panel.finding);
+            compare(panel.current, 2);
         }
 
         function test_focus() {

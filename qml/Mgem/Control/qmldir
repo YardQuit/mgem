@@ -7,6 +7,7 @@ internal DisplaysPage DisplaysPage.qml
 internal FingerPicture FingerPicture.qml
 internal FingersPage FingersPage.qml
 internal KeyboardPage KeyboardPage.qml
+internal Lit Lit.qml
 internal LookPage LookPage.qml
 internal Page Page.qml
 internal PointerPage PointerPage.qml

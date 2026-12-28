@@ -20,6 +20,7 @@ Page {
     signal asked(id: int, changes: var)
 
     title: qsTr("Sound")
+    words: qsTr("audio")
 
     component DeviceLine: SettingLine {
         id: device
@@ -38,29 +39,41 @@ Page {
         }
     }
 
-    DeviceLine { label: qsTr("Output"); kind: "output" }
+    DeviceLine { label: qsTr("Output"); words: qsTr("speaker headphones"); kind: "output" }
     VolumeLine {
         page: page
         label: qsTr("Volume")
         name: "output"
+        fullName: qsTr("Volume of the output")
+        words: qsTr("loud speaker mute")
         entry: page.sound.output ?? null
         onAsked: changes => page.asked(entry.id, changes)
     }
-    SettingSlider { page: page; label: qsTr("Wheel step"); setting: "volumeStep"; unit: "%" }
+    SettingSlider {
+        page: page
+        label: qsTr("Wheel step")
+        words: qsTr("volume louder")
+        setting: "volumeStep"
+        unit: "%"
+    }
 
     Rule { page: page }
 
-    DeviceLine { label: qsTr("Input"); kind: "input" }
+    DeviceLine { label: qsTr("Input"); words: qsTr("microphone"); kind: "input" }
     VolumeLine {
         page: page
         label: qsTr("Volume")
         name: "input"
+        fullName: qsTr("Volume of the microphone")
+        words: qsTr("loud input mute")
         entry: page.sound.input ?? null
         onAsked: changes => page.asked(entry.id, changes)
     }
     SettingLine {
         page: page
         label: qsTr("Level")
+        fullName: qsTr("Microphone level")
+        words: qsTr("microphone meter")
         Rectangle {
             width: parent.width - 4
             height: page.pixels.snap(10)

@@ -34,6 +34,7 @@ Page {
 
             page: page
             label: index === 0 ? qsTr("Layouts") : ""
+            words: qsTr("language input typing")
 
             Label {
                 objectName: "layout" + line.index
@@ -88,8 +89,10 @@ Page {
 
     SettingChoice {
         page: page
-        visible: page.inUse.layouts.length > 1
+        offered: page.inUse.layouts.length > 1
         label: qsTr("Switch with")
+        fullName: qsTr("Switch layouts with")
+        words: qsTr("language layout")
         setting: "layoutSwitch"
         chosen: Keyboard.chosen(setting, page.inUse.options)
         choices: [{ name: qsTr("Alt+Shift"), value: "grp:alt_shift_toggle" },
@@ -100,6 +103,7 @@ Page {
     SettingChoice {
         page: page
         label: qsTr("Caps Lock is")
+        words: qsTr("ctrl escape remap")
         setting: "capsLock"
         chosen: Keyboard.chosen(setting, page.inUse.options)
         choices: [{ name: qsTr("Caps Lock"), value: "none" }, { name: qsTr("Ctrl"), value: "ctrl:nocaps" },
@@ -110,6 +114,7 @@ Page {
     SettingChoice {
         page: page
         label: qsTr("Compose key")
+        words: qsTr("accents letters")
         setting: "composeKey"
         chosen: Keyboard.chosen(setting, page.inUse.options)
         choices: [{ name: qsTr("None"), value: "none" }, { name: qsTr("Right Alt"), value: "compose:ralt" },
@@ -118,6 +123,19 @@ Page {
 
     Rule { page: page }
 
-    SettingSlider { page: page; label: qsTr("Repeat after"); setting: "repeatDelay"; unit: "ms"; step: 10 }
-    SettingSlider { page: page; label: qsTr("Repeat speed"); setting: "repeatRate"; unit: "/s" }
+    SettingSlider {
+        page: page
+        label: qsTr("Repeat after")
+        words: qsTr("delay key")
+        setting: "repeatDelay"
+        unit: "ms"
+        step: 10
+    }
+    SettingSlider {
+        page: page
+        label: qsTr("Repeat speed")
+        words: qsTr("rate key")
+        setting: "repeatRate"
+        unit: "/s"
+    }
 }

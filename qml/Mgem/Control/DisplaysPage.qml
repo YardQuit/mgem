@@ -68,6 +68,7 @@ Page {
     }
 
     title: qsTr("Displays")
+    words: qsTr("screens monitors")
     onScreensChanged: reset()
     Component.onCompleted: reset()
 
@@ -90,6 +91,7 @@ Page {
     SettingLine {
         page: page
         label: qsTr("Screen")
+        words: qsTr("monitor")
         Label {
             width: parent.width
             y: page.pixels.snap((parent.height - height) / 2)
@@ -100,8 +102,10 @@ Page {
 
     SettingLine {
         page: page
-        visible: page.draft.length > 1
+        offered: page.draft.length > 1
         label: qsTr("In use")
+        fullName: qsTr("Screen in use")
+        words: qsTr("monitor off")
         Repeater {
             model: [{ name: qsTr("On"), value: true }, { name: qsTr("Off"), value: false }]
             Button {
@@ -119,8 +123,9 @@ Page {
 
     SettingLine {
         page: page
-        visible: page.draft.length > 1
+        offered: page.draft.length > 1
         label: qsTr("Main screen")
+        words: qsTr("monitor primary")
         Button {
             objectName: "main"
             text: qsTr("Has the icons")
@@ -134,6 +139,7 @@ Page {
     SettingLine {
         page: page
         label: qsTr("Resolution")
+        words: qsTr("screen monitor size refresh hz")
         Button {
             objectName: "mode"
             width: parent.width
@@ -149,6 +155,7 @@ Page {
     SettingLine {
         page: page
         label: qsTr("Scale")
+        words: qsTr("screen monitor zoom bigger smaller dpi")
         spacing: 6
         Repeater {
             model: page.screen ? ScreenRules.scalesFor(page.screen, page.screen.wanted) : []
@@ -167,6 +174,8 @@ Page {
     SettingLine {
         page: page
         label: qsTr("Turned")
+        fullName: qsTr("Turned screen")
+        words: qsTr("screen monitor rotate rotation orientation")
         Repeater {
             model: 4
             Button {

@@ -32,6 +32,7 @@ Page {
     signal removeAsked(finger: string)
 
     title: qsTr("Fingers")
+    words: qsTr("fingerprint reader")
     offered: fingers.present ?? false
     onVisibleChanged: chosen = ""
 
@@ -125,7 +126,13 @@ Page {
 
     Rule { page: page }
 
-    SettingChoice { page: page; label: qsTr("Unlock screen"); setting: "fingerUnlock" }
+    SettingChoice {
+        page: page
+        label: qsTr("Unlock screen")
+        fullName: qsTr("Unlock the screen with a finger")
+        words: qsTr("fingerprint lock")
+        setting: "fingerUnlock"
+    }
 
     Label {
         objectName: "note"

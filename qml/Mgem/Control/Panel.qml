@@ -58,7 +58,9 @@ Item {
     /*! The number of the section that is shown. */
     property int current: 0
     /*! What is scrolled. */
-    readonly property alias view: view
+    readonly property Flickable view: finding ? results : pane
+    /*! Whether what a search found is shown in place of the section. */
+    readonly property bool finding: finder.text.trim() !== ""
 
     /*! Some settings, by name, were asked for. */
     signal changed(changes: var)
@@ -102,6 +104,17 @@ Item {
         displays.setMode(mode);
     }
 
+    /*! Takes the keyboard, for a setting to be searched for. */
+    function find() {
+        finder.takeFocus();
+        finder.select(finder.text.length);
+    }
+
+    /*! Shows the section again in place of what was found. */
+    function stopFinding() {
+        finder.text = "";
+    }
+
     /*! The sections, each with its pages and the programs, by name, that have a window of their own. */
     readonly property var sections: [
         { title: qsTr("Appearance"), pages: [look, windows], programs: [] },
@@ -123,10 +136,68 @@ Item {
         return page.offered && (sections?.[current]?.pages.includes(page) ?? false);
     }
 
+    // What can be searched for in a section, as PickList has items: its pages, their settings and its tools. Each has
+    // the item to go to, or the program of the tool, which has an item only while the section is shown.
+    function spotsIn(section: var, index: int): var {
+        const spots = [];
+        for (const page of section.pages.filter(page => page.offered)) {
+            spots.push({ name: page.title, detail: section.title, words: page.words, section: index, item: page });
+            for (const line of page.children) {
+                if (line instanceof SettingLine && line.offered && line.label !== "")
+                    spots.push({ name: line.fullName, detail: section.title + ", " + page.title, words: line.words,
+                        section: index, item: line });
+            }
+        }
+        for (const tool of toolsOf(section))
+            spots.push({ name: tool.name, detail: section.title, words: tool.about,
+                section: index, tool: tool.program });
+        return spots;
+    }
+
+    // All of them, known by their numbers.
+    readonly property var spots: {
+        const all = [];
+        if (finding)
+            sections.forEach((section, index) => all.push(...spotsIn(section, index)));
+        return all.map((spot, number) => Object.assign(spot, { value: String(number) }));
+    }
+
+    // Goes to one of the spots, marks its name for a moment and gives the keyboard to its first button or slider.
+    function go(spot: var) {
+        stopFinding();
+        current = spot.section;
+        const item = spot.item
+            ?? Array.from(place.children).find(part => part instanceof ToolPart && part.tool.program === spot.tool);
+        if (!item)
+            return;
+        if (sought)
+            sought.lit = false;
+        sought = item;
+        sought.lit = true;
+        glow.restart();
+        place.forceLayout();
+        showSought();
+        const first = item.nextItemInFocusChain(true);
+        let parent = first;
+        while (parent && parent !== item)
+            parent = parent.parent;
+        (parent ? first : pane).forceActiveFocus();
+    }
+
+    property Item sought: null
+    // Scrolls to what was searched for, with something of what stands above it.
+    function showSought() {
+        if (!sought)
+            return;
+        const top = Places.topIn(sought, pane.contentItem);
+        pane.contentY = pixels.snap(Math.max(0, Math.min(top - pane.height / 3, pane.contentHeight - pane.height)));
+    }
+    Timer { id: glow; interval: 2500; onTriggered: if (panel.sought) panel.sought.lit = false }
+
     // Whether something of an item in the section that is shown can be seen now.
     function isInView(item: Item): bool {
-        const top = Places.topIn(item, view.contentItem);
-        return top < view.contentY + view.height && top + item.height > view.contentY;
+        const top = Places.topIn(item, pane.contentItem);
+        return !finding && top < pane.contentY + pane.height && top + item.height > pane.contentY;
     }
 
     // Whether there is anything in a section for this computer.
@@ -143,13 +214,13 @@ Item {
             current = 0;
     }
 
-    /*! Scrolls until \a item, a part of the section that is shown, is in view. */
+    /*! Scrolls until \a item, a part of the section that is shown, is in section. */
     function reveal(item: Item) {
-        const top = Places.topIn(item, view.contentItem), room = 12;
-        if (top - room < view.contentY)
-            view.contentY = Math.max(0, top - room);
-        else if (top + item.height + room > view.contentY + view.height)
-            view.contentY = Math.max(0, Math.min(top + item.height + room, view.contentHeight) - view.height);
+        const top = Places.topIn(item, pane.contentItem), room = 12;
+        if (top - room < pane.contentY)
+            pane.contentY = Math.max(0, top - room);
+        else if (top + item.height + room > pane.contentY + pane.height)
+            pane.contentY = Math.max(0, Math.min(top + item.height + room, pane.contentHeight) - pane.height);
     }
 
     // What Tab goes to comes into view. A click is on something that is in view, and nothing is to move under it.
@@ -164,7 +235,7 @@ Item {
             reveal(focused);
     }
 
-    onCurrentChanged: view.contentY = 0
+    onCurrentChanged: pane.contentY = 0
 
     implicitWidth: Theme.fontSize * 50
     implicitHeight: pixels.snap(Theme.fontSize * 36)
@@ -176,6 +247,17 @@ Item {
         width: panel.pixels.snap(Theme.fontSize * 12)
         spacing: 8
 
+        TextBox {
+            id: finder
+            objectName: "finder"
+            width: parent.width
+            label: qsTr("Search the settings")
+            hint: qsTr("Search")
+            pixels: panel.pixels
+            onAccepted: results.choose()
+            Keys.onDownPressed: if (panel.finding) results.enter()
+        }
+
         Repeater {
             model: panel.sections.length
             Button {
@@ -185,15 +267,19 @@ Item {
                 visible: panel.hasParts(section)
                 width: list.width
                 text: section.title
-                checked: panel.current === index
+                checked: !panel.finding && panel.current === index
                 pixels: panel.pixels
-                onClicked: panel.current = index
+                onClicked: {
+                    panel.stopFinding();
+                    panel.current = index;
+                }
             }
         }
     }
 
     Flickable {
-        id: view
+        id: pane
+        visible: !panel.finding
         x: list.x + list.width + 20
         width: panel.width - x
         height: panel.pixels.snap(foot.y - 10)
@@ -202,7 +288,12 @@ Item {
         acceptedButtons: Qt.NoButton
         boundsBehavior: Flickable.StopAtBounds
         clip: true
-        onContentHeightChanged: returnToBounds()
+        onContentHeightChanged: {
+            returnToBounds();
+            // A page can get more lines a moment after it is shown.
+            if (glow.running)
+                Qt.callLater(panel.showSought);
+        }
         onHeightChanged: returnToBounds()
 
         PointHandler { id: press; acceptedButtons: Qt.AllButtons }
@@ -210,7 +301,7 @@ Item {
         Column {
             id: place
             y: 18
-            width: view.width - 18
+            width: pane.width - 18
             spacing: panel.pixels.snap(28)
 
             LookPage {
@@ -353,8 +444,31 @@ Item {
         }
     }
 
+    PickList {
+        id: results
+        objectName: "results"
+        x: pane.x
+        y: list.y
+        width: pane.width
+        height: pane.height - y
+        visible: panel.finding
+        clip: true
+        first: true
+        items: Search.found(panel.spots, finder.text)
+        pixels: panel.pixels
+        onChosen: value => panel.go(panel.spots[Number(value)])
+    }
+
+    Label {
+        objectName: "nothing"
+        x: pane.x
+        y: list.y + 8
+        visible: panel.finding && results.items.length === 0
+        text: qsTr("No setting is called that.")
+    }
+
     Rectangle {
-        y: view.height
+        y: pane.height
         width: panel.width
         height: panel.pixels.line
         color: Theme.ink

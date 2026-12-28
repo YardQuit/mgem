@@ -9,6 +9,10 @@ Column {
 
     /*! What the page is called, which stands above it. */
     property string title
+    /*! Other words to find it by. */
+    property string words
+    /*! Whether the name is shown dark, for a moment, as what was searched for. */
+    property bool lit: false
     /*! Whether there is anything on the page for this computer. */
     property bool offered: true
     /*! The settings, as Look.settings returns them. */
@@ -24,7 +28,10 @@ Column {
     spacing: 12
 
     Label {
+        id: name
         text: page.title
+        color: page.lit ? Theme.paper : Theme.ink
+        Lit { z: -1; on: page.lit; label: name; x: -4; y: -2 }
         font.bold: true
         Accessible.role: Accessible.Heading
     }

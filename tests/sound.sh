@@ -117,12 +117,12 @@ level() { grim -t ppm -g "639,628 324x1" - | tail -c 972 | od -An -v -tx1 -w3 | 
 mgem-control > /tmp/control.log 2>&1 &
 sleep 2
 read -r x y < <(hyprctl -j clients | jq -r '.[0].at | "\(.[0]) \(.[1])"')
-point $((x + 90)) $((y + 130)); click; sleep 1
+point $((x + 90)) $((y + 168)); click; sleep 1
 check "nor while its level is out of view" "$(listeners)" 0
-point $((x + 90)) $((y + 58)); click; sleep 0.3
+point $((x + 90)) $((y + 96)); click; sleep 0.3
 place_panel
 check "the microphone is not opened for the other pages" "$(listeners)" 0
-point 380 164; click; sleep 0.7
+point 380 202; click; sleep 0.7
 check "the page for the sound opens it" "$(listeners)" 1
 check "its level is shown" "$([ "$(level)" -gt 50 ] && echo yes)" yes
 point 937 588; click; sleep 0.5

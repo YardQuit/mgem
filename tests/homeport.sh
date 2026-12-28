@@ -37,7 +37,7 @@ titles() { hyprctl -j clients | jq -r '[.[].title] | sort | join(" ")'; }
 panel() {
     "$@" mgem-control > /dev/null 2>&1 & sleep 2
     read -r x y < <(hyprctl -j clients | jq -r '.[] | select(.class == "mgem-control") | "\(.at[0]) \(.at[1])"')
-    point $((x + 90)) $((y + 166)); click; sleep 0.5
+    point $((x + 90)) $((y + 204)); click; sleep 0.5
 }
 open_tool() { point $((x + 636)) $((y + $1)); click; sleep 1.5; }
 

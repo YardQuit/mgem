@@ -28,11 +28,13 @@ Page {
     }
 
     title: qsTr("Power")
+    words: qsTr("energy battery")
 
     SettingLine {
-        visible: page.battery !== null
+        offered: page.battery !== null
         page: page
         label: qsTr("Battery")
+        words: qsTr("charge laptop")
         Label {
             objectName: "battery"
             y: page.pixels.snap((parent.height - height) / 2)
@@ -51,6 +53,8 @@ Page {
     SettingLine {
         page: page
         label: qsTr("Profile")
+        fullName: qsTr("Power profile")
+        words: qsTr("performance saver energy")
         Repeater {
             model: [{ name: qsTr("Saver"), value: "saver" }, { name: qsTr("Balanced"), value: "balanced" },
                 { name: qsTr("Performance"), value: "performance" }].filter(choice => page.profiles.includes(choice.value))
@@ -73,9 +77,10 @@ Page {
     Rule { page: page }
 
     SettingLine {
-        visible: page.battery !== null
+        offered: page.battery !== null
         page: page
         label: qsTr("When unused")
+        words: qsTr("idle mains battery")
         Repeater {
             model: [{ name: qsTr("On mains"), value: "mains" }, { name: qsTr("On battery"), value: "battery" }]
             Button {
@@ -91,25 +96,32 @@ Page {
 
     component Wait: SettingSlider { page: page; unit: qsTr("min"); zero: qsTr("Never") }
 
-    Wait { label: qsTr("Dim after"); setting: page.source + "Dim" }
-    Wait { label: qsTr("Screen off"); setting: page.source + "Off" }
-    Wait { label: qsTr("Sleep after"); setting: page.source + "Sleep"; step: 5 }
+    Wait { label: qsTr("Dim after"); words: qsTr("screen idle brightness"); setting: page.source + "Dim" }
+    Wait { label: qsTr("Screen off"); words: qsTr("idle blank"); setting: page.source + "Off" }
+    Wait { label: qsTr("Sleep after"); words: qsTr("suspend idle"); setting: page.source + "Sleep"; step: 5 }
 
     Rule { page: page }
 
-    Wait { label: qsTr("Lock after"); setting: "lockAfter" }
-    SettingChoice { page: page; label: qsTr("Lock at sleep"); setting: "sleepLocks" }
+    Wait { label: qsTr("Lock after"); words: qsTr("screen idle password"); setting: "lockAfter" }
+    SettingChoice {
+        page: page
+        label: qsTr("Lock at sleep")
+        words: qsTr("suspend password")
+        setting: "sleepLocks"
+    }
     SettingChoice {
         page: page
         label: qsTr("Power button")
+        words: qsTr("shut down off")
         setting: "powerKey"
         choices: [{ name: qsTr("As the system"), value: "" }, { name: qsTr("Sleep"), value: "sleep" },
             { name: qsTr("Nothing"), value: "none" }]
     }
     SettingChoice {
-        visible: page.battery !== null
+        offered: page.battery !== null
         page: page
         label: qsTr("Closed lid")
+        words: qsTr("laptop suspend sleep")
         setting: "lid"
         choices: [{ name: qsTr("As the system"), value: "" }, { name: qsTr("Nothing"), value: "none" }]
     }

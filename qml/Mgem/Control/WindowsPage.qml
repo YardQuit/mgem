@@ -16,16 +16,25 @@ Page {
     SettingChoice {
         page: page
         label: qsTr("Focus")
+        words: qsTr("active hover mouse follow click")
         setting: "clickFocus"
         choices: [{ name: qsTr("By a click"), value: true }, { name: qsTr("Under the pointer"), value: false }]
     }
 
-    SettingSlider { page: page; label: qsTr("Dim the others"); setting: "dimOthers"; unit: "%"; zero: qsTr("Off") }
-    SettingSlider { page: page; label: qsTr("Gap"); setting: "gap" }
+    SettingSlider {
+        page: page
+        label: qsTr("Dim the others")
+        words: qsTr("inactive darker")
+        setting: "dimOthers"
+        unit: "%"
+        zero: qsTr("Off")
+    }
+    SettingSlider { page: page; label: qsTr("Gap"); words: qsTr("space distance margin tiling"); setting: "gap" }
 
     SettingLine {
         page: page
         label: qsTr("Title bars")
+        words: qsTr("strip grid decoration")
         Repeater {
             model: [{ name: qsTr("Strip"), setting: "stripTitles" }, { name: qsTr("Grid"), setting: "gridTitles" }]
             Button {
@@ -43,6 +52,7 @@ Page {
     SettingChoice {
         page: page
         label: qsTr("Firefox's title")
+        words: qsTr("browser title bar")
         setting: "firefoxTitle"
         choices: [{ name: qsTr("Its own"), value: false }, { name: qsTr("MGEM's"), value: true }]
     }
@@ -51,16 +61,20 @@ Page {
     SettingChoice {
         page: page
         label: qsTr("Own buttons")
+        fullName: qsTr("Programs' own buttons")
+        words: qsTr("close box title bar minimize")
         setting: "ownClose"
         choices: [{ name: qsTr("Close"), value: true }, { name: qsTr("None"), value: false }]
     }
 
     // Around the active window where there are no title bars.
-    SettingChoice { page: page; label: qsTr("Active frame"); setting: "activeFrame" }
+    SettingChoice { page: page; label: qsTr("Active frame"); words: qsTr("border focus"); setting: "activeFrame" }
 
     SettingColour {
         page: page
         label: qsTr("Its colour")
+        fullName: qsTr("Active frame's colour")
+        words: qsTr("border accent")
         setting: "frameColour"
         choices: [
             { name: qsTr("The theme's colour"), value: "theme" }, { name: qsTr("Ink"), value: "ink" },
@@ -69,5 +83,11 @@ Page {
         ].map(choice => Object.assign(choice, { colour: Look.frameColourOf(choice.value, page.colours) }))
     }
 
-    SettingSlider { page: page; label: qsTr("Its width"); setting: "frameWidth" }
+    SettingSlider {
+        page: page
+        label: qsTr("Its width")
+        fullName: qsTr("Active frame's width")
+        words: qsTr("border thickness")
+        setting: "frameWidth"
+    }
 }

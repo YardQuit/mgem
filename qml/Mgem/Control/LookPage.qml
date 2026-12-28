@@ -16,6 +16,7 @@ Page {
     signal picturesRequested
 
     title: qsTr("Look")
+    words: qsTr("theme colours style")
 
     Grid {
         id: swatches
@@ -46,6 +47,7 @@ Page {
     SettingChoice {
         page: page
         label: qsTr("Mode")
+        words: qsTr("dark light night")
         setting: "dark"
         choices: [{ name: qsTr("Light"), value: false }, { name: qsTr("Dark"), value: true }]
     }
@@ -53,6 +55,7 @@ Page {
     SettingColour {
         page: page
         label: qsTr("Desk colour")
+        words: qsTr("background desktop")
         setting: "deskColour"
         choices: [{ name: qsTr("The theme's colour"), value: "theme",
             colour: page.themes.find(theme => theme.id === page.values.theme)?.desk ?? Theme.accent }]
@@ -61,6 +64,7 @@ Page {
     SettingLine {
         page: page
         label: qsTr("Wallpaper")
+        words: qsTr("background picture image")
         Button {
             objectName: "wallpaper"
             text: qsTr("Choose...")
@@ -79,6 +83,8 @@ Page {
     SettingChoice {
         page: page
         label: qsTr("Its colours")
+        fullName: qsTr("Wallpaper's colours")
+        words: qsTr("background tint")
         setting: "wallpaperToned"
         choices: [{ name: qsTr("Its own"), value: false }, { name: qsTr("The theme's"), value: true }]
     }
@@ -86,6 +92,7 @@ Page {
     SettingLine {
         page: page
         label: qsTr("Font")
+        words: qsTr("typeface letters text")
         Button {
             objectName: "font"
             width: parent.width
@@ -95,14 +102,26 @@ Page {
         }
     }
 
-    SettingSlider { page: page; label: qsTr("Font size"); setting: "fontSize" }
-    SettingSlider { page: page; label: qsTr("Icon size"); setting: "iconSize"; step: 8 }
-    SettingSlider { page: page; label: qsTr("Corners"); setting: "corners" }
-    SettingSlider { page: page; label: qsTr("Shadow"); setting: "shadow"; unit: "%" }
+    SettingSlider {
+        page: page
+        label: qsTr("Font size")
+        words: qsTr("letters text bigger smaller")
+        setting: "fontSize"
+    }
+    SettingSlider {
+        page: page
+        label: qsTr("Icon size")
+        words: qsTr("bigger smaller")
+        setting: "iconSize"
+        step: 8
+    }
+    SettingSlider { page: page; label: qsTr("Corners"); words: qsTr("round radius border"); setting: "corners" }
+    SettingSlider { page: page; label: qsTr("Shadow"); words: qsTr("window depth"); setting: "shadow"; unit: "%" }
 
     SettingChoice {
         page: page
         label: qsTr("Documents")
+        words: qsTr("icons paper files")
         setting: "sheets"
         choices: [{ name: qsTr("1 sheet"), value: 1 }, { name: qsTr("2 sheets"), value: 2 },
             { name: qsTr("3 sheets"), value: 3 }]

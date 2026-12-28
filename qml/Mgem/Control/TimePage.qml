@@ -53,6 +53,7 @@ Page {
     SettingLine {
         page: page
         label: qsTr("Time zone")
+        words: qsTr("city clock")
         Button {
             objectName: "zone"
             width: parent.width - 4
@@ -66,6 +67,8 @@ Page {
     SettingLine {
         page: page
         label: qsTr("From network")
+        fullName: qsTr("Time from the network")
+        words: qsTr("ntp automatic set clock by hand")
         Repeater {
             model: [{ name: qsTr("On"), value: true }, { name: qsTr("Off"), value: false }]
             Button {
@@ -81,9 +84,11 @@ Page {
     }
 
     SettingLine {
-        visible: page.byHand
+        offered: page.byHand
         page: page
         label: qsTr("Set it to")
+        fullName: qsTr("Set the time")
+        words: qsTr("clock by hand")
         TextBox {
             id: box
             objectName: "moment"
