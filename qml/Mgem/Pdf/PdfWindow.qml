@@ -273,7 +273,7 @@ FrameWindow {
 
     // Asks for the name to save the document by.
     function askName() {
-        picker.save(folder, Listing.besideName(Listing.nameOf(Listing.uriOf(path)), qsTr(" copy")));
+        picker.save(folder, Listing.besideName(Listing.nameOf(Listing.uriOf(path)), ".copy"));
     }
 
     // Saves it as a file. \a how is as in read.py.

@@ -163,8 +163,9 @@ programs, scripts or other files.
 
 The fields of a form are tinted. Click one to fill it in, or press Tab to go from one to the next,
 over all pages; Space ticks a box, and Escape leaves a field as it was. Ctrl+Z takes back what you
-filled in, and Ctrl+S saves the form as a new PDF. What a form would do by a script, such as adding
-up numbers, does not happen, and a button that would send it is not pressed.
+filled in, and Ctrl+S saves the form as a new PDF, `letter.copy.pdf` for `letter.pdf` unless you
+give another name. What a form would do by a script, such as adding up numbers, does not happen, and
+a button that would send it is not pressed.
 
 Ctrl+H highlights the text you have selected. Ctrl+M writes a note to it, or, with nothing selected,
 puts a note on the page; from the menu under the right button the note goes where you clicked. Click
