@@ -6,6 +6,7 @@
 # "dev session", which gives it "point", "click" and "type".
 #   click_focus.sh pointer    where the focus follows the pointer
 #   click_focus.sh click      where it goes by a click, as when nothing was chosen
+#   click_focus.sh still      the first click in a window that opens under the pointer
 set -uo pipefail
 failed=0
 [ -e /run/.containerenv ] || { echo "This types into windows, so it runs only in the container." >&2; exit 2; }
@@ -15,6 +16,15 @@ check() {
 }
 # Types and tells what reached the terminal.
 typed() { : > /tmp/keys; sleep 0.2; type abc; sleep 0.2; cat /tmp/keys; }
+
+if [ "$1" = still ]; then
+    mkdir ~/box; echo one > ~/box/one.txt
+    point 353 228
+    mgem-files ~/box > /dev/null 2>&1 & sleep 2.5
+    double; sleep 1.5
+    check "a double click without moving the pointer opens a file" "$(hyprctl -j clients | jq -r '.[].title' | grep -c 'Open with')" 1
+    exit "$failed"
+fi
 
 mkdir -p ~/.config/mgem
 [ "$1" = pointer ] && echo '{"clickFocus": false}' > ~/.config/mgem/settings.json && sleep 1
@@ -37,7 +47,7 @@ check "a click on its title does the same" "$(typed)" abc
 
 # The menu of the desktop lies over the window, which must not take the click from it.
 point 370 200; click; click right; sleep 0.5; grim /mgem/.project/tools/check/tmp-click-menu.png 2> /dev/null
-point 450 527; click; sleep 1.8
+point 450 554; click; sleep 1.8
 check "a menu over the window takes the click" "$(hyprctl -j clients | jq -r '.[].class' | grep -c mgem-control)" 1
 grim /mgem/.project/tools/check/tmp-click-$1.png 2> /dev/null
 exit "$failed"

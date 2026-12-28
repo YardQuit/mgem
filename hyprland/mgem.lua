@@ -183,6 +183,19 @@ hl.on("window.open", function()
         { timeout = 100, type = "oneshot" })
 end)
 
+-- A window that opens under the pointer is told of it when the pointer moves, and a click before that
+-- goes to what was there. So the pointer is put where it is.
+hl.on("window.open", function(window)
+    hl.timer(function()
+        local place = hl.get_cursor_pos()
+        if not window.mapped or not place then return end
+        local x, y = place.x - window.at.x, place.y - window.at.y
+        if x >= 0 and y >= 0 and x < window.size.x and y < window.size.y then
+            hl.dispatch(hl.dsp.cursor.move({ x = place.x, y = place.y }))
+        end
+    end, { timeout = 100, type = "oneshot" })
+end)
+
 -- Hyprland leaves the keyboard with the desktop when a window is opened from there, and
 -- still calls the window used before the active one. mgem-shell sets desktop_used.
 hl.on("window.open", function(window)
