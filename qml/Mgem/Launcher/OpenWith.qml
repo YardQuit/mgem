@@ -189,7 +189,7 @@ Scope {
                     height: Theme.fontSize * 2.8
                     text: !asking.settled ? qsTr("Reading...")
                         : [qsTr("Kind of file: %1.").arg(Listing.shown(asking.known.name || asking.kind.type)),
-                            asking.kind.program ? qsTr("This may be a program. Whoever is chosen here may start it.")
+                            asking.kind.program ? qsTr("This may be a program. The program chosen here may start it.")
                                 : asking.known.usual === "" ? qsTr("No program is known for it.") : ""].join("\n")
                     elide: Text.ElideRight
                     maximumLineCount: 2
@@ -219,7 +219,7 @@ Scope {
                     x: 21
                     y: win.pixels.snap(finder.y + finder.height + 16)
                     visible: asking.programs.length > 0 && !asking.kind.program
-                    text: qsTr("Always open this kind of file so")
+                    text: qsTr("Always use it for this kind of file")
                     checked: asking.always
                     pixels: win.pixels
                     onClicked: asking.always = !asking.always

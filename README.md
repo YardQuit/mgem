@@ -147,7 +147,7 @@ Trash are under the right button.
 
 "Open with..." there opens a file, or several of one kind, with a program that you choose. The usual
 one stands first, then those that say they open this kind of file, then all others that take files;
-type a part of a name to find one. "Always open this kind of file so" makes it the usual one. That is
+type a part of a name to find one. "Always use it for this kind of file" makes it the usual one. That is
 kept in `~/.config/mimeapps.list`, which other desktops read too, so it holds there as well unless
 they have a list of their own. Should you have a `mgem-mimeapps.list` or `hyprland-mimeapps.list` in
 `~/.config`, what it says goes first, and MGEM tells you so. The window also comes when you open a
