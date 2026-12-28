@@ -1217,9 +1217,11 @@ forget() {
     check "a signature that was kept can be forgotten" "$(ls -A "${file%/*}")" ""
     type -k Return; sleep 0.5; check "there is nothing to place then" "$(titles)" "Draw signature,plain.pdf"
     point 488 551; click; type -k Escape; sleep 0.4; check "or to keep" "$(titles) $(ls -A "${file%/*}")" "plain.pdf "
-    echo '{"shape":2,"strokes":[[[0,0],[9,1]]]}' > "$file"; draw; type -k Return; sleep 0.5
-    check "what is no signature is not shown" "$(titles)" "Draw signature,plain.pdf"; type -k Escape
-    rm "$file"; chmod 500 "${file%/*}"; draw; drag 450 350 550 420; point 488 551; click; sleep 0.6; seen pdf-unkept 0 0 > /dev/null
+    echo '{"shape":2,"strokes":[[[0,0],[9,1]]]}' > "$file"; echo 1 > "$file.new"; draw; type -k Return; sleep 0.5
+    check "what is no signature is not shown" "$(titles)" "Draw signature,plain.pdf"
+    point 569 551; click; sleep 0.6; type -k Escape; sleep 0.4
+    check "but forgotten, with what was left of writing it" "$(ls -A "${file%/*}")" ""
+    chmod 500 "${file%/*}"; draw; drag 450 350 550 420; point 488 551; click; sleep 0.6; seen pdf-unkept 0 0 > /dev/null
     check "nor is one kept where nothing can be written" "$(ls -A "${file%/*}")" ""
     chmod 700 "${file%/*}"; check "there are no complaints" "$(complaints)" ""
 }

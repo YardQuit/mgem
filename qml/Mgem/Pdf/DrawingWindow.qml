@@ -28,10 +28,14 @@ FrameWindow {
 
     /*! Shows the window, with the signature that was kept. */
     function open() {
+        // Another window may have kept or forgotten one since.
+        reading.reload();
         const drawing = Drawing.read(reading.text());
         lines = drawing ? Drawing.linesIn(drawing, Drawing.within(drawing.shape,
             [20, 20, paper.width - 40, paper.height - 40])) : [];
-        stored = kept = drawing !== null;
+        kept = drawing !== null;
+        // Also one that cannot be read, as what was drawn is in it.
+        stored = reading.text() !== "";
         trouble = "";
         visible = true;
         paper.forceActiveFocus();
@@ -74,7 +78,8 @@ FrameWindow {
 
     FileView {
         id: reading
-        path: win.visible ? "" : win.file
+        path: win.file
+        preload: false
         blockAllReads: true
         printErrors: false
     }
@@ -82,8 +87,11 @@ FrameWindow {
     Process {
         id: writing
         property string text
-        command: text ? ["/usr/bin/sh", "-c", 'umask 077 && mkdir -p "${1%/*}" && rm -f "$1.new" && cat > "$1.new" '
-            + '&& mv "$1.new" "$1"', "sh", win.file] : ["/usr/bin/rm", "-f", win.file]
+        // Nothing of it stays when it cannot be written whole, or when the window is ended meanwhile.
+        command: text ? ["/usr/bin/sh", "-c", 'umask 077; trap \'rm -f "$1.new"\' EXIT; trap "exit 1" HUP INT TERM; '
+            + 'mkdir -p "${1%/*}" && rm -f "$1.new" && cat > "$1.new" '
+            + '&& [ "$(wc -c < "$1.new")" = "$2" ] && mv "$1.new" "$1"', "sh", win.file, String(text.length)]
+            : ["/usr/bin/rm", "-f", win.file, win.file + ".new"]
         stdinEnabled: true
         onStarted: {
             write(text);
