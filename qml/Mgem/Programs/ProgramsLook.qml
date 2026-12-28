@@ -25,7 +25,7 @@ import "Kitty.js" as Kitty
 
     Programs that draw a title bar themselves are told there too which buttons it has.
 
-    Firefox is told in its profiles whether it has the desktop's title bar.
+    Firefox and Ladybird are told in their profiles whether they have the desktop's title bar.
 */
 Scope {
     id: look
@@ -75,7 +75,7 @@ Scope {
     onChoicesChanged: Qt.callLater(tell)
     Component.onCompleted: {
         tell();
-        firefox.tell();
+        browsers.tell();
     }
 
     GeneratedFile {
@@ -85,19 +85,19 @@ Scope {
     }
 
     // At each start too, for profiles that are new.
-    readonly property bool firefoxTitle: values.firefoxTitle
+    readonly property bool browserTitle: values.browserTitle
     // Later, when the command has it too.
-    onFirefoxTitleChanged: Qt.callLater(firefox.tell)
+    onBrowserTitleChanged: Qt.callLater(browsers.tell)
 
     Process {
-        id: firefox
+        id: browsers
         property bool again: false
         function tell() {
             again = running;
             running = true;
         }
-        command: ["/usr/bin/python3", "-I", Qt.resolvedUrl("firefox.py").toString().replace("file://", ""),
-            look.firefoxTitle ? "desktop" : "own"]
+        command: ["/usr/bin/python3", "-I", Qt.resolvedUrl("browsers.py").toString().replace("file://", ""),
+            look.browserTitle ? "desktop" : "own"]
         onExited: {
             if (again)
                 Qt.callLater(tell);

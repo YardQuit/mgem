@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Checks in a real MGEM session that the setting reaches Firefox's profile at once, and that
+# Checks in a real MGEM session that the setting reaches the profiles of Firefox and Ladybird at once, and that
 # the Control Panel has it. Runs inside a session, started by "dev session".
 set -uo pipefail
 failed=0
@@ -11,12 +11,18 @@ check() {
 }
 settings() { mkdir -p ~/.config/mgem; echo "$1" > ~/.config/mgem/settings.json; sleep 1.5; }
 base=~/.config/mozilla/firefox
-mkdir -p $base/one
+bird=~/.config/Ladybird/Profiles/default
+mkdir -p $base/one $bird
+draws() { grep -o 'decorations.*' $bird/Settings.json; }
 printf '[Profile0]\nIsRelative=1\nPath=one\n' > $base/profiles.ini
 settings '{ }'
 check "MGEM's when nothing was chosen" "$(cat $base/one/user.js)" 'user_pref("browser.tabs.inTitlebar", 0); // MGEM'
-settings '{"firefoxTitle": false}'
+settings '{"browserTitle": false}'
 check "its own again" "$(ls -A $base/one)" ""
+check "and Ladybird's" "$(draws)" 'decorations": true}}'
+settings '{"browserTitle": true}'
+check "MGEM's for Ladybird" "$(draws)" 'decorations": false}}'
+settings '{"browserTitle": false}'
 # The shell as at the next login. What it writes meanwhile, if only for a moment, is seen by its new file.
 login() {
     for process in /proc/[0-9]*; do
@@ -32,5 +38,5 @@ login
 check "a new profile has MGEM's from the next login" "$(cat $base/one/user.js)" 'user_pref("browser.tabs.inTitlebar", 0); // MGEM'
 mgem-control > /dev/null 2>&1 & sleep 1.5
 point 700 400; outer pointer scroll 500; sleep 0.8
-grim /mgem/.project/tools/check/tmp-firefox.png
+grim /mgem/.project/tools/check/tmp/browsers.png
 exit "$failed"

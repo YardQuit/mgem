@@ -271,7 +271,7 @@ Item {
         function test_search_by_other_words_data() {
             return ["hover", "monitor zoom", "suspend", "microphone", "background", "language", "browser", "fahrenheit"]
                 .map((words, index) => ({ tag: words,
-                    found: ["Focus", "Scale", "Sleep after", "Input", "Desk colour", "Layouts", "Firefox's title", undefined][index] }));
+                    found: ["Focus", "Scale", "Sleep after", "Input", "Desk colour", "Layouts", "Browsers' title", undefined][index] }));
         }
 
         function test_search_by_other_words(row) {
@@ -313,10 +313,10 @@ Item {
             verify(!findChild(panel, "clickFocus-true").checked);
         }
 
-        function test_firefox() {
+        function test_browsers() {
             panel.current = 0;
-            press("firefoxTitle-false");
-            compare(scene.asked, { firefoxTitle: false });
+            press("browserTitle-false");
+            compare(scene.asked, { browserTitle: false });
             compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0);
         }
 

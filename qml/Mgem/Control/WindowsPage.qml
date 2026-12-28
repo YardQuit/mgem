@@ -48,12 +48,12 @@ Page {
         }
     }
 
-    // From the next start of Firefox.
+    // In Firefox and Ladybird, from their next start.
     SettingChoice {
         page: page
-        label: qsTr("Firefox's title")
-        words: qsTr("browser title bar")
-        setting: "firefoxTitle"
+        label: qsTr("Browsers' title")
+        words: qsTr("firefox ladybird title bar")
+        setting: "browserTitle"
         choices: [{ name: qsTr("Its own"), value: false }, { name: qsTr("MGEM's"), value: true }]
     }
 
