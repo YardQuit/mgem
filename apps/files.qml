@@ -18,8 +18,10 @@ ShellRoot {
         form: mode.form
         corner: mode.corner
         fileView: settings.values.fileView
+        order: settings.values.fileOrder
         oneClick: settings.values.oneClick
         folder: Quickshell.env("MGEM_FOLDER")
+        onOrderRequested: order => notice = settings.save({ fileOrder: order })
         onWallpaperChosen: path => notice = settings.save({ wallpaper: path })
         onEjectRequested: folder => ejecting.createObject(window, { drive: Listing.driveOf(folder), folder: folder })
         onProgramWanted: (uris, failed) => openWith.ask(uris, failed)

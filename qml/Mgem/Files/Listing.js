@@ -238,10 +238,14 @@ function parse(output, places) {
 const orders = {
     name: () => 0,
     date: (a, b) => b.modified - a.modified,
-    size: (a, b) => b.size - a.size
+    size: (a, b) => b.size - a.size,
+    type: (a, b) => (a.type > b.type) - (a.type < b.type)
 };
 
-/** Returns the items in the order "name", "date" or "size", folders first. The newest and largest come first. */
+/**
+ * Returns the items in the order "name", "date", "size" or "type", folders first. The newest and largest come first,
+ * and those that are alike go by name.
+ */
 function sorted(items, order) {
     return [...items].sort((a, b) => b.folder - a.folder || orders[order](a, b) || a.key.localeCompare(b.key)
         || (a.uri < b.uri ? -1 : 1));

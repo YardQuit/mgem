@@ -25,9 +25,12 @@ FrameWindow {
         \a failed, or the person wants to choose one.
     */
     signal programWanted(uris: var, failed: bool)
+    /*! The person wants the files sorted by something else. */
+    signal orderRequested(order: string)
 
     readonly property string home: places.home
     readonly property bool atTop: folder === home || folder.replace(/\/$/, "") === Listing.driveOf(folder) || Listing.parentOf(folder) === ""
+    /*! What the files are sorted by: "name", "date", "size" or "type". */
     property string order: "name"
     /*! How files are shown, as in FileGrid. */
     property alias fileView: grid.fileView
@@ -126,7 +129,7 @@ FrameWindow {
         height: implicitHeight
         grid: grid
         order: win.order
-        onOrderRequested: order => win.order = order
+        onOrderRequested: order => win.orderRequested(order)
     }
 
     FileGrid {
@@ -188,9 +191,10 @@ FrameWindow {
         MenuItem { text: "Empty Trash..."; present: win.inTrash; enabled: reader.items.length > 0; onTriggered: changes.emptyTrash() }
         MenuItem { text: "Select all"; keys: "^A"; enabled: reader.items.length > 0; onTriggered: grid.selectAll() }
         MenuItem { line: true }
-        MenuItem { text: "Sort by name"; checked: win.order === "name"; onTriggered: win.order = "name" }
-        MenuItem { text: "Sort by date"; checked: win.order === "date"; onTriggered: win.order = "date" }
-        MenuItem { text: "Sort by size"; checked: win.order === "size"; onTriggered: win.order = "size" }
+        MenuItem { text: "Sort by name"; checked: win.order === "name"; onTriggered: win.orderRequested("name") }
+        MenuItem { text: "Sort by date"; checked: win.order === "date"; onTriggered: win.orderRequested("date") }
+        MenuItem { text: "Sort by size"; checked: win.order === "size"; onTriggered: win.orderRequested("size") }
+        MenuItem { text: "Sort by type"; checked: win.order === "type"; onTriggered: win.orderRequested("type") }
         MenuItem { line: true }
         MenuItem {
             text: "Hidden files"

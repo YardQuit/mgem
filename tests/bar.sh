@@ -82,8 +82,11 @@ choices() {
     point 140 14; click; point 170 276; click; sleep 1
     check "files are shown as a detailed list" "$(jq -r .fileView ~/.config/mgem/settings.json)" details
     picture details
+    point 140 14; click; sleep 0.4; picture view; point 170 417; click; sleep 1
+    check "files are sorted by type" "$(jq -r .fileOrder ~/.config/mgem/settings.json)" type
+    picture type
     point 140 14; click; point 170 250; click; sleep 1; picture list
-    point 140 14; click; point 170 313; click; sleep 0.5
+    point 140 14; click; point 170 454; click; sleep 0.5
     check "dark mode is switched" "$(jq .dark ~/.config/mgem/settings.json)" true
     grim /tmp/dark.png
 

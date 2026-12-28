@@ -256,6 +256,12 @@ PanelWindow {
         onTriggered: win.settings.save({ fileView: fileView })
     }
 
+    component FileOrderItem: MenuItem {
+        required property string order
+        checked: win.settings.values.fileOrder === order
+        onTriggered: win.settings.save({ fileOrder: order })
+    }
+
     readonly property MenuItem line: MenuItem { line: true }
     readonly property list<MenuItem> workspaceItems: [
         MenuItem { heading: true; text: qsTr("Workspace mode") },
@@ -272,11 +278,17 @@ PanelWindow {
         },
         MenuItem { line: true }
     ]
-    readonly property list<MenuItem> fileViewItems: [
+    readonly property list<MenuItem> fileItems: [
         MenuItem { heading: true; text: qsTr("Show files as") },
         FileViewItem { text: qsTr("Icons"); fileView: "icons" },
         FileViewItem { text: qsTr("List"); fileView: "list" },
         FileViewItem { text: qsTr("Detailed list"); fileView: "details" },
+        MenuItem { line: true },
+        MenuItem { heading: true; text: qsTr("Sort files by") },
+        FileOrderItem { text: qsTr("Name"); order: "name" },
+        FileOrderItem { text: qsTr("Date"); order: "date" },
+        FileOrderItem { text: qsTr("Size"); order: "size" },
+        FileOrderItem { text: qsTr("Type"); order: "type" },
         MenuItem { line: true }
     ]
     readonly property MenuItem darkItem: MenuItem {
@@ -287,7 +299,7 @@ PanelWindow {
 
     BarMenu {
         id: viewMenu
-        items: [].concat(Array.from(win.workspaceItems), Array.from(win.fileViewItems), win.darkItem)
+        items: [].concat(Array.from(win.workspaceItems), Array.from(win.fileItems), win.darkItem)
     }
 
     // The menus of the program in use. They are made anew only when their number changes.

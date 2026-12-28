@@ -213,6 +213,9 @@ TestCase {
         compare(names("date"), "z b10.txt .A.txt b9.txt");
         compare(names("size"), "z b9.txt .A.txt b10.txt");
         compare(items[0].name, "b10.txt");
+        const kinds = [file("b.txt", "text/plain", {}), file("c.png", "image/png", {}), file("a.txt", "text/plain", {}),
+                       file("y", "inode/directory", { kind: "directory" }), file("d.pdf", "application/pdf", {})];
+        compare(Listing.sorted(kinds, "type").map(item => item.name).join(" "), "y d.pdf c.png a.txt b.txt");
     }
 
     function test_summary() {

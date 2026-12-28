@@ -31,6 +31,7 @@ const settingRules = {
     wallpaper: { value: "", form: path },
     wallpaperToned: { value: false },
     fileView: { value: "icons", form: /^(icons|list|details)$/ },
+    fileOrder: { value: "name", form: /^(name|date|size|type)$/ },
     oneClick: { value: false },
     textWrap: { value: true },
     textNumbers: { value: true },
