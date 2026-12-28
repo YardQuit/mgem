@@ -92,7 +92,7 @@ const colourRules = {
         frame: { value: "#ff5a1f", form: colour }
     },
     dark: {
-        paper: { value: "#151916", form: colour },
+        paper: { value: "#080d15", form: colour },
         ink: { value: "#e6ebe7", form: colour },
         desk: { value: "#1f4a2c", form: colour },
         accent: { value: "#3fa662", form: colour },
