@@ -15,6 +15,8 @@ Scope {
     required property string script
     /*! Whether something is being done. */
     readonly property bool busy: job !== null
+    /*! Whether the script is there, which it is for a while after it was told to end. */
+    readonly property bool running: process.running
 
     // { request, then } of what is being done.
     property var job: null

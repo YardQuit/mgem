@@ -147,6 +147,32 @@ ListWindow {
             act(action, key, action === "send" ? { server: server } : {});
     }
 
+    /*! It was left, and nothing that it had asked for is running any more. */
+    signal left
+
+    property bool leaving: false
+    readonly property bool resting: !gpgKeeper.running && !sshKeeper.running
+
+    /*! Closes the window, and ends what is being done in a way that lets it clean up. */
+    function leave() {
+        if (leaving)
+            return;
+        leaving = true;
+        visible = false;
+        if (resting) {
+            left();
+            return;
+        }
+        for (const keeper of Object.values(keepers))
+            keeper.stop();
+        patience.start();
+    }
+
+    onRestingChanged: if (leaving && resting) left()
+
+    // Longer than gpg gets to end by itself.
+    Timer { id: patience; interval: 8000; onTriggered: win.left() }
+
     // Goes back to the name of a new key, as it was typed.
     function nameAgain() {
         step = "name";

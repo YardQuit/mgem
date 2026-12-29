@@ -11,6 +11,7 @@
 #   own_keys_window.sh secret     a file with the secret part of somebody's key
 #   own_keys_window.sh ssh        making, copying, renewing and deleting an SSH key
 #   own_keys_window.sh sshtake    taking in one, and what is shown when gpg cannot be asked
+#   own_keys_window.sh close      closing the window while something is being done
 #   own_keys_window.sh keeper     what is asked after something was stopped
 #   own_keys_window.sh reminder   what the session tells of
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session", which gives it "point", "click"
@@ -195,6 +196,25 @@ sshtake)
     check "the SSH keys are there when those of gpg cannot be read" "$(timeout 3 wl-paste -n | cut -d' ' -f1,3-)" \
         "ssh-ed25519 Kim"
     chmod 700 "$GNUPGHOME" ;;
+close)
+    new_ssh_key k Kim; before="$(md5sum < "$HOME/.ssh/k")"
+    copies() { find "$XDG_RUNTIME_DIR" -path '*mgem-*' -name key | wc -l; }
+    folders() { find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'mgem-keys-*' | wc -l; }
+    at_work() { cat /proc/[0-9]*/cmdline 2> /dev/null | tr '\0' ' ' | grep -c -e "$HOME/[p]inentry" -e '/Keys/[a-z]*[.]py'; }
+    close() { hyprctl eval "hl.dispatch(hl.dsp.window.close({ window = 'class:mgem-keys' }))" > /dev/null; }
+    words wait; open_window; row 0; main; deed 3; main
+    soon "the password is asked for" 1 asked
+    check "with no copy of the key" "$(copies)" 0
+    close; soon "closing the window ends it all" "0 " eval 'echo "$(at_work) $(titles)"'
+    check "and the key is as it was" "$(copies) $(md5sum < "$HOME/.ssh/k")" "0 $before"
+    # A server that takes the question and says nothing.
+    python3 -c 'import socket, time
+with socket.create_server(("127.0.0.1", 11371)) as server:
+    time.sleep(60)' & serving=$!
+    open_window; row 3; sleep 0.4; type "bo@example.org" -k Return
+    soon "a server is asked, by a gpg with a folder of its own" 1 folders
+    close; sleep 0.3; check "the window is gone at once" "$(titles)" ""
+    soon "and the folder when gpg has ended" "0 0" eval 'echo "$(folders) $(at_work)"' ;;
 keeper)
     # A script that still answers when it is told to end, and one more question before it has.
     cat > "$HOME/slow.py" <<'PY'

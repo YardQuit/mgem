@@ -11,7 +11,10 @@ ShellRoot {
     Settings { id: config }
 
     KeysWindow {
+        id: keys
         settings: config
-        onFinished: Qt.quit()
+        // Quitting at once would kill what is being done, and leave what that has half done.
+        onFinished: keys.leave()
+        onLeft: Qt.quit()
     }
 }
