@@ -3,6 +3,7 @@
 #
 # Opens a window on a folder, the home folder when none is given:
 #   mgem-files [folder]
+[ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
 folder="${1:-$HOME}"
 case "$folder" in -*) folder="./$folder" ;; esac
 MGEM_FOLDER=$(LC_ALL=C.UTF-8 gio info --attributes=standard::type "$folder" | sed -n '/^uri: /{s///p;q}')

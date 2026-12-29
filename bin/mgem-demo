@@ -3,6 +3,7 @@
 #
 # Opens a window that shows a part of MGEM's toolkit:
 #   mgem-demo [frame|icons|controls]
+[ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
 part="${1:-frame}"
 case "$part" in
     frame | icons | controls) ;;

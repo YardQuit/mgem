@@ -3,6 +3,7 @@
 #
 # Shows a picture, or all of those in a folder. Without either it is the folder for pictures:
 #   mgem-pictures [file or folder]
+[ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
 given="${1-}" MGEM_FOLDER= MGEM_PICTURE=
 if [ -n "$given" ]; then
     case "$given" in -*) given="./$given" ;; esac

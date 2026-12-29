@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Starts the MGEM desktop. The login screen runs this.
+[ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
 state="${XDG_STATE_HOME:-$HOME/.local/state}/mgem"
 # The folders are there from the start, so that a file made in them is noticed.
 mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/mgem" "$state"

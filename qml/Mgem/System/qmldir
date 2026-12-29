@@ -6,3 +6,6 @@ Kept 1.0 Kept.qml
 NameRules 1.0 NameRules.js
 Service 1.0 Service.qml
 ServiceRules 1.0 ServiceRules.js
+Release 1.0 Release.qml
+ReleaseRules 1.0 ReleaseRules.js
+SystemFacts 1.0 SystemFacts.qml

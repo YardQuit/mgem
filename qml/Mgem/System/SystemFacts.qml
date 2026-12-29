@@ -7,9 +7,11 @@ Process {
     /*! What is known, by name. */
     property var facts: ({})
 
+    // Process takes no children.
+    readonly property Release release: Release {}
+
     command: ["sh", "-c", `
         say() { [ -z "$2" ] || printf '%s=%s\\n' "$1" "$2"; }
-        say mgem "$(rpm -q --qf '%{version}' mgem 2>/dev/null | grep -v 'not installed')"
         say hyprland "$(hyprctl version 2>/dev/null | sed -n '1s/^Hyprland \\([^ ]*\\).*/\\1/p')"
         say system "$(. /etc/os-release && echo "$PRETTY_NAME")"
         say kernel "$(uname -r)"
@@ -22,7 +24,7 @@ Process {
     running: true
     stdout: StdioCollector {
         onStreamFinished: {
-            const found = {};
+            const found = { mgem: release.line };
             for (const row of text.split("\n")) {
                 const at = row.indexOf("=");
                 if (at > 0)

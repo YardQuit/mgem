@@ -3,6 +3,7 @@
 #
 # Shows a PDF, or asks for one:
 #   mgem-pdf [file]
+[ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
 given="${1-}" MGEM_PDF=
 if [ -n "$given" ]; then
     case "$given" in -*) given="./$given" ;; esac

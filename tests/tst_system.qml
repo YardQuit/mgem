@@ -175,4 +175,13 @@ TestCase {
             "The name was not changed: Read-only file system");
         compare(NameRules.reason(""), "The name could not be changed.");
     }
+
+    function test_the_release_file_is_read() {
+        const text = "# Written by the package.\nversion=0.0.1\nbuild=12\ncommit=1a2b3c4\ndate=2026-12-29\n";
+        const read = ReleaseRules.read(text);
+        compare(read, { version: "0.0.1", build: "12", commit: "1a2b3c4", date: "2026-12-29" });
+        compare(ReleaseRules.build(read), "12, commit 1a2b3c4, 2026-12-29");
+        compare(ReleaseRules.read(""), { version: "", build: "", commit: "", date: "" });
+        compare(ReleaseRules.build(ReleaseRules.read("version=1\nbuild=\nother=x\n__proto__=y")), "");
+    }
 }

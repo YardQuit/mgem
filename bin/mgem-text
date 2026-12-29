@@ -3,6 +3,7 @@
 #
 # Opens a text to edit it, or an empty one. A file that is not there is made when it is saved:
 #   mgem-text [file]
+[ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
 case "${1:-}" in
     "" | /* | *://*) file="${1:-}" ;;
     *) file="$PWD/$1" ;;

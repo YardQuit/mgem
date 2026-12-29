@@ -1,7 +1,8 @@
 # Built by packaging/build-rpm.sh, which sets snapshot for a build between
-# releases.
+# releases, and the number, commit and date of what is built.
+%global release_version 0.0.1
 Name:           mgem
-Version:        0.0.1%{?snapshot}
+Version:        %{release_version}%{?snapshot}
 Release:        1%{?dist}
 Summary:        Desktop for Hyprland with the character of GEM
 License:        GPL-3.0-or-later
@@ -93,6 +94,9 @@ install -Dpm 0644 -t %{buildroot}%{_prefix}/lib/systemd/user session/mgem-sessio
 install -Dpm 0755 -t %{buildroot}%{_bindir} bin/mgem bin/mgem-*
 install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/apps apps/*.qml
 install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/themes themes/*.json
+# What About and --version read.
+printf '%%s\n' '# Written by packaging/mgem.spec.' 'version=%{release_version}' 'build=%{?build_number}' \
+    'commit=%{?build_commit}' 'date=%{?build_date}' > %{buildroot}%{_datadir}/mgem/release
 
 %files
 %license LICENSE

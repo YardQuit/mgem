@@ -344,6 +344,12 @@ workspace and the title bars are at the end of the program's View. Click the
 desktop to get the desktop's own menus back. The right button in the window has
 the same items.
 
+## Version
+
+In a terminal, `mgem-files --version` and the like, or `mgem --version`, print
+the version and build on one line. Run from the source tree they say "from
+source". The Control Panel shows the same under About.
+
 ## Network and Bluetooth
 
 `mgem-network` and `mgem-bluetooth`, also in the Desk menu and in the Control Panel under

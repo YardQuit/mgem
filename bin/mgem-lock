@@ -8,6 +8,7 @@
 #
 # One lock screen runs at a time. If it crashes, Hyprland keeps the session hidden and
 # a new one is started. Super+Escape does that too, when this script is gone as well.
+[ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
 set -uo pipefail
 guard="${XDG_RUNTIME_DIR:?}/mgem-lock.guard"
 locked="$XDG_RUNTIME_DIR/mgem-locked"

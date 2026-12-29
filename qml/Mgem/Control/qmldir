@@ -23,7 +23,6 @@ internal SettingColour SettingColour.qml
 internal SettingLine SettingLine.qml
 internal SettingSlider SettingSlider.qml
 internal SettingTitle SettingTitle.qml
-internal SystemFacts SystemFacts.qml
 internal WindowsPage WindowsPage.qml
 internal SoundPage SoundPage.qml
 internal VolumeLine VolumeLine.qml

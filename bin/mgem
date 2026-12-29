@@ -15,17 +15,37 @@
 #   mgem launch         open the box to start a program, or close it
 #   mgem launch ID      start the program with this .desktop file, named without its ending
 #   mgem eject FOLDER   let the drive go that this folder is on, to take it out
+#   mgem --version      print the version and the build
 own="${XDG_DATA_HOME:-$HOME/.local/share}/mgem/themes"
 shipped=/usr/share/mgem/themes
 
 usage() {
-    sed -n '4,17s/^# //p' "$0" >&2
+    sed -n '4,18s/^# //p' "$0" >&2
     exit 2
 }
 
 fail() {
     echo "mgem: $1" >&2
     exit 1
+}
+
+# Prints which MGEM this is for the program of this name, from the file that the package writes
+# beside its other files. In the source tree there is none.
+version() {
+    release="${0%/*}/../share/mgem/release"
+    if [ ! -f "$release" ]; then
+        echo "$1, MGEM from source"
+        return
+    fi
+    awk -F= -v line="$1, MGEM" '
+        { told[$1] = $2 }
+        END {
+            line = line " " told["version"]
+            if (told["build"] != "") line = line ", build " told["build"]
+            if (told["commit"] != "") line = line ", commit " told["commit"]
+            if (told["date"] != "") line = line ", " told["date"]
+            print line
+        }' "$release"
 }
 
 list_themes() {
@@ -49,6 +69,8 @@ tell() {
 }
 
 case "$1:$#" in
+    --version:1) version mgem ;;
+    --version:2) version "$2" ;;
     theme:1) list_themes ;;
     theme:2)
         case "$2" in
