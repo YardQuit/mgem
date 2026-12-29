@@ -201,3 +201,13 @@ function secretOf(secret) {
     return { "password": qsTr("Password"), "cert-pass": qsTr("Password of the key"),
         "http-proxy-password": qsTr("Password of the proxy") }[secret] ?? qsTr("What the server asks for");
 }
+
+/** Returns whether a line of "gdbus monitor" about NetworkManager can mean that a VPN came up or went down. */
+function concerns(line) {
+    return /'ActiveConnections'|\.Connection\.Active|NetworkManager is owned|does not have an owner/.test(line);
+}
+
+/** Returns whether a VPN is up, by the lines of nmcli with the kind and the state of each connection in use. */
+function isUp(text) {
+    return /^(vpn|wireguard):activated$/m.test(text);
+}

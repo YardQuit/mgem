@@ -110,6 +110,7 @@ PanelWindow {
         cells: [
             { id: "doing", text: win.doing },
             { id: "awake", text: win.awake ? qsTr("Awake") : "" },
+            { id: "vpn", text: win.status.vpn },
             { id: "layout", text: win.layouts.text },
             { id: "volume", icon: win.status.volumeIcon, text: win.status.volume,
                 spoken: win.status.volume ? qsTr("Volume %1").arg(win.status.volume) : qsTr("Muted") },
@@ -145,6 +146,8 @@ PanelWindow {
                 volumePopup.openUnder(item);
             else if (id === "layout")
                 win.layouts.next();
+            else if (id === "vpn")
+                win.start("mgem-vpn");
             else if (id === "awake")
                 win.awakeRequested(false);
             else if (id === "doing")

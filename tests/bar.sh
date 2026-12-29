@@ -104,7 +104,7 @@ hidden() {
     check "switched off, it is gone" "$(applet)" 0
     set_hidden ""
     check "and it comes back" "$(applet)" 30
-    set_hidden "workspaces,layout,volume,battery,clock,awake,applet:probe"
+    set_hidden "workspaces,vpn,layout,volume,battery,clock,awake,applet:probe"
     check "all parts can be left out" "$(applet) $(at_right)" "0 nothing"
     point 30 14; click
     check "the menus stay" "$(lit)" Desk

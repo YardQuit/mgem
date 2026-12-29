@@ -5,6 +5,8 @@
 # asks NetworkManager. tests/vpn.py tests that one.
 #   vpn_window.sh use      connecting, a password, settings, removing
 #   vpn_window.sh import   a file
+#   vpn_window.sh stuck    the same with an nmcli that hangs
+#   vpn_window.sh bar      the sign in the menu bar, with stand-ins for gdbus and nmcli
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session", which gives
 # it "point", "click" and "type".
 set -uo pipefail
@@ -19,6 +21,7 @@ MADE_UP="$(mktemp -d)"; export MADE_UP
 told() { # what was asked for since the last time
     sleep 0.5; paste -sd, "$MADE_UP/told" 2> /dev/null; rm -f "$MADE_UP/told"
 }
+windows() { hyprctl -j clients | jq '[.[] | select(.class == "mgem-vpn")] | length'; }
 # A place in the newest window of the program, from its corner.
 at() {
     local x y
@@ -29,11 +32,57 @@ pick() { at 100 $((61 + 30 * ($1 - 1) - 15)); click; sleep 0.3; }   # a row of t
 main() { at 530 564; click; sleep 0.3; }     # the button at the right
 yes() { type -k Return; sleep 0.3; }         # in a small window that asks
 
+if [ "$1" = bar ] || [ "$1" = stuck ]; then
+    mkdir "$MADE_UP/bin"; touch "$MADE_UP/lines" "$MADE_UP/active"; echo 0 > "$MADE_UP/slow"
+    printf '#!/bin/sh\ncase "$*" in *NetworkManager*) exec tail -n 0 -s 0.1 ---disable-inotify -f %s/lines ;; esac\nexec /usr/bin/gdbus "$@"\n' "$MADE_UP" \
+        > "$MADE_UP/bin/gdbus"
+    printf '#!/bin/sh\ncd %s; long="$(cat slow)" had="$(cat active)"\necho asked >> told; sleep "$long"; echo "$had"\n' \
+        "$MADE_UP" > "$MADE_UP/bin/nmcli"
+    chmod +x "$MADE_UP"/bin/*
+    for process in /proc/[0-9]*; do
+        case "$(tr '\0' ' ' < "$process/cmdline" 2> /dev/null)" in *bin/mgem-shell* | quickshell*apps/shell.qml*) kill "${process#/proc/}" ;; esac
+    done
+    sleep 0.5; PATH="$MADE_UP/bin:$PATH" mgem-shell > "$MADE_UP/log" 2>&1 &
+    sleep 3
+    # What is in the bar beside the clock.
+    sign() { grim -g "1068,4 44x20" -t ppm - | md5sum; }
+    tell() { echo "/org/freedesktop/NetworkManager/ActiveConnection/2: org.freedesktop.NetworkManager.$1" >> "$MADE_UP/lines"; sleep 1; }
+    # Until nmcli has been started once more.
+    asked() { for _ in {1..50}; do [ -e "$MADE_UP/told" ] && break; sleep 0.1; done; rm "$MADE_UP/told"; }
+    check "what there is at first is looked at once" "$(told)" asked
+    before="$(sign)"
+    if [ "$1" = stuck ]; then
+        echo 100 > "$MADE_UP/slow"; tell "Connection.Active.StateChanged (uint32 1, uint32 1)"; asked
+        echo 0 > "$MADE_UP/slow"; echo "vpn:activated" > "$MADE_UP/active"
+        tell "Connection.Active.StateChanged (uint32 2, uint32 1)"; sleep 11
+        [ "$(sign)" != "$before" ] && shown=yes || shown=no
+        check "a VPN is shown though nmcli hung before" "$shown" yes
+        exit "$failed"
+    fi
+    echo "wireguard:activated" > "$MADE_UP/active"; tell "AccessPoint 'Strength'"
+    check "news of Wi-Fi is no reason to look" "$(told)" ""
+    tell "Connection.Active.StateChanged (uint32 2, uint32 1)"; picture bar
+    check "a VPN that comes up is looked for" "$(told)" asked
+    [ "$(sign)" != "$before" ] && shown=yes || shown=no
+    check "and shown" "$shown" yes
+    point 1090 14; click; sleep 2.5
+    check "a click opens the window" "$(windows)" 1
+    : > "$MADE_UP/active"; tell "Connection.Active.StateChanged (uint32 4, uint32 2)"
+    for _ in {1..20}; do [ "$(sign)" = "$before" ] && break; sleep 0.1; done
+    [ "$(sign)" = "$before" ] && shown=no || shown=yes
+    check "it goes with the VPN" "$shown" no
+    told > /dev/null
+    echo 3 > "$MADE_UP/slow"; tell "Connection.Active.StateChanged (uint32 1, uint32 1)"; asked
+    echo 0 > "$MADE_UP/slow"; echo "vpn:activated" > "$MADE_UP/active"; tell "Connection.Active.StateChanged (uint32 2, uint32 1)"; sleep 4
+    [ "$(sign)" = "$before" ] && shown=no || shown=yes
+    check "one that comes up while nmcli is slow is not missed" "$shown" yes
+    exit "$failed"
+fi
+
 mkdir "$MADE_UP/qml"; cp -r /usr/share/mgem/qml/Mgem "$MADE_UP/qml/"
 cp /mgem/tests/made_up_vpn.py "$MADE_UP/qml/Mgem/Vpn/vpn.py"
 QML_IMPORT_PATH="$MADE_UP/qml" quickshell --path /usr/share/mgem/apps/vpn.qml > "$MADE_UP/log" 2>&1 &
 sleep 2.5; picture start
-windows() { hyprctl -j clients | jq '[.[] | select(.class == "mgem-vpn")] | length'; }
 
 if [ "$1" = use ]; then
     pick 1; main

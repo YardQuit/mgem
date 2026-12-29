@@ -4,7 +4,9 @@ import Quickshell
 import Mgem.Power
 import Mgem.Programs
 import Mgem.Region
+import Mgem.Settings
 import Mgem.Sound
+import Mgem.Vpn
 
 /*! What the computer has to tell in the menu bar. A text is empty when there is nothing to tell. */
 Scope {
@@ -25,6 +27,9 @@ Scope {
         : output.volume > 50 ? "audio-volume-high" : "audio-volume-low"
     readonly property string battery: !power.battery ? ""
         : (power.battery.charging ? qsTr("Chg %1%") : qsTr("Bat %1%")).arg(power.battery.percent)
+
+    /*! Says that a VPN is up. */
+    readonly property string vpn: tunnels.up ? qsTr("VPN") : ""
 
     /*! The programs that look after the computer, as Tools has them. */
     readonly property alias tools: looking.items
@@ -50,4 +55,5 @@ Scope {
     Sound { id: sound }
     Power { id: power }
     Tools { id: looking }
+    VpnWatch { id: tunnels; wanted: !Look.hides(status.values, "vpn") }
 }

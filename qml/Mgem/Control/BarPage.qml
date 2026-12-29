@@ -28,6 +28,7 @@ Page {
 
     Part { label: qsTr("Workspaces"); words: qsTr("numbers desktops"); part: "workspaces" }
     Part { label: qsTr("Keyboard layout"); words: qsTr("menu bar"); part: "layout" }
+    Part { label: qsTr("VPN"); fullName: qsTr("VPN in the menu bar"); words: qsTr("tunnel network"); part: "vpn" }
     Part { label: qsTr("Volume"); fullName: qsTr("Volume in the menu bar"); words: qsTr("sound speaker"); part: "volume" }
     Part { label: qsTr("Battery"); fullName: qsTr("Battery in the menu bar"); words: qsTr("power charge"); part: "battery" }
     Part { label: qsTr("Clock"); fullName: qsTr("Clock in the menu bar"); words: qsTr("time date"); part: "clock" }

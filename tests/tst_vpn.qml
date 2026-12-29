@@ -102,6 +102,26 @@ TestCase {
         verify(!more.includes("i."), "a file cannot fill the window");
     }
 
+    function test_watching_data() {
+        const path = "/org/freedesktop/NetworkManager", properties = "org.freedesktop.DBus.Properties.PropertiesChanged";
+        return [
+            { tag: "another list", line: `${path}: ${properties} ('org.freedesktop.NetworkManager', {'ActiveConnections': <[objectpath '${path}/ActiveConnection/2']>}, @as [])`, told: true },
+            { tag: "one is up", line: `${path}/ActiveConnection/2: org.freedesktop.NetworkManager.Connection.Active.StateChanged (uint32 2, uint32 1)`, told: true },
+            { tag: "NetworkManager is back", line: "The name org.freedesktop.NetworkManager is owned by :1.9", told: true },
+            { tag: "Wi-Fi nearby", line: `${path}/AccessPoint/7: ${properties} ('org.freedesktop.NetworkManager.AccessPoint', {'Strength': <byte 0x40>}, @as [])`, told: false }
+        ];
+    }
+
+    function test_watching(data) {
+        compare(VpnRules.concerns(data.line), data.told);
+    }
+
+    function test_up() {
+        verify(VpnRules.isUp("802-11-wireless:activated\nvpn:activated\n") && VpnRules.isUp("wireguard:activated\n"));
+        verify(!VpnRules.isUp("tun:activated\nvpn:activating\nwireguard:deactivating\n"), "Tailscale's is of the kind tun");
+        verify(!VpnRules.isUp(""));
+    }
+
     function test_refusals() {
         const shown = text => "<" + text + ">";
         for (const problem of ["unknown", "unread", "large", "garbled", "line", "meaning", "missing", "elsewhere", "part", "plugin", "name", "key",

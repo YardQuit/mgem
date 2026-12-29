@@ -431,6 +431,8 @@ way. While Tailscale uses an exit node, that takes the traffic and not the VPN. 
 VPN without IPv6 does without IPv6. Another choice holds from the next time that the VPN is
 connected.
 
+The menu bar says VPN while one is up. A click there opens the window.
+
 An OpenVPN server says which networks it has. "Certain networks" lets only those through. A server
 that hands out routes for all of IPv6 still gets that.
 
@@ -444,11 +446,11 @@ and off and picks an exit node. An applet is a folder with a `BarWidget.qml` in
 would run in the program that asks for passwords. The account that you let control Tailscale
 can change its settings without a password, and so can every program you run.
 
-"Menu bar", under Appearance, switches off what you do not want there: the workspaces, the keyboard
-layout, the volume, the battery, the clock, the sign that the computer is kept awake, and each
-applet, by the name of its folder. An applet that is off is not loaded at all. One that is newly
-installed is shown. The menus stay, and so does the progress of a copy to the desktop, since a
-click there stops it.
+"Menu bar", under Appearance, switches off what you do not want there: the workspaces, the sign that
+a VPN is up, the keyboard layout, the volume, the battery, the clock, the sign that the computer is
+kept awake, and each applet, by the name of its folder. An applet that is off is not loaded at all.
+One that is newly installed is shown. The menus stay, and so does the progress of a copy to the
+desktop, since a click there stops it.
 
 ## Firewall, SSH and users
 
