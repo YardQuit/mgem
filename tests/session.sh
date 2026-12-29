@@ -57,6 +57,8 @@ check() {
 }
 
 "$SESSION"
+# The login screen takes a 1 for a password that was refused, and stays black.
+check "ends without an error" "$?" 0
 check "nothing chosen before" "$(chosen)" ""
 check "nothing is left behind" "$(ls "$SAVED" 2>/dev/null)" ""
 
@@ -77,6 +79,14 @@ check "after Hyprland has ended" "$(cat "$WORK/ended")" ended
 check "services end before a session and after it" "$(tail -n 2 "$WORK/stopped")" \
     "--user stop mgem-session.target, not ended
 --user stop --no-block mgem-session.target, ended"
+
+sed 's/^wait$/exit 1/' "$WORK/bin/start-hyprland" > "$WORK/bin/failing"
+mv "$WORK/bin/start-hyprland" "$WORK/bin/working"
+mv "$WORK/bin/failing" "$WORK/bin/start-hyprland"
+chmod +x "$WORK/bin/start-hyprland"
+"$SESSION"
+check "also when Hyprland ended with one" "$?" 0
+mv "$WORK/bin/working" "$WORK/bin/start-hyprland"
 
 # Killed, so that nothing is put back; the next session does it.
 LASTS=1 "$SESSION" & session=$!

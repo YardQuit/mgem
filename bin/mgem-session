@@ -67,3 +67,5 @@ while kill -0 "$hyprland" 2>/dev/null; do wait "$hyprland"; done
 systemctl --user stop --no-block mgem-session.target
 put_back
 region_back
+# The login screen takes a 1 for a password that was refused, and then does not come back.
+exit 0
