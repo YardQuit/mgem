@@ -19,10 +19,9 @@ import subprocess
 import sys
 import tempfile
 
-KIND = rb"(?:ssh|ecdsa|sk)-[A-Za-z0-9@.-]+"
-KEY = re.compile(rb"(" + KIND + rb")[ \t]+([A-Za-z0-9+/]+=*)(?:[ \t]+(.*))?$")
-# Up to a space that is not between quotes. A quote can be escaped there.
-OPTIONS = re.compile(rb'((?:[^" \t]|"(?:\\"|[^"])*+")++)[ \t]+(.*)$')
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../Files"))
+sys.dont_write_bytecode = True
+from authorized import KEY, is_remark, parse  # noqa: E402
 
 folder = os.path.expanduser("~/.ssh")
 # It can be a link to a file that is kept elsewhere.
@@ -34,25 +33,6 @@ def fingerprint(kind, key):
     said = subprocess.run(["ssh-keygen", "-lf", "-"], input=kind + b" " + key + b"\n", capture_output=True, check=False)
     parts = said.stdout.split()
     return parts[1].decode() if said.returncode == 0 and len(parts) > 1 else ""
-
-
-def parse(line):
-    """Returns the options, kind, key and comment of a line, or None."""
-    line = line.strip(b" \t\r")
-    options = b""
-    found = KEY.match(line)
-    if not found:
-        split = OPTIONS.match(line)
-        if not split:
-            return None
-        options = split[1]
-        found = KEY.match(split[2])
-    return (options, found[1], found[2], (found[3] or b"").strip()) if found else None
-
-
-def is_remark(line):
-    line = line.strip(b" \t\r")
-    return not line or line.startswith(b"#")
 
 
 def read():
