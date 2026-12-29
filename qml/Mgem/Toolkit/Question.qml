@@ -3,7 +3,9 @@ import QtQuick
 
 /*!
     A small window with a text and up to three buttons, and a box to type in when it asks for
-    a name. Return gives the answer, Escape and the close box do not.
+    a name. Return gives the answer, Escape and the close box do not. It waits half a second with
+    that and with the other answer, so that a key or a click that was meant for something else gives
+    neither. A text that does not fit on the screen scrolls, so put first what has to be seen.
 */
 FrameWindow {
     id: question
@@ -16,9 +18,6 @@ FrameWindow {
 
     /*! Text of a button for another answer, or empty for none. */
     property string other: ""
-
-    /*! Whether the answer waits half a second, so that a key that was meant for something else does not give it. */
-    property bool pausing: false
 
     /*! Whether something is to be typed. */
     property bool typing: false
@@ -44,15 +43,24 @@ FrameWindow {
         answered();
     }
 
-    onVisibleChanged: if (visible && pausing) pause.restart()
+    // Whether it has not had the keyboard since it was shown. Until then it may not be on the screen yet.
+    property bool coming: false
+
+    onVisibleChanged: {
+        coming = visible;
+        scroll.contentY = 0;
+        if (visible && !typing)
+            pause.restart();
+    }
 
     Timer { id: pause; interval: 500 }
 
     visible: false
     form: Frame.Accessory
     implicitWidth: pixels.snap(Theme.fontSize * 30)
-    implicitHeight: message.implicitHeight + ok.height + Theme.fontSize + 14 + 58
-        + (typing ? box.height + 14 : 0)
+    // All but the text.
+    readonly property real rest: ok.height + Theme.fontSize + 14 + 58 + (typing ? box.height + 14 : 0)
+    implicitHeight: Math.min(message.implicitHeight + rest, pixels.snap((screen?.height ?? Infinity) * 0.8))
     minimumSize: Qt.size(implicitWidth, implicitHeight)
     maximumSize: minimumSize
     onCloseRequested: visible = false
@@ -62,24 +70,58 @@ FrameWindow {
     Shortcut { sequences: [StandardKey.Cancel]; onActivated: question.visible = false }
     Shortcut {
         sequences: ["Return", "Enter"]
+        autoRepeat: false
         enabled: ok.enabled && !cancel.activeFocus && !another.activeFocus
         onActivated: question.give()
     }
 
-    Label {
-        id: message
+    Shortcut { sequence: "Up"; onActivated: bar.step(-1) }
+    Shortcut { sequence: "Down"; onActivated: bar.step(1) }
+    Shortcut { sequence: "PgUp"; onActivated: bar.page(-1) }
+    Shortcut { sequence: "PgDown"; onActivated: bar.page(1) }
+
+    Flickable {
+        id: scroll
         x: 18
         y: 18
         width: parent.width - 36
-        text: question.text
-        wrapMode: Text.Wrap
+        height: Math.min(message.implicitHeight, question.height - question.rest)
+        contentHeight: message.implicitHeight
+        clip: bar.most > 0
+        boundsBehavior: Flickable.StopAtBounds
+
+        Window.onActiveChanged: {
+            if (Window.active && question.coming) {
+                question.coming = false;
+                if (!question.typing)
+                    pause.restart();
+            }
+        }
+
+        Label {
+            id: message
+            width: parent.width
+            text: question.text
+            wrapMode: Text.Wrap
+        }
+    }
+
+    // In the margin, so that the text does not become longer by it.
+    ScrollBar {
+        id: bar
+        x: question.pixels.snap(parent.width - width)
+        y: scroll.y
+        height: scroll.height
+        visible: most > 0
+        flickable: scroll
+        pixels: question.pixels
     }
 
     TextBox {
         id: box
         objectName: "entry"
         x: 18
-        y: question.pixels.snap(message.y + message.height + 14)
+        y: question.pixels.snap(scroll.y + scroll.height + 14)
         width: parent.width - 36
         visible: question.typing
         label: question.text
@@ -103,6 +145,7 @@ FrameWindow {
         y: ok.y
         visible: question.other !== ""
         text: question.other
+        enabled: !pause.running
         pixels: question.pixels
         onClicked: {
             question.visible = false;

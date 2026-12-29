@@ -1824,7 +1824,6 @@ FrameWindow {
         // What the document holds that is not shown, as read.py tells it, and whether someone has signed it.
         property var kinds: ({})
         property bool signed: false
-        pausing: true
         title: qsTr("Not all is shown")
         text: Signatures.unseen(kinds)
         answer: qsTr("Go on")
@@ -1834,7 +1833,6 @@ FrameWindow {
 
     Question {
         id: signature
-        pausing: true
         title: qsTr("Signed document")
         text: (win.arranging && grid.changed
             ? qsTr("This document is signed. With its pages changed the signature is no longer valid.")
@@ -1857,7 +1855,6 @@ FrameWindow {
         id: final
         property bool signed: false
         readonly property var places: win.blackKept()
-        pausing: true
         title: qsTr("Redact")
         text: qsTr("To become black: %1. In the new file nothing is left of what was there.").arg(win.amount(places))
             + "\n\n"
@@ -1875,7 +1872,6 @@ FrameWindow {
         // Whether it is the document itself, and what it leads to when it is a link.
         property bool own: false
         property string target: ""
-        pausing: true
         title: qsTr("Save as")
         text: (!own ? qsTr("There is a file \"%1\" already. Is it to be replaced?")
             : win.arranging && grid.order.length < win.sizes.length
@@ -1889,7 +1885,6 @@ FrameWindow {
 
     Question {
         id: outside
-        pausing: true
         title: qsTr("Changed elsewhere")
         text: qsTr("Another program has changed \"%1\" or taken it away since it was opened. Save yours in its place?")
             .arg(Listing.shown(Listing.nameOf(win.target)))
@@ -1929,7 +1924,6 @@ FrameWindow {
         // The start of a long one says where it goes, and the buttons stay on the screen.
         readonly property string brief: uri.length <= 300 ? uri
             : qsTr("%1... and %2 more letters").arg(uri.slice(0, 300)).arg(uri.length - 300)
-        pausing: true
         title: qsTr("Leave the document")
         text: (/^mailto:/i.test(uri) ? qsTr("Write a mail to %1? The link has:")
             : qsTr("Open a page of %1 in the browser? The address is:")).arg(Pages.hostOf(uri)) + "\n\n" + brief

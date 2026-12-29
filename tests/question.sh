@@ -1,0 +1,79 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Checks the small window that asks something: when it takes an answer, and that it fits on the screen. Runs inside a
+# session on a screen of 1280 x 720 at scale 1, started by "dev session", which gives it "point", "click" and "type".
+set -uo pipefail
+failed=0
+check() {
+    if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi
+}
+folder="$(mktemp -d)"
+cat > "$folder/asking.qml" <<'QML'
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Mgem.Toolkit
+ShellRoot {
+    Question {
+        id: question
+        title: "Asking"
+        other: "Another"
+        onAnswered: console.info("answered", typing ? entry : "")
+        onOthered: console.info("other")
+        onVisibleChanged: if (!visible) console.info("closed")
+    }
+    IpcHandler {
+        target: "asking"
+        function ask(lines: int, typing: bool): void {
+            question.text = Array.from({ length: lines }, (_, at) => "Line " + (at + 1)).join("\n");
+            question.typing = typing;
+            if (typing)
+                question.askFor("", 0);
+            else
+                question.visible = true;
+        }
+    }
+}
+QML
+QML_IMPORT_PATH=/usr/share/mgem/qml qs -p "$folder/asking.qml" --no-color >> "$folder/log" 2>&1 &
+sleep 1.5
+ask() { : > "$folder/log"; qs -p "$folder/asking.qml" ipc call asking ask "$1" "${2:-false}" > /dev/null; }
+said() { grep -o 'answered.*\|closed\|other$' "$folder/log" | sed 's/ *$//' | paste -sd,; }
+# Waits for the window to be there and to have the keyboard, and no longer.
+shown() { for _ in $(seq 50); do [ "$(hyprctl -j activewindow | jq -r .title)" = Asking ] && break; sleep 0.02; done; sleep 0.1; }
+place() { hyprctl -j clients | jq -r '.[] | select(.title == "Asking") | "\(.at[1]) \(.size[1])"'; }
+picture() { grim "/mgem/.project/tools/check/tmp-question-$1.png" 2> /dev/null; }
+
+ask 2; shown
+wtype -k Return; sleep 0.2
+check "a Return that comes with the question is no answer" "$(said)" ""
+sleep 0.6; wtype -k Return; sleep 0.3
+check "one after it is" "$(said)" "closed,answered"
+ask 2; shown
+wtype -P Return -s 1500 -p Return; sleep 0.2
+check "one that is held down is none either" "$(said)" ""
+type -k Escape
+# Clicks the button at the left.
+other() {
+    read -r left top height < <(hyprctl -j clients | \
+        jq -r '.[] | select(.title == "Asking") | "\(.at[0]) \(.at[1]) \(.size[1])"')
+    point $((left + 40)) $((top + height - 30)); click
+}
+ask 2; shown; other; sleep 0.1
+check "a click that comes with the question is no other answer" "$(said)" ""
+sleep 0.6; click; sleep 0.3
+check "one after it is" "$(said)" "closed,other"
+ask 2; shown; type -k Escape; sleep 0.3
+check "it is closed at once" "$(said)" "closed"
+ask 2 true; sleep 0.3; wtype "Bo" -k Return; sleep 0.3
+check "what is typed is not waited for" "$(said)" "closed,answered Bo"
+ask 100; sleep 1; read -r top height < <(place); picture top
+check "a long text leaves the window on the screen" "$((top >= 0 && top + height <= 720 && height > 400))" 1
+before="$(grim -t ppm - | sha256sum)"; type -k Next; sleep 0.5; picture page
+check "and is scrolled by the keys" "$([ "$before" != "$(grim -t ppm - | sha256sum)" ] && echo moved)" moved
+type -k Return; sleep 0.3
+check "the answer is given as in a short one" "$(said)" "closed,answered"
+grep -i "warn\|error" "$folder/log"
+kill %1; rm -r "$folder"
+exit "$failed"
