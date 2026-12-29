@@ -1,12 +1,18 @@
 #!/usr/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Opens a window on a folder, the home folder when none is given:
-#   mgem-files [folder]
+# Opens a window on a folder, the home folder when none is given, or on the folder that a file is in:
+#   mgem-files [folder or file]
 [ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
 folder="${1:-$HOME}"
 case "$folder" in -*) folder="./$folder" ;; esac
-MGEM_FOLDER=$(LC_ALL=C.UTF-8 gio info --attributes=standard::type "$folder" | sed -n '/^uri: /{s///p;q}')
+about=$(LC_ALL=C.UTF-8 gio info --attributes=standard::type "$folder")
+MGEM_FOLDER=$(echo "$about" | sed -n '/^uri: /{s///p;q}')
 [ -n "$MGEM_FOLDER" ] || exit 1
+if echo "$about" | grep -q '^type: regular'; then
+    MGEM_FOLDER="${MGEM_FOLDER%/*}"
+    # The top of a disk or a server keeps its last slash.
+    case "$MGEM_FOLDER" in *://*/*) ;; *) MGEM_FOLDER="$MGEM_FOLDER/" ;; esac
+fi
 export MGEM_FOLDER QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
 exec quickshell --path /usr/share/mgem/apps/files.qml

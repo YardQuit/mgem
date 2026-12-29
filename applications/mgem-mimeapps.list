@@ -21,3 +21,4 @@ application/json=mgem-text.desktop
 application/toml=mgem-text.desktop
 application/yaml=mgem-text.desktop
 application/x-zerosize=mgem-text.desktop
+inode/directory=mgem-files.desktop
