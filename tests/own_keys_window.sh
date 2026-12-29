@@ -207,6 +207,11 @@ close)
     check "with no copy of the key" "$(copies)" 0
     close; soon "closing the window ends it all" "0 " eval 'echo "$(at_work) $(titles)"'
     check "and the key is as it was" "$(copies) $(md5sum < "$HOME/.ssh/k")" "0 $before"
+    # A key that gpg is making.
+    words wait; open_window; row 1; sleep 0.4; type "Dora Ek" -k Return; type "dora@example.org" -k Return
+    soon "a password for a new key is asked for" 1 asked
+    close; soon "closing the window gives that up" "0 " eval 'echo "$(at_work) $(titles)"'
+    check "and no part of the key is left" "$(names) $(ls "$GNUPGHOME/private-keys-v1.d" 2> /dev/null | wc -l)" " 0"
     # A server that takes the question and says nothing.
     python3 -c 'import socket, time
 with socket.create_server(("127.0.0.1", 11371)) as server:
