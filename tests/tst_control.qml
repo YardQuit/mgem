@@ -337,6 +337,21 @@ Item {
             compare(scene.asked, {}, "but nothing is changed");
         }
 
+        function test_a_search_holds_when_more_can_be_found() {
+            searched("trackpad palm");
+            const results = findChild(panel, "results");
+            tryCompare(results, "currentIndex", 0);
+            // Before what was found, and known only after a moment, as the default programs are.
+            panel.applets = ["tailscale"];
+            waitForRendering(panel);
+            compare(results.currentIndex, 0);
+            keyClick(Qt.Key_Return);
+            verify(!panel.finding);
+            compare(panel.current, 1);
+            tryVerify(() => findChild(panel, "padOffTyping-true").activeFocus);
+            panel.applets = [];
+        }
+
         function test_search_in_another_section() {
             compare(searched("trackpad palm"), ["Touchpad off in typing: Keyboard and mouse, Pointer"]);
             keyClick(Qt.Key_Return);

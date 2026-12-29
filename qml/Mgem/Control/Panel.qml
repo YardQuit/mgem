@@ -184,12 +184,12 @@ Item {
         return spots;
     }
 
-    // All of them, known by their numbers.
+    // All of them, known by their names, since others can come among them while something is searched for.
     readonly property var spots: {
         const all = [];
         if (finding)
             sections.forEach((section, index) => all.push(...spotsIn(section, index)));
-        return all.map((spot, number) => Object.assign(spot, { value: String(number) }));
+        return all.map(spot => Object.assign(spot, { value: `${spot.detail}, ${spot.name}` }));
     }
 
     // Goes to one of the spots, marks its name for a moment and gives the keyboard to its first button or slider.
@@ -535,7 +535,7 @@ Item {
         searched: finder.text
         items: Search.found(panel.spots, finder.text)
         pixels: panel.pixels
-        onChosen: value => panel.go(panel.spots[Number(value)])
+        onChosen: value => panel.go(panel.spots.find(spot => spot.value === value))
     }
 
     Label {
