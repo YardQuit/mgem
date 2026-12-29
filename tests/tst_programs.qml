@@ -73,13 +73,14 @@ TestCase {
         console.info(`${files.length} icons took ${Date.now() - start} ms`);
         const paths = files.map(file => file.path);
         compare(new Set(paths).size, paths.length);
-        for (const wanted of ["16/folder.svg", "48/folder-open.svg", "96/application-pdf.svg", "24/system-users.svg"])
+        for (const wanted of ["16/folder.svg", "48/folder-open.svg", "96/application-pdf.svg", "24/steam.svg", "48/com.discordapp.Discord.svg"])
             verify(paths.includes(wanted), wanted);
         for (const file of files) {
-            verify(/^[0-9]+\/[a-z0-9+-]+\.svg$/.test(file.path), file.path);
+            verify(/^[0-9]+\/[A-Za-z0-9+.-]+\.svg$/.test(file.path), file.path);
             verify(/^<svg .*<\/svg>$/.test(file.text), file.path);
             verify(!file.text.includes("undefined"), file.path);
         }
+        verify(!paths.some(path => path.includes("symbolic")), "GTK would fill their lines");
         verify(Icons.index(night).includes("breeze-dark"));
         verify(!Icons.index(day).includes("breeze-dark"));
     }

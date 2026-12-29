@@ -54,7 +54,7 @@ TestCase {
             verify(Drawings.names().includes(name), name);
             compare(markup(alias, 48, 2, ""), markup(name, 48, 2, ""));
         }
-        for (const name of ["system-users", "gliff"])
+        for (const name of ["steam", "com.valvesoftware.Steam", "discord", "com.discordapp.Discord", "gliff"])
             verify(Drawings.has(name), name);
     }
 
@@ -71,6 +71,28 @@ TestCase {
                 for (const [x, y] of [[at, 0], [at, 47], [0, at], [47, at]])
                     verify(picture.red(x, y) > 128, `${name} at ${x}, ${y}`);
         }
+    }
+
+    function test_one_colour_for_the_menu_bar_data() {
+        const rows = [];
+        for (const size of [16, 17, 18]) {
+            rows.push({ tag: `Steam ${size}`, name: "steam-symbolic", size, holes: [[12.7, 11.3]], ink: [[10, 6], [5, 19]] });
+            rows.push({ tag: `Discord ${size}`, name: "discord-symbolic", size, holes: [[8.4, 10.5], [15.6, 10.5]], ink: [[12, 11], [12, 15]] });
+        }
+        return rows;
+    }
+
+    // Ink alone, with holes that can be seen at the size of the bar. The places are on the square of 24.
+    function test_one_colour_for_the_menu_bar(row) {
+        const picture = grabImage(shown({ name: row.name, size: row.size, ink: "#000000", paper: "#00ff00", accent: "#00ff00" }));
+        for (let x = 0; x < row.size; x++)
+            for (let y = 0; y < row.size; y++)
+                compare(picture.green(x, y), picture.red(x, y), `only ink at ${x}, ${y}`);
+        const red = ([x, y]) => picture.red(Math.floor(x * row.size / 24), Math.floor(y * row.size / 24));
+        for (const place of row.holes)
+            verify(red(place) > 128, `a hole at ${place}: ${red(place)}`);
+        for (const place of row.ink)
+            verify(red(place) < 64, `ink at ${place}: ${red(place)}`);
     }
 
     function test_sheets_change_documents_only() {

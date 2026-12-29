@@ -80,7 +80,7 @@ The keys for volume, mute, the microphone and brightness work too.
 Super+Space, or `mgem launch`, opens a box to type a part of a program's name or of what it
 does; Return starts the first one, and the arrows choose another. Super+A, the Programs icon on
 the desktop or `mgem-programs` shows all of them as icons. What is there comes from the
-`.desktop` files, as in other desktops. MGEM's own programs and Gliff have icons
+`.desktop` files, as in other desktops. MGEM's own programs, Gliff, Steam and Discord have icons
 drawn for MGEM, in the colours of the theme; other programs keep their own.
 
 Icons open with two clicks. "Open with" in the Control Panel, under Pointer, changes that to

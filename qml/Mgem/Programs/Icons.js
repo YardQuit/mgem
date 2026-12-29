@@ -14,7 +14,8 @@ function files(values, colours) {
     const painted = { ink: colours.ink, paper: colours.paper, accent: colours.accent, onaccent: colours.accentInk };
     const found = [];
     for (const size of sizes) {
-        const drawn = new Map(Toolkit.Drawings.names().map(name =>
+        // Not those in one colour: GTK fills every shape of such an icon, also a line.
+        const drawn = new Map(Toolkit.Drawings.names().filter(name => !name.endsWith("-symbolic")).map(name =>
             [name, Toolkit.Drawings.svg(name, size, values.sheets, "", painted)]));
         for (const [alias, name] of Toolkit.Drawings.aliases)
             drawn.set(alias, drawn.get(name));

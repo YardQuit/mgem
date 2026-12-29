@@ -18,6 +18,11 @@ const bin = '<path d="M5.4 8.5l.8 11.5q.1 1.5 1.6 1.5h8.4q1.5 0 1.6-1.5l.8-11.5z
 const speaker = '<path d="M2.5 8.6h4l5-4.8v15l-5-4.8h-4z" fill="@ink"/>';
 const band = '<path d="M5.5 12.2h13v6.3h-13z" fill="@accent"/>';
 
+// The rod that turns a wheel, and a game pad with a face: each is drawn in colour and in ink alone.
+const rod = 'M5.67 16.49L12.06 10.11A3.8 3.8 0 1 1 13.89 11.94L7.51 18.33A2.6 2.6 0 1 1 5.67 16.49z';
+const pad = 'M7.5 4.5q1.4 0 2 1.3h5q.6-1.3 2-1.3 2.7 0 3.6 2.9 1.4 4.3 1.4 8.6 0 3.5-2.6 3.5-1.7 0-3-2.6-3.9 1-7.8 0-1.3 2.6-3 2.6-2.6 0-2.6-3.5 0-4.3 1.4-8.6.9-2.9 3.6-2.9z';
+const eyes = 'M6.6 10.5a1.8 2 0 1 0 3.6 0 1.8 2 0 1 0-3.6 0zM13.8 10.5a1.8 2 0 1 0 3.6 0 1.8 2 0 1 0-3.6 0z';
+
 // Drawn on a sheet of paper, see sheet().
 const papers = new Map(Object.entries({
     "text-x-generic": '<path d="M8.5 11h7M8.5 14h7M8.5 17h4" fill="none"/>',
@@ -79,7 +84,13 @@ const drawings = new Map(Object.entries({
     "preferences-system-login": '<path d="M14 16.5v4M9.5 20.5h9" fill="none"/><rect x="6.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M15.5 13h3.5" fill="none"/>'
         + '<path d="M2 8.3h6V5.5l5.2 4.5L8 14.5v-2.8H2z" fill="@accent"/>',
     "preferences-system-users": '<circle cx="16" cy="7.7" r="3.2"/><path d="M12 19.5h9.5v-2q0-5-5.5-5-4 0-4 3z"/>'
-        + '<circle cx="8.8" cy="8.2" r="3.7" fill="@accent"/><path d="M2.5 20.5v-2q0-5 6.3-5t6.3 5v2z" fill="@accent"/>'
+        + '<circle cx="8.8" cy="8.2" r="3.7" fill="@accent"/><path d="M2.5 20.5v-2q0-5 6.3-5t6.3 5v2z" fill="@accent"/>',
+
+    "discord": `<path d="${pad}" fill="@accent"/><path d="${eyes}"/><path d="M9.5 14.3q2.5 1.4 5 0" fill="none"/>`,
+    "steam": `<circle cx="13.5" cy="10.5" r="8" fill="@accent"/><path d="${rod}"/><circle cx="15.5" cy="8.5" r="1.6" fill="@accent"/>`,
+    // In ink alone, for the menu bar.
+    "discord-symbolic": `<path d="${pad}${eyes}" fill="@ink" fill-rule="evenodd" stroke="none"/>`,
+    "steam-symbolic": `<path d="M5 10.5a8.5 8.5 0 1 0 17 0 8.5 8.5 0 1 0-17 0z${rod}M13.7 8.5a1.8 1.8 0 1 0 3.6 0 1.8 1.8 0 1 0-3.6 0z" fill="@ink" fill-rule="evenodd" stroke="none"/>`
 }));
 
 // Other names that programs ask for, and what is shown.
@@ -98,7 +109,8 @@ const aliases = new Map(Object.entries({
     "preferences-desktop": "preferences-system", "preferences-desktop-cryptography": "dialog-password",
     "preferences-desktop-keyboard-shortcut": "preferences-desktop-keyboard-shortcuts",
     "preferences-system-network-vpn": "network-vpn", "preferences-vpn": "network-vpn",
-    "system-users": "preferences-system-users", "gliff": "preferences-desktop-remote-desktop"
+    "system-users": "preferences-system-users", "gliff": "preferences-desktop-remote-desktop",
+    "com.discordapp.Discord": "discord", "com.valvesoftware.Steam": "steam"
 }));
 
 // Small signs in the lower left corner of an icon.
