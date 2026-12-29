@@ -150,10 +150,12 @@ at once, and Cancel does not take it back. Except for the terminal it holds in o
 desktops too, as with "Open with..." below.
 
 The terminal is what Super+Return and "New terminal" open, and what programs without a window run in. It is
-kitty until you choose, and again if the chosen one is removed. `mgem terminal` opens it, with `--` and a command
-to run one in it. The choice is kept in `~/.config/xdg-terminals.list` for `xdg-terminal-exec`. In other desktops only
-programs that use that, as many made with GTK do, go by it. Terminals that cannot run a program with its arguments as
-they are, such as Guake and Terminology, are not offered.
+MGEM's own until you choose, or kitty where that is not installed, and again if the chosen one is removed.
+If a terminal ends with an error before its window is there, the next of these is opened, and the journal says so
+(`journalctl -t mgem`). `mgem terminal` opens it, with `--` and a command to run one in it. The choice is
+kept in `~/.config/xdg-terminals.list` for `xdg-terminal-exec`. In other desktops only programs that use that,
+as many made with GTK do, go by it. Terminals that cannot run a program with its arguments as they are, such as
+Guake and Terminology, are not offered.
 
 "Region" says how dates, numbers and money are written, whatever the language is: an English desktop
 can have Swedish dates. It is found by a country or a language, and holds for you alone. MGEM follows

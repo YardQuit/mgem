@@ -8,6 +8,8 @@
 #   default_programs.sh second     one choice after another, and one that cannot be saved
 #   default_programs.sh close      closing the Control Panel right after a choice
 #   default_programs.sh start      what starts the terminal, and what is started when the chosen one is gone
+#   default_programs.sh fails      what comes after a terminal that fails or is told to end
+#   default_programs.sh hangs      and after one that has no window
 #   default_programs.sh terminals  a program with arguments in each terminal that is installed
 # All run in a session on a screen of 1280 x 720 at scale 1, started by "dev session", which gives them "type". The
 # programs are made up, and so is the second terminal, except in the last part.
@@ -56,6 +58,8 @@ programs() {
 without() {
     mkdir ~/system; ln -s /usr/bin/* ~/system; rm ~/system/xdg-terminal-exec; export PATH="/mgem/bin:$HOME/system"
 }
+# Puts a script in the place of MGEM's own terminal, which is the one that is tried first.
+stand_in() { printf '#!/usr/bin/bash\n%s\n' "$1" > ~/system/mgem-terminal; chmod +x ~/system/mgem-terminal; }
 got() { sleep 0.8; paste -sd' ' /tmp/got 2> /dev/null; rm -f /tmp/got; }
 
 # Opens the list for a line of the panel that is open.
@@ -172,7 +176,50 @@ start)
     program Gone "Categories=TerminalEmulator;"; sed -i 's/^Exec=.*/Exec=no-such-program/' "$own/Gone.desktop"
     echo Gone.desktop > "$list"; mgem terminal -- sleep 30 & soon "one whose program is gone does not leave you without" kitty classes
     kill $(hyprctl -j clients | jq '.[].pid'); soon "that is closed" "" classes
-    without; mgem terminal & soon "nor does a computer without xdg-terminal-exec" kitty classes ;;
+    without; mgem terminal & soon "nor does a computer without xdg-terminal-exec" kitty classes
+    printf '#!/usr/bin/bash\necho own "$@"\n' > ~/system/mgem-terminal; chmod +x ~/system/mgem-terminal
+    check "MGEM's own goes before kitty where it is installed" "$(mgem terminal -- a "b c")" "own -- a b c"
+    kill $(hyprctl -j clients | jq '.[].pid'); soon "all are closed" "" classes
+    printf '#!/usr/bin/bash\nexit 255\n' > ~/system/mgem-terminal
+    mgem terminal 2> /tmp/said & soon "when it cannot start the next one opens" kitty classes
+    check "and that is told" "$(grep -c 'mgem-terminal could not start: it ended with 255' /tmp/said)" 1
+    kill $(hyprctl -j clients | jq '.[].pid'); soon "that is closed too" "" classes
+    printf '#!/usr/bin/bash\nrm "$MGEM_TERMINAL_NOTE"\nexec kitty\n' > ~/system/mgem-terminal
+    mgem terminal & soon "one that has a window" kitty classes; sleep 0.5
+    kill -KILL $(hyprctl -j clients | jq '.[].pid'); sleep 2
+    check "is not followed by another when it ends with an error" "$(classes)" ""
+    printf '#!/usr/bin/bash\nrm "$MGEM_TERMINAL_NOTE"\n"${@:2}"\n' > ~/system/mgem-terminal
+    mgem terminal -- bash -c 'echo ran >> /tmp/ran; exit 7' > /dev/null 2>&1
+    check "and a command that fails is not run again" "$? $(cat /tmp/ran) $(classes)" "7 ran "
+    printf '#!/usr/bin/bash\nexit 1\n' > ~/system/mgem-terminal; ln -sf ~/system/mgem-terminal ~/system/kitty
+    check "with none at all it says so" "$(mgem terminal 2>&1 | tail -n 1)" "mgem: no terminal could be opened" ;;
+fails)
+    without
+    stand_in 'rm "$MGEM_TERMINAL_NOTE"; "${@:2}"; exit 255'
+    mgem terminal -- bash -c 'echo ran >> /tmp/ran' 2> /dev/null
+    check "a command is not run again when the window is lost after it" "$? $(cat /tmp/ran) $(classes)" "255 ran "
+    stand_in 'exec sleep 1001'
+    asleep() { cat /proc/[0-9]*/cmdline 2> /dev/null | tr '\0' ' ' | grep -o '[s]leep 1001' | sort -u; }
+    mgem terminal & told=$!; soon "a terminal without a window runs" "sleep 1001" asleep
+    kill $told; wait $told; check "a signal is passed on at once" "$? $(asleep)" "143 "
+    stand_in 'rm "$MGEM_TERMINAL_NOTE"; kitty sh -c "sleep 2"; exit 1'
+    mgem terminal 2> /dev/null; check "a window of another process counts too" "$? $(classes)" "1 "
+    stand_in 'exit 255'
+    mkdir -m 700 /tmp/shut; ln -s "$XDG_RUNTIME_DIR"/* /tmp/shut; chmod 500 /tmp/shut
+    XDG_RUNTIME_DIR=/tmp/shut timeout 6 mgem terminal -- touch /tmp/noted 2> /tmp/said
+    check "it does without a runtime folder that it can write in" "$(ls /tmp/noted)" /tmp/noted
+    check "no note is left" "$(ls "$XDG_RUNTIME_DIR" /tmp | grep -c '^mgem-terminal\.')" 0 ;;
+hangs)
+    without; stand_in 'exec sleep 1000'
+    mgem terminal 2> /tmp/hangs &
+    mgem terminal -- touch /tmp/twice 2> /dev/null & given=$!
+    env -u HYPRLAND_INSTANCE_SIGNATURE mgem terminal 2> /tmp/unseen & unseen=$!
+    sleep 15; check "nothing opens before the 20 seconds" "$(classes)" ""
+    for _ in $(seq 100); do [ -z "$(classes)" ] || break; sleep 0.1; done; sleep 2
+    check "after them another opens, but not with a command" "$(classes) $(ls /tmp/twice 2> /dev/null)" "kitty "
+    check "and that is told" "$(grep -c '^mgem: mgem-terminal has no window after 20 seconds' /tmp/hangs)" 1
+    check "without an answer from Hyprland none is taken for one that hangs" "$(kill -0 $unseen && cat /tmp/unseen)" ""
+    kill $given $unseen ;;
 terminals)
     printf '#!/usr/bin/bash\nprintf "[%%q]" "$@" > /tmp/got\nsleep 1.5\n' > ~/tell; chmod +x ~/tell
     for id in $(bash /mgem/qml/Mgem/Launcher/entries.sh | sed -n 's/^terminal //p'); do

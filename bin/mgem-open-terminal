@@ -1,0 +1,91 @@
+#!/usr/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Opens the terminal that is chosen in the Control Panel; "mgem terminal" runs this. A desktop is of little use
+# without any. So when none is chosen that is installed, or the chosen one ends with an error before it had a
+# window or has none after 20 seconds, the first in MGEM's own list that starts is opened.
+#   mgem-open-terminal [-- COMMAND...]  with a command to run in it, which is never run a second time
+#   mgem-open-terminal --print-id       print which one it is
+# The variables have long names, as the terminal would get them in place of a person's own of the same name.
+[ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
+
+mgem_terminal_given=$#
+MGEM_TERMINAL_NOTE=""
+trap 'rm -f "$MGEM_TERMINAL_NOTE"' EXIT
+# shellcheck disable=SC2046
+trap 'kill $(jobs -p) 2> /dev/null; exit 143' HUP INT TERM
+
+# Prints a line for each window there is.
+windows() { hyprctl -j clients 2> /dev/null | grep '"address"'; }
+
+# Whether a window has opened since the terminal was started. It need not belong to the process that was started.
+opened() { windows | grep -qvxF -- "$mgem_terminal_before"; }
+
+# Runs a terminal, given its .desktop file and the command that starts it. Goes on after it only when it was none.
+attempt() {
+    mgem_terminal_file="$1"
+    shift
+    # MGEM's own terminal removes this file just before it runs anything. That works on a full disk too.
+    rm -f "$MGEM_TERMINAL_NOTE"
+    MGEM_TERMINAL_NOTE="$(mktemp -p "${XDG_RUNTIME_DIR:-/tmp}" mgem-terminal.XXXXXX 2> /dev/null ||
+        mktemp -p /tmp mgem-terminal.XXXXXX 2> /dev/null)"
+    export MGEM_TERMINAL_NOTE
+    mgem_terminal_before="$(windows)"
+    mgem_terminal_end=$(($(date +%s) + 20))
+    # In the background, so that a signal is passed on at once. The shell has C-c ignored there.
+    env --default-signal=INT,QUIT "$@" &
+    mgem_terminal_state=starting
+    while [ "$mgem_terminal_state" = starting ]; do
+        if opened; then mgem_terminal_state=open
+        elif ! kill -0 $! 2> /dev/null; then mgem_terminal_state=ended
+        elif [ "$(date +%s)" -ge "$mgem_terminal_end" ]; then
+            # Without an answer from Hyprland a window may well be there.
+            if hyprctl -j clients > /dev/null 2>&1; then mgem_terminal_state=hangs; else mgem_terminal_state=open; fi
+        else sleep 0.1; fi
+    done
+    if [ "$mgem_terminal_state" = hangs ]; then
+        tell "${mgem_terminal_file%.desktop} has no window after 20 seconds"
+        # It may still come, and must not find that its command has been run by another.
+        [ "$mgem_terminal_given" != 0 ] || return 0
+    fi
+    wait $!
+    mgem_terminal_code=$?
+    could_not_start || exit "$mgem_terminal_code"
+    tell "${mgem_terminal_file%.desktop} could not start: it ended with $mgem_terminal_code"
+}
+
+# Whether the terminal that has just ended with a status had no window, and ran nothing that was given.
+could_not_start() {
+    [ "$mgem_terminal_code" != 0 ] || return 1
+    [ "$mgem_terminal_file" != mgem-terminal.desktop ] || [ ! -e "$MGEM_TERMINAL_NOTE" ] || return 0
+    # Another one can end with the status of the command, which was then run.
+    [ "$mgem_terminal_given" = 0 ] && [ "$mgem_terminal_state" = ended ]
+}
+
+tell() {
+    echo "mgem: $1" >&2
+    logger -t mgem "$1" 2> /dev/null
+}
+
+# Prints the terminals of MGEM's own list that are installed.
+usual() {
+    sed -n '/^[a-z].*\.desktop$/p' /usr/share/xdg-terminal-exec/mgem-xdg-terminals.list | while read -r file; do
+        ! command -v "${file%.desktop}" > /dev/null || echo "$file"
+    done
+}
+
+# What is chosen may be gone, which xdg-terminal-exec does not always notice.
+mgem_terminal_chosen=""
+! command -v -- "$(xdg-terminal-exec --print-cmd 2> /dev/null | head -n 1)" > /dev/null ||
+    mgem_terminal_chosen="$(xdg-terminal-exec --print-id)"
+if [ "${1:-}" = --print-id ]; then
+    echo "${mgem_terminal_chosen:-$(usual | head -n 1)}"
+    exit
+fi
+[ -z "$mgem_terminal_chosen" ] || attempt "$mgem_terminal_chosen" xdg-terminal-exec "$@"
+for mgem_terminal_next in $(usual); do
+    [ "$mgem_terminal_next" = "$mgem_terminal_chosen" ] ||
+        attempt "$mgem_terminal_next" "${mgem_terminal_next%.desktop}" "$@"
+done
+echo "mgem: no terminal could be opened" >&2
+exit 1

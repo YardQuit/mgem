@@ -3,6 +3,7 @@
 #include "Layout.hpp"
 
 #include <QClipboard>
+#include <QFile>
 #include <QGuiApplication>
 #include <QInputMethodEvent>
 #include <QQuickWindow>
@@ -75,6 +76,9 @@ void TerminalItem::begin() {
         return;
     }
     refit();
+    // Tells bin/mgem-open-terminal that no other terminal may run the program after this.
+    if (const QString note = qEnvironmentVariable("MGEM_TERMINAL_NOTE"); !note.isEmpty())
+        QFile::remove(note);
     if (const auto problem = emulator.start(words, folder))
         emit finished(127, QString::fromStdString(problem.message()));
     else

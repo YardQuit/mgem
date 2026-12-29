@@ -20,6 +20,9 @@
 #   mgem reload [--now] start the menu bar and the desktop again, with MGEM's files as they are now; --now also
 #                       when they hang while they copy files
 #   mgem --version      print the version and the build
+# Before any variable is set, which the terminal would get in place of a person's own of that name.
+[ "${1:-}" != terminal ] || { shift; exec mgem-open-terminal "$@"; }
+
 own="${XDG_DATA_HOME:-$HOME/.local/share}/mgem/themes"
 shipped=/usr/share/mgem/themes
 
@@ -58,18 +61,6 @@ list_themes() {
     done | sort -u
 }
 
-# Opens the terminal that is chosen, or with --print-id prints which one that is. A desktop is of little use without any, so
-# the first one in MGEM's own list is started by itself when xdg-terminal-exec is not there or knows none that can be.
-open_terminal() {
-    program=$(xdg-terminal-exec --print-cmd 2>/dev/null | head -n 1)
-    ! command -v -- "$program" >/dev/null || exec xdg-terminal-exec "$@"
-    usual=$(sed -n '/^[a-z].*\.desktop$/{p;q}' /usr/share/xdg-terminal-exec/mgem-xdg-terminals.list)
-    case "${1:-}" in
-        --print-id) echo "$usual" ;;
-        *) exec "${usual%.desktop}" "$@" ;;
-    esac
-}
-
 # Asks mgem-shell for something and prints the answer. Quickshell's own messages come
 # first; the last line is the answer.
 ask() {
@@ -85,7 +76,6 @@ tell() {
 }
 
 case "$1:$#" in
-    terminal:*) shift; open_terminal "$@" ;;
     --version:1) version mgem ;;
     --version:2) version "$2" ;;
     theme:1) list_themes ;;

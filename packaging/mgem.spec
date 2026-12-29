@@ -66,6 +66,7 @@ Recommends:     gliff
 Recommends:     homeport
 Recommends:     hyprland-guiutils
 Recommends:     mgem-frame
+Recommends:     mgem-terminal
 Recommends:     kf6-syntax-highlighting
 Recommends:     openssh-server
 Recommends:     (tuned-ppd or power-profiles-daemon)
@@ -117,6 +118,7 @@ printf '%%s\n' '# Written by packaging/mgem.spec.' 'version=%{release_version}' 
 %{_bindir}/mgem-keys
 %{_bindir}/mgem-lock
 %{_bindir}/mgem-network
+%{_bindir}/mgem-open-terminal
 %{_bindir}/mgem-pdf
 %{_bindir}/mgem-pictures
 %{_bindir}/mgem-programs

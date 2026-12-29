@@ -166,11 +166,20 @@ until_so soon third.name "By others"
 check "the same through xdg-terminal-exec" "$? $(until_so [ -s /tmp/got ]; cat /tmp/got)" "0 /usr
 $(printf '[%q]' "${given[@]}")"
 sleep 2.5
+rm ~/.config/xdg-terminals.list
+check "it is the usual terminal" "$(XDG_CURRENT_DESKTOP=MGEM:Hyprland mgem terminal --print-id)" mgem-terminal.desktop
 mgem-terminal --hold echo over > /dev/null 2>&1 &
 until_so soon mgem-terminal "Terminal (ended)"
 check "a window can stay when its program has ended" $? 0
 hyprctl dispatch 'hl.dsp.window.close()' > /dev/null; until_so closed
 check "and is then closed without a question" "$(windows)" 0
+# What of a person's own is named as in the scripts that start it, and the limit for core files.
+ulimit -S -c 1000
+name=one option=two value=three file=four program=five XDG_CURRENT_DESKTOP=MGEM:Hyprland mgem terminal -- \
+    bash -c 'echo $name $option $TERM_PROGRAM $value $file $program $(ulimit -S -c) > /tmp/own' > /dev/null 2>&1
+check "a program gets the variables and limits of the person" "$(cat /tmp/own)" \
+    "one two mgem-terminal three four five 1000"
+
 # An update writes the files again while a program runs in the terminal, and then the terminal crashes.
 cp -r /usr/share/mgem-terminal /tmp/app
 sed 's#/usr/share/mgem-terminal#/tmp/app#' "$(command -v mgem-terminal)" > /tmp/started; chmod +x /tmp/started
@@ -187,6 +196,19 @@ rm -f /tmp/ran
 QT_QUICK_BACKEND=software timeout 10 mgem-terminal sh -c 'echo > /tmp/ran' > /tmp/undrawn.log 2>&1
 check "where it cannot be drawn it says so, and runs nothing" \
     "$? $(ls /tmp/ran 2> /dev/null) $(grep -c 'cannot be drawn' /tmp/undrawn.log)" "255  1"
+
+# With one of its parts missing.
+mkdir /tmp/broken; sed 's/import Mgem.Terminal/&Gone/' /tmp/app/terminal.qml > /tmp/broken/terminal.qml
+sed 's#/usr/share/mgem-terminal#/tmp/broken#' "$(command -v mgem-terminal)" > /tmp/broken/mgem-terminal
+chmod +x /tmp/broken/mgem-terminal
+other() { hyprctl -j clients | jq -e 'any(.[]; .class == "kitty")' > /dev/null; }
+PATH="/tmp/broken:$PATH" XDG_CURRENT_DESKTOP=MGEM:Hyprland mgem terminal > /tmp/broken/log 2>&1 &
+until_so other
+check "when it cannot start another terminal opens" "$? $(windows)" "0 0"
+hyprctl dispatch 'hl.dsp.window.close()' > /dev/null; sleep 1
+PATH="/tmp/broken:$PATH" XDG_CURRENT_DESKTOP=MGEM:Hyprland mgem terminal -- \
+    sh -c 'echo x >> /tmp/once; exit 3' > /dev/null 2>&1
+check "and runs what was given, once" "$(cat /tmp/once)" x
 
 check "an option that is none is told of" "$(mgem-terminal --nothing 2>&1 | grep -c 'no option --nothing')" 1
 

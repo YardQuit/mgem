@@ -1,6 +1,7 @@
-# The terminal that MGEM starts when none is chosen, or when the chosen one is gone. The choice is in
-# ~/.config/xdg-terminals.list, which goes before this. "mgem terminal" starts the first one here also without
-# xdg-terminal-exec, by the name of its file, so its command has the same name and takes "-- COMMAND...".
+# The terminal that MGEM starts when none is chosen, or when the chosen one is gone: the first of these that is
+# installed. The choice is in ~/.config/xdg-terminals.list, which goes before this. "mgem terminal" starts it also
+# without xdg-terminal-exec, by the name of its file, so its command has the same name and takes "-- COMMAND...".
+mgem-terminal.desktop
 kitty.desktop
 
 # These do not run a program with its arguments as they are after the option that they would be given. The first three take one

@@ -26,7 +26,7 @@ ShellRoot {
         colours: Colours.terminal(settings.colours)
         onAnotherAsked: Quickshell.execDetached(["mgem-terminal"])
         onFinished: Qt.quit()
-        // As Quickshell itself ends when it cannot start. "mgem terminal" takes another terminal then.
+        // As Quickshell itself ends when it cannot start. "mgem terminal" takes another terminal if nothing was run.
         onUndrawable: reason => {
             console.error("The window of the terminal cannot be drawn: " + reason);
             Qt.exit(255);
