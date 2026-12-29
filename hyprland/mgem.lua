@@ -82,6 +82,8 @@ hl.env("QT_QPA_PLATFORM", "wayland;xcb")
 hl.env("KITTY_CONFIG_DIRECTORY", state .. "/kitty") -- mgem-shell writes it; it reads your own too
 hl.env("QT_QPA_PLATFORMTHEME", "gtk3") -- colours and font as in GTK
 hl.env("XCURSOR_SIZE", "24")
+-- What asks for the password of a key. Fedora would choose the one of GNOME, whose window only GNOME Shell can show.
+if not os.getenv("PINENTRY_BINARY") then hl.env("PINENTRY_BINARY", "/usr/bin/pinentry-qt") end
 
 hl.config({
     general = {
@@ -233,7 +235,7 @@ end)
 
 hl.on("hyprland.start", function()
     hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP "
-        .. "XDG_SESSION_DESKTOP HYPRLAND_INSTANCE_SIGNATURE && systemctl --user start mgem-session.target")
+        .. "XDG_SESSION_DESKTOP HYPRLAND_INSTANCE_SIGNATURE PINENTRY_BINARY && systemctl --user start mgem-session.target")
     hl.exec_cmd("mgem-shell")
 end)
 

@@ -88,6 +88,7 @@ check "services end before a session and after it" "$(tail -n 2 "$WORK/stopped")
 --user stop --no-block mgem-session.target, ended"
 
 screen="WAYLAND_DISPLAY DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP QT_QPA_PLATFORMTHEME"
+screen="$screen PINENTRY_BINARY"
 check "another desktop finds nothing of the screen" "$(tail -n 2 "$WORK/gone" 2>/dev/null)" "$screen, not ended
 $screen, ended"
 

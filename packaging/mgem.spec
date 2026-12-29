@@ -23,6 +23,8 @@ Requires:       libseccomp
 Requires:       openssl
 Requires:       pam
 Requires:       pango
+# Asks for the passwords of keys in a window. That of pinentry-gnome3 is shown by GNOME Shell alone.
+Requires:       pinentry-qt
 Requires:       polkit
 Requires:       poppler-glib
 Requires:       python3-cairo

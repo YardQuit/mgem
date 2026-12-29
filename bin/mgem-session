@@ -56,10 +56,10 @@ if [ -n "$region" ] && locale -a | grep -qx "$region\.utf8"; then
 fi
 
 # systemd's part of the login also keeps where the screen is and what desktop it was. Another desktop would
-# take itself for a window on that screen and not start.
+# take itself for a window on that screen and not start. What the person has set in environment.d stays.
 screen_gone() {
     systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY HYPRLAND_INSTANCE_SIGNATURE \
-        XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP QT_QPA_PLATFORMTHEME
+        XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP QT_QPA_PLATFORMTHEME PINENTRY_BINARY
 }
 
 # The desktop portals and other services of the session end with it. Those of one that was cut off would
