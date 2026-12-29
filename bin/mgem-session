@@ -3,6 +3,10 @@
 #
 # Starts the MGEM desktop. The login screen runs this.
 [ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
+# The Hyprland that MGEM is made for, in a folder of its own, goes before any other that is installed. The
+# session gets it from here alone: hyprctl in MGEM's programs and in a terminal, and Hyprland's own dialogs.
+export PATH="/usr/lib64/mgem/hyprland/bin:$PATH"
+own="${PATH%%:*}"
 state="${XDG_STATE_HOME:-$HOME/.local/state}/mgem"
 # The folders are there from the start, so that a file made in them is noticed.
 mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/mgem" "$state"
@@ -63,18 +67,90 @@ screen_gone() {
         XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP QT_QPA_PLATFORMTHEME PINENTRY_BINARY
 }
 
-# The desktop portals and other services of the session end with it. Those of one that was cut off would
-# still look for its screen.
-systemctl --user stop mgem-session.target
+# Programs that systemd starts for the session, and those that D-Bus does, get MGEM's folder with hyprctl, then what
+# systemd has itself, from environment.d or another desktop, and then the folders that only the login has. What systemd
+# had is kept as it writes it, with what was made of it, also for the next session when this one is cut off.
+lists="PATH XDG_DATA_DIRS"
+kept="${XDG_RUNTIME_DIR:-$state}/mgem-folders.before"
+# Prints a variable as systemd writes it on one line: one with odd characters is quoted as a shell does.
+written() { systemctl --user show-environment | sed -n "s/^$1=//p"; }
+# Puts what was written so into "value".
+read_written() {
+    case "$1" in \$\'*) eval "value=$1" ;; *) value="$1" ;; esac
+}
+folders_give() {
+    for name in $lists; do
+        had=$(written "$name")
+        read_written "$had"
+        [ "$name" != PATH ] || value="$own${value:+:$value}"
+        rest=$(printenv "$name"):
+        while [ -n "$rest" ]; do
+            folder="${rest%%:*}" rest="${rest#*:}"
+            case "$folder::$value:" in :* | *":$folder:"*) ;; *) value="${value:+$value:}$folder" ;; esac
+        done
+        [ -z "$value" ] || systemctl --user set-environment "$name=$value"
+        printf '%s\n' "$name" "$had" "$(written "$name")"
+    done > "$kept"
+}
+folders_back() {
+    [ -e "$kept" ] || return
+    while read -r name && IFS= read -r had && IFS= read -r made; do
+        [ "$made" != "$had" ] || continue
+        now=$(written "$name")
+        if [ "$now" = "$made" ]; then
+            read_written "$had"
+            back="$had"
+        else
+            # Another desktop has changed it, and may have taken over MGEM's folder.
+            read_written "$now"
+            value=":$value:"
+            case "$value" in *":$own:"*) value="${value%%":$own:"*}:${value#*":$own:"}" ;; *) continue ;; esac
+            value="${value#:}" value="${value%:}"
+            back="$value"
+        fi
+        systemctl --user unset-environment "$name"
+        # What comes from environment.d is there again by now.
+        [ -z "$value" ] || [ "$(written "$name")" = "$back" ] ||
+            systemctl --user set-environment "$name=$value"
+    done < "$kept"
+    rm -f "$kept"
+}
+
+# Whether the person has another desktop open. With a screen from the start MGEM is a window in one.
+another_desktop() {
+    [ -n "${XDG_SESSION_ID:-}" ] && [ -z "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] || return 0
+    for one in $(loginctl show-user "$(id -u)" --property=Sessions --value); do
+        [ "$one" != "$XDG_SESSION_ID" ] || continue
+        case $(loginctl show-session "$one" --property=Type --property=State | sort | paste -sd ' ') in
+            State=closing*) ;;
+            *Type=wayland | *Type=x11 | *Type=mir) return 0 ;;
+        esac
+    done
+    return 1
+}
+# The desktop portals and other services of the session end with it, now or, with --no-block, soon. They are held by a
+# target that all desktops share, and that ends the services of another one too.
+services_end() {
+    systemctl --user stop "$@" mgem-session.target mgem-portal.service
+    another_desktop || systemctl --user stop "$@" graphical-session.target
+}
+
+# Those of a session that was cut off would still look for its screen.
+services_end
 screen_gone
+folders_back
+folders_give
 
 # Told to stop, the shell still waits for Hyprland to end.
 trap 'kill "$hyprland" 2>/dev/null' TERM HUP INT
+# Without this Hyprland gives systemd the PATH and XDG_DATA_DIRS of the login alone. hyprland/mgem.lua gives what is needed.
+export HYPRLAND_NO_SD_VARS=1
 start-hyprland -- --config /usr/share/mgem/hypr/mgem.lua &
 hyprland=$!
 while kill -0 "$hyprland" 2>/dev/null; do wait "$hyprland"; done
-systemctl --user stop --no-block mgem-session.target
+services_end --no-block
 screen_gone
+folders_back
 put_back
 region_back
 # The login screen takes a 1 for a password that was refused, and then does not come back.

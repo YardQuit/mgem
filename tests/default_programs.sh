@@ -56,7 +56,7 @@ programs() {
 }
 # From here on there is no xdg-terminal-exec.
 without() {
-    mkdir ~/system; ln -s /usr/bin/* ~/system; rm ~/system/xdg-terminal-exec; export PATH="/mgem/bin:$HOME/system"
+    mkdir ~/system; ln -s /usr/bin/* "$(command -v hyprctl)" ~/system; rm ~/system/xdg-terminal-exec; export PATH="/mgem/bin:$HOME/system"
 }
 # Puts a script in the place of MGEM's own terminal, which is the one that is tried first.
 stand_in() { printf '#!/usr/bin/bash\n%s\n' "$1" > ~/system/mgem-terminal; chmod +x ~/system/mgem-terminal; }

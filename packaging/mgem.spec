@@ -21,10 +21,11 @@ Requires:       gsettings-desktop-schemas
 Requires:       gvfs
 # Its folder holds the icons that Adwaita lacks.
 Requires:       hicolor-icon-theme
-Requires:       hyprland >= 0.57
 Requires:       iproute
 Requires:       kitty
 Requires:       libseccomp
+# A Hyprland in a folder of its own, beside any other. bin/mgem-session names the folder.
+Requires:       mgem-hyprland >= 0.57
 # ssh-keygen and ssh-add, for one's own keys and those that may log in.
 Requires:       openssh-clients
 Requires:       openssl
@@ -64,7 +65,6 @@ Recommends:     NetworkManager
 Recommends:     NetworkManager-openvpn
 Recommends:     gliff
 Recommends:     homeport
-Recommends:     hyprland-guiutils
 Recommends:     mgem-frame
 Recommends:     mgem-terminal
 Recommends:     kf6-syntax-highlighting
@@ -74,7 +74,6 @@ Recommends:     tailscale
 Recommends:     tailscale-applet
 Recommends:     upower
 Recommends:     wireplumber
-Recommends:     xdg-desktop-portal-hyprland
 
 %description
 MGEM (Modern Graphics Environment Manager) is a desktop for Hyprland that takes

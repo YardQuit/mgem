@@ -17,7 +17,7 @@ case "$1" in
     devices) printf '{"keyboards": [{"name": "a-keyboard", "main": true, "layout": "us,us,se",
         "active_layout_index": %s}]}\n' "$(cat "$LAYOUT/index")" ;;
     switchxkblayout) echo "$2 $3" >> "$LAYOUT/calls" ;;
-    *) exec /usr/bin/hyprctl "$@" ;;
+    *) PATH="${PATH#*:}" exec hyprctl "$@" ;;
 esac
 SH
 chmod +x $LAYOUT/bin/hyprctl

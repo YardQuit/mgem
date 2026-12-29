@@ -9,6 +9,8 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
 
+# The headers of the Hyprland that MGEM runs, from the package mgem-hyprland-devel.
+list(PREPEND CMAKE_PREFIX_PATH /usr/lib64/mgem/hyprland)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(HYPRLAND REQUIRED IMPORTED_TARGET hyprland libeis-1.0 pangocairo)
 

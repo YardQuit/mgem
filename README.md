@@ -725,6 +725,25 @@ cmake -G Ninja -S terminal -B build -DCMAKE_PREFIX_PATH=$PWD/library && ninja -C
 `ctest --test-dir build` tests the part that needs no window, and
 `terminal/tests/session.sh build/item-test` the window, inside a session.
 
+## Beside another Hyprland
+
+MGEM runs a Hyprland of its own, from the package `mgem-hyprland` in
+[mgem-packages](https://github.com/YardQuit/mgem-packages). It is in
+`/usr/lib64/mgem/hyprland` with its libraries, and puts nothing on the login screen but
+MGEM. You can install Hyprland from elsewhere too, in any version, with its own entry on
+the login screen. Neither changes the other, and each is updated and removed by itself.
+
+In an MGEM session `hyprctl` is the one that belongs to it, also in a terminal. In a login by SSH
+it has to be called by its whole name, `/usr/lib64/mgem/hyprland/bin/hyprctl`. Your
+`~/.config/hypr/hyprland.lua` or `hyprland.conf` is for the other Hyprland alone; settings for
+MGEM's go in `~/.config/mgem/hyprland.lua`.
+
+An MGEM from before this took the place of any other Hyprland. An update removes that
+Hyprland with its two entries on the login screen, and its libraries, dialogs and portal.
+Those from elsewhere stay. Log out and in again after this one update, made with `dnf` in
+a running MGEM: until then the session does not find its `hyprctl`. The screen is locked as
+usual, but the computer does not go to sleep by itself, and `mgem reload` refuses.
+
 ## License
 
 Copyright (C) 2026 Michael A Jones.

@@ -17,7 +17,7 @@ cat > "$state/bin/hyprctl" <<'SH'
 #!/usr/bin/sh
 case "$1" in
     devices) cat "$STATE/devices" ;;
-    *) exec /usr/bin/hyprctl "$@" ;;
+    *) PATH="${PATH#*:}" exec hyprctl "$@" ;;
 esac
 SH
 chmod +x "$state/bin/hyprctl"

@@ -184,7 +184,7 @@ if [ "$1" = lost ]; then
 exec -a quickshell /usr/bin/quickshell "$@"
 SH
     printf '#!/bin/sh\necho "$*" >> "$POWER/journal"\n' > "$POWER/bin/logger"
-    printf '#!/bin/sh\n[ "$1" != notify ] || echo "$*" >> "$POWER/notes"\nexec /usr/bin/hyprctl "$@"\n' > "$POWER/bin/hyprctl"
+    printf '#!/bin/sh\n[ "$1" != notify ] || echo "$*" >> "$POWER/notes"\nPATH="${PATH#*:}" exec hyprctl "$@"\n' > "$POWER/bin/hyprctl"
     chmod +x "$POWER"/bin/*
     hash -r
     scripts() { grep -lx "$1" /proc/[0-9]*/comm 2> /dev/null | cut -d/ -f3; }

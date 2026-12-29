@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Checks that bin/mgem-session puts back the look that other desktops had chosen, ends the services and
-# leaves nothing that would keep another desktop from starting.
-# Hyprland and gsettings are stand-ins, and the home folder is made up.
+# leaves nothing that would keep another desktop from starting, and that the Hyprland it starts is MGEM's own.
+# Hyprland and gsettings are stand-ins, and the home folder is made up. Changes MGEM's Hyprland in the system,
+# so it runs only in a container that is thrown away: "dev root /mgem/tests/session.sh".
 set -uo pipefail
 SESSION="$(cd "$(dirname "$0")/.." && pwd)/bin/mgem-session"
 WORK="$(mktemp -d)"
@@ -12,8 +13,12 @@ export HOME="$WORK" CHOSEN="$WORK/chosen" PATH="$WORK/bin:$PATH"
 unset XDG_STATE_HOME XDG_CONFIG_HOME XDG_RUNTIME_DIR
 SAVED="$WORK/.local/state/mgem/interface.before"
 failed=0
+# The folder that the package mgem-hyprland has.
+OWN=/usr/lib64/mgem/hyprland/bin
+[ -e /run/.containerenv ] && [ "$(id -u)" = 0 ] || { echo "This runs only as the root of a container." >&2; exit 2; }
 
 mkdir "$WORK/bin" "$CHOSEN"
+mkdir -p "$OWN"
 # A file for each key that was chosen; without one the key has its usual value.
 cat > "$WORK/bin/gsettings" <<'EOF'
 #!/usr/bin/sh
@@ -28,8 +33,9 @@ case "$1" in
 esac
 EOF
 # Changes the look as mgem-shell would, then runs until the time is up or it is stopped.
-cat > "$WORK/bin/start-hyprland" <<'EOF'
+cat > "$OWN/start-hyprland" <<'EOF'
 #!/usr/bin/sh
+command -v hyprctl > "$HOME/hyprctl"
 # As mgem-shell leaves it behind after giving documents a font.
 : > "$HOME/.local/state/mgem/document-font-name.chosen"
 env | grep -E "^(LC_|MGEM_)" | sort | paste -sd " " > "$HOME/region"
@@ -41,6 +47,11 @@ trap 'sleep 0.2; echo ended > "$HOME/ended"; exit' TERM
 sleep "${LASTS:-0.1}" &
 wait
 EOF
+printf '#!/usr/bin/sh\n' > "$OWN/hyprctl"
+# Those of a Hyprland from elsewhere, which are the first in PATH.
+for name in Hyprland hyprctl start-hyprland; do
+    printf '#!/usr/bin/sh\necho "$0" >> "$HOME/foreign"\n' > "$WORK/bin/$name"
+done
 printf '#!/usr/bin/sh\nprintf "C\\nC.utf8\\nsv_SE\\nsv_SE.utf8\\n"\n' > "$WORK/bin/locale"
 printf '#!/usr/bin/sh\necho "dbus $*" >> "$HOME/told"\n' > "$WORK/bin/dbus-update-activation-environment"
 # systemd, which has a value of its own for the time.
@@ -53,12 +64,14 @@ case "$2" in
         shift 2
         case " $* " in
             *" WAYLAND_DISPLAY "*) echo "$*, $(cat "$HOME/ended" 2>/dev/null || echo "not ended")" >> "$HOME/gone" ;;
+            *" PATH "* | *" XDG_DATA_DIRS "*) ;;
             *) echo "systemd unset-environment $*" >> "$HOME/told" ;;
         esac ;;
+    set-environment) case "$3" in PATH=*) ;; *) shift; echo "systemd $*" >> "$HOME/told" ;; esac ;;
     *) shift; echo "systemd $*" >> "$HOME/told" ;;
 esac
 EOF
-chmod +x "$WORK"/bin/*
+chmod +x "$WORK"/bin/* "$OWN"/*
 
 chosen() { (cd "$CHOSEN" && grep -r . . | sort); }
 check() {
@@ -68,6 +81,9 @@ check() {
 "$SESSION"
 # The login screen takes a 1 for a password that was refused, and stays black.
 check "ends without an error" "$?" 0
+check "MGEM's own Hyprland is started, not another that is first in PATH" "$(cat "$WORK/foreign" 2>&1)" \
+    "cat: $WORK/foreign: No such file or directory"
+check "and the session has its hyprctl" "$(cat "$WORK/hyprctl" 2>&1)" "$OWN/hyprctl"
 check "nothing chosen before" "$(chosen)" ""
 check "nothing is left behind" "$(ls "$SAVED" "${SAVED%/*}"/*.chosen 2>/dev/null)" ""
 
@@ -86,21 +102,19 @@ wait "$session"
 check "told to stop" "$(chosen)" "$before"
 check "after Hyprland has ended" "$(cat "$WORK/ended")" ended
 check "services end before a session and after it" "$(tail -n 2 "$WORK/stopped")" \
-    "--user stop mgem-session.target, not ended
---user stop --no-block mgem-session.target, ended"
+    "--user stop mgem-session.target mgem-portal.service, not ended
+--user stop --no-block mgem-session.target mgem-portal.service, ended"
 
 screen="WAYLAND_DISPLAY DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP QT_QPA_PLATFORMTHEME"
 screen="$screen PINENTRY_BINARY"
 check "another desktop finds nothing of the screen" "$(tail -n 2 "$WORK/gone" 2>/dev/null)" "$screen, not ended
 $screen, ended"
 
-sed 's/^wait$/exit 1/' "$WORK/bin/start-hyprland" > "$WORK/bin/failing"
-mv "$WORK/bin/start-hyprland" "$WORK/bin/working"
-mv "$WORK/bin/failing" "$WORK/bin/start-hyprland"
-chmod +x "$WORK/bin/start-hyprland"
+cp "$OWN/start-hyprland" "$WORK/working"
+sed -i 's/^wait$/exit 1/' "$OWN/start-hyprland"
 "$SESSION"
 check "also when Hyprland ended with one" "$?" 0
-mv "$WORK/bin/working" "$WORK/bin/start-hyprland"
+cp "$WORK/working" "$OWN/start-hyprland"
 
 # Killed, so that nothing is put back; the next session does it.
 LASTS=1 "$SESSION" & session=$!
