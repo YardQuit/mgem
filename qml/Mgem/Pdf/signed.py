@@ -8,8 +8,9 @@ import re
 
 from answers import moment, signature
 from copies import doubled
-from sandbox import HERE, MOST_MEMORY, MOST_TEXT, PATIENCE, Refused, Sandbox
+from sandbox import MOST_MEMORY, MOST_TEXT, PATIENCE, Refused, Sandbox
 
+HERE = os.path.dirname(os.path.abspath(__file__))
 # Signatures in one document that are checked, digits of one, and bytes looked at on either side of these.
 MOST_SIGNATURES = 100
 MOST_DIGITS = 1_000_000
@@ -32,7 +33,7 @@ ISSUERS = "/etc/pki/ca-trust/extracted/pem/email-ca-bundle.pem"
 def reading(file, script, **beside):
     """Returns a sandbox for a script that reads a PDF by qpdf, with room for its objects as JSON."""
     scripts = {name: os.path.join(HERE, name) for name in ("rewrite.py", "append.py", "chain.py") if name != script}
-    return Sandbox(file, script, room=min(10 * os.fstat(file).st_size + 200_000_000, MOST_MEMORY),
+    return Sandbox(file, os.path.join(HERE, script), room=min(10 * os.fstat(file).st_size + 200_000_000, MOST_MEMORY),
                    beside={**scripts, **beside})
 
 
@@ -152,7 +153,7 @@ class SignedFile:
         asked = [entry for entry in self.found if entry["end"] and entry["kind"] in KINDS][-MOST_SIGNATURES:]
         states = []
         if asked:
-            sandbox = Sandbox(self.file, "signatures.py", beside={"issuers.pem": ISSUERS},
+            sandbox = Sandbox(self.file, os.path.join(HERE, "signatures.py"), beside={"issuers.pem": ISSUERS},
                               room=min(os.fstat(self.file).st_size + 50_000_000, MOST_MEMORY))
             with contextlib.suppress(Refused):
                 told = sandbox.told({"ranges": [entry["range"] for entry in asked]}, MOST_TEXT, PATIENCE)

@@ -136,6 +136,8 @@ from sandbox import MOST_MEMORY, MOST_TEXT, Refused, Sandbox  # noqa: E402
 from signed import SignedFile  # noqa: E402
 from signing import COMPARED, lines, look_at, sign, signable  # noqa: E402
 
+# What reads the document in the sandbox.
+INSIDE = os.path.join(HERE, "inside.py")
 # Bytes for all pictures of pages in a new document.
 MOST_PICTURES = 1_000_000_000
 MOST_FIELDS = 5_000
@@ -261,7 +263,7 @@ class Reader:
             with contextlib.suppress(OSError):
                 self.own = Own(file)
             self.signed = SignedFile(self.own.file, self.own.folder) if self.own else SignedFile(file, self.folder)
-            self.sandbox = Sandbox(self.signed.shown)
+            self.sandbox = Sandbox(self.signed.shown, INSIDE)
         except BaseException:
             # Nobody else knows of it yet.
             self.clear_away()
@@ -403,7 +405,7 @@ class Reader:
                         # It is kept open for a sandbox that is begun again.
                         self.flat_file = self.poured(self.rewriter(old.fileno()), {"flat": True}, most,
                                                      os.path.join(folder, "flat.pdf"))
-                    self.flat = Sandbox(self.flat_file.fileno())
+                    self.flat = Sandbox(self.flat_file.fileno(), INSIDE)
                     self.begin(self.flat, [])
             answer, _ = self.flat.ask(request)
         except OSError as error:
@@ -479,7 +481,8 @@ class Reader:
     def rewriter(file, pictures=None):
         """Returns a sandbox for rewrite.py, with room for copies of the file and for its objects as JSON, which are far
         longer."""
-        return Sandbox(file, "rewrite.py", room=min(10 * os.fstat(file).st_size + 200_000_000, MOST_MEMORY),
+        return Sandbox(file, os.path.join(HERE, "rewrite.py"),
+                       room=min(10 * os.fstat(file).st_size + 200_000_000, MOST_MEMORY),
                        beside={"pictures": pictures} if pictures else None)
 
     def save(self, request):
@@ -560,7 +563,8 @@ class Reader:
         changes, count = for_poppler(self.changes), min(PAIRS, len(self.pages))
         # The sandbox that the window is shown from is one of them, and the others are begun as it was.
         self.ask({"do": "links", "page": 0})
-        olds, news = [Sandbox(self.signed.shown) for _ in range(count - 1)], [Sandbox(new) for _ in range(count)]
+        olds = [Sandbox(self.signed.shown, INSIDE) for _ in range(count - 1)]
+        news = [Sandbox(new, INSIDE) for _ in range(count)]
         try:
             for sandbox in olds:
                 self.begin(sandbox, changes)
@@ -604,7 +608,7 @@ class Reader:
         if not changes:
             return None
         most = 2 * os.fstat(self.signed.shown).st_size + 50_000_000
-        new = self.poured(Sandbox(self.signed.shown, "inside.py", "write", room=most), {"changes": changes}, most,
+        new = self.poured(Sandbox(self.signed.shown, INSIDE, "write", room=most), {"changes": changes}, most,
                           os.path.join(folder, "filled.pdf"))
         if not self.continued(new):
             raise Refused("broken")
@@ -637,7 +641,7 @@ class Reader:
         black is put in here and not in the sandbox."""
         shown = self.pages[page]
         size = pictured(shown)
-        sandbox = Sandbox(file)
+        sandbox = Sandbox(file, INSIDE)
         try:
             answer, _ = sandbox.ask({"do": "open", "password": self.password})
             if "problem" not in answer:
@@ -674,7 +678,7 @@ class Reader:
         """Reads the new document, which is to have the pages that were asked for, the password, and the same as
         here in the fields and on the pages that were changed. One with pictures at these places is to have nothing else
         there, and nothing of the document besides its pages."""
-        sandbox = Sandbox(file.fileno())
+        sandbox = Sandbox(file.fileno(), INSIDE)
         try:
             if self.password is not None:
                 answer, _ = sandbox.ask({"do": "open", "password": None})

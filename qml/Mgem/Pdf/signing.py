@@ -12,8 +12,8 @@ import time
 
 from answers import appearance, identity, text
 from copies import copied, doubled
-from sandbox import HERE, MOST_TEXT, PATIENCE, Refused, Sandbox
-from signed import ISSUERS, MOST_DIGITS, SignedFile, reading
+from sandbox import MOST_TEXT, PATIENCE, Refused, Sandbox
+from signed import HERE, ISSUERS, MOST_DIGITS, SignedFile, reading
 
 # Bytes of a file with a certificate.
 MOST_IDENTITY = 10_000_000
@@ -42,7 +42,8 @@ def look_at(path, password, content=None):
         facts = os.fstat(file)
         if not stat.S_ISREG(facts.st_mode) or facts.st_size > MOST_IDENTITY:
             raise Refused("unread")
-        sandbox = Sandbox(file, "signer.py", beside={**beside, "content": content} if content else beside)
+        sandbox = Sandbox(file, os.path.join(HERE, "signer.py"),
+                          beside={**beside, "content": content} if content else beside)
         answer = sandbox.told({"password": password}, MOST_TEXT, PATIENCE)
     finally:
         os.close(file)
@@ -112,7 +113,7 @@ def added(old, password, empty, page, look):
 def drawn(seen, text_lines):
     """Returns the area of a signature that is seen, and the text of the object that draws it, for a page that is turned
     by each number of degrees. It is drawn in a sandbox that has nothing of the PDF."""
-    sandbox = Sandbox(None, "look.py", beside={"rewrite.py": os.path.join(HERE, "rewrite.py")})
+    sandbox = Sandbox(None, os.path.join(HERE, "look.py"), beside={"rewrite.py": os.path.join(HERE, "rewrite.py")})
     request = {**{key: seen[key] for key in ("area", "words", "ink")}, "lines": text_lines}
     content = b"".join(sandbox.pour(request, MOST_TEXT, PATIENCE))
     # Lines and areas, and nothing that could reach for anything else.

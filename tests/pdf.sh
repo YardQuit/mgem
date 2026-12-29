@@ -175,7 +175,7 @@ print('{\"bytes\": 0.0, \"links\": []}', flush=True)")" '["broken","broken"]'
 print('{\"bytes\": 0, \"links\": [{\"area\": [0, 0, 0, 1' + '0' * 400 + ']}]}', flush=True)")" '"broken"'
     check "more links than can be shown" "$(other '.[1].problem' "$links" <<< "$say
 answer(links=[{'area': [0, 0, 1, 1]}] * 20001, bytes=0)")" '"broken"'
-    sed -i 's/^PATIENCE = 20/PATIENCE = 2/' "$work/other/Pdf/sandbox.py"
+    sed -i 's/^PATIENCE = 20/PATIENCE = 2/' "$work/other/Files/sandbox.py"
     check "one that does not answer is given up" "$(other '.[1].problem' "$links" <<< "$say
 while True: pass")" '"slow"'
     check "so is one that takes no questions" \
@@ -276,7 +276,7 @@ subprocess.run(["qpdf", "--password=sesame", "--decrypt", sys.argv[1], "-"])'
     check "a locked one that came out open" "$(unlock='{"do":"open","password":"sesame"}' reader="$work/other/Pdf/read.py" \
         keep "$work/locked.pdf" '[[0,0]]' "$work/real.pdf")" broken
     check "one that fails" "$(other <<< 'import sys; sys.exit(1)')" broken
-    sed -i 's/^LONG_PATIENCE = 300/LONG_PATIENCE = 2/' "$work/other/Pdf/sandbox.py"
+    sed -i 's/^LONG_PATIENCE = 300/LONG_PATIENCE = 2/' "$work/other/Files/sandbox.py"
     check "one that never ends" "$(other <<< 'while True: pass')" slow
     check "the old file is as it was after all that" "$(md5sum < "$work/real.pdf")" "$before"
     check "nothing is left behind" "$(ls -A /var/tmp | grep -c mgem) $(find "$work" -name '.mgem-*' | wc -l)" "0 0"
@@ -748,10 +748,10 @@ print(NAME, "sesame" in text, "%PDF-" in text, *sorted(found), reach, file=sys.s
 '
     spying() { cp "$work/checking/Pdf/$1" "$work/real.py"; { echo "NAME = \"$1\"; $look" | sed 's/^NAME = "\(.*\)"; /NAME = "\1"\n/'; } > "$work/checking/Pdf/$1"
         # What a sandbox complains of is dropped otherwise.
-        sed -i 's/stderr=subprocess.DEVNULL/stderr=None/' "$work/checking/Pdf/sandbox.py"
+        sed -i 's/stderr=subprocess.DEVNULL/stderr=None/' "$work/checking/Files/sandbox.py"
         printf '%s\n' "$open" "$2" | python3 -I "$reader" "$work/plain.pdf" "$work/out" 2>&1 > /dev/null \
             | grep -E "^$1|Error"
-        cp "$scripts/Pdf/sandbox.py" "$work/checking/Pdf/"; cp "$work/real.py" "$work/checking/Pdf/$1"; }
+        cp "$scripts/Files/sandbox.py" "$work/checking/Files/"; cp "$work/real.py" "$work/checking/Pdf/$1"; }
     check "the one with the key sees no PDF" "$(spying signer.py "{\"do\":\"identity\",\"path\":\"$work/anna.p12\",\"password\":\"sesame\"}")" \
         "signer.py True False /run/file.pdf /run/issuers.pem /run/signatures.py /run/signer.py no network"
     check "the one with the PDF no key" "$(spying append.py '{"do":"signable"}')" \
@@ -1016,7 +1016,7 @@ sys.stdout.buffer.write(bytes.fromhex(re.findall(rb"/Contents <([0-9a-f]+)>", op
     check "what is seen of it is told" "$(identity anna sesame '.[-1].lines | .[0], (.[1] | test("^[-0-9]{10} [0-9:]{5} [-+][0-9:]{5}$"))')" "Anna Åberg
 true"
     openssl pkcs12 -export -in "$work/anna.pem" -inkey "$work/anna.key" -out "$work/slow.p12" -passout pass:sesame -iter 5000000
-    sed -i 's/^PATIENCE = .*/PATIENCE = 1/' "$work/checking/Pdf/sandbox.py"
+    sed -i 's/^PATIENCE = .*/PATIENCE = 1/' "$work/checking/Files/sandbox.py"
     check "one that takes too long is given up" "$(identity slow)" slow
 }
 

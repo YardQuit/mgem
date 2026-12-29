@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Runs the scripts beside this one that read a PDF or a signature, each in a sandbox by bubblewrap: without the
-network, and with no files but the system's own, the one that it is for and those that are named. Nothing that comes
-out is to be trusted."""
+"""Runs a script of ours that reads what came from outside, such as a PDF, a signature or a key, in a sandbox by
+bubblewrap: without the network, and with no files but the system's own, the one that it is for and those that are
+named. Nothing that comes out is to be trusted."""
 import ctypes
 import errno
 import json
@@ -11,7 +11,6 @@ import select
 import subprocess
 import time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
 # Seconds for one answer, after which the sandbox is ended and begun again.
 PATIENCE = 20
 # Seconds to write the document anew.
@@ -67,12 +66,12 @@ def wait(files, until, writing=False):
 
 
 class Sandbox:
-    """A script of ours with one file, in bubblewrap: inside.py, or another one. The file can be None for a script that
+    """A script with one file, in bubblewrap. The script is named by its whole path. The file can be None for one that
     needs none. It gets the words after the path of the file, and has room for so many bytes of files of its own, which
     are in memory. It can read the files or folders that "beside" names, each by its name in /run."""
 
-    def __init__(self, file, script="inside.py", *words, room=100_000_000, beside=None):
-        self.file = file
+    def __init__(self, file, script, *words, room=100_000_000, beside=None):
+        self.file, inside = file, "/run/" + os.path.basename(script)
         self.filter = seccomp()
         self.command = [
             "/usr/bin/bwrap", "--unshare-all", "--unshare-user", "--disable-userns", "--die-with-parent",
@@ -81,10 +80,10 @@ class Sandbox:
             "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/lib", "/lib", "--symlink", "usr/bin", "/bin",
             "--ro-bind-try", "/etc/fonts", "/etc/fonts", "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
             "--dev", "/dev", "--size", str(room), "--tmpfs", "/tmp",
-            "--ro-bind", os.path.join(HERE, script), "/run/" + script,
+            "--ro-bind", script, inside,
             *(word for name, path in (beside or {}).items() for word in ("--ro-bind-try", path, "/run/" + name)),
             "--seccomp", str(self.filter), "--remount-ro", "/dev", "--remount-ro", "/", "--chdir", "/",
-            "/usr/bin/python3", "-I", "/run/" + script, *(["/run/file.pdf"] if file is not None else []), *words]
+            "/usr/bin/python3", "-I", inside, *(["/run/file.pdf"] if file is not None else []), *words]
         self.process = None
 
     def way(self):
