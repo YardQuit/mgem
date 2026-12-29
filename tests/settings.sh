@@ -4,6 +4,9 @@
 # Checks in a real MGEM session that Hyprland does what the Control Panel's pages say.
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point" and "click". The settings are the container's own.
+#   settings.sh           windows, pointer and keyboard
+#   settings.sh fonts     what follows the fonts, and what is given back
+#   settings.sh chooser   choosing fonts on their page
 set -uo pipefail
 failed=0
 [ -e /run/.containerenv ] || { echo "This changes settings, so it runs only in the container." >&2; exit 2; }
@@ -16,6 +19,74 @@ active() { hyprctl -j activewindow | jq -r .title; }
 # Hyprland looks for the window under the pointer at the movement after a jump.
 hover() { point "$1" "$2"; outer pointer move 2 0; outer pointer move 2 0; sleep 0.3; }
 settings() { echo "$1" > ~/.config/mgem/settings.json; sleep 1; }
+
+chosen() { gsettings get org.gnome.desktop.interface "$1-font-name"; }
+choose() { gsettings set org.gnome.desktop.interface "$1-font-name" "$2"; }
+
+fonts() {
+    local before=~/.local/state/mgem/interface.before
+    local own='{"barFontSize": 20, "terminalFont": "Cascadia Mono NF", "terminalFontSize": 16, "fixedFontSize": 12,
+        "documentFont": "Cantarell"}'
+    # As a session that was begun before the font for documents was saved has it.
+    choose document 'Cantarell 13'
+    echo "gtk-theme 'Adwaita'" > "$before"
+    settings "$own"
+    check "the bar follows its own size" "$(hyprctl -j monitors | jq -c '.[0].reserved')" "[0,34,0,0]"
+    check "the terminal too" "$(grep ^font_size ~/.local/state/mgem/kitty/kitty.conf)" "font_size 12"
+    check "programs get their fonts" "$(chosen monospace), $(chosen document)" \
+        "'Cascadia Mono NF 9', 'Cantarell 10.5'"
+    settings '{}'
+    check "the computer's own font for documents comes back" "$(chosen document), $(chosen monospace)" \
+        "'Cantarell 13', 'Cascadia Mono NF 10.5'"
+    check "also at logout" "$(grep ^document "$before")" "document-font-name 'Cantarell 13'"
+    # As mgem-session has saved it, which is not GNOME's usual one.
+    echo "document-font-name 'Noto Sans 13'" > "$before"
+    settings "$own"
+    settings '{}'
+    check "what was saved is what is put back" "$(chosen document)" "'Noto Sans 13'"
+}
+
+# Chooses on the Fonts page, in the line that is searched for, a font: what is typed or pressed finds it in the list.
+pick() {
+    # In one go, or the session takes too long.
+    type -M ctrl -k f -m ctrl "$1" -s 200 -k Return -s 300 -k Return -s 300 "${@:2}" -s 200 -k Return -s 200 -k Escape
+}
+setting() { jq -r ".$1" ~/.config/mgem/settings.json; }
+
+chooser() {
+    # A fixed-width font with a hyphen in its name, which the container has none of.
+    mkdir -p ~/.local/share/fonts ~/.config/fontconfig
+    cp "$(fc-match -f '%{file}' 'Cascadia Mono NF')" ~/.local/share/fonts/made.ttf
+    cat > ~/.config/fontconfig/fonts.conf <<'END'
+<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig><match target="scan"><test name="file" compare="contains"><string>made.ttf</string></test>
+<edit name="family" mode="assign" binding="same"><string>Made-Up Mono</string></edit></match></fontconfig>
+END
+    fc-cache -f
+    mgem-control > /tmp/control.log 2>&1 & sleep 2
+    pick "menu bar font" cantarell
+    pick "terminal font" made
+    check "each line has its own font" "$(setting barFont), $(setting terminalFont)" "Cantarell, Made-Up Mono"
+    # The first after "As the system": of all fonts it would be Cantarell.
+    pick "fixed-width font" -k Down
+    check "only fonts of one width are offered there" "$(setting fixedFont)" "Cascadia Mono NF"
+    pick "document font" "noto sans"
+    check "documents too" "$(setting documentFont)" "Noto Sans"
+    pick "menu bar font" "as the"
+    check "and a line can follow the system again" "$(setting barFont)" ""
+    # Back from the page is Cancel.
+    type -k Escape; sleep 0.8
+    check "Cancel puts the fonts back" "$(jq -c . ~/.config/mgem/settings.json)" "{}"
+}
+
+if [ -n "${1:-}" ]; then
+    settings '{}'
+    case "$1" in
+        fonts | chooser) "$1" ;;
+        *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
+    esac
+    exit "$failed"
+fi
 
 settings '{}'
 check "the usual values" "$(option input:follow_mouse) $(option input:repeat_delay) $(option decoration:dim_inactive)" "2 600 false"

@@ -60,6 +60,8 @@ ListView {
     function showCurrent() {
         before = items;
         currentIndex = items.findIndex(item => item.value === current);
+        // Not what was selected in a list that was here before. The line above may change nothing.
+        kept = current;
         positionViewAtIndex(Math.max(0, currentIndex), ListView.Center);
         forceActiveFocus();
     }

@@ -91,7 +91,7 @@ The Control Panel, Super+C or `mgem-control`, has seven sections: Appearance, Ke
 mouse, Devices, Connections, Security, Region and time, and About. A section shows all its
 settings and is scrolled. What is a window of its own, such as Network, is opened from its
 section. Type a word, such as "focus" or "hover", to find a setting; Return goes to it, and
-Ctrl+F begins another search. The panel sets the theme, light or dark mode, font, the size of
+Ctrl+F begins another search. The panel sets the theme, light or dark mode, the fonts, the size of
 icons, corners, shadow, gap, title bars and the frame of the active window. The terminal and
 most GTK and Qt programs take on the same look. Firefox and Ladybird have MGEM's title bar, from
 their next start and in other desktops too; a new profile gets it at the next login. "Browsers'
@@ -99,6 +99,13 @@ title" gives them back their own. "Own buttons" takes the close button out of th
 that programs draw themselves, such as VSCodium's under MGEM's title. They have none to minimize
 or enlarge. Super+Q closes such a window. In a terminal, `mgem theme` lists the themes, `mgem
 theme clay` changes to one, and `mgem dark` and `mgem light` switch the mode.
+
+"Fonts", under Appearance, has the system's font and size, and can give others to the menu bar with
+its menus and applets, to the terminal, to programs that want a fixed width, and to documents. Each
+is "As the system" until you choose; documents keep the font the computer had, and its size, until
+you choose a font for them. For the terminal and the fixed width only fonts with one width are
+offered. Fixed width and documents are GNOME's settings of those names, which GNOME's programs and
+others made with GTK can follow; Qt programs do not take them. A font set in your own `kitty.conf` still has the last word.
 
 The desk, the frame of the active window and those of the others can have a colour of your own: press
 Own... beside them, and set it with the sliders or type a code such as `#2f6bff`. It stays when you change

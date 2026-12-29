@@ -43,7 +43,7 @@ Item {
         return titles.itemAt(index);
     }
 
-    readonly property real lineHeight: pixels.snap(Theme.fontSize + 14)
+    readonly property real lineHeight: pixels.snap(Theme.barFontSize + 14)
 
     implicitHeight: lineHeight
 
@@ -80,7 +80,7 @@ Item {
             x: bar.pixels.snap(cell.space)
             y: bar.pixels.snap((parent.height - height) / 2)
             name: cell.icon
-            size: bar.pixels.snap(Theme.fontSize + 6)
+            size: bar.pixels.snap(Theme.barFontSize + 6)
             ratio: bar.pixels.ratio
             ink: cell.ink
         }
@@ -91,6 +91,8 @@ Item {
             y: bar.pixels.snap((parent.height - height) / 2)
             text: cell.text
             color: cell.ink
+            font.family: Theme.barFontFamily
+            font.pixelSize: Theme.barFontSize
         }
     }
 

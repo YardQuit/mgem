@@ -18,6 +18,8 @@ Item {
     property real minimumWidth: hanging ? 240 : 160
     /*! The pixels of the screen the menu is on. */
     property PixelGrid pixels: PixelGrid {}
+    property string fontFamily: Theme.fontFamily
+    property int fontSize: Theme.fontSize
     /*! Position of the highlighted item, or -1. */
     property int current: -1
 
@@ -69,7 +71,7 @@ Item {
     }
 
     function heightOf(item: MenuItem): real {
-        return !item.present ? 0 : pixels.snap(item.line ? 11 : Theme.fontSize + 12);
+        return !item.present ? 0 : pixels.snap(item.line ? 11 : fontSize + 12);
     }
 
     /*! Position of the item that can be chosen at the height \a y, or -1. */
@@ -114,8 +116,8 @@ Item {
 
     FontMetrics {
         id: metrics
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontSize
+        font.family: menu.fontFamily
+        font.pixelSize: menu.fontSize
     }
 
     Rectangle {
@@ -190,6 +192,8 @@ Item {
                 visible: !row.item.line && row.item.checked
                 text: "*"
                 color: row.ink
+                font.family: menu.fontFamily
+                font.pixelSize: menu.fontSize
             }
 
             Label {
@@ -199,6 +203,8 @@ Item {
                 text: row.item.text
                 font.bold: row.item.heading
                 color: row.ink
+                font.family: menu.fontFamily
+                font.pixelSize: menu.fontSize
             }
 
             Label {
@@ -207,6 +213,8 @@ Item {
                 visible: !row.item.line
                 text: row.item.keys
                 color: row.ink
+                font.family: menu.fontFamily
+                font.pixelSize: menu.fontSize
             }
         }
     }

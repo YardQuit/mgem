@@ -42,8 +42,8 @@ Row {
         readonly property int fontSizeSmall: Theme.smallFontSize
         readonly property int fontSizeHeading: Theme.fontSize + 2
         readonly property int fontSizeTitle: Theme.fontSize + 5
-        readonly property string barFont: Theme.fontFamily
-        readonly property int barFontSize: Theme.fontSize
+        readonly property string barFont: Theme.barFontFamily
+        readonly property int barFontSize: Theme.barFontSize
         readonly property real barHeight: applets.barHeight
     }
 

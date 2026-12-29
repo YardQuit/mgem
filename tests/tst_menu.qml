@@ -61,6 +61,14 @@ Item {
             verify(menu.width > before * 1.2, menu.width + " after " + before);
         }
 
+        function test_a_font_size_of_its_own() {
+            const width = menu.width, height = menu.height;
+            menu.fontSize = 20;
+            verify(menu.width > width * 1.2 && menu.height > height, "as in a bar with large text");
+            menu.fontSize = Qt.binding(() => Theme.fontSize);
+            compare(menu.height, height);
+        }
+
         function rowMiddle(index: int): real {
             const row = findChild(menu, "row" + index);
             return row.y + row.height / 2;

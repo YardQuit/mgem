@@ -66,8 +66,8 @@ Item {
 
     /*! Some settings, by name, were asked for. */
     signal changed(changes: var)
-    /*! The font's button was pressed. */
-    signal fontRequested
+    /*! A font for a \a setting is to be chosen from the list. */
+    signal fontRequested(setting: string)
     /*! A colour of one's own is to be chosen for a \a setting. */
     signal colourRequested(setting: string)
     /*! Another layout for the keyboard is to be chosen from the list. */
@@ -121,7 +121,7 @@ Item {
 
     /*! The sections, each with its pages and the programs, by name, that have a window of their own. */
     readonly property var sections: [
-        { title: qsTr("Appearance"), pages: [look, windows], programs: [] },
+        { title: qsTr("Appearance"), pages: [look, fonts, windows], programs: [] },
         { title: qsTr("Keyboard and mouse"), pages: [keyboard, pointer], programs: ["mgem-shortcuts"] },
         { title: qsTr("Devices"), pages: [displays, sounds, powers], programs: [] },
         { title: qsTr("Connections"), pages: [], programs: ["mgem-network", "mgem-bluetooth", "mgem-drives", "gliff"] },
@@ -331,8 +331,17 @@ Item {
                 pixels: panel.pixels
                 onColourRequested: setting => panel.colourRequested(setting)
                 onChanged: changes => panel.changed(changes)
-                onFontRequested: panel.fontRequested()
                 onPicturesRequested: panel.picturesRequested()
+            }
+
+            FontsPage {
+                id: fonts
+                visible: panel.isShown(fonts)
+                width: place.width
+                values: panel.values
+                pixels: panel.pixels
+                onFontRequested: setting => panel.fontRequested(setting)
+                onChanged: changes => panel.changed(changes)
             }
 
             WindowsPage {

@@ -3,15 +3,13 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Mgem.Toolkit
 
-/*! The theme, the wallpaper, the font and the shape of things. */
+/*! The theme, the wallpaper and the shape of things. */
 Page {
     id: page
 
     /*! The themes to choose from, as ThemeList has them. */
     property var themes: []
 
-    /*! The font's button was pressed. */
-    signal fontRequested
     /*! A folder with pictures is to be shown, to choose a wallpaper from. */
     signal picturesRequested
 
@@ -89,25 +87,6 @@ Page {
         choices: [{ name: qsTr("Its own"), value: false }, { name: qsTr("The theme's"), value: true }]
     }
 
-    SettingLine {
-        page: page
-        label: qsTr("Font")
-        words: qsTr("typeface letters text")
-        Button {
-            objectName: "font"
-            width: parent.width
-            text: page.values.font
-            pixels: page.pixels
-            onClicked: page.fontRequested()
-        }
-    }
-
-    SettingSlider {
-        page: page
-        label: qsTr("Font size")
-        words: qsTr("letters text bigger smaller")
-        setting: "fontSize"
-    }
     SettingSlider {
         page: page
         label: qsTr("Icon size")

@@ -49,6 +49,15 @@ Item {
             compare(clicks.count, 3);
         }
 
+        function test_a_font_size_of_its_own() {
+            const height = button.implicitHeight, width = button.implicitWidth;
+            button.fontSize = 20;
+            compare(button.implicitHeight, 34);
+            verify(button.implicitWidth > width, "as in a menu bar with large text");
+            button.fontSize = Qt.binding(() => Theme.fontSize);
+            compare(button.implicitHeight, height);
+        }
+
         function test_disabled() {
             button.enabled = false;
             mouseClick(button);

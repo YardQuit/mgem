@@ -49,6 +49,20 @@ Item {
             Theme.ink = ink;
         }
 
+        function test_a_font_of_its_own() {
+            const height = bar.implicitHeight, size = Theme.barFontSize, family = Theme.barFontFamily;
+            const clock = findChild(bar, "cell-clock"), width = clock.implicitWidth;
+            Theme.barFontSize = 20;
+            Theme.barFontFamily = "Noto Sans";
+            compare(bar.implicitHeight, 34);
+            const label = findChild(bar, "cell-clock").children.find(child => child.text === "10:36");
+            compare([label.font.family, label.font.pixelSize], ["Noto Sans", 20]);
+            compare(Theme.fontSize, 14, "windows keep theirs");
+            Theme.barFontSize = size;
+            Theme.barFontFamily = family;
+            compare(bar.implicitHeight, height);
+        }
+
         function test_menus() {
             const file = findChild(bar, "menu1");
             mouseMove(file);

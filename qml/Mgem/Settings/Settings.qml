@@ -73,6 +73,8 @@ Scope {
             Theme[colour] = colours[colour];
         Theme.fontFamily = values.font;
         Theme.fontSize = values.fontSize;
+        Theme.barFontFamily = values.barFont || values.font;
+        Theme.barFontSize = values.barFontSize || values.fontSize;
         Theme.corner = values.corners;
         Theme.shadow = values.shadow / 100;
         Theme.iconSheets = values.sheets;

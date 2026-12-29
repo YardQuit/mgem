@@ -160,6 +160,8 @@ PanelWindow {
         id: menu
         readonly property int place: win.popups.indexOf(menu)
         grabs: false
+        fontFamily: Theme.barFontFamily
+        fontSize: Theme.barFontSize
         onSideRequested: by => {
             const next = (place + by + win.popups.length) % win.popups.length;
             win.openMenu(next, bar.titleAt(next));

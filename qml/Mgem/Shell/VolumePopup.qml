@@ -57,7 +57,7 @@ PopupWindow {
     Rectangle {
         id: sheet
         x: popup.room
-        width: popup.pixels.snap(Theme.fontSize * 24)
+        width: popup.pixels.snap(Theme.barFontSize * 24)
         height: popup.pixels.snap(mute.implicitHeight + 20)
         radius: Theme.corner
         color: Theme.paper
@@ -82,7 +82,9 @@ PopupWindow {
             id: amount
             x: mute.x - width - 10
             y: popup.pixels.snap((parent.height - height) / 2)
-            width: popup.pixels.snap(Theme.fontSize * 3)
+            width: popup.pixels.snap(Theme.barFontSize * 3)
+            font.family: Theme.barFontFamily
+            font.pixelSize: Theme.barFontSize
             horizontalAlignment: Text.AlignRight
             text: Math.round(popup.entry?.volume ?? 0) + "%"
         }
@@ -93,6 +95,8 @@ PopupWindow {
             x: popup.pixels.snap(parent.width - width - 12)
             y: popup.pixels.snap((parent.height - height) / 2)
             text: qsTr("Mute")
+            fontFamily: Theme.barFontFamily
+            fontSize: Theme.barFontSize
             checked: popup.entry?.muted ?? false
             pixels: popup.pixels
             onClicked: popup.asked({ muted: !checked })

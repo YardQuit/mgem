@@ -179,6 +179,58 @@ Item {
             panel.time = {};
         }
 
+        function test_fonts() {
+            waitForPolish(panel.Window.window);
+            fontAsks.clear();
+            compare(findChild(panel, "barFont").text, "As the system");
+            compare(findChild(panel, "documentFont").text, "The computer's own");
+            press("terminalFont");
+            compare(fontAsks.signalArguments[0][0], "terminalFont");
+            const size = findChild(panel, "barFontSize");
+            compare(size.value, 9, "as the system is below the smallest");
+            size.forceActiveFocus();
+            keyClick(Qt.Key_Right);
+            compare(scene.asked, { barFontSize: 10 });
+            keyClick(Qt.Key_Left);
+            compare(scene.asked, { barFontSize: 0 });
+            verify(!findChild(panel, "documentFontSize").visible);
+            panel.values = Look.settings('{"documentFont": "Cantarell"}').values;
+            verify(findChild(panel, "documentFontSize").visible);
+        }
+
+        function test_a_slider_that_goes_below_zero() {
+            panel.current = 1;
+            const slider = findChild(panel, "pointerSpeed");
+            compare([slider.from, slider.value], [-10, 0], "nought is in the middle");
+            slider.forceActiveFocus();
+            keyClick(Qt.Key_Right);
+            compare(scene.asked, { pointerSpeed: 1 });
+            keyClick(Qt.Key_Left);
+            keyClick(Qt.Key_Left);
+            compare(scene.asked, { pointerSpeed: -1 });
+        }
+
+        // One list after another in the same place, as for the fonts of the Fonts page.
+        function test_another_list_opens_at_its_own_value() {
+            const before = list.items;
+            const named = names => names.map(name => ({ name: name, value: name }));
+            list.items = named(["", "One", "Two"]);
+            list.current = "Two";
+            list.showCurrent();
+            wait(0);
+            compare(list.currentIndex, 2);
+            list.items = [];
+            wait(0);
+            list.current = "";
+            list.items = named(["", "One", "Two"]);
+            list.showCurrent();
+            wait(0);
+            compare(list.currentIndex, 0);
+            list.items = before;
+            list.current = "BETA";
+            wait(0);
+        }
+
         function test_sheets() {
             press("sheets-3");
             compare(scene.asked, { sheets: 3 });
@@ -477,7 +529,7 @@ Item {
         }
 
         function test_sliders_know_their_limits_data() {
-            const pages = [["fontSize", "corners", "shadow"], ["dimOthers", "gap", "frameWidth"],
+            const pages = [["fontSize", "barFontSize", "terminalFontSize", "fixedFontSize", "corners", "shadow"], ["dimOthers", "gap", "frameWidth"],
                 ["pointerSpeed", "hidePointer", "volumeStep"], ["repeatDelay", "repeatRate"]];
             return [].concat(...pages.map((names, page) => names.map(name => ({ tag: name, page: page < 2 ? 0 : 1 }))));
         }

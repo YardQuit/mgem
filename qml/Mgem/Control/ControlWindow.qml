@@ -37,7 +37,18 @@ FrameWindow {
     */
     property string choosing: ""
     property string colouring: "frameColour"
-    readonly property var fonts: Qt.fontFamilies().map(name => ({ name: name, value: name, family: name }))
+    /*! The setting that a font is being chosen for. */
+    property string fontSetting: "font"
+    /*! The names of the fonts that have one width for every letter. */
+    property var fixedFamilies: []
+    readonly property var fonts: {
+        // Terminals and the like cannot do with any other.
+        const fixed = ["terminalFont", "fixedFont"].includes(fontSetting);
+        const found = Qt.fontFamilies().filter(name => !fixed || fixedFamilies.includes(name))
+            .map(name => ({ name: name, value: name, family: name }));
+        const unset = fontSetting === "documentFont" ? qsTr("The computer's own") : qsTr("As the system");
+        return fontSetting === "font" ? found : [{ name: unset, value: "" }].concat(found);
+    }
     readonly property var modes: [{ name: qsTr("Automatic"), value: "preferred" }]
         .concat((panel.screen?.modes ?? []).map(mode => ({ name: ScreenRules.modeName(mode), value: mode })))
     readonly property bool choosingDevice: choosing === "output" || choosing === "input"
@@ -65,7 +76,7 @@ FrameWindow {
 
     function pick(value: string) {
         if (choosing === "font") {
-            change({ font: value });
+            change({ [fontSetting]: value });
             return;
         }
         if (choosing === "mode") {
@@ -180,7 +191,10 @@ FrameWindow {
         notice: win.problem
         pixels: win.pixels
         onChanged: changes => win.change(changes)
-        onFontRequested: win.choose("font")
+        onFontRequested: setting => {
+            win.fontSetting = setting;
+            win.choose("font");
+        }
         onColourRequested: setting => {
             win.colouring = setting;
             win.choose("colour");
@@ -240,7 +254,7 @@ FrameWindow {
             ? sound[win.choosing + "s"].map(device => ({ name: device.title, value: String(device.id) }))
             : ({ font: win.fonts, layout: win.layouts, mode: win.modes })[win.choosing] ?? []
         current: win.choosingDevice ? String(sound[win.choosing]?.id ?? "")
-            : ({ font: panel.values.font, mode: panel.screen?.wanted.mode, zone: time.zone,
+            : ({ font: panel.values[win.fontSetting], mode: panel.screen?.wanted.mode, zone: time.zone,
                 region: panel.values.region, computerRegion: computerRegion.region })[win.choosing] ?? ""
         pixels: win.pixels
         onChosen: value => win.pick(value)
@@ -264,6 +278,13 @@ FrameWindow {
         whole: true
         // The microphone is open only while its level is seen.
         listening: win.visible && win.choosing === "" && panel.soundShown
+    }
+
+    Process {
+        // Printed by a format of its own: the usual one puts a "\\" before a "-" in a name.
+        command: ["fc-list", "-f", "%{family[0]}\\n", ":spacing=mono"]
+        running: true
+        stdout: StdioCollector { onStreamFinished: win.fixedFamilies = text.split("\n") }
     }
 
     Process {

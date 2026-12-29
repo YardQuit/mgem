@@ -12,6 +12,10 @@ const themeId = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const path = /^(\/[^\x00-\x1f\x7f]{1,4000})?$/;
 const layouts = /^([A-Za-z0-9_-]+(\([A-Za-z0-9_-]+\))?(,(?=.)|$)){0,4}$/;
 const plain = /^[^\x00-\x1f\x7f"\\]{1,100}$/;
+// The name of a font, or empty for the one that would be used anyway.
+const ownFont = /^[^\x00-\x1f\x7f"\\]{0,100}$/;
+// The size of such a font, where 0 stands for the same.
+const ownSize = { value: 0, from: 10, to: 20, off: true };
 
 const settingRules = {
     theme: { value: "st-green", form: themeId },
@@ -19,6 +23,16 @@ const settingRules = {
     deskColour: { value: "theme", form: deskColour },
     font: { value: "Cascadia Mono NF", form: plain },
     fontSize: { value: 14, from: 10, to: 20 },
+    // The menu bar, terminals and programs that want a fixed width go by the two above unless these say otherwise.
+    barFont: { value: "", form: ownFont },
+    barFontSize: ownSize,
+    terminalFont: { value: "", form: ownFont },
+    terminalFontSize: ownSize,
+    fixedFont: { value: "", form: ownFont },
+    fixedFontSize: ownSize,
+    // Without a font here, programs keep the one for documents that they had before MGEM, and its size.
+    documentFont: { value: "", form: ownFont },
+    documentFontSize: ownSize,
     corners: { value: 9, from: 0, to: 20 },
     shadow: { value: 22, from: 0, to: 60 },
     iconSize: { value: 48, from: 32, to: 96 },
@@ -132,8 +146,9 @@ function check(found, rules) {
         values[key] = rule.value;
         if (given === undefined)
             continue;
+        const limited = "from" in rule && !(rule.off && given === 0);
         if (fits(rule, given))
-            values[key] = "from" in rule ? Math.round(Math.max(rule.from, Math.min(rule.to, given))) : given;
+            values[key] = limited ? Math.round(Math.max(rule.from, Math.min(rule.to, given))) : given;
         if (values[key] !== given)
             problems.push(`"${key}" cannot be ${JSON.stringify(given)}, so it is ${JSON.stringify(values[key])}`);
     }
@@ -181,7 +196,7 @@ function dressed(colours, values) {
     return values.deskColour === "theme" ? colours : Object.assign({}, colours, { desk: values.deskColour });
 }
 
-/** Returns the limits, `from` and `to`, of a setting that is a number. */
+/** Returns the limits, `from` and `to`, of a setting that is a number. With `off` it can be 0 as well. */
 function limits(name) {
     return settingRules[name];
 }

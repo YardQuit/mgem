@@ -30,8 +30,10 @@ EOF
 # Changes the look as mgem-shell would, then runs until the time is up or it is stopped.
 cat > "$WORK/bin/start-hyprland" <<'EOF'
 #!/usr/bin/sh
+# As mgem-shell leaves it behind after giving documents a font.
+: > "$HOME/.local/state/mgem/document-font-name.chosen"
 env | grep -E "^(LC_|MGEM_)" | sort | paste -sd " " > "$HOME/region"
-for key in gtk-theme icon-theme color-scheme font-name monospace-font-name; do
+for key in gtk-theme icon-theme color-scheme font-name monospace-font-name document-font-name; do
     gsettings set org.gnome.desktop.interface "$key" "of MGEM"
 done
 gsettings set org.gnome.desktop.wm.preferences button-layout ":"
@@ -67,7 +69,7 @@ check() {
 # The login screen takes a 1 for a password that was refused, and stays black.
 check "ends without an error" "$?" 0
 check "nothing chosen before" "$(chosen)" ""
-check "nothing is left behind" "$(ls "$SAVED" 2>/dev/null)" ""
+check "nothing is left behind" "$(ls "$SAVED" "${SAVED%/*}"/*.chosen 2>/dev/null)" ""
 
 echo "'prefer-dark'" > "$CHOSEN/color-scheme"
 echo "'Some Sans Bold 11'" > "$CHOSEN/font-name"

@@ -10,7 +10,8 @@ TestCase {
 
     function test_empty_settings_are_the_usual_ones() {
         const found = Look.settings("{}");
-        compare(found.values, { theme: "st-green", dark: false, font: "Cascadia Mono NF", fontSize: 14, corners: 9, shadow: 22,
+        compare(found.values, { theme: "st-green", dark: false, font: "Cascadia Mono NF", fontSize: 14, barFont: "", barFontSize: 0, terminalFont: "",
+            terminalFontSize: 0, fixedFont: "", fixedFontSize: 0, documentFont: "", documentFontSize: 0, corners: 9, shadow: 22,
             iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, activeFrame: true, frameColour: "theme", otherFrames: "theme", deskColour: "theme", textWrap: true, textNumbers: true,
             frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", fileOrder: "name", oneClick: false, clickFocus: true, browserTitle: true, ownClose: true, dimOthers: 0, volumeStep: 2, pointerSpeed: 0,
             pointerAcceleration: true, leftHanded: false, hidePointer: 0, hidePointerTyping: false, mouseNatural: false,
@@ -33,6 +34,13 @@ TestCase {
         compare(found.problems.length, 0);
     }
 
+    function test_a_size_can_be_left_to_the_system() {
+        const found = Look.settings('{"barFontSize": 0, "terminalFontSize": 0, "terminalFont": ""}');
+        compare(found.problems.length, 0);
+        compare(found.values.barFontSize, 0);
+        compare(Look.settings('{"fontSize": 0}').values.fontSize, 10, "but not that of the system");
+    }
+
     function test_wrong_values_data() {
         return [
             { tag: "too large", key: "gap", given: 900, value: 32 },
@@ -51,7 +59,10 @@ TestCase {
             { tag: "code for a region", key: "region", given: "sv_SE; id", value: "" },
             { tag: "hours of no clock", key: "clockHours", given: "13", value: "" },
             { tag: "a day no week begins with", key: "weekStart", given: "friday", value: "" },
-            { tag: "a quote in a font", key: "font", given: "A\"B", value: "Cascadia Mono NF" }
+            { tag: "a quote in a font", key: "font", given: "A\"B", value: "Cascadia Mono NF" },
+            { tag: "a quote in a terminal's font", key: "terminalFont", given: "A\"B", value: "" },
+            { tag: "a bar too small to read", key: "barFontSize", given: 4, value: 10 },
+            { tag: "a huge document font", key: "documentFontSize", given: 90, value: 20 }
         ];
     }
 

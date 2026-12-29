@@ -16,7 +16,7 @@ import "Kitty.js" as Kitty
 
     MGEM's icons are written out as an icon theme, in the colours of the look.
 
-    Which themes, font and mode to use is kept where GNOME keeps its own choice, so
+    Which themes, fonts and mode to use is kept where GNOME keeps its own choice, so
     bin/mgem-session puts that back when the session ends.
 
     The terminal, kitty, is given a config folder of MGEM's for the session, also in
@@ -42,18 +42,26 @@ Scope {
     readonly property string gtkName: nameOf(gtk)
     readonly property string iconName: nameOf(icons)
     readonly property string data: Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share"
-    // GTK counts in points, of which there are 72 to 96 pixels.
-    readonly property string font: `${values.font} ${values.fontSize * 0.75}`
-    // Each is a schema, a key and a value. bin/mgem-session puts back what was there.
+    readonly property string state: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/mgem"
+    // Each is a schema, a key and a value. bin/mgem-session puts back what was there, and so does an empty value
+    // at once, for a key that had been given one.
     readonly property list<string> choices: [
         "interface", "gtk-theme", gtkName,
         "interface", "icon-theme", iconName,
         "interface", "color-scheme", values.dark ? "prefer-dark" : "prefer-light",
-        "interface", "font-name", font,
-        "interface", "monospace-font-name", font,
+        "interface", "font-name", gtkFont("", 0),
+        "interface", "monospace-font-name", gtkFont(values.fixedFont, values.fixedFontSize),
+        "interface", "document-font-name",
+        values.documentFont ? gtkFont(values.documentFont, values.documentFontSize) : "",
         // Hyprland cannot minimize, and an Electron program that has tried to takes no more clicks on its buttons.
         "wm.preferences", "button-layout", values.ownClose ? "appmenu:close" : ":"
     ]
+
+    // A font as GTK names it, with that of the system for what is not given. GTK counts in points, of which there
+    // are 72 to 96 pixels.
+    function gtkFont(family: string, size: int): string {
+        return `${family || values.font} ${(size || values.fontSize) * 0.75}`;
+    }
 
     function nameOf(files: var): string {
         return Gtk.nameFor(files.map(file => file.path + file.text).join(""));
@@ -109,9 +117,9 @@ Scope {
     Process {
         id: setter
         property bool again: false
-        command: ["sh", "-c", `gtk=$1 icons=$2 index=$3
-            mkdir -p "$4" && cd "$4" || exit
-            shift 4
+        command: ["sh", "-c", `gtk=$1 icons=$2 index=$3 state=$5
+            mkdir -p "$4" "$state" && cd "$4" || exit
+            shift 5
             while IFS= read -r path && IFS= read -r text && [ -n "$path" ]; do
                 theme=\${path#*/} theme=\${path%%/*}/\${theme%%/*}
                 [ -f "$theme/index.theme" ] && continue
@@ -121,13 +129,30 @@ Scope {
             printf '[Desktop Entry]\\nType=X-GNOME-Metatheme\\nName=MGEM\\n' > "themes/$gtk/index.theme"
             printf '%s' "$index" > "icons/$icons/index.theme"
             while [ $# -gt 0 ]; do
-                gsettings set "org.gnome.desktop.$1" "$2" "$3" || echo "cannot set $2" >&2
+                if [ -n "$3" ]; then
+                    if [ "$2" = document-font-name ]; then
+                        # A session begun by an mgem-session that did not save this key: save it before it is set.
+                        if [ -e "$state/interface.before" ] && [ ! -e "$state/$2.chosen" ] &&
+                            ! grep -q "^$2 " "$state/interface.before"; then
+                            echo "$2 $(gsettings get "org.gnome.desktop.$1" "$2")" >> "$state/interface.before"
+                        fi
+                        : > "$state/$2.chosen"
+                    fi
+                    gsettings set "org.gnome.desktop.$1" "$2" "$3" || echo "cannot set $2" >&2
+                elif [ -e "$state/$2.chosen" ]; then
+                    before=$(sed -n "s/^$2 //p" "$state/interface.before")
+                    gsettings reset "org.gnome.desktop.$1" "$2"
+                    [ -z "$before" ] || [ "$(gsettings get "org.gnome.desktop.$1" "$2")" = "$before" ] ||
+                        gsettings set "org.gnome.desktop.$1" "$2" "$before"
+                    rm "$state/$2.chosen"
+                fi
                 shift 3
             done
             hex='[0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
             for old in themes/MGEM-$hex$hex icons/MGEM-$hex$hex; do
                 case "$old" in "themes/$gtk" | "icons/$icons") ;; *) rm -rf "$old" ;; esac
-            done`, "sh", look.gtkName, look.iconName, Icons.index(look.colours), look.data, ...look.choices]
+            done`, "sh", look.gtkName, look.iconName, Icons.index(look.colours), look.data, look.state,
+            ...look.choices]
         stdinEnabled: true
         // An empty path ends the list.
         onStarted: write(look.listed("themes/" + look.gtkName, look.gtk)

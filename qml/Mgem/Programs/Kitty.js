@@ -10,9 +10,9 @@
  */
 function config(values, colours, own) {
     const rows = [
-        ["font_family", `family="${values.font}"`],
+        ["font_family", `family="${values.terminalFont || values.font}"`],
         // kitty counts in points, of which there are 72 to 96 pixels.
-        ["font_size", values.fontSize * 0.75],
+        ["font_size", (values.terminalFontSize || values.fontSize) * 0.75],
         ["window_padding_width", 6],
         ["foreground", colours.ink], ["background", colours.paper],
         ["cursor", colours.ink], ["cursor_text_color", colours.paper],

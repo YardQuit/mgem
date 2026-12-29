@@ -15,6 +15,8 @@ Item {
     property bool checked: false
     /*! The pixels of the screen the button is on. */
     property PixelGrid pixels: PixelGrid {}
+    property string fontFamily: Theme.fontFamily
+    property int fontSize: Theme.fontSize
 
     /*! The button was pressed and let go. */
     signal clicked
@@ -24,7 +26,7 @@ Item {
     readonly property color line: enabled ? Theme.ink : Theme.dim
 
     implicitWidth: pixels.snap(Math.ceil(name.implicitWidth) + 26)
-    implicitHeight: pixels.snap(Theme.fontSize + 14)
+    implicitHeight: pixels.snap(fontSize + 14)
     activeFocusOnTab: true
 
     Accessible.role: Accessible.Button
@@ -70,6 +72,8 @@ Item {
         text: button.text
         elide: Text.ElideRight
         color: button.inverted ? Theme.paper : button.line
+        font.family: button.fontFamily
+        font.pixelSize: button.fontSize
         font.underline: button.activeFocus
     }
 

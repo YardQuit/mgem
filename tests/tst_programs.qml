@@ -45,6 +45,13 @@ TestCase {
         compare(lines[lines.length - 1], "include /home/kim/.config/kitty/kitty.conf");
     }
 
+    function test_kitty_with_a_font_of_its_own() {
+        const values = Look.settings('{"font": "Some Sans", "terminalFont": "Some Mono", "terminalFontSize": 20}').values;
+        const lines = Kitty.config(values, night, "/own").split("\n");
+        verify(lines.includes('font_family family="Some Mono"'));
+        verify(lines.includes("font_size 15"));
+    }
+
     function test_gtk() {
         const values = Look.settings('{"corners": 4}').values;
         const light = Gtk.css(3, values, day), dark = Gtk.css(4, values, night);

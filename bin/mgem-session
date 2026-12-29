@@ -17,7 +17,7 @@ schema_of() {
         *) echo org.gnome.desktop.interface ;;
     esac
 }
-for key in gtk-theme icon-theme color-scheme font-name monospace-font-name button-layout; do
+for key in gtk-theme icon-theme color-scheme font-name monospace-font-name document-font-name button-layout; do
     grep -q "^$key " "$saved" 2>/dev/null && continue
     value=$(gsettings get "$(schema_of "$key")" "$key") && echo "$key $value" >> "$saved"
 done
@@ -29,7 +29,7 @@ put_back() {
         gsettings reset "$schema" "$key"
         [ "$(gsettings get "$schema" "$key")" = "$value" ] || gsettings set "$schema" "$key" "$value"
     done < "$saved"
-    rm -f "$saved"
+    rm -f "$saved" "$state/document-font-name.chosen"
 }
 
 # The region for dates, numbers and money that was chosen in the Control Panel; the language stays. One

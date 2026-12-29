@@ -26,6 +26,10 @@ QtObject {
     property int fontSize: 14
     /*! Size of text beside the main text, such as the info line. */
     readonly property int smallFontSize: fontSize - 1
+    /*! Font of the menu bar, its menus and its applets. */
+    property string barFontFamily: fontFamily
+    /*! Size of the text there. */
+    property int barFontSize: fontSize
 
     /*! Radius of a window's corners. */
     property real corner: 9

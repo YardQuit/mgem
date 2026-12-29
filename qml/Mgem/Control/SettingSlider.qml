@@ -14,21 +14,25 @@ SettingLine {
     property int step: 1
     /*! Shown in place of the number 0, if there is a word for it. */
     property string zero
+    /*! The room for the number or the word at the right. */
+    property real amountWidth: page.pixels.snap(Theme.fontSize * 4.5)
 
     readonly property int value: page.values[setting]
-    readonly property real amountWidth: page.pixels.snap(Theme.fontSize * 4.5)
+    readonly property var limits: Look.limits(setting)
+    // A setting that can be off has 0 one step below the smallest number.
+    readonly property int lowest: limits.off ? limits.from - step : limits.from
 
     Slider {
         objectName: line.setting
         width: parent.width - line.amountWidth - 18
         height: parent.height
         label: line.label
-        value: line.value
-        from: Look.limits(line.setting).from
-        to: Look.limits(line.setting).to
+        value: line.limits.off && line.value === 0 ? line.lowest : line.value
+        from: line.lowest
+        to: line.limits.to
         step: line.step
         pixels: line.page.pixels
-        onMoved: value => line.page.changed({ [line.setting]: value })
+        onMoved: value => line.page.changed({ [line.setting]: value < line.limits.from ? 0 : value })
     }
 
     Label {

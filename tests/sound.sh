@@ -102,6 +102,16 @@ if [ "$1" = bar ]; then
     check "the wheel stops at 100" "$(volume speakers)" "Volume: 1.00"
     outer pointer scroll 30; sleep 0.3
     check "and makes it softer" "$([ "$(volume speakers)" != "Volume: 1.00" ] && echo yes)" yes
+    echo '{ "barFontSize": 20 }' > ~/.config/mgem/settings.json; sleep 1
+    point 1010 17; click; sleep 0.6
+    # From the slider's left line to its right one.
+    wide="$(grim -g "500,45 780x1" -t ppm - | python3 -I -c '
+import sys
+row = sys.stdin.buffer.read()[-780 * 3:]
+dark = [i for i in range(780) if max(row[3 * i:3 * i + 3]) < 80]
+print(dark[-1] - dark[0] if dark else 0)')"
+    grim /mgem/.project/tools/check/tmp-volume-large.png 2> /dev/null
+    check "the slider follows the bar's font" "$([ "$wide" -gt 420 ] && echo "yes" || echo "$wide wide")" yes
     exit "$failed"
 fi
 

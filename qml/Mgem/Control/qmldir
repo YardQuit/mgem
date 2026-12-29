@@ -6,6 +6,7 @@ internal ClockPage ClockPage.qml
 internal DisplaysPage DisplaysPage.qml
 internal FingerPicture FingerPicture.qml
 internal FingersPage FingersPage.qml
+internal FontsPage FontsPage.qml
 internal KeyboardPage KeyboardPage.qml
 internal Lit Lit.qml
 internal LookPage LookPage.qml
