@@ -22,6 +22,8 @@ Item {
     property var themes: []
     /*! What is known of the computer, as SystemFacts has it. */
     property var facts: ({})
+    /*! The changing of the computer's name, in the form of the properties of ComputerName. */
+    property var naming: ({})
     /*! The keyboard of the computer, as Keyboard.computer returns it. */
     property var computer: Keyboard.computer("", "")
     /*! The layouts there are, as Keyboard.known returns them. */
@@ -104,6 +106,8 @@ Item {
     signal automaticAsked(on: bool)
     /*! The clock of the computer is to be set to this, in milliseconds since 1970. */
     signal timeAsked(moment: real)
+    /*! The computer is to have this name. */
+    signal nameAsked(name: string)
     /*! A finger is to be added, or, when it is empty, adding is to stop. */
     signal fingerAsked(finger: string)
     /*! A stored finger is to be removed. */
@@ -484,6 +488,8 @@ Item {
                 visible: panel.isShown(about)
                 width: place.width
                 facts: panel.facts
+                naming: panel.naming
+                onNameAsked: name => panel.nameAsked(name)
                 pixels: panel.pixels
             }
 

@@ -10,12 +10,13 @@ import Mgem.Region
 import Mgem.Settings
 import Mgem.Shell
 import Mgem.Sound
+import Mgem.System
 import Mgem.Toolkit
 
 /*!
     The Control Panel. A change is saved at once, so that the whole desktop shows
     it. Save keeps it; Cancel and the close box put back what was there before. The
-    screens, the sound, the power profile, the region of the computer, the time and the fingers are not
+    screens, the sound, the power profile, the region and the name of the computer, the time and the fingers are not
     among the settings and stay as they were made.
 */
 FrameWindow {
@@ -194,6 +195,8 @@ FrameWindow {
         themes: list.items
         applets: barApplets.found
         facts: system.facts
+        naming: naming
+        onNameAsked: name => naming.set(name)
         computer: computer.keyboard
         layouts: win.layouts
         notice: win.problem
@@ -337,6 +340,7 @@ FrameWindow {
     }
 
     SystemFacts { id: system }
+    ComputerName { id: naming; onAnswered: system.running = true }
 
     ThemeList { id: list; dark: panel.values.dark }
 }

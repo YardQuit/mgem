@@ -2,7 +2,7 @@
 import QtQuick
 import Quickshell.Io
 
-/*! Asks the system what the computer is. It is asked once. */
+/*! Asks the system what the computer is. It is asked at the start, and again whenever it is run. */
 Process {
     /*! What is known, by name. */
     property var facts: ({})

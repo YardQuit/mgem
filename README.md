@@ -120,6 +120,10 @@ touchpad that count as devices of their own. Those of one name have a number. Hy
 the order in which it found them, with keyboards of that name counted too, so after a new login or when
 they are plugged in again the settings of one can go to another.
 
+Under About, the name of the computer can be changed: letters from a to z, digits and hyphens, at most 63.
+The system may ask for a password. The name holds for everyone at once, though programs that are open can
+show the old one until they are started again, and Cancel does not take it back.
+
 "Region" says how dates, numbers and money are written, whatever the language is: an English desktop
 can have Swedish dates. It is found by a country or a language, and holds for you alone. MGEM follows
 at once, other programs from the next login. The names of days and months are those of the region.

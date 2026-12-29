@@ -148,4 +148,31 @@ TestCase {
             "root:x:0:0::/root:/bin/sh\npolkitd:x:114:114::/:/sbin/nologin\nme:x:1000:1000::/home/me:/bin/bash\n");
         compare(found, [{ name: "dialout", strong: false }, { name: "disk", strong: true }]);
     }
+
+    function test_names_of_computers_data() {
+        return [
+            { tag: "short", name: "a", valid: true }, { tag: "usual", name: "My-PC-2", valid: true },
+            { tag: "63", name: "a".repeat(63), valid: true }, { tag: "64", name: "a".repeat(64), valid: false },
+            { tag: "none", name: "", valid: false }, { tag: "option", name: "--help", valid: false },
+            { tag: "hyphen first", name: "-a", valid: false }, { tag: "hyphen last", name: "a-", valid: false },
+            { tag: "only a hyphen", name: "-", valid: false }, { tag: "space", name: "a b", valid: false },
+            { tag: "dot", name: "a.b", valid: false }, { tag: "line break", name: "a\n", valid: false },
+            { tag: "letter from elsewhere", name: "\u00e5", valid: false }, { tag: "code", name: "a;id", valid: false }
+        ];
+    }
+
+    function test_names_of_computers(row) {
+        compare(NameRules.isValid(row.name), row.valid);
+    }
+
+    function test_why_a_name_was_not_changed() {
+        const password = "Without the password the name cannot be changed.";
+        compare(NameRules.reason("Could not set pretty hostname: Access denied\n"), password);
+        compare(NameRules.reason("Could not set static hostname: Interactive authentication required.\n"), password);
+        compare(NameRules.reason("Could not set pretty hostname: Connection timed out\n"),
+            "The name was not changed. The password was waited for too long.");
+        compare(NameRules.reason("Could not set static hostname: Read-only file system\nHint: x\n"),
+            "The name was not changed: Read-only file system");
+        compare(NameRules.reason(""), "The name could not be changed.");
+    }
 }

@@ -42,6 +42,7 @@ Item {
 
     SignalSpy { id: colourAsks; target: panel; signalName: "colourRequested" }
     SignalSpy { id: computerAsks; target: panel; signalName: "computerRegionRequested" }
+    SignalSpy { id: nameAsks; target: panel; signalName: "nameAsked" }
     SignalSpy { id: timeAsks; target: panel; signalName: "timeAsked" }
     SignalSpy { id: saves; target: panel; signalName: "saved" }
     SignalSpy { id: cancels; target: panel; signalName: "cancelled" }
@@ -556,6 +557,50 @@ Item {
             panel.current = 5;
             compare(findChild(panel, "fact-system").text, "Some Linux 1");
             verify(!findChild(panel, "fact-kernel"), "what is not known is left out");
+        }
+
+        function test_name_of_the_computer() {
+            panel.facts = { computer: "first" };
+            panel.current = panel.sections.findIndex(section => section.title === "About");
+            nameAsks.clear();
+            const box = findChild(panel, "computerName"), button = findChild(panel, "rename");
+            compare(box.text, "first");
+            verify(!button.enabled, "it has that name already");
+            const write = text => {
+                box.takeFocus();
+                box.select(100);
+                for (const letter of text)
+                    keyClick(letter);
+            };
+            write("bad-");
+            press("rename");
+            verify(findChild(panel, "misnamed").visible);
+            write("new-1");
+            verify(!findChild(panel, "misnamed").visible);
+            compare(nameAsks.count, 0);
+            keyClick(Qt.Key_Return);
+            compare(nameAsks.signalArguments.map(given => given[0]), ["new-1"]);
+            panel.naming = { busy: true };
+            verify(!button.enabled && !box.enabled, "one at a time");
+
+            panel.naming = { busy: false, trouble: "No." };
+            panel.facts = { computer: "first" };
+            compare(findChild(panel, "nameTrouble").text, "No.");
+            verify(findChild(panel, "nameTrouble").visible);
+            compare(box.text, "new-1", "what was typed is still there to try again");
+            panel.naming = {};
+            panel.facts = { computer: "new-1" };
+            verify(!button.enabled);
+            panel.facts = { computer: "third" };
+            compare(box.text, "third", "nothing is being typed any more");
+            panel.facts = {};
+            verify(!box.visible);
+        }
+
+        function test_search_finds_the_name_of_the_computer() {
+            panel.facts = { computer: "first" };
+            compare(searched("hostname"), ["Name of the computer: About, About"]);
+            panel.facts = {};
         }
 
         function test_title_bars_and_frame() {

@@ -1,6 +1,8 @@
 module Mgem.System
 Bus 1.0 Bus.qml
+ComputerName 1.0 ComputerName.qml
 Daemon 1.0 Daemon.qml
 Kept 1.0 Kept.qml
+NameRules 1.0 NameRules.js
 Service 1.0 Service.qml
 ServiceRules 1.0 ServiceRules.js
