@@ -49,15 +49,16 @@ PanelWindow {
     /*! Whether the pointer is in the bar. */
     readonly property alias hovered: pointer.hovered
     readonly property var program: programs.program
-    // One without menus leaves the desktop's File and View.
+    // One without menus leaves the desktop's File and View. One with a View only adds to the desktop's.
     readonly property bool programHasMenus: (program?.menus.length ?? 0) > 0
+    readonly property bool programHasFile: program?.menus.some(menu => menu.role !== "view") ?? false
     readonly property bool programHasView: program?.menus.some(menu => menu.role === "view") ?? false
-    readonly property var popups: !programHasMenus ? [deskMenu, fileMenu, viewMenu]
-        : [deskMenu].concat(programPopups, programHasView ? [] : [viewMenu])
+    readonly property var popups: [deskMenu].concat(programHasFile ? [] : [fileMenu],
+        programHasMenus ? programPopups : [], programHasView ? [] : [viewMenu])
     property var programPopups: []
     // As a text, it changes only when the names do. The open menu hangs from one of them.
-    readonly property string titles: JSON.stringify([qsTr("Desk")].concat(!programHasMenus ? [qsTr("File"), qsTr("View")]
-        : program.menus.map(menu => menu.title).concat(programHasView ? [] : [qsTr("View")])))
+    readonly property string titles: JSON.stringify([qsTr("Desk")].concat(programHasFile ? [] : [qsTr("File")],
+        programHasMenus ? program.menus.map(menu => menu.title) : [], programHasView ? [] : [qsTr("View")]))
     readonly property string mode: modes.of(workspaces.active)
     readonly property string titleSetting: ModeRules.titleSetting(mode)
     readonly property PixelGrid pixels: PixelGrid { ratio: win.devicePixelRatio }
@@ -324,7 +325,8 @@ PanelWindow {
             readonly property var told: win.program?.menus[index] ?? null
             property var own: []
             items: told?.role !== "view" ? own
-                : own.concat(win.line, Array.from(win.workspaceItems), win.darkItem)
+                : own.concat(win.line, Array.from(win.workspaceItems), win.programHasFile ? [] : Array.from(win.fileItems),
+                    win.darkItem)
 
             readonly property Instantiator rows: Instantiator {
                 model: popup.told?.items.length ?? 0
