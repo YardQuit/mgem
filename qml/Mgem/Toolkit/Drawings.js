@@ -86,6 +86,9 @@ const drawings = new Map(Object.entries({
     "preferences-system-users": '<circle cx="16" cy="7.7" r="3.2"/><path d="M12 19.5h9.5v-2q0-5-5.5-5-4 0-4 3z"/>'
         + '<circle cx="8.8" cy="8.2" r="3.7" fill="@accent"/><path d="M2.5 20.5v-2q0-5 6.3-5t6.3 5v2z" fill="@accent"/>',
 
+    "utilities-terminal": panel + '<path d="M2.5 8.5h19V18q0 1.5-1.5 1.5H4q-1.5 0-1.5-1.5z" fill="@ink"/>'
+        + '<path d="M6.5 11.5l2.6 2.3-2.6 2.3M11.5 16.1h5" fill="none" stroke="@paper"/>',
+
     "discord": `<path d="${pad}" fill="@accent"/><path d="${eyes}"/><path d="M9.5 14.3q2.5 1.4 5 0" fill="none"/>`,
     "steam": `<circle cx="13.5" cy="10.5" r="8" fill="@accent"/><path d="${rod}"/><circle cx="15.5" cy="8.5" r="1.6" fill="@accent"/>`,
     // In ink alone, for the menu bar.
