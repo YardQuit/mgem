@@ -358,6 +358,10 @@ files)
     ln -s "$HOME/dots/other" "$S/other"; echo "Host x" > "$HOME/dots/config"; ln -s "$HOME/dots/config" "$S/config"
     cp "$HOME/dots/other" "$out/elsewhere"
     { echo "-----BEGIN PGP PRIVATE KEY BLOCK-----"; echo; } > "$out/gpg.key"
+    cp "$HOME/dots/other" "$out/shut"; chmod 000 "$out/shut"
+    check "nor a file that cannot be read" "$(act export k "\"path\": \"$out/shut\", \"replace\": true") $(
+        act backup k "\"path\": \"$out/shut\", \"replace\": true") $(chmod 600 "$out/shut"
+        cmp "$HOME/dots/other" "$out/shut" && echo same)" "occupied occupied same"
     before="$(sums '* more/*')"
     check "nor anything in that folder, a link or deeper, nor a secret key elsewhere" "$(
         for file in "$S/other" "$S/config" "$S/more/deep" "$out/elsewhere" "$out/gpg.key"; do

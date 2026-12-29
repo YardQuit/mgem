@@ -423,8 +423,9 @@ def outwards(path, replace):
         raise Refused("occupied")
     try:
         there = read(path)
-    except Refused:
-        there = b""
+    except Refused as refused:
+        # It can be anything, a secret key too.
+        raise Refused("occupied") from refused
     if PRECIOUS.search(there):
         raise Refused("occupied")
 

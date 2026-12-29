@@ -392,13 +392,15 @@ For SSH keys:
 - "Change the password" also gives one to a key without. The key is then written in the present form of OpenSSH, for
   you alone to read.
 - A backup is the file with the secret part, locked with its password. A key without a password is not saved that way.
-  A backup or a public part never replaces a file with a secret key, or one in `~/.ssh` or below it.
+  A backup or a public part never replaces a file with a secret key, one that cannot be read, or one in `~/.ssh` or
+  below it.
 - "Take in an SSH key from a file..." shows which key is in the file, read in a sandbox, and then asks for its
   password. When it has none, the window offers to give it one.
 - "Give it to ssh-agent" is there when the session has one. The agent of gpg asks for a password of its own, and keeps
   the key until its line in `~/.gnupg/sshcontrol` is taken away.
 - Deleting also takes the key out of ssh-agent, unless another file has the same key. The window says when the agent
-  still has it, or when that cannot be told. When the file is a link, only the link goes.
+  still has it, or when that cannot be told. An agent that is locked (`ssh-add -x`) says that it has no keys, so unlock
+  it first: a key that it had is there again afterwards. When the file is a link, only the link goes.
 - Which key a file has is read from that file, not from the public file beside it. One of the old form with a password
   does not say it: it stands in the list by its file name, and its public file by itself, until it gets a new password.
 - A file with more in it than one key is shown, and its password is not changed here, nor is it saved or deleted.
