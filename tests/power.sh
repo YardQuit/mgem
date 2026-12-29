@@ -3,8 +3,9 @@
 #
 # Checks in a real MGEM session what happens when nobody uses the computer: "power.sh idle"
 # the times, "power.sh keys" the power button and the lid, "power.sh lock" when the screen is locked,
-# "power.sh awake" the switch to stay awake, "power.sh asleep" that it is locked before the computer
-# sleeps by itself. A minute lasts a second here, and systemctl, busctl, gdbus and systemd-inhibit are stand-ins: nothing goes to sleep. Runs
+# "power.sh awake" the switch to stay awake, "power.sh reload" that nothing is missed while mgem-shell
+# starts again, "power.sh lost" the same when it does not, "power.sh asleep" that it is locked before the computer sleeps by itself. A minute lasts
+# a second here, and systemctl, busctl, gdbus and systemd-inhibit are stand-ins: nothing goes to sleep. Runs
 # inside a session on a screen of 1280 x 720 at scale 1, started by "dev session".
 set -uo pipefail
 failed=0
@@ -24,15 +25,17 @@ case "$*" in *BlockInhibited*) echo "s \"$(cat "$POWER/blocked" 2> /dev/null)\""
 SH
 cat > "$POWER/bin/gdbus" <<'SH'
 #!/bin/sh
-case "$*" in *login1*) exec tail ---disable-inotify -s 0.1 -n 0 -f "$POWER/login" ;; *) exec /usr/bin/gdbus "$@" ;; esac
+case "$*" in *login1*) [ ! -e "$POWER/late" ] || sleep 2; echo "The name org.freedesktop.login1 is owned by :1.1"; exec tail ---disable-inotify -s 0.1 -n 0 -f "$POWER/login" ;; *) exec /usr/bin/gdbus "$@" ;; esac
 SH
 cat > "$POWER/bin/systemd-inhibit" <<'SH'
 #!/bin/sh
 held="$POWER/held-${1#--what=}"
+while [ "${1#--}" != "$1" ]; do shift; done
+[ ! -e "$POWER/late" ] || sleep 2
 echo "$$" > "$held"
-trap 'rm -f "$held"; exit' TERM
+trap 'rm -f "$held"; kill $!; exit' TERM
 exec 3<&0
-cat <&3 > /dev/null &
+"$@" <&3 &
 wait
 rm -f "$held"
 SH
@@ -52,7 +55,10 @@ soon() { # what is checked, what is expected, command
     for _ in $(seq 50); do found="$("$3")"; [ "$found" = "$2" ] && break; sleep 0.1; done
     check "$1" "$found" "$2"
 }
-held() { (cd "$POWER" && ls -d held-* 2> /dev/null | sed 's/held-//' | xargs); }
+held() { # what is held, by those that still run: one that was killed leaves its file
+    local file
+    for file in "$POWER"/held-*; do kill -0 "$(cat "$file")" && echo "${file##*/held-}"; done 2> /dev/null | xargs
+}
 shell() {
     for process in /proc/[0-9]*; do
         if tr '\0' ' ' < "$process/cmdline" 2>/dev/null | grep -q 'apps/shell.qml'; then kill "$1" "${process#/proc/}"; fi
@@ -90,7 +96,7 @@ fi
 
 if [ "$1" = awake ]; then
     point 640 360
-    choose() { point 30 14; click; type -k Up -k Up -k Up -k Return; }
+    choose() { point 30 14; click; type -k Up -k Up -k Up -k Up -k Return; }
     choose
     set_to '{ "mainsDim": 1, "mainsOff": 2, "mainsSleep": 3, "lockAfter": 2, "sleepLocks": false }'
     sleep 5
@@ -160,6 +166,87 @@ if [ "$1" = lock ]; then
     check "it locks when nobody uses it" "$(is_locked)" true
     unlock
     check "and opens" "$(is_locked)" false
+    exit "$failed"
+fi
+
+bars() { hyprctl -j layers | grep -c '"namespace": "mgem-bar"'; }
+if [ "$1" = reload ] || [ "$1" = lost ]; then
+    export XDG_CURRENT_DESKTOP=MGEM:Hyprland PATH="$POWER/bin:$PATH"
+    hyprctl eval "hl.env('PATH', '$PATH'); hl.env('POWER', '$POWER'); hl.env('XDG_SESSION_ID', '22')" > /dev/null
+    set_to '{ "mainsDim": 0, "mainsOff": 0, "powerKey": "none", "lockAfter": 0 }'
+    soon "sleep is held up, and the button taken" "handle-power-key sleep" held
+fi
+if [ "$1" = lost ]; then
+    # A Quickshell that cannot show the bar while there is this file, and what is told without the shell.
+    cat > "$POWER/bin/quickshell" <<'SH'
+#!/bin/bash
+[ "$*" != "--path /usr/share/mgem/apps/shell.qml" ] || [ ! -e "$POWER/fails" ] || exit 1
+exec -a quickshell /usr/bin/quickshell "$@"
+SH
+    printf '#!/bin/sh\necho "$*" >> "$POWER/journal"\n' > "$POWER/bin/logger"
+    printf '#!/bin/sh\n[ "$1" != notify ] || echo "$*" >> "$POWER/notes"\nexec /usr/bin/hyprctl "$@"\n' > "$POWER/bin/hyprctl"
+    chmod +x "$POWER"/bin/*
+    hash -r
+    scripts() { grep -lx "$1" /proc/[0-9]*/comm 2> /dev/null | cut -d/ -f3; }
+
+    mgem reload > /dev/null 2>&1 &
+    while [ "$(bars)" != 0 ]; do :; done
+    # shellcheck disable=SC2046
+    kill -KILL $(scripts mgem-reload); wait $! 2> /dev/null
+    soon "the bar comes back when the script is killed" 1 bars
+    soon "and what keeps the computer from sleeping" "handle-power-key sleep" held
+
+    touch "$POWER/fails"; rm -f "$POWER/journal"
+    mgem reload > /dev/null 2>&1 & reloading=$!
+    while [ "$(bars)" != 0 ]; do sleep 0.1; done
+    echo "/org/freedesktop/login1/session/_322: org.freedesktop.login1.Session.Lock ()" >> "$POWER/login"
+    sleep 2
+    check "a lock that is asked for while no shell comes does not wait" "$(is_locked) $(kill -0 "$reloading" && echo waits)" "true waits"
+    unlock
+    wait "$reloading"; code=$?
+    check "without a new shell the screen is locked" "$code $(is_locked)" "1 true"
+    check "the journal and Hyprland tell of it" \
+        "$(grep -c 'mgem-reload.*has not come back' "$POWER/journal") $(grep -c 'has not come back' "$POWER/notes")" "1 1"
+    rm "$POWER/fails"
+    unlock
+    soon "and the bar can still come" 1 bars
+    exit "$failed"
+fi
+
+if [ "$1" = reload ]; then
+    # Notes each moment in which nothing holds up the sleep, and calls for the lock while there is no shell.
+    watch() {
+        local asked=no now
+        while [ ! -e "$POWER/enough" ]; do
+            now="$(held)"
+            [[ $now = *sleep* ]] || echo sleep >> "$POWER/gaps"
+            [[ $now = *power-key* ]] || echo button >> "$POWER/gaps"
+            if [ "$asked" = no ] && ! hyprctl -j layers | grep -q mgem-bar; then
+                echo "/org/freedesktop/login1/session/_322: org.freedesktop.login1.Session.Lock ()" >> "$POWER/login"
+                asked=yes
+                echo asked > "$POWER/asked"
+            fi
+        done
+    }
+    watch & watching=$!
+    mgem reload; code=$?
+    touch "$POWER/enough"; wait "$watching"
+    check "it reloads" "$code $(cat "$POWER/asked")" "0 asked"
+    check "sleep and the button were held at every moment" "$(sort "$POWER/gaps" 2> /dev/null | uniq -c)" ""
+    soon "only the new shell holds them then" "handle-power-key sleep" held
+    soon "a lock that was asked for meanwhile comes" true is_locked
+    unlock
+    check "and opens" "$(is_locked)" false
+
+    # logind takes longer than a reload waits for it.
+    touch "$POWER/late"
+    mgem reload 2> /dev/null & sleep 2.5; kill -TERM $!; wait $!; sleep 0.3
+    check "told to stop, it lets go at once" "$(held)" "handle-power-key sleep"
+    rm "$POWER/enough" "$POWER/asked"
+    watch & watching=$!
+    mgem reload
+    touch "$POWER/enough"; wait "$watching"
+    check "nor is there a gap when logind is slow to answer" "$(sort "$POWER/gaps" 2> /dev/null | uniq -c)" ""
     exit "$failed"
 fi
 

@@ -70,7 +70,7 @@ applets() {
     hyprctl eval "hl.exec_cmd('env MGEM_PROBE=ends MGEM_APPLETS=/mgem/tests/applets mgem-shell > /tmp/shell.log 2>&1')" > /dev/null; sleep 7
     x="$(/mgem/tests/applets/where.sh 600 680)"
     point 30 14; click
-    check "after two crashes the shell does without applets" "$(lit) ${x#* }" "Desk 0"
+    check "after three crashes the shell does without applets" "$(lit) ${x#* }" "Desk 0"
     check "what is broken is named in the log" "$(grep -c 'broken/BarWidget.qml' /tmp/shell.log | sed 's/^[1-9][0-9]*$/yes/')" yes
 }
 

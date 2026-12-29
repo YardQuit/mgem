@@ -17,12 +17,14 @@
 #   mgem terminal [-- COMMAND...]
 #                       open the terminal that is chosen in the Control Panel, with a command to run in it
 #   mgem eject FOLDER   let the drive go that this folder is on, to take it out
+#   mgem reload [--now] start the menu bar and the desktop again, with MGEM's files as they are now; --now also
+#                       when they hang while they copy files
 #   mgem --version      print the version and the build
 own="${XDG_DATA_HOME:-$HOME/.local/share}/mgem/themes"
 shipped=/usr/share/mgem/themes
 
 usage() {
-    sed -n '4,20s/^# //p' "$0" >&2
+    sed -n '4,22s/^# //p' "$0" >&2
     exit 2
 }
 
@@ -125,5 +127,7 @@ case "$1:$#" in
         folder=$(LC_ALL=C.UTF-8 gio info --attributes=standard::type "$folder" 2>/dev/null | sed -n '/^uri: /{s///p;q}')
         [ -n "$folder" ] || fail "\"$2\" cannot be read"
         tell drives eject "$folder" ;;
+    reload:1) exec mgem-reload ;;
+    reload:2) [ "$2" = --now ] || usage; exec mgem-reload --now ;;
     *) usage ;;
 esac

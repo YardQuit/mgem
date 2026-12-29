@@ -571,6 +571,26 @@ If the lock screen crashes, the session stays hidden and a new one appears withi
 two. If it does not, press Super+Escape. If that does not help either, press Ctrl+Alt+F3, log
 in there and run `pkill -KILL -f apps/lock.qml`: a new lock screen starts.
 
+## Reloading MGEM
+
+Reload MGEM in the Desk menu, or `mgem reload` in a terminal, starts the menu bar, the desktop
+and the applets again, without logging out. Use it after an update of MGEM, or when the menu bar
+hangs or is gone; the terminal, Super+Return, still opens then. The bar is away for about half a
+second. Windows stay, and so do the modes and Stay awake. An open menu, a small window of the menu
+bar's own and messages that were not read yet are gone, and the times until the screen gets
+dark and is locked begin again. A program that asks for a password in that half second is refused.
+
+It does not reload while a password is asked for, a change of the screens waits for an answer, the
+desktop copies files or lets a drive go, or the screen is locked, and says so. Copies of a file window
+go on. Hyprland's settings are read again too, but Hyprland itself and `mgem-frame` are changed by an
+update only at the next login.
+
+A menu bar that does not answer within three seconds is replaced, whatever it was doing, unless
+it was copying files. A password that it asked for is then refused. `mgem reload --now` breaks such a copy off and
+takes away what was copied in part. If no menu bar comes back within ten
+seconds the screen is locked, since nothing else would lock it any more, and a line at the top of the
+screen tells of it. So does `journalctl -t mgem-reload`.
+
 ## When a password is asked for
 
 What changes the whole computer needs a password, and the system decides which (polkit). MGEM

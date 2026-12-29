@@ -3,9 +3,13 @@
 #
 # Runs beside Hyprland for as long as the session lasts, and passes changed
 # settings on to it. The session starts this. After a crash it starts again, since
-# it also locks the screen; told to stop, it stops.
+# it also locks the screen; told to stop, it stops. bin/mgem-reload has it start afresh, with the
+# files as they are now: the shell leaves a file for that as it ends, and one that hangs is ended after SIGUSR1.
 [ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
-export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+case ":${QML_IMPORT_PATH:-}:" in
+    *:/usr/share/mgem/qml:*) ;;
+    *) export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" ;;
+esac
 # Quickshell would start itself again too, but not after a crash soon after the start.
 export QS_DISABLE_CRASH_HANDLER=1
 # An update must not reload it in the middle of a question for a password.
@@ -14,19 +18,37 @@ export QS_DISABLE_FILE_WATCHER=1
 ulimit -S -c 0
 # Quickshell notices new programs only in folders that were there when it started.
 mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-quick=0
+# Does not count as a crash.
+afresh() {
+    unset MGEM_SHELL_PLAIN
+    # Not the whole of Hyprland's config, which would set up the screens again.
+    hyprctl reload config-only > /dev/null 2>&1
+    exec mgem-shell
+}
+trap 'asked=yes' USR1
+leaves="${XDG_RUNTIME_DIR:-/nowhere}/mgem-shell-leaves"
+ends=""
 while true; do
-    started="$(date +%s)"
+    asked=no
+    rm -f "$leaves"
     quickshell --path /usr/share/mgem/apps/shell.qml
     code=$?
+    ended="$(date +%s)"
+    [ "$asked" = no ] && [ ! -e "$leaves" ] || afresh
     case "$code" in 0 | 143) exit 0 ;; esac
     logger -t mgem-shell "mgem-shell has ended with $code"
-    # An applet of another package must not keep the lock and the password prompt away.
-    if [ $(($(date +%s) - started)) -lt 20 ]; then quick=$((quick + 1)); else quick=0; fi
-    if [ "$quick" -ge 2 ] && [ -z "${MGEM_SHELL_PLAIN:-}" ]; then
+    # An applet of another package must not keep the lock and the password prompt away. Three ends within
+    # five minutes are too many; one now and then is not.
+    recent=""
+    for end in $ends $ended; do [ $((ended - end)) -ge 300 ] || recent="$recent $end"; done
+    ends="$recent"
+    # shellcheck disable=SC2086
+    set -- $ends
+    if [ $# -ge 3 ] && [ -z "${MGEM_SHELL_PLAIN:-}" ]; then
         logger -t mgem-shell "It starts without applets in the menu bar"
         export MGEM_SHELL_PLAIN=1
     fi
     sleep 1
+    [ "$asked" = no ] || afresh
     hyprctl -j version > /dev/null 2>&1 || exit 1
 done

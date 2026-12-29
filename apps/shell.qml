@@ -233,6 +233,47 @@ ShellRoot {
         }
     }
 
+    // For bin/mgem-reload.
+    IpcHandler {
+        target: "shell"
+
+        // Ends mgem-shell, unless that would cut something off. bin/mgem-shell starts it again.
+        function leave(): string {
+            if (passwords.asking)
+                return "A password is being asked for. Answer that, then reload MGEM.";
+            if (screenSetup.trial)
+                return "The last change of the screens has not been answered yet.";
+            if (idle.locking)
+                return "The screen is being locked. Unlock it, then reload MGEM.";
+            if (mainScreen.held)
+                return "Something is still being done from the desktop. Reload MGEM when that is done.";
+            leaves.setText("reload\n");
+            leaving.start();
+            return "ok";
+        }
+
+        // Whether the computer is kept from sleeping without a lock.
+        function watches(): string {
+            return idle.watching ? "yes" : "no";
+        }
+
+        function say(text: string): string {
+            message.say(qsTr("Reload MGEM"), text, "reload");
+            return "ok";
+        }
+    }
+
+    // Tells bin/mgem-shell that this is no crash. An applet that ends the shell leaves no such file.
+    FileView {
+        id: leaves
+        path: Quickshell.env("XDG_RUNTIME_DIR") + "/mgem-shell-leaves"
+        blockWrites: true
+        printErrors: false
+    }
+
+    // The answer goes out first. Without the file, any code but 0 starts it again all the same.
+    Timer { id: leaving; interval: 20; onTriggered: Qt.exit(12) }
+
     IpcHandler {
         target: "launcher"
 

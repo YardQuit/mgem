@@ -198,6 +198,7 @@ PanelWindow {
     readonly property list<MenuItem> sessionItems: [
         MenuItem { text: qsTr("Stay awake"); checked: win.awake; onTriggered: win.awakeRequested(!checked) },
         MenuItem { text: qsTr("Lock screen"); keys: win.keysOf.lock; onTriggered: win.lockRequested() },
+        MenuItem { text: qsTr("Reload MGEM"); onTriggered: win.start("mgem-reload") },
         MenuItem { text: qsTr("Log out..."); onTriggered: win.logoutRequested() }
     ]
 

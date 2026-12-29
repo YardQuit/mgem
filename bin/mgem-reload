@@ -1,0 +1,174 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Has this session's mgem-shell start again, with MGEM's files as they are now, also when it hangs
+# or has ended. "mgem reload" and the Desk menu run it. Windows stay. When a reload would cut
+# something off it changes nothing and says what.
+#   mgem-reload [--now]   with --now it also ends a shell that hangs while it copies files
+[ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
+set -uo pipefail
+session="HYPRLAND_INSTANCE_SIGNATURE=${HYPRLAND_INSTANCE_SIGNATURE:-}"
+unknown="not found."
+password="A password is being asked for. Answer that, then reload MGEM."
+trial="The last change of the screens has not been answered yet."
+
+# Asks mgem-shell for something, for so many seconds at most, and prints the answer. One from before an update
+# that does not know the question gives $unknown, and one that does not answer nothing.
+ask() {
+    local answer
+    # Quickshell's own messages come first, also when it fails.
+    answer="$(timeout "$1" quickshell ipc --path /usr/share/mgem/apps/shell.qml call shell "${@:2}" 2> /dev/null)" || return
+    answer="${answer##*$'\n'}"
+    case "$answer" in "Target not found." | "Function not found.") echo "$unknown" ;; *) echo "$answer" ;; esac
+}
+# Hyprland shows it for so many seconds where neither a terminal nor the shell can.
+refuse() { # what to say, seconds
+    echo "mgem: $1" >&2
+    logger -t mgem-reload -- "$1"
+    [ -t 2 ] || [ "$(ask 1 say "$1")" = ok ] || hyprctl notify 3 $((${2:-60} * 1000)) 0 "MGEM: $1" > /dev/null 2>&1
+    exit 1
+}
+# Prints the numbers of this session's bin/mgem-shell, or of the Quickshell that it runs.
+running() { # mgem-shell or quickshell
+    local process name
+    for process in /proc/[0-9]*; do
+        read -r name < "$process/comm" && [ "$name" = "$1" ] || continue
+        [ "$1" = mgem-shell ] || [ "$(tr '\0' ' ' < "$process/cmdline")" = "quickshell --path /usr/share/mgem/apps/shell.qml " ] || continue
+        grep -qzxF -- "$session" "$process/environ" && echo "${process#/proc/}"
+    done 2> /dev/null
+}
+# Prints the numbers of the processes that copy files and were started by the shell with this number.
+copying() {
+    local copier process
+    for copier in $(find /proc/[0-9]*/fd -lname "$XDG_RUNTIME_DIR/mgem-copying" 2> /dev/null | cut -d / -f 3); do
+        process="$copier"
+        while [ "${process:-0}" -gt 1 ]; do
+            [ "$process" != "$1" ] || { echo "$copier"; break; }
+            process="$(sed -n 's/^PPid:\t//p' "/proc/$process/status" 2> /dev/null)"
+        done
+    done
+}
+# Locks the screen if logind has asked for that. Which session it meant is not looked at: a lock too many does no harm.
+heed() {
+    local line wanted=no
+    while read -r -t 0.05 line <&7; do
+        case "$line" in *".Session.Lock ()" | *".PrepareForSleep (true"*) wanted=yes ;; esac
+    done
+    [ "$wanted" = no ] || lock
+}
+# Whether one of these processes still runs. One that has ended but that nobody has asked about does not.
+any_alive() {
+    local process
+    for process; do
+        [ -e "/proc/$process" ] && ! grep -q '^State:.*Z' "/proc/$process/status" && return 0
+    done 2> /dev/null
+    return 1
+}
+# Without the signals that this script does not hear, which the lock screen would not hear either.
+lock() { env --default-signal mgem-lock wait 7<&- 8>&-; }
+# Nothing would lock the screen any more, so that is done before the computer may sleep again.
+fail() {
+    lock || { logger -t mgem-reload "The screen could not be locked"; watcher=""; }
+    refuse "$1" 600
+}
+release() { [ -z "$watcher" ] || kill "$watcher" 2> /dev/null; }
+
+now=no
+case "$*" in "") ;; --now) now=yes ;; *) echo "mgem-reload [--now]" >&2; exit 2 ;; esac
+[[ ":${XDG_CURRENT_DESKTOP:-}:" = *:MGEM:* ]] && hyprctl -j version > /dev/null 2>&1 || refuse "This works in an MGEM session."
+exec 8> "${XDG_RUNTIME_DIR:?}/mgem-reload"
+flock --nonblock 8 || refuse "MGEM is being reloaded already."
+# Shared, since the password prompt takes the screen for locked while someone has the guard alone.
+flock --shared --nonblock --conflict-exit-code 9 "$XDG_RUNTIME_DIR/mgem-lock.guard" true
+if [ $? = 9 ] || hyprctl -j locked | grep -q '"locked": *true'; then
+    refuse "The screen is locked. Unlock it, then reload MGEM."
+fi
+
+# mgem-shell keeps the computer from sleeping before the screen is locked, and locks it when logind
+# asks for that. Until the new one does so, sleep is put off here and logind is listened to. The time
+# limit is for the case that this script is killed. In a session of its own Ctrl+C does not reach it.
+watcher=""
+trap release EXIT
+trap 'exit 1' HUP INT TERM
+exec 7< <(exec setsid systemd-inhibit --what=sleep:handle-lid-switch:handle-power-key --who=MGEM --why="MGEM is reloaded" --mode=block \
+    --no-ask-password timeout 30 gdbus monitor --system --dest org.freedesktop.login1 2> /dev/null 8>&-)
+watcher=$!
+listening=no
+while read -r -t 3 line <&7; do
+    case "$line" in *" is owned by "*) listening=yes; break ;; esac
+done
+if [ "$listening" = no ]; then
+    logger -t mgem-reload "logind does not answer"
+    # It still can, unless this has ended.
+    any_alive "$watcher" || watcher=""
+fi
+
+# The script starts Quickshell again after this signal, and does not take it for a crash. A script from before
+# an update ends.
+# shellcheck disable=SC2086
+end_shell() {
+    [ -z "$script" ] || kill -USR1 $script 2> /dev/null
+    [ -z "$shell" ] || kill -KILL $shell 2> /dev/null
+}
+# Waits for the end of the shell, for 3 seconds at most, and a moment also for that of a script.
+has_ended() {
+    local _
+    for _ in $(seq 60); do
+        sleep 0.05
+        # shellcheck disable=SC2086
+        any_alive $shell || return 0
+    done
+    return 1
+}
+
+script="$(running mgem-shell)"
+shell="$(running quickshell)"
+# From here on it is done to the end, also when the terminal closes.
+trap '' HUP INT TERM PIPE
+answer="$(ask 3 leave)"
+case "$answer" in
+    # bin/mgem-shell starts it again by itself.
+    ok) ;;
+    "" | "$unknown")
+        # One from before an update still works, and what it would have said can be seen from outside. One that
+        # hangs takes no password and ends no trial, though its window for the password keeps the keyboard.
+        if [ "$answer" = "$unknown" ]; then
+            ! hyprctl -j layers | grep -q '"namespace": *"mgem-password"' || refuse "$password"
+            [ ! -s "${XDG_STATE_HOME:-$HOME/.local/state}/mgem/screens-before.json" ] || refuse "$trial"
+        fi
+        copies="$([ -z "$shell" ] || copying "${shell%%$'\n'*}")"
+        if [ -n "$copies" ] && [ "$now" = no ]; then
+            refuse "The desktop does not answer and is still copying files. \"mgem reload --now\" breaks that off."
+        fi
+        # They take away what was copied in part.
+        # shellcheck disable=SC2086
+        [ -z "$copies" ] || kill $copies 2> /dev/null
+        end_shell ;;
+    *) refuse "$answer" ;;
+esac
+
+# One that said that it leaves can still hang as it ends.
+has_ended || { end_shell; has_ended; } || fail "The old menu bar cannot be ended"
+# A second one beside it would have been worse than none.
+# shellcheck disable=SC2086
+if ! any_alive $script; then
+    hyprctl reload config-only > /dev/null
+    # From Hyprland it gets the environment of the session, and does not end with a terminal.
+    hyprctl eval "hl.exec_cmd('mgem-shell')" > /dev/null
+fi
+
+back=no
+end=$((SECONDS + 10))
+while [ "$SECONDS" -lt "$end" ]; do
+    state="$(ask 1 watches)"
+    [ -z "$watcher" ] || heed
+    case "$state" in
+        yes) back=yes; break ;;
+        # Without logind it never says yes.
+        no) back=yes; [ -n "$watcher" ] || break ;;
+    esac
+    sleep 0.05
+done
+[ "$back" = yes ] || fail "The menu bar has not come back. The journal says more: journalctl -t mgem-shell"
+# With a logind that is slow to answer the hold is left to its time limit, since the shell has none yet.
+[ "$state" = yes ] || watcher=""

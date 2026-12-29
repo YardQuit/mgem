@@ -21,13 +21,20 @@ Scope {
     /*!
         Whether the computer stays awake though nobody uses it: the screens stay lit, and it
         neither locks nor sleeps by itself. The lid, the power button and Lock screen work as before.
+        It outlasts mgem-shell, but not the session.
     */
-    property bool awake: false
+    property bool awake: awakeFile.text() === login
+    onAwakeChanged: awakeFile.setText(awake ? login : "")
 
     /*! Whether the screens are to be dark, as a sign that they go off soon. */
     readonly property bool dimmed: dim.isIdle || off.isIdle
     /*! Whether they are to be black, before they go off. */
     readonly property alias black: off.isIdle
+
+    /*! Whether the screen is being locked, or the computer is on its way to sleep. */
+    readonly property bool locking: locker.running || lockFirst.running || rest.running || sleeping
+    /*! Whether logind is listened to, and all that is to be held is held. */
+    readonly property bool watching: listening && [beforeSleep, lidSwitch, powerButton].every(hold => !hold.wanted || hold.taken)
 
     /*! The screens are to be switched \a on or off. */
     signal screensAsked(on: bool)
@@ -38,6 +45,17 @@ Scope {
     // Tests cannot wait for minutes.
     readonly property real minute: Number(Quickshell.env("MGEM_MINUTE")) || 60
     property bool counting: true
+    // It tells this session from an earlier one, whose file can still be there.
+    readonly property string login: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "none"
+    property bool listening: false
+
+    FileView {
+        id: awakeFile
+        path: Quickshell.env("XDG_RUNTIME_DIR") + "/mgem-awake"
+        blockAllReads: true
+        blockWrites: true
+        printErrors: false
+    }
 
     /*! Lets the times begin again. */
     function restart() {
@@ -175,11 +193,14 @@ Scope {
         command: ["gdbus", "monitor", "--system", "--dest", "org.freedesktop.login1"]
         // The end of a sleep may have been missed.
         onExited: {
+            idle.listening = false;
             idle.sleeping = false;
             idle.leaving = false;
         }
         stdout: SplitParser {
             onRead: line => {
+                if (line.includes(" is owned by "))
+                    idle.listening = true;
                 if (line === idle.session + ": org.freedesktop.login1.Session.Lock ()")
                     idle.lock();
                 if (line.includes(".PrepareForSleep (true")) {
@@ -204,14 +225,19 @@ Scope {
 
     // logind leaves alone what is held here. It ends with mgem-shell, whose end closes the input of cat.
     component Hold: Kept {
+        id: hold
         property string key
         property string mode: "block"
+        /*! Whether logind has granted it. */
+        property bool taken: false
         command: ["systemd-inhibit", "--what=" + key, "--who=MGEM", "--why=Set in the Control Panel", "--mode=" + mode,
-            "--no-ask-password", "cat"]
+            "--no-ask-password", "sh", "-c", "echo held; exec cat"]
         stdinEnabled: true
+        stdout: SplitParser { onRead: hold.taken = true }
+        onRunningChanged: if (!running) taken = false
     }
 
-    Hold { key: "sleep"; mode: "delay"; wanted: idle.values.sleepLocks && !idle.leaving }
-    Hold { key: "handle-lid-switch"; wanted: idle.values.lid === "none" }
-    Hold { key: "handle-power-key"; wanted: idle.values.powerKey !== "" }
+    Hold { id: beforeSleep; key: "sleep"; mode: "delay"; wanted: idle.values.sleepLocks && !idle.leaving }
+    Hold { id: lidSwitch; key: "handle-lid-switch"; wanted: idle.values.lid === "none" }
+    Hold { id: powerButton; key: "handle-power-key"; wanted: idle.values.powerKey !== "" }
 }
