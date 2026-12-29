@@ -7,28 +7,38 @@ import Mgem.Launcher
 import Mgem.Toolkit
 
 /*!
-    The keyboard shortcuts of the whole desktop. Other keys are given by pressing them, and one for a
-    program or a command of one's own can be added. A change is made at once.
+    The keyboard shortcuts of the whole desktop. A line has all keys that do one thing; one of them is
+    marked, to be changed or deleted, and more are added by pressing them. A shortcut for a program or a
+    command of one's own can be added. A change is made at once.
 */
 ListWindow {
     id: win
 
     readonly property string fresh: "+"
     readonly property string typed: "+command"
+    readonly property string every: "+usual"
 
-    /*! What the window is at: "" for the list, "program" and "command" to add one, "keys" to press them, "taken" to answer. */
+    /*!
+        What the window is at: "" for the list, "program" and "command" to add one, "keys" to press them,
+        "taken" and "usual" to answer.
+    */
     property string step: ""
     /*! The command that is being added, or empty when keys are changed. */
     property string command: ""
     /*! The shortcut that is being changed, as it was when that began, or null. */
     property var target: null
+    /*! The place of the key that is being changed, or -1 for one more. */
+    property int place: -1
     /*! The keys that were pressed and belong to another. */
     property string wanted: ""
+    /*! The names of the shortcuts that are to get their usual keys, while that is asked about. */
+    property var names: []
     /*! What came of the last wish. */
     property string note: ""
 
     readonly property var chosen: list.items.find(one => one.value === panel.chosen) ?? null
     readonly property var other: wanted === "" ? null : ShortcutRules.holder(list.items, wanted, target?.value ?? "")
+    readonly property var restoring: step === "usual" ? ShortcutRules.restored(list.saved, list.items, names) : null
 
     readonly property var titles: ({
         terminal: qsTr("New terminal"), launch: qsTr("Start a program by its name"), programs: qsTr("All programs"),
@@ -51,8 +61,6 @@ ListWindow {
             return Listing.shown(one.said) || qsTr("From your hyprland.lua");
         if (one.kind === "own")
             return nameOf(one.command);
-        if (one.name.endsWith("_too"))
-            return qsTr("%1, second keys").arg(titles[one.name.slice(0, -4)]);
         const [family, number] = one.name.split("_");
         return titles[one.name] ?? (family === "go" ? qsTr("Go to workspace %1") : qsTr("Send the window to workspace %1")).arg(number);
     }
@@ -61,6 +69,17 @@ ListWindow {
     function nameOf(command: string): string {
         const id = /^mgem launch ([\w.-]+)$/.exec(command)?.[1];
         return programs.items.find(item => item.value === id)?.name ?? Listing.shown(command);
+    }
+
+    function spokenAll(keys: var): string {
+        return keys.map(one => ShortcutRules.spoken(one)).join("   ");
+    }
+
+    // What giving the usual keys would take from others and leave with them.
+    function toll(lost: var, kept: var): string {
+        const told = words => one => words.arg(ShortcutRules.spoken(one.keys)).arg(titleOf(one.from));
+        return lost.map(told(qsTr("%1 goes from \"%2\".")))
+            .concat(kept.map(told(qsTr("%1 stays with \"%2\".")))).join(" ");
     }
 
     function back(): bool {
@@ -73,10 +92,11 @@ ListWindow {
     }
 
     function stepBack() {
-        const adding = command !== "" || step !== "keys" && step !== "taken";
+        const adding = command !== "" || step === "program" || step === "command";
         step = "";
         command = "";
         wanted = "";
+        names = [];
         target = null;
         panel.endSearch();
         // Not the catcher any more, which would keep every key to itself.
@@ -95,9 +115,16 @@ ListWindow {
     // Keys were pressed.
     function take(keys: string) {
         const other = ShortcutRules.holder(list.items, keys, target?.value ?? "");
+        const had = target?.keys.findIndex(one => ShortcutRules.same(one, keys)) ?? -1;
         if (ShortcutRules.isTyping(keys)) {
             press(qsTr("%1 is needed for typing. Hold Super, Ctrl or Alt with it.").arg(ShortcutRules.spoken(keys)));
-        } else if (other && (other.kind === "fixed" || other.kind === "file")) {
+        } else if (had >= 0) {
+            const value = target.value;
+            stepBack();
+            panel.chosen = value;
+            panel.choice = had;
+            note = qsTr("%1 is there already.").arg(ShortcutRules.spoken(keys));
+        } else if (other && ShortcutRules.isFixed(other)) {
             press(qsTr("%1 stays with \"%2\". Press other keys.").arg(ShortcutRules.spoken(keys)).arg(titleOf(other)));
         } else if (other) {
             wanted = keys;
@@ -108,10 +135,12 @@ ListWindow {
         }
     }
 
-    // One's own are told by their place in the file, where something else can be by now.
+    // One's own are told by their place in the file, where something else can be by now, and a key by its place.
     function isThere(): bool {
         list.refresh();
-        if (command !== "" || target && list.items.some(one => one.value === target.value && one.command === target.command))
+        const unchanged = one => one.value === target.value && one.command === target.command
+            && String(one.keys) === String(target.keys);
+        if (command !== "" || target && list.items.some(unchanged))
             return true;
         stepBack();
         panel.chosen = "";
@@ -119,17 +148,48 @@ ListWindow {
         return false;
     }
 
+    // Saves, goes back to the list and shows the shortcut `value` with the key at `mark`. Returns why it
+    // could not be saved, or an empty text.
+    function keep(saved: var, value: string, mark: int): string {
+        const problem = list.save(saved);
+        stepBack();
+        panel.chosen = value;
+        panel.choice = mark;
+        Qt.callLater(panel.reveal);
+        return problem;
+    }
+
+    // The keys take the place of the one that is being changed, or come after the others.
     function give(keys: string) {
         if (!isThere())
             return;
-        const adding = command !== "", place = list.saved.own.length, value = target?.value ?? "";
-        const problem = list.save(adding ? ShortcutRules.added(list.saved, command, keys)
-            : ShortcutRules.assigned(list.saved, value, keys));
-        stepBack();
-        panel.chosen = adding ? "own:" + place : value;
-        Qt.callLater(panel.reveal);
-        note = problem || (keys !== "" && ShortcutRules.isOfPrograms(keys)
+        let problem = "";
+        if (command !== "") {
+            problem = keep(ShortcutRules.added(list.saved, command, keys), "own:" + list.saved.own.length, 0);
+        } else {
+            const wanted = target.keys.slice(), mark = place < 0 ? wanted.length : place;
+            wanted[mark] = keys;
+            problem = keep(ShortcutRules.assigned(list.saved, target.value, wanted), target.value, mark);
+        }
+        note = problem || (ShortcutRules.isOfPrograms(keys)
             ? qsTr("Programs do not get %1 any more.").arg(ShortcutRules.spoken(keys)) : "");
+    }
+
+    // Deletes the marked key.
+    function remove() {
+        const mark = panel.choice;
+        target = chosen;
+        if (!isThere())
+            return;
+        const left = target.keys.filter((_, index) => index !== mark);
+        note = keep(ShortcutRules.assigned(list.saved, target.value, left), target.value, Math.max(0, mark - 1));
+    }
+
+    // Gives the shortcuts of `names` their usual keys.
+    function restore() {
+        list.refresh();
+        const wish = ShortcutRules.restored(list.saved, list.items, names), left = toll([], wish.kept);
+        note = keep(wish.saved, target?.value ?? "", 0) || left;
     }
 
     title: step === "program" || step === "command" ? qsTr("Shortcuts/Add/") : qsTr("Shortcuts")
@@ -167,33 +227,53 @@ ListWindow {
         }
     }
 
+    implicitWidth: Theme.fontSize * 44
+
     panel {
         searchable: true
+        choiceLines: 2
+        choices: step === "program" || step === "command" || !chosen ? []
+            : chosen.keys.map(one => ShortcutRules.spoken(one))
         items: step === "program" ? [{ name: qsTr("A command..."), value: typed, marked: false }]
                 .concat(programs.items.filter(item => /^[\w.-]+$/.test(item.value))
                     .map(item => ({ name: item.name, value: item.value, words: item.words, detail: item.detail, marked: false })))
-            : list.items.map(one => ({ name: titleOf(one), value: one.value, detail: ShortcutRules.spoken(one.keys) || qsTr("None"),
+            : list.items.map(one => ({ name: titleOf(one), value: one.value, detail: spokenAll(one.keys) || qsTr("None"),
                     words: one.command ?? "", marked: one.changed ?? false }))
-                .concat({ name: qsTr("Add a shortcut..."), value: fresh, marked: false })
-        words: step === "keys" ? note || qsTr("Press the keys for \"%1\". Escape leaves it.").arg(command !== "" ? nameOf(command) : titleOf(chosen))
-            : step === "taken" ? qsTr("%1 is used for \"%2\", which would then have none.").arg(ShortcutRules.spoken(wanted)).arg(other ? titleOf(other) : "")
+                .concat({ name: qsTr("Add a shortcut..."), value: fresh, marked: false },
+                    { name: qsTr("The usual keys for all..."), value: every, marked: false })
+        words: step === "keys" ? note || qsTr("Press the keys for \"%1\". Escape leaves it.")
+                .arg(command !== "" ? nameOf(command) : titleOf(target))
+            : step === "taken" ? qsTr("%1 is used for \"%2\". Used here, it goes from there.")
+                .arg(ShortcutRules.spoken(wanted)).arg(other ? titleOf(other) : "")
+            : step === "usual" ? (target ? "" : qsTr("Every shortcut of MGEM gets its usual keys.") + " ")
+                + toll(restoring?.lost ?? [], restoring?.kept ?? [])
             : step === "program" ? qsTr("Choose what the shortcut starts.")
             : step === "command" ? qsTr("Type the command as in a terminal.")
             : note || (!chosen ? qsTr("Choose a shortcut to change it. A star marks those that have not their usual keys.")
                 : chosen.kind === "file" ? qsTr("It is in ~/.config/mgem/hyprland.lua, and is changed there.")
                 : chosen.kind === "fixed" ? qsTr("It stays as it is.")
                 : chosen.kind === "own" ? Listing.shown(chosen.command)
-                : chosen.changed ? qsTr("Usually: %1").arg(ShortcutRules.spoken(ShortcutRules.usual[chosen.name])) : "")
+                : chosen.changed ? qsTr("Usually: %1").arg(spokenAll(ShortcutRules.usual[chosen.name]))
+                : chosen.keys.length > 1 ? qsTr("Click a key, or press Left or Right, to mark it.") : "")
         asked: step === "command" ? qsTr("Command") : ""
         actions: step === "keys" || step === "program" ? [{ id: "back", name: qsTr("Cancel") }]
             : step === "taken" ? [{ id: "back", name: qsTr("Cancel") }, { id: "give", name: qsTr("Use it here"), primary: true }]
+            : step === "usual" ? [{ id: "back", name: qsTr("Cancel") },
+                { id: "restore", name: qsTr("Use the usual keys"), primary: true }]
             : step === "command" ? [{ id: "back", name: qsTr("Cancel") },
                 { id: "command", name: qsTr("Next"), primary: true, off: !ShortcutRules.isCommand(panel.entry) }]
-            : !chosen || chosen.kind === "file" || chosen.kind === "fixed" ? []
-            : [chosen.kind === "own" ? { id: "remove", name: qsTr("Remove") } : { id: "usual", name: qsTr("Usual"), off: !chosen.changed },
-                { id: "none", name: qsTr("None"), off: chosen.keys === "" }, { id: "change", name: qsTr("Change..."), primary: true }]
+            : !chosen || ShortcutRules.isFixed(chosen) ? []
+            : [chosen.kind === "own" ? { id: "remove", name: qsTr("Remove command") }
+                    : { id: "usual", name: qsTr("Usual keys"), off: !chosen.changed },
+                { id: "delete", name: qsTr("Delete key"), off: chosen.keys.length === 0 },
+                { id: "add", name: qsTr("Add a key..."), primary: chosen.keys.length === 0,
+                    off: chosen.keys.length >= ShortcutRules.limit },
+                { id: "change", name: qsTr("Change..."), primary: chosen.keys.length > 0,
+                    off: chosen.keys.length === 0 }]
         // The search has hidden the one that was being changed.
         onChosenChanged: if (target && panel.chosen !== target.value) stepBack()
+        // Another key was marked while one was being changed.
+        onChoiceChanged: if (step === "keys" && place >= 0 && panel.choice !== place) stepBack()
         onPicked: value => {
             note = "";
             if (step === "program") {
@@ -207,10 +287,15 @@ ListWindow {
             } else {
                 if (step !== "")
                     stepBack();
-                panel.chosen = value === fresh ? "" : value;
-                if (value === fresh) {
+                const own = value === fresh || value === every;
+                panel.chosen = own ? "" : value;
+                if (own)
                     panel.endSearch();
+                if (value === fresh) {
                     step = "program";
+                } else if (value === every) {
+                    names = Object.keys(ShortcutRules.usual);
+                    step = "usual";
                 }
             }
         }
@@ -221,17 +306,23 @@ ListWindow {
             } else if (id === "command") {
                 command = panel.entry;
                 press("");
-            } else if (id === "change") {
+            } else if (id === "change" || id === "add") {
                 target = chosen;
+                place = id === "add" ? -1 : panel.choice;
                 press("");
             } else if (id === "give") {
                 give(wanted);
-            } else if (id === "none") {
-                target = chosen;
-                give("");
+            } else if (id === "delete") {
+                remove();
             } else if (id === "usual") {
                 target = chosen;
-                take(ShortcutRules.usual[chosen.name]);
+                names = [chosen.name];
+                if (ShortcutRules.restored(list.saved, list.items, names).lost.length > 0)
+                    step = "usual";
+                else
+                    restore();
+            } else if (id === "restore") {
+                restore();
             } else if (id === "remove") {
                 target = chosen;
                 if (!isThere())

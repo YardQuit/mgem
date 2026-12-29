@@ -35,6 +35,15 @@ Item {
     property string words
     /*! For how many lines of \l words there is room. */
     property int wordLines: 2
+    /*!
+        Short texts that belong to the chosen one, shown as buttons under its name, of which one is marked.
+        Left and Right in the list move the mark, and Delete asks for the action "delete", if there is one.
+    */
+    property var choices: []
+    /*! The place of the marked one. It is the first again when another is chosen. */
+    property int choice: 0
+    /*! For how many rows of \l choices there is room, or 0 where there are none. */
+    property int choiceLines: 0
     /*! What is to be typed, such as "Password", or empty for nothing. */
     property string asked
     /*! Whether what is typed is hidden. */
@@ -113,7 +122,19 @@ Item {
             // Return in a box that is gone would still press the button.
             list.forceActiveFocus();
     }
-    onChosenChanged: entry = ""
+    onChosenChanged: {
+        entry = "";
+        choice = 0;
+    }
+    onChoicesChanged: choice = Math.max(0, Math.min(choice, choices.length - 1))
+
+    // Moves the mark among the choices of the one that is lit, which is chosen first.
+    function mark(step: int) {
+        if (list.items[list.currentIndex]?.value !== chosen)
+            list.choose();
+        else if (choices.length > 0)
+            choice = (choice + step + choices.length) % choices.length;
+    }
 
     Column {
         id: head
@@ -209,6 +230,21 @@ Item {
         items: Search.found(panel.items, panel.search)
         pixels: panel.pixels
         onChosen: value => panel.picked(value)
+        Keys.onLeftPressed: event => {
+            event.accepted = panel.choiceLines > 0;
+            if (event.accepted)
+                panel.mark(-1);
+        }
+        Keys.onRightPressed: event => {
+            event.accepted = panel.choiceLines > 0;
+            if (event.accepted)
+                panel.mark(1);
+        }
+        Keys.onDeletePressed: event => {
+            event.accepted = panel.actions.some(action => action.id === "delete" && !action.off);
+            if (event.accepted)
+                panel.act("delete");
+        }
 
         Label {
             x: 18
@@ -234,7 +270,8 @@ Item {
         id: foot
         y: panel.pixels.snap(parent.height - height)
         width: parent.width
-        height: panel.pixels.snap(Theme.fontSize * (6.8 + 1.4 * panel.wordLines) + 46)
+        height: panel.pixels.snap(Theme.fontSize * (6.8 + 1.4 * panel.wordLines) + 46) + choiceRoom
+        readonly property real choiceRoom: panel.choiceLines * panel.pixels.snap(Theme.fontSize + 22)
 
         Rectangle { width: parent.width; height: panel.pixels.line; color: Theme.ink }
 
@@ -247,10 +284,28 @@ Item {
             elide: Text.ElideRight
             font.bold: true
         }
+        Flow {
+            x: 18
+            y: panel.pixels.snap(Theme.fontSize * 1.4 + 18)
+            width: parent.width - 36
+            spacing: 8
+            Repeater {
+                // By their number, so that a button keeps the keyboard when the texts change.
+                model: panel.choices.length
+                Button {
+                    required property int index
+                    objectName: "choice" + index
+                    text: panel.choices[index] ?? ""
+                    checked: index === panel.choice
+                    pixels: panel.pixels
+                    onClicked: panel.choice = index
+                }
+            }
+        }
         Label {
             objectName: "words"
             x: 18
-            y: panel.pixels.snap(Theme.fontSize * 1.4 + 12)
+            y: panel.pixels.snap(Theme.fontSize * 1.4 + 12) + foot.choiceRoom
             width: parent.width - 36
             height: Theme.fontSize * 1.4 * panel.wordLines
             text: panel.words
@@ -262,7 +317,7 @@ Item {
             id: box
             objectName: "entry"
             x: 18
-            y: panel.pixels.snap(Theme.fontSize * 1.4 * (panel.wordLines + 1) + 18)
+            y: panel.pixels.snap(Theme.fontSize * 1.4 * (panel.wordLines + 1) + 18) + foot.choiceRoom
             width: parent.width - 36
             visible: panel.asked !== ""
             label: panel.asked

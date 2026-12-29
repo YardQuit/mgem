@@ -5,24 +5,37 @@
 .import "Config.js" as Config
 
 const modifiers = [["SUPER", 64, "Super"], ["CTRL", 4, "Ctrl"], ["ALT", 8, "Alt"], ["SHIFT", 1, "Shift"]];
-const sides = { left: "left", right: "right", up: "up", down: "down",
-    left_too: "H", right_too: "L", up_too: "K", down_too: "J" };
-const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9].reduce((all, one) => Object.assign(all, { [one]: one }), {});
+// Each side has its arrow and the letter that vi has for it.
+const sides = { left: ["left", "H"], right: ["right", "L"], up: ["up", "K"], down: ["down", "J"] };
+const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9].reduce((all, one) => Object.assign(all, { [one]: [one] }), {});
+// The names that had their second key under a name of its own, ending in "_too", in files of before.
+const older = /^(focus|move|size)_(left|right|up|down)$/;
 
-/** The usual keys, by the name of what they do, in the order of the list. hyprland/keys.lua has the same. */
-const usual = Object.assign({
+/** How many keys one shortcut can be given. */
+const limit = 6;
+
+/**
+ * The usual keys, a list for the name of each thing to do, in the order of the list. hyprland/keys.lua has the
+ * same.
+ */
+const usual = Object.assign(single({
     terminal: "SUPER + Return", launch: "SUPER + Space", programs: "SUPER + A", files: "SUPER + F",
     control: "SUPER + C", demo: "SUPER + D",
     close: "SUPER + Q", mode: "SUPER + M", titles: "SUPER + B",
     lock: "SUPER + Escape", leave: "SUPER + SHIFT + E",
     louder: "XF86AudioRaiseVolume", quieter: "XF86AudioLowerVolume", mute: "XF86AudioMute",
     microphone: "XF86AudioMicMute", brighter: "XF86MonBrightnessUp", darker: "XF86MonBrightnessDown"
-}, family("focus", "SUPER", sides), family("move", "SUPER + SHIFT", sides), family("size", "SUPER + CTRL", sides),
+}), family("focus", "SUPER", sides), family("move", "SUPER + SHIFT", sides), family("size", "SUPER + CTRL", sides),
     family("go", "SUPER", numbers), family("send", "SUPER + SHIFT", numbers));
 
-// Shortcuts of one kind: `last` has the key for the end of each name. Those in "too" are a second way to the same.
+function single(keys) {
+    return Object.keys(keys).reduce((all, name) => Object.assign(all, { [name]: [keys[name]] }), {});
+}
+
+// Shortcuts of one kind: `last` has the keys for the end of each name.
 function family(name, held, last) {
-    return Object.keys(last).reduce((all, end) => Object.assign(all, { [`${name}_${end}`]: `${held} + ${last[end]}` }), {});
+    return Object.keys(last).reduce((all, end) =>
+        Object.assign(all, { [`${name}_${end}`]: last[end].map(key => `${held} + ${key}`) }), {});
 }
 
 /** Returns keys in their one form, an empty text for none, or null for what cannot be keys. */
@@ -71,10 +84,37 @@ function spoken(keys) {
         .concat(name.charAt(0).toUpperCase() + name.slice(1)).join("+");
 }
 
+// Qt's engine has no flat or flatMap.
+function joined(lists) {
+    return [].concat.apply([], lists);
+}
+
+// The keys, without those that are none or are there already.
+function unique(keys) {
+    return keys.filter((one, place) => one !== "" && keys.findIndex(other => same(one, other)) === place);
+}
+
+function differs(one, other) {
+    return one.length !== other.length || one.some((keys, place) => !same(keys, other[place]));
+}
+
+// What a file has as the keys of one thing, a list or, from before there were lists, a text for one. Returns
+// null when nothing in it can be used.
+function listed(value) {
+    const found = (Array.isArray(value) ? value : [value]).map(canonical).filter(keys => keys !== null);
+    return found.length > 0 || Array.isArray(value) && value.length === 0 ? unique(found) : null;
+}
+
+// What is wrong in a list, to be written back.
+function unread(value) {
+    return Array.isArray(value) ? value.filter(one => canonical(one) === null) : [];
+}
+
 /**
- * Returns what a shortcuts.json says: `keys`, those that are not the usual ones, by name, `own`, a list with
- * `keys` and `command`, and `broken`, whether it cannot be read. What is wrong in it does nothing, but stays in
- * the file: `odd` has it. Usual keys that the file gives to something else are not those of the usual shortcut.
+ * Returns what a shortcuts.json says: `keys`, a list for each name whose keys are not the usual ones, `own`, a
+ * list with `keys`, a list, and `command`, and `broken`, whether it cannot be read. What is wrong in it does
+ * nothing, but stays in the file: `odd` has it, and each of `own` its own. Usual keys that the file gives to
+ * something else are not those of the usual shortcut.
  */
 function read(text) {
     let found = {};
@@ -83,24 +123,40 @@ function read(text) {
     } catch (error) {
         found = null;
     }
-    const broken = !found || typeof found !== "object" || Array.isArray(found), keys = {};
+    const broken = !found || typeof found !== "object" || Array.isArray(found), file = found?.keys ?? {};
+    const given = Array.isArray(found?.own) ? found.own : [];
+    const fits = one => isCommand(one?.command) && listed(one.keys) !== null;
+    const own = given.filter(fits).map(one => Object.assign({ keys: listed(one.keys), command: one.command },
+        unread(one.keys).length > 0 ? { odd: unread(one.keys) } : {}));
+    const keys = {}, oddKeys = {}, oddItems = {}, parts = {};
+    // The second name of a shortcut that had one is a text.
+    const second = name => typeof file[name + "_too"] === "string" ? listed(file[name + "_too"]) : null;
+    // For each name what the file says, or null, each with the usual keys that it then has.
     for (const name of Object.keys(usual)) {
-        const wanted = canonical(found?.keys?.[name]);
-        if (wanted !== null && wanted !== usual[name])
-            keys[name] = wanted;
+        const first = listed(file[name]), other = older.test(name) ? second(name) : null;
+        parts[name] = [[first, usual[name]]];
+        // A list is all that a line has, unless a second name is beside it.
+        if (older.test(name) && (!Array.isArray(file[name]) || first === null || other !== null))
+            parts[name] = [[first, usual[name].slice(0, 1)], [other, usual[name].slice(1)]];
+        if (first !== null && unread(file[name]).length > 0)
+            oddItems[name] = unread(file[name]);
     }
-    const fits = one => canonical(one?.keys) !== null && isCommand(one.command);
-    const given = Array.isArray(found?.own) ? found.own : [], oddKeys = {};
     // Keys that were given to something before MGEM had a use for them stay with that.
-    const taken = Object.values(keys).concat(given.filter(fits).map(one => canonical(one.keys)));
-    for (const name of Object.keys(usual))
-        if (canonical(found?.keys?.[name]) === null && taken.some(one => same(one, usual[name])))
-            keys[name] = "";
-    for (const name of Object.keys(found?.keys ?? {}))
-        if (!has(usual, name) || canonical(found.keys[name]) === null)
-            oddKeys[name] = found.keys[name];
-    return { keys: keys, own: given.filter(fits).map(one => ({ keys: canonical(one.keys), command: one.command })),
-        odd: { file: broken ? {} : found, keys: oddKeys, own: given.filter(one => !fits(one)) }, broken: broken };
+    const taken = joined(joined(Object.values(parts)).map(([said]) => said ?? []).concat(own.map(one => one.keys)));
+    for (const name of Object.keys(usual)) {
+        const all = unique(joined(parts[name].map(([said, otherwise]) =>
+            said ?? otherwise.filter(one => !taken.some(other => same(one, other))))));
+        if (differs(all, usual[name]))
+            keys[name] = all;
+    }
+    for (const entry of Object.keys(file)) {
+        const name = entry.replace(/_too$/, "");
+        const read = name !== entry && older.test(name) ? second(name) : has(usual, entry) ? listed(file[entry]) : null;
+        if (read === null)
+            oddKeys[entry] = file[entry];
+    }
+    const odd = { file: broken ? {} : found, keys: oddKeys, items: oddItems, own: given.filter(one => !fits(one)) };
+    return { keys: keys, own: own, odd: odd, broken: broken };
 }
 
 /** Whether this can be the command of a shortcut: one line of text. */
@@ -108,25 +164,45 @@ function isCommand(text) {
     return typeof text === "string" && /^[^\x00-\x1f\x7f]{1,2000}$/.test(text) && text.trim() !== "";
 }
 
-/** Returns the text of a shortcuts.json with this in it, as `read` returns it. */
-function written(saved) {
-    return JSON.stringify(Object.assign({}, saved.odd.file, { keys: Object.assign({}, saved.odd.keys, saved.keys),
-        own: saved.own.concat(saved.odd.own) }), null, 4) + "\n";
+// The list for the file, with what was wrong in it. An empty text says that there are no keys.
+function filed(keys, odd) {
+    return odd?.length ? (keys.length > 0 ? keys : [""]).concat(odd) : keys;
 }
 
-/** Returns a Lua file for hyprland/keys.lua. Takes what `read` returns. */
+/** Returns the text of a shortcuts.json with this in it, as `read` returns it. */
+function written(saved) {
+    const keys = Object.assign({}, saved.odd.keys);
+    for (const name of Object.keys(usual))
+        if (name in saved.keys || name in saved.odd.items)
+            keys[name] = filed(saved.keys[name] ?? usual[name], saved.odd.items[name]);
+    const own = saved.own.map(one => ({ keys: filed(one.keys, one.odd), command: one.command }));
+    const file = Object.assign({}, saved.odd.file, { keys: keys, own: own.concat(saved.odd.own) });
+    return JSON.stringify(file, null, 4) + "\n";
+}
+
+/**
+ * Returns a Lua file for hyprland/keys.lua. Takes what `read` returns. `lists` has all keys of each name. A
+ * keys.lua from before there were lists, which a session can still have, reads `keys`: a text for each name,
+ * and one ending in "_too" for the second key of some.
+ */
 function lua(saved) {
-    const keys = Object.keys(usual).map(name => `        ${name} = ${Config.quoted(saved.keys[name] ?? usual[name])},\n`);
-    const own = saved.own.map(one => `        { keys = ${Config.quoted(one.keys)}, command = ${Config.quoted(one.command)} },\n`);
+    const names = Object.keys(usual), of = name => saved.keys[name] ?? usual[name];
+    const line = (name, one) => `        ${name} = ${Config.quoted(one ?? "")},\n`;
+    const second = name => older.test(name) ? line(name + "_too", of(name)[1]) : "";
+    const keys = names.map(name => line(name, of(name)[0]) + second(name));
+    const lists = names.map(name => `        ${name} = { ${of(name).map(one => Config.quoted(one)).join(", ")} },\n`);
+    const own = joined(saved.own.map(one => one.keys.map(bound =>
+        `        { keys = ${Config.quoted(bound)}, command = ${Config.quoted(one.command)} },\n`)));
     return "-- Made by MGEM from ~/.config/mgem/shortcuts.json. Changes made here are lost.\nreturn {\n"
-        + `    keys = {\n${keys.join("")}    },\n    own = {\n${own.join("")}    },\n}\n`;
+        + `    keys = {\n${keys.join("")}    },\n    lists = {\n${lists.join("")}    },\n`
+        + `    own = {\n${own.join("")}    },\n}\n`;
 }
 
 /**
  * Returns all shortcuts, from what `read` returned and from what `hyprctl -j binds` printed. Each has a `value` to
- * tell it by, its `keys`, and its `kind`: "mgem", with a `name`, and `changed` when it has not its usual keys;
- * "own", with its `command`; "fixed", with a `name`; or "file" for one that a config file of one's own has, with
- * what is `said` there about it.
+ * tell it by, its `keys`, a list, and its `kind`: "mgem", with a `name`, and `changed` when it has not its usual
+ * keys; "own", with its `command`; "fixed", with a `name`; or "file" for one that a config file of one's own has,
+ * with what is `said` there about it.
  */
 function all(saved, binds) {
     let told = [];
@@ -140,49 +216,80 @@ function all(saved, binds) {
     saved.own.forEach((one, place) => list.push({ value: "own:" + place, kind: "own", keys: one.keys, command: one.command }));
     told.forEach((bind, place) => {
         const name = /^mgem: (.*)$/.exec(bind.description)?.[1];
-        // Those of a submap work only in it.
-        if (has(usual, name) || name === "own" || bind.submap)
+        // Those of a submap work only in it. A session can still have the second names of before.
+        if (has(usual, name?.replace(/_too$/, "")) || name === "own" || bind.submap)
             return;
         const key = bind.key || (bind.keycode ? "code:" + bind.keycode : "");
-        const keys = modifiers.filter(([, bit]) => bind.modmask & bit).map(([held]) => held).concat(key).join(" + ");
+        const keys = [modifiers.filter(([, bit]) => bind.modmask & bit).map(([held]) => held).concat(key).join(" + ")];
         list.push(name ? { value: "fixed:" + name, kind: "fixed", name: name, keys: keys }
             : { value: "file:" + place, kind: "file", keys: keys, said: bind.description });
     });
     return list;
 }
 
-/**
- * Returns the one of `list`, as `all` returns it, that has these keys, or null. That with the value `except` does
- * not count. One that cannot be changed comes before the others.
- */
-function holder(list, keys, except) {
-    const found = list.filter(one => one.value !== except && same(one.keys, keys));
-    return found.find(one => one.kind === "fixed" || one.kind === "file") ?? found[0] ?? null;
+/** Whether a shortcut of `all` is one whose keys cannot be changed. */
+function isFixed(one) {
+    return one.kind === "fixed" || one.kind === "file";
 }
 
 /**
- * Returns what `read` returned with other keys for the shortcut `value`. Those of MGEM and one's own that had these
- * keys have none then.
+ * Returns the one of `list`, as `all` returns it, that has these keys among its own, or null. That with the value
+ * `except` does not count. One that cannot be changed comes before the others.
+ */
+function holder(list, keys, except) {
+    const found = list.filter(one => one.value !== except && one.keys.some(other => same(other, keys)));
+    return found.find(isFixed) ?? found[0] ?? null;
+}
+
+/**
+ * Returns what `read` returned with the list `keys` for the shortcut `value`. Keys that it did not have before go
+ * from those of MGEM and one's own that had them; their other keys stay.
  */
 function assigned(saved, value, keys) {
-    const current = all(saved, "[]"), next = Object.assign({}, saved,
+    const current = all(saved, "[]"), before = current.find(one => one.value === value)?.keys ?? [];
+    const wanted = unique(keys), fresh = wanted.filter(one => !before.some(other => same(one, other)));
+    const next = Object.assign({}, saved,
         { keys: Object.assign({}, saved.keys), own: saved.own.map(one => Object.assign({}, one)) });
     for (const one of current) {
-        const wanted = one.value === value ? keys : same(one.keys, keys) ? "" : one.keys;
+        const left = one.value === value ? wanted : one.keys.filter(had => !fresh.some(other => same(had, other)));
         if (one.kind === "own")
-            next.own[Number(one.value.slice(4))].keys = wanted;
-        else if (wanted === usual[one.name])
-            delete next.keys[one.name];
+            next.own[Number(one.value.slice(4))].keys = left;
+        else if (differs(left, usual[one.name]))
+            next.keys[one.name] = left;
         else
-            next.keys[one.name] = wanted;
+            delete next.keys[one.name];
     }
     return next;
 }
 
+/**
+ * Returns what becomes of the shortcuts when those of MGEM with the `names` get their usual keys again: `saved`,
+ * in the form that `read` returns; `lost`, the `keys` that go from a shortcut that is not among the names, with
+ * that shortcut as `from`; and `kept`, the usual keys that stay with one that cannot be changed, in the same
+ * form. `list` is what `all` returns.
+ */
+function restored(saved, list, names) {
+    const lost = [], kept = [];
+    let next = saved;
+    for (const name of names) {
+        const free = usual[name].filter(keys => {
+            const other = holder(list, keys, name), stays = other !== null && isFixed(other);
+            if (stays)
+                kept.push({ keys: keys, from: other });
+            else
+                list.filter(one => !names.includes(one.value) && one.keys.some(had => same(had, keys)))
+                    .forEach(one => lost.push({ keys: keys, from: one }));
+            return !stays;
+        });
+        next = assigned(next, name, free);
+    }
+    return { saved: next, lost: lost, kept: kept };
+}
+
 /** Returns what `read` returned with a shortcut for a `command`, which gets the `keys`. */
 function added(saved, command, keys) {
-    const next = Object.assign({}, saved, { own: saved.own.concat({ keys: "", command: command }) });
-    return assigned(next, "own:" + saved.own.length, keys);
+    const next = Object.assign({}, saved, { own: saved.own.concat({ keys: [], command: command }) });
+    return assigned(next, "own:" + saved.own.length, [keys]);
 }
 
 /** Returns what `read` returned without one of one's own. */

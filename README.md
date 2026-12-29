@@ -68,10 +68,13 @@ end
 H, J, K and L do the same as the arrows: left, down, up and right.
 
 The Shortcuts window, `mgem-shortcuts` or in the Control Panel under Keyboard and mouse,
-shows all of them and gives them other keys: choose one, press Change... and then the new
-keys. Keys that something else has are not taken from it before you say so, and Usual
-gives the usual ones back. "Add a shortcut..." makes one for a program or a command of
-your own. They are kept in `~/.config/mgem/shortcuts.json`.
+has a line for each, with all of its keys, up to six. Choose a line and mark one of its keys,
+with a click or with Left and Right: Change... and then the new keys puts another in its
+place, and Delete key or the Delete key takes it away. "Add a key..." gives the line one
+more. Keys that something else has are not taken from it before you say so, and then only
+those keys. "Usual keys" gives a line its usual ones back, and "The usual keys for all..."
+does so for all of MGEM's. "Add a shortcut..." makes one for a program or a command of your
+own. They are kept in `~/.config/mgem/shortcuts.json`, a list of keys for each name.
 
 The keys for volume, mute, the microphone and brightness work too.
 

@@ -19,7 +19,7 @@ TestCase {
 
     function test_the_usual_ones_have_that_form() {
         for (const name of Object.keys(Rules.usual))
-            compare(Rules.canonical(Rules.usual[name]), Rules.usual[name], name);
+            compare(Rules.usual[name].map(Rules.canonical), Rules.usual[name], name);
     }
 
     function test_spoken() {
@@ -35,10 +35,11 @@ TestCase {
     function test_read() {
         const found = Rules.read(JSON.stringify({ keys: { files: "super+p", close: "", lock: "SUPER + Escape", nothing: "SUPER + X", mode: 3 },
             own: [{ keys: "SUPER + T", command: "kitty htop" }, { keys: "SUPER + U", command: "two\nlines" }, { command: "x" }, 7] }));
-        compare([found.keys, found.own, found.broken], [{ files: "SUPER + P", close: "" }, [{ keys: "SUPER + T", command: "kitty htop" }], false]);
-        const kept = JSON.parse(Rules.written(Rules.assigned(found, "mode", "SUPER + F9")));
-        compare(kept.keys, { nothing: "SUPER + X", mode: "SUPER + F9", files: "SUPER + P", close: "" }, "what is not known stays in the file");
+        compare([found.keys, found.own, found.broken], [{ files: ["SUPER + P"], close: [] }, [{ keys: ["SUPER + T"], command: "kitty htop" }], false]);
+        const kept = JSON.parse(Rules.written(Rules.assigned(found, "mode", ["SUPER + F9"])));
+        compare(kept.keys, { nothing: "SUPER + X", mode: ["SUPER + F9"], files: ["SUPER + P"], close: [] }, "what is not known stays in the file");
         compare(kept.own.length, 4);
+        compare(kept.own[0], { keys: ["SUPER + T"], command: "kitty htop" });
         compare(JSON.parse(Rules.written(Rules.read('{"later": 1}'))).later, 1);
         verify(Rules.read("{").broken);
         verify(Rules.read("[]").broken);
@@ -46,10 +47,47 @@ TestCase {
         compare([again.keys, again.own], [found.keys, found.own]);
     }
 
+    function test_an_older_file_data() {
+        const usual = ["SUPER + left", "SUPER + H"];
+        return [{ tag: "nothing", keys: {}, found: usual },
+            { tag: "first changed", keys: { focus_left: "SUPER + F9" }, found: ["SUPER + F9", "SUPER + H"] },
+            { tag: "second changed", keys: { focus_left_too: "SUPER + F9" }, found: ["SUPER + left", "SUPER + F9"] },
+            { tag: "first emptied", keys: { focus_left: "" }, found: ["SUPER + H"] },
+            { tag: "both emptied", keys: { focus_left: "", focus_left_too: "" }, found: [] },
+            { tag: "doubled", keys: { focus_left: "SUPER + H" }, found: ["SUPER + H"] },
+            { tag: "both changed", keys: { focus_left: "SUPER + F8", focus_left_too: "SUPER + F9" }, found: ["SUPER + F8", "SUPER + F9"] },
+            { tag: "wrong second", keys: { focus_left_too: "HYPER + F" }, found: usual },
+            { tag: "list", keys: { focus_left: ["SUPER + F9"] }, found: ["SUPER + F9"] },
+            { tag: "list and a second name", keys: { focus_left: ["SUPER + F9"], focus_left_too: "SUPER + F8" }, found: ["SUPER + F9", "SUPER + F8"] },
+            { tag: "list and a wrong second", keys: { focus_left: ["SUPER + F9"], focus_left_too: "HYPER + F" }, found: ["SUPER + F9"] },
+            { tag: "empty list", keys: { focus_left: [] }, found: [] },
+            { tag: "wrong list", keys: { focus_left: ["HYPER + F", 4] }, found: usual },
+            { tag: "partly wrong", keys: { focus_left: ["HYPER + F", "SUPER+F9", "super + f9"] }, found: ["SUPER + F9"] }];
+    }
+
+    function test_an_older_file(row) {
+        const saved = Rules.read(JSON.stringify({ keys: row.keys })), has = read => read.keys.focus_left ?? Rules.usual.focus_left;
+        compare(has(saved), row.found);
+        compare(has(Rules.read(Rules.written(saved))), row.found, "and after it was written");
+    }
+
+    function test_what_is_wrong_stays() {
+        const text = JSON.stringify({ keys: { focus_left: ["bad +", "SUPER + F9"], focus_up_too: "bad +", mode: 3, lock: ["bad +"] },
+            own: [{ keys: ["SUPER + T", "bad +"], command: "x" }, { keys: ["bad +"], command: "y" }] });
+        let saved = Rules.read(text);
+        compare(saved.own, [{ keys: ["SUPER + T"], command: "x", odd: ["bad +"] }]);
+        saved = Rules.assigned(Rules.assigned(saved, "focus_left", []), "own:0", []);
+        const kept = JSON.parse(Rules.written(saved));
+        compare(kept.keys, { focus_up_too: "bad +", mode: 3, lock: ["bad +"], focus_left: ["", "bad +"] });
+        compare(kept.own, [{ keys: ["", "bad +"], command: "x" }, { keys: ["bad +"], command: "y" }]);
+        const again = Rules.read(JSON.stringify(kept));
+        compare([again.keys.focus_left, again.own[0].keys], [[], []], "no keys stay none");
+    }
+
     function test_new_usual_keys_take_nothing_away() {
         const found = Rules.read(JSON.stringify({ keys: { files: "SUPER + L" }, own: [{ keys: "SUPER + H", command: "mine" }] }));
-        compare(found.keys, { files: "SUPER + L", focus_left_too: "", focus_right_too: "" });
-        compare(Rules.usual.move_down_too, "SUPER + SHIFT + J");
+        compare(found.keys, { files: ["SUPER + L"], focus_left: ["SUPER + left"], focus_right: ["SUPER + right"] });
+        compare(Rules.usual.move_down, ["SUPER + SHIFT + down", "SUPER + SHIFT + J"]);
         compare(Rules.read('{"keys": {"focus_up_too": "SUPER + K"}, "own": [{"keys": "SUPER + K", "command": "x"}]}').keys, {},
             "but what the file says of both is left as it is");
     }
@@ -60,30 +98,63 @@ TestCase {
         verify(text.includes('command = "a \\"b\\" \\\\" }'));
     }
 
+    function test_the_lua() {
+        const text = Rules.lua(Rules.read(JSON.stringify({ keys: { focus_left: ["SUPER + F7", "SUPER + F8", "SUPER + F9"], close: [] },
+            own: [{ keys: ["SUPER + T", "SUPER + Y"], command: "x" }, { keys: [], command: "none" }] })));
+        verify(text.includes('focus_left = { "SUPER + F7", "SUPER + F8", "SUPER + F9" },'));
+        verify(text.includes('focus_left = "SUPER + F7",\n        focus_left_too = "SUPER + F8",'), "for a keys.lua of before");
+        verify(text.includes('close = "",'));
+        verify(text.includes('close = {  },'));
+        verify(text.includes('{ keys = "SUPER + T", command = "x" },\n        { keys = "SUPER + Y", command = "x" },'));
+        verify(!text.includes('none'));
+    }
+
     function test_assigned() {
-        let saved = Rules.assigned(none, "files", "SUPER + C");
-        compare(saved.keys, { files: "SUPER + C", control: "" }, "the one that had them has none");
-        saved = Rules.assigned(saved, "files", "SUPER + F");
-        compare(saved.keys, { control: "" });
+        let saved = Rules.assigned(none, "files", ["SUPER + C"]);
+        compare(saved.keys, { files: ["SUPER + C"], control: [] }, "the one that had them has none");
+        saved = Rules.assigned(saved, "files", ["SUPER + F"]);
+        compare(saved.keys, { control: [] });
         compare(Rules.assigned(saved, "control", Rules.usual.control).keys, {});
+        saved = Rules.assigned(none, "files", ["SUPER + F", "SUPER + H", "super+h"].map(Rules.canonical));
+        compare(saved.keys, { files: ["SUPER + F", "SUPER + H"], focus_left: ["SUPER + left"] }, "only that key goes from another");
+        saved = Rules.assigned(saved, "files", ["SUPER + H"]);
+        compare(saved.keys.files, ["SUPER + H"], "one is deleted");
+        compare(Rules.assigned(saved, "files", []).keys.files, [], "and the last one");
         saved = Rules.added(none, "kitty htop", "SUPER + F");
-        compare(saved.own, [{ keys: "SUPER + F", command: "kitty htop" }]);
-        compare(saved.keys, { files: "" });
-        compare(Rules.assigned(saved, "files", "SUPER + F").own[0].keys, "");
+        compare(saved.own, [{ keys: ["SUPER + F"], command: "kitty htop" }]);
+        compare(saved.keys, { files: [] });
+        compare(Rules.assigned(saved, "files", ["SUPER + F"]).own[0].keys, []);
+        compare(Rules.assigned(saved, "own:0", ["SUPER + F", "SUPER + T"]).own[0].keys, ["SUPER + F", "SUPER + T"]);
         compare(Rules.removed(Rules.added(saved, "two", "SUPER + 2"), "own:0").own.map(one => one.command), ["two"]);
         compare(none.own.length, 0, "nothing is changed in place");
     }
 
+    function test_restored() {
+        let saved = Rules.added(Rules.assigned(none, "focus_left", ["SUPER + F9"]), "mine", "SUPER + H");
+        saved = Rules.assigned(saved, "own:0", ["SUPER + H", "SUPER + T"]);
+        let list = Rules.all(saved, "[]"), wish = Rules.restored(saved, list, ["focus_left"]);
+        compare([wish.saved.keys, wish.saved.own[0].keys], [{}, ["SUPER + T"]]);
+        compare(wish.lost.map(one => one.keys + " " + one.from.value), ["SUPER + H own:0"]);
+        compare(wish.kept, []);
+        list = Rules.all(saved, JSON.stringify([{ description: "Theirs", modmask: 64, key: "left", keycode: 0, submap: "" }]));
+        wish = Rules.restored(saved, list, Object.keys(Rules.usual));
+        compare(wish.saved.keys, { focus_left: ["SUPER + H"] }, "keys of one's own config stay there");
+        compare(wish.kept.map(one => one.keys), ["SUPER + left"]);
+        compare(wish.lost.map(one => one.from.value), ["own:0"]);
+    }
+
     function test_all() {
         const bind = (description, modmask, key, other) => Object.assign({ description, modmask, key, keycode: 0, submap: "" }, other);
-        const list = Rules.all(Rules.read('{"keys": {"files": "SUPER + P"}}'), JSON.stringify([bind("mgem: files", 64, "P"),
-            bind("mgem: power", 0, "XF86PowerOff"), bind("", 65, "x"), bind("Mine", 4, "", { keycode: 10 }), bind("", 64, "r", { submap: "resize" })]));
+        const list = Rules.all(Rules.read('{"keys": {"files": ["SUPER + P", "SUPER + F9"]}}'), JSON.stringify([bind("mgem: files", 64, "P"),
+            bind("mgem: focus_left_too", 64, "H"), bind("mgem: power", 0, "XF86PowerOff"), bind("", 65, "x"), bind("Mine", 4, "", { keycode: 10 }),
+            bind("", 64, "r", { submap: "resize" })]));
         const files = list.find(one => one.value === "files");
-        compare([files.keys, files.changed], ["SUPER + P", true]);
+        compare([files.keys, files.changed], [["SUPER + P", "SUPER + F9"], true]);
         compare(list.filter(one => one.kind === "fixed").map(one => one.name), ["power"]);
         compare(list.filter(one => one.kind === "file").map(one => one.keys + one.said), ["SUPER + SHIFT + x", "CTRL + code:10Mine"]);
-        compare(Rules.holder(list, "SUPER + p", "").value, "files");
+        compare(Rules.holder(list, "SUPER + f9", "").value, "files");
         compare(Rules.holder(list, "SUPER + P", "files"), null);
+        compare(Rules.holder(list, "SUPER + J", "").value, "focus_down");
         compare(Rules.holder(list, "SUPER + SHIFT + code:12", "").value, "send_3");
         const twice = Rules.all(none, JSON.stringify([bind("", 64, "Q")]));
         compare(Rules.holder(twice, "SUPER + Q", "files").kind, "file", "one that cannot give them away counts first");

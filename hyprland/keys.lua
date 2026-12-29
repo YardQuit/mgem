@@ -5,15 +5,18 @@
 
 local keys = {}
 
--- The usual keys, for a first start. ShortcutRules.js has the same.
-keys.usual = {
+-- The usual keys, a list for each name, for a first start. ShortcutRules.js has the same.
+keys.usual = {}
+for name, wanted in pairs({
     terminal = "SUPER + Return", launch = "SUPER + Space", programs = "SUPER + A", files = "SUPER + F",
     control = "SUPER + C", demo = "SUPER + D",
     close = "SUPER + Q", mode = "SUPER + M", titles = "SUPER + B",
     lock = "SUPER + Escape", leave = "SUPER + SHIFT + E",
     louder = "XF86AudioRaiseVolume", quieter = "XF86AudioLowerVolume", mute = "XF86AudioMute",
     microphone = "XF86AudioMicMute", brighter = "XF86MonBrightnessUp", darker = "XF86MonBrightnessDown",
-}
+}) do
+    keys.usual[name] = { wanted }
+end
 
 local run = hl.dsp.exec_cmd
 local output, input = "@DEFAULT_AUDIO_SINK@", "@DEFAULT_AUDIO_SOURCE@"
@@ -47,23 +50,22 @@ local actions = {
 }
 
 local steps = { left = { -40, 0 }, right = { 40, 0 }, up = { 0, -40 }, down = { 0, 40 } }
--- Each has a letter beside its arrow, as in vi. The name of that shortcut ends in "too".
+-- Each has a letter beside its arrow, as in vi.
 local letters = { left = "H", down = "J", up = "K", right = "L" }
 for side, step in pairs(steps) do
-    for ending, key in pairs({ [side] = side, [side .. "_too"] = letters[side] }) do
-        keys.usual["focus_" .. ending] = "SUPER + " .. key
-        actions["focus_" .. ending] = { hl.dsp.focus({ direction = side }) }
-        keys.usual["move_" .. ending] = "SUPER + SHIFT + " .. key
-        actions["move_" .. ending] = { hl.dsp.window.move({ direction = side }) }
-        keys.usual["size_" .. ending] = "SUPER + CTRL + " .. key
-        actions["size_" .. ending] = { hl.dsp.window.resize({ x = step[1], y = step[2], relative = true }),
-            { repeating = true } }
-    end
+    local function beside(held) return { held .. side, held .. letters[side] } end
+    keys.usual["focus_" .. side] = beside("SUPER + ")
+    actions["focus_" .. side] = { hl.dsp.focus({ direction = side }) }
+    keys.usual["move_" .. side] = beside("SUPER + SHIFT + ")
+    actions["move_" .. side] = { hl.dsp.window.move({ direction = side }) }
+    keys.usual["size_" .. side] = beside("SUPER + CTRL + ")
+    actions["size_" .. side] = { hl.dsp.window.resize({ x = step[1], y = step[2], relative = true }),
+        { repeating = true } }
 end
 for workspace = 1, 9 do
-    keys.usual["go_" .. workspace] = "SUPER + " .. workspace
+    keys.usual["go_" .. workspace] = { "SUPER + " .. workspace }
     actions["go_" .. workspace] = { hl.dsp.focus({ workspace = workspace }) }
-    keys.usual["send_" .. workspace] = "SUPER + SHIFT + " .. workspace
+    keys.usual["send_" .. workspace] = { "SUPER + SHIFT + " .. workspace }
     actions["send_" .. workspace] = { hl.dsp.window.move({ workspace = workspace }) }
 end
 
@@ -74,12 +76,25 @@ local function bind(name, wanted, action, options)
     if not pcall(hl.bind, wanted, action, given) then print("mgem: there is no key " .. wanted) end
 end
 
--- Binds everything. `saved` is what mgem-shell made from shortcuts.json: `keys` by name, where an
--- empty text is no key, and `own`, each with its `keys` and `command`.
+-- The keys of one name. A file made before there were lists has a text for each name, and one
+-- ending in "_too" for the second key of some.
+local function wantedFor(saved, name)
+    local list = (saved.lists or {})[name]
+    if list then return list end
+    local texts, usual = saved.keys or {}, keys.usual[name]
+    return { texts[name] or usual[1], texts[name .. "_too"] or usual[2] }
+end
+
+-- Binds everything. `saved` is what mgem-shell made from shortcuts.json: `lists` of keys by name,
+-- and `own`, one for each of its keys, with `keys` and `command`.
 function keys.start(saved)
     for name, action in pairs(actions) do
-        local wanted = (saved.keys or {})[name] or keys.usual[name]
-        if wanted ~= "" then bind(name, wanted, action[1], action[2]) end
+        -- The same keys twice would do it twice.
+        local done = { [""] = true }
+        for _, wanted in ipairs(wantedFor(saved, name)) do
+            if not done[wanted:lower()] then bind(name, wanted, action[1], action[2]) end
+            done[wanted:lower()] = true
+        end
     end
     for _, own in ipairs(saved.own or {}) do
         if own.keys ~= "" then bind("own", own.keys, run(own.command)) end

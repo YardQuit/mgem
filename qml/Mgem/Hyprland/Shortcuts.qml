@@ -12,11 +12,11 @@ Scope {
     property var saved: Rules.read("")
     /*! Whether the file could be read once. Until then Hyprland keeps the keys that it has. */
     property bool known: false
-    /*! The keys as they are shown to people, by the name of what they do. */
+    /*! The first key of each thing to do, as it is shown to people, by its name. */
     readonly property var spoken: {
         const found = {};
         for (const name of Object.keys(Rules.usual))
-            found[name] = Rules.spoken(saved.keys[name] ?? Rules.usual[name]);
+            found[name] = Rules.spoken((saved.keys[name] ?? Rules.usual[name])[0] ?? "");
         return found;
     }
 
