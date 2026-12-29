@@ -19,6 +19,8 @@ QtObject {
     property color accentInk: "#000000"
     /*! Text of less weight, such as the title of a window without focus. */
     property color dim: "#767676"
+    /*! Colour of the active window's frame where there are no title bars, and of coloured lines in its title. */
+    property color frame: "#ff5a1f"
 
     /*! Font of menus, titles and text. */
     property string fontFamily: "Cascadia Mono NF"
@@ -30,6 +32,11 @@ QtObject {
     property string barFontFamily: fontFamily
     /*! Size of the text there. */
     property int barFontSize: fontSize
+
+    /*! Style of the active window's title in Desktop, and of dialogs and accessories: one of Titles.names(). */
+    property string titleStyle: "lines"
+    /*! The same in Strip and Grid. */
+    property string tiledTitleStyle: "ink"
 
     /*! Radius of a window's corners. */
     property real corner: 9

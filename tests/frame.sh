@@ -10,6 +10,8 @@
 #   frame.sh x11        the same with programs of X11
 #   frame.sh covered    a menu of X11 over a title, and a window that is kept out of pictures
 #   frame.sh alike      the title and sizer beside those of MGEM's own windows
+#   frame.sh titles SCALE STYLE...   the styles of the title in both, pixel by pixel
+#   frame.sh tiled      the style in a grid, and what is done without one
 #   frame.sh tall       windows that open as high as the screen
 #   frame.sh reload     a change of the look, and the plugin taken out and put in again
 set -uo pipefail
@@ -221,10 +223,10 @@ covered() {
     check "a window kept out of pictures has no name" "$(colour 525 179)" 000000
 }
 
-alike() {
-    local own=/tmp/own.qml name
-    # One of the two names has an even number of letters, the other an odd one.
-    name="${1:-A Quick gyp, 27m}"
+# Opens a window of MGEM's own, with a height, and a terminal with the same name, on a desktop. The outer
+# corner of the first is at 60, 100, and that of the other where it is said. The own window has its line inside.
+pair() {
+    local own=/tmp/own.qml
     cat > "$own" <<QML
 //@ pragma AppId mgem-demo
 import QtQuick
@@ -233,19 +235,27 @@ import Mgem.Settings
 import Mgem.Toolkit
 ShellRoot {
     Settings {}
-    FrameWindow { title: "$name"; implicitWidth: 502; implicitHeight: 347 }
+    FrameWindow { title: "$1"; implicitWidth: 502; implicitHeight: $2 }
 }
 QML
     run "QML_IMPORT_PATH=/usr/share/mgem/qml quickshell --path $own" 2
-    terminal "$name"
-    # The outer corners at 60, 100 and 660, 100. The own window has its line inside.
+    terminal "$1"
     act "hl.dispatch(hl.dsp.window.move({ x = 60, y = 100, window = 'class:mgem-demo' }))"
-    act "hl.dispatch(hl.dsp.window.move({ x = 661, y = 129, window = 'class:kitty' }))"
+    act "hl.dispatch(hl.dsp.window.move({ x = $(($3 + 1)), y = $(($4 + 29)), window = 'class:kitty' }))"
     act "hl.dispatch(hl.dsp.focus({ workspace = 5 }))"
     act "hl.dispatch(hl.dsp.focus({ workspace = 1 }))"
-    same() { python3 "$here/frame.py" same "$1" "${@:2}"; }
+}
+# Takes a picture with each of the two in use, first.png and second.png.
+in_turn() {
     act "hl.dispatch(hl.dsp.focus({ window = 'class:mgem-demo' }))"; grim /tmp/first.png
     act "hl.dispatch(hl.dsp.focus({ window = 'class:kitty' }))"; grim /tmp/second.png
+}
+same() { python3 "$here/frame.py" same "$@"; }
+
+alike() {
+    # One of the two names has an even number of letters, the other an odd one.
+    pair "${1:-A Quick gyp, 27m}" 347 660 100
+    in_turn
     # Both pictures side by side, each window with and without the focus.
     python3 - <<'PY'
 import gi
@@ -264,6 +274,60 @@ PY
     check "the title in use is the same" "$(($(same /tmp/focused.png 502 29 0 10 0 370) < 180))" 1
     check "and the other one" "$(($(same /tmp/other.png 502 29 0 10 0 370) < 90))" 1
     check "and the sizer" "$(same /tmp/focused.png 10 10 487 341 487 701)" 0
+}
+
+# The pattern beside the name, and the boxes. The letters are for "alike".
+titles() {
+    local scale="$1" style
+    # In a file, since each change of the look has Hyprland read it again. At 2 there is room for the two
+    # windows only with one below the other.
+    echo "hl.monitor({ output = '', mode = 'preferred', position = 'auto', scale = $scale })" > ~/.config/mgem/hyprland.lua
+    hyprctl reload > /dev/null; sleep 1
+    check "the screen has the scale" "$(hyprctl -j monitors | jq ".[0].scale == $scale")" true
+    pair Name 150 60 260
+    for style in "${@:2}"; do
+        jq -n --arg style "$style" '{shadow: 0, titleStyle: $style}' > "$settings"; sleep 0.8
+        in_turn
+        for name in first second; do
+            cp "/tmp/$name.png" "$here/../.project/tools/check/tmp/title-$style-$scale-$name.png" 2> /dev/null
+        done
+        check "$style is the same at scale $scale" "$(python3 "$here/frame.py" title /tmp/first.png /tmp/second.png "$scale")" 0
+    done
+}
+
+# A style in a strip and a grid, one that cannot be read, and none for the window that is not in use.
+tiled() {
+    terminal One; terminal Two
+    mgem mode grid; sleep 0.6
+    focus One
+    echo '{"shadow": 0, "tiledTitleStyle": "accent"}' > "$settings"; sleep 1.2
+    local x y w other
+    read -r x y w < <(of One '"\(.at[0]) \(.at[1]) \(.size[0])"' | tr -d '"')
+    read -r other _ < <(of Two '"\(.at[0]) \(.at[1])"' | tr -d '"')
+    grim "$shot"
+    check "a grid has its own style" "$(colour $((x + 20)) $((y - 14)))" 35a152
+    check "and the window not in use has none" "$(colour $((other + 20)) $((y - 14)))" ffffff
+    # The same for both: what is kept for the one is not to be used for the other.
+    act 'hl.config({ plugin = { mgem_frame = { title = "paper ink ink: rise, \\0", tiled_title = "paper ink ink: rise, \\0" } } })'
+    focus Two; focus One; grim "$shot"
+    check "one that cannot be read is the usual one" "$(colour $((x + 20)) $((y - 14)))" 000000
+    mgem mode desktop; sleep 0.6
+    put One 300 200; focus One; grim "$shot"
+    check "also on a desktop, where it is another" "$(colour 330 175) $(colour 330 179)" "ffffff 000000"
+    # The boxes on a title filled with ink: the full box, and the paper beside its mark, let go and held.
+    echo '{"shadow": 0, "titleStyle": "ink"}' > "$settings"; sleep 1.2
+    grim "$shot"
+    check "the full box can be seen on a filled title" "$(colour 786 181) $(colour 778 190)" "ffffff 000000"
+    point 786 186; outer_hold 0 0 900 & sleep 0.6; grim "$shot"; wait $!
+    check "and is turned round while it is held" "$(colour 786 181) $(colour 778 190)" "000000 ffffff"
+    mgem mode grid; sleep 0.6; focus One
+    # A look from before there were styles, as after an update until mgem-shell has written it.
+    sed -i '/title_style/d' ~/.local/state/mgem/hyprland-look.lua
+    hyprctl reload config-only > /dev/null; sleep 0.8; grim "$shot"
+    check "and so it is without any" "$(colour $((x + 20)) $((y - 14)))" 000000
+    mgem mode desktop; sleep 0.6
+    put One 300 200; focus One; grim "$shot"
+    check "a desktop has the usual one of its own" "$(colour 330 175) $(colour 330 179)" "ffffff 000000"
 }
 
 reload() {
@@ -305,7 +369,7 @@ tall() {
 }
 
 case "${1:-}" in
-    mouse | modes | tall | programs | gliff | x11 | covered | alike | reload) "$@" ;;
+    mouse | modes | tall | programs | gliff | x11 | covered | alike | titles | tiled | reload) "$@" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 check "Hyprland has nothing to complain of" "$(hyprctl configerrors | tr -d '\n')" ""

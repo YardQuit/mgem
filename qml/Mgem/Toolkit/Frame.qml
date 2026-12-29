@@ -60,7 +60,6 @@ Item {
 
     readonly property bool full: form === Frame.Full
     readonly property bool floats: full || form === Frame.Accessory
-    readonly property bool inverted: focused && !floats
     readonly property real edge: outlined ? pixels.line : 0
     readonly property real barLength: pixels.snap(16)
 
@@ -81,14 +80,12 @@ Item {
         Rectangle {
             id: titleBar
 
-            readonly property color ink: frame.inverted ? Theme.paper : Theme.ink
-
             width: parent.width
             height: visible ? frame.pixels.snap(Theme.fontSize + 14) : 0
             visible: frame.form !== Frame.Clean
             topLeftRadius: frame.outlined ? Math.max(0, frame.corner - frame.edge) : 0
             topRightRadius: topLeftRadius
-            color: frame.inverted ? Theme.ink : Theme.paper
+            color: middle.back
 
             DragHandler {
                 target: null
@@ -105,49 +102,21 @@ Item {
                 mark: "close"
                 label: qsTr("Close")
                 pixels: frame.pixels
-                ink: titleBar.ink
-                paper: titleBar.color
+                ink: middle.front
+                paper: middle.back
                 onClicked: mouse => frame.closeRequested((mouse.modifiers & Qt.ShiftModifier) !== 0)
             }
 
-            Item {
+            TitleBand {
                 id: middle
                 x: closeBox.visible ? closeBox.width : frame.pixels.snap(10)
                 y: frame.pixels.snap((titleBar.height - frame.pixels.line - height) / 2)
                 width: parent.width - x - fullBox.width
                        - (frame.form === Frame.Accessory ? frame.pixels.snap(10) : 0)
-                height: frame.pixels.snap(12) + frame.pixels.line
-
-                Repeater {
-                    model: frame.focused && frame.floats ? 4 : 0
-                    Rectangle {
-                        required property int index
-                        y: frame.pixels.snap(index * 4)
-                        width: middle.width
-                        height: frame.pixels.line
-                        color: Theme.ink
-                    }
-                }
-
-                Rectangle {
-                    x: frame.pixels.snap((middle.width - width) / 2)
-                    width: Math.min(middle.width, frame.pixels.snap(Math.ceil(name.implicitWidth) + 25))
-                    height: middle.height
-                    visible: frame.title !== ""
-                    color: titleBar.color
-
-                    Label {
-                        id: name
-                        objectName: "titleText"
-                        x: 12
-                        y: frame.pixels.snap((parent.height - height) / 2)
-                        width: parent.width - 24
-                        text: frame.title
-                        elide: Text.ElideMiddle
-                        color: frame.focused ? titleBar.ink : Theme.dim
-                        font.weight: frame.focused ? Font.DemiBold : Font.Normal
-                    }
-                }
+                style: frame.floats ? Theme.titleStyle : Theme.tiledTitleStyle
+                title: frame.title
+                focused: frame.focused
+                pixels: frame.pixels
             }
 
             MarkButton {
@@ -160,6 +129,8 @@ Item {
                 mark: "full"
                 label: qsTr("Full size")
                 pixels: frame.pixels
+                ink: middle.front
+                paper: middle.back
                 onClicked: frame.fullRequested()
             }
 

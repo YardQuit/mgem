@@ -3,6 +3,7 @@
 // A theme may come from anyone, and other programs' settings are made from it, so
 // nothing passes on unchecked.
 .pragma library
+.import Mgem.Toolkit as Toolkit
 
 const colour = /^#[0-9a-fA-F]{6}$/;
 const frameColour = /^(theme|ink|#[0-9a-fA-F]{6})$/;
@@ -14,6 +15,7 @@ const themeId = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const path = /^(\/[^\x00-\x1f\x7f]{1,4000})?$/;
 const layouts = /^([A-Za-z0-9_-]+(\([A-Za-z0-9_-]+\))?(,(?=.)|$)){0,4}$/;
 const plain = /^[^\x00-\x1f\x7f"\\]{1,100}$/;
+const titleStyle = new RegExp(`^(${Toolkit.Titles.names().join("|")})$`);
 // The name of a font, or empty for the one that would be used anyway.
 const ownFont = /^[^\x00-\x1f\x7f"\\]{0,100}$/;
 // The size of such a font, where 0 stands for the same.
@@ -56,6 +58,9 @@ const settingRules = {
     gap: { value: 10, from: 0, to: 32 },
     stripTitles: { value: true },
     gridTitles: { value: true },
+    // The title of the active window: in Desktop, also of dialogs and accessories, and in Strip and Grid.
+    titleStyle: { value: "lines", form: titleStyle },
+    tiledTitleStyle: { value: "ink", form: titleStyle },
     activeFrame: { value: true },
     frameColour: { value: "theme", form: frameColour },
     otherFrames: { value: "theme", form: otherFrames },

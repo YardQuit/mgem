@@ -71,6 +71,9 @@ Scope {
     function dress() {
         for (const colour of ["paper", "ink", "accent", "accentInk", "dim"])
             Theme[colour] = colours[colour];
+        Theme.frame = Look.colourOf("frameColour", values.frameColour, colours);
+        Theme.titleStyle = values.titleStyle;
+        Theme.tiledTitleStyle = values.tiledTitleStyle;
         Theme.fontFamily = values.font;
         Theme.fontSize = values.fontSize;
         Theme.barFontFamily = values.barFont || values.font;

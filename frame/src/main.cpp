@@ -83,7 +83,15 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     g_state->dim      = makeShared<CColorValue>("plugin:mgem_frame:dim", "The name of a window that is not in use", 0xff767676);
     g_state->font     = makeShared<CStringValue>("plugin:mgem_frame:font", "Font of the name", "Cascadia Mono NF");
     g_state->fontSize = makeShared<CIntValue>("plugin:mgem_frame:font_size", "Size of the name", 14, SIntValueOptions{.min = 6, .max = 64});
-    for (const SP<IValue>& value : std::initializer_list<SP<IValue>>{g_state->paper, g_state->ink, g_state->dim, g_state->font, g_state->fontSize})
+    // The usual ones are "lines" and "ink" of qml/Mgem/Toolkit/Titles.js, which says what the text means.
+    g_state->title = makeUnique<TitleStyle>("plugin:mgem_frame:title",
+                                            "Style of the active window's title, where windows float",
+                                            "paper ink ink: line 0 0, line 4 0, line 8 0, line 12 0");
+    g_state->tiledTitle = makeUnique<TitleStyle>("plugin:mgem_frame:tiled_title", "The same where windows are laid out",
+                                                 "ink paper ink:");
+    for (const SP<IValue>& value : std::initializer_list<SP<IValue>>{
+             g_state->paper, g_state->ink, g_state->dim, g_state->font, g_state->fontSize,
+             g_state->title->setting(), g_state->tiledTitle->setting()})
         HyprlandAPI::addConfigValueV2(handle, value);
 
     listen();

@@ -112,6 +112,12 @@ Own... beside them, and set it with the sliders or type a code such as `#2f6bff`
 the theme, until you choose the theme's colour again. The other frames can also have none; the
 room for it stays, so that no window moves or changes its size when you go to another.
 
+The title of the active window has one of twelve styles, chosen by their pictures under Windows:
+lines, fine lines, bars, two lines, slanted, crossed, dots, bricks, coloured lines, filled with ink or
+with the theme's colour, and plain. "Active title" is for Desktop, dialogs and accessories, and "Strip
+and Grid" for the other two. Coloured lines have the colour of the active frame, also where that frame
+is off; with ink as its colour they look like lines. Other programs' titles follow with `mgem-frame`.
+
 Under Pointer, a mouse, touchpad or other pointing device can have settings of its own: choose it beside
 "Device" and press "Its own". It then has its own speed, acceleration, main button and way to scroll, and
 follows the settings for all in the rest. They are kept while it is not connected, and "Those for all"

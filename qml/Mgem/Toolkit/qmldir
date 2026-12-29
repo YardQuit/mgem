@@ -19,6 +19,8 @@ Search 1.0 Search.js
 ScrollBar 1.0 ScrollBar.qml
 Slider 1.0 Slider.qml
 TextBox 1.0 TextBox.qml
+TitleBand 1.0 TitleBand.qml
+Titles 1.0 Titles.js
 Frame 1.0 Frame.qml
 FrameWindow 1.0 FrameWindow.qml
 internal ActiveLook ActiveLook.qml

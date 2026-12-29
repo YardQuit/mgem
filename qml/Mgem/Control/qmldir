@@ -3,6 +3,7 @@ ControlWindow 1.0 ControlWindow.qml
 Panel 1.0 Panel.qml
 internal AboutPage AboutPage.qml
 internal BarPage BarPage.qml
+internal Choice Choice.qml
 internal ClockPage ClockPage.qml
 internal DisplaysPage DisplaysPage.qml
 internal FingerPicture FingerPicture.qml
@@ -21,11 +22,13 @@ internal SettingChoice SettingChoice.qml
 internal SettingColour SettingColour.qml
 internal SettingLine SettingLine.qml
 internal SettingSlider SettingSlider.qml
+internal SettingTitle SettingTitle.qml
 internal SystemFacts SystemFacts.qml
 internal WindowsPage WindowsPage.qml
 internal SoundPage SoundPage.qml
 internal VolumeLine VolumeLine.qml
 internal TimePage TimePage.qml
+internal TitlePicture TitlePicture.qml
 internal ToolPart ToolPart.qml
 internal Swatch Swatch.qml
 internal Dot Dot.qml

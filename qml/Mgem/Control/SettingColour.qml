@@ -24,6 +24,7 @@ SettingLine {
             required property var modelData
             objectName: line.setting + "-" + modelData.value
             name: modelData.name
+            purpose: line.fullName
             colour: modelData.colour
             chosen: line.value === modelData.value
             pixels: line.page.pixels

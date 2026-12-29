@@ -14,8 +14,8 @@ namespace Measures {
 enum class Form {
     None,     ///< No frame.
     Full,     ///< Desktop mode: title with both boxes, and an edge at the bottom with the sizer.
-    Slim,     ///< Strip mode: title with a close box, black when the window is in use.
-    Thin,     ///< Grid mode: title only, black when the window is in use.
+    Slim,     ///< Strip mode: title with a close box.
+    Thin,     ///< Grid mode: title only.
     Accessory ///< Dialogs and other small windows: title with a close box.
 };
 
@@ -67,7 +67,7 @@ struct Parts {
     Box title;     ///< The whole title, with its line.
     Box closeBox;
     Box fullBox;
-    Box middle;    ///< Between the boxes, where the four lines and the name are.
+    Box middle;    ///< Between the boxes, where the pattern and the name are.
     Box edge;      ///< The whole edge at the bottom, with its line.
     Box sizer;
 };

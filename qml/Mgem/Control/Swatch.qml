@@ -3,30 +3,12 @@ import QtQuick
 import Mgem.Toolkit
 
 /*! A theme to choose: its desk colour over its name. */
-Item {
+Choice {
     id: swatch
 
-    property string name
     property color desk
-    property bool chosen: false
-    property PixelGrid pixels: PixelGrid {}
-
-    signal clicked
 
     implicitHeight: pixels.snap(Theme.fontSize + 44)
-    activeFocusOnTab: true
-
-    Accessible.role: Accessible.RadioButton
-    Accessible.name: name
-    Accessible.checked: chosen
-    Accessible.onPressAction: clicked()
-
-    Keys.onPressed: event => {
-        if (![Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter].includes(event.key))
-            return;
-        event.accepted = true;
-        clicked();
-    }
 
     Rectangle {
         anchors.fill: parent
@@ -58,10 +40,5 @@ Item {
         color: "transparent"
         border.width: swatch.pixels.line
         border.color: Theme.ink
-    }
-
-    MouseArea {
-        anchors.fill: parent
-        onClicked: swatch.clicked()
     }
 }

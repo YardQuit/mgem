@@ -56,6 +56,24 @@ Page {
         }
     }
 
+    // In Desktop, and of dialogs and accessories everywhere.
+    SettingTitle {
+        page: page
+        label: qsTr("Active title")
+        fullName: qsTr("Active window's title")
+        words: qsTr("window title bar style pattern lines dialogs")
+        setting: "titleStyle"
+    }
+
+    SettingTitle {
+        page: page
+        label: qsTr("Strip and Grid")
+        fullName: qsTr("Active window's title in Strip and Grid")
+        words: qsTr("window title bar style pattern lines tiling")
+        setting: "tiledTitleStyle"
+        offered: page.values.stripTitles || page.values.gridTitles
+    }
+
     // In Firefox and Ladybird, from their next start.
     SettingChoice {
         page: page

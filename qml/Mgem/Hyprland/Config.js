@@ -2,6 +2,7 @@
 // Writes what Hyprland needs to know, in the form its config has.
 .pragma library
 .import Mgem.Settings as Settings
+.import Mgem.Toolkit as Toolkit
 
 /** Returns a text as Lua has it, on one line. */
 function quoted(text) {
@@ -18,13 +19,16 @@ function look(values, colours, computer) {
     const colour = value => `"${value.slice(1)}"`;
     const pointers = values.pointers.map(own => `{ name = ${quoted(own.name)}, speed = ${own.pointerSpeed}, `
         + `acceleration = ${own.pointerAcceleration}, left_handed = ${own.leftHanded}, natural = ${own.natural} }`);
+    const frame = Settings.Look.colourOf("frameColour", values.frameColour, colours);
+    const title = style => `"${Toolkit.Titles.described(style, Object.assign({}, colours, { frame: frame }))}"`;
     const rows = [
         ["paper", colour(colours.paper)], ["ink", colour(colours.ink)], ["desk", colour(colours.desk)], ["dim", colour(colours.dim)],
-        ["frame", colour(Settings.Look.colourOf("frameColour", values.frameColour, colours))],
+        ["frame", colour(frame)],
         ["other_frames", colour(Settings.Look.colourOf("otherFrames", values.otherFrames, colours))],
         ["font", `"${values.font}"`], ["font_size", values.fontSize],
         ["corners", values.corners], ["gap", values.gap], ["shadow", values.shadow],
         ["strip_titles", values.stripTitles], ["grid_titles", values.gridTitles],
+        ["title_style", title(values.titleStyle)], ["tiled_title_style", title(values.tiledTitleStyle)],
         ["active_frame", values.activeFrame], ["frame_width", values.frameWidth],
         ["click_focus", values.clickFocus], ["dim_others", values.dimOthers],
         ["pointer_speed", values.pointerSpeed], ["pointer_acceleration", values.pointerAcceleration],

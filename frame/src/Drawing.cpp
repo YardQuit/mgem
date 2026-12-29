@@ -14,6 +14,7 @@ using Surface = std::unique_ptr<cairo_surface_t, decltype(&cairo_surface_destroy
 using Pen = std::unique_ptr<cairo_t, decltype(&cairo_destroy)>;
 
 static std::map<std::tuple<Drawing::Mark, uint32_t, double>, SP<Render::ITexture>> marks;
+static std::map<std::tuple<std::string, uint32_t, double>, Drawing::Pattern> patterns;
 
 static Surface sheet(int width, int height) {
     return {cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height), cairo_surface_destroy};
@@ -77,8 +78,28 @@ SP<Render::ITexture> Drawing::mark(Mark mark, const CHyprColor& ink, double scal
     return kept = texture(SURFACE);
 }
 
+const Drawing::Pattern& Drawing::pattern(const std::string& text, const Titles::Style& style, const CHyprColor& pen,
+                                         double scale) {
+    const auto [KEPT, NEW] = patterns.try_emplace({text, pen.getAsHex(), scale});
+    if (!NEW)
+        return KEPT->second;
+    const auto PATTERN = Titles::patternOf(style, {scale});
+    KEPT->second.lines = PATTERN.lines;
+    if (PATTERN.tile.empty())
+        return KEPT->second;
+
+    const auto SURFACE = sheet(PATTERN.tileWidth, PATTERN.tileHeight);
+    const auto PEN     = penOn(SURFACE, pen);
+    for (const auto& box : PATTERN.tile)
+        cairo_rectangle(PEN.get(), box.x, box.y, box.w, box.h);
+    cairo_fill(PEN.get());
+    KEPT->second.tile = texture(SURFACE);
+    return KEPT->second;
+}
+
 void Drawing::forget() {
     marks.clear();
+    patterns.clear();
 }
 
 SP<Render::ITexture> Drawing::name(const std::string& text, const std::string& font, double size, bool strong,

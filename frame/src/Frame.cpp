@@ -64,6 +64,18 @@ class Brush {
         stretched(texture, AT, CRegion{toCBox(AT)});
     }
 
+    /// Lays a texture in its own size side by side, from the left end of a box as high as it is.
+    void repeated(const SP<Render::ITexture>& texture, const Box& box) {
+        const CRegion REGION = region(CRegion{toCBox(box)});
+        if (!texture || !texture->ok() || texture->m_size.x < 1 || box.empty() || REGION.empty())
+            return;
+        const Vector2D END{box.w / texture->m_size.x, 1.0};
+        Render::GL::g_pHyprOpenGL->renderTexture(m_ctx, texture, toCBox(box),
+                                                 {.damage = &REGION, .a = m_alpha, .allowCustomUV = true,
+                                                  .wrapX = WRAP_REPEAT, .primarySurfaceUVTopLeft = Vector2D{0.0, 0.0},
+                                                  .primarySurfaceUVBottomRight = END});
+    }
+
     void stretched(const SP<Render::ITexture>& texture, const Box& box, const CRegion& clip) {
         const CRegion REGION = region(clip);
         if (box.empty() || REGION.empty())
@@ -85,6 +97,12 @@ CHyprColor colour(const SP<Config::Values::CColorValue>& value) {
     return CHyprColor{static_cast<uint64_t>(value->value())};
 }
 
+CHyprColor colour(const Titles::Colour& of) {
+    if (of.kind == Titles::Colour::Kind::Own)
+        return CHyprColor{0xff000000ull | of.rgb};
+    return colour(of.kind == Titles::Colour::Kind::Ink ? g_state->ink : g_state->paper);
+}
+
 /// Returns the picture of a window if it is all there is to see in it: not cropped, not smaller
 /// than the window, and with no other surface on top. Otherwise nullptr.
 SP<Render::ITexture> wholePicture(const PHLWINDOW& window) {
@@ -101,6 +119,20 @@ Box pixelsOf(CBox box, double scale) {
     return {static_cast<int>(box.x), static_cast<int>(box.y), static_cast<int>(box.w), static_cast<int>(box.h)};
 }
 
+}
+
+TitleStyle::TitleStyle(const char* name, const char* description, const char* usual)
+    : m_setting(makeShared<Config::Values::CStringValue>(name, description, usual)), m_usual(usual), m_text(usual),
+      m_style(Titles::styleFrom(usual).value()) {}
+
+const Titles::Style& TitleStyle::style() {
+    if (const auto SET = m_setting->value(); SET != m_set) {
+        m_set            = SET;
+        const auto STYLE = Titles::styleFrom(SET);
+        m_text           = STYLE ? SET : m_usual;
+        m_style          = STYLE ? *STYLE : Titles::styleFrom(m_usual).value();
+    }
+    return m_style;
 }
 
 SP<Frame> frameOf(const PHLWINDOW& window) {
@@ -256,10 +288,10 @@ void Frame::render(Render::CRenderContext& ctx, float alpha, const Render::SWind
     const Pixels PIXELS{SCALE};
     const int    LINE     = PIXELS.line();
     const bool   FOCUSED  = WINDOW == Desktop::focusState()->window();
-    const bool   FLOATS   = Measures::floats(m_form);
-    const bool   INVERTED = FOCUSED && !FLOATS;
+    TitleStyle&  title    = *(Measures::floats(m_form) ? g_state->title : g_state->tiledTitle);
+    const auto&  STYLE    = title.style();
     const auto   PAPER = colour(g_state->paper), INK = colour(g_state->ink), DIM = colour(g_state->dim);
-    const auto   BACK = INVERTED ? INK : PAPER, FRONT = INVERTED ? PAPER : INK;
+    const auto   BACK = FOCUSED ? colour(STYLE.back) : PAPER, FRONT = FOCUSED ? colour(STYLE.front) : INK;
     const int    ROUND = std::round(WINDOW->presentation().rounding() * SCALE);
     const float  POWER = WINDOW->presentation().roundingPower();
 
@@ -287,9 +319,12 @@ void Frame::render(Render::CRenderContext& ctx, float alpha, const Render::SWind
         }
     }
 
-    if (FOCUSED && FLOATS) {
-        for (int i = 0; i < 4; ++i)
-            brush.box({PARTS.middle.x, PARTS.middle.y + PIXELS.of(i * 4), PARTS.middle.w, LINE}, INK);
+    if (FOCUSED) {
+        const auto  PEN     = colour(STYLE.pen);
+        const auto& PATTERN = Drawing::pattern(title.text(), STYLE, PEN, SCALE);
+        brush.repeated(PATTERN.tile, PARTS.middle);
+        for (const auto& line : PATTERN.lines)
+            brush.box({PARTS.middle.x, PARTS.middle.y + line.y, PARTS.middle.w, line.h}, PEN);
     }
 
     // A picture of the screen blacks out the contents of such a window, but not what is around it.
@@ -311,7 +346,7 @@ void Frame::render(Render::CRenderContext& ctx, float alpha, const Render::SWind
         brush.centred(Drawing::mark(mark, PRESSED ? paper : ink, SCALE), box);
     };
     MARK(PARTS.closeBox, Part::Close, Drawing::Mark::Close, FRONT, BACK);
-    MARK(PARTS.fullBox, Part::Full, Drawing::Mark::Full, INK, PAPER);
+    MARK(PARTS.fullBox, Part::Full, Drawing::Mark::Full, FRONT, BACK);
     MARK(PARTS.sizer, Part::Sizer, Drawing::Mark::Size, INK, PAPER);
 
     brush.box({PARTS.title.x, PARTS.title.y + PARTS.title.h - LINE, PARTS.title.w, LINE}, INK);

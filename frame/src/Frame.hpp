@@ -5,6 +5,7 @@
 
 #include "Hyprland.hpp"
 #include "Measures.hpp"
+#include "Titles.hpp"
 
 #include <vector>
 
@@ -78,6 +79,25 @@ class Frame : public IHyprWindowDecoration {
     Time::steady_tp           m_asked;            ///< When a picture last had it looked at who draws the frame.
 };
 
+/// The style of the active window's title, as one of the plugin's settings has it.
+class TitleStyle {
+  public:
+    /// `usual` is the style where nothing was set, and where what was set cannot be read.
+    TitleStyle(const char* name, const char* description, const char* usual);
+
+    /// Looks whether the setting has changed since the last time, and reads it if so.
+    const Titles::Style& style();
+    /// The text of what style() returned last: the usual one where the setting cannot be read.
+    const std::string&         text() const { return m_text; }
+    SP<Config::Values::IValue> setting() const { return m_setting; }
+
+  private:
+    SP<Config::Values::CStringValue> m_setting;
+    std::string                      m_set; ///< The setting as it was the last time.
+    std::string                      m_usual, m_text;
+    Titles::Style                    m_style;
+};
+
 /// What all frames share.
 struct Shared {
     HANDLE                                  handle = nullptr;
@@ -86,6 +106,7 @@ struct Shared {
     SP<Config::Values::CColorValue>         paper, ink, dim;
     SP<Config::Values::CStringValue>        font;
     SP<Config::Values::CIntValue>           fontSize;
+    UP<TitleStyle>                          title, tiledTitle; ///< Of windows that float, and of the others.
     std::vector<CHyprSignalListener>        listeners;
 };
 inline UP<Shared> g_state;

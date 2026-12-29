@@ -10,6 +10,9 @@ frame.py window KIND TITLE [WIDTH HEIGHT]
     A dialog of a window is "dialog", and "menu X Y" a menu of X11 at a place of the screen. Any of the GTK 3 ones is an X11 program with GDK_BACKEND=x11.
 frame.py same PICTURE WIDTH HEIGHT X Y OTHER_X OTHER_Y
     Compares two parts of a picture and prints how many of their pixels differ clearly.
+frame.py title PICTURE OTHER SCALE
+    Compares the titles of the two windows that frame.sh has at 60, 100 and 60, 260, the first in one
+    picture and the second in the other, and prints how many pixels differ beside the name.
 frame.py room PICTURE X Y DESK
     Prints how many pixels are between Y and the line of the frame, upwards, with the desk of
     this colour above it.
@@ -125,6 +128,27 @@ def main():
         width, height, x, y, other_x, other_y = map(int, rest[1:])
         print(sum(max(abs(a - b) for a, b in zip(at(x + i, y + j), at(other_x + i, other_y + j))) > 96
                   for j in range(height) for i in range(width)))
+    elif command == "title":
+        one, other, scale = picture(rest[0]), picture(rest[1]), float(rest[2])
+        left, top, line = round(60 * scale), round(100 * scale), max(1, int(scale))
+        width, height = round(502 * scale) - 2 * line, round(28 * scale)
+        # The name has 4 letters and 12 units of room at both sides.
+        name, box = range(width // 2 - round(33 * scale), width // 2 + round(33 * scale)), round(28 * scale)
+        # Where the scale is a fraction, Hyprland can round the place and the width of a window to a pixel more or less.
+        spare = 0 if scale == int(scale) else 1
+        beside = [x for x in range(box, width - box - 2 * spare) if x not in name]
+
+        def rows(at, corner_x, corner_y):
+            return [at(corner_x + x, corner_y + y) for y in range(height) for x in beside]
+
+        own = rows(one, left + line, top + line)
+        best = len(own)
+        for dx, dy in ((dx, dy) for dx in (0, -spare, spare) for dy in (0, -spare, spare)):
+            found = rows(other, round(61 * scale) + dx, round(261 * scale) + dy)
+            best = min(best, sum(a != b and max(abs(i - j) for i, j in zip(a, b)) > 40 for a, b in zip(own, found)))
+            if best == 0:
+                break
+        print(best)
     elif command == "room":
         at, x, y = picture(rest[0]), int(rest[1]), int(rest[2])
         above = next(top for top in range(y) if "%02x%02x%02x" % at(x, y - top - 1) == rest[3])

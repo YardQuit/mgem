@@ -617,6 +617,79 @@ Item {
             verify(!findChild(panel, "frameColour-theme").chosen);
         }
 
+        function test_title_styles() {
+            panel.current = 0;
+            for (const setting of ["titleStyle", "tiledTitleStyle"]) {
+                for (const style of Titles.names()) {
+                    press(setting + "-" + style);
+                    compare(scene.asked, { [setting]: style });
+                    verify(findChild(panel, setting + "-" + style).name !== "", style + " has a name");
+                    verify(findChild(panel, setting + "-" + style).chosen);
+                }
+            }
+            verify(!findChild(panel, "titleStyle-lines").chosen);
+        }
+
+        function test_choices_by_the_keyboard() {
+            panel.current = 0;
+            const at = style => findChild(panel, "titleStyle-" + style);
+            const ring = style => findChild(at(style), "ring");
+            waitForPolish(panel.Window.window);
+            at("lines").forceActiveFocus();
+            verify(at("lines").chosen);
+            verify(ring("lines").visible && ring("lines").focused, "the chosen one shows the keyboard too");
+            for (const [key, style] of [[Qt.Key_Right, "fine"], [Qt.Key_Down, "slanted"], [Qt.Key_Left, "double"],
+                    [Qt.Key_Left, "bars"], [Qt.Key_Up, "bars"], [Qt.Key_Down, "crossed"]]) {
+                keyClick(key);
+                verify(at(style).activeFocus, style);
+            }
+            verify(!ring("lines").focused);
+            verify(ring("lines").visible, "it is still the chosen one");
+            compare(scene.asked, {}, "going there chooses nothing");
+            keyClick(Qt.Key_Tab);
+            verify(findChild(panel, "tiledTitleStyle-ink").activeFocus, "Tab goes on to the next line, to what is chosen");
+            keyClick(Qt.Key_Backtab);
+            verify(at("lines").activeFocus);
+            const theme = findChild(panel, "theme-mono");
+            verify(theme.activeFocusOnTab, "with none chosen the first can be reached");
+        }
+
+        function test_what_a_choice_belongs_to() {
+            compare(findChild(panel, "titleStyle-dots").Accessible.name, "Active window's title: Dots");
+            compare(findChild(panel, "tiledTitleStyle-dots").Accessible.name, "Active window's title in Strip and Grid: Dots");
+            compare(findChild(panel, "otherFrames-ink").Accessible.name, "Other frames' colour: Ink");
+        }
+
+        function test_pictures_on_whole_pixels() {
+            for (const ratio of [1, 1.25, 1.5, 2]) {
+                panel.pixels.ratio = ratio;
+                waitForPolish(panel.Window.window);
+                for (const style of Titles.names()) {
+                    const item = findChild(panel, "titleStyle-" + style);
+                    for (const value of [item.x, item.y, item.width, item.height])
+                        fuzzyCompare(value * ratio, Math.round(value * ratio), 1e-6, `${style} at ${ratio}`);
+                }
+            }
+            panel.pixels.ratio = 1;
+        }
+
+        function test_no_style_for_titles_that_are_not_there() {
+            const tiled = "Active window's title in Strip and Grid: Appearance, Windows";
+            verify(searched("title pattern").includes(tiled));
+            panel.stopFinding();
+            panel.values = Object.assign({}, panel.values, { stripTitles: false });
+            verify(searched("title pattern").includes(tiled), "a grid still has them");
+            panel.stopFinding();
+            panel.values = Object.assign({}, panel.values, { gridTitles: false });
+            compare(searched("title pattern"), ["Active window's title: Appearance, Windows"]);
+            keyClick(Qt.Key_Return);
+            tryVerify(() => findChild(panel, "titleStyle-lines").activeFocus);
+            verify(!findChild(panel, "tiledTitleStyle-ink").visible);
+            keyClick(Qt.Key_Right);
+            keyClick(Qt.Key_Space);
+            compare(scene.asked, { titleStyle: "fine" });
+        }
+
         function test_frame_colours_are_allowed() {
             panel.current = 0;
             for (const setting of ["frameColour", "otherFrames"]) {

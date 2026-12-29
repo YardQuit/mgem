@@ -12,7 +12,7 @@ TestCase {
         const found = Look.settings("{}");
         compare(found.values, { theme: "st-green", dark: false, font: "Cascadia Mono NF", fontSize: 14, barFont: "", barFontSize: 0, terminalFont: "",
             terminalFontSize: 0, fixedFont: "", fixedFontSize: 0, documentFont: "", documentFontSize: 0, barHidden: "", corners: 9, shadow: 22,
-            iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, activeFrame: true, frameColour: "theme", otherFrames: "theme", deskColour: "theme", textWrap: true, textNumbers: true,
+            iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, titleStyle: "lines", tiledTitleStyle: "ink", activeFrame: true, frameColour: "theme", otherFrames: "theme", deskColour: "theme", textWrap: true, textNumbers: true,
             frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", fileOrder: "name", oneClick: false, clickFocus: true, browserTitle: true, ownClose: true, dimOthers: 0, volumeStep: 2, pointerSpeed: 0,
             pointerAcceleration: true, leftHanded: false, pointers: [], hidePointer: 0, hidePointerTyping: false, mouseNatural: false,
             padNatural: true, padTap: true, padDrag: true, padDragLock: false, padOffTyping: true, repeatDelay: 600,
@@ -74,6 +74,8 @@ TestCase {
             { tag: "a quote in a terminal's font", key: "terminalFont", given: "A\"B", value: "" },
             { tag: "a bar too small to read", key: "barFontSize", given: 4, value: 10 },
             { tag: "a huge document font", key: "documentFontSize", given: 90, value: 20 },
+            { tag: "a title of no style", key: "titleStyle", given: "lines|", value: "lines" },
+            { tag: "a title's parts for its style", key: "tiledTitleStyle", given: "paper ink ink:", value: "ink" },
             { tag: "a path for an applet", key: "barHidden", given: "applet:../x", value: "" }
         ];
     }
@@ -136,7 +138,7 @@ TestCase {
         const text = Config.look(Look.settings(JSON.stringify({ gap: bad, corners: bad, layouts: bad, capsLock: bad })).values,
             Look.theme(JSON.stringify({ light: { ink: bad, desk: "#00000\n" } }), false).values, computer);
         verify(!text.includes("execute"));
-        compare(text.split("\n").length, 38);
+        compare(text.split("\n").length, 40);
     }
 
     function test_desk_colour() {
@@ -162,6 +164,16 @@ TestCase {
         compare(frame("theme"), data.usual);
         compare(frame("ink"), "654321");
         compare(frame("#abcdef"), "abcdef");
+    }
+
+    function test_title_styles_for_hyprland() {
+        const colours = Look.theme('{"light": {"frame": "#123456", "accent": "#abcdef", "accentInk": "#fedcba"}}', false).values;
+        const styles = given => Config.look(Look.settings(JSON.stringify(given)).values, colours, computer).match(/title_style = ".*"/g);
+        compare(styles({}), ['title_style = "paper ink ink: line 0 0, line 4 0, line 8 0, line 12 0"', 'title_style = "ink paper ink:"']);
+        verify(styles({ titleStyle: "coloured" })[0].includes('"paper ink 123456: line'));
+        verify(styles({ titleStyle: "coloured", frameColour: "#00ff00" })[0].includes('"paper ink 00ff00: line'), "the one that was chosen");
+        verify(styles({ titleStyle: "coloured", frameColour: "ink" })[0].includes('"paper ink 000000: line'));
+        verify(styles({ tiledTitleStyle: "accent" })[1].includes('"abcdef fedcba ink:"'));
     }
 
     function test_only_other_frames_can_be_left_out() {

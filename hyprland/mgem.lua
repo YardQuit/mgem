@@ -166,6 +166,10 @@ if hl.get_config("plugin.mgem_frame.ink") then
         paper = "rgb(" .. look.paper .. ")", ink = ink, dim = "rgb(" .. look.dim .. ")",
         font = look.font, font_size = look.font_size,
     } } })
+    -- One that is older than this file has no styles, and draws the usual titles.
+    if look.title_style and hl.get_config("plugin.mgem_frame.title") then
+        hl.config({ plugin = { mgem_frame = { title = look.title_style, tiled_title = look.tiled_title_style } } })
+    end
     -- Gliff draws its own header, but with no title and no close box in it.
     hl.window_rule({ name = "frame-gliff", match = { class = "^gliff$" }, ["mgem_frame:always"] = true })
 end
