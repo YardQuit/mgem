@@ -19,6 +19,8 @@ Requires:       glycin-loaders
 Requires:       gnupg2 >= 2.4
 Requires:       gsettings-desktop-schemas
 Requires:       gvfs
+# Its folder holds the icons that Adwaita lacks.
+Requires:       hicolor-icon-theme
 Requires:       hyprland >= 0.57
 Requires:       kitty
 Requires:       libseccomp
@@ -90,6 +92,7 @@ install -Dpm 0644 -t %{buildroot}%{_sysconfdir}/pam.d packaging/pam/*
 install -Dpm 0644 -t %{buildroot}%{_datadir}/polkit-1/actions packaging/polkit/*.policy
 install -Dpm 0755 -t %{buildroot}%{_libexecdir} libexec/mgem-service
 install -Dpm 0644 -t %{buildroot}%{_datadir}/applications applications/*.desktop applications/mgem-mimeapps.list
+install -Dpm 0644 -t %{buildroot}%{_datadir}/icons/hicolor/scalable/apps applications/icons/*.svg
 install -Dpm 0644 session/mgem.desktop %{buildroot}%{_datadir}/wayland-sessions/mgem.desktop
 install -Dpm 0644 session/mgem-portals.conf %{buildroot}%{_datadir}/xdg-desktop-portal/mgem-portals.conf
 install -Dpm 0644 -t %{buildroot}%{_datadir}/xdg-terminal-exec session/mgem-xdg-terminals.list
@@ -129,6 +132,7 @@ printf '%%s\n' '# Written by packaging/mgem.spec.' 'version=%{release_version}' 
 %{_datadir}/polkit-1/actions/org.mgem.service.policy
 %{_datadir}/applications/mgem-*.desktop
 %{_datadir}/applications/mgem-mimeapps.list
+%{_datadir}/icons/hicolor/scalable/apps/mgem-*.svg
 %{_datadir}/mgem/
 %{_datadir}/wayland-sessions/mgem.desktop
 %{_datadir}/xdg-desktop-portal/mgem-portals.conf

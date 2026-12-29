@@ -62,7 +62,43 @@ const drawings = new Map(Object.entries({
     "media-optical": disc,
     "network-workgroup": '<path d="M12 9.5v4M5.5 15.5v-2h13v2" fill="none"/><rect x="8.5" y="3.5" width="7" height="6" rx="1.3" fill="@accent"/><rect x="2.5" y="15.5" width="6" height="5" rx="1.3"/><rect x="15.5" y="15.5" width="6" height="5" rx="1.3"/>',
     "user-trash": bin + '<path d="M9.6 5.7V4.2q0-1 1-1h2.8q1 0 1 1v1.5" fill="none"/><path d="M3.7 7.3q0-1.7 2-1.7h12.6q2 0 2 1.7 0 1.2-1.1 1.2H4.8q-1.1 0-1.1-1.2z" fill="@accent"/>',
-    "user-trash-full": '<path d="M6.5 8.5L5.8 4.6l4-1.1 1.2 5zM10.5 8.5l1.2-6 5.3 1.6-1 4.4z"/><path d="M13.3 5.3l1.8.5" fill="none"/>' + bin + '<path d="M3.7 8.5h16.6" fill="none"/>'
+    "user-trash-full": '<path d="M6.5 8.5L5.8 4.6l4-1.1 1.2 5zM10.5 8.5l1.2-6 5.3 1.6-1 4.4z"/><path d="M13.3 5.3l1.8.5" fill="none"/>' + bin + '<path d="M3.7 8.5h16.6" fill="none"/>',
+
+    "dialog-password": '<g transform="translate(8.3 8.3) rotate(45)"><path d="M4-1.6h12.4L18 0l-1.6 1.6H15v2.7h-2.7V1.6h-1.5v2.2H8.1V1.6H4z"/>'
+        + '<circle r="5.8" fill="@accent"/><circle cx="-1.8" r="1.7"/></g>',
+    "network-vpn": '<circle cx="11" cy="11" r="8.5"/><path d="M2.5 11h17" fill="none"/><ellipse cx="11" cy="11" rx="3.8" ry="8.5" fill="none"/>'
+        + '<path d="M13.5 15v-1.8a3 3 0 0 1 6 0V15z"/><rect x="11.5" y="14.5" width="10" height="7" rx="1.2" fill="@accent"/><path d="M16.5 17.2v1.6" fill="none"/>',
+    "preferences-desktop-keyboard-shortcuts": '<rect x="2.5" y="5.5" width="19" height="13" rx="1.5"/><path d="M9.5 8h3v3h-3zM14 8h5v3h-5zM12 13h7v3h-7z"/><path d="M5 8h3v3H5zM5 13h5.5v3H5z" fill="@accent"/>',
+    "preferences-desktop-remote-desktop": '<path d="M12 16.5v4M7.5 20.5h9" fill="none"/><rect x="2.5" y="3.5" width="19" height="13" rx="1.5"/>'
+        + '<path d="M12 11.5v2.3M9.5 13.8h5" fill="none"/><rect x="7.5" y="6" width="9" height="5.5" rx="1" fill="@accent"/>',
+    "preferences-security-firewall": '<rect x="2.5" y="4.5" width="19" height="16" rx="1"/><path d="M2.5 8.5h19M2.5 12.5h19M2.5 16.5h19M9 4.5v4M16 4.5v4M5.5 8.5v4M12.5 8.5v4M9 12.5v4M5.5 16.5v4" fill="none"/>'
+        + '<path d="M15.6 8.3q.3 2.6 2.9 4.9 2.5 2.2 2.5 4.2a4.8 4.1 0 0 1-9.6 0q0-2.2 1.7-3.6.2 1.3 1.3 1.7-.4-4 1.2-7.2z" fill="@accent"/>',
+    "preferences-system": '<rect x="2.5" y="3.5" width="19" height="17" rx="1.5"/><path d="M5.5 7.5h13M5.5 12h13M5.5 16.5h13" fill="none"/>'
+        + '<path d="M13.5 6h2.5v3h-2.5zM7.5 10.5H10v3H7.5zM11.5 15H14v3h-2.5z" fill="@accent"/>',
+    "preferences-system-bluetooth": '<rect x="5" y="2.5" width="14" height="19" rx="7" fill="@accent"/><path d="M8.6 8.8l6.4 6.4-3 3V5.8l3 3-6.4 6.4" fill="none"/>',
+    "preferences-system-login": '<path d="M14 16.5v4M9.5 20.5h9" fill="none"/><rect x="6.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M15.5 13h3.5" fill="none"/>'
+        + '<path d="M2 8.3h6V5.5l5.2 4.5L8 14.5v-2.8H2z" fill="@accent"/>',
+    "preferences-system-users": '<circle cx="16" cy="7.7" r="3.2"/><path d="M12 19.5h9.5v-2q0-5-5.5-5-4 0-4 3z"/>'
+        + '<circle cx="8.8" cy="8.2" r="3.7" fill="@accent"/><path d="M2.5 20.5v-2q0-5 6.3-5t6.3 5v2z" fill="@accent"/>'
+}));
+
+// Other names that programs ask for, and what is shown.
+const aliases = new Map(Object.entries({
+    "inode-directory": "folder", "folder-open": "folder", "folder-publicshare": "folder",
+    "folder-templates": "folder", "folder-new": "folder", "user-desktop": "folder",
+    "folder-downloads": "folder-download", "folder-images": "folder-pictures", "folder-image": "folder-pictures",
+    "folder-sound": "folder-music", "folder-video": "folder-videos", "folder-development": "folder-code",
+    "folder-home": "user-home", "x-office-document": "text-x-generic", "text-plain": "text-x-generic",
+    "application-octet-stream": "unknown", "application-x-zerosize": "unknown", "drive-optical": "media-optical",
+    "drive-harddisk-solidstate": "drive-harddisk", "drive-harddisk-system": "drive-harddisk",
+    "folder-remote": "network-workgroup", "network-server": "network-workgroup",
+    "bluetooth": "preferences-system-bluetooth", "preferences-bluetooth": "preferences-system-bluetooth",
+    "mgem-bluetooth": "preferences-system-bluetooth", "mgem-firewall": "preferences-security-firewall",
+    "mgem-ssh": "preferences-system-login", "mgem-users": "preferences-system-users",
+    "preferences-desktop": "preferences-system", "preferences-desktop-cryptography": "dialog-password",
+    "preferences-desktop-keyboard-shortcut": "preferences-desktop-keyboard-shortcuts",
+    "preferences-system-network-vpn": "network-vpn", "preferences-vpn": "network-vpn",
+    "system-users": "preferences-system-users", "gliff": "preferences-desktop-remote-desktop"
 }));
 
 // Small signs in the lower left corner of an icon.
@@ -83,14 +119,14 @@ function sheet(marks, sheets) {
         + `<g transform="translate(-1.58 -2) scale(.923)">${marks}</g><path d="M15.5 15h-2.2q-1.3 0-1.3 1.3v2.2z" fill="@accent"/></g>`;
 }
 
-/** Returns the names of all icons. */
+/** Returns the names of all icons, without their aliases. */
 function names() {
     return [...drawings.keys(), ...papers.keys()];
 }
 
-/** Tells whether there is an icon of this name. */
+/** Tells whether there is an icon of this name or alias. */
 function has(name) {
-    return drawings.has(name) || papers.has(name);
+    return drawings.has(name) || papers.has(name) || aliases.has(name);
 }
 
 /**
@@ -100,9 +136,10 @@ function has(name) {
  * `pixels` is a multiple of 48.
  */
 function svg(name, pixels, sheets, emblem, colours) {
+    const drawn = aliases.get(name) ?? name;
     const unit = pixels / 24, line = Math.max(1, Math.round(0.75 * unit));
     const shift = line % 2 / 2 / unit;
-    const inside = (drawings.get(name) ?? sheet(papers.get(name) ?? papers.get("unknown"), sheets)) + (emblems.get(emblem) ?? "");
+    const inside = (drawings.get(drawn) ?? sheet(papers.get(drawn) ?? papers.get("unknown"), sheets)) + (emblems.get(emblem) ?? "");
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${pixels}" height="${pixels}" viewBox="0 0 24 24">`
         + `<g transform="translate(${shift} ${shift})" fill="@paper" stroke="@ink" stroke-width="${line / unit}" stroke-linejoin="round" stroke-linecap="round">${inside}</g></svg>`
             .replace(/@(\w+)/g, (word, colour) => colours[colour]);

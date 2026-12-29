@@ -18,11 +18,11 @@ QtObject {
             sentence: qsTr("The Modern Graphics Environment Manager.")
         },
         "mgem-bluetooth": {
-            name: qsTr("Bluetooth"), icon: "application-x-executable", restsOn: "BlueZ",
+            name: qsTr("Bluetooth"), icon: "mgem-bluetooth", restsOn: "BlueZ",
             sentence: qsTr("Headphones, keyboards and other devices without a cable.")
         },
         "mgem-control": {
-            name: qsTr("Control Panel"), icon: "applications-other",
+            name: qsTr("Control Panel"), icon: "preferences-system",
             sentence: qsTr("Sets the look, the screens, the sound and more.")
         },
         "mgem-drives": {
@@ -34,11 +34,11 @@ QtObject {
             sentence: qsTr("Looks through folders and changes files.")
         },
         "mgem-firewall": {
-            name: qsTr("Firewall"), icon: "application-x-executable", restsOn: "firewalld",
+            name: qsTr("Firewall"), icon: "mgem-firewall", restsOn: "firewalld",
             sentence: qsTr("What other computers can reach on this one.")
         },
         "mgem-keys": {
-            name: qsTr("Keys"), icon: "application-x-executable", restsOn: "GnuPG and OpenSSH",
+            name: qsTr("Keys"), icon: "dialog-password", restsOn: "GnuPG and OpenSSH",
             sentence: qsTr("Your GPG and SSH keys: when they end, renewing them, backups, and the keys of others.")
         },
         "mgem-network": {
@@ -58,11 +58,11 @@ QtObject {
             sentence: qsTr("Shows the programs of this computer and starts them.")
         },
         "mgem-shortcuts": {
-            name: qsTr("Shortcuts"), icon: "application-x-executable",
+            name: qsTr("Shortcuts"), icon: "preferences-desktop-keyboard-shortcuts",
             sentence: qsTr("The keys that start programs and move windows.")
         },
         "mgem-ssh": {
-            name: qsTr("SSH"), icon: "application-x-executable", restsOn: "OpenSSH",
+            name: qsTr("SSH"), icon: "mgem-ssh", restsOn: "OpenSSH",
             sentence: qsTr("Logging in here from another computer, and the keys that may.")
         },
         "mgem-text": {
@@ -70,7 +70,7 @@ QtObject {
             sentence: qsTr("Writes and changes texts.")
         },
         "mgem-users": {
-            name: qsTr("Users"), icon: "application-x-executable", restsOn: "AccountsService",
+            name: qsTr("Users"), icon: "mgem-users", restsOn: "AccountsService",
             sentence: qsTr("Who can log in, and who is an administrator.")
         }
     })

@@ -9,18 +9,6 @@
 // serves for everything larger.
 const sizes = [16, 22, 24, 32, 48, 96];
 
-// Other names that programs ask for, and what is shown.
-const aliases = {
-    "inode-directory": "folder", "folder-open": "folder", "folder-publicshare": "folder",
-    "folder-templates": "folder", "folder-new": "folder", "user-desktop": "folder",
-    "folder-downloads": "folder-download", "folder-images": "folder-pictures", "folder-image": "folder-pictures",
-    "folder-sound": "folder-music", "folder-video": "folder-videos", "folder-development": "folder-code",
-    "folder-home": "user-home", "x-office-document": "text-x-generic", "text-plain": "text-x-generic",
-    "application-octet-stream": "unknown", "application-x-zerosize": "unknown", "drive-optical": "media-optical",
-    "drive-harddisk-solidstate": "drive-harddisk", "drive-harddisk-system": "drive-harddisk",
-    "folder-remote": "network-workgroup", "network-server": "network-workgroup"
-};
-
 /** Returns the files of the theme, each with its `path` in it and its `text`, on one line for a drawing. */
 function files(values, colours) {
     const painted = { ink: colours.ink, paper: colours.paper, accent: colours.accent, onaccent: colours.accentInk };
@@ -28,8 +16,8 @@ function files(values, colours) {
     for (const size of sizes) {
         const drawn = new Map(Toolkit.Drawings.names().map(name =>
             [name, Toolkit.Drawings.svg(name, size, values.sheets, "", painted)]));
-        for (const alias of Object.keys(aliases))
-            drawn.set(alias, drawn.get(aliases[alias]));
+        for (const [alias, name] of Toolkit.Drawings.aliases)
+            drawn.set(alias, drawn.get(name));
         for (const [name, text] of drawn)
             found.push({ path: `${size}/${name}.svg`, text: text });
     }

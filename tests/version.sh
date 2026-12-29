@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Checks what every program says for --version, from the source tree and from an installed
-# one that exists only in a scratch folder, and that the sentence on each program is the same
-# in About and in its .desktop file. Needs no screen: "dev run tests/version.sh".
+# one that exists only in a scratch folder, that the sentence and the icon of each program are the
+# same in About and in its .desktop file, and that the icons for other desktops are as they are
+# drawn. Needs no screen: "dev run tests/version.sh".
 set -uo pipefail
 cd "$(dirname "$0")/.."
 failed=0
@@ -40,5 +41,8 @@ for file in applications/*.desktop; do
     comment="$(sed -n 's/^Comment=//p' "$file")"
     said="$(grep -A3 "^        \"$name\": {" qml/Mgem/About/Catalogue.qml | sed -n 's/.*sentence: qsTr("\(.*\)")/\1/p')"
     check "the sentence on $name" "$comment." "$said"
+    check "the icon of $name" "$(sed -n 's/^Icon=//p' "$file")" \
+        "$(grep -A1 "^        \"$name\": {" qml/Mgem/About/Catalogue.qml | sed -n 's/.*icon: "\([^"]*\)".*/\1/p')"
 done
+check "the icons for other desktops" "$(packaging/draw-icons.sh "$work/icons" 2>&1 && diff -r "$work/icons" applications/icons)" ""
 exit "$failed"

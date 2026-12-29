@@ -48,6 +48,31 @@ TestCase {
         shown({ name: row.name });
     }
 
+    function test_aliases() {
+        for (const [alias, name] of Drawings.aliases) {
+            verify(!Drawings.names().includes(alias), alias + " would never be shown");
+            verify(Drawings.names().includes(name), name);
+            compare(markup(alias, 48, 2, ""), markup(name, 48, 2, ""));
+        }
+        for (const name of ["system-users", "gliff"])
+            verify(Drawings.has(name), name);
+    }
+
+    function test_every_drawing_is_another() {
+        const drawn = Drawings.names().filter(name => !["application-x-cd-image", "media-optical"].includes(name));
+        compare(new Set(drawn.map(name => markup(name, 48, 2, ""))).size, drawn.length);
+    }
+
+    // The square cuts off what goes beyond it.
+    function test_nothing_is_cut_off() {
+        for (const name of Drawings.names()) {
+            const picture = grabImage(shown({ name: name, ink: "#000000", paper: "#000000", accent: "#000000" }));
+            for (let at = 0; at < 48; at++)
+                for (const [x, y] of [[at, 0], [at, 47], [0, at], [47, at]])
+                    verify(picture.red(x, y) > 128, `${name} at ${x}, ${y}`);
+        }
+    }
+
     function test_sheets_change_documents_only() {
         verify(markup("application-pdf", 48, 1, "") !== markup("application-pdf", 48, 2, ""));
         verify(markup("application-pdf", 48, 2, "") !== markup("application-pdf", 48, 3, ""));
