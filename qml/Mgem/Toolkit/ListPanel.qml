@@ -33,6 +33,8 @@ Item {
     readonly property string heading: items.find(item => item.value === chosen)?.name ?? ""
     /*! What is to be said about the chosen one, or of what came of the last wish. */
     property string words
+    /*! For how many lines of \l words there is room. */
+    property int wordLines: 2
     /*! What is to be typed, such as "Password", or empty for nothing. */
     property string asked
     /*! Whether what is typed is hidden. */
@@ -224,7 +226,7 @@ Item {
         id: foot
         y: panel.pixels.snap(parent.height - height)
         width: parent.width
-        height: panel.pixels.snap(Theme.fontSize * 9.6 + 46)
+        height: panel.pixels.snap(Theme.fontSize * (6.8 + 1.4 * panel.wordLines) + 46)
 
         Rectangle { width: parent.width; height: panel.pixels.line; color: Theme.ink }
 
@@ -242,17 +244,17 @@ Item {
             x: 18
             y: panel.pixels.snap(Theme.fontSize * 1.4 + 12)
             width: parent.width - 36
-            height: Theme.fontSize * 2.8
+            height: Theme.fontSize * 1.4 * panel.wordLines
             text: panel.words
             wrapMode: Text.Wrap
             elide: Text.ElideRight
-            maximumLineCount: 2
+            maximumLineCount: panel.wordLines
         }
         TextBox {
             id: box
             objectName: "entry"
             x: 18
-            y: panel.pixels.snap(Theme.fontSize * 4.2 + 18)
+            y: panel.pixels.snap(Theme.fontSize * 1.4 * (panel.wordLines + 1) + 18)
             width: parent.width - 36
             visible: panel.asked !== ""
             label: panel.asked
