@@ -1271,6 +1271,15 @@ mark() {
         | python3 -c 'import sys; print("".join("01"[byte > 128] for byte in sys.stdin.buffer.read()))' | md5sum
 }
 titles() { hyprctl -j clients | jq -r '.[].title' | sort | paste -sd ,; }
+# Answers the question with this title. It takes no answer in the first half second that it has the keyboard, which on a
+# busy computer comes long after it is seen.
+agree() {
+    for _ in {1..50}; do [[ ",$(titles)," == *",$1,"* ]] && break; sleep 0.1; done
+    for _ in {1..5}; do
+        sleep 0.7; wtype -k Return; sleep 0.3
+        [[ ",$(titles)," == *",$1,"* ]] || break
+    done
+}
 seen() { grim /tmp/seen.png; cp /tmp/seen.png "/mgem/.project/tools/check/tmp/$1.png" 2> /dev/null; colour /tmp/seen.png "$2" "$3"; }
 complaints() { grep -E 'WARN|ERROR|rror' /tmp/pdf.log | grep -v locale; }
 
@@ -1667,13 +1676,13 @@ replace() {
     local copy="$work/one.pdf"; cp "$work/marked.pdf" "$copy"
     show "$copy"; wtype -k F4; sleep 1; wtype -k Delete; sleep 0.4
     cp "$copy" "$work/new"; echo "% more" >> "$work/new"; mv "$work/new" "$copy"
-    wtype -M ctrl s; sleep 1.2; wtype -k Return; sleep 0.8; wtype -M ctrl a; wtype "$copy"; wtype -k Return; sleep 1
+    wtype -M ctrl s; agree "Signed document"; sleep 0.5; wtype -M ctrl a; wtype "$copy"; wtype -k Return; sleep 1
     check "so is the document itself" "$(titles)" "Save as,one.pdf *"
-    wtype -k Return; sleep 1; check "what another program wrote is told" "$(titles)" "Changed elsewhere,one.pdf *"
-    wtype -k Return; sleep 2
+    agree "Save as"; sleep 0.5; check "what another program wrote is told" "$(titles)" "Changed elsewhere,one.pdf *"
+    agree "Changed elsewhere"; sleep 1
     check "and replaced only then" "$(titles) $(numbers "$copy")" "one.pdf 2H 3H 4W"
 
-    wtype -k F4; sleep 1; wtype r; wtype -M ctrl w; sleep 0.6; wtype -k Return; sleep 1.2; wtype -k Return; sleep 0.8
+    wtype -k F4; sleep 1; wtype r; wtype -M ctrl w; agree "Not saved"; agree "Signed document"; sleep 0.5
     wtype -k Return; sleep 2
     check "saved while it is closed, it closes" "$(titles) $(numbers "$work/one.copy.pdf")" " 2W 3H 4W"
     check "there are no complaints" "$(complaints)" ""
