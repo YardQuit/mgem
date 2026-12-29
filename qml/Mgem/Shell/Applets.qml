@@ -9,8 +9,8 @@ import Mgem.Toolkit
 
 /*!
     The applets that other packages have put into the bar, beside each other. An applet is a folder
-    with a BarWidget.qml in /usr/share/quickshell/bar-applets, as Niwaniwa's bar loads them. It
-    is given \c theme, with colours, fonts and sizes, and \c barWindow, for a window of its own.
+    with a BarWidget.qml in /usr/share/quickshell/bar-applets. It is given \c theme, with colours, fonts and sizes, and
+    \c barWindow, for a window of its own.
 
     They run in mgem-shell, which also asks for passwords. So only those that an administrator
     has installed are loaded, and none from the home folder. After two crashes in a row
@@ -28,7 +28,7 @@ Row {
     /*! The settings, as Look.settings returns them: an applet that they leave out is not loaded. */
     required property var values
 
-    // The names are those that Niwaniwa's bar gives, which the applets know.
+    // These are the names that applets expect to find.
     readonly property QtObject look: QtObject {
         readonly property color background: applets.colours.paper
         readonly property color surface: applets.colours.paper

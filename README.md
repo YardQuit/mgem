@@ -336,14 +336,13 @@ password is set up with `nmtui`. The windows need NetworkManager and BlueZ.
 
 ## Applets in the menu bar
 
-Other packages can put an applet into the menu bar, beside the workspaces. The
-[Tailscale applet](https://github.com/YardQuit/tailscale-applet) is one, and is installed with
-MGEM where the package is to be had: it shows the machines of your tailnet, switches Tailscale
-on and off and picks an exit node. An applet is a folder with a `BarWidget.qml` in
-`/usr/share/quickshell/bar-applets`, the same as for
-[Niwaniwa](https://github.com/YardQuit/niwaniwa). Applets in the home folder are not loaded,
-since they would run in the program that asks for passwords. The account that you let control
-Tailscale can change its settings without a password, and so can every program you run.
+Other packages can put an applet into the menu bar, beside the workspaces. The [Tailscale
+applet](https://github.com/YardQuit/tailscale-applet) is one, and is installed with MGEM
+where the package is to be had: it shows the machines of your tailnet, switches Tailscale on
+and off and picks an exit node. An applet is a folder with a `BarWidget.qml` in
+`/usr/share/quickshell/bar-applets`. Applets in the home folder are not loaded, since they
+would run in the program that asks for passwords. The account that you let control Tailscale
+can change its settings without a password, and so can every program you run.
 
 "Menu bar", under Appearance, switches off what you do not want there: the workspaces, the keyboard
 layout, the volume, the battery, the clock, the sign that the computer is kept awake, and each
