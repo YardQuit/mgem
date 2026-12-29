@@ -24,7 +24,7 @@ moves() { local before; for _ in 1 2; do before="$(bar)"; sleep 1.7; [ "$(bar)" 
 open_panel() {
     mgem-control > /tmp/control.log 2>&1 & sleep 1.8
     read -r x y < <(hyprctl -j clients | jq -r '.[] | select(.class == "mgem-control") | .at | join(" ")')
-    point $((x + 70)) $((y + 96 + 4 * 36)); click; sleep 0.5
+    point $((x + 70)) $((y + 96 + 5 * 36)); click; sleep 0.5
 }
 
 clock() {
