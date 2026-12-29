@@ -351,20 +351,23 @@ are made at once, after an administrator's password.
 
 ## Your keys
 
-`mgem-keys`, also in the Desk menu and in the Control Panel under Security, shows the GPG keys you have:
-your own, by which you sign and others write to you in secret, and those of others that you have taken in.
+`mgem-keys`, also in the Desk menu and in the Control Panel under Security, shows the GPG keys you have,
+your own, by which you sign and others write to you in secret, and those of others that you have taken in. It also
+shows the SSH keys in `~/.ssh`, by which you log in to other computers. `mgem-ssh` is for who may log in to this one.
 Your own that end within 30 days, or have ended, come first. Choose a key to see what it is for, when it
 ends and whether its secret part is here, and press "What to do..." for the rest. Each choice says what it
 does, and what to do afterwards.
 
-- "Make a key..." asks for your name and mail address. The key is the kind that GnuPG itself chooses, holds
+For GPG keys:
+
+- "Make a GPG key..." asks for your name and mail address. The key is the kind that GnuPG itself chooses, holds
   for two years, and gets its password in a window of the system's own. MGEM never sees a password. Then you
   are offered a backup and the certificate that takes the key back when it is stolen: keep them apart,
   and away from the computer.
 - Renew gives a key two more years. Others see it once they have the public part again.
 - The public part is for others. A backup has the secret part, locked with the password of the key; a key
   without a password is not saved that way.
-- "Take in keys from a file..." shows what is in the file before anything is taken in. It asks first when that
+- "Take in GPG keys from a file..." shows what is in the file before anything is taken in. It asks first when that
   changes a key you have, such as its end, or brings a secret part.
 - A key that was made on this computer counts as yours. One from a backup or another computer is listed as "Not
   said to be yours" until you choose "This key is mine". Before that it is not renewed or saved, and deleting it
@@ -376,7 +379,27 @@ does, and what to do afterwards.
   A secret part that another key, SSH or a mail certificate also uses stays, and the question names what does. A key
   of somebody else can hold a part of yours too: delete that key first, and nothing of yours stays.
 
-Nothing goes to the network before you press the button for it. "Look for a key at a server..." and "Send
+For SSH keys:
+
+- "Make an SSH key..." asks for a name, which stands in the public part, and for a password. The key is of the kind
+  Ed25519. The first one is `id_ed25519`, which ssh uses by itself. Later ones get a longer name, and ssh uses those
+  that ssh-agent has or that `IdentityFile` names in `~/.ssh/config`. A file that is there is never written over.
+- "Copy the public part" puts it on the clipboard, for the site or the computer that you want to log in to. It is
+  there until the window is closed.
+- An SSH key does not end, and the reminder leaves them out. "Renew" makes a new key beside the old one. It names the
+  computers in `~/.ssh/config` that the old one is for, and says whether it may log in to your account here. Other
+  places are not known. Give them the new key first, and then delete the old one.
+- "Change the password" also gives one to a key without. The key is then written in the present form of OpenSSH, for
+  you alone to read.
+- A backup is the file with the secret part, locked with its password. A key without a password is not saved that way.
+- "Take in an SSH key from a file..." shows which key is in the file, read in a sandbox, and then asks for its
+  password.
+- "Give it to ssh-agent" is there when the session has one. The agent of gpg keeps the key for good.
+- Deleting also takes the key out of ssh-agent. When the file is a link, only the link goes.
+- The window says when a key is weak (DSA, or RSA with fewer than 2048 bits), has no password, can be read by others
+  here, or has the public file of another key beside it. Security keys and certificates are shown and not changed.
+
+Nothing goes to the network before you press the button for it. "Look for a GPG key at a server..." and "Send
 to a key server" ask `keys.openpgp.org`, and the window names it. What is sent can be read by everyone and
 cannot be taken back. That server shows a key by its address only after you have confirmed the address on its
 page. For another server, set `keyServer` in `settings.json`, such as `"hkps://keyserver.ubuntu.com"`.
@@ -389,7 +412,7 @@ Of your settings of gpg, in `gpg.conf` or the file that gpg reads in its place, 
 where the keys are: `keyring`, `primary-keyring`, `no-default-keyring` and `trustdb-name`. The settings of
 `gpg-agent` and `dirmngr` count as they are.
 
-The window needs GnuPG 2.4 and `pinentry-qt`, which come with the package. `pinentry-gnome3` shows nothing
+The window needs GnuPG 2.4, the programs of OpenSSH and `pinentry-qt`, which come with the package. `pinentry-gnome3` shows nothing
 outside GNOME, so the session sets `PINENTRY_BINARY` to the other, unless you have set it. A
 `pinentry-program` in your `gpg-agent.conf` still counts before that.
 
