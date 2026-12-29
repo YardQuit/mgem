@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Shapes
+import Mgem.Background
 import Mgem.Toolkit
 
 /*!
@@ -22,6 +24,15 @@ Item {
         name, and is then \c spoken of in words. Those with neither text nor icon are left out.
     */
     property var cells: []
+    /*!
+        The programs that run in the background, as BackgroundPrograms has them. As many icons as there is room for are
+        left of the workspaces, which so stay in their place, and the rest is behind an arrow.
+    */
+    property var background: []
+    /*! The \c number of the program from whose icon a menu hangs now, 0 for the arrow, or null. */
+    property var openBackground: null
+    /*! The programs behind the arrow. */
+    readonly property alias backgroundRest: programs.rest
     /*! The \c id of the text from which something hangs now, or empty. */
     property string openCell
     /*! What else is in the bar, between the workspaces and the texts. */
@@ -37,6 +48,13 @@ Item {
     signal cellRightClicked(id: string)
     /*! The wheel was turned over a text at the right, by \a steps, up being more than 0. */
     signal cellTurned(id: string, steps: real)
+
+    /*! The icon of a \a program in the background, \a item, was clicked with this \a button. */
+    signal backgroundClicked(program: var, button: int, item: Item)
+    /*! The wheel was turned over one, by \a delta as Qt counts it. */
+    signal backgroundTurned(program: var, delta: int, sideways: bool)
+    /*! The arrow, \a item, was clicked. */
+    signal backgroundListRequested(item: Item)
 
     /*! Returns the name of the menu at \a index, to hang the menu from. */
     function titleAt(index: int): Item {
@@ -102,6 +120,7 @@ Item {
     }
 
     Row {
+        id: names
         x: 6
         spacing: 2
 
@@ -132,6 +151,96 @@ Item {
     }
 
     Row {
+        id: programs
+        readonly property real sign: bar.pixels.snap(Theme.barFontSize + 5)
+        readonly property real cell: bar.pixels.snap(sign + 12)
+        readonly property var parts: BackgroundRules.split(bar.background,
+            Math.floor((others.x - names.x - names.width - 24) / (cell + spacing)))
+        readonly property var rest: parts.rest
+        // One that wants attention where it cannot be seen.
+        readonly property bool calls: rest.some(program => program.attention)
+
+        x: bar.pixels.snap(others.x - width - 8)
+        spacing: 2
+
+        component Dot: Rectangle {
+            x: bar.pixels.snap(programs.cell - width - 3)
+            y: bar.pixels.snap(3)
+            width: bar.pixels.snap(7)
+            height: width
+            radius: width / 2
+            color: Theme.ink
+            border.width: bar.pixels.line
+            border.color: Theme.paper
+        }
+
+        Cell {
+            id: arrow
+            objectName: "background-more"
+            visible: programs.rest.length > 0
+            implicitWidth: programs.cell
+            lit: bar.openBackground === 0
+            spoken: programs.calls ? qsTr("More programs in the background, one wants attention")
+                : qsTr("More programs in the background")
+            onClicked: bar.backgroundListRequested(arrow)
+
+            Shape {
+                x: bar.pixels.snap((parent.width - width) / 2)
+                y: bar.pixels.snap((parent.height - height) / 2)
+                width: 10
+                height: 6
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    strokeColor: arrow.ink
+                    strokeWidth: 1.5
+                    fillColor: "transparent"
+                    capStyle: ShapePath.RoundCap
+                    joinStyle: ShapePath.RoundJoin
+                    PathSvg { path: "M1 1L5 5L9 1" }
+                }
+            }
+            Dot { visible: programs.calls }
+            MouseArea { anchors.fill: parent; onClicked: arrow.clicked() }
+        }
+
+        Repeater {
+            // By number, so that an icon stays while something else of a program changes.
+            model: programs.parts.shown.length
+            Cell {
+                id: icon
+                required property int index
+                readonly property var program: programs.parts.shown[index] ?? null
+                objectName: "background" + index
+                implicitWidth: programs.cell
+                lit: program !== null && bar.openBackground === program.number
+                spoken: program?.attention ? qsTr("%1 wants attention").arg(program.name) : program?.name ?? ""
+                onClicked: bar.backgroundClicked(program, Qt.LeftButton, icon)
+
+                OneColour {
+                    x: bar.pixels.snap((parent.width - width) / 2)
+                    y: bar.pixels.snap((parent.height - height) / 2)
+                    size: programs.sign
+                    pixels: bar.pixels
+                    ink: icon.ink
+                    name: icon.program?.name ?? ""
+                    sign: icon.program?.sign ?? { drawing: "", picture: "" }
+                }
+                Dot { visible: icon.program?.attention ?? false }
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                    onClicked: mouse => bar.backgroundClicked(icon.program, mouse.button, icon)
+                    onWheel: wheel => {
+                        const sideways = wheel.angleDelta.y === 0;
+                        bar.backgroundTurned(icon.program, sideways ? wheel.angleDelta.x : wheel.angleDelta.y, sideways);
+                    }
+                }
+            }
+        }
+    }
+
+    Row {
+        id: others
         x: bar.pixels.snap(parent.width - width - 6)
         spacing: 2
 

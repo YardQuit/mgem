@@ -37,15 +37,15 @@ while true; do
     [ "$asked" = no ] && [ ! -e "$leaves" ] || afresh
     case "$code" in 0 | 143) exit 0 ;; esac
     logger -t mgem-shell "mgem-shell has ended with $code"
-    # An applet of another package must not keep the lock and the password prompt away. Three ends within
-    # five minutes are too many; one now and then is not.
+    # An applet of another package, or the picture of a program in the background, must not keep the lock and the
+    # password prompt away. Three ends within five minutes are too many; one now and then is not.
     recent=""
     for end in $ends $ended; do [ $((ended - end)) -ge 300 ] || recent="$recent $end"; done
     ends="$recent"
     # shellcheck disable=SC2086
     set -- $ends
     if [ $# -ge 3 ] && [ -z "${MGEM_SHELL_PLAIN:-}" ]; then
-        logger -t mgem-shell "It starts without applets in the menu bar"
+        logger -t mgem-shell "It starts without applets and icons of programs in the menu bar"
         export MGEM_SHELL_PLAIN=1
     fi
     sleep 1

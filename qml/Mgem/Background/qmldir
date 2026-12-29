@@ -1,0 +1,7 @@
+module Mgem.Background
+BackgroundMenu 1.0 BackgroundMenu.qml
+BackgroundPrograms 1.0 BackgroundPrograms.qml
+BackgroundRules 1.0 BackgroundRules.js
+OneColour 1.0 OneColour.qml
+SeenPrograms 1.0 SeenPrograms.qml
+internal ProgramItems ProgramItems.qml

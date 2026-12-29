@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import Mgem.Background
 import Mgem.Hyprland
 import Mgem.Menus
 import Mgem.Settings
@@ -21,6 +22,8 @@ Scope {
     property string doing
     /*! Whether the computer is kept awake. */
     property bool awake: false
+    /*! Whether something else needs the keyboard alone. No menu opens then, and one that is open closes. */
+    property bool quiet: false
 
     /*! "About MGEM" was chosen. */
     signal aboutRequested
@@ -46,6 +49,7 @@ Scope {
 
     Status { id: computer; values: root.settings.values }
     Layouts { id: keyboardLayouts }
+    BackgroundPrograms { id: backgroundPrograms; values: root.settings.values }
     MenuListener {
         id: listener
         open: root.menuOpen
@@ -72,8 +76,10 @@ Scope {
             onLogoutRequested: root.logoutRequested()
             doing: root.doing
             awake: root.awake
+            quiet: root.quiet
             onDoingClicked: root.doingClicked()
             onAwakeRequested: on => root.awakeRequested(on)
+            background: backgroundPrograms
             drives: root.drives
             onEjectRequested: drives => root.ejectRequested(drives)
         }

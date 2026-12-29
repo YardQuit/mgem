@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import Mgem.Background
 import Mgem.Drives
 import Mgem.Hyprland
 import Mgem.Menus
@@ -21,12 +22,16 @@ PanelWindow {
     required property MenuListener programs
     /*! The keys of the shortcuts, as Shortcuts has them \c spoken. */
     required property var keysOf
+    /*! The programs that run in the background. */
+    required property BackgroundPrograms background
     /*! The drives, as Drives has them. */
     property var drives: []
     /*! What the desktop is doing with files, or empty. */
     property string doing
     /*! Whether the computer is kept awake. */
     property bool awake: false
+    /*! Whether something else needs the keyboard alone. No menu opens then, and one that is open closes. */
+    property bool quiet: false
 
     /*! "About MGEM" was chosen. */
     signal aboutRequested
@@ -45,7 +50,7 @@ PanelWindow {
     /*! The menus are to be closed, those of the other screens' bars too. */
     signal closeRequested
 
-    readonly property bool menuOpen: bar.open >= 0 || volumePopup.visible
+    readonly property bool menuOpen: !quiet && (bar.open >= 0 || volumePopup.visible || backgroundMenu.visible)
     /*! Whether the pointer is in the bar. */
     readonly property alias hovered: pointer.hovered
     readonly property var program: programs.program
@@ -68,16 +73,54 @@ PanelWindow {
     }
 
     function openMenu(index: int, item: Item) {
-        const again = popups[index].visible;
-        closeRequested();
-        if (!again)
-            popups[index].openUnder(item);
+        hang(popups[index].visible, () => popups[index].openUnder(item));
     }
+
+    // Every menu of the bar opens here, by \a show, or only closes when it was the one that was open.
+    function hang(wasOpen: bool, show: var) {
+        closeRequested();
+        if (!wasOpen && !quiet)
+            show();
+    }
+
+    onQuietChanged: if (quiet) closeMenus()
 
     function closeMenus() {
         for (const popup of [deskMenu, fileMenu, viewMenu].concat(programPopups))
             popup.close();
         volumePopup.close();
+        backgroundMenu.close();
+        // Nor does one open that a program was asked for.
+        activatedAt = 0;
+    }
+
+    // From where a program in the background was activated last, its number, and when that was.
+    property Item activatedFrom: null
+    property int activated: 0
+    property double activatedAt: 0
+
+    function activate(program: var, item: Item) {
+        activatedFrom = item;
+        activated = program.number;
+        activatedAt = Date.now();
+        background.ask("activate", { number: program.number });
+    }
+
+    Connections {
+        target: win.background
+        function onMenuWanted(number: int) {
+            const program = win.background.programs.find(one => one.number === number);
+            const since = Date.now() - win.activatedAt;
+            // Later the person does something else, and a menu would take what is typed.
+            if (program && number === win.activated && win.activatedFrom && !win.menuOpen && since >= 0 && since < 500)
+                win.openBackground(program, win.activatedFrom);
+        }
+    }
+
+    // Opens the menu of a program in the background, or the list when there is no program.
+    function openBackground(program: var, item: Item) {
+        hang(bar.openBackground === (program?.number ?? 0),
+            () => program ? backgroundMenu.openMenu(program, item) : backgroundMenu.openList(bar.backgroundRest, item));
     }
 
     // A menu that has left the bar must not stay on the screen.
@@ -101,11 +144,14 @@ PanelWindow {
         anchors.fill: parent
         focus: true
         Keys.forwardTo: open >= 0 ? [win.popups[open].keyTarget]
-            : volumePopup.visible ? [volumePopup.keyTarget] : []
+            : volumePopup.visible ? [volumePopup.keyTarget]
+            : backgroundMenu.visible ? [backgroundMenu.keyTarget] : []
         pixels: win.pixels
         menus: JSON.parse(win.titles)
         open: win.popups.findIndex(popup => popup.visible)
         openCell: volumePopup.visible ? "volume" : ""
+        background: win.background.programs
+        openBackground: backgroundMenu.visible ? backgroundMenu.from : null
         workspaces: Look.hides(win.settings.values, "workspaces") ? [] : workspaces.list
         cells: [
             { id: "doing", text: win.doing },
@@ -140,11 +186,12 @@ PanelWindow {
             workspaces.go(name);
         }
         onCellClicked: (id, item) => {
-            const again = volumePopup.visible;
+            if (id === "volume") {
+                win.hang(volumePopup.visible, () => volumePopup.openUnder(item));
+                return;
+            }
             win.closeRequested();
-            if (id === "volume" && !again)
-                volumePopup.openUnder(item);
-            else if (id === "layout")
+            if (id === "layout")
                 win.layouts.next();
             else if (id === "vpn")
                 win.start("mgem-vpn");
@@ -154,6 +201,24 @@ PanelWindow {
                 win.doingClicked();
         }
         onCellRightClicked: id => { if (id === "volume") win.status.toggleMute(); }
+        onBackgroundListRequested: item => win.openBackground(null, item)
+        onBackgroundClicked: (program, button, item) => {
+            if (!program)
+                return;
+            if (program.menu && (button === Qt.RightButton || (button === Qt.LeftButton && program.only))) {
+                win.openBackground(program, item);
+                return;
+            }
+            win.closeRequested();
+            if (button === Qt.LeftButton)
+                win.activate(program, item);
+            else if (button === Qt.MiddleButton)
+                win.background.ask("middle", { number: program.number });
+        }
+        onBackgroundTurned: (program, delta, sideways) => {
+            if (program)
+                win.background.ask("scroll", { number: program.number, delta: delta, sideways: sideways });
+        }
         onCellTurned: (id, steps) => { if (id === "volume") win.status.changeVolume(steps); }
     }
 
@@ -161,6 +226,13 @@ PanelWindow {
         id: volumePopup
         entry: win.status.output ?? null
         onAsked: changes => win.status.changeOutput(changes)
+    }
+
+    BackgroundMenu {
+        id: backgroundMenu
+        background: win.background
+        onActivated: program => win.activate(program, anchor.item)
+        most: Math.floor((win.screen.height - win.height - 40) / (Theme.barFontSize + 13))
     }
 
     component BarMenu: MenuPopup {

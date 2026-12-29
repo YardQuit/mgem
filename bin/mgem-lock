@@ -72,14 +72,18 @@ unset QT_QPA_PLATFORMTHEME
 # What a crash leaves on the disk could have the password in it.
 ulimit -c 0
 
+# Calls a function of mgem-shell. It must not hold the guard.
+tell() { timeout 3 quickshell ipc --path /usr/share/mgem/apps/shell.qml call power "$1" > /dev/null 2>&1 9>&-; }
+
 finish() {
     rm -f "$locked"
     hyprctl eval 'hl.config({ misc = { lockdead_screen_delay = 1000 } })' > /dev/null 2>&1
     # The next lock need not wait for this.
     exec 9>&-
-    [ "$1" = 0 ] && timeout 3 quickshell ipc --path /usr/share/mgem/apps/shell.qml call power unlocked > /dev/null 2>&1
+    [ "$1" = 0 ] && tell unlocked
     exit "$1"
 }
+tell locks &
 held=no
 tries=0
 while true; do

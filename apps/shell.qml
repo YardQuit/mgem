@@ -97,6 +97,7 @@ ShellRoot {
         doing: desktop?.doing ?? ""
         onDoingClicked: stopping.visible = desktop?.copying ?? false
         awake: idle.awake
+        quiet: passwords.asking || idle.locking
         onAwakeRequested: on => idle.awake = on
         drives: desktop?.drives ?? []
         onEjectRequested: drives => desktop?.eject(drives)
@@ -122,10 +123,7 @@ ShellRoot {
         id: passwords
         dark: idle.black
         // Nothing else is to want the keyboard then.
-        onAskingChanged: {
-            launcher.show(false);
-            menuBars.closeMenus();
-        }
+        onAskingChanged: launcher.show(false)
     }
 
     ProgramList { id: programs }
@@ -295,8 +293,15 @@ ShellRoot {
             return "ok";
         }
 
-        function unlocked(): string {
+        // Nothing that is open may have the keyboard when the lock screen goes. A key can lock without mgem-shell.
+        function locks(): string {
             launcher.show(false);
+            menuBars.closeMenus();
+            return "ok";
+        }
+
+        function unlocked(): string {
+            locks();
             idle.wake();
             return "ok";
         }

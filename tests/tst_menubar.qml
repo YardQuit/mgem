@@ -25,6 +25,9 @@ Item {
         onWorkspaceRequested: name => scene.log.push("workspace " + name)
         onCellRightClicked: id => scene.log.push("right " + id)
         onCellClicked: id => scene.log.push("click " + id)
+        onBackgroundClicked: (program, button) => scene.log.push("program " + program.key + " " + button)
+        onBackgroundTurned: (program, delta, sideways) => scene.log.push(`turned ${program.key} ${delta} ${sideways}`)
+        onBackgroundListRequested: scene.log.push("list")
         onCellTurned: (id, steps) => scene.log.push("turn " + id + " " + steps)
     }
 
@@ -89,6 +92,49 @@ Item {
             bar.openCell = "volume";
             verify(volume.lit, "while its slider is open");
             bar.openCell = "";
+        }
+
+        function programs(count) {
+            return Array.from({ length: count }, (_, i) => ({ number: i + 1, key: "p" + i, name: "Program " + i, place: "bar",
+                passive: false, attention: i === 1, sign: { drawing: "", picture: "" } }));
+        }
+
+        function test_background() {
+            const workspace = findChild(bar, "workspace1"), place = workspace.mapToItem(bar, 0, 0).x;
+            compare(findChild(bar, "background0"), null);
+            verify(!findChild(bar, "background-more").visible, "nothing is there for none");
+            bar.background = programs(6);
+            waitForPolish(bar.Window.window);
+            compare(workspace.mapToItem(bar, 0, 0).x, place, "the workspaces stay");
+            verify(findChild(bar, "background3") && !findChild(bar, "background4"));
+            compare(bar.backgroundRest.map(one => one.key), ["p4", "p5"]);
+            const one = findChild(bar, "background1");
+            verify(one.mapToItem(bar, one.width, 0).x < place);
+            compare(one.Accessible.name, "Program 1 wants attention");
+            mouseClick(one);
+            mouseClick(one, 5, 5, Qt.RightButton);
+            mouseClick(one, 5, 5, Qt.MiddleButton);
+            mouseWheel(one, 5, 5, 0, -120);
+            mouseWheel(one, 5, 5, 120, 0);
+            mouseClick(findChild(bar, "background-more"));
+            compare(scene.log.join(), "program p1 1,program p1 2,program p1 4,turned p1 -120 false,turned p1 120 true,list");
+            bar.openBackground = 2;
+            verify(one.lit);
+            bar.openBackground = null;
+            bar.background = [];
+        }
+
+        function test_background_gives_way_to_menus() {
+            const menus = Array.from(bar.menus);
+            bar.background = programs(4);
+            bar.menus = ["Desk", "File", "Edit", "A very long name", "Another long name", "And one more"];
+            waitForPolish(bar.Window.window);
+            const names = findChild(bar, "menu5"), shown = bar.background.length - bar.backgroundRest.length;
+            verify(shown < 4, "fewer are shown");
+            verify(findChild(bar, "background-more").mapToItem(bar, 0, 0).x > names.mapToItem(bar, names.width, 0).x);
+            bar.menus = menus;
+            tryVerify(() => bar.backgroundRest.length === 0);
+            bar.background = [];
         }
 
         function test_icon_of_a_text() {

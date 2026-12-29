@@ -24,6 +24,9 @@ const ownSize = { value: 0, from: 10, to: 20, off: true };
 // Hyprland's name of a pointing device. It comes from the hardware, and what uses it must take any character.
 const deviceName = /^[^\0]{1,200}$/;
 
+// What a program in the background is kept under: its id, or its name.
+const programKey = /^[^\x00-\x1f\x7f]{1,100}$/;
+
 // The settings that a pointing device can have of its own.
 const pointerRules = {
     name: { value: "", form: deviceName },
@@ -59,6 +62,12 @@ const settingRules = {
     documentFontSize: ownSize,
     // What is not shown in the menu bar. What is not named is shown, such as an applet that is new.
     barHidden: { value: "", form: barParts },
+    // Where the icons of programs in the background are, for those that are not in the menu bar: in the list behind
+    // its arrow, or nowhere.
+    background: {
+        value: [], most: 64,
+        each: { name: { value: "", form: programKey }, place: { value: "bar", form: /^(bar|list|hidden)$/ } }
+    },
     corners: { value: 9, from: 0, to: 20 },
     shadow: { value: 22, from: 0, to: 60 },
     iconSize: { value: 48, from: 32, to: 96 },
@@ -274,6 +283,21 @@ function hides(values, part) {
 function withPart(values, part, shown) {
     const others = values.barHidden.split(",").filter(other => other !== "" && other !== part);
     return (shown ? others : others.concat(part)).join(",");
+}
+
+/** Returns where the icon of a background program is: "bar", "list" for behind the arrow, or "hidden". */
+function placeOf(values, program) {
+    return values.background.find(one => one.name === program)?.place ?? "bar";
+}
+
+/**
+ * Returns `background` of the settings with another place for a program. The oldest choice gives way to one too
+ * many.
+ */
+function withPlace(values, program, place) {
+    const others = values.background.filter(one => one.name !== program);
+    return (place === "bar" ? others : others.concat({ name: program, place: place }))
+        .slice(-settingRules.background.most);
 }
 
 /** Whether a pointing device with this name can have settings of its own. */

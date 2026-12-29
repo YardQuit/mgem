@@ -220,6 +220,21 @@ Item {
             panel.applets = [];
         }
 
+        function test_programs_in_the_background() {
+            panel.background = [{ key: "steam", name: "Steam" }];
+            panel.values = Look.settings('{"background": [{"name": "discord", "place": "list"}]}').values;
+            waitForPolish(panel.Window.window);
+            verify(findChild(panel, "background-steam-bar").checked);
+            verify(findChild(panel, "background-discord-list").checked, "one that is not there now");
+            press("background-steam-hidden");
+            compare(scene.asked, { background: [{ name: "discord", place: "list" }, { name: "steam", place: "hidden" }] });
+            verify(panel.spotsIn(panel.sections[0], 0).some(spot => spot.name === "Steam in the background"), "the search finds it");
+            press("background-false");
+            compare(scene.asked, { barHidden: "background" });
+            verify(!findChild(panel, "background-steam-bar").visible, "nothing to choose while all are off");
+            panel.background = [];
+        }
+
         function test_a_slider_that_goes_below_zero() {
             panel.current = 1;
             const slider = findChild(panel, "pointerSpeed");

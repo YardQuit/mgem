@@ -2,6 +2,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Mgem.Background
 import Mgem.Fingers
 import Mgem.Hyprland
 import Mgem.Launcher
@@ -209,6 +210,7 @@ FrameWindow {
         colours: win.settings.colours
         themes: list.items
         applets: barApplets.found
+        background: backgroundPrograms.programs
         facts: system.facts
         naming: naming
         onNameAsked: name => naming.set(name)
@@ -264,6 +266,7 @@ FrameWindow {
     Tools { id: tools }
 
     AppletList { id: barApplets }
+    SeenPrograms { id: backgroundPrograms }
 
     TextBox {
         id: finder

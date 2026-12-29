@@ -11,6 +11,9 @@ Page {
     /*! The applets that are installed, by the names of their folders, as AppletList has them. */
     property var applets: []
 
+    /*! The programs that run or have run in the background, as SeenPrograms has them. */
+    property var background: []
+
     title: qsTr("Menu bar")
     words: qsTr("top panel hide show")
 
@@ -33,6 +36,32 @@ Page {
     Part { label: qsTr("Battery"); fullName: qsTr("Battery in the menu bar"); words: qsTr("power charge"); part: "battery" }
     Part { label: qsTr("Clock"); fullName: qsTr("Clock in the menu bar"); words: qsTr("time date"); part: "clock" }
     Part { label: qsTr("Stay awake"); fullName: qsTr("Stay awake in the menu bar"); words: qsTr("sleep"); part: "awake" }
+
+    Part {
+        label: qsTr("Background")
+        fullName: qsTr("Programs in the background")
+        words: qsTr("menu bar icons tray steam discord")
+        part: "background"
+    }
+
+    Repeater {
+        // One that a choice was made for is there too when it has not been seen for long.
+        model: page.background.concat(page.values.background
+            .filter(one => !page.background.some(seen => seen.key === one.name)).map(one => ({ key: one.name, name: one.name })))
+        SettingChoice {
+            required property var modelData
+            page: page
+            setting: "background-" + modelData.key
+            offered: !Look.hides(page.values, "background")
+            label: modelData.name
+            fullName: qsTr("%1 in the background").arg(modelData.name)
+            words: qsTr("menu bar icon tray")
+            chosen: Look.placeOf(page.values, modelData.key)
+            choices: [{ name: qsTr("In the bar"), value: "bar" }, { name: qsTr("Behind the arrow"), value: "list" },
+                { name: qsTr("Hidden"), value: "hidden" }]
+            ask: place => page.changed({ background: Look.withPlace(page.values, modelData.key, place) })
+        }
+    }
 
     Repeater {
         model: page.applets

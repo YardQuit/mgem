@@ -18,6 +18,8 @@ Item {
     property var colours: Look.theme("{}", false).values
     /*! The applets of the menu bar, as AppletList has them. */
     property var applets: []
+    /*! The programs that run or have run in the background, as SeenPrograms has them. */
+    property var background: []
     /*! The themes to choose from, as ThemeList has them. */
     property var themes: []
     /*! What is known of the computer, as SystemFacts has it. */
@@ -387,6 +389,7 @@ Item {
                 width: place.width
                 values: panel.values
                 applets: panel.applets
+                background: panel.background
                 pixels: panel.pixels
                 onChanged: changes => panel.changed(changes)
             }

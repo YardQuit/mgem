@@ -473,6 +473,44 @@ kept awake, and each applet, by the name of its folder. An applet that is off is
 One that is newly installed is shown. The menus stay, and so does the progress of a copy to the
 desktop, since a click there stops it.
 
+## Programs in the background
+
+Programs such as Steam, Discord or Nextcloud go on in the background when their window is closed. Their
+icons are in the menu bar, left of the workspaces and all in the colour of the text. At most four are
+shown, and fewer when the menus of the program in use need the room; the others are behind an arrow. A
+program that says it is not of interest now is there too. A dot means that a program wants attention.
+
+The left button does what the program does, such as opening its window, and the right button opens its
+menu. The middle button and the wheel are passed on to the program. A menu in a menu, marked `>`, takes
+its place, and the line at the top leads back; the Right and Left keys do the same. The left button also
+opens the menu where a program knows nothing else to do. A menu that changes while the pointer is in it
+stays as it was until the pointer leaves, and a click goes to the line that you see or to none. An icon
+that would be only a spot in one colour is replaced by the first letter of the program's name.
+
+"Menu bar", under Appearance in the Control Panel, switches them off altogether. For each program that
+runs or has run in the background it also has whether its icon is in the bar, behind the arrow or
+nowhere. With all of them off, programs find no place for an icon, and it is up to each of them whether
+it then ends with its window.
+
+What programs say of themselves is read by a process of its own, which hands on only short names,
+menus and finished pictures. Names and menus are cut to a length that can be shown, a program has at
+most four icons, and its pictures are read in a sandbox, also those from the icon theme. No program gets
+a second icon in the bar before every other one has its first. When that process ends it is started
+again, and when it hangs too, which is noticed at the next click or within about a minute. That is done
+five times in ten minutes at most; after that the icons stay away until you log in again or switch
+Background off and on.
+
+No menu of the bar opens while a password is asked for or the screen is being locked, and one that is
+open closes. A program that opens its menu for the left button has half a second for it.
+
+An icon and a name are no proof of which program it is. The name comes from the program's .desktop file,
+or else from what it says of itself, and the program is known by the file that runs. A program from
+Flatpak cannot change that, but any other can run under the name of another one. Do not type a
+password because an icon looks like that of a program you trust.
+
+The icons use KDE's StatusNotifierItem, which nearly all programs speak. Very old ones that only know
+the way of X11 are not shown.
+
 ## Firewall, SSH and users
 
 These are windows of their own too, in the Control Panel under Security. Changes

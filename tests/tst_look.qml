@@ -11,7 +11,7 @@ TestCase {
     function test_empty_settings_are_the_usual_ones() {
         const found = Look.settings("{}");
         compare(found.values, { theme: "st-green", dark: false, font: "Cascadia Mono NF", fontSize: 14, barFont: "", barFontSize: 0, terminalFont: "",
-            terminalFontSize: 0, fixedFont: "", fixedFontSize: 0, documentFont: "", documentFontSize: 0, barHidden: "", corners: 9, shadow: 22,
+            terminalFontSize: 0, fixedFont: "", fixedFontSize: 0, documentFont: "", documentFontSize: 0, barHidden: "", background: [], corners: 9, shadow: 22,
             iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, stripWindows: 2, stripScreens: [], titleStyle: "lines", tiledTitleStyle: "ink", activeFrame: true, frameColour: "theme", otherFrames: "theme", deskColour: "theme", textWrap: true, textNumbers: true,
             frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", fileOrder: "name", oneClick: false, clickFocus: true, browserTitle: true, ownClose: true, dimOthers: 0, volumeStep: 2, pointerSpeed: 0,
             pointerAcceleration: true, leftHanded: false, pointers: [], hidePointer: 0, hidePointerTyping: false, mouseNatural: false,
@@ -39,6 +39,24 @@ TestCase {
         compare(found.problems.length, 0);
         compare(found.values.barFontSize, 0);
         compare(Look.settings('{"fontSize": 0}').values.fontSize, 10, "but not that of the system");
+    }
+
+    function test_places_of_background_programs() {
+        let values = Look.settings("{}").values;
+        compare(Look.placeOf(values, "steam"), "bar", "one that is new is shown");
+        const put = (program, place) => values = Look.settings(JSON.stringify({
+            background: Look.withPlace(values, program, place) })).values;
+        put("steam", "list");
+        put("discord", "hidden");
+        compare([Look.placeOf(values, "steam"), Look.placeOf(values, "discord")], ["list", "hidden"]);
+        put("steam", "bar");
+        compare(values.background, [{ name: "discord", place: "hidden" }], "the usual place is not kept");
+        for (let i = 0; i < 70; i++)
+            put("p" + i, "hidden");
+        compare([values.background.length, Look.placeOf(values, "p69"), Look.placeOf(values, "discord")], [64, "hidden", "bar"]);
+        compare(Look.settings('{"background": [{"name": "a", "place": "../x"}, {"name": "b\\nc"}, 4, null]}').values.background,
+            [{ name: "a", place: "bar" }]);
+        compare(Look.settings('{"background": "all"}').values.background, []);
     }
 
     function test_parts_of_the_menu_bar() {
