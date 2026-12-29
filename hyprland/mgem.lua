@@ -15,6 +15,7 @@ local look = {
     font = "Cascadia Mono NF", font_size = 14,
     corners = 9, gap = 10, shadow = 22,
     strip_titles = true, grid_titles = true, active_frame = true, frame_width = 3,
+    strip_windows = 2, strip_screens = {},
     click_focus = true, dim_others = 0,
     pointer_speed = 0, pointer_acceleration = true, left_handed = false,
     hide_pointer = 0, hide_pointer_typing = false, mouse_natural = false,
@@ -109,6 +110,7 @@ hl.config({
     },
     animations = { enabled = false },
     dwindle = { preserve_split = true },
+    scrolling = { column_width = 1 / look.strip_windows }, -- modes.lua has the screens with a number of their own
     misc = {
         force_default_wallpaper = 0,
         disable_hyprland_logo = true,

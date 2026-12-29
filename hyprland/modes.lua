@@ -72,14 +72,101 @@ local function screen_of(workspace)
     return screen and screen.name ~= "FALLBACK" and screen.name or nil
 end
 
+-- How many windows stand side by side in a strip on the screen with this name.
+local function count_for(screen)
+    return look.strip_screens[screen] or look.strip_windows
+end
+
+-- A tiled window in a strip is tagged with the number that its width was made for, so that a
+-- change of the number, or of the screen, is seen also after a reload.
+local function mark(window, count)
+    local wanted = "mgem-share_" .. count
+    for _, found in ipairs(window.tags or {}) do
+        if found:match("^mgem%-share_") and found ~= wanted then
+            hl.dispatch(hl.dsp.window.tag({ tag = "-" .. found, window = window }))
+        end
+    end
+    tag(window, wanted)
+end
+
+-- Returns the windows that stand in the strip of a workspace, if it is one.
+local function strip_of(name)
+    local found = {}
+    if chosen[name] ~= "strip" then return found end
+    for _, window in ipairs(hl.get_workspace_windows(name)) do
+        if not window.floating and window.layout and window.layout.column then found[#found + 1] = window end
+    end
+    return found
+end
+
+-- Runs layout messages on the strip that a window is in. Hyprland takes them only for the
+-- workspace and window in use, so the keyboard goes there and back before anything is drawn.
+local function tell_strip(window, messages)
+    local used, monitor = hl.get_active_window(), hl.get_active_monitor()
+    local workspace = window.workspace
+    local shown = workspace.monitor.active_workspace
+    hl.dispatch(hl.dsp.focus({ window = window }))
+    for _, message in ipairs(messages) do hl.dispatch(hl.dsp.layout(message)) end
+    if shown and shown.id ~= workspace.id then hl.dispatch(hl.dsp.focus({ workspace = shown.id })) end
+    if monitor and monitor.name ~= workspace.monitor.name then
+        hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
+    end
+    if used then hl.dispatch(hl.dsp.focus({ window = used })) end
+end
+
+-- The width of one column of `count`, as a layout message takes it.
+local function part(count)
+    return string.format("colresize %.6f", 1 / count)
+end
+
+-- Gives the windows of a strip the same width: as many as the screen's number are seen whole. With
+-- fewer windows they share the screen, or with `keep` have the width that they will have with more.
+local function equalize(name, keep)
+    local windows = strip_of(name)
+    if #windows == 0 then return end
+    local columns, count = {}, 0
+    for _, window in ipairs(windows) do
+        local index = window.layout.column.index
+        if not columns[index] then columns[index], count = true, count + 1 end
+    end
+    local wanted = count_for(windows[1].monitor.name)
+    local seen = windows[1].workspace.last_window
+    if not seen or seen.floating then seen = windows[1] end
+    -- "fit all" shows the strip from its start. From there a fit of one column leaves none cut.
+    local messages = { "fit all" }
+    if keep or count > wanted then
+        local width = part(wanted)
+        messages = { "fit all", (width:gsub("colresize", "colresize all")), width }
+    end
+    tell_strip(seen, messages)
+    for _, window in ipairs(windows) do mark(window, wanted) end
+end
+
+-- Gives every strip whose number is no longer the one that its widths were made for new widths.
+local function follow()
+    for workspace = 1, last do
+        local name = tostring(workspace)
+        for _, window in ipairs(strip_of(name)) do
+            if not has_tag(window, "mgem-share_" .. count_for(window.monitor.name)) then
+                equalize(name)
+                break
+            end
+        end
+    end
+end
+
 -- Gives Hyprland its rules for a workspace. A rule with the same name is replaced.
 local function set_rules(workspace)
     local mode = chosen[workspace]
     local clean = (mode == "strip" and not look.strip_titles) or (mode == "grid" and not look.grid_titles)
     -- Windows that meet have square corners, and would cast their shadows on each other.
     local meet = mode ~= "desktop" and look.gap == 0
+    -- A strip has the inner gap at both sides of a column, the outermost ones too, so the outer gap
+    -- is less there. What is left of it is the gap at the edge of the screen.
+    local side = mode == "strip" and look.gap - math.floor(look.gap / 2) or look.gap
     hl.workspace_rule({
         workspace = workspace,
+        gaps_out = { top = look.gap, right = side, bottom = look.gap, left = side },
         layout = layouts[mode],
         default = workspace == "1",
         persistent = usual[workspace] ~= nil,
@@ -221,6 +308,13 @@ function modes.set(mode, workspace)
     set_rules(name)
     hl.dispatch(hl.dsp.event("mgem-modes")) -- for Modes.qml, which reads the file again
     for _, window in ipairs(hl.get_workspace_windows(name)) do settle(window) end
+    -- Hyprland lays them out with the widths that they had when they opened.
+    equalize(name, true)
+end
+
+--- Gives the windows on the strip in use the same width again.
+function modes.share()
+    equalize(hl.get_active_workspace().name)
 end
 
 --- Goes from Desktop to Strip, to Grid and back to Desktop.
@@ -253,9 +347,37 @@ function modes.start(file, values)
         if numbered and not has_tag(window, "mgem-laid-out") then tag(window, "mgem-small") end
     end)
     hl.on("window.open", show_title)
+
+    -- A screen with a number of its own has a width for new windows of its own.
+    for screen, count in pairs(look.strip_screens) do
+        hl.window_rule({ name = "strip-" .. screen, match = { workspace = "m[" .. screen .. "]" },
+            scrolling_width = 1 / count })
+    end
+    hl.on("window.open", function(window)
+        if window.workspace and chosen[window.workspace.name] == "strip" and not window.floating then
+            mark(window, count_for(window.monitor.name))
+        end
+    end)
+    -- The number may have changed with the reload that runs this, and a screen that comes or goes takes
+    -- workspaces with it. Hyprland has done with either a moment later.
+    local function later() hl.timer(follow, { timeout = 200, type = "oneshot" }) end
+    -- "Hyprland --verify-config" says this too and crashes on a timer. It has no windows.
+    hl.on("config.reloaded", function() if #hl.get_windows() > 0 then later() end end)
+    hl.on("monitor.added", later)
+    hl.on("monitor.removed", later)
+    hl.on("workspace.move_to_monitor", later)
     -- Hyprland gives the window a place of its own right after this event.
     hl.on("window.move_to_workspace", function(window)
-        hl.timer(function() settle(window) end, { timeout = 1, type = "oneshot" })
+        hl.timer(function()
+            settle(window)
+            -- In a strip it has the width that it opened with, which may be another screen's.
+            local workspace = window.workspace
+            if workspace and chosen[workspace.name] == "strip" and not window.floating then
+                local count = count_for(window.monitor.name)
+                tell_strip(window, { part(count) })
+                mark(window, count)
+            end
+        end, { timeout = 1, type = "oneshot" })
     end)
 end
 

@@ -31,13 +31,21 @@ with MGEM installed, for testing. `packaging/build-rpm.sh` builds the package.
 Each workspace has a mode, which is kept for the next session:
 
 - Desktop: windows float.
-- Strip: windows stand in a row that scrolls.
+- Strip: windows stand in a row that scrolls, two side by side on the screen.
 - Grid: windows share the screen.
 
 Workspace 1 starts as a desktop, 2 as a strip, 3 as a grid and the others, up to 9,
 as desktops. The View menu changes the mode, and so do Super+M and, in a terminal,
 `mgem mode grid`. Super+B or `mgem titles` hides the title bars in a strip or a grid; the
 active window then has a coloured frame, and the others a grey one.
+
+How many windows stand side by side in Strip is set in the Control Panel, under Appearance,
+Windows: from 1 to 6, and 2 at first. With several screens, each can have a number of its
+own, which it keeps while it is not connected. A window that is alone fills the screen; with
+fewer windows than the number, each has the width that it will have when more open. A new
+number holds at once for the windows that are open: as many as the number are then seen
+whole, and fewer share the screen. Super+W, or "Same width" in the View menu, does the same
+on the strip in use, also for windows whose size was changed by hand.
 
 Other programs get the same title, close and full boxes and sizer from `mgem-frame`, a
 plugin for Hyprland with a package of its own. A program that can only draw its own title
@@ -59,6 +67,7 @@ end
 | Super+Shift+arrows  | Move the window                 |
 | Super+Ctrl+arrows   | Change its size                 |
 | Super+Q             | Close it                        |
+| Super+W             | Same width in Strip             |
 | Super+Space         | Start a program by its name     |
 | Super+A             | Show all programs in a window   |
 | Super+Escape        | Lock the screen                 |

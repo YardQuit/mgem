@@ -52,6 +52,7 @@ Item {
     SignalSpy { id: profileAsks; target: panel; signalName: "profileAsked" }
     SignalSpy { id: deviceAsks; target: panel; signalName: "deviceRequested" }
     SignalSpy { id: layoutAsks; target: panel; signalName: "layoutRequested" }
+    SignalSpy { id: stripAsks; target: panel; signalName: "stripScreenRequested" }
     SignalSpy { id: pointerAsks; target: panel; signalName: "pointerRequested" }
     SignalSpy { id: programAsks; target: panel; signalName: "programRequested" }
     SignalSpy { id: toolAsks; target: panel; signalName: "toolAsked" }
@@ -66,6 +67,7 @@ Item {
             scene.asked = {};
             panel.values = Look.settings("{}").values;
             panel.pointers = [];
+            panel.screens = [];
             panel.showPointer("");
             panel.stopFinding();
             panel.current = 0;
@@ -585,6 +587,45 @@ Item {
             panel.showPointer("");
             panel.pointers = mice;
             compare(findChild(panel, "device").text, "B Pad", "the first with its own is shown");
+        }
+
+        readonly property var twoScreens: [{ name: "eDP-1", title: "Own screen" }, { name: "DP-1", title: "Big screen" }]
+            .map(screen => Object.assign({ width: 1920, height: 1080, modes: [],
+                wanted: { on: true, mode: "preferred", scale: 1, turn: 0, x: null, y: null } }, screen))
+
+        function test_windows_side_by_side_in_strip() {
+            panel.current = 0;
+            panel.screens = [twoScreens[0]];
+            verify(!findChild(panel, "stripScreen").visible, "with one screen there is only the one line");
+            findChild(panel, "stripWindows").forceActiveFocus();
+            keyClick(Qt.Key_Right);
+            compare(scene.asked, { stripWindows: 3 });
+            compare(searched("side by side in strip"), ["Windows side by side in Strip: Appearance, Windows"]);
+        }
+
+        function test_a_number_for_one_screen() {
+            panel.current = 0;
+            panel.screens = twoScreens;
+            compare(findChild(panel, "stripScreen").text, "Own screen");
+            verify(!findChild(panel, "stripOwnLine").visible);
+            stripAsks.clear();
+            press("stripScreen");
+            compare(stripAsks.count, 1);
+            panel.showStripScreen("DP-1");
+            press("stripOwn-true");
+            compare(scene.asked, { stripScreens: [{ name: "DP-1", windows: 2 }] }, "it begins with the one for all");
+            findChild(findChild(panel, "stripOwnLine"), "stripWindows").forceActiveFocus();
+            keyClick(Qt.Key_Right);
+            compare(scene.asked, { stripScreens: [{ name: "DP-1", windows: 3 }] });
+            compare(panel.values.stripWindows, 2);
+            compare(Look.settings(JSON.stringify(panel.values)).problems.length, 0);
+            panel.screens = [twoScreens[0]];
+            verify(findChild(panel, "stripScreen").visible, "a screen that is away keeps its number");
+            panel.showStripScreen("DP-1");
+            verify(findChild(panel, "stripScreenAway").visible);
+            press("stripOwn-false");
+            compare(scene.asked, { stripScreens: [] });
+            verify(!findChild(panel, "stripScreen").visible);
         }
 
         function test_slider_steps() {

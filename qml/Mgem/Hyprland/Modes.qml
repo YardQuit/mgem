@@ -32,6 +32,12 @@ Scope {
             Hyprland.dispatch(`function() mgem.set("${mode}", "${name}") end`);
     }
 
+    /*! Gives the windows on the strip in use the same width again. */
+    function share() {
+        if (running)
+            Hyprland.dispatch("function() mgem.share() end");
+    }
+
     /*! Ends the session. */
     function logOut() {
         if (running)

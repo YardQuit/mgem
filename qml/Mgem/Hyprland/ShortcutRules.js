@@ -23,7 +23,7 @@ const limit = 6;
 const usual = Object.assign(single({
     terminal: "SUPER + Return", launch: "SUPER + Space", programs: "SUPER + A", files: "SUPER + F",
     control: "SUPER + C",
-    close: "SUPER + Q", mode: "SUPER + M", titles: "SUPER + B",
+    close: "SUPER + Q", mode: "SUPER + M", titles: "SUPER + B", share: "SUPER + W",
     lock: "SUPER + Escape", leave: "SUPER + SHIFT + E",
     louder: "XF86AudioRaiseVolume", quieter: "XF86AudioLowerVolume", mute: "XF86AudioMute",
     microphone: "XF86AudioMicMute", brighter: "XF86MonBrightnessUp", darker: "XF86MonBrightnessDown"

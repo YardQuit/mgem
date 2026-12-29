@@ -19,6 +19,7 @@ function look(values, colours, computer) {
     const colour = value => `"${value.slice(1)}"`;
     const pointers = values.pointers.map(own => `{ name = ${quoted(own.name)}, speed = ${own.pointerSpeed}, `
         + `acceleration = ${own.pointerAcceleration}, left_handed = ${own.leftHanded}, natural = ${own.natural} }`);
+    const screens = values.stripScreens.map(own => `[${quoted(own.name)}] = ${own.windows}`);
     const frame = Settings.Look.colourOf("frameColour", values.frameColour, colours);
     const title = style => `"${Toolkit.Titles.described(style, Object.assign({}, colours, { frame: frame }))}"`;
     const rows = [
@@ -28,6 +29,7 @@ function look(values, colours, computer) {
         ["font", `"${values.font}"`], ["font_size", values.fontSize],
         ["corners", values.corners], ["gap", values.gap], ["shadow", values.shadow],
         ["strip_titles", values.stripTitles], ["grid_titles", values.gridTitles],
+        ["strip_windows", values.stripWindows], ["strip_screens", `{ ${screens.join(", ")} }`],
         ["title_style", title(values.titleStyle)], ["tiled_title_style", title(values.tiledTitleStyle)],
         ["active_frame", values.activeFrame], ["frame_width", values.frameWidth],
         ["click_focus", values.clickFocus], ["dim_others", values.dimOthers],

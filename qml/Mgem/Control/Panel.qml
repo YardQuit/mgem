@@ -34,6 +34,10 @@ Item {
     readonly property alias pointer: pointer.device
     /*! Whether the page for the pointer is shown. */
     readonly property bool pointersShown: pointer.visible
+    /*! The screen whose number of windows in Strip is shown, or undefined. */
+    readonly property alias stripScreen: windows.place
+    /*! The screens that have or can have a number of their own, each with its \c name and \c title. */
+    readonly property alias stripScreens: windows.places
     /*! The connected screens, as ScreenRules.connected returns them. */
     property var screens: []
     /*! Why the screens were not changed, or empty. */
@@ -88,6 +92,8 @@ Item {
     signal layoutRequested
     /*! Another pointing device is to be chosen from the list. */
     signal pointerRequested
+    /*! Another screen's number of windows in Strip is to be shown, chosen from the list. */
+    signal stripScreenRequested
     /*! A folder with pictures is to be shown, to choose a wallpaper from. */
     signal picturesRequested
     /*! Another resolution for \l screen is to be chosen from the list. */
@@ -131,6 +137,11 @@ Item {
     /*! Shows the settings of the pointing device with this \a name. */
     function showPointer(name: string) {
         pointer.show(name);
+    }
+
+    /*! Shows the number of windows in Strip of the screen with this \a name. */
+    function showStripScreen(name: string) {
+        windows.show(name);
     }
 
     /*! Takes the keyboard, for a setting to be searched for. */
@@ -386,8 +397,10 @@ Item {
                 width: place.width
                 values: panel.values
                 colours: panel.colours
+                screens: panel.screens
                 pixels: panel.pixels
                 onColourRequested: setting => panel.colourRequested(setting)
+                onScreenRequested: panel.stripScreenRequested()
                 onChanged: changes => panel.changed(changes)
             }
 

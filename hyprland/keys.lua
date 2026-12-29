@@ -11,6 +11,7 @@ for name, wanted in pairs({
     terminal = "SUPER + Return", launch = "SUPER + Space", programs = "SUPER + A", files = "SUPER + F",
     control = "SUPER + C",
     close = "SUPER + Q", mode = "SUPER + M", titles = "SUPER + B",
+    share = "SUPER + W",
     lock = "SUPER + Escape", leave = "SUPER + SHIFT + E",
     louder = "XF86AudioRaiseVolume", quieter = "XF86AudioLowerVolume", mute = "XF86AudioMute",
     microphone = "XF86AudioMicMute", brighter = "XF86MonBrightnessUp", darker = "XF86MonBrightnessDown",
@@ -32,6 +33,7 @@ local actions = {
     close = { hl.dsp.window.close() },
     mode = { function() mgem.next() end },
     titles = { run("mgem titles") },
+    share = { function() mgem.share() end },
     leave = { hl.dsp.exit() },
     -- On a locked screen too: it brings back a lock screen that has gone.
     lock = { run("mgem-lock"), { locked = true } },

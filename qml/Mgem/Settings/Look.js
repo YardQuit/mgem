@@ -33,6 +33,14 @@ const pointerRules = {
     natural: { value: false }
 };
 
+// How many windows stand side by side in Strip, on all screens and on one with a number of its own.
+const stripWindows = { value: 2, from: 1, to: 6 };
+// A screen is known by the name that screens.json has it by.
+const screenRules = {
+    name: { value: "", form: /^[A-Za-z0-9_.-]{1,64}$/ },
+    windows: stripWindows
+};
+
 const settingRules = {
     theme: { value: "st-green", form: themeId },
     dark: { value: false },
@@ -58,6 +66,9 @@ const settingRules = {
     gap: { value: 10, from: 0, to: 32 },
     stripTitles: { value: true },
     gridTitles: { value: true },
+    stripWindows: stripWindows,
+    // The screens whose number is not the one above, by name.
+    stripScreens: { value: [], each: screenRules, most: 16 },
     // The title of the active window: in Desktop, also of dialogs and accessories, and in Strip and Grid.
     titleStyle: { value: "lines", form: titleStyle },
     tiledTitleStyle: { value: "ink", form: titleStyle },

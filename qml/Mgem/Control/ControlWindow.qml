@@ -35,8 +35,8 @@ FrameWindow {
     /*! Why the last change could not be saved, or empty. */
     property string problem: ""
     /*!
-        What is being chosen in place of the pages: "font", "layout", "mode", "output", "input", "pointer", "program",
-        "zone", "region" or "computerRegion" from a list, or the "colour" for the setting \l colouring, or empty.
+        What is being chosen in place of the pages: "font", "layout", "mode", "output", "input", "pointer", "stripScreen",
+        "program", "zone", "region" or "computerRegion" from a list, or the "colour" for the setting \l colouring, or empty.
     */
     property string choosing: ""
     property string colouring: "frameColour"
@@ -91,6 +91,11 @@ FrameWindow {
         }
         if (choosing === "pointer") {
             panel.showPointer(value);
+            choosing = "";
+            return;
+        }
+        if (choosing === "stripScreen") {
+            panel.showStripScreen(value);
             choosing = "";
             return;
         }
@@ -168,6 +173,7 @@ FrameWindow {
         : choosing === "mode" ? qsTr("Control Panel/Resolution/")
         : choosing === "output" ? qsTr("Control Panel/Output/")
         : choosing === "pointer" ? qsTr("Control Panel/Pointing device/")
+        : choosing === "stripScreen" ? qsTr("Control Panel/Screen/")
         : choosing === "program" ? qsTr("Control Panel/Default program/")
         : choosing === "region" ? qsTr("Control Panel/Region/")
         : choosing === "computerRegion" ? qsTr("Control Panel/Region of the computer/")
@@ -222,6 +228,7 @@ FrameWindow {
         onLayoutRequested: win.choose("layout")
         pointers: pointers.devices
         onPointerRequested: win.choose("pointer")
+        onStripScreenRequested: win.choose("stripScreen")
         screens: screenList.screens
         sound: sound
         power: power
@@ -282,10 +289,11 @@ FrameWindow {
         items: win.searching ? Search.found(win.searched, finder.text) : win.choosingDevice
             ? sound[win.choosing + "s"].map(device => ({ name: device.title, value: String(device.id) }))
             : ({ font: win.fonts, layout: win.layouts, mode: win.modes, program: defaults.found?.[win.purpose].choices ?? [],
-                pointer: pointers.devices.map(device => ({ name: device.title, value: device.name })) })[win.choosing] ?? []
+                pointer: pointers.devices.map(device => ({ name: device.title, value: device.name })),
+                stripScreen: panel.stripScreens.map(screen => ({ name: screen.title, value: screen.name })) })[win.choosing] ?? []
         current: win.choosingDevice ? String(sound[win.choosing]?.id ?? "")
             : ({ font: panel.values[win.fontSetting], mode: panel.screen?.wanted.mode,
-                pointer: panel.pointer?.name, program: defaults.found?.[win.purpose].usual, zone: time.zone,
+                pointer: panel.pointer?.name, stripScreen: panel.stripScreen?.name, program: defaults.found?.[win.purpose].usual, zone: time.zone,
                 region: panel.values.region, computerRegion: computerRegion.region })[win.choosing] ?? ""
         pixels: win.pixels
         onChosen: value => win.pick(value)

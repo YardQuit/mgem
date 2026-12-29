@@ -12,7 +12,7 @@ TestCase {
         const found = Look.settings("{}");
         compare(found.values, { theme: "st-green", dark: false, font: "Cascadia Mono NF", fontSize: 14, barFont: "", barFontSize: 0, terminalFont: "",
             terminalFontSize: 0, fixedFont: "", fixedFontSize: 0, documentFont: "", documentFontSize: 0, barHidden: "", corners: 9, shadow: 22,
-            iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, titleStyle: "lines", tiledTitleStyle: "ink", activeFrame: true, frameColour: "theme", otherFrames: "theme", deskColour: "theme", textWrap: true, textNumbers: true,
+            iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, stripWindows: 2, stripScreens: [], titleStyle: "lines", tiledTitleStyle: "ink", activeFrame: true, frameColour: "theme", otherFrames: "theme", deskColour: "theme", textWrap: true, textNumbers: true,
             frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", fileOrder: "name", oneClick: false, clickFocus: true, browserTitle: true, ownClose: true, dimOthers: 0, volumeStep: 2, pointerSpeed: 0,
             pointerAcceleration: true, leftHanded: false, pointers: [], hidePointer: 0, hidePointerTyping: false, mouseNatural: false,
             padNatural: true, padTap: true, padDrag: true, padDragLock: false, padOffTyping: true, repeatDelay: 600,
@@ -130,6 +130,7 @@ TestCase {
         verify(text.includes('    paper = "ffffff",\n'));
         verify(text.includes('    font = "Cascadia Mono NF",\n    font_size = 14,\n'));
         verify(text.includes("    strip_titles = true,\n"));
+        verify(text.includes("    strip_windows = 2,\n    strip_screens = {  },\n"));
         verify(text.endsWith("}\n"));
     }
 
@@ -138,7 +139,22 @@ TestCase {
         const text = Config.look(Look.settings(JSON.stringify({ gap: bad, corners: bad, layouts: bad, capsLock: bad })).values,
             Look.theme(JSON.stringify({ light: { ink: bad, desk: "#00000\n" } }), false).values, computer);
         verify(!text.includes("execute"));
-        compare(text.split("\n").length, 40);
+        compare(text.split("\n").length, 42);
+    }
+
+    function test_windows_side_by_side_on_a_screen() {
+        const found = Look.settings(JSON.stringify({ stripWindows: 9, stripScreens: [{ name: "DP-1", windows: 3 },
+            { name: "eDP-1", windows: 0 }, { name: 'x"] = os.exit() --', windows: 2 }, { name: "DP-1", windows: 4 }] }));
+        compare(found.values.stripWindows, 6);
+        compare(found.values.stripScreens, [{ name: "DP-1", windows: 3 }, { name: "eDP-1", windows: 1 }]);
+        verify(found.problems.length >= 3);
+        const many = Array.from({ length: 20 }, (_, number) => ({ name: "DP-" + number, windows: 3 }));
+        compare(Look.settings(JSON.stringify({ stripScreens: many })).values.stripScreens.length, 16);
+        const text = Config.look(found.values, Look.theme("{}", false).values, computer);
+        verify(text.includes('    strip_screens = { ["DP-1"] = 3, ["eDP-1"] = 1 },\n'));
+        const kept = Look.changed('{"stripScreens": [{"name": "DP-1", "windows": 3, "later": 1}]}',
+            { stripScreens: [{ name: "DP-1", windows: 4 }] });
+        compare(JSON.parse(kept).stripScreens, [{ name: "DP-1", windows: 4, later: 1 }]);
     }
 
     function test_desk_colour() {

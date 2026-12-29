@@ -101,6 +101,13 @@ TestCase {
         compare(Rules.holder(Rules.all(saved, JSON.stringify([bind])), "SUPER + D", ""), null, "a session that still has it");
     }
 
+    function test_the_key_for_the_same_width() {
+        compare(Rules.usual.share, ["SUPER + W"]);
+        compare(Object.keys(Rules.usual).filter(name => Rules.usual[name].includes("SUPER + W")), ["share"]);
+        compare(Rules.read('{"own": [{"keys": "SUPER + W", "command": "mine"}]}').keys, { share: [] },
+            "one's own keys stay");
+    }
+
     function test_no_code_gets_into_the_lua() {
         const text = Rules.lua(Rules.read(JSON.stringify({ keys: { files: '", x = "' }, own: [{ keys: "SUPER + T", command: 'a "b" \\' }] })));
         verify(text.includes('files = "SUPER + F",'));

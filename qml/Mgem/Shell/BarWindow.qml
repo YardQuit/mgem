@@ -286,6 +286,12 @@ PanelWindow {
             checked: !ModeRules.isClean(win.mode, win.settings.values)
             onTriggered: win.settings.save({ [win.titleSetting]: !checked })
         },
+        MenuItem {
+            text: qsTr("Same width")
+            keys: win.keysOf.share
+            enabled: win.mode === "strip"
+            onTriggered: win.modes.share()
+        },
         MenuItem { line: true }
     ]
     readonly property list<MenuItem> fileItems: [
