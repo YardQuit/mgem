@@ -4,7 +4,9 @@
 
 frame.py window KIND TITLE [WIDTH HEIGHT]
     Opens a window: "gtk3" or "gtk4" with nothing said about its frame, "header3" or "header4" with
-    GTK's own header bar, "adwaita", or "qt". WIDTH and HEIGHT are 400 and 200 if they are left out.
+    GTK's own header bar, "adwaita", or "qt". "toolbar" is made as Gliff is: its header bar has no title and
+    no buttons, and is gone on the full screen. APP_ID in the environment is the program's name.
+    WIDTH and HEIGHT are 400 and 200 if they are left out.
     A dialog of a window is "dialog", and "menu X Y" a menu of X11 at a place of the screen. Any of the GTK 3 ones is an X11 program with GDK_BACKEND=x11.
 frame.py same PICTURE WIDTH HEIGHT X Y OTHER_X OTHER_Y
     Compares two parts of a picture and prints how many of their pixels differ clearly.
@@ -14,6 +16,7 @@ frame.py room PICTURE X Y DESK
 frame.py colour PICTURE X Y
     Prints the colour of a pixel, as six hexadecimal digits.
 """
+import os
 import sys
 
 import gi
@@ -21,15 +24,19 @@ import gi
 
 def gtk(kind, title, width, height):
     """Shows a GTK window until it is closed."""
-    version = "4.0" if kind in ("gtk4", "header4", "adwaita") else "3.0"
+    version = "4.0" if kind in ("gtk4", "header4", "adwaita", "toolbar") else "3.0"
     gi.require_version("Gtk", version)
-    from gi.repository import GLib, Gtk
+    from gi.repository import GLib
+    # GTK 3 reads the name as it is imported.
+    GLib.set_prgname(os.environ.get("APP_ID", "frame.py"))
+    from gi.repository import Gtk
     loop = GLib.MainLoop()
-    if kind == "adwaita":
+    if kind in ("adwaita", "toolbar"):
         gi.require_version("Adw", "1")
         from gi.repository import Adw
         Adw.init()
-        window = Adw.Window(title=title, content=Adw.HeaderBar())
+        window = Adw.Window(title=title)
+        window.set_content(Adw.HeaderBar() if kind == "adwaita" else toolbar(window))
     else:
         if version == "4.0":
             Gtk.init()
@@ -48,6 +55,24 @@ def gtk(kind, title, width, height):
         ask.set_default_size(200, 100)
         GLib.timeout_add(300, lambda: ask.show_all())
     loop.run()
+
+
+def toolbar(window):
+    """Returns contents with a header bar like Gliff's over a dark picture."""
+    from gi.repository import Adw, Gtk
+    header = Adw.HeaderBar(show_title=False, decoration_layout="")
+    header.pack_start(Gtk.Entry(placeholder_text="user@host"))
+    full = Gtk.Button(icon_name="view-fullscreen-symbolic")
+    full.connect("clicked", lambda *_: window.fullscreen())
+    header.pack_end(full)
+    colour = Gtk.CssProvider()
+    colour.load_from_string(".video { background: #203040; }")
+    Gtk.StyleContext.add_provider_for_display(window.get_display(), colour, 800)
+    content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    content.append(header)
+    content.append(Gtk.Box(vexpand=True, css_classes=["video"]))
+    window.connect("notify::fullscreened", lambda *_: header.set_visible(not window.is_fullscreen()))
+    return content
 
 
 def menu(x, y):

@@ -61,6 +61,9 @@ class Frame : public IHyprWindowDecoration {
         SP<Render::ITexture> texture;
     };
 
+    /// What a window rule of the plugin says for the window, or nullptr if none does.
+    const std::string* ruled(Desktop::Rule::CWindowRuleEffectContainer::storageType rule) const;
+
     Measures::Form  wantedForm() const;
     Measures::Parts parts(const Render::SWindowRenderPresentation& presentation, const PHLMONITOR& monitor,
                           Measures::Box& outer, Measures::Box& inner) const;
@@ -78,7 +81,7 @@ class Frame : public IHyprWindowDecoration {
 /// What all frames share.
 struct Shared {
     HANDLE                                  handle = nullptr;
-    Desktop::Rule::CWindowRuleEffectContainer::storageType formRule = 0;
+    Desktop::Rule::CWindowRuleEffectContainer::storageType formRule = 0, alwaysRule = 0;
     std::vector<WP<Frame>>                  frames;
     SP<Config::Values::CColorValue>         paper, ink, dim;
     SP<Config::Values::CStringValue>        font;

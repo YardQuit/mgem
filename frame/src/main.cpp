@@ -2,7 +2,8 @@
 //
 // mgem-frame puts MGEM's window frame on the windows of other programs. Its settings are under
 // plugin.mgem_frame, and the window rule "mgem_frame:form" gives a window its form: none, full,
-// slim, thin or accessory.
+// slim, thin or accessory. A program that draws its own frame gets none, unless the window rule
+// "mgem_frame:always" is true for it.
 //
 // Began as hyprbars, whose licence is in LICENSE.hyprbars.
 #include "Drawing.hpp"
@@ -74,6 +75,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     g_state           = makeUnique<Shared>();
     g_state->handle   = handle;
     g_state->formRule = Desktop::Rule::windowEffects()->registerEffect("mgem_frame:form");
+    g_state->alwaysRule = Desktop::Rule::windowEffects()->registerEffect("mgem_frame:always");
 
     using namespace Config::Values;
     g_state->paper    = makeShared<CColorValue>("plugin:mgem_frame:paper", "Background of the frame", 0xffffffff);
@@ -102,5 +104,6 @@ APICALL EXPORT void PLUGIN_EXIT() {
     }
     Drawing::forget();
     Desktop::Rule::windowEffects()->unregisterEffect(g_state->formRule);
+    Desktop::Rule::windowEffects()->unregisterEffect(g_state->alwaysRule);
     g_state.reset();
 }

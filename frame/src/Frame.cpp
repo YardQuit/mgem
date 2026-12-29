@@ -113,15 +113,23 @@ SP<Frame> frameOf(const PHLWINDOW& window) {
 
 Frame::Frame(PHLWINDOW window) : IHyprWindowDecoration(window), m_ours(!drawsOwnOverX11(window)) {}
 
+const std::string* Frame::ruled(Desktop::Rule::CWindowRuleEffectContainer::storageType rule) const {
+    const auto& RULES = window()->m_ruleApplicator->m_otherProps.props;
+    const auto  RULE  = RULES.find(rule);
+    return RULE == RULES.end() ? nullptr : &RULE->second->effect;
+}
+
 Form Frame::wantedForm() const {
     const auto WINDOW = window();
-    if (!validMapped(WINDOW) || !WINDOW->m_ruleApplicator->decorate().valueOrDefault() || !m_ours || !leavesFrameToUs(WINDOW)
+    if (!validMapped(WINDOW) || !WINDOW->m_ruleApplicator->decorate().valueOrDefault() || !m_ours)
+        return Form::None;
+    const auto* ALWAYS = ruled(g_state->alwaysRule);
+    if ((!(ALWAYS && truthy(*ALWAYS)) && !leavesFrameToUs(WINDOW))
         || Fullscreen::controller()->getFullscreenModes(WINDOW).internal == Fullscreen::FSMODE_FULLSCREEN)
         return Form::None;
 
-    const auto& RULES = WINDOW->m_ruleApplicator->m_otherProps.props;
-    if (const auto RULE = RULES.find(g_state->formRule); RULE != RULES.end()) {
-        if (const auto FORM = Measures::formFrom(RULE->second->effect))
+    if (const auto* RULE = ruled(g_state->formRule)) {
+        if (const auto FORM = Measures::formFrom(*RULE))
             return *FORM;
     }
     return WINDOW->isFloating() ? Form::Accessory : Form::Thin;

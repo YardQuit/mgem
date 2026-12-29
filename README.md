@@ -43,7 +43,15 @@ active window then has a coloured frame, and the others a grey one.
 
 Other programs get the same title, close and full boxes and sizer from `mgem-frame`, a
 plugin for Hyprland with a package of its own. A program that can only draw its own title
-bar, as GNOME's do, keeps it.
+bar, as GNOME's do, keeps it. Gliff gets MGEM's title over its own bar, which has neither a name
+nor a close box. For another program like that, put this in `~/.config/mgem/hyprland.lua`, with
+the class that `hyprctl clients` shows:
+
+```lua
+if hl.get_config("plugin.mgem_frame.ink") then
+    hl.window_rule({ match = { class = "^name$" }, ["mgem_frame:always"] = true })
+end
+```
 
 | Keys                | What they do                    |
 |---------------------|---------------------------------|

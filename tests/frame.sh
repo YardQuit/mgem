@@ -6,6 +6,7 @@
 #   frame.sh mouse      close, full, moving, changing size, and what covers a title
 #   frame.sh modes      the frame in each mode, and on dialogs
 #   frame.sh programs   which programs get a frame: GTK and Qt
+#   frame.sh gliff      a program that gets a frame over its own header bar, as Gliff does
 #   frame.sh x11        the same with programs of X11
 #   frame.sh covered    a menu of X11 over a title, and a window that is kept out of pictures
 #   frame.sh alike      the title and sizer beside those of MGEM's own windows
@@ -150,6 +151,47 @@ programs() {
     open adwaita Adwaita; look "libadwaita keeps its own" Adwaita 0
 }
 
+gliff() {
+    open toolbar Gliff "500 300" APP_ID=gliff
+    put Gliff 300 200
+    check "it has the full frame" "$(title Gliff)" 28
+    grim "$shot"
+    check "GTK rounds no corner inside it" "$(colour 300 499) $(colour 799 499)" "203040 203040"
+    check "and casts no shadow around it" "$(colour 296 350)" 4fc36b
+    drag 799 350 860 350
+    check "GTK's own edge changes no size" "$(of Gliff '[.at, .size]')" "[[300,200],[500,300]]"
+    drag 792 509 842 549
+    check "the sizer does" "$(near "$(of Gliff '[.at, .size]')" "[[300,200],[550,340]]")" true
+    act "hl.dispatch(hl.dsp.window.resize({ x = 500, y = 300, window = 'title:^Gliff' }))"
+    put Gliff 300 200
+
+    # The button at the right end of its header.
+    point 777 223; click; sleep 0.6
+    check "its own button fills the screen" "$(of Gliff '[.at, .size]')" "[[0,0],[1280,720]]"
+    grim "$shot"
+    check "with neither frame nor header" "$(colour 640 1) $(colour 640 718)" "203040 203040"
+    act "hl.dispatch(hl.dsp.window.fullscreen({ mode = 'fullscreen', window = 'title:^Gliff' }))"
+    check "and it comes back in its place" "$(of Gliff '[.at, .size]')" "[[300,200],[500,300]]"
+    check "with its frame" "$(title Gliff)" 28
+
+    mgem mode strip; sleep 0.6
+    check "a strip has a title" "$(of Gliff '.at[1]')" 67
+    mgem mode grid; sleep 0.6
+    check "a grid has one" "$(of Gliff '.at[1]')" 67
+    mgem titles; sleep 1.2
+    check "without titles there is none" "$(of Gliff '.at[1]')" 41
+    mgem titles; mgem mode desktop; sleep 1.2
+    put Gliff 300 200
+    point 314 186; click; sleep 0.5
+    check "the close box closes it" "$(of Gliff .title)" null
+
+    open toolbar Other "" APP_ID=other; look "another program made the same way keeps its own" Other 0
+    act "hl.window_rule({ match = { class = '^[Gg]liff$' }, ['mgem_frame:always'] = true })"
+    open header3 XGliff "" "APP_ID=gliff GDK_BACKEND=x11"
+    check "a program of X11 that the rule is for" "$(of XGliff '[.class, .xwayland]')" '["Gliff",true]'
+    look "keeps its own too" XGliff 0
+}
+
 x11() {
     run "xterm -title XTerm -e sleep 100" 2; look "a program of X11" XTerm 28
     open gtk3 X3 "" GDK_BACKEND=x11; look "GTK 3 over X11" X3 28
@@ -263,7 +305,7 @@ tall() {
 }
 
 case "${1:-}" in
-    mouse | modes | tall | programs | x11 | covered | alike | reload) "$@" ;;
+    mouse | modes | tall | programs | gliff | x11 | covered | alike | reload) "$@" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 check "Hyprland has nothing to complain of" "$(hyprctl configerrors | tr -d '\n')" ""

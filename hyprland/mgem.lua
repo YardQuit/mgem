@@ -154,6 +154,8 @@ if hl.get_config("plugin.mgem_frame.ink") then
         paper = "rgb(" .. look.paper .. ")", ink = ink, dim = "rgb(" .. look.dim .. ")",
         font = look.font, font_size = look.font_size,
     } } })
+    -- Gliff draws its own header, but with no title and no close box in it.
+    hl.window_rule({ name = "frame-gliff", match = { class = "^gliff$" }, ["mgem_frame:always"] = true })
 end
 local plugin = io.open(FRAME, "r")
 if plugin then
