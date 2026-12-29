@@ -17,6 +17,15 @@ QtObject {
     /*! Only the text, as a name for the choices below it. It cannot be chosen. */
     property bool heading: false
 
-    /*! The item was chosen. The menu has asked to be closed before this. */
+    /*! Whether the menu stays open when it is chosen, because it only shows something else in the menu. */
+    property bool stays: false
+    /*! Whether there is a menu for it, which a mark at the right tells. */
+    property bool more: false
+    /*! A picture before the text, or null. It is given its \c size, the \c pixels and the \c ink. */
+    property Component sign: null
+
+    /*! The item was chosen. The menu has asked to be closed before this, unless the item \l stays. */
     signal triggered
+    /*! Its own menu was asked for, with the right button or the Right key. */
+    signal moreRequested
 }

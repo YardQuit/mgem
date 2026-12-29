@@ -28,6 +28,23 @@ Item {
     }
 
     Menu { id: empty }
+    Component {
+        id: own
+        Choice {
+            text: "Own"
+            stays: true
+            more: true
+            sign: Component {
+                Rectangle {
+                    objectName: "picture"
+                    property real size
+                    property PixelGrid pixels
+                    property color ink
+                }
+            }
+            onMoreRequested: scene.log.push("more")
+        }
+    }
     SignalSpy { id: sides; target: menu; signalName: "sideRequested" }
 
     TestCase {
@@ -118,6 +135,27 @@ Item {
             mouseClick(menu, 50, rowMiddle(row.index));
             compare(scene.log.length, 0);
             compare(menu.current, -1);
+        }
+
+        function test_a_menu_of_its_own() {
+            const item = own.createObject(menu), before = Array.from(menu.items), width = menu.width;
+            menu.items = [item].concat(before);
+            compare(menu.current, -1);
+            const row = findChild(menu, "row0");
+            mouseClick(row, 20, 5, Qt.RightButton);
+            compare(scene.log.join(), "more");
+            mouseClick(findChild(menu, "row1"), 20, 5, Qt.RightButton);
+            compare(scene.log.join(), "more", "the others have none");
+            menu.current = 0;
+            keyClick(Qt.Key_Right);
+            compare(scene.log.join(), "more,more");
+            mouseClick(row, 20, 5);
+            compare(scene.log.join(), "more,more,Own", "it stays open");
+            verify(findChild(row, "picture").ink === Theme.paper, "its picture goes with the text");
+            menu.current = 0;
+            menu.items = before;
+            compare(menu.current, -1, "another item is in that place");
+            item.destroy();
         }
 
         function test_drag_to_item() {

@@ -16,6 +16,9 @@ PopupWindow {
     /*! Whether the menu takes the pointer and closes for a click elsewhere. A menu bar does so itself. */
     property bool grabs: true
 
+    /*! Whether the pointer is in the menu or an item is highlighted, so that none may change its place. */
+    readonly property alias touched: menu.touched
+
     /*! What takes the keys, for a menu bar that passes them on. */
     readonly property Item keyTarget: menu
 
@@ -57,7 +60,7 @@ PopupWindow {
 
     anchor.edges: Edges.Top | Edges.Left
     anchor.gravity: Edges.Bottom | Edges.Right
-    anchor.adjustment: menu.hanging ? PopupAdjustment.None : PopupAdjustment.Slide
+    anchor.adjustment: menu.hanging ? PopupAdjustment.SlideX : PopupAdjustment.Slide
     grabFocus: grabs
     color: "transparent"
     implicitWidth: leftRoom + menu.width + room

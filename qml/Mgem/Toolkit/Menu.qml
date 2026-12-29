@@ -23,6 +23,9 @@ Item {
     /*! Position of the highlighted item, or -1. */
     property int current: -1
 
+    /*! Whether the pointer is in the menu or an item is highlighted, so that none may change its place. */
+    readonly property bool touched: pointer.containsMouse || current >= 0
+
     /*! An item was chosen or Escape was pressed. */
     signal closeRequested
     /*! In a menu bar, the menu beside this one was asked for: -1 the one before, 1 the one after. */
@@ -30,7 +33,8 @@ Item {
 
     readonly property real edge: pixels.line
     readonly property real padding: pixels.snap(5)
-    readonly property real indent: 9 + textWidth("* ")
+    readonly property real signSize: pixels.snap(fontSize + 4)
+    readonly property real indent: 9 + (items.some(item => item.sign) ? signSize + 8 : textWidth("* "))
     readonly property list<real> tops: {
         const found = [(hanging ? 0 : edge) + padding];
         for (const item of items)
@@ -43,7 +47,7 @@ Item {
         for (const item of items)
             if (!item.line && item.present)
                 widest = Math.max(widest, textWidth(item.text)
-                    + (item.keys ? textWidth("  " + item.keys) : 0));
+                    + (item.keys || item.more ? textWidth("  " + (item.more ? ">" : item.keys)) : 0));
         return pixels.snap(Math.max(minimumWidth, Math.ceil(widest + indent) + 9 + 2 * (padding + edge)));
     }
     implicitHeight: tops[items.length] + padding + edge
@@ -56,8 +60,15 @@ Item {
         if (!usable(index))
             return;
         const item = items[index];
-        closeRequested();
+        if (!item.stays)
+            closeRequested();
         item.triggered();
+    }
+
+    /*! Asks for the menu of the item at \a index, if it has one. */
+    function askMore(index: int) {
+        if (usable(index) && items[index].more)
+            items[index].moreRequested();
     }
 
     function usable(index: int): bool {
@@ -92,6 +103,9 @@ Item {
         }
     }
 
+    // Another item is then in the place of the highlighted one.
+    onItemsChanged: current = -1
+
     Keys.onPressed: event => {
         event.accepted = true;
         if (event.key === Qt.Key_Down)
@@ -104,6 +118,8 @@ Item {
             seek(items.length - 1, -1, null);
         else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)
             choose(current);
+        else if (event.key === Qt.Key_Right && usable(current) && items[current].more)
+            askMore(current);
         else if (hanging && (event.key === Qt.Key_Left || event.key === Qt.Key_Right))
             sideRequested(event.key === Qt.Key_Left ? -1 : 1);
         else if (event.key === Qt.Key_Escape)
@@ -136,13 +152,17 @@ Item {
     }
 
     MouseArea {
+        id: pointer
         anchors.fill: parent
         hoverEnabled: true
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
         onPositionChanged: mouse => menu.current = menu.indexAt(mouse.y)
         onPressed: mouse => menu.current = menu.indexAt(mouse.y)
         onExited: menu.current = -1
         onReleased: mouse => {
-            if (containsMouse)
+            if (containsMouse && mouse.button === Qt.RightButton)
+                menu.askMore(menu.indexAt(mouse.y));
+            else if (containsMouse)
                 menu.choose(menu.indexAt(mouse.y));
         }
     }
@@ -168,6 +188,7 @@ Item {
             Accessible.role: item.line ? Accessible.Separator : item.heading ? Accessible.Heading : Accessible.MenuItem
             Accessible.name: item.text
             Accessible.checked: item.checked
+            Accessible.description: item.more ? qsTr("Has a menu of its own") : ""
 
             Rectangle {
                 x: 9
@@ -196,6 +217,17 @@ Item {
                 font.pixelSize: menu.fontSize
             }
 
+            Loader {
+                x: 9
+                y: menu.pixels.snap((parent.height - menu.signSize) / 2)
+                sourceComponent: row.item.sign
+                onLoaded: {
+                    item.size = Qt.binding(() => menu.signSize);
+                    item.pixels = Qt.binding(() => menu.pixels);
+                    item.ink = Qt.binding(() => row.ink);
+                }
+            }
+
             Label {
                 x: row.item.heading ? 9 : menu.indent
                 y: menu.pixels.snap((parent.height - height) / 2)
@@ -211,7 +243,7 @@ Item {
                 x: parent.width - width - 9
                 y: menu.pixels.snap((parent.height - height) / 2)
                 visible: !row.item.line
-                text: row.item.keys
+                text: row.item.more ? ">" : row.item.keys
                 color: row.ink
                 font.family: menu.fontFamily
                 font.pixelSize: menu.fontSize
