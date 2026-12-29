@@ -217,7 +217,7 @@ Item {
         function test_dragging_away_keeps_what_is_marked_now() {
             mark(["apple", "cheese"]);
             type("app");
-            grid.dragStarted();
+            grid.carried();
             keyClick(Qt.Key_Escape);
             compare(marked(), "apple");
         }

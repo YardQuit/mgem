@@ -203,7 +203,7 @@ Item {
             state.marked = marked;
         }
 
-        function onDragStarted() {
+        function onCarried() {
             search.forget();
         }
     }

@@ -38,7 +38,7 @@ GridView {
     /*! The right button was pressed at \a x, \a y. The item there is then selected. */
     signal menuRequested(x: real, y: real)
     /*! The selected items are being dragged away. */
-    signal dragStarted
+    signal carried
     /*! F2 was pressed on the item. */
     signal renameRequested(item: var)
     /*! Delete was pressed on the items. */
@@ -542,7 +542,7 @@ GridView {
                     dragged = true;
                     load.uris = grid.chosen.filter(item => grid.movable(item)).map(item => item.uri);
                     load.Drag.imageSource = icon.source;
-                    grid.dragStarted();
+                    grid.carried();
                 }
                 load.Drag.active = drag.active;
             }
