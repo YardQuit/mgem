@@ -721,7 +721,8 @@ PY
         folder="$(cat "$HOME/folder")"
     }
     kept() { ls "$folder/private-keys-v1.d" 2> /dev/null | wc -l; }
-    agents() { cat /proc/[0-9]*/cmdline 2> /dev/null | tr '\0' ' ' | grep -c "gpg-agent --homedir $folder "; }
+    # The list is made first, or grep would now and then find itself in it.
+    agents() { local all; all="$(cat /proc/[0-9]*/cmdline 2> /dev/null | tr '\0' ' ')"; grep -o "gpg-agent --homedir $folder " <<< "$all" | wc -l; }
     begin; ask 1 '{"do": "list"}' > /dev/null
     check "a folder in use stays, with its gpg-agent" "$(kept) $(agents)" "2 1"
     kill -9 "$looking"; wait "$looking" 2> /dev/null
