@@ -94,14 +94,14 @@ def tidy(folder):
                 pass
 
 
-def read(source, box, cover):
-    """Returns the pixels, and the size the picture has itself."""
-    loader = Gly.Loader.new(source)
+def read(loader, box, cover, most=MOST_READ):
+    """Returns the pixels, and the size the picture has itself, of what a loader of glycin is for. One with more points
+    than "most" is refused."""
     loader.set_sandbox_selector(Gly.SandboxSelector.BWRAP)
     loader.set_accepted_memory_formats(Gly.MemoryFormatSelection.R8G8B8 | Gly.MemoryFormatSelection.R8G8B8A8)
     image = loader.load()
     size = image.get_width(), image.get_height()
-    if min(size) < 1 or size[0] * size[1] > MOST_READ:
+    if min(size) < 1 or size[0] * size[1] > most:
         sys.exit(4)
     if image.get_mime_type() in DRAWINGS:
         size = scaled(size, scale_for(size, box, cover))
@@ -111,7 +111,7 @@ def read(source, box, cover):
     else:
         frame = image.next_frame()
     found = frame.get_width(), frame.get_height()
-    if min(found) < 1 or found[0] * found[1] > MOST_READ:
+    if min(found) < 1 or found[0] * found[1] > most:
         sys.exit(4)
     alpha = frame.get_memory_format() == Gly.MemoryFormat.R8G8B8A8
     data, stride = frame.get_buf_bytes(), frame.get_stride()
@@ -125,17 +125,9 @@ def read(source, box, cover):
     return pixels, size
 
 
-def main(uri, folder, width, height, way):
-    signal.alarm(PATIENCE)
-    resource.setrlimit(resource.RLIMIT_AS, (MOST_MEMORY, MOST_MEMORY))
-    source = Gio.File.new_for_uri(uri)
-    facts = source.query_info("standard::type,standard::size,time::modified,time::modified-usec,unix::inode",
-                              Gio.FileQueryInfoFlags.NONE)
-    if facts.get_file_type() != Gio.FileType.REGULAR:
-        sys.exit(1)
-    asked = [uri, width, height, way, *(facts.get_attribute_as_string(name) for name in
-             ("standard::size", "time::modified", "time::modified-usec", "unix::inode"))]
-    name = hashlib.sha256("\0".join(map(str, asked)).encode()).hexdigest()
+def kept(folder, name, make):
+    """Returns the path of the PNG in a folder that goes by a name of 64 hexadecimal digits. When there is none, it is
+    written from what "make" returns, which is what read() does."""
     os.makedirs(folder, mode=0o700, exist_ok=True)
     for known in os.listdir(folder):
         if re.fullmatch(name + r"-\d+x\d+\.png", known):
@@ -144,9 +136,8 @@ def main(uri, folder, width, height, way):
                 os.utime(path)
             except FileNotFoundError:
                 break
-            print(path)
-            return
-    pixels, size = read(source, (int(width), int(height)), way == "cover")
+            return path
+    pixels, size = make()
     tidy(folder)
     # Named after its writer, so that one that was killed is known by it.
     part = os.path.join(folder, f"{os.getpid()}.part")
@@ -159,7 +150,21 @@ def main(uri, folder, width, height, way):
         os.unlink(part)
         raise
     tidy(folder)
-    print(path)
+    return path
+
+
+def main(uri, folder, width, height, way):
+    signal.alarm(PATIENCE)
+    resource.setrlimit(resource.RLIMIT_AS, (MOST_MEMORY, MOST_MEMORY))
+    source = Gio.File.new_for_uri(uri)
+    facts = source.query_info("standard::type,standard::size,time::modified,time::modified-usec,unix::inode",
+                              Gio.FileQueryInfoFlags.NONE)
+    if facts.get_file_type() != Gio.FileType.REGULAR:
+        sys.exit(1)
+    asked = [uri, width, height, way, *(facts.get_attribute_as_string(name) for name in
+             ("standard::size", "time::modified", "time::modified-usec", "unix::inode"))]
+    name = hashlib.sha256("\0".join(map(str, asked)).encode()).hexdigest()
+    print(kept(folder, name, lambda: read(Gly.Loader.new(source), (int(width), int(height)), way == "cover")))
 
 
 if __name__ == "__main__":
