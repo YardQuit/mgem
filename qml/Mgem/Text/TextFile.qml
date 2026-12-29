@@ -146,7 +146,6 @@ Scope {
             }
 
             command: ["/usr/bin/python3", "-I", Listing.pathOf(Qt.resolvedUrl("file.py").toString()), ...words]
-            environment: ({ PYTHONIOENCODING: "utf-8" })
             stdinEnabled: true
             running: true
             onStarted: {

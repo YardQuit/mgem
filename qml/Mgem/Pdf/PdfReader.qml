@@ -129,7 +129,6 @@ Scope {
         id: process
         command: ["/usr/bin/python3", "-I", Listing.pathOf(Qt.resolvedUrl("read.py").toString()), reader.path,
                   reader.folder]
-        environment: ({ PYTHONIOENCODING: "utf-8" })
         stdinEnabled: true
         running: true
         onStarted: reader.next()
