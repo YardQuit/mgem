@@ -1,0 +1,385 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Checks the stacks of windows and their keys in a real MGEM session. Runs inside a session on a
+# screen of 1280 x 720 at scale 1, started by "dev session", which gives it "type". The parts do not
+# depend on each other and can run in sessions side by side:
+#   stacks.sh strip      making, joining, leaving and taking apart in a strip
+#   stacks.sh row        a stack among others in a strip: its width, new windows, the other keys
+#   stacks.sh grid       the same in a grid
+#   stacks.sh desktop    the same on a desktop
+#   stacks.sh keys       the keys within a stack, and those that are the program's outside one
+#   stacks.sh modes      a stack when the mode changes, and when it goes to another workspace
+#   stacks.sh closing    windows that close and open
+#   stacks.sh earlier strip|desktop
+#                        windows that close by themselves in front of the one in use, on a desktop
+#                        with programs of X11
+#   stacks.sh order      where a window that leaves comes to stand in a strip
+#   stacks.sh refused    windows that Hyprland keeps out of stacks
+#   stacks.sh screens    a stack on a desktop when its screen goes or gets another scale
+set -uo pipefail
+failed=0
+[ -e /run/.containerenv ] || { echo "This changes settings, so it runs only in the container." >&2; exit 2; }
+
+check() {
+    if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi
+}
+# The keyboard of "type" has its keys in other places than a real one.
+echo 'hl.config({ input = { resolve_binds_by_sym = true } })' >> ~/.config/mgem/hyprland.lua
+hyprctl reload > /dev/null; sleep 0.5
+lua() { hyprctl eval "$1" > /dev/null; sleep "${2:-0.4}"; }
+act() { lua "hl.dispatch(hl.dsp.$1)" "${2:-0.4}"; }
+open() { for title in "$@"; do act "exec_cmd('kitty --title $title')" 0.8; done; }
+to() { act "focus({ window = 'title:^$1\$' })" 0.2; }
+look() { echo "$1" > ~/.config/mgem/settings.json; sleep 1.3; }
+# Presses a key with Super, or with Super and Alt.
+super() { type -M logo -k "$1" -m logo; sleep 0.4; }
+stack() { type -M logo -M alt -k "$1" -m alt -m logo; sleep 0.4; }
+used() { hyprctl -j activewindow | jq -r .title; }
+# Prints the windows of a workspace by their places, those of a stack together: "a b+C", with the one in
+# front of a stack as a capital.
+row() {
+    hyprctl -j clients | jq -r --arg name "$1" '
+        (map({ key: .address, value: . }) | from_entries) as $all
+        | [.[] | select(.workspace.name == $name and (.grouped == [] or .grouped[0] == .address))]
+        | sort_by(.at) | map(if .grouped == [] then .title
+            else [.grouped[] | $all[.] | if .visible then .title | ascii_upcase else .title end] | join("+") end)
+        | join(" ")'
+}
+# Prints where the windows of a workspace are, each place once.
+places() {
+    hyprctl -j clients | jq -r --arg name "$1" \
+        '[.[] | select(.workspace.name == $name) | "\(.at[0]),\(.at[1])+\(.size[0])x\(.size[1])"] | unique | join(" ")'
+}
+widths() { places "$1" | grep -o '+[0-9]*' | tr -d + | sort -n | paste -sd' '; }
+
+strip() {
+    look '{"stripWindows": 3}'
+    act 'focus({ workspace = 2 })'
+    open a b c
+    check "three windows have a third each" "$(row 2), $(widths 2)" "a b c, 411 411 412"
+    stack Left
+    check "a window comes into a stack with its neighbour" "$(row 2), $(used)" "a b+C, c"
+    check "which counts as one, so two share the screen" "$(widths 2)" "623 623"
+    stack Left
+    check "in the stack it changes places" "$(row 2), $(used)" "a C+b, c"
+    stack h
+    check "past the end it stands on that side" "$(row 2), $(used)" "a c b, c"
+    check "and all have a third again" "$(widths 2)" "411 411 412"
+    stack Right
+    check "from the left it comes in after the one in front too" "$(row 2)" "a b+C"
+    stack h; stack l; stack l
+    check "and leaves on the right" "$(row 2), $(used)" "a b c, c"
+    stack Up
+    check "there is nothing above in a strip" "$(row 2)" "a b c"
+    stack Right
+    check "nor to the right of the last" "$(row 2)" "a b c"
+    stack Left; stack Left; stack Left; stack Left
+    check "it goes on to the next stack" "$(row 2)" "a+C b"
+}
+
+row_of_stacks() {
+    look '{"stripWindows": 3}'
+    act 'focus({ workspace = 2 })'
+    open a c b
+    to c; stack Left
+    to b; stack Left
+    check "a third window comes to a stack" "$(row 2), $(widths 2)" "a+c+B, 1258"
+    super s
+    check "Super+S takes it apart in its order" "$(row 2), $(used), $(widths 2)" "a c b, b, 411 411 412"
+    stack Left
+    open d
+    check "a new window comes to the stack in use" "$(row 2), $(used)" "a c+b+D, d"
+    act 'window.resize({ x = 100, y = 0, relative = true })'
+    super w
+    check "Super+W counts the stack as one" "$(widths 2)" "623 623"
+    stack Down
+    check "down leaves at once" "$(row 2), $(used)" "a c+B d, d"
+    super Left; super Left
+    check "Super and an arrow go from stack to stack" "$(used)" a
+    super Right; super Right
+    check "and back over all of it" "$(used)" d
+    super Left
+    type -M logo -M shift -k Left -m shift -m logo; sleep 0.4
+    type -M logo -M shift -k Left -m shift -m logo; sleep 0.4
+    check "with Shift the whole stack moves" "$(row 2), $(used)" "c+B a d, b"
+}
+
+grid() {
+    act 'focus({ workspace = 3 })'
+    # One on the left with the full height, and two on the right.
+    open a; act 'layout("preselect r")'
+    open b; act 'layout("preselect d")'
+    open c
+    check "three windows in a grid" "$(row 3), $(places 3 | wc -w)" "a b c, 3"
+    stack Up
+    check "a window is stacked with the one above" "$(row 3), $(used), $(places 3 | wc -w)" "a b+C, c, 2"
+    stack Down
+    check "down it stands below" "$(row 3), $(used)" "a b c, c"
+    check "with the same width" "$(hyprctl -j clients | jq '[.[] | select(.title != "a") | .size[0]] | unique | length')" 1
+    stack Left
+    check "to the left it comes to the large one" "$(row 3)" "a+C b"
+    stack Left; stack Left
+    check "and leaves on its left" "$(row 3), $(used)" "c a b, c"
+    super s
+    check "a window can be a stack alone" "$(row 3)" "C a b"
+    stack Right
+    check "which the key to a side makes a window again" "$(row 3), $(used)" "c a b, c"
+    stack Right; stack Left
+    check "and then takes to its neighbour" "$(row 3)" "C+a b"
+    super s
+    check "Super+S takes the stack apart" "$(row 3), $(used)" "c a b, c"
+    super s; super s
+    check "and one that is alone is a window again" "$(row 3)" "c a b"
+}
+
+desktop() {
+    # Three windows with their middles on one line, and room beside them.
+    put() {
+        lua "local w = hl.get_window('title:^$1\$')
+            hl.dispatch(hl.dsp.window.resize({ x = 300, y = 200, window = w }))
+            hl.dispatch(hl.dsp.window.move({ x = $2, y = $3, window = w }))" 0.2
+    }
+    of() { hyprctl -j clients | jq -c --arg title "$1" '.[] | select(.title == $title) | [.at[], .size[]]'; }
+    open a b c
+    put a 100 200; put b 480 220; put c 860 200
+    to c; stack Left
+    check "a floating window comes to the one on its left" "$(row 1), $(of c)" "a b+C, [480,220,300,200]"
+    stack Right
+    check "and leaves on its right, beside it" "$(row 1), $(of b) $(of c)" "a b c, [480,220,300,200] [792,220,300,200]"
+    stack Left; stack Down
+    check "down it stands below, frame and all" "$(of b) $(of c)" "[480,220,300,200] [480,477,300,200]"
+    check "and is in use" "$(used)" c
+    stack Up; put c 960 220
+    check "a stack is moved as one" "$(of b) $(of c)" "[960,220,300,200] [960,220,300,200]"
+    stack Right
+    check "with no room beside it, it lies over the stack" "$(of b) $(of c)" "[960,220,300,200] [928,252,300,200]"
+    stack Right
+    to a; stack Right
+    check "the three together" "$(row 1)" "b+c+A"
+    super s
+    check "taken apart, all titles are seen" "$(hyprctl -j clients | jq '[.[].at] | unique | length'), $(used)" "3, a"
+    run_shell="hl.dispatch(hl.dsp.exec_cmd('mgem-control'))"
+    to a; stack Left
+    lua "$run_shell" 2
+    check "a window of the desktop's own stays out of the stack" \
+        "$(hyprctl -j clients | jq -c '[.[] | select(.class == "mgem-control").grouped]')" "[[]]"
+    before="$(row 1)"
+    act 'focus({ window = "class:mgem-control" })'; stack Left; super s
+    check "also with the keys" "$(row 1)" "$before"
+}
+
+keys() {
+    act 'focus({ workspace = 2 })'
+    # What the terminal is sent, in a file for each.
+    for title in a b c; do
+        act "exec_cmd([[kitty --title $title sh -c 'stty raw -echo; exec cat > /tmp/$title.typed']])" 0.8
+    done
+    alt() { type -M alt -k "$1" -m alt; sleep 0.4; }
+    typed() { cat -v "/tmp/$1.typed"; }
+    alt h; alt l
+    check "outside a stack the program gets the keys" "$(typed c), $(used)" "^[h^[l, c"
+    super s; alt h
+    check "and in a stack of one" "$(typed c)" "^[h^[l^[h"
+    super s; stack Left; to a; stack Right
+    check "three in a stack" "$(row 2)" "b+c+A"
+    alt l
+    check "Alt+L brings the next to the front" "$(row 2), $(used)" "B+c+a, b"
+    alt l; alt l
+    check "and goes round" "$(row 2)" "b+c+A"
+    alt h
+    check "Alt+H the one before" "$(row 2), $(used)" "b+C+a, c"
+    check "and no program gets them" "$(typed a)$(typed b)$(typed c)" "^[h^[l^[h"
+    lua 'hl.dispatch(hl.dsp.exec_cmd("mgem launch"))' 1
+    alt l
+    check "with the launcher open the stack stays" "$(row 2)" "b+C+a"
+    type -k Escape; sleep 0.4
+    # Keys of one's own.
+    echo '{ "keys": { "stack": ["SUPER + G"], "stack_next": ["ALT + N"] } }' > ~/.config/mgem/shortcuts.json; sleep 1.5
+    alt n
+    check "a key of one's own does it" "$(row 2)" "b+c+A"
+    super g
+    check "and one for the stack" "$(row 2)" "b c a"
+    to a
+    check "the usual one is the program's then" "$(alt l; typed a)" "^[l"
+}
+
+modes() {
+    of() { hyprctl -j clients | jq -c --arg title "$1" '.[] | select(.title == $title) | [.at[], .size[]]'; }
+    open a b
+    to b; act 'window.move({ x = 100, y = 100 })'
+    to a; act 'window.move({ x = 200, y = 110 })'
+    stack Left
+    check "a stack on a desktop" "$(row 1)" "b+A"
+    before="$(of a)"
+    lua 'mgem.set("strip")'
+    check "is one in a strip" "$(row 1), $(widths 1)" "b+A, 1258"
+    open c; stack Down
+    lua 'mgem.set("grid")'
+    check "and in a grid" "$(row 1), $(places 1 | wc -w)" "c b+A, 2"
+    lua 'mgem.set("desktop")'
+    check "and stands in its old place on the desktop" "$(of a) $(of b)" "$before $before"
+    to b
+    act 'window.move({ workspace = 2, follow = false })'
+    check "it goes to a strip as one" "$(row 2), $(widths 2)" "B+a, 1258"
+    act 'focus({ workspace = 2 })'
+    act 'window.fullscreen({ mode = "fullscreen" })'
+    super s
+    check "one that fills the screen is taken apart" "$(row 2), $(widths 2)" "b a, 623 623"
+    act 'window.fullscreen({ mode = "fullscreen" })'
+    stack Right
+    check "and stacked" "$(hyprctl -j clients | jq '[.[].fullscreen] | add'), $(row 2)" "0, a+B"
+}
+
+closing() {
+    act 'focus({ workspace = 2 })'
+    open a b c
+    stack Left; stack Right; stack Left; to a; stack Right
+    check "three in a stack" "$(row 2)" "b+c+A"
+    super q
+    check "one that closes leaves the others stacked" "$(row 2)" "b+C"
+    kill "$(hyprctl -j clients | jq '.[] | select(.title == "b").pid')"; sleep 0.8
+    check "the last is a stack no more, also when one behind closes" "$(row 2), $(used)" "c, c"
+    check "and fills the strip" "$(widths 2)" 1258
+    open d; stack Left
+    act 'focus({ workspace = 1 })'
+    kill "$(hyprctl -j clients | jq '.[] | select(.title == "d").pid')"; sleep 0.8
+    check "also on a workspace that is not in view" "$(row 2), $(hyprctl -j activeworkspace | jq .id)" "c, 1"
+    # Both at once.
+    act 'focus({ workspace = 2 })'; open e
+    stack Left
+    hyprctl -j clients | jq '.[].pid' | xargs kill; sleep 1
+    check "all at once" "$(hyprctl -j clients | jq length)" 0
+}
+
+earlier() {
+    local at=2 kind=""
+    if [ "$1" = desktop ]; then at=1 kind="-o linux_display_server=x11"; fi
+    act "focus({ workspace = $at })"
+    ends() { hyprctl -j clients | jq --arg titles "$1" '.[] | select(.title | inside($titles)).pid' | xargs kill; sleep 0.8; }
+    act "exec_cmd('kitty $kind --title o')" 0.8
+    lua "hl.config({ group = { auto_group = false } })"
+    for title in p q r s; do
+        act "exec_cmd('kitty $kind --title $title')" 0.8
+        # The keys go by where windows stand, which is by chance on a desktop.
+        lua "local w, p = hl.get_window('title:^$title\$'), hl.get_window('title:^p\$')
+            if w == p then hl.dispatch(hl.dsp.group.toggle({ window = p })) else p.group:add(w) end
+            hl.dispatch(hl.dsp.event('mgem-stacks'))" 0.2
+    done
+    to r
+    ends p
+    check "when the first closes, the one in use stays" "$(row $at | tr ' ' '\n' | grep +), $(used)" "q+R+s, r"
+    alt() { type -M alt -k "$1" -m alt; sleep 0.4; }
+    alt h
+    check "and the keys go on" "$(used)" q
+    to r; to o
+    ends q
+    check "in a stack that is not in use, too" "$(row $at | tr ' ' '\n' | grep +), $(used)" "R+s, o"
+    act "exec_cmd('kitty $kind --title t')" 0.8
+    lua "hl.get_window('title:^r\$').group:add(hl.get_window('title:^t\$'), 1)"
+    lua "hl.get_window('title:^r\$').group:add(hl.get_window('title:^o\$'), 1)"
+    to r
+    check "four in a stack" "$(row $at)" "o+t+R+s"
+    ends ot
+    check "two that close at once" "$(row $at), $(used)" "R+s, r"
+    ends r
+    check "and the one in use" "$(row $at), $(used)" "s, s"
+}
+
+order() {
+    look '{"stripWindows": 3}'
+    act 'focus({ workspace = 2 })'
+    open a b c d e
+    to c; stack Left; to d; stack Left; to b
+    check "a stack of three between two windows" "$(row 2)" "a B+c+d e"
+    stack Left
+    check "the first leaves on the left" "$(row 2), $(used)" "a b C+d e, b"
+    stack Right; stack Left; stack Left
+    check "also when it has been in the stack before" "$(row 2), $(used)" "a b C+d e, b"
+    stack Right; stack Left
+    check "back as the first" "$(row 2)" "a B+c+d e"
+    stack Up
+    check "up it stands beside the stack" "$(row 2), $(used)" "a C+d b e, b"
+    stack Left; stack Down
+    check "and down" "$(row 2), $(used)" "a c+D b e, b"
+    stack Left; stack Left; stack Down
+    check "from the middle too" "$(row 2), $(used)" "a c+D b e, b"
+}
+
+refused() {
+    echo 'hl.window_rule({ match = { title = "^no$" }, group = "deny" })' >> ~/.config/mgem/hyprland.lua
+    hyprctl reload > /dev/null; sleep 0.5
+    state() { hyprctl -j clients | jq -c --arg title "$1" '.[] | select(.title == $title) | [.grouped, .fullscreen, .tags]'; }
+    open a no
+    lua 'mgem.set("strip")'
+    act 'window.fullscreen({ mode = "maximized" })'
+    before="$(state a) $(state no)"
+    check "one that fills the screen has a place on the desktop" "$(grep -c '\],1,.*mgem-place' <<< "$(state no)")" 1
+    stack Left
+    check "kept out, it is as it was" "$(state a) $(state no)" "$before"
+    act 'window.fullscreen({ mode = "maximized" })'
+    to a
+    before="$(state a) $(state no)"
+    stack Right
+    check "nobody comes to it" "$(state a) $(state no)" "$before"
+    to no; act 'window.close()'; open b c; stack Left; to a
+    lua 'hl.dispatch(hl.dsp.group.lock({ all = true, action = "enable" }))'
+    before="$(row 1), $(state a)"
+    stack Right
+    check "nor does one come to a stack while all are locked" "$(row 1), $(state a)" "$before"
+    check "which is one of two" "$(row 1)" "a b+C"
+}
+
+screens() {
+    second() {
+        hyprctl output create headless SECOND > /dev/null; sleep 1
+        # The first time it is new there. Later it comes back by itself, but without the focus.
+        act 'focus({ monitor = "SECOND" })'; act 'focus({ workspace = 4 })'
+        [ -z "$(row 4)" ] || to c
+    }
+    # Whether the stack is whole on the screen, with its frame: on a screen of this size in all.
+    inside() {
+        hyprctl -j clients | jq --argjson width "$1" --argjson height "$2" '[.[] | select(.grouped != [])
+            | .at[0] > 0 and .at[1] > 30 and .at[0] + .size[0] < $width and .at[1] + .size[1] < $height] | unique' | tr -d ' \n'
+    }
+    echo 'hl.monitor({ output = "SECOND", mode = "1280x720@60", position = "1280x0", scale = 1 })' >> ~/.config/mgem/hyprland.lua
+    hyprctl reload > /dev/null; sleep 0.5
+    second
+    open a; super s; open b c
+    act 'window.resize({ x = 400, y = 300 })'; act 'window.move({ x = 1720, y = 100 })'
+    check "three on the second screen" "$(row 4), $(places 4)" "a+b+C, 1720,100+400x300"
+    hyprctl output remove SECOND > /dev/null; sleep 1.2
+    check "they come along when it goes" "$(inside 1280 720)" "[true]"
+    second
+    act 'window.move({ x = 1720, y = 100 })'
+    act 'window.fullscreen({ mode = "maximized" })'
+    check "one fills the second screen" "$(places 4)" "1281,57+1278x645"
+    hyprctl output remove SECOND > /dev/null; sleep 1.2
+    act 'focus({ workspace = 4 })'
+    act 'window.fullscreen({ mode = "maximized" })'
+    check "also when they filled it" "$(inside 1280 720), $(widths 4)" "[true], 400"
+    second
+    act 'window.move({ x = 1720, y = 100 })'
+    lua 'mgem.set("strip")'
+    check "a stack in a strip on the second screen" "$(row 4), $(widths 4)" "a+b+C, 1258"
+    hyprctl output remove SECOND > /dev/null; sleep 1.2
+    lua 'mgem.set("desktop", 4)'
+    check "also when they were laid out meanwhile" "$(inside 1280 720)" "[true]"
+    act 'focus({ workspace = 4 })'
+    act 'window.move({ x = 860, y = 390 })'
+    echo "hl.monitor({ output = '', mode = 'preferred', position = 'auto', scale = 1.6 })" >> ~/.config/mgem/hyprland.lua
+    hyprctl reload > /dev/null; sleep 1.2
+    check "and stay on a screen that gets smaller" "$(hyprctl -j monitors | jq .[0].scale), $(inside 800 450)" "1.6, [true]"
+    act 'window.move({ x = 500, y = 100 })'
+    before="$(places 4)"
+    hyprctl reload > /dev/null; sleep 1.2
+    check "one that is only partly outside stays" "$(places 4)" "$before"
+}
+
+case "${1:-}" in
+    row) row_of_stacks ;;
+    strip | grid | desktop | keys | modes | closing | earlier | order | refused | screens) "$@" ;;
+    *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
+esac
+check "Hyprland has nothing to complain of" "$(hyprctl configerrors | tr -d '\n')" ""
+exit "$failed"

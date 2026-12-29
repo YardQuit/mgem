@@ -5,7 +5,7 @@
 -- Settings of your own go in ~/.config/mgem/hyprland.lua, which is read last.
 --
 -- The global `mgem` has the modes: mgem.set("grid"), mgem.next() and what else is in
--- modes.lua. A key of your own can use it.
+-- modes.lua, and mgem.stacks what is in stacks.lua. A key of your own can use them.
 
 -- mgem-shell keeps the look in this file, made from MGEM's settings. These are the
 -- usual values, for a first start.
@@ -108,6 +108,13 @@ hl.config({
         },
         blur = { enabled = false },
     },
+    -- A stack of windows has its title from mgem-frame. The line around it is that of any window.
+    group = {
+        col = { border_active = ink, border_inactive = ink, border_locked_active = ink, border_locked_inactive = ink },
+        groupbar = { enabled = false },
+        drag_into_group = 0, -- a window that is let go over a stack stays by itself
+    },
+    binds = { movefocus_cycles_groupfirst = false }, -- the keys go from stack to stack
     animations = { enabled = false },
     dwindle = { preserve_split = true },
     scrolling = { column_width = 1 / look.strip_windows }, -- modes.lua has the screens with a number of their own
@@ -187,12 +194,15 @@ hl.window_rule({ name = "own-line", match = { class = "^mgem-.*" }, border_size 
 -- One that is open already comes to the front when it is asked for again.
 hl.window_rule({ name = "own-front", match = { class = "^mgem-.*" }, focus_on_activate = true })
 
--- Accessories float in every mode, as dialogs do.
-hl.window_rule({ name = "accessories", match = { class = "^mgem-(bluetooth|control|drives|firewall|network|shell|shortcuts|ssh|users|vpn)$" }, float = true, tag = "+mgem-small" })
+-- Accessories float in every mode, as dialogs do, and do not open in the stack in use.
+hl.window_rule({ name = "accessories", match = { class = "^mgem-(bluetooth|control|drives|firewall|network|shell|shortcuts|ssh|users|vpn)$" }, float = true, tag = "+mgem-small",
+    group = "barred" })
 
 mgem = dofile("/usr/share/mgem/hypr/modes.lua")
 mgem.start(state .. "/modes.json", look)
 mgem.fit = fit
+mgem.stacks = dofile("/usr/share/mgem/hypr/stacks.lua")
+mgem.stacks.start(look, mgem.follow)
 
 -- The keys that were chosen in the Shortcuts window.
 local bound, chosen = pcall(dofile, state .. "/hyprland-keys.lua")

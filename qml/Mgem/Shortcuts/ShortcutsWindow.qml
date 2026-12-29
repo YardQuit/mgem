@@ -45,6 +45,8 @@ ListWindow {
         files: qsTr("New file window"), control: qsTr("Control Panel"),
         close: qsTr("Close the window"), mode: qsTr("Next mode: desktop, strip, grid"), titles: qsTr("Show or hide title bars"),
         share: qsTr("Same width for the windows in Strip"),
+        stack: qsTr("Make a stack or take it apart"),
+        stack_previous: qsTr("Window before in the stack"), stack_next: qsTr("Next window in the stack"),
         lock: qsTr("Lock the screen"), leave: qsTr("Leave the session at once"),
         louder: qsTr("Volume up"), quieter: qsTr("Volume down"), mute: qsTr("Sound off or on"),
         microphone: qsTr("Microphone off or on"), brighter: qsTr("Screen brighter"), darker: qsTr("Screen darker"),
@@ -52,6 +54,8 @@ ListWindow {
         focus_up: qsTr("Go to the window above"), focus_down: qsTr("Go to the window below"),
         move_left: qsTr("Move the window left"), move_right: qsTr("Move the window right"),
         move_up: qsTr("Move the window up"), move_down: qsTr("Move the window down"),
+        stack_left: qsTr("Stack the window to the left"), stack_right: qsTr("Stack the window to the right"),
+        stack_up: qsTr("Stack the window upwards"), stack_down: qsTr("Stack the window downwards"),
         size_left: qsTr("Make the window narrower"), size_right: qsTr("Make the window wider"),
         size_up: qsTr("Make the window lower"), size_down: qsTr("Make the window higher"),
         power: qsTr("Power key"), drag: qsTr("Move a window with the mouse"), stretch: qsTr("Size a window with the mouse")

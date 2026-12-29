@@ -12,6 +12,7 @@ for name, wanted in pairs({
     control = "SUPER + C",
     close = "SUPER + Q", mode = "SUPER + M", titles = "SUPER + B",
     share = "SUPER + W",
+    stack = "SUPER + S", stack_previous = "ALT + H", stack_next = "ALT + L",
     lock = "SUPER + Escape", leave = "SUPER + SHIFT + E",
     louder = "XF86AudioRaiseVolume", quieter = "XF86AudioLowerVolume", mute = "XF86AudioMute",
     microphone = "XF86AudioMicMute", brighter = "XF86MonBrightnessUp", darker = "XF86MonBrightnessDown",
@@ -34,6 +35,9 @@ local actions = {
     mode = { function() mgem.next() end },
     titles = { run("mgem titles") },
     share = { function() mgem.share() end },
+    stack = { function() mgem.stacks.toggle() end },
+    stack_previous = { function() return mgem.stacks.turn(false) end },
+    stack_next = { function() return mgem.stacks.turn(true) end },
     leave = { hl.dsp.exit() },
     -- On a locked screen too: it brings back a lock screen that has gone.
     lock = { run("mgem-lock"), { locked = true } },
@@ -59,6 +63,8 @@ for side, step in pairs(steps) do
     actions["focus_" .. side] = { hl.dsp.focus({ direction = side }) }
     keys.usual["move_" .. side] = beside("SUPER + SHIFT + ")
     actions["move_" .. side] = { hl.dsp.window.move({ direction = side }) }
+    keys.usual["stack_" .. side] = beside("SUPER + ALT + ")
+    actions["stack_" .. side] = { function() mgem.stacks.move(side) end }
     keys.usual["size_" .. side] = beside("SUPER + CTRL + ")
     actions["size_" .. side] = { hl.dsp.window.resize({ x = step[1], y = step[2], relative = true }),
         { repeating = true } }

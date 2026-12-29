@@ -1,0 +1,142 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
+--
+-- What MGEM's files for Hyprland ask of a window and do to it: its tags, the frame around it, and
+-- its place on the desktop. `windows.start` comes first, with the look as in mgem.lua.
+
+local windows = {}
+
+local look = nil
+
+--- Takes the look, and sees whether the plugin mgem-frame is there. Its rules are unknown without it.
+function windows.start(values)
+    look = values
+    --- Whether mgem-frame draws the frames of other programs.
+    windows.framed = hl.get_config("plugin.mgem_frame.ink") ~= nil
+end
+
+--- Whether a window has a tag, given by hand or by a rule.
+function windows.has_tag(window, tag)
+    for _, found in ipairs(window.tags or {}) do
+        -- A star marks a tag that a rule has given.
+        if found == tag or found == tag .. "*" then return true end
+    end
+    return false
+end
+
+--- Gives a window a tag.
+function windows.tag(window, name)
+    hl.dispatch(hl.dsp.window.tag({ tag = "+" .. name, window = window }))
+end
+
+--- Takes a tag from a window.
+function windows.untag(window, name)
+    hl.dispatch(hl.dsp.window.tag({ tag = "-" .. name, window = window }))
+end
+
+--- Whether a window can be seen: it is alone, or in front of its stack.
+function windows.in_front(window)
+    return not window.group or window.group.current == window
+end
+
+--- Lets a window that fills the screen go back to its place.
+function windows.unfill(window)
+    if (window.fullscreen or 0) > 0 then
+        hl.dispatch(hl.dsp.window.fullscreen_state({ internal = 0, client = 0, window = window }))
+        windows.bring_back(window)
+    end
+end
+
+--- Returns the place of a floating window, a table with x, y, width and height.
+function windows.place(window)
+    return { x = window.at.x, y = window.at.y, width = window.size.x, height = window.size.y }
+end
+
+--- Puts a floating window at a place, a table with x, y, width and height.
+function windows.put(window, place)
+    hl.dispatch(hl.dsp.window.resize({ x = math.floor(place.width), y = math.floor(place.height), window = window }))
+    hl.dispatch(hl.dsp.window.move({ x = math.floor(place.x), y = math.ceil(place.y), window = window }))
+end
+
+--- Returns how much the frame of a floating window takes outside it: the height of the title, that of the
+--- edge below, and the width of the line. MGEM's own windows have theirs inside.
+function windows.frame(window)
+    if not windows.framed or (window.class or ""):match("^mgem%-") then return 0, 0, 0 end
+    -- As in Measures.hpp of mgem-frame.
+    return look.font_size + 14, windows.has_tag(window, "mgem-small") and 0 or 17, 1
+end
+
+-- A window's place on the desktop, kept in a tag of the window while it is laid out.
+-- Hyprland's own memory of it is shifted by the layout.
+local place_form = "^mgem%-place_(%-?%d+)_(%-?%d+)_(%d+)_(%d+)$"
+
+--- Remembers the place of a window.
+function windows.keep_place(window)
+    windows.tag(window, string.format("mgem-place_%d_%d_%d_%d", window.at.x, window.at.y, window.size.x, window.size.y))
+end
+
+--- Returns the place that was kept, and forgets it.
+function windows.take_place(window)
+    for _, found in ipairs(window.tags or {}) do
+        local x, y, width, height = found:match(place_form)
+        if x then
+            windows.untag(window, found)
+            return { x = tonumber(x), y = tonumber(y), width = tonumber(width), height = tonumber(height) }
+        end
+    end
+end
+
+--- Returns a place for a window that was laid out from the start and has only its
+--- tile's: smaller than the screen, a step away from the one before.
+local steps = 0
+function windows.new_place(window)
+    local monitor = window.monitor
+    local width, height = monitor.width / monitor.scale, monitor.height / monitor.scale
+    local step = (steps % 6) * 32
+    steps = steps + 1
+    return {
+        x = math.floor(monitor.x + width * 0.1 + step),
+        y = math.floor(monitor.y + height * 0.1 + step),
+        width = math.floor(math.min(window.size.x, width * 0.6)),
+        height = math.floor(math.min(window.size.y, height * 0.65)),
+    }
+end
+
+--- Returns where a floating window can be with its whole frame on the screen: the left, top, right
+--- and bottom of the room for what is inside the frame.
+function windows.area(window)
+    local monitor, title, edge, line = window.monitor, windows.frame(window)
+    local taken = monitor.reserved
+    return monitor.x + taken.left + line, monitor.y + taken.top + title + line,
+        monitor.x + monitor.width / monitor.scale - taken.right - line,
+        monitor.y + monitor.height / monitor.scale - taken.bottom - edge - line
+end
+
+--- Returns the place nearest to one that is all in the room of the window's screen, smaller where it has to be.
+function windows.fit(window, place)
+    local left, top, right, bottom = windows.area(window)
+    local width, height = math.min(place.width, right - left), math.min(place.height, bottom - top)
+    return { x = math.max(left, math.min(place.x, right - width)),
+        y = math.max(top, math.min(place.y, bottom - height)), width = width, height = height }
+end
+
+--- Brings a floating window back into its screen, unless the middle of its title is there to be dragged.
+function windows.bring_back(window)
+    if not window.floating or not window.monitor or (window.fullscreen or 0) > 0 then return end
+    local left, top, right, bottom = windows.area(window)
+    local place = windows.place(window)
+    local middle = place.x + place.width / 2
+    if middle < left or middle > right or place.y < top or place.y > bottom - look.font_size - 14 then
+        windows.put(window, windows.fit(window, place))
+    end
+end
+
+--- Hyprland puts a new window in the middle of the screen and knows nothing of its title. This moves
+--- one down that has its title under the menu bar, and makes it smaller where it does not fit.
+function windows.show_title(window)
+    if not window.floating or not window.monitor or (window.fullscreen or 0) > 0 then return end
+    local _, top = windows.area(window)
+    local place = windows.place(window)
+    if place.y < top then windows.put(window, windows.fit(window, place)) end
+end
+
+return windows

@@ -24,11 +24,13 @@ const usual = Object.assign(single({
     terminal: "SUPER + Return", launch: "SUPER + Space", programs: "SUPER + A", files: "SUPER + F",
     control: "SUPER + C",
     close: "SUPER + Q", mode: "SUPER + M", titles: "SUPER + B", share: "SUPER + W",
+    stack: "SUPER + S", stack_previous: "ALT + H", stack_next: "ALT + L",
     lock: "SUPER + Escape", leave: "SUPER + SHIFT + E",
     louder: "XF86AudioRaiseVolume", quieter: "XF86AudioLowerVolume", mute: "XF86AudioMute",
     microphone: "XF86AudioMicMute", brighter: "XF86MonBrightnessUp", darker: "XF86MonBrightnessDown"
-}), family("focus", "SUPER", sides), family("move", "SUPER + SHIFT", sides), family("size", "SUPER + CTRL", sides),
-    family("go", "SUPER", numbers), family("send", "SUPER + SHIFT", numbers));
+}), family("focus", "SUPER", sides), family("move", "SUPER + SHIFT", sides), family("stack", "SUPER + ALT", sides),
+    family("size", "SUPER + CTRL", sides), family("go", "SUPER", numbers),
+    family("send", "SUPER + SHIFT", numbers));
 
 function single(keys) {
     return Object.keys(keys).reduce((all, name) => Object.assign(all, { [name]: [keys[name]] }), {});

@@ -7,6 +7,9 @@
 -- The modes are kept in a file, so that they outlast a reload and a session, and so
 -- that MGEM's programs can follow them.
 
+local windows = dofile("/usr/share/mgem/hypr/windows.lua")
+local has_tag, tag = windows.has_tag, windows.tag
+
 local modes = {}
 
 -- The numbered workspaces have a mode of their own. Any other is a grid.
@@ -23,21 +26,6 @@ local chosen, path, look = {}, nil, nil
 -- How much of the frame mgem-frame draws in each mode, as WindowMode.qml has it for MGEM's
 -- own windows.
 local forms = { desktop = "full", strip = "slim", grid = "thin" }
-
--- Whether the plugin mgem-frame is there. Its rule is unknown without it.
-local framed = false
-
-local function has_tag(window, tag)
-    for _, found in ipairs(window.tags or {}) do
-        -- A star marks a tag that a rule has given.
-        if found == tag or found == tag .. "*" then return true end
-    end
-    return false
-end
-
-local function tag(window, name)
-    hl.dispatch(hl.dsp.window.tag({ tag = "+" .. name, window = window }))
-end
 
 local function load()
     for workspace = 1, last do
@@ -78,23 +66,25 @@ local function count_for(screen)
 end
 
 -- A tiled window in a strip is tagged with how many its width was made for, so that a change of
--- the number, the screen or the windows is seen also after a reload.
+-- the number, the screen or the windows is seen also after a reload. A stack has it on all its windows.
 local function mark(window, count)
     local wanted = "mgem-share_" .. count
-    for _, found in ipairs(window.tags or {}) do
-        if found:match("^mgem%-share_") and found ~= wanted then
-            hl.dispatch(hl.dsp.window.tag({ tag = "-" .. found, window = window }))
+    for _, one in ipairs(window.group and window.group.members or { window }) do
+        for _, found in ipairs(one.tags or {}) do
+            if found:match("^mgem%-share_") and found ~= wanted then windows.untag(one, found) end
         end
+        tag(one, wanted)
     end
-    tag(window, wanted)
 end
 
--- Returns the windows that stand in the strip of a workspace, if it is one.
+-- Returns the windows that stand in the strip of a workspace, if it is one: of a stack the one in front.
 local function strip_of(name)
     local found = {}
     if chosen[name] ~= "strip" then return found end
     for _, window in ipairs(hl.get_workspace_windows(name)) do
-        if not window.floating and window.layout and window.layout.column then found[#found + 1] = window end
+        if not window.floating and window.layout and window.layout.column and windows.in_front(window) then
+            found[#found + 1] = window
+        end
     end
     return found
 end
@@ -121,22 +111,22 @@ end
 
 -- How many columns the windows of a strip make, and how many of them are to be seen whole: all of
 -- them, or the screen's number when there are more.
-local function columns_of(windows)
+local function columns_of(strip)
     local columns, count = {}, 0
-    for _, window in ipairs(windows) do
+    for _, window in ipairs(strip) do
         local index = window.layout.column.index
         if not columns[index] then columns[index], count = true, count + 1 end
     end
-    return count, math.min(count, count_for(windows[1].monitor.name))
+    return count, math.min(count, count_for(strip[1].monitor.name))
 end
 
 -- Gives the windows of a strip the same width, so that as many as are to be seen whole fill the screen.
 local function equalize(name)
-    local windows = strip_of(name)
-    if #windows == 0 then return end
-    local count, shown = columns_of(windows)
-    local seen = windows[1].workspace.last_window
-    if not seen or seen.floating then seen = windows[1] end
+    local strip = strip_of(name)
+    if #strip == 0 then return end
+    local count, shown = columns_of(strip)
+    local seen = strip[1].workspace.last_window
+    if not seen or seen.floating then seen = strip[1] end
     -- "fit all" shows the strip from its start. From there a fit of one column leaves none cut.
     local messages = { "fit all" }
     if count > shown then
@@ -144,16 +134,16 @@ local function equalize(name)
         messages = { "fit all", (width:gsub("colresize", "colresize all")), width }
     end
     tell_strip(seen, messages)
-    for _, window in ipairs(windows) do mark(window, shown) end
+    for _, window in ipairs(strip) do mark(window, shown) end
 end
 
--- Gives new widths to every strip where as many windows are no longer to be seen as its widths were made for.
-local function follow()
+--- Gives new widths to every strip where as many windows are no longer to be seen as its widths were made for.
+function modes.follow()
     for workspace = 1, last do
         local name = tostring(workspace)
-        local windows = strip_of(name)
-        local shown = #windows > 0 and select(2, columns_of(windows))
-        for _, window in ipairs(windows) do
+        local strip = strip_of(name)
+        local shown = #strip > 0 and select(2, columns_of(strip))
+        for _, window in ipairs(strip) do
             if not has_tag(window, "mgem-share_" .. shown) then
                 equalize(name)
                 break
@@ -206,7 +196,7 @@ local function set_rules(workspace)
             #look.other_frames == 8 and "rgba" or "rgb", look.other_frames)
             or string.format("rgb(%s)", look.ink),
     })
-    if framed then
+    if windows.framed then
         -- When a window changes one thing, such as its workspace, Hyprland applies only the
         -- rules that ask for it. So each of these fits the right windows by itself.
         hl.window_rule({
@@ -223,82 +213,27 @@ local function set_rules(workspace)
     end
 end
 
--- A window's place on the desktop, kept in a tag of the window while it is laid out.
--- Hyprland's own memory of it is shifted by the layout.
-local place_form = "^mgem%-place_(%-?%d+)_(%-?%d+)_(%d+)_(%d+)$"
-
-local function keep_place(window)
-    tag(window, string.format("mgem-place_%d_%d_%d_%d", window.at.x, window.at.y, window.size.x, window.size.y))
-end
-
--- Returns the place that was kept, and forgets it.
-local function take_place(window)
-    for _, found in ipairs(window.tags or {}) do
-        local x, y, width, height = found:match(place_form)
-        if x then
-            hl.dispatch(hl.dsp.window.tag({ tag = "-" .. found, window = window }))
-            return { x = tonumber(x), y = tonumber(y), width = tonumber(width), height = tonumber(height) }
-        end
-    end
-end
-
--- Returns a place for a window that was laid out from the start and has only its
--- tile's: smaller than the screen, a step away from the one before.
-local steps = 0
-local function new_place(window)
-    local monitor = window.monitor
-    local width, height = monitor.width / monitor.scale, monitor.height / monitor.scale
-    local step = (steps % 6) * 32
-    steps = steps + 1
-    return {
-        x = math.floor(monitor.x + width * 0.1 + step),
-        y = math.floor(monitor.y + height * 0.1 + step),
-        width = math.floor(math.min(window.size.x, width * 0.6)),
-        height = math.floor(math.min(window.size.y, height * 0.65)),
-    }
-end
-
--- Hyprland puts a new window in the middle of the screen and knows nothing of its title. This moves
--- one down that has its title under the menu bar, and makes it smaller where it does not fit.
-local function show_title(window)
-    local monitor = window.monitor
-    if not window.floating or not monitor or (window.fullscreen or 0) > 0 then return end
-    local title, edge, line = 0, 0, 0
-    if framed and not (window.class or ""):match("^mgem%-") then
-        -- As in Measures.hpp of mgem-frame.
-        title, edge, line = look.font_size + 14, has_tag(window, "mgem-small") and 0 or 17, 1
-    end
-    local taken = monitor.reserved
-    local left, top = monitor.x + taken.left + line, monitor.y + taken.top + title + line
-    if window.at.y >= top then return end
-    local right = monitor.x + monitor.width / monitor.scale - taken.right - line
-    local bottom = monitor.y + monitor.height / monitor.scale - taken.bottom - edge - line
-    local width, height = math.min(window.size.x, right - left), math.min(window.size.y, bottom - top)
-    if width < window.size.x or height < window.size.y then
-        hl.dispatch(hl.dsp.window.resize({ x = math.floor(width), y = math.floor(height), window = window }))
-    end
-    local x = math.max(left, math.min(window.at.x, right - width))
-    hl.dispatch(hl.dsp.window.move({ x = math.floor(x), y = math.ceil(top), window = window }))
-end
-
--- Floats a window or lays it out, as the mode of its workspace asks.
+-- Floats a window or lays it out, as the mode of its workspace asks. A stack follows as one.
 local function settle(window)
     local mode = window.workspace and chosen[window.workspace.name]
     if not mode or window.pinned or has_tag(window, "mgem-small") then return end
     local float = mode == "desktop"
     if window.floating == float then return end
-    if (window.fullscreen or 0) > 0 then
-        hl.dispatch(hl.dsp.window.fullscreen_state({ internal = 0, client = 0, window = window }))
-    end
+    windows.unfill(window)
     if not float then
-        keep_place(window)
+        windows.keep_place(window)
         hl.dispatch(hl.dsp.window.float({ action = "disable", window = window }))
         return
     end
-    local place = take_place(window) or new_place(window)
+    local place
+    for _, one in ipairs(window.group and window.group.members or { window }) do
+        place = windows.take_place(one) or place
+    end
+    place = place or windows.new_place(window)
     hl.dispatch(hl.dsp.window.float({ action = "enable", window = window }))
-    hl.dispatch(hl.dsp.window.resize({ x = place.width, y = place.height, window = window }))
-    hl.dispatch(hl.dsp.window.move({ x = place.x, y = place.y, window = window }))
+    windows.put(window, place)
+    -- The screen that it had this place on may be gone.
+    windows.bring_back(window)
 end
 
 --- Returns the mode of a workspace, by default the one in use.
@@ -333,12 +268,12 @@ end
 --- as in mgem.lua.
 function modes.start(file, values)
     path, look = file, values
+    windows.start(values)
     load()
     save()
 
-    framed = hl.get_config("plugin.mgem_frame.ink") ~= nil
     for workspace = 1, last do set_rules(tostring(workspace)) end
-    if framed then
+    if windows.framed then
         hl.window_rule({ name = "frame-own", match = { class = "^mgem-.*" }, ["mgem_frame:form"] = "none" })
     end
 
@@ -353,7 +288,7 @@ function modes.start(file, values)
         local numbered = window.workspace and chosen[window.workspace.name]
         if numbered and not has_tag(window, "mgem-laid-out") then tag(window, "mgem-small") end
     end)
-    hl.on("window.open", show_title)
+    hl.on("window.open", windows.show_title)
 
     -- A screen with a number of its own has a width for new windows of its own.
     for screen, count in pairs(look.strip_screens) do
@@ -362,7 +297,7 @@ function modes.start(file, values)
     end
     -- While there are no more windows than the number, they share the screen, so each that comes or goes counts.
     -- Hyprland has given a window its place, or taken it out, right after the event.
-    local function soon() hl.timer(follow, { timeout = 1, type = "oneshot" }) end
+    local function soon() hl.timer(modes.follow, { timeout = 1, type = "oneshot" }) end
     hl.on("window.open", function(window)
         if window.workspace and chosen[window.workspace.name] == "strip" and not window.floating then
             mark(window, count_for(window.monitor.name))
@@ -372,11 +307,25 @@ function modes.start(file, values)
     hl.on("window.close", soon)
     -- The number may have changed with the reload that runs this, and a screen that comes or goes takes
     -- workspaces with it. Hyprland has done with either a moment later.
-    local function later() hl.timer(follow, { timeout = 200, type = "oneshot" }) end
+    local function later()
+        hl.timer(function()
+            modes.follow()
+            -- A stack is moved along once for each window in it, which can take it far off.
+            for _, window in ipairs(hl.get_windows()) do
+                if window.group and windows.in_front(window) then windows.bring_back(window) end
+            end
+        end, { timeout = 200, type = "oneshot" })
+    end
+    -- One that filled its screen goes back to its place only now.
+    hl.on("window.fullscreen", function(window)
+        hl.timer(function() if window.mapped and window.group then windows.bring_back(window) end end,
+            { timeout = 1, type = "oneshot" })
+    end)
     -- "Hyprland --verify-config" says this too and crashes on a timer. It has no windows.
     hl.on("config.reloaded", function() if #hl.get_windows() > 0 then later() end end)
     hl.on("monitor.added", later)
     hl.on("monitor.removed", later)
+    hl.on("monitor.layout_changed", later)
     hl.on("workspace.move_to_monitor", later)
     -- Hyprland gives the window a place of its own right after this event.
     hl.on("window.move_to_workspace", function(window)
@@ -384,12 +333,12 @@ function modes.start(file, values)
             settle(window)
             -- In a strip it has the width that it opened with, which may be another screen's.
             local workspace = window.workspace
-            if workspace and chosen[workspace.name] == "strip" and not window.floating then
+            if workspace and chosen[workspace.name] == "strip" and not window.floating and windows.in_front(window) then
                 local count = count_for(window.monitor.name)
                 tell_strip(window, { part(count) })
                 mark(window, count)
             end
-            follow()
+            modes.follow()
         end, { timeout = 1, type = "oneshot" })
     end)
 end

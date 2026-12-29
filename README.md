@@ -68,11 +68,29 @@ end
 | Super+Ctrl+arrows   | Change its size                 |
 | Super+Q             | Close it                        |
 | Super+W             | Same width in Strip             |
+| Super+S             | Make a stack, or take it apart  |
+| Super+Alt+arrows    | Stack the window with the next  |
+| Alt+H, Alt+L        | Previous, next in the stack     |
 | Super+Space         | Start a program by its name     |
 | Super+A             | Show all programs in a window   |
 | Super+Escape        | Lock the screen                 |
 
 H, J, K and L do the same as the arrows: left, down, up and right.
+
+### Stacks
+
+Windows can share one place in a stack, with one of them in front, in every mode.
+Super+Alt+Left stacks the window with its neighbour on the left, after the one in front, and
+so for the other sides. In a stack, Super+Alt+Left and Right move the window among the
+others; past the end it leaves the stack and stands beside it, and Super+Alt+Up and Down take
+it out at once. A stack with one window left is a window again. Super+S takes a stack apart,
+or makes a stack of one window, which others can come to; Super+S or Super+Alt and an arrow
+make that one a window again. A window that is opened while a stack is in use comes to that
+stack, but not a dialog or an accessory.
+
+The other keys take a stack for one window: Super+arrows go from stack to stack,
+Super+Shift+arrows move all of it, and in Strip it counts as one for the number of windows
+side by side. Alt+H and Alt+L are the program's own wherever there is no stack of two or more.
 
 The Shortcuts window, `mgem-shortcuts` or in the Control Panel under Keyboard and mouse,
 has a line for each, with all of its keys, up to six. Choose a line and mark one of its keys,
