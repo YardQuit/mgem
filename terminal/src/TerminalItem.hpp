@@ -122,6 +122,8 @@ private:
     CellFont font;
     qreal ratio = 1;
     TerminalView view;
+    QBasicTimer telling;
+    bool untold = false;
     TerminalCursor writing;
 
     // How long the cursor is shown or hidden when it blinks, and when it was last used.

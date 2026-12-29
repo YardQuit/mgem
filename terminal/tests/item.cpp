@@ -2,14 +2,17 @@
 // The terminal as QML has it, in a window: what is drawn, input methods and the mouse. Needs a session with a
 // graphics card, as the letters are put together there.
 #include <QClipboard>
+#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QInputMethodEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSignalSpy>
 #include <QStyleHints>
 #include <QTest>
+#include <atomic>
 #include <cmath>
 #include <memory>
 
@@ -109,6 +112,101 @@ private slots:
         for (int x = 4 * wide; x < 8 * wide; ++x)
             QVERIFY2(qGray(picture.pixel(x, high / 2)) < 64 || qGray(picture.pixel(x, high / 2 - 1)) < 64,
                 qPrintable(QString("%1 across").arg(x)));
+    }
+
+    void keptLines_data() {
+        QTest::addColumn<QString>("script");
+        QTest::newRow("the same letters in another colour") << R"(printf '\033[31msame\033[0m\n'; sleep 0.3;
+            printf '\033[1;1H\033[2K\033[34msame\033[0m\n'; sleep 0.3; echo end)";
+        QTest::newRow("another accent") << R"(printf 'e\314\201 x\n'; sleep 0.3;
+            printf '\033[1;1He\314\200 x\n'; sleep 0.3)";
+        QTest::newRow("a part that scrolls") << R"(seq 9; sleep 0.3; printf '\033[3;6r\033[6;1H'; sleep 0.3;
+            for i in a b c; do printf "\n$i"; sleep 0.1; done; printf '\033[3;1H\033[2M\033[1L new')";
+        QTest::newRow("colours of the palette") << R"(printf '\033[31mred\033[0m\n'; sleep 0.3;
+            printf '\033]4;1;rgb:00/ff/00\007'; sleep 0.3)";
+        QTest::newRow("many lines") << R"(for i in $(seq 9); do seq -f "$i %g" 1100; sleep 0.05; done; seq -s_ 30)";
+        QTest::newRow("the other screen") << R"(seq 30; sleep 0.2; printf '\033[?1049hother'; sleep 0.3;
+            printf '\033[?1049l')";
+        QTest::newRow("a line scrolled in below") << R"(seq 30; sleep 0.2; printf '\033[1;1H\033M\033Mtop'; sleep 0.2)";
+    }
+
+    // Lines that were kept look as if all had been drawn anew.
+    void keptLines() {
+        QFETCH(QString, script);
+        Shown shown("printf '\033[?25l'; " + script + "; sleep 30");
+        QTest::qWait(700);
+        const QImage kept = shown.window.grabWindow();
+        shown.terminal->setProperty("foreground", QColor(Qt::red));
+        shown.window.grabWindow();
+        shown.terminal->setProperty("foreground", QColor(Qt::black));
+        QCOMPARE(kept, shown.window.grabWindow());
+        // And there is something to compare.
+        shown.terminal->setProperty("visible", false);
+        QVERIFY(kept != shown.window.grabWindow());
+    }
+
+    void newLettersWithoutEnd_data() {
+        QTest::addColumn<QString>("letter");
+        QTest::newRow("Chinese signs") << "chr(any(0x3400, 0x9fff))";
+        QTest::newRow("accents") << "chr(any(97, 123)) + ''.join(chr(any(0x300, 0x36f)) for _ in range(6))";
+        QTest::newRow("many accents") << "chr(any(97, 123)) + ''.join(chr(any(0x300, 0x36f)) for _ in range(31))";
+        QTest::newRow("plain text") << "chr(any(33, 127))";
+    }
+
+    // However many letters a program shows for the first time, the window goes on answering.
+    void newLettersWithoutEnd() {
+        QFETCH(QString, letter);
+        Shown shown("exec python3 -c \"\nimport random\nany = random.Random(1).randrange\nwhile True:\n"
+            " print(''.join(" + letter + " for _ in range(4000)), end='')\n\"");
+        shown.window.resize(2500, 1350);
+        shown.terminal->setSize({2500, 1350});
+        std::atomic<int> pictures = 0;
+        connect(&shown.window, &QQuickWindow::frameSwapped, this, [&] { ++pictures; }, Qt::DirectConnection);
+        qint64 longest = 0;
+        QElapsedTimer all, one;
+        for (all.start(); all.elapsed() < 4000; longest = std::max(longest, one.elapsed())) {
+            one.start();
+            QTest::qWait(1);
+        }
+        qInfo("%d pictures in 4 s, the longest wait %lld ms", pictures.load(), longest);
+        QVERIFY(longest < 150);
+        QVERIFY(pictures > 20);
+    }
+
+    // What one picture has no time for comes in the next ones, though nothing is printed any more.
+    void manyLettersAtOnce() {
+        Shown shown("printf '\033[?25l'; sleep 1; python3 -c \"\nfor row in range(9):\n"
+            " print(''.join(chr(0x4e00 + 7 * (row * 20 + x)) for x in range(20)))\n\"; sleep 30");
+        QTest::qWait(1500);
+        for (int row = 0; row < 9; ++row)
+            for (int x = 0; x < 40; x += 2)
+                QVERIFY2(shown.ink({qreal(x), qreal(row), 2, 1}) > 0.01, qPrintable(QString("%1, %2").arg(x).arg(row)));
+    }
+
+    void aSelectionOnKeptLines() {
+        Shown shown("printf '\033[?25l'; seq 30; sleep 9");
+        const double before = shown.ink({0, 2, 10, 3});
+        shown.terminal->setProperty("firstRow", 5);
+        QMetaObject::invokeMethod(shown.terminal.get(), "selectAll");
+        QTest::qWait(100);
+        QVERIFY(shown.ink({0, 2, 2, 3}) > 0.5);
+        const QPoint place = QPointF(12 * shown.cell.width(), 0.5 * shown.cell.height()).toPoint();
+        QTest::mouseClick(&shown.window, Qt::LeftButton, {}, place);
+        QTest::qWait(100);
+        QVERIFY(shown.ink({0, 2, 10, 3}) < 2 * before);
+    }
+
+    void theScrollBarIsToldOfTheEnd() {
+        // More changes at once than it is told of.
+        Shown shown("for i in $(seq 300); do echo $i; sleep 0.001; done; sleep 9");
+        QTRY_COMPARE(shown.terminal->property("totalRows").toInt(), 301);
+        QSignalSpy told(shown.terminal.get(), SIGNAL(viewChanged()));
+        shown.terminal->setProperty("firstRow", 7);
+        QTRY_VERIFY(!told.isEmpty());
+        QTRY_COMPARE(shown.terminal->property("firstRow").toInt(), 7);
+        QTest::qWait(150);
+        QCOMPARE(shown.terminal->property("firstRow").toInt(), 7);
+        QVERIFY(told.size() <= 2);
     }
 
     void selectingPastTheEdge() {

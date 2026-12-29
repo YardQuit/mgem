@@ -54,11 +54,22 @@ void Glyphs::restart() {
     QPainter(&pictures).fillRect(QRect({}, look.cell), Qt::white);
     next = {look.cell.width(), 0};
     changed = true;
+    full = false;
     ++started;
 }
 
-// Returns room for a picture. When the image is full it is made larger, or started again.
-QPoint Glyphs::place(int cells) {
+void Glyphs::begin(std::chrono::steady_clock::time_point until, bool somethingNew) {
+    end = until;
+    late = 0;
+    spent = false;
+    if (somethingNew) {
+        mayRestart = true;
+        full = false;
+    }
+}
+
+// Returns room for a picture. When the image is full it is made larger, or started again if it may be.
+std::optional<QPoint> Glyphs::place(int cells) {
     const int width = cells * look.cell.width(), height = look.cell.height();
     if (next.x() + width > pictures.width())
         next = {0, next.y() + height};
@@ -66,8 +77,11 @@ QPoint Glyphs::place(int cells) {
         if (pictures.height() < largestSide) {
             // Only downwards, so that all keep their places.
             pictures = pictures.copy(0, 0, pictures.width(), pictures.height() * 2);
-        } else {
+        } else if (std::exchange(mayRestart, false)) {
             restart();
+        } else {
+            full = true;
+            return {};
         }
     }
     const QPoint found = next;
@@ -121,7 +135,7 @@ QImage Glyphs::draw(const Letter& letter, uint8_t style, Room room) const {
     return picture;
 }
 
-Glyphs::Glyph Glyphs::letter(const Letter& letter, uint8_t style, Room room) {
+std::optional<Glyphs::Glyph> Glyphs::letter(const Letter& letter, uint8_t style, Room room) {
     const bool simple = letter.whole.isEmpty(), common = simple && letter.first < 128 && room == Room::One;
     const quint64 key = quint64(letter.first) | quint64(style) << 32 | quint64(room) << 40;
     if (common) {
@@ -134,10 +148,19 @@ Glyphs::Glyph Glyphs::letter(const Letter& letter, uint8_t style, Room room) {
         return *found;
     }
 
+    if (full)
+        return {};
+    if (spent) {
+        ++late;
+        return {};
+    }
     const QImage picture = draw(letter, style, room);
     Glyph made;
     made.cells = uint8_t(picture.width() / look.cell.width());
-    made.at = place(made.cells);
+    const auto at = place(made.cells);
+    if (!at)
+        return {};
+    made.at = *at;
     for (int y = 0; y < picture.height() && !made.coloured; ++y) {
         const auto* pixels = reinterpret_cast<const QRgb*>(picture.constScanLine(y));
         made.coloured = std::any_of(pixels, pixels + picture.width(), [](QRgb pixel) {
@@ -154,13 +177,18 @@ Glyphs::Glyph Glyphs::letter(const Letter& letter, uint8_t style, Room room) {
         known.insert(key, made);
     else
         composed.insert({letter.whole, key}, made);
+    // This one is there; the next has to wait.
+    spent = std::chrono::steady_clock::now() >= end;
     return made;
 }
 
-Glyphs::Glyph Glyphs::underline(Line kind) {
+std::optional<Glyphs::Glyph> Glyphs::underline(Line kind) {
     if (const auto& found = lines[size_t(kind)])
-        return *found;
-    const Glyph made{place(1)};
+        return found;
+    const auto at = place(1);
+    if (!at)
+        return {};
+    const Glyph made{*at};
     const int width = look.cell.width(), thick = look.line;
     QPainter painter(&pictures);
     painter.setClipRect(QRect(made.at, look.cell));

@@ -32,8 +32,16 @@ public:
         QString unfinished;
     };
 
-    /** Draws again what changed. Returns false when the program wants to print more before it is shown. */
-    bool update(Emulator& emulator, const Look& look, const Writing& writing);
+    enum class Drawn {
+        All,
+        /** There were more new letters than there was time for. The next update draws more of them. */
+        Part,
+        /** Nothing, as the program wants to print more before it is shown. */
+        Nothing
+    };
+
+    /** Draws again what changed. */
+    Drawn update(Emulator& emulator, const Look& look, const Writing& writing);
 
 private:
     // Where a corner is, in units of the window, and where in the image of the letters, in its pixels.
@@ -46,8 +54,13 @@ private:
     class Material;
     class Shader;
     class Quads;
+    struct Row;
 
-    void drawRow(int y);
+    QMatrix4x4 movedBy(int rows) const;
+    void followRows();
+    void readDetails(const std::vector<uint16_t>& places);
+    bool readRow(Row& row);
+    void drawRow(int y, bool anew);
     void drawCursor(const Writing& writing);
     void drawUnfinished(const QString& text, int x, int y);
     void drawCursorShape(GhosttyCursorStyle shape, int x, int y, Cell cell);
@@ -60,11 +73,18 @@ private:
     Look look;
     Glyphs glyphs;
     int generation = 0;
+    // Whether letters were left for the next picture. Their rows have no cells, so that they are drawn again.
+    bool unfinished = false;
     std::unique_ptr<QSGTexture> texture;
     std::unique_ptr<Material> material;
-    std::vector<Quads*> rows;
+    // The rows from the top of the window, how far they have scrolled since they last began at the top, and what moves
+    // them all by that.
+    std::vector<Row*> rows;
+    int scrolled = 0;
+    QSGTransformNode* lines;
     Quads* cursor;
     std::vector<Vertex> vertices;
+    std::vector<uint64_t> details;
 
     GhosttyRenderState state = nullptr;
     GhosttyRenderStateRowIterator iterator = nullptr;

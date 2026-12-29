@@ -5,6 +5,7 @@
 #include <QImage>
 #include <QPoint>
 #include <array>
+#include <chrono>
 #include <optional>
 #include <utility>
 
@@ -57,10 +58,18 @@ public:
     void setFont(const CellFont& font);
     const CellFont& font() const { return look; }
 
-    /** Returns the picture of a letter. */
-    Glyph letter(const Letter& letter, uint8_t style, Room room);
-    /** Returns the picture of a line under a cell. */
-    Glyph underline(Line line);
+    /**
+     * Begins a picture of the screen. Letters are drawn until a time, but always at least one. A full image is
+     * started again at most once until there is something new on the screen.
+     */
+    void begin(std::chrono::steady_clock::time_point until, bool somethingNew);
+    /** Counts the letters that there was no time for. They can be had in the next picture. */
+    int postponed() const { return late; }
+
+    /** Returns the picture of a letter, or nothing when there is no time or no room for it. */
+    std::optional<Glyph> letter(const Letter& letter, uint8_t style, Room room);
+    /** Returns the picture of a line under a cell, or nothing when there is no room for it. */
+    std::optional<Glyph> underline(Line line);
     /** Returns a place in the image that is all white. */
     QPoint white() const { return {look.cell.width() / 2, look.cell.height() / 2}; }
 
@@ -73,7 +82,7 @@ public:
 private:
     void restart();
     QImage draw(const Letter& letter, uint8_t style, Room room) const;
-    QPoint place(int cells);
+    std::optional<QPoint> place(int cells);
 
     CellFont look;
     QImage pictures;
@@ -86,4 +95,9 @@ private:
     QPoint next;
     bool changed = false;
     int started = 0;
+    std::chrono::steady_clock::time_point end;
+    bool spent = false;
+    int late = 0;
+    // Whether a full image may be started again, and whether it is full and may not.
+    bool mayRestart = true, full = false;
 };

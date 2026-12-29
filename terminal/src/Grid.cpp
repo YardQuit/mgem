@@ -3,13 +3,20 @@
 
 #include <QSGMaterialShader>
 #include <algorithm>
+#include <bit>
 #include <cstring>
+#include <span>
+#include <utility>
 
 namespace {
 
 constexpr std::array<uint8_t, 4> nothing{};
-// Of the accents one cell can have. A program can print any number.
-constexpr size_t mostCodepoints = 32;
+// Of the accents one cell can have, more than any language or face has. A program can print any number.
+constexpr size_t mostCodepoints = 12;
+// How long new letters are drawn for one picture, while the window waits. A screen of plain text needs less.
+constexpr std::chrono::milliseconds drawsFor{10};
+// How many rows the lines move before they start from the top again.
+constexpr int mostScrolled = 4096;
 
 std::array<uint8_t, 4> solid(GhosttyColorRgb colour) {
     return {colour.r, colour.g, colour.b, 255};
@@ -128,12 +135,37 @@ private:
     QSGGeometry geometry;
 };
 
-Grid::Grid(QQuickWindow* window) : window(window), material(new Material), cursor(new Quads(material.get())),
+/**
+ * A row of cells, drawn at the top and moved to its place among the rows. That stays when they scroll: all move at
+ * once, which costs Qt much less than moving each.
+ */
+struct Grid::Row : QSGTransformNode {
+    explicit Row(Material* material) : quads(new Quads(material)) {
+        quads->setFlag(OwnedByParent);
+        appendChildNode(quads);
+    }
+
+    Quads* quads;
+    GhosttyRenderStateRowId id{};
+    // Counted in rows from where they were when they began to scroll.
+    int place = 0;
+    // All that its picture depends on but the colours and the font: the cells, what they have only numbers for with the
+    // places where that is, and the first and last cell that are selected.
+    std::vector<GhosttyCell> cells;
+    std::vector<uint16_t> places;
+    std::vector<uint64_t> details;
+    std::pair<int, int> selected;
+};
+
+Grid::Grid(QQuickWindow* window) : window(window), material(new Material), lines(new QSGTransformNode),
+    cursor(new Quads(material.get())),
     colours(GHOSTTY_INIT_SIZED(GhosttyRenderStateColors)) {
     if (ghostty_render_state_new(nullptr, &state) != GHOSTTY_SUCCESS
         || ghostty_render_state_row_iterator_new(nullptr, &iterator) != GHOSTTY_SUCCESS
         || ghostty_render_state_row_cells_new(nullptr, &cells) != GHOSTTY_SUCCESS)
         qFatal("no memory for a terminal");
+    lines->setFlag(OwnedByParent);
+    appendChildNode(lines);
     cursor->setFlag(OwnedByParent);
     appendChildNode(cursor);
 }
@@ -147,47 +179,57 @@ Grid::~Grid() {
     ghostty_render_state_free(state);
 }
 
-bool Grid::update(Emulator& emulator, const Look& wanted, const Writing& writing) {
+Grid::Drawn Grid::update(Emulator& emulator, const Look& wanted, const Writing& writing) {
     if (!emulator.update(state))
-        return false;
+        return Drawn::Nothing;
 
     GhosttyRenderStateDirty dirty = GHOSTTY_RENDER_STATE_DIRTY_FULL;
     ghostty_render_state_get(state, GHOSTTY_RENDER_STATE_DATA_DIRTY, &dirty);
+    const auto before = colours;
     ghostty_render_state_get(state, GHOSTTY_RENDER_STATE_DATA_COLORS, &colours);
     uint16_t count = 0;
     ghostty_render_state_get(state, GHOSTTY_RENDER_STATE_DATA_ROWS, &count);
 
-    bool all = dirty == GHOSTTY_RENDER_STATE_DIRTY_FULL || wanted != look || count != rows.size();
+    // Whether no picture of a row holds any more.
+    bool anew = wanted != look || std::memcmp(&before, &colours, sizeof colours) != 0;
+    const bool all = dirty == GHOSTTY_RENDER_STATE_DIRTY_FULL || count != rows.size() || unfinished;
     look = wanted;
     glyphs.setFont(look.font);
+    glyphs.begin(std::chrono::steady_clock::now() + drawsFor, anew || dirty != GHOSTTY_RENDER_STATE_DIRTY_FALSE);
     while (rows.size() < count) {
-        rows.push_back(new Quads(material.get()));
+        rows.push_back(new Row(material.get()));
         rows.back()->setFlag(OwnedByParent);
-        insertChildNodeBefore(rows.back(), cursor);
+        lines->appendChildNode(rows.back());
     }
     while (rows.size() > count) {
-        removeChildNode(rows.back());
+        lines->removeChildNode(rows.back());
         delete rows.back();
         rows.pop_back();
     }
 
     // A screen with more kinds of letters than the image holds starts it again while it is drawn. The second time
-    // the letters are those of this screen alone; should they still be too many, some are wrong.
+    // the letters are those of this screen alone; should they still be too many, some are missing.
     for (int tries = 0; tries < 2; ++tries) {
         generation = glyphs.generation();
+        const int postponed = glyphs.postponed();
         ghostty_render_state_get(state, GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, &iterator);
         uint16_t y = 0;
-        if (all) {
+        if (all || anew) {
+            if (!anew)
+                followRows();
             for (y = 0; ghostty_render_state_row_iterator_next(iterator); ++y)
-                drawRow(y);
+                drawRow(y, anew);
         } else {
             while (ghostty_render_state_row_iterator_next_dirty(iterator, &y))
-                drawRow(y);
+                drawRow(y, false);
         }
+        if (const auto place = movedBy(-scrolled); place != lines->matrix())
+            lines->setMatrix(place);
         drawCursor(writing);
+        unfinished = glyphs.postponed() != postponed;
         if (generation == glyphs.generation())
             break;
-        all = true;
+        anew = true;
     }
     ghostty_render_state_clean(state);
 
@@ -196,10 +238,10 @@ bool Grid::update(Emulator& emulator, const Look& wanted, const Writing& writing
         texture->setFiltering(QSGTexture::Nearest);
         material->texture = texture.get();
         for (auto* row : rows)
-            row->markDirty(DirtyMaterial);
+            row->quads->markDirty(DirtyMaterial);
         cursor->markDirty(DirtyMaterial);
     }
-    return true;
+    return unfinished ? Drawn::Part : Drawn::All;
 }
 
 Grid::Cell Grid::readCell(int x, bool selected) {
@@ -264,27 +306,126 @@ Grid::Cell Grid::readCell(int x, bool selected) {
     return cell;
 }
 
-void Grid::drawRow(int y) {
+// Returns the movement down by a number of rows.
+QMatrix4x4 Grid::movedBy(int rows) const {
+    QMatrix4x4 found;
+    found.translate(0, float(rows * look.font.cell.height() / look.ratio));
+    return found;
+}
+
+// Puts the rows that are still in view where they are now, and those that are not in the places left over.
+void Grid::followRows() {
+    const auto same = [](const auto& a, const auto& b) { return a.bits[0] == b.bits[0] && a.bits[1] == b.bits[1]; };
+    std::vector<Row*> found(rows.size());
+    size_t y = 0, guess = 0;
+    for (; y < rows.size() && ghostty_render_state_row_iterator_next(iterator); ++y) {
+        GhosttyRenderStateRowId id{};
+        ghostty_render_state_row_get(iterator, GHOSTTY_RENDER_STATE_ROW_DATA_ID, &id);
+        // They nearly always move together, so the next is the one after the last.
+        for (size_t tries = 0; tries < rows.size(); ++tries, guess = (guess + 1) % rows.size()) {
+            if (rows[guess] && same(rows[guess]->id, id)) {
+                found[y] = std::exchange(rows[guess], nullptr);
+                break;
+            }
+        }
+    }
+    // Now and then all start from the top again, as the numbers would lose their fractions.
+    const auto kept = std::ranges::find_if(found, [](const Row* row) { return row != nullptr; });
+    if (kept != found.end())
+        scrolled = (*kept)->place - int(kept - found.begin());
+    if (std::abs(scrolled) > mostScrolled)
+        scrolled = 0;
+    auto left = rows.begin();
+    for (auto& row : found) {
+        if (row)
+            continue;
+        left = std::find_if(left, rows.end(), [](Row* one) { return one != nullptr; });
+        row = std::exchange(*left, nullptr);
+    }
+    rows = std::move(found);
+    ghostty_render_state_get(state, GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, &iterator);
+}
+
+// Reads the styles and the letters with accents of a row, at the places where they are. The cells have only numbers for
+// them, and another style can have got the same number meanwhile.
+void Grid::readDetails(const std::vector<uint16_t>& places) {
+    details.clear();
+    for (const uint16_t x : places) {
+        ghostty_render_state_row_cells_select(cells, x);
+        GhosttyStyle style{};
+        static_assert(sizeof style == 2 * sizeof(uint64_t));
+        ghostty_render_state_row_cells_get(cells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_STYLE, &style);
+        const auto words = std::bit_cast<std::array<uint64_t, 2>>(style);
+        details.insert(details.end(), words.begin(), words.end());
+        uint32_t codepoints[mostCodepoints];
+        GhosttyCodepointBuffer text{codepoints, mostCodepoints, 0};
+        ghostty_render_state_row_cells_get(cells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_BUF, &text);
+        if (text.len > 1)
+            details.insert(details.end(), codepoints, codepoints + std::min(text.len, mostCodepoints));
+    }
+}
+
+// Reads all that the picture of a row depends on but the colours and the font. Returns whether it is as before.
+bool Grid::readRow(Row& row) {
+    GhosttyCellsView view{};
+    ghostty_render_state_row_get(iterator, GHOSTTY_RENDER_STATE_ROW_DATA_CELLS_RAW, &view);
+    const std::span now(view.ptr, view.len);
+    auto selection = GHOSTTY_INIT_SIZED(GhosttyRenderStateRowSelection);
+    std::pair<int, int> selected(0, -1);
+    if (ghostty_render_state_row_get(iterator, GHOSTTY_RENDER_STATE_ROW_DATA_SELECTION, &selection) == GHOSTTY_SUCCESS)
+        selected = {selection.start_x, selection.end_x};
+
+    const bool sameCells = std::ranges::equal(now, row.cells);
+    if (!sameCells) {
+        row.cells.assign(now.begin(), now.end());
+        row.places.clear();
+        uint16_t last = 0;
+        for (size_t x = 0; x < now.size(); ++x) {
+            uint16_t style = 0;
+            GhosttyCellContentTag kind = GHOSTTY_CELL_CONTENT_CODEPOINT;
+            ghostty_cell_get(now[x], GHOSTTY_CELL_DATA_STYLE_ID, &style);
+            ghostty_cell_get(now[x], GHOSTTY_CELL_DATA_CONTENT_TAG, &kind);
+            if ((style != last && style != 0) || kind == GHOSTTY_CELL_CONTENT_CODEPOINT_GRAPHEME)
+                row.places.push_back(uint16_t(x));
+            last = style;
+        }
+    }
+    readDetails(row.places);
+    const bool same = sameCells && details == row.details && selected == row.selected;
+    row.details = details;
+    row.selected = selected;
+    return same;
+}
+
+// Draws a row, unless it is drawn already and not to be drawn anew.
+void Grid::drawRow(int y, bool anew) {
     if (y >= int(rows.size()))
         return;
-    vertices.clear();
+    Row& row = *rows[size_t(y)];
+    if (anew || row.place != scrolled + y) {
+        row.place = scrolled + y;
+        row.setMatrix(movedBy(row.place));
+    }
+    ghostty_render_state_row_get(iterator, GHOSTTY_RENDER_STATE_ROW_DATA_ID, &row.id);
     ghostty_render_state_row_get(iterator, GHOSTTY_RENDER_STATE_ROW_DATA_CELLS, &cells);
-    auto selection = GHOSTTY_INIT_SIZED(GhosttyRenderStateRowSelection);
-    const bool selected = ghostty_render_state_row_get(iterator, GHOSTTY_RENDER_STATE_ROW_DATA_SELECTION, &selection)
-        == GHOSTTY_SUCCESS;
-    uint16_t columns = 0;
-    ghostty_render_state_get(state, GHOSTTY_RENDER_STATE_DATA_COLS, &columns);
+    if (readRow(row) && !anew)
+        return;
+
+    vertices.clear();
+    const int columns = int(row.cells.size()), postponed = glyphs.postponed();
     const auto read = [&](int x) {
-        return x < columns ? readCell(x, selected && x >= selection.start_x && x <= selection.end_x) : Cell();
+        return x < columns ? readCell(x, x >= row.selected.first && x <= row.selected.second) : Cell();
     };
     Cell cell = read(0);
     for (int x = 0; x < columns; ++x) {
         Cell next = read(x + 1);
-        if (addCell(x, y, cell, next.paper, x + 1 < columns && next.letter.empty()))
+        if (addCell(x, 0, cell, next.paper, x + 1 < columns && next.letter.empty()))
             next.paper = nothing;
         cell = std::move(next);
     }
-    rows[size_t(y)]->fill(vertices);
+    row.quads->fill(vertices);
+    if (glyphs.postponed() != postponed)
+        row.cells.clear();
 }
 
 void Grid::drawCursor(const Writing& writing) {
@@ -320,7 +461,7 @@ void Grid::drawUnfinished(const QString& text, int x, int y) {
         cell.letter.first = points[at];
         if (length > 1)
             cell.letter.whole = QString::fromUcs4(reinterpret_cast<const char32_t*>(points.constData() + at),
-                qsizetype(length));
+                qsizetype(std::min(length, mostCodepoints)));
         cell.wide = cells > 1;
         cell.line = Glyphs::Line::Single;
         cell.ink = cell.lineInk = solid(colours.foreground);
@@ -385,16 +526,21 @@ bool Grid::addCell(int x, int y, const Cell& cell, Colour nextPaper, bool beside
         const auto room = cell.wide ? Glyphs::Room::Two : beside && isIcon(cell.letter.first) ? Glyphs::Room::Icon
             : Glyphs::Room::One;
         const auto glyph = glyphs.letter(cell.letter, cell.style, room);
-        const Colour ink = glyph.coloured ? nothing : cell.ink;
-        add(place, QRect(glyph.at, place.size()), ink, cell.paper);
-        spread = glyph.cells > (cell.wide ? 2 : 1);
-        if (spread)
-            add(place.translated(size.width(), 0), QRect(glyph.at + QPoint(size.width(), 0), size), ink, nextPaper);
+        if (glyph) {
+            const Colour ink = glyph->coloured ? nothing : cell.ink;
+            add(place, QRect(glyph->at, place.size()), ink, cell.paper);
+            spread = glyph->cells > (cell.wide ? 2 : 1);
+            if (spread)
+                add(place.translated(size.width(), 0), QRect(glyph->at + QPoint(size.width(), 0), size), ink,
+                    nextPaper);
+        } else {
+            addBlock(x, y, {{}, place.size()}, cell.paper);
+        }
     }
-    if (cell.line != Glyphs::Line::None)
+    if (const auto line = cell.line != Glyphs::Line::None ? glyphs.underline(cell.line) : std::nullopt)
         for (int half = 0; half < (cell.wide ? 2 : 1); ++half)
-            add(QRect(place.topLeft() + QPoint(half * size.width(), 0), size),
-                QRect(glyphs.underline(cell.line).at, size), cell.lineInk, nothing);
+            add(QRect(place.topLeft() + QPoint(half * size.width(), 0), size), QRect(line->at, size), cell.lineInk,
+                nothing);
     if (cell.struck)
         addBlock(x, y, {0, look.font.baseline * 2 / 3, place.width(), look.font.line}, cell.ink);
     if (cell.overlined)

@@ -20,6 +20,7 @@ constexpr int linesOfOneNotch = 3;
 // A cursor that is not used stops blinking, so that an idle window draws nothing.
 constexpr std::chrono::milliseconds blinksFor = 15s;
 constexpr std::chrono::milliseconds pullInterval = 40ms;
+constexpr std::chrono::milliseconds tellInterval = 50ms;
 
 GhosttyMouseButton toButton(Qt::MouseButtons buttons) {
     return buttons & Qt::LeftButton ? GHOSTTY_MOUSE_BUTTON_LEFT
@@ -170,7 +171,13 @@ void TerminalItem::refit() {
 void TerminalItem::follow() {
     if (const TerminalView now = emulator.view(); now != view) {
         view = now;
-        emit viewChanged();
+        // At once, and then no more often than anybody sees: each time, all that shows the place is laid out again.
+        if (telling.isActive()) {
+            untold = true;
+        } else {
+            emit viewChanged();
+            telling.start(tellInterval, this);
+        }
     }
     if (const TerminalCursor now = emulator.cursor(); now != writing) {
         writing = now;
@@ -203,6 +210,14 @@ void TerminalItem::timerEvent(QTimerEvent* event) {
         if (cursorShown && sinceUse.durationElapsed() > blinksFor)
             blink.stop();
         update();
+    } else if (event->timerId() == telling.timerId()) {
+        if (std::exchange(untold, false)) {
+            // Someone may have scrolled since.
+            view = emulator.view();
+            emit viewChanged();
+        } else {
+            telling.stop();
+        }
     } else if (event->timerId() == pulling.timerId()) {
         // The further out, the faster.
         const qreal over = pulledTo.y() < 0 ? pulledTo.y() : std::max(0.0, pulledTo.y() - height());
@@ -229,11 +244,12 @@ QSGNode* TerminalItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
         float((std::round(corner.y()) - corner.y()) / ratio));
     if (shift != grid->matrix())
         grid->setMatrix(shift);
-    if (!grid->update(emulator, {font, ratio, colours.foreground, colours.background},
-            {hasActiveFocus(), cursorShown, unfinished}))
-        // This is not the thread of the item, which waits meanwhile.
-        QMetaObject::invokeMethod(this, [this] {
-            QTimer::singleShot(Emulator::longestHold, this, &QQuickItem::update);
+    const auto drawn = grid->update(emulator, {font, ratio, colours.foreground, colours.background},
+        {hasActiveFocus(), cursorShown, unfinished});
+    // This is not the thread of the item, which waits meanwhile.
+    if (drawn != Grid::Drawn::All)
+        QMetaObject::invokeMethod(this, [this, later = drawn == Grid::Drawn::Nothing ? Emulator::longestHold : 0ms] {
+            QTimer::singleShot(later, this, &QQuickItem::update);
         }, Qt::QueuedConnection);
     return grid;
 }

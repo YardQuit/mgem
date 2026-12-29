@@ -8,6 +8,7 @@
 #include <QMouseEvent>
 #include <QSignalSpy>
 #include <QTest>
+#include <memory>
 #include <fcntl.h>
 #include <linux/input-event-codes.h>
 #include <pwd.h>
@@ -18,8 +19,12 @@ namespace {
 
 // A terminal with a program, and what is on its screen.
 struct Running {
-    Emulator emulator;
+    std::unique_ptr<Emulator> owned = std::make_unique<Emulator>();
+    Emulator& emulator = *owned;
     QSignalSpy ended{&emulator, &Emulator::ended};
+
+    // Its thread may be telling the spy that the program has ended.
+    ~Running() { owned.reset(); }
 
     explicit Running(const char* script) {
         const auto problem = emulator.start({"/bin/sh", "-c", script}, "/");
