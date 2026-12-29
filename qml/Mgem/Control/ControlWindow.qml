@@ -251,8 +251,7 @@ FrameWindow {
         readonly property string value: panel.values[win.colouring]
         anchors.fill: parent
         visible: win.choosing === "colour"
-        colour: value.startsWith("#") ? value
-            : win.colouring === "deskColour" ? win.settings.colours.desk : Look.frameColourOf(value, win.settings.colours)
+        colour: Look.colourOf(win.colouring, value === "none" ? "theme" : value, win.settings.colours)
         pixels: win.pixels
         onChosen: colour => win.change({ [win.colouring]: colour })
         onFinished: win.choosing = ""

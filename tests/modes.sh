@@ -6,6 +6,7 @@
 # parts do not depend on each other and can run in sessions side by side:
 #   modes.sh follow     windows and dialogs when the mode changes
 #   modes.sh switch     workspaces, title bars and the command
+#   modes.sh colours    the frames of the active window and the others
 set -uo pipefail
 failed=0
 state="${XDG_STATE_HOME:-$HOME/.local/state}/mgem"
@@ -64,6 +65,35 @@ PY
     rm -r "$work"
 }
 
+# Prints whether some of the screen has the colour, or none. It is drawn a shade or two beside what was asked.
+seen() {
+    grim -t ppm - | python3 -c '
+import sys
+picture, colour = sys.stdin.buffer.read(), bytes.fromhex(sys.argv[1])
+points = picture[-1280 * 720 * 3:]
+found = sum(all(abs(a - b) < 6 for a, b in zip(points[at:at + 3], colour)) for at in range(0, len(points), 3))
+print("some" if found > 1000 else "none")' "$1"
+}
+
+colours() {
+    mkdir -p ~/.config/mgem
+    set_look() { echo "{ \"gridTitles\": false, $1 }" > ~/.config/mgem/settings.json; sleep 1.5; }
+    set_look '"frameColour": "#d6336c"'
+    go 3; run kitty; run kitty
+    check "the active frame has its colour, the other is grey" "$(seen d6336c) $(seen 767676) $(seen 2f6bff)" "some some none"
+    set_look '"frameColour": "#d6336c", "otherFrames": "#2f6bff"'
+    check "the other gets one of its own" "$(seen d6336c) $(seen 767676) $(seen 2f6bff)" "some none some"
+    place="$(hyprctl -j clients | jq -c '[.[] | [.address, .at, .size]] | sort')"
+    before="$(grim - | md5sum)"
+    hyprctl dispatch 'hl.dsp.window.cycle_next()' > /dev/null; sleep 0.7
+    check "they change places with the focus" "$([ "$(grim - | md5sum)" != "$before" ] && seen 2f6bff)" some
+    check "and nothing moves" "$(hyprctl -j clients | jq -c '[.[] | [.address, .at, .size]] | sort')" "$place"
+    set_look '"frameColour": "#d6336c", "otherFrames": "none"'
+    check "the other can have none" "$(seen d6336c) $(seen 767676) $(seen 2f6bff)" "some none none"
+    check "which moves nothing either" "$(hyprctl -j clients | jq -c '[.[] | [.address, .at, .size]] | sort')" "$place"
+    check "nothing is wrong in what Hyprland reads" "$(grep -c 'other_frames = "00000000"' "$state/hyprland-look.lua")" 1
+}
+
 switch() {
     run mgem-files
     place="$(of Home/ '[.at, .size]')"
@@ -110,7 +140,7 @@ switch() {
 }
 
 case "${1:-}" in
-    follow | switch) "$1" ;;
+    follow | switch | colours) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 check "Hyprland has nothing to complain of" "$(hyprctl configerrors | tr -d '\n')" ""

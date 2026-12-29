@@ -11,6 +11,14 @@ Page {
     /*! The colours of the theme in use, as Look.theme returns them. */
     property var colours: Look.theme("{}", false).values
 
+    /*! Returns the choices for \a setting, the colour of a frame. The first is the theme's and has the name \a usual. */
+    function frameColours(setting: string, usual: string): var {
+        return [
+            { name: usual, value: "theme" }, { name: qsTr("Ink"), value: "ink" }, { name: qsTr("Blue"), value: "#2f6bff" },
+            { name: qsTr("Red"), value: "#d6336c" }, { name: qsTr("Yellow"), value: "#f2b705" }
+        ].map(choice => Object.assign(choice, { colour: Look.colourOf(setting, choice.value, page.colours) }))
+    }
+
     title: qsTr("Windows")
 
     SettingChoice {
@@ -76,11 +84,7 @@ Page {
         fullName: qsTr("Active frame's colour")
         words: qsTr("border accent")
         setting: "frameColour"
-        choices: [
-            { name: qsTr("The theme's colour"), value: "theme" }, { name: qsTr("Ink"), value: "ink" },
-            { name: qsTr("Blue"), value: "#2f6bff" }, { name: qsTr("Red"), value: "#d6336c" },
-            { name: qsTr("Yellow"), value: "#f2b705" }
-        ].map(choice => Object.assign(choice, { colour: Look.frameColourOf(choice.value, page.colours) }))
+        choices: page.frameColours("frameColour", qsTr("The theme's colour"))
     }
 
     SettingSlider {
@@ -89,5 +93,16 @@ Page {
         fullName: qsTr("Active frame's width")
         words: qsTr("border thickness")
         setting: "frameWidth"
+    }
+
+    // These are as wide, so that nothing moves when the focus does. None leaves the room for one.
+    SettingColour {
+        page: page
+        label: qsTr("Other frames")
+        fullName: qsTr("Other frames' colour")
+        words: qsTr("border inactive hide width")
+        setting: "otherFrames"
+        choices: page.frameColours("otherFrames", qsTr("The theme's grey"))
+            .concat({ name: qsTr("None"), value: "none", colour: "transparent" })
     }
 }

@@ -11,6 +11,7 @@
 -- usual values, for a first start.
 local look = {
     paper = "ffffff", ink = "000000", desk = "4fc36b", dim = "767676", frame = "ff5a1f",
+    other_frames = "767676",
     font = "Cascadia Mono NF", font_size = 14,
     corners = 9, gap = 10, shadow = 22,
     strip_titles = true, grid_titles = true, active_frame = true, frame_width = 3,

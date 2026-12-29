@@ -12,7 +12,8 @@ function look(values, colours, computer) {
     const colour = value => `"${value.slice(1)}"`;
     const rows = [
         ["paper", colour(colours.paper)], ["ink", colour(colours.ink)], ["desk", colour(colours.desk)], ["dim", colour(colours.dim)],
-        ["frame", colour(Settings.Look.frameColourOf(values.frameColour, colours))],
+        ["frame", colour(Settings.Look.colourOf("frameColour", values.frameColour, colours))],
+        ["other_frames", colour(Settings.Look.colourOf("otherFrames", values.otherFrames, colours))],
         ["font", `"${values.font}"`], ["font_size", values.fontSize],
         ["corners", values.corners], ["gap", values.gap], ["shadow", values.shadow],
         ["strip_titles", values.stripTitles], ["grid_titles", values.gridTitles],

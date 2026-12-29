@@ -39,7 +39,7 @@ Each workspace has a mode, which is kept for the next session:
 Workspace 1 starts as a desktop, 2 as a strip, 3 as a grid and the others, up to 9,
 as desktops. The View menu changes the mode, and so do Super+M and, in a terminal,
 `mgem mode grid`. Super+B or `mgem titles` hides the title bars in a strip or a grid; the
-active window then has a coloured frame.
+active window then has a coloured frame, and the others a grey one.
 
 Other programs get the same title, close and full boxes and sizer from `mgem-frame`, a
 plugin for Hyprland with a package of its own. A program that can only draw its own title
@@ -92,9 +92,10 @@ that programs draw themselves, such as VSCodium's under MGEM's title. They have 
 or enlarge. Super+Q closes such a window. In a terminal, `mgem theme` lists the themes, `mgem
 theme clay` changes to one, and `mgem dark` and `mgem light` switch the mode.
 
-The desk and the frame of the active window can have a colour of your own: press Own... beside
-them, and set it with the sliders or type a code such as `#2f6bff`. It stays when you change
-the theme, until you choose the theme's colour again.
+The desk, the frame of the active window and those of the others can have a colour of your own: press
+Own... beside them, and set it with the sliders or type a code such as `#2f6bff`. It stays when you change
+the theme, until you choose the theme's colour again. The other frames can also have none; the
+room for it stays, so that no window moves or changes its size when you go to another.
 
 "Region" says how dates, numbers and money are written, whatever the language is: an English desktop
 can have Swedish dates. It is found by a country or a language, and holds for you alone. MGEM follows

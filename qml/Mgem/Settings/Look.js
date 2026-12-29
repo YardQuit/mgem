@@ -6,6 +6,7 @@
 
 const colour = /^#[0-9a-fA-F]{6}$/;
 const frameColour = /^(theme|ink|#[0-9a-fA-F]{6})$/;
+const otherFrames = /^(theme|ink|none|#[0-9a-fA-F]{6})$/;
 const deskColour = /^(theme|#[0-9a-fA-F]{6})$/;
 const themeId = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const path = /^(\/[^\x00-\x1f\x7f]{1,4000})?$/;
@@ -27,6 +28,7 @@ const settingRules = {
     gridTitles: { value: true },
     activeFrame: { value: true },
     frameColour: { value: "theme", form: frameColour },
+    otherFrames: { value: "theme", form: otherFrames },
     frameWidth: { value: 3, from: 1, to: 8 },
     wallpaper: { value: "", form: path },
     wallpaperToned: { value: false },
@@ -161,9 +163,13 @@ function theme(text, dark) {
     };
 }
 
-/** Returns the colour that a value of the setting frameColour stands for in a theme. */
-function frameColourOf(choice, colours) {
-    return { theme: colours.frame, ink: colours.ink }[choice] ?? choice;
+/**
+ * Returns the colour that `choice` stands for in a theme, as a value of `setting`: deskColour,
+ * frameColour or otherFrames. For "none" it is one that lets everything through.
+ */
+function colourOf(setting, choice, colours) {
+    const usual = { deskColour: "desk", frameColour: "frame", otherFrames: "dim" }[setting];
+    return { theme: colours[usual], ink: colours.ink, none: "#00000000" }[choice] ?? choice;
 }
 
 /** Returns a theme's colours, as `theme` has them, with what the settings put in their place. */

@@ -11,7 +11,7 @@ TestCase {
     function test_empty_settings_are_the_usual_ones() {
         const found = Look.settings("{}");
         compare(found.values, { theme: "st-green", dark: false, font: "Cascadia Mono NF", fontSize: 14, corners: 9, shadow: 22,
-            iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, activeFrame: true, frameColour: "theme", deskColour: "theme", textWrap: true, textNumbers: true,
+            iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, activeFrame: true, frameColour: "theme", otherFrames: "theme", deskColour: "theme", textWrap: true, textNumbers: true,
             frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", fileOrder: "name", oneClick: false, clickFocus: true, browserTitle: true, ownClose: true, dimOthers: 0, volumeStep: 2, pointerSpeed: 0,
             pointerAcceleration: true, leftHanded: false, hidePointer: 0, hidePointerTyping: false, mouseNatural: false,
             padNatural: true, padTap: true, padDrag: true, padDragLock: false, padOffTyping: true, repeatDelay: 600,
@@ -112,7 +112,7 @@ TestCase {
         const text = Config.look(Look.settings(JSON.stringify({ gap: bad, corners: bad, layouts: bad, capsLock: bad })).values,
             Look.theme(JSON.stringify({ light: { ink: bad, desk: "#00000\n" } }), false).values, computer);
         verify(!text.includes("execute"));
-        compare(text.split("\n").length, 36);
+        compare(text.split("\n").length, 37);
     }
 
     function test_desk_colour() {
@@ -124,12 +124,25 @@ TestCase {
         compare(colours.desk, "#123456");
     }
 
-    function test_frame_colour() {
-        const colours = Look.theme('{"light": {"frame": "#123456", "ink": "#654321"}}', false).values;
-        const frame = choice => Config.look(Look.settings(JSON.stringify({ frameColour: choice })).values, colours, computer)
-            .match(/ frame = "(.*)"/)[1];
-        compare(frame("theme"), "123456");
+    function test_frame_colours_data() {
+        return [
+            { tag: "the active one", setting: "frameColour", name: "frame", usual: "123456" },
+            { tag: "the others", setting: "otherFrames", name: "other_frames", usual: "7890ab" }
+        ];
+    }
+
+    function test_frame_colours(data) {
+        const colours = Look.theme('{"light": {"frame": "#123456", "dim": "#7890ab", "ink": "#654321"}}', false).values;
+        const frame = choice => Config.look(Look.settings(JSON.stringify({ [data.setting]: choice })).values, colours, computer)
+            .match(new RegExp(` ${data.name} = "(.*)"`))[1];
+        compare(frame("theme"), data.usual);
         compare(frame("ink"), "654321");
         compare(frame("#abcdef"), "abcdef");
+    }
+
+    function test_only_other_frames_can_be_left_out() {
+        const values = Look.settings('{"frameColour": "none", "otherFrames": "none"}').values;
+        compare([values.frameColour, values.otherFrames], ["theme", "none"]);
+        verify(Config.look(values, Look.theme("{}", false).values, computer).includes(' other_frames = "00000000"'));
     }
 }

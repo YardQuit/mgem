@@ -15,6 +15,9 @@ SettingLine {
     readonly property string value: page.values[setting]
     readonly property bool own: !choices.some(choice => choice.value === value)
 
+    // Closer than buttons, so that a line with one more for a colour of one's own still fits.
+    spacing: 6
+
     Repeater {
         model: line.own ? line.choices.concat({ name: qsTr("Your own"), value: line.value, colour: line.value }) : line.choices
         Dot {

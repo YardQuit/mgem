@@ -101,13 +101,15 @@ local function set_rules(workspace)
         enabled = mode == "desktop",
         float = true,
     })
-    -- The line is as wide without focus, so that nothing moves when the focus does.
+    -- The line is as wide without focus, so that nothing moves when the focus does. One that is not
+    -- to be seen has two digits more, which let everything through.
     hl.window_rule({
         name = "clean-" .. workspace,
         match = { workspace = workspace, float = false },
         enabled = clean,
         border_size = look.active_frame and look.frame_width or 1,
-        border_color = look.active_frame and string.format("rgb(%s) rgb(%s)", look.frame, look.dim)
+        border_color = look.active_frame and string.format("rgb(%s) %s(%s)", look.frame,
+            #look.other_frames == 8 and "rgba" or "rgb", look.other_frames)
             or string.format("rgb(%s)", look.ink),
     })
     if framed then

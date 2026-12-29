@@ -410,14 +410,25 @@ Item {
 
         function test_frame_colours_are_allowed() {
             panel.current = 0;
-            for (const name of ["theme", "ink", "#2f6bff", "#d6336c", "#f2b705"]) {
-                press("frameColour-" + name);
-                compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0, name);
+            for (const setting of ["frameColour", "otherFrames"]) {
+                for (const name of ["theme", "ink", "#2f6bff", "#d6336c", "#f2b705"]) {
+                    press(setting + "-" + name);
+                    compare(scene.asked, { [setting]: name });
+                    compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0, name);
+                }
             }
         }
 
+        function test_other_frames_can_be_left_out() {
+            panel.current = 0;
+            press("otherFrames-none");
+            compare(scene.asked, { otherFrames: "none" });
+            verify(findChild(panel, "otherFrames-none").chosen);
+            verify(!findChild(panel, "frameColour-none"), "the active one always has a colour");
+        }
+
         function test_own_colours() {
-            for (const [page, setting] of [[0, "deskColour"], [0, "frameColour"]]) {
+            for (const [page, setting] of [[0, "deskColour"], [0, "frameColour"], [0, "otherFrames"]]) {
                 panel.current = page;
                 colourAsks.clear();
                 press(setting + "-own");
@@ -425,6 +436,8 @@ Item {
                 panel.values = Object.assign({}, panel.values, { [setting]: "#102030" });
                 verify(findChild(panel, setting + "-#102030").chosen, "it has a dot of its own");
                 waitForRendering(panel);
+                const line = findChild(panel, setting + "-own").parent;
+                verify(line.implicitWidth <= line.width, "and the line has room for it");
                 press(setting + "-theme");
                 compare(scene.asked, { [setting]: "theme" });
                 verify(!findChild(panel, setting + "-#102030"));

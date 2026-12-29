@@ -46,6 +46,17 @@ Item {
         color: dot.colour
         border.width: dot.pixels.line
         border.color: Theme.ink
+
+        // One that lets everything through is crossed out, or it would look like white.
+        Rectangle {
+            anchors.centerIn: parent
+            width: parent.width
+            height: dot.pixels.line
+            visible: dot.colour.a === 0
+            rotation: -45
+            antialiasing: true
+            color: Theme.ink
+        }
     }
 
     MouseArea {
