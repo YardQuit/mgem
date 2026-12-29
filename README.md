@@ -23,10 +23,8 @@ screen is locked. Stay awake in the Desk menu holds all of that off until it is 
 off or you log out. Where [Homeport](https://github.com/YardQuit/homeport) is installed,
 Drives shows the computer's drives and where they are mounted. Where
 [Gliff](https://github.com/omacom/gliff) is installed, it opens the desktop of another
-computer with Hyprland, over SSH. In a session, `mgem-demo frame`, `mgem-demo icons` and
-`mgem-demo controls` show the parts it is made of. [uri](https://github.com/YardQuit/uri)
-is a Fedora image with MGEM installed, for testing. `packaging/build-rpm.sh` builds the
-package.
+computer with Hyprland, over SSH. [uri](https://github.com/YardQuit/uri) is a Fedora image
+with MGEM installed, for testing. `packaging/build-rpm.sh` builds the package.
 
 ## Modes
 

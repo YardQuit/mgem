@@ -9,7 +9,7 @@ local keys = {}
 keys.usual = {}
 for name, wanted in pairs({
     terminal = "SUPER + Return", launch = "SUPER + Space", programs = "SUPER + A", files = "SUPER + F",
-    control = "SUPER + C", demo = "SUPER + D",
+    control = "SUPER + C",
     close = "SUPER + Q", mode = "SUPER + M", titles = "SUPER + B",
     lock = "SUPER + Escape", leave = "SUPER + SHIFT + E",
     louder = "XF86AudioRaiseVolume", quieter = "XF86AudioLowerVolume", mute = "XF86AudioMute",
@@ -29,7 +29,6 @@ local actions = {
     programs = { run("mgem-programs") },
     files = { run("mgem-files") },
     control = { run("mgem-control") },
-    demo = { run("mgem-demo") },
     close = { hl.dsp.window.close() },
     mode = { function() mgem.next() end },
     titles = { run("mgem titles") },

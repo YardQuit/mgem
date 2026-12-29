@@ -42,7 +42,7 @@ ListWindow {
 
     readonly property var titles: ({
         terminal: qsTr("New terminal"), launch: qsTr("Start a program by its name"), programs: qsTr("All programs"),
-        files: qsTr("New file window"), control: qsTr("Control Panel"), demo: qsTr("Demo of the buttons and menus"),
+        files: qsTr("New file window"), control: qsTr("Control Panel"),
         close: qsTr("Close the window"), mode: qsTr("Next mode: desktop, strip, grid"), titles: qsTr("Show or hide title bars"),
         lock: qsTr("Lock the screen"), leave: qsTr("Leave the session at once"),
         louder: qsTr("Volume up"), quieter: qsTr("Volume down"), mute: qsTr("Sound off or on"),

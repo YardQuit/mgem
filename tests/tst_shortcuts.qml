@@ -92,6 +92,15 @@ TestCase {
             "but what the file says of both is left as it is");
     }
 
+    function test_keys_of_one_that_is_gone_are_free() {
+        const saved = Rules.read('{"keys": {"demo": "SUPER + F9"}}');
+        const taken = Rules.assigned(saved, "files", ["SUPER + D"]);
+        compare(taken.keys, { files: ["SUPER + D"] }, "nothing else has Super+D");
+        compare(JSON.parse(Rules.written(taken)).keys.demo, "SUPER + F9", "what the file says of it stays");
+        const bind = { description: "mgem: demo", modmask: 64, key: "D", keycode: 0, submap: "" };
+        compare(Rules.holder(Rules.all(saved, JSON.stringify([bind])), "SUPER + D", ""), null, "a session that still has it");
+    }
+
     function test_no_code_gets_into_the_lua() {
         const text = Rules.lua(Rules.read(JSON.stringify({ keys: { files: '", x = "' }, own: [{ keys: "SUPER + T", command: 'a "b" \\' }] })));
         verify(text.includes('files = "SUPER + F",'));

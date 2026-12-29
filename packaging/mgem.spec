@@ -88,7 +88,6 @@ with a file window and themes.
 %install
 install -d %{buildroot}%{_datadir}/mgem/qml
 cp -r qml/Mgem %{buildroot}%{_datadir}/mgem/qml/
-install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/demo tests/visual/*.qml
 install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/hypr hyprland/*.lua
 install -Dpm 0644 -t %{buildroot}%{_sysconfdir}/pam.d packaging/pam/*
 install -Dpm 0644 -t %{buildroot}%{_datadir}/polkit-1/actions packaging/polkit/*.policy
@@ -112,7 +111,6 @@ printf '%%s\n' '# Written by packaging/mgem.spec.' 'version=%{release_version}' 
 %{_bindir}/mgem
 %{_bindir}/mgem-bluetooth
 %{_bindir}/mgem-control
-%{_bindir}/mgem-demo
 %{_bindir}/mgem-drives
 %{_bindir}/mgem-files
 %{_bindir}/mgem-firewall

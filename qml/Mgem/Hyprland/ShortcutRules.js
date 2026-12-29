@@ -10,6 +10,8 @@ const sides = { left: ["left", "H"], right: ["right", "L"], up: ["up", "K"], dow
 const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9].reduce((all, one) => Object.assign(all, { [one]: [one] }), {});
 // The names that had their second key under a name of its own, ending in "_too", in files of before.
 const older = /^(focus|move|size)_(left|right|up|down)$/;
+// Those that hyprland/keys.lua binds besides, whose keys stay as they are.
+const fixedNames = ["power", "drag", "stretch"];
 
 /** How many keys one shortcut can be given. */
 const limit = 6;
@@ -20,7 +22,7 @@ const limit = 6;
  */
 const usual = Object.assign(single({
     terminal: "SUPER + Return", launch: "SUPER + Space", programs: "SUPER + A", files: "SUPER + F",
-    control: "SUPER + C", demo: "SUPER + D",
+    control: "SUPER + C",
     close: "SUPER + Q", mode: "SUPER + M", titles: "SUPER + B",
     lock: "SUPER + Escape", leave: "SUPER + SHIFT + E",
     louder: "XF86AudioRaiseVolume", quieter: "XF86AudioLowerVolume", mute: "XF86AudioMute",
@@ -216,8 +218,9 @@ function all(saved, binds) {
     saved.own.forEach((one, place) => list.push({ value: "own:" + place, kind: "own", keys: one.keys, command: one.command }));
     told.forEach((bind, place) => {
         const name = /^mgem: (.*)$/.exec(bind.description)?.[1];
-        // Those of a submap work only in it. A session can still have the second names of before.
-        if (has(usual, name?.replace(/_too$/, "")) || name === "own" || bind.submap)
+        // Those of a submap work only in it. Others of ours are listed already, or MGEM had them before and a
+        // session still has them.
+        if (name !== undefined && !fixedNames.includes(name) || bind.submap)
             return;
         const key = bind.key || (bind.keycode ? "code:" + bind.keycode : "");
         const keys = [modifiers.filter(([, bit]) => bind.modmask & bit).map(([held]) => held).concat(key).join(" + ")];
