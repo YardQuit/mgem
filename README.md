@@ -151,8 +151,9 @@ desktops too, as with "Open with..." below.
 
 The terminal is what Super+Return and "New terminal" open, and what programs without a window run in. It is
 MGEM's own until you choose, or kitty where that is not installed, and again if the chosen one is removed.
-If a terminal ends with an error before its window is there, the next of these is opened, and the journal says so
-(`journalctl -t mgem`). `mgem terminal` opens it, with `--` and a command to run one in it. The choice is
+If a terminal ends with an error before its window is there, or has none after 20 seconds, the next of
+these is opened, and the journal says so (`journalctl -t mgem`). After 20 seconds that is not done when a
+command was given, so that it is never run twice. `mgem terminal` opens it, with `--` and a command to run one in it. The choice is
 kept in `~/.config/xdg-terminals.list` for `xdg-terminal-exec`. In other desktops only programs that use that,
 as many made with GTK do, go by it. Terminals that cannot run a program with its arguments as they are, such as
 Guake and Terminology, are not offered.
