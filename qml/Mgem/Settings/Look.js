@@ -74,6 +74,10 @@ const settingRules = {
     sleepLocks: { value: true },
     fingerUnlock: { value: true },
     lid: { value: "", form: /^(|none)$/ },
+    // Whether the session tells of one's own keys that end soon.
+    keyReminder: { value: true },
+    // The server that is asked for the keys of others.
+    keyServer: { value: "hkps://keys.openpgp.org", form: /^hkps?:\/\/[a-z0-9.-]{1,200}(:[0-9]{1,5})?$/ },
     // The locale that dates, numbers and money are written by, or empty for that of the session.
     region: { value: "", form: /^(|[a-z]{2,3}_[A-Z]{2})$/ },
     clockHours: { value: "", form: /^(|12|24)$/ },
