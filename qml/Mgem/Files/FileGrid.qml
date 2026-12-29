@@ -7,7 +7,8 @@ import "Listing.js" as Listing
 /*!
     Items of a folder as icons with their names, or as a list. Only those in view are drawn.
     One can be selected with a click, the arrows or the first letters of its name, and
-    several with Ctrl, Shift or a frame drawn around them.
+    several with Ctrl, Shift or a frame drawn around them. FileSearch takes the letters
+    for a box instead.
 */
 GridView {
     id: grid
@@ -36,6 +37,8 @@ GridView {
     signal opened(item: var)
     /*! The right button was pressed at \a x, \a y. The item there is then selected. */
     signal menuRequested(x: real, y: real)
+    /*! The selected items are being dragged away. */
+    signal dragStarted
     /*! F2 was pressed on the item. */
     signal renameRequested(item: var)
     /*! Delete was pressed on the items. */
@@ -59,6 +62,10 @@ GridView {
     property var takes: item => item.folder
     /*! What a list of files is called between MGEM's windows. */
     readonly property string ownType: "application/x-mgem-files"
+    /*! Whether a letter goes to the first name that begins with what is typed. */
+    property bool jumps: true
+    /*! Gives the grid the keyboard, or whatever takes the keys for it and hands them to \l take. */
+    property var takeKeyboard: () => grid.forceActiveFocus()
     /*! The item under what is being dragged, or -1. */
     property int target: -1
 
@@ -254,7 +261,10 @@ GridView {
         return true;
     }
 
-    Keys.onPressed: event => {
+    Keys.onPressed: event => take(event)
+
+    /*! Does what the key of \a event does here, and sets \c accepted if it did something. */
+    function take(event: var) {
         const from = anchor, control = (event.modifiers & (Qt.ControlModifier | Qt.AltModifier)) === Qt.ControlModifier;
         event.accepted = true;
         if (control && event.key === Qt.Key_V)
@@ -279,7 +289,7 @@ GridView {
         else if (event.key === Qt.Key_Escape) {
             currentIndex = -1;
             mark(-1);
-        } else if ((typed ? /^[^\x00-\x1f\x7f]/ : /^[^\s\x00-\x1f\x7f]/).test(event.text) && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier))) {
+        } else if (jumps && (typed ? /^[^\x00-\x1f\x7f]/ : /^[^\s\x00-\x1f\x7f]/).test(event.text) && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier))) {
             typed += event.text;
             pause.restart();
             find(typed);
@@ -331,7 +341,7 @@ GridView {
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         preventStealing: true
         onPressed: mouse => {
-            grid.forceActiveFocus();
+            grid.takeKeyboard();
             const more = mouse.button === Qt.LeftButton && mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier);
             if (!more) {
                 grid.currentIndex = -1;
@@ -532,11 +542,12 @@ GridView {
                     dragged = true;
                     load.uris = grid.chosen.filter(item => grid.movable(item)).map(item => item.uri);
                     load.Drag.imageSource = icon.source;
+                    grid.dragStarted();
                 }
                 load.Drag.active = drag.active;
             }
             onPressed: mouse => {
-                grid.forceActiveFocus();
+                grid.takeKeyboard();
                 dragged = false;
                 pressed = cell.item.uri;
                 already = !!grid.marks[cell.item.uri];

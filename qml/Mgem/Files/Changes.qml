@@ -19,6 +19,8 @@ Scope {
     /*! Whether files are being copied, which \l stop ends. */
     readonly property bool copying: current !== null && ["copy", "bring"].includes(current.work[0])
 
+    /*! Something is about to be done to files, or with them. */
+    signal acted
     /*! Something was not done. \a reason is a sentence. */
     signal told(reason: string)
     /*! Something was done that cannot be seen. \a text is a sentence. */
@@ -102,6 +104,7 @@ Scope {
     function copy(uris: var, cut: bool) {
         if (!fits(uris))
             return;
+        acted();
         // It stays after the window, so that they can still be pasted.
         Quickshell.execDetached(["bash", clipboard.script, cut ? "cut" : "copy", ...uris]);
         const what = uris.length === 1 ? Listing.shown(Listing.nameOf(uris[0])) : qsTr("%1 items").arg(uris.length);
@@ -177,6 +180,7 @@ Scope {
     }
 
     function start(work: var, doing: string, cut = false, drive = null) {
+        acted();
         waiting = waiting.concat({ work: work, doing: doing, cut: cut, drive: drive });
         next();
     }

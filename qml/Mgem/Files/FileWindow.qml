@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma ComponentBehavior: Bound
 import QtQuick
+import Mgem.Menus
 import Mgem.Toolkit
 import "Listing.js" as Listing
 
 /*!
     A window on a folder. A folder in it opens in the same window; the close box
     goes back up, and closes the window at the top or with Shift. Files are changed through Changes.
+    Typing narrows the folder down to the names that have the text, as FileSearch does.
 */
 FrameWindow {
     id: win
@@ -40,6 +42,8 @@ FrameWindow {
     property var wanted: []
     /*! A message in the info line, until something else is done. */
     property string notice: ""
+    /*! What the window adds to the menu bar. */
+    readonly property var menus: [viewMenu]
 
     function show(uri: string, selected: string) {
         notice = "";
@@ -67,7 +71,7 @@ FrameWindow {
     property bool filling: false
     function fill(items: var, wanted: var) {
         filling = true;
-        grid.show(items, wanted);
+        search.show(items, wanted);
         filling = false;
     }
 
@@ -87,6 +91,7 @@ FrameWindow {
     // Closed from outside, such as by a key of the desktop.
     onClosed: finished()
     onOrderChanged: arrange()
+    onFolderChanged: search.close()
 
     FolderReader {
         id: reader
@@ -106,6 +111,7 @@ FrameWindow {
 
     Changes {
         id: changes
+        onActed: search.forget()
         // What was said before is over when something else is done.
         onBusyChanged: if (busy) win.notice = ""
         onTold: reason => win.notice = reason
@@ -116,15 +122,25 @@ FrameWindow {
             if (here.length === 0)
                 return;
             if (here.every(uri => reader.items.some(item => item.uri === uri)))
-                win.fill(grid.items, here);
+                win.fill(search.items, here);
             else
                 win.wanted = here;
         }
         onDone: reader.refresh()
     }
 
+    FileSearch {
+        id: search
+        width: parent.width
+        height: implicitHeight
+        grid: grid
+        pixels: win.pixels
+        onBackRequested: win.up()
+    }
+
     FileColumns {
         id: columns
+        anchors.top: search.bottom
         width: parent.width
         height: implicitHeight
         grid: grid
@@ -147,11 +163,19 @@ FrameWindow {
         onUndoRequested: changes.undo()
         onDropped: (uris, item, copy) => changes.bring(uris, item?.uri ?? win.folder, copy)
 
-        Shortcut { sequences: ["Backspace", "Alt+Up"]; onActivated: win.up() }
+        Shortcut { sequences: ["Alt+Up"]; onActivated: win.up() }
         Shortcut { sequences: [StandardKey.Refresh]; onActivated: reader.refresh() }
         Shortcut { sequence: "Ctrl+H"; onActivated: reader.hidden = !reader.hidden }
         Shortcut { sequence: "Ctrl+Shift+N"; enabled: win.ours; onActivated: changes.newFolder(win.folder) }
         Shortcut { sequences: [StandardKey.Close]; onActivated: win.finished() }
+    }
+
+    AppMenu {
+        id: viewMenu
+        title: qsTr("View")
+        role: "view"
+
+        MenuItem { text: qsTr("Find..."); keys: "^F"; onTriggered: search.find() }
     }
 
     MenuPopup {

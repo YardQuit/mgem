@@ -77,5 +77,8 @@ ShellRoot {
         }
     }
 
-    ProgramMenus { program: "mgem-files" }
+    ProgramMenus {
+        program: "mgem-files"
+        menus: window.menus
+    }
 }

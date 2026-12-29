@@ -3,6 +3,7 @@
 // and says how folders, sizes and names are shown.
 .pragma library
 .import Mgem.Region as Region
+.import Mgem.Toolkit as Toolkit
 
 const attributes = ["standard::fast-content-type", "standard::is-symlink", "access::can-read",
                     "access::can-execute", "time::modified"];
@@ -229,7 +230,8 @@ function parse(output, places) {
             modified: Number(valueOf(rest, "::modified=")),
             icon: folder ? places?.[uri] ?? "folder" : iconFor(type, executable),
             emblem: link ? "link" : readable && (executable || !folder) ? "" : "lock",
-            key: name.replace(/^\.+/, "").toLowerCase().replace(/\d+/g, digits => digits.padStart(12, "0"))
+            key: name.replace(/^\.+/, "").toLowerCase().replace(/\d+/g, digits => digits.padStart(12, "0")),
+            folded: Toolkit.Search.folded(name)
         });
     }
     return items;

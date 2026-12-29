@@ -81,7 +81,9 @@ Super+Space, or `mgem launch`, opens a box to type a part of a program's name or
 does; Return starts the first one, and the arrows choose another. Super+A, the Programs icon on
 the desktop or `mgem-programs` shows all of them as icons. What is there comes from the
 `.desktop` files, as in other desktops. MGEM's own programs, Gliff, Steam and Discord have icons
-drawn for MGEM, in the colours of the theme; other programs keep their own.
+drawn for MGEM, in the colours of the theme; other programs keep their own. Typing in the window
+with the icons opens the same kind of box as in a file window, and finds the programs as the box of
+Super+Space does.
 
 Icons open with two clicks. "Open with" in the Control Panel, under Pointer, changes that to
 one, for files, the desktop and the programs. Ctrl, Shift and a frame then still select.
@@ -180,6 +182,14 @@ The View menu shows files as icons, as a list, or as a detailed list with their 
 time of the last change, and sorts them by name, date, size or type. Both hold for every file
 window. In the detailed list a click on the name of a column sorts by it too. The close box goes
 up a folder; with Shift it closes the window.
+
+Start typing in a file window and a box opens above the files, which are narrowed down to the names
+that have the text anywhere, whatever their case and accents. It says how many are found. Ctrl+F, or
+"Find..." in the View menu, opens it empty. Down goes from the box into the files and Up from their
+first line back; Return opens the marked one, or else the first. Escape, the box's close mark,
+emptying it or going to another folder ends the search. A file that the search hides is not marked
+meanwhile, so nothing is moved or deleted that you cannot see. What was marked before is marked again
+when the search ends, unless you have marked something else or done something with files.
 
 In a file window and on the desktop, the right button has New folder, Rename (F2), Duplicate
 and Move to Trash (Delete). Files are dragged to a folder, another window, the desktop or the

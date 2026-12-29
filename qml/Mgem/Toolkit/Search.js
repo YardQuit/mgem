@@ -13,6 +13,13 @@ function found(items, text) {
     });
 }
 
+/** Returns `text` without case and accents, to compare what is typed with a name. */
+function folded(text) {
+    // Most names have none, and there can be many of them.
+    return /^[\x00-\x7f]*$/.test(text) ? text.toLowerCase()
+        : text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
 /** Returns what an item is called with its detail: "Stockholm, Sweden". */
 function called(item) {
     return [item.name, item.detail].filter(part => part).join(", ");

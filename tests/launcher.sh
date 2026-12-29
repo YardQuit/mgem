@@ -112,6 +112,8 @@ window() {
     check "the window opens" "$(titles)" Programs
     type "app"; type -k Return; sleep 0.5
     check "Return starts the one that was typed" "$(started)" "apple --new $QML_IMPORT_PATH /tmp $(ulimit -H -c)"
+    grim /mgem/.project/tools/check/tmp-programs-found.png
+    type -k Escape; sleep 0.3
     local x y; read -r x y < <(hyprctl -j clients | jq -r '.[0] | "\(.at[0]) \(.at[1])"')
     # Apple is the second, below the title and the line with what it is.
     x=$((x + 173)) y=$((y + 95))

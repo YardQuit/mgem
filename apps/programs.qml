@@ -14,6 +14,7 @@ ShellRoot {
     ProgramList { id: list }
 
     ProgramsWindow {
+        id: window
         form: mode.form
         corner: mode.corner
         oneClick: settings.values.oneClick
@@ -22,5 +23,8 @@ ShellRoot {
         onFinished: Qt.quit()
     }
 
-    ProgramMenus { program: "mgem-programs" }
+    ProgramMenus {
+        program: "mgem-programs"
+        menus: window.menus
+    }
 }

@@ -10,6 +10,10 @@ Item {
     property bool secret: false
     /*! Whether the box has the keyboard. */
     readonly property alias typing: input.activeFocus
+    /*! What an input method or a dead key has begun and not yet put in the text. */
+    readonly property alias composing: input.preeditText
+    /*! Whether the cursor is shown. It comes back when the box takes the keyboard anew. */
+    property alias caret: input.cursorVisible
     /*! What is typed here, for screen readers. */
     property string label
     /*! What stands in the box while it is empty. */
@@ -21,10 +25,17 @@ Item {
     signal edited
     /*! Return was pressed. */
     signal accepted
+    /*! A key was pressed. With \c accepted set on \a event, the box does nothing with it. */
+    signal keyPressed(event: var)
 
     /*! Takes the keyboard. */
     function takeFocus() {
         input.forceActiveFocus();
+    }
+
+    /*! Empties the box, also of what was begun with an input method. */
+    function clear() {
+        input.clear();
     }
 
     /*! Selects the first \a count letters. */
@@ -75,7 +86,12 @@ Item {
         Accessible.role: Accessible.EditableText
         Accessible.name: box.label
         Accessible.passwordEdit: box.secret
-        Keys.onPressed: event => event.accepted = box.secret && event.matches(StandardKey.Paste)
+        Keys.onPressed: event => {
+            event.accepted = false;
+            box.keyPressed(event);
+            if (!event.accepted)
+                event.accepted = box.secret && event.matches(StandardKey.Paste);
+        }
         onTextEdited: box.edited()
         onAccepted: box.accepted()
 

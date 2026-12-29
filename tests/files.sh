@@ -10,6 +10,9 @@
 #   files.sh long     how far a long copy is, and stopping it
 #   files.sh desktop  the same for a copy to the desktop, and logging out during one
 #   files.sh cut      dragging several, cutting them, and what other programs offer
+#   files.sh search   the box that typing opens, with dead keys and from the View menu
+#   files.sh search-marks  that what was marked comes back after a search
+#   files.sh search-look  pictures of it in dark, at scale 1.5 and in a detailed list
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click", "double", "drag" and "type". The files are made in the
 # container's own home folder.
@@ -48,7 +51,7 @@ SH
     chmod +x ~/bin/cp
     head -c 30000000 /dev/zero > ~/work/film
     hyprctl eval "hl.dispatch(hl.dsp.exec_cmd('env PATH=$HOME/bin:$PATH mgem-files $HOME/work'))" > /dev/null; sleep 2
-    type "film"; type -M ctrl -k c -m ctrl; sleep 0.5
+    type "film" -k Down -k Escape; type -M ctrl -k c -m ctrl; sleep 0.5
     type -k Home -k Return; sleep 1
     grim -g "290,163 684x24" /tmp/before.png
     type -M ctrl -k v -m ctrl; sleep 3; picture long
@@ -108,7 +111,7 @@ if [ "$1" = window ]; then
     type -k F2; sleep 0.8
     type "old" -k Return; sleep 1.2
     check "it is selected, and gets another name" "$(has ~/work)" "box,letter.txt,note.txt,old"
-    type "let"; sleep 1.2; type -k F2; sleep 0.8
+    type "let" -k Down -k F2; sleep 0.8
     picture name
     type "mail" -k Return; sleep 1.2
     check "the ending of a file is kept" "$(has ~/work)" "box,mail.txt,note.txt,old"
@@ -151,7 +154,7 @@ fi
 if [ "$1" = undo ]; then
     undo() { type -M ctrl -k z -m ctrl; }
     all() { has ~/work; }
-    type "letter"; type -k F2; sleep 0.8; type "mail" -k Return
+    type "letter" -k Down -k F2; sleep 0.8; type "mail" -k Return
     soon "a new name" "box,mail.txt,note.txt" all
     type -M ctrl -k a -m ctrl -k Delete
     soon "all is thrown away" "" all
@@ -163,13 +166,56 @@ if [ "$1" = undo ]; then
     picture undo
     undo
     soon "so is the old name" "box,letter.txt,note.txt" all
-    sleep 0.5; type "letter"; type -M ctrl -k c -m ctrl; sleep 0.5; type -M ctrl -k v -m ctrl
+    sleep 0.5; type "letter" -k Down -k Escape; type -M ctrl -k c -m ctrl; sleep 0.5; type -M ctrl -k v -m ctrl
     soon "a copy" "box,letter (2).txt,letter.txt,note.txt" all
     hyprctl dispatch 'hl.dsp.window.close()' > /dev/null; sleep 0.5
     point 700 500; click; undo
     soon "the desktop takes back what a window did" "box,letter.txt,note.txt" all
     picture undo-desktop
     check "a copy goes to the trash" "$(has ~/.local/share/Trash/files | grep -c 'letter (2).txt')" 1
+    exit "$failed"
+fi
+
+if [ "$1" = search ]; then
+    echo five > ~/work/mud.txt; echo six > ~/work/ñu.txt; sleep 1.2
+    trashed() { has ~/.local/share/Trash/files; }
+    # A dead key first. Were its sign lost, the "u" alone would find mud.txt first.
+    type -k dead_tilde -k n; type "u"; sleep 0.5; picture search-dead
+    type -k Down -k Delete
+    soon "a sign made with a dead key begins the search" "ñu.txt" trashed
+    type -k Escape -k Home; type "tt"; sleep 0.5; picture search
+    type -k Down -k Delete
+    soon "only what is found is thrown away" "letter.txt,ñu.txt" trashed
+    type -k Escape
+    type "bo" -k Return; sleep 1
+    check "Return opens the first" "$(titles)" Home/work/box/
+    type -M ctrl -k f -m ctrl; type "q"; sleep 0.5; picture search-nothing
+    type -k BackSpace -k BackSpace; sleep 1
+    check "emptied it closes, and Backspace goes up" "$(titles)" Home/work/
+    point 145 14; click; sleep 0.3; type -k Down -k Return; sleep 0.8; picture search-menu
+    type "mud" -k Down -k Delete
+    soon "the View menu opens the box" "letter.txt,mud.txt,ñu.txt" trashed
+    exit "$failed"
+fi
+
+if [ "$1" = search-marks ]; then
+    trashed() { has ~/.local/share/Trash/files; }
+    type "note" -k Down -k Escape; type "tt"; type -k Escape -k Delete
+    soon "what was marked before the search is marked after it" "note.txt" trashed
+    # Two marked, one of them copied in a search: the other is not marked again.
+    type -k Home -k Right -M shift -k Right -m shift
+    type "let"; type -k Down -M ctrl -k c -m ctrl -k Escape -k Delete
+    soon "after a copy in the search the old marks are gone" "letter.txt,note.txt" trashed
+    exit "$failed"
+fi
+
+if [ "$1" = search-look ]; then
+    echo '{"dark": true}' > ~/.config/mgem/settings.json; sleep 1
+    type "o"; sleep 0.5; picture search-dark
+    hyprctl eval "hl.monitor({ output = '', mode = '1280x720', position = '0x0', scale = 1.5 })" > /dev/null; sleep 1.5
+    picture search-dark-15
+    type -k Escape; echo '{"dark": false, "fileView": "details"}' > ~/.config/mgem/settings.json; sleep 1
+    type "o"; sleep 0.5; picture search-details-15
     exit "$failed"
 fi
 
@@ -192,11 +238,11 @@ if [ "$1" = several ]; then
 fi
 
 if [ "$1" = cut ]; then
-    type "letter"; type -M shift -k Right -m shift
+    type "letter" -k Down -k Escape; type -M shift -k Right -m shift
     drag 574 226 354 226
     soon "several are dragged by one of them" "box,page.txt,sheet.txt letter.txt,note.txt" both
     sleep 1
-    type "page"; type -M shift -k Right -m shift -M ctrl -k x -m ctrl; sleep 0.5
+    type "page" -k Down -k Escape; type -M shift -k Right -m shift -M ctrl -k x -m ctrl; sleep 0.5
     picture cut
     type -M ctrl -k v -m ctrl; sleep 0.8   # where they are already
     type -k Home -k Return; sleep 1

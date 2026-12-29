@@ -2,26 +2,28 @@
 // Finds programs by what is typed and by what they open, and reads how they are started.
 .pragma library
 .import Mgem.Files as Files
+.import Mgem.Toolkit as Toolkit
 
 // How well a program fits a word, 0 for not at all.
 function fit(item, word) {
-    const name = item.name.toLowerCase();
+    const name = Toolkit.Search.folded(item.name);
     if (name.startsWith(word))
         return 4;
     if (name.split(/[^\p{L}\p{N}]+/u).some(part => part.startsWith(word)))
         return 3;
     if (name.includes(word))
         return 2;
-    return [item.detail, item.words, item.value].join("\n").toLowerCase().includes(word) ? 1 : 0;
+    return Toolkit.Search.folded([item.detail, item.words, item.value].join("\n")).includes(word) ? 1 : 0;
 }
 
 /**
  * Returns the programs in which all words of `text` are found, the best first. A name that begins
  * with a word is better than one that has it further on, and a name better than what is said about
- * the program. Those that fit equally well keep their order. Without a word all are returned.
+ * the program. Those that fit equally well keep their order. Case and accents do not count. Without a word all are
+ * returned.
  */
 function ranked(items, text) {
-    const words = text.toLowerCase().split(/\s+/).filter(word => word);
+    const words = Toolkit.Search.folded(text).split(/\s+/).filter(word => word);
     return items.map((item, place) => ({ item, place, fits: words.map(word => fit(item, word)) }))
         .filter(found => found.fits.every(fit => fit > 0))
         .map(found => Object.assign(found, { sum: found.fits.reduce((sum, fit) => sum + fit, 0) }))
