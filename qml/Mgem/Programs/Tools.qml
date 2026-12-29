@@ -15,6 +15,10 @@ Scope {
             about: Catalogue.programs["mgem-network"].sentence
         },
         {
+            name: qsTr("VPN"), program: "mgem-vpn", needs: "nmcli",
+            about: Catalogue.programs["mgem-vpn"].sentence
+        },
+        {
             name: qsTr("Bluetooth"), program: "mgem-bluetooth", needs: "bluetoothctl",
             about: Catalogue.programs["mgem-bluetooth"].sentence
         },

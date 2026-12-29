@@ -186,7 +186,7 @@ hl.window_rule({ name = "own-line", match = { class = "^mgem-.*" }, border_size 
 hl.window_rule({ name = "own-front", match = { class = "^mgem-.*" }, focus_on_activate = true })
 
 -- Accessories float in every mode, as dialogs do.
-hl.window_rule({ name = "accessories", match = { class = "^mgem-(bluetooth|control|drives|firewall|network|shell|shortcuts|ssh|users)$" }, float = true, tag = "+mgem-small" })
+hl.window_rule({ name = "accessories", match = { class = "^mgem-(bluetooth|control|drives|firewall|network|shell|shortcuts|ssh|users|vpn)$" }, float = true, tag = "+mgem-small" })
 
 mgem = dofile("/usr/share/mgem/hypr/modes.lua")
 mgem.start(state .. "/modes.json", look)

@@ -1,0 +1,4 @@
+module Mgem.Vpn
+VpnRules 1.0 VpnRules.js
+VpnWindow 1.0 VpnWindow.qml
+internal Vpns Vpns.qml

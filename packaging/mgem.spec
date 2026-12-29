@@ -22,6 +22,7 @@ Requires:       gvfs
 # Its folder holds the icons that Adwaita lacks.
 Requires:       hicolor-icon-theme
 Requires:       hyprland >= 0.57
+Requires:       iproute
 Requires:       kitty
 Requires:       libseccomp
 # ssh-keygen and ssh-add, for one's own keys and those that may log in.
@@ -60,6 +61,7 @@ Recommends:     brightnessctl
 Recommends:     firewalld
 Recommends:     (fprintd and fprintd-pam)
 Recommends:     NetworkManager
+Recommends:     NetworkManager-openvpn
 Recommends:     gliff
 Recommends:     homeport
 Recommends:     hyprland-guiutils
@@ -126,6 +128,7 @@ printf '%%s\n' '# Written by packaging/mgem.spec.' 'version=%{release_version}' 
 %{_bindir}/mgem-ssh
 %{_bindir}/mgem-text
 %{_bindir}/mgem-users
+%{_bindir}/mgem-vpn
 %config(noreplace) %{_sysconfdir}/pam.d/mgem-lock
 %config(noreplace) %{_sysconfdir}/pam.d/mgem-lock-finger
 %{_libexecdir}/mgem-service

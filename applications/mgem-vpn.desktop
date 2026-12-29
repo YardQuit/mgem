@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=VPN
+Comment=Connects to VPNs, with WireGuard or OpenVPN
+Keywords=wireguard;openvpn;tunnel;private;network;
+Icon=network-workgroup
+Exec=mgem-vpn
+TryExec=nmcli
+OnlyShowIn=MGEM;
+Categories=Settings;

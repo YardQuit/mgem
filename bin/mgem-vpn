@@ -1,0 +1,10 @@
+#!/usr/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Shows and connects the VPNs of the person.
+[ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
+export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+# Passwords and keys are typed here, which must not end up in what a crash leaves on the disk.
+export QS_DISABLE_CRASH_HANDLER=1
+ulimit -c 0
+exec quickshell --path /usr/share/mgem/apps/vpn.qml

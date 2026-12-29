@@ -149,7 +149,7 @@ Item {
         { title: qsTr("Appearance"), pages: [look, fonts, menuBar, windows], programs: [] },
         { title: qsTr("Keyboard and mouse"), pages: [keyboard, pointer], programs: ["mgem-shortcuts"] },
         { title: qsTr("Devices"), pages: [displays, sounds, powers], programs: [] },
-        { title: qsTr("Connections"), pages: [], programs: ["mgem-network", "mgem-bluetooth", "mgem-drives", "gliff"] },
+        { title: qsTr("Connections"), pages: [], programs: ["mgem-network", "mgem-vpn", "mgem-bluetooth", "mgem-drives", "gliff"] },
         { title: qsTr("Security"), pages: [prints], programs: ["mgem-firewall", "mgem-ssh", "mgem-keys", "mgem-users"] },
         { title: qsTr("Programs"), pages: [usuals], programs: [] },
         { title: qsTr("Region and time"), pages: [places, times, clocks], programs: [] },

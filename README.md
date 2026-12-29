@@ -385,6 +385,55 @@ NetworkManager. Put a Bluetooth device in pairing mode, choose it and press Pair
 show a number, compare them before you press Yes. A network that wants a name as well as a
 password is set up with `nmtui`. The windows need NetworkManager and BlueZ.
 
+## VPN
+
+`mgem-vpn`, in the Control Panel under Connections, shows the VPNs of NetworkManager, WireGuard and
+OpenVPN, and connects them. "Import a file..." takes the file that you were given by whoever runs
+the server. Before it is added you see what goes through the VPN and what of the file is left out:
+commands that it wants to run are never kept. Files that it names have to lie beside it. A VPN that
+is added here is for you alone, needs no administrator, and does not connect by itself until you say
+so under "Settings...". OpenVPN needs the package `NetworkManager-openvpn`.
+
+NetworkManager keeps the keys of WireGuard, and a password that you want kept, in a file that only
+root can read. The certificates and the key for OpenVPN are files that only you can read, in
+`~/.local/share/networkmanagement/certificates/nm-openvpn`. Those that this window wrote begin with
+`mgem-` and are deleted when the VPN is removed in this window. When another program removes it they
+stay, and so do files that another program wrote for a VPN. Programs that you run can get at all of
+these. A password that is not kept is asked for each time.
+
+A VPN that is added here for everything carries all but what is on the network that you are on. What
+it has no way for is stopped while it is connected and does not go past it: with a server that has
+IPv4 alone, IPv6 does not work. The network you are on can still take private addresses, such as
+10.0.0.0/8, for its own, but no others, and not that of the VPN's server for names, unless an
+OpenVPN server has that outside its own networks or in one of the size of a /16 (/48 for IPv6) or
+more. With an OpenVPN server that gives IPv6 alone, IPv4 is stopped but for UDP from root's own
+programs: by that NetworkManager finds the way to the server. A WireGuard VPN for IPv6 alone leaves
+IPv4 as it was. A VPN that another program made does not stop anything, and the window says what
+goes past it.
+
+Names are asked of the VPN's own server (DNS) and no other. If it has none, the network that you are
+on is still asked and sees which names you look for; the window says so. If its server for names has
+a public address, it cannot be reached past the VPN, and names do not work.
+
+A WireGuard server that is given by name is looked up when the VPN connects. If its address changes
+afterwards, the VPN is dead until you connect it again. If the name leads to an IPv6 address, a
+firewall that checks strictly where packets come from (firewalld with `IPv6_rpfilter=strict`) keeps
+the answers out: have the address itself in the file. With such a firewall Tailscale outside a VPN
+does without IPv6.
+
+**When a VPN ends, all goes outside it again**, also when it was cut off. A server that is gone is
+not noticed at once: the window says "No answer" when things were sent for some seconds and nothing
+came back, and until the VPN ends nothing goes past it.
+
+Where a VPN carries everything and Tailscale is installed, its settings say whether Tailscale goes
+through the VPN too, as it does at first, or past it. Your machines in Tailscale are reached either
+way. While Tailscale uses an exit node, that takes the traffic and not the VPN. Tailscale inside a
+VPN without IPv6 does without IPv6. Another choice holds from the next time that the VPN is
+connected.
+
+An OpenVPN server says which networks it has. "Certain networks" lets only those through. A server
+that hands out routes for all of IPv6 still gets that.
+
 ## Applets in the menu bar
 
 Other packages can put an applet into the menu bar, beside the workspaces. The [Tailscale
