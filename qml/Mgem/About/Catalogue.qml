@@ -74,7 +74,7 @@ QtObject {
             sentence: qsTr("Who can log in, and who is an administrator.")
         },
         "mgem-vpn": {
-            name: qsTr("VPN"), icon: "network-workgroup", restsOn: "NetworkManager",
+            name: qsTr("VPN"), icon: "network-vpn", restsOn: "NetworkManager",
             sentence: qsTr("Connects to VPNs, with WireGuard or OpenVPN.")
         }
     })
