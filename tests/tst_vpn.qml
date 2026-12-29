@@ -52,7 +52,9 @@ TestCase {
                 has: "If the server does not give IPv4 or IPv6, that is stopped. If the server names none", not: "past" },
             { tag: "the same by another program", changes: { carries: [null, null], stops: [false, false] },
                 has: "if the server does not give IPv4 or IPv6, that goes past it", not: "stopped" },
-            { tag: "no DNS", changes: { dns: false }, has: "has a public address, names do not work", not: "past" },
+            { tag: "no DNS", changes: { dns: false }, has: "sees which names you look for.", not: "do not work" },
+            { tag: "OpenVPN without DNS", changes: { kind: "openvpn", dns: false },
+                has: "has a public address, names do not work", not: "past" },
             { tag: "certain networks", changes: { everything: false, carries: [false, false], dns: false },
                 has: "certain networks", not: "asked" }
         ];

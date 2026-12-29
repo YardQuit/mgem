@@ -50,7 +50,9 @@ function carrying(vpn) {
         past.length === 0 ? "" : known ? qsTr("But %1 goes past it.").arg(past.join(both))
             : qsTr("But if the server does not give %1, that goes past it.").arg(past.join(either)),
         vpn.dns === false ? qsTr("It has no server for names (DNS): the network that you are on is still asked, and " +
-            "sees which names you look for. If its server for names has a public address, names do not work.") : "",
+            "sees which names you look for.") : "",
+        vpn.dns === false && vpn.kind === "openvpn"
+            ? qsTr("If its server for names has a public address, names do not work.") : "",
         vpn.dns === null ? qsTr("If the server names none for DNS, the network that you are on still sees which " +
             "names you look for.") : ""
     ].filter(part => part !== "").join(" ");

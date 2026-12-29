@@ -417,13 +417,19 @@ IPv4 as it was. A VPN that another program made does not stop anything, and the 
 goes past it.
 
 Names are asked of the VPN's own server (DNS) and no other. If it has none, the network that you are
-on is still asked and sees which names you look for; the window says so. If its server for names has
-a public address, it cannot be reached past the VPN, and names do not work.
+on is still asked and sees which names you look for; the window says so. With OpenVPN names do not
+work then if that server has a public address, since it cannot be reached past the VPN.
+
+A network of the VPN's that has the same addresses as yours at home takes them while an OpenVPN is
+connected, if it is smaller than a /16: a printer at such an address is not reached. The same goes
+for one address with WireGuard, that of the VPN's server for names. If your router has it too, the
+router's own page cannot be opened meanwhile.
 
 A WireGuard server that is given by name is looked up when the VPN connects. If its address changes
 afterwards, the VPN is dead until you connect it again. If the name leads to an IPv6 address, a
 firewall that checks strictly where packets come from (firewalld with `IPv6_rpfilter=strict`) keeps
-the answers out: have the address itself in the file. With such a firewall Tailscale outside a VPN
+the answers out: have the address itself in the file. Root's own packets to that one address then go
+past the VPN. With such a firewall Tailscale outside a VPN
 does without IPv6.
 
 **When a VPN ends, all goes outside it again**, also when it was cut off. A server that is gone is

@@ -712,6 +712,18 @@ def windows():
     second.until(lambda: any(one["name"] == "late" for one in second.state["vpns"]), 10)
     late = next((one["uuid"] for one in second.state["vpns"] if one["name"] == "late"), "none")
     check("one that NetworkManager adds too late has its files", len(glob.glob(path(late, "-*.pem"))), 4)
+    second.ask("look", path=given("lost.ovpn", openvpn(1194)))
+    marks = set(glob.glob(path("*", ".adding")))
+    sh("systemctl kill --signal=STOP NetworkManager")
+    second.process.stdin.write((json.dumps({"id": 97, "do": "add", "name": "lost"}) + "\n").encode())
+    second.process.stdin.flush()
+    second.until(lambda: set(glob.glob(path("*", ".adding"))) > marks, 5)
+    sh("systemctl kill --signal=KILL NetworkManager")
+    second.until(lambda: any('"id": 97' in line for line in second.said), 10)
+    check("an Add is answered when NetworkManager dies", any('"id": 97' in line for line in second.said), True)
+    lost = [mark.removesuffix(".adding") for mark in set(glob.glob(path("*", ".adding"))) - marks]
+    check("and its files stay until it is known what became of it",
+          [len(glob.glob(f"{one}-*.pem")) for one in lost], [4])
     second.end()
     running.terminate()
 

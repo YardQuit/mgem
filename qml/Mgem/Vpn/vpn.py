@@ -356,8 +356,8 @@ class Vpns:
             try:
                 answer(number, then(getattr(source, finish)(result)))
             except GLib.Error as error:
-                # One that is only late may still be done.
-                if not error.matches(Gio.io_error_quark(), Gio.IOErrorEnum.TIMED_OUT):
+                # Any other error, such as a late answer or none, leaves open whether it was done.
+                if error.domain in REFUSALS:
                     failed()
                 answer(number, {"problem": refusal(error)})
             except Refused as refused:
@@ -585,6 +585,10 @@ def clear_killed(connections):
                 os.unlink(path)
             else:
                 clear_parts(connections, mark[1])
+
+
+# The errors by which NetworkManager itself says no.
+REFUSALS = {GLib.quark_to_string(kind.quark()) for kind in (NM.SettingsError, NM.ConnectionError)}
 
 
 def refusal(error):
