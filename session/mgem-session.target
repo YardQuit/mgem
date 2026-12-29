@@ -7,3 +7,5 @@ Description=MGEM session
 BindsTo=graphical-session.target
 Wants=graphical-session-pre.target
 After=graphical-session-pre.target
+# In a virtual machine the shell starts this one itself, in a way that leaves the volume alone.
+Conflicts=spice-vdagent.service

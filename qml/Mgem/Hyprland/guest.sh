@@ -38,7 +38,9 @@ trap exit TERM INT HUP
 exec 3< <(exec stdbuf -oL udevadm monitor --udev --subsystem-match=drm)
 listener=$!
 if [ -e "$channel" ] && command -v spice-vdagent > /dev/null; then
-    spice-vdagent -x > /dev/null 2>&1 3<&- &
+    # At each login it would also set the volume and the microphone to what the window has, in place of
+    # what was chosen here. It does so by ALSA, for which it finds no card this way.
+    ALSA_CONFIG_PATH=/dev/null spice-vdagent -x > /dev/null 2>&1 3<&- &
     agent=$!
 fi
 fit

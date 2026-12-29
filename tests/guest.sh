@@ -17,7 +17,7 @@ offer() { printf '%s\n' "$1" 640x480 > "$folder/card0-$name/modes"; echo change 
 mkfifo /tmp/events; exec 3<> /tmp/events
 printf '#!/bin/sh\nexit ${NO_MACHINE:-0}\n' > /tmp/bin/systemd-detect-virt
 printf '#!/bin/sh\nexec cat /tmp/events\n' > /tmp/bin/udevadm
-printf '#!/bin/sh\necho "$@" > /tmp/agent; exec sleep 1000.5\n' > /tmp/bin/spice-vdagent
+printf '#!/bin/sh\necho "$@" > /tmp/agent; echo "$ALSA_CONFIG_PATH" > /tmp/agent-sound; exec sleep 1000.5\n' > /tmp/bin/spice-vdagent
 chmod +x /tmp/bin/*
 export PATH="/tmp/bin:$PATH"
 # Counts the processes of the script, and of what listens for it.
@@ -55,6 +55,7 @@ agents() { cat /proc/[0-9]*/cmdline 2> /dev/null | tr '\0' '\n' | grep -c '^1000
 check "without a SPICE channel there is no agent" "$(ls /tmp/agent 2> /dev/null)" ""
 touch /tmp/channel; follow /tmp/channel >> /tmp/guest.log 2>&1 &
 sleep 1; check "with one it runs, so that the window can offer its size" "$(cat /tmp/agent 2> /dev/null) $(agents)" "-x 1"
+check "it finds no sound card, so that the volume stays as it was" "$(cat /tmp/agent-sound)" /dev/null
 kill "$!"; sleep 0.5; check "and ends with the session" "$(agents)" 0
 check "there are no complaints" "$(cat /tmp/guest.log)" ""
 exit "$failed"
