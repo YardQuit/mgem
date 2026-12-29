@@ -10,8 +10,8 @@ namespace {
 
 /// A button that was pressed on a frame and is still down.
 struct Press {
-    WP<Frame> frame;
-    Part      part     = Part::None;
+    WP<Frame> frame; ///< The one that shows it.
+    Spot      spot;
     uint32_t  button   = 0;
     bool      dragging = false;
 };
@@ -44,8 +44,8 @@ bool covered(const Vector2D& place) {
     return false;
 }
 
-/// Returns the frame that a press at this place is for, and the part of it.
-std::pair<SP<Frame>, Part> frameAt(const Vector2D& place) {
+/// Returns the frame that a press at this place is on, and what it is for.
+std::pair<SP<Frame>, Spot> frameAt(const Vector2D& place) {
     // The windows are still there under a locked screen, and while the mouse is lent to another
     // computer the pointer stands still.
     if (g_pSessionLockManager->isSessionLocked() || PROTO::inputCapture->isCaptured() || g_pInputManager->getClickMode() == CLICKMODE_KILL)
@@ -53,13 +53,13 @@ std::pair<SP<Frame>, Part> frameAt(const Vector2D& place) {
     const auto WINDOW = Desktop::viewState()->hitTest().windowAt(
         place, Desktop::View::RESERVED_EXTENTS | Desktop::View::INPUT_EXTENTS | Desktop::View::ALLOW_FLOATING);
     const auto FRAME = WINDOW ? frameOf(WINDOW) : nullptr;
-    const auto PART  = FRAME ? FRAME->partAt(place) : Part::None;
-    if (PART == Part::None || WINDOW->hasPopupAt(place) || covered(place))
+    const auto SPOT  = FRAME ? FRAME->spotAt(place) : Spot{};
+    if (SPOT.part == Part::None || WINDOW->hasPopupAt(place) || covered(place))
         return {};
     // A menu that is open takes the press, and closes.
     if (g_pSeatManager->m_seatGrab && !g_pSeatManager->m_seatGrab->accepts(WINDOW->backend().surface()))
         return {};
-    return {FRAME, PART};
+    return {FRAME, SPOT};
 }
 
 /// Forgets the press, and ends what it had begun.
@@ -69,7 +69,7 @@ void letGo() {
     if (held->dragging)
         g_layoutManager->endDragTarget();
     if (const auto FRAME = held->frame.lock())
-        FRAME->press(Part::None);
+        FRAME->press({});
     held.reset();
 }
 
@@ -80,20 +80,21 @@ void down(const IPointer::SButtonEvent& event, Event::SCallbackInfo& info) {
     // With a key held it is one of the shortcuts, such as Super and dragging.
     if (held || g_pInputManager->getModsFromAllKBs())
         return;
-    const auto [FRAME, PART] = frameAt(g_pInputManager->getMouseCoordsInternal());
+    const auto [FRAME, SPOT] = frameAt(g_pInputManager->getMouseCoordsInternal());
     if (!FRAME)
         return;
 
     info.cancelled = true;
-    held           = Press{FRAME, event.button == BTN_LEFT ? PART : Part::None, event.button};
-    const auto WINDOW = FRAME->window();
+    held           = Press{FRAME, event.button == BTN_LEFT ? SPOT : Spot{}, event.button};
+    // A press on a window's part of a stack brings it to the front. One on its close box leaves it where it is.
+    const auto WINDOW = SPOT.part == Part::Close ? FRAME->window() : SPOT.window.lock();
     // The desktop can have the keyboard while the window still counts as the one in use.
     if (Desktop::focusState()->window() != WINDOW || Desktop::focusState()->surface() != WINDOW->backend().surface())
         Desktop::focusState()->fullWindowFocus(WINDOW, Desktop::FOCUS_REASON_CLICK);
     if (WINDOW->isFloating())
         Desktop::windowState()->raise(WINDOW);
-    if (held->part == Part::Close || held->part == Part::Full || held->part == Part::Sizer)
-        FRAME->press(held->part);
+    if (held->spot.part == Part::Close || held->spot.part == Part::Full || held->spot.part == Part::Sizer)
+        FRAME->press(held->spot);
 }
 
 void up(const IPointer::SButtonEvent& event, Event::SCallbackInfo& info) {
@@ -103,13 +104,13 @@ void up(const IPointer::SButtonEvent& event, Event::SCallbackInfo& info) {
     const auto PRESS = *held;
     letGo();
     const auto FRAME  = PRESS.frame.lock();
-    const auto WINDOW = FRAME ? FRAME->window() : nullptr;
-    if (PRESS.dragging || !validMapped(WINDOW) || g_pSessionLockManager->isSessionLocked()
-        || FRAME->partAt(g_pInputManager->getMouseCoordsInternal()) != PRESS.part)
+    const auto WINDOW = PRESS.spot.window.lock();
+    if (PRESS.dragging || !FRAME || !validMapped(WINDOW) || g_pSessionLockManager->isSessionLocked()
+        || FRAME->spotAt(g_pInputManager->getMouseCoordsInternal()) != PRESS.spot)
         return;
-    if (PRESS.part == Part::Close)
+    if (PRESS.spot.part == Part::Close)
         (void)Config::Actions::closeWindow(WINDOW);
-    else if (PRESS.part == Part::Full)
+    else if (PRESS.spot.part == Part::Full)
         (void)Config::Actions::fullscreenWindow(Fullscreen::FSMODE_MAXIMIZED, true, WINDOW);
 }
 
@@ -118,13 +119,12 @@ void drag() {
         letGo();
         return;
     }
-    const auto FRAME  = held->frame.lock();
-    const auto WINDOW = FRAME ? FRAME->window() : nullptr;
+    const auto WINDOW = held->spot.window.lock();
     if (held->dragging || !validMapped(WINDOW) || !WINDOW->isFloating() || Fullscreen::controller()->isFullscreen(WINDOW))
         return;
-    if (held->part == Part::Title)
+    if (held->spot.part == Part::Title)
         g_layoutManager->beginDragTarget(WINDOW->layoutTarget(), MBIND_MOVE);
-    else if (held->part == Part::Sizer)
+    else if (held->spot.part == Part::Sizer)
         g_layoutManager->beginDragTarget(WINDOW->layoutTarget(), MBIND_RESIZE, Layout::CORNER_BOTTOMRIGHT);
     else
         return;
@@ -136,9 +136,9 @@ void showSizer(const Vector2D& place) {
     // Which window is on top is asked only when the pointer is at some sizer, since this runs
     // each time the mouse moves.
     const bool NEAR = std::ranges::any_of(g_state->frames, [&](const auto& frame) {
-        return frame && frame->form() == Measures::Form::Full && frame->partAt(place) == Part::Sizer;
+        return frame && frame->form() == Measures::Form::Full && frame->spotAt(place).part == Part::Sizer;
     });
-    const bool OVER = NEAR && frameAt(place).second == Part::Sizer;
+    const bool OVER = NEAR && frameAt(place).second.part == Part::Sizer;
     if (OVER == overSizer)
         return;
     overSizer = OVER;

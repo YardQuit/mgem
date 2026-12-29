@@ -11,7 +11,7 @@ local stacks = {}
 -- each title is seen.
 local STEP = 32
 
-local gap, changed = 0, nil
+local gap, follow = 0, nil
 
 -- Dialogs, accessories and pinned windows stay by themselves.
 local function can_stack(window)
@@ -22,6 +22,12 @@ end
 local function shared(window)
     local group = window and window.group
     return group and group.size > 1 and group or nil
+end
+
+-- To be called when windows have come to a stack or left one.
+local function changed()
+    follow()
+    hl.dispatch(hl.dsp.event("mgem-stacks")) -- for WindowMode.qml, which looks again
 end
 
 local function focus(window)
@@ -62,9 +68,23 @@ local function neighbour(window, side)
     return found
 end
 
+-- Makes one window a stack or a window again. On a desktop it stays in its place, though the frame
+-- of one of MGEM's own is outside it only in a stack.
+local function change(window, how)
+    local place = window.floating and (window.fullscreen or 0) == 0 and windows.place(window)
+    how()
+    if place then windows.put(window, place) end
+end
+
+local function make(window)
+    change(window, function() hl.dispatch(hl.dsp.group.toggle({ window = window })) end)
+end
+
 -- Makes a stack with one window left a window again.
 local function dissolve(window)
-    if window.group and window.group.size == 1 then window.group:remove(window) end
+    if window.group and window.group.size == 1 then
+        change(window, function() window.group:remove(window) end)
+    end
 end
 
 -- Stacks a window with its neighbour. It comes in after the one in front.
@@ -72,7 +92,7 @@ local function join(window, side)
     local other = neighbour(window, side)
     if not other then return end
     local alone, internal, client = not other.group, other.fullscreen, other.fullscreen_client
-    if alone then hl.dispatch(hl.dsp.group.toggle({ window = other })) end
+    if alone then make(other) end
     local group = other.group
     if not group.locked and not group.denied then group:add(window) end
     -- A rule or a lock of all stacks can keep it out as well, which only shows now. All is then as it was.
@@ -103,21 +123,14 @@ local function step(window, place)
         width = place.width, height = place.height }
 end
 
--- Puts a window that floats where a stack is on a side of it, as far as the screen has room.
-local function put_beside(window, side)
-    local place = windows.place(window)
-    local title, edge, line = windows.frame(window)
+-- Puts a window that comes from the place of its stack on a side of it, as far as the screen has room.
+local function put_beside(window, from, side)
+    local place = { x = from.x, y = from.y, width = from.width, height = from.height }
     local along, _, sign = table.unpack(ways[side])
-    if along == "x" then
-        place.x = place.x + sign * (place.width + 2 * line + gap)
-    else
-        place.y = place.y + sign * (place.height + title + edge + 2 * line + gap)
-    end
+    place[along] = place[along] + sign * ((along == "x" and place.width or place.height) + gap)
     place = windows.fit(window, place)
     -- With no room at all it would hide the stack.
-    if math.abs(place.x - window.at.x) < STEP and math.abs(place.y - window.at.y) < STEP then
-        place = step(window, windows.place(window))
-    end
+    if math.abs(place.x - from.x) < STEP and math.abs(place.y - from.y) < STEP then place = step(window, from) end
     windows.put(window, place)
     raise(window)
 end
@@ -132,8 +145,9 @@ local function leave(window, side)
     -- Hyprland puts a window that is laid out beside the one in use.
     focus(rest)
     if window.floating then
+        local place = windows.place(window)
         group:remove(window)
-        put_beside(window, side)
+        put_beside(window, place, side)
     else
         local strip = window.layout and window.layout.column
         if not strip then hl.dispatch(hl.dsp.layout("preselect " .. side:sub(1, 1))) end
@@ -177,7 +191,10 @@ end
 function stacks.toggle()
     local window = hl.get_active_window()
     if shared(window) then return take_apart(window) end
-    if can_stack(window) then hl.dispatch(hl.dsp.group.toggle({ window = window })) end
+    if not can_stack(window) then return end
+    windows.unfill(window)
+    if window.group then dissolve(window) else make(window) end
+    changed()
 end
 
 --- Takes the window in use to a side, "left", "right", "up" or "down": into a stack with its neighbour,
@@ -245,11 +262,14 @@ local function close(window)
     end, { timeout = 1, type = "oneshot" })
 end
 
---- Begins to look after the stacks. `look` is as in mgem.lua, and `follow` is called when windows
+--- Begins to look after the stacks. `look` is as in mgem.lua, and `after` is called when windows
 --- have come to a stack or left one.
-function stacks.start(look, follow)
+function stacks.start(look, after)
     windows.start(look)
-    gap, changed = look.gap, follow
+    gap, follow = look.gap, after
+    hl.on("window.open", function(window)
+        if window.group then changed() end
+    end)
     hl.on("window.close", close)
 end
 

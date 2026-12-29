@@ -14,6 +14,12 @@
 #   frame.sh tiled      the style in a grid, and what is done without one
 #   frame.sh tall       windows that open as high as the screen
 #   frame.sh reload     a change of the look, and the plugin taken out and put in again
+#   frame.sh stack      the title that the windows of a stack share, and what a press on it does
+#   frame.sh stacks SCALE   its parts at another scale, and many windows in it
+#   frame.sh ruler      a stack without title bars
+#   frame.sh guests     windows with a title of their own in a stack
+#   frame.sh names      a name that changes behind the window in front, and one that is kept out of pictures
+#   frame.sh restless   windows that close, move and change their name while a stack is drawn and pressed
 set -uo pipefail
 failed=0
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -36,8 +42,8 @@ run() { hyprctl eval "hl.exec_cmd([[$1]])" > /dev/null; sleep "${2:-1.2}"; }
 act() { hyprctl eval "$1" > /dev/null; sleep 0.4; }
 open() { run "${4:-} python3 $here/frame.py window $1 '$2' ${3:-}" 1.5; }
 terminal() { run "kitty --title '$1' -o confirm_os_window_close=0 -o initial_window_width=500 -o initial_window_height=300 -o remember_window_size=no sleep 100"; }
-put() { act "hl.dispatch(hl.dsp.window.move({ x = $2, y = $3, window = 'title:^$1' }))"; }
-focus() { act "hl.dispatch(hl.dsp.focus({ window = 'title:^$1' }))"; }
+put() { act "hl.dispatch(hl.dsp.window.move({ x = $2, y = $3, window = 'title:^$1.*' }))"; }
+focus() { act "hl.dispatch(hl.dsp.focus({ window = 'title:^$1.*' }))"; }
 colour() { python3 "$here/frame.py" colour "$shot" "$1" "$2"; }
 # Prints the room that is taken over the contents of a window, up to its line. Only for a window
 # with nothing over or beside it.
@@ -368,8 +374,219 @@ tall() {
     check "in a grid nothing is moved" "$(of Tile .floating)" false
 }
 
+# Puts the windows with these titles in one stack, in that order, with the last in front.
+stacked() {
+    focus "$1"; act "mgem.stacks.toggle()"
+    act "local group = hl.get_window('title:^$1.*').group
+        for _, title in ipairs({ $(printf "'%s', " "${@:2}") }) do group:add(hl.get_window('title:^' .. title .. '.*'), group.size + 1) end
+        hl.dispatch(hl.dsp.event('mgem-stacks'))"
+    focus "${!#}"
+}
+front() { hyprctl -j activewindow | jq -r .title; }
+colours() { local at found=; for at in "$@"; do found+=" $(colour ${at/,/ })"; done; echo "${found# }"; }
+
+# The three have 472 pixels, so 157 or 158 each: from 300, 457 and 615. The full box begins at 772.
+stack() {
+    terminal First; terminal Second; terminal Third; terminal Other
+    put First 300 200; put Other 850 450
+    stacked First Second Third
+    check "a stack has one title" "$(title Third) $(front)" "28 Third"
+    check "in the place of the first" "$(of Third '[.at, .size]')" "[[300,200],[500,300]]"
+    grim "$shot"
+    check "a line parts them" "$(colours 456,176 614,176 771,176)" "000000 000000 000000"
+    check "only the one in front has the pattern" "$(colours 330,179 487,179 645,179)" "ffffff ffffff 000000"
+
+    point 380 186; click
+    check "a press on a part brings its window to the front" "$(front)" First
+    grim "$shot"
+    check "and the pattern goes there" "$(colours 330,179 487,179 645,179)" "000000 ffffff ffffff"
+    focus Other
+    grim "$shot"
+    check "without the focus none has it" "$(colours 330,179 487,179 645,179)" "ffffff ffffff ffffff"
+    point 540 186; click
+    check "one press goes to a window behind in another stack" "$(front)" Second
+
+    drag 700 186 740 226
+    check "any part moves the stack" "$(near "$(of Third .at)" "[340,240]") $(front)" "true Third"
+    put Third 300 200
+    drag 792 509 842 549
+    check "the sizer changes the size of all" "$(near "$(of First .size)" "[550,340]") $(of First .size)" \
+        "true $(of Third .size)"
+    act "hl.dispatch(hl.dsp.window.resize({ x = 500, y = 300, window = 'title:^Third' }))"; put Third 300 200
+    point 786 186; click
+    check "the full box makes the one in front full" "$(of Third .fullscreen)" 1
+    read -r x y w < <(of Third '"\(.at[0]) \(.at[1]) \(.size[0])"' | tr -d '"')
+    point $((x + 100)) $((y - 14)); click
+    check "and it stays full for another" "$(of First .fullscreen) $(front)" "1 First"
+    point $((x + w - 14)) $((y - 14)); click
+    check "until it is pressed again" "$(of First '[.fullscreen, .at, .size]')" "[0,[300,200],[500,300]]"
+
+    point 471 186; click right
+    check "the right button closes nothing" "$(of Second .title) $(front)" '"Second" First'
+    drag 471 186 471 300
+    check "nor does letting go beside the box" "$(of Second .title)" '"Second"'
+    point 471 186; click; sleep 0.5
+    check "a close box closes its window alone" "$(of First .title) $(of Second .title) $(of Third .title)" '"First" null "Third"'
+    check "and the one in front stays there" "$(front)" First
+    point 314 186; click; sleep 0.5
+    check "the last is a window again" "$(of Third '[.grouped, .at, .size]')" "[[],[300,200],[500,300]]"
+    grim "$shot"
+    check "with its own title" "$(title Third) $(colour 456 176)" "28 ffffff"
+}
+
+stacks() {
+    local scale="$1" x y w px py dx dy
+    echo "hl.monitor({ output = '', mode = 'preferred', position = 'auto', scale = $scale })" > ~/.config/mgem/hyprland.lua
+    hyprctl reload > /dev/null; sleep 1
+    check "the screen has the scale" "$(hyprctl -j monitors | jq ".[0].scale == $scale")" true
+    # The first move after a change of scale goes astray.
+    outer pointer move 5 5
+    act "hl.dispatch(hl.dsp.focus({ workspace = 3 }))"
+    for name in One Two Three "Four with a long name that has to be cut" Five Six; do terminal "$name"; done
+    stacked One Two Three Four Five Six
+    for name in Four One Six; do
+        focus "$name"; grim "$shot"
+        cp "$shot" "$here/../.project/tools/check/tmp/stack-$scale-$name.png" 2> /dev/null
+        read -r x y w < <(of "$name" '"\(.at[0]) \(.at[1]) \(.size[0])"' | tr -d '"')
+        # The middle of each part, by the numbers of Measures.hpp: that in front may be wider than the others.
+        check "each part brings its window, with $name in front" "$(
+            for index in 0 1 2 3 4 5; do
+                focus "$name"
+                # "point" moves by the pixels of the screen, so the way is that much longer.
+                IFS=', ' read -r px py < <(hyprctl cursorpos)
+                read -r dx dy < <(python3 -c "
+front, room = $(case $name in One) echo 0 ;; Four) echo 3 ;; *) echo 5 ;; esac), $w - 28
+wide = max(room / 6, min(120, room / 2)); other = (room - wide) / 5
+at = $x + $index * other + (wide - other if $index > front else 0) + (wide if $index == front else other) * 0.7
+print(round((at - $px) * $scale), round(($y - 14 - $py) * $scale))")
+                WAYLAND_DISPLAY=wayland-0 wlrctl pointer move "$dx" "$dy"; WAYLAND_DISPLAY=wayland-0 wlrctl pointer click left; sleep 0.2
+                front | cut -d' ' -f1
+            done | paste -sd' ')" "One Two Three Four Five Six"
+    done
+}
+
+ruler() {
+    terminal First; terminal Second; terminal Third
+    mgem mode strip; sleep 0.6
+    stacked First Second Third
+    mgem titles; sleep 1.2
+    # The frame of the active window is 3 wide, and the strip with the lines 14 high.
+    check "without titles a low strip is left" "$(of Third '[.at, .size]')" "[[13,55],[1254,652]]"
+    grim "$shot"
+    check "with a line for each window" "$(colours 200,48 600,48 1000,48)" "000000 000000 000000"
+    check "thick for the one in front" "$(colours 200,46 600,46 1000,46)" "ffffff ffffff 000000"
+    point 600 48; click
+    check "a press on it brings the window to the front" "$(front)" Second
+    grim "$shot"
+    check "and it has the thick line" "$(colours 200,46 600,46 1000,46)" "ffffff 000000 ffffff"
+    act "hl.dispatch(hl.dsp.window.fullscreen({ mode = 'fullscreen' }))"
+    check "a full screen has none" "$(of Second '[.at, .size]')" "[[0,0],[1280,720]]"
+    act "hl.dispatch(hl.dsp.window.fullscreen({ mode = 'fullscreen' }))"
+    act "mgem.stacks.toggle()"
+    check "nor has a window that is in no stack" "$(of First '.at[1]')" 41
+    act "mgem.stacks.toggle()"; mgem titles; sleep 1.2
+    check "a stack of one has a title again" "$(of Second '.at[1]')" 67
+    mgem mode grid; sleep 0.6; act "mgem.stacks.move('left')"
+    mgem titles; sleep 1.2; mgem titles; sleep 1.2
+    check "and a grid as well" "$(of Second '.at[1]')" 67
+}
+
+guests() {
+    terminal Terminal
+    put Terminal 300 200
+    open header4 Header "300 200"
+    run mgem-files 2
+    local before
+    before="$(of Home/ '[.at, .size]')"
+    focus Home/; act "mgem.stacks.toggle()"; sleep 0.5
+    check "a window of MGEM's own keeps its place as a stack" \
+        "$(of Home/ '[.at[0] - 1, .at[1] - 29, .size[0] + 2, .size[1] + 47]')" "$(jq -c flatten <<< "$before")"
+    grim "$shot"
+    read -r x y < <(of Home/ '"\(.at[0]) \(.at[1])"' | tr -d '"')
+    check "and has the shared title and no other" "$(title Home/) $(colour $((x + 100)) $((y + 26)))" "28 ffffff"
+    act "mgem.stacks.toggle()"; sleep 0.5
+    check "and is itself again after" "$(of Home/ '[.at, .size]') $(title Home/)" "$before 0"
+    stacked Terminal Header Home/
+    sleep 0.5; grim "$shot"
+    cp "$shot" "$here/../.project/tools/check/tmp/stack-guests.png" 2> /dev/null
+    check "all three have one title" "$(title Home/) $(of Home/ .at)" "28 [300,200]"
+    check "and MGEM's own draws none under it" "$(colours 330,{205..227} | tr ' ' '\n' | sort -u)" ffffff
+    focus Header
+    check "one with a header bar has it above that" "$(title Header) $(of Header '[.at, .size]')" "28 [[300,200],[500,300]]"
+    act "mgem.stacks.move('up')"
+    check "and loses it when it leaves" "$(put Header 850 450; title Header)" 0
+    focus Home/; act "mgem.stacks.move('up')"; sleep 0.5
+    put Home/ 500 80
+    check "and so does MGEM's own" "$(title Home/) $(title Terminal)" "0 28"
+    mgem mode grid; sleep 0.6
+    focus Home/; act "mgem.stacks.toggle()"; sleep 0.5
+    check "in a grid too" "$(of Home/ '[.at[1], .size[1]] | add')" 709
+    run mgem-control 2
+    check "an accessory opens beside the stack" "$(of "Control Panel" .grouped)" "[]"
+}
+
+names() {
+    # The picture of the first two parts of three, without the lines around them.
+    part() { grim -g "$1,174 100x24" - | md5sum; }
+    run "kitty --class changes -o confirm_os_window_close=0 -o initial_window_width=500 -o initial_window_height=300 -o remember_window_size=no sh -c 'printf \"\\033]2;First\\007\"; while [ ! -e /tmp/go ]; do sleep 0.1; done; printf \"\\033]2;Changed\\007\"; sleep 100'"
+    act "hl.window_rule({ match = { initial_title = '^Secret' }, no_screen_share = true })"
+    terminal Secret; terminal Third
+    put First 300 200
+    stacked First Secret Third
+    local first second
+    first="$(part 330)" second="$(part 487)"
+    grim -g "487,174 100x24" -t ppm /tmp/part.ppm
+    check "a window kept out of pictures has no name in a stack" "$(python3 -c "
+data = open('/tmp/part.ppm', 'rb').read()[-7200:]
+print(len(set(data)))")" 1
+    touch /tmp/go; sleep 0.6
+    check "the name has changed" "$(of Changed .title)" '"Changed"'
+    check "a new name is drawn, though its window is behind" "$([ "$(part 330)" != "$first" ] && echo drawn)" drawn
+    check "and the others stay" "$(part 487)" "$second"
+}
+
+restless() {
+    # Each has another name fifty times a second.
+    busy() { run "kitty --class busy -o confirm_os_window_close=0 -o initial_window_width=500 -o initial_window_height=300 -o remember_window_size=no sh -c 'while :; do printf \"\\033]2;$1 \$((n += 1))\\007\"; sleep 0.02; done'" 0.6; }
+    alive() { hyprctl -j monitors | jq length; }
+    local round
+    for name in A B C D; do busy "$name"; done
+    put A 300 200
+    stacked A B C D
+    check "names that change are drawn" "$(title D) $(alive)" "28 1"
+    # The close box of B is held while B closes, then its part while A, in front of it, goes.
+    point 432 186; outer_hold 0 0 1200 & sleep 0.5
+    kill -9 "$(of B .pid)"; wait $!
+    check "one that closes while its box is held takes no other along" "$(hyprctl -j clients | jq length) $(alive)" "3 1"
+    # The stack is dragged while the one in front closes.
+    focus D
+    point 700 186; outer_hold 60 60 1200 & sleep 0.6
+    kill -9 "$(of D .pid)"; wait $!
+    check "the one that is dragged closes" "$(hyprctl -j clients | jq length) $(alive)" "2 1"
+    # And while it is taken apart.
+    focus A; put A 300 200
+    point 600 186; outer_hold 60 60 1200 & sleep 0.6
+    act "mgem.stacks.toggle()"; wait $!
+    check "a stack is taken apart while it is dragged" "$(hyprctl -j clients | jq '[.[].grouped | length] | add') $(alive)" "0 1"
+    for name in E F G; do busy "$name"; done
+    stacked A C E F G
+    for round in $(seq 12); do
+        hyprctl eval "local all = hl.get_windows(); local side = ({ 'left', 'right', 'up', 'down' })[$round % 4 + 1]
+            hl.dispatch(hl.dsp.focus({ window = all[$round % #all + 1] }))
+            mgem.stacks.move(side) mgem.stacks.turn(true) mgem.stacks.move(side)
+            if $round % 5 == 0 then mgem.stacks.toggle() end
+            if $round == 6 then mgem.set('grid') elseif $round == 9 then mgem.set('strip') end" > /dev/null
+        sleep 0.1
+    done
+    check "moved about without rest" "$(hyprctl -j clients | jq length) $(alive)" "5 1"
+    hyprctl plugin unload "$plugin" > /dev/null; sleep 0.5; hyprctl plugin load "$plugin" > /dev/null; sleep 0.8
+    check "the plugin comes out and in meanwhile" "$(alive)" 1
+    hyprctl -j clients | jq '.[].pid' | xargs kill -9; sleep 1
+    check "and all go at once" "$(hyprctl -j clients | jq length) $(alive)" "0 1"
+}
+
 case "${1:-}" in
-    mouse | modes | tall | programs | gliff | x11 | covered | alike | titles | tiled | reload) "$@" ;;
+    stack | stacks | ruler | guests | names | restless | mouse | modes | tall | programs | gliff | x11 | covered | alike | titles | tiled | reload) "$@" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 check "Hyprland has nothing to complain of" "$(hyprctl configerrors | tr -d '\n')" ""

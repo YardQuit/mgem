@@ -210,6 +210,13 @@ local function set_rules(workspace)
             match = { class = "negative:^mgem-.*", workspace = workspace, float = true, tag = "mgem-small" },
             ["mgem_frame:form"] = "accessory",
         })
+        -- MGEM's own windows leave their frame to the plugin while they are in a stack.
+        hl.window_rule({
+            name = "own-stack-" .. workspace,
+            match = { class = "^mgem-.*", workspace = workspace, float = mode == "desktop", group = true },
+            ["mgem_frame:form"] = clean and "none" or forms[mode],
+            border_size = not clean and 1 or nil,
+        })
     end
 end
 
@@ -274,7 +281,7 @@ function modes.start(file, values)
 
     for workspace = 1, last do set_rules(tostring(workspace)) end
     if windows.framed then
-        hl.window_rule({ name = "frame-own", match = { class = "^mgem-.*" }, ["mgem_frame:form"] = "none" })
+        hl.window_rule({ name = "frame-own", match = { class = "^mgem-.*", group = false }, ["mgem_frame:form"] = "none" })
     end
 
     -- A workspace that is moved by hand stays where it was put.

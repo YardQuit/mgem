@@ -88,6 +88,13 @@ or makes a stack of one window, which others can come to; Super+S or Super+Alt a
 make that one a window again. A window that is opened while a stack is in use comes to that
 stack, but not a dialog or an accessory.
 
+The windows of a stack share one title, drawn by `mgem-frame`, with a part for each. A click
+on a part brings its window to the front, and the close mark in it closes that window alone.
+With many windows only the one in front has a close mark. Dragging any part moves the stack on
+a desktop, and the full box at the right makes it fill the screen. Without title bars a stack
+has a low strip with a line for each window, thick for the one in front, to be clicked as well.
+Programs that draw their own title bar, as GNOME's do, keep it under the shared title.
+
 The other keys take a stack for one window: Super+arrows go from stack to stack,
 Super+Shift+arrows move all of it, and in Strip it counts as one for the number of windows
 side by side. Alt+H and Alt+L are the program's own wherever there is no stack of two or more.

@@ -3,6 +3,7 @@
 // Began as hyprbars, whose licence is in LICENSE.hyprbars.
 #pragma once
 
+#include "Drawing.hpp"
 #include "Hyprland.hpp"
 #include "Measures.hpp"
 #include "Titles.hpp"
@@ -12,8 +13,28 @@
 /// The parts of a frame that a press can be on.
 enum class Part { None, Title, Close, Full, Sizer };
 
+/// A part of a frame, and the window that it is for: in the title of a stack each window has a part.
+struct Spot {
+    Part         part = Part::None;
+    PHLWINDOWREF window;
+
+    bool operator==(const Spot& other) const { return part == other.part && window.lock() == other.window.lock(); }
+};
+
+/// The windows that share the place of one, in the order of their stack.
+struct Stack {
+    std::vector<PHLWINDOW> windows; ///< Empty for a window that is in no stack.
+    int                    front = 0;
+
+    explicit Stack(const PHLWINDOW& window);
+};
+
+class Brush;
+class TitleStyle;
+
 /// The frame around one window: its title, and in Desktop mode an edge with the sizer. Hyprland
-/// draws the outer line, the corners and the shadow.
+/// draws the outer line, the corners and the shadow. The windows of a stack have one title, which
+/// the frame of the one in front draws. The others are not drawn.
 class Frame : public IHyprWindowDecoration {
   public:
     explicit Frame(PHLWINDOW window);
@@ -39,11 +60,11 @@ class Frame : public IHyprWindowDecoration {
     /// Draws the name anew: the colours, the font or the name have changed.
     void forgetName() { m_name = {}; }
 
-    /// Returns the part at a place on the desktop. Does not look whether something covers it.
-    Part partAt(const Vector2D& place) const;
+    /// Returns what is at a place on the desktop. Does not look whether something covers it.
+    Spot spotAt(const Vector2D& place) const;
 
-    /// Shows a box as pressed, or none with Part::None.
-    void press(Part part);
+    /// Shows a box as pressed, or none with an empty spot.
+    void press(const Spot& spot);
 
     /// Draws the frame, when its turn comes in the pass.
     void render(Render::CRenderContext& ctx, float alpha, const Render::SWindowRenderPresentation& presentation);
@@ -68,12 +89,20 @@ class Frame : public IHyprWindowDecoration {
     Measures::Form  wantedForm() const;
     Measures::Parts parts(const Render::SWindowRenderPresentation& presentation, const PHLMONITOR& monitor,
                           Measures::Box& outer, Measures::Box& inner) const;
-    void            updateName(const std::string& text, const CHyprColor& ink, bool strong, int room, double scale);
+    /// Draws the name of the window in the middle of a title, on `paper`.
+    void            drawName(Brush& brush, const Measures::Box& middle, const CHyprColor& ink, const CHyprColor& paper, bool strong,
+                             int pad, double scale);
+    void            drawTabs(Brush& brush, const Stack& stack, const Measures::Box& outer, const Measures::Box& title, int round,
+                             float power, bool focused, double scale);
+    void            drawMark(Brush& brush, const Measures::Box& box, const Spot& spot, Drawing::Mark mark, const CHyprColor& ink,
+                             const CHyprColor& paper, double scale) const;
+    void            drawPattern(Brush& brush, const Measures::Box& middle, double scale) const;
+    TitleStyle&     titleStyle() const;
 
     Measures::Form            m_form     = Measures::Form::None;
     int                       m_fontSize = 0;
     bool                      m_ours; ///< False for a program of X11 that draws its own frame.
-    Part                      m_pressed  = Part::None;
+    Spot                      m_pressed;
     Name                      m_name;
     bool                      m_waiting  = false; ///< Whether refresh is about to be called.
     Time::steady_tp           m_asked;            ///< When a picture last had it looked at who draws the frame.

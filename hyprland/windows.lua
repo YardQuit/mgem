@@ -46,23 +46,27 @@ function windows.unfill(window)
     end
 end
 
---- Returns the place of a floating window, a table with x, y, width and height.
-function windows.place(window)
-    return { x = window.at.x, y = window.at.y, width = window.size.x, height = window.size.y }
-end
-
---- Puts a floating window at a place, a table with x, y, width and height.
-function windows.put(window, place)
-    hl.dispatch(hl.dsp.window.resize({ x = math.floor(place.width), y = math.floor(place.height), window = window }))
-    hl.dispatch(hl.dsp.window.move({ x = math.floor(place.x), y = math.ceil(place.y), window = window }))
-end
-
---- Returns how much the frame of a floating window takes outside it: the height of the title, that of the
---- edge below, and the width of the line. MGEM's own windows have theirs inside.
-function windows.frame(window)
-    if not windows.framed or (window.class or ""):match("^mgem%-") then return 0, 0, 0 end
+-- Returns how much the frame of a floating window takes outside it: the height of the title, that of the
+-- edge below, and the width of the line. MGEM's own windows have theirs inside, but for one in a stack.
+local function frame(window)
+    if not windows.framed or (window.class or ""):match("^mgem%-") and not window.group then return 0, 0, 0 end
     -- As in Measures.hpp of mgem-frame.
     return look.font_size + 14, windows.has_tag(window, "mgem-small") and 0 or 17, 1
+end
+
+--- Returns the place of a floating window with its frame, a table with x, y, width and height.
+function windows.place(window)
+    local title, edge, line = frame(window)
+    return { x = window.at.x - line, y = window.at.y - title - line,
+        width = window.size.x + 2 * line, height = window.size.y + title + edge + 2 * line }
+end
+
+--- Puts a floating window at a place, which its frame is to fill.
+function windows.put(window, place)
+    local title, edge, line = frame(window)
+    hl.dispatch(hl.dsp.window.resize({ x = math.floor(place.width - 2 * line),
+        y = math.floor(place.height - title - edge - 2 * line), window = window }))
+    hl.dispatch(hl.dsp.window.move({ x = math.floor(place.x + line), y = math.ceil(place.y + title + line), window = window }))
 end
 
 -- A window's place on the desktop, kept in a tag of the window while it is laid out.
@@ -71,7 +75,8 @@ local place_form = "^mgem%-place_(%-?%d+)_(%-?%d+)_(%d+)_(%d+)$"
 
 --- Remembers the place of a window.
 function windows.keep_place(window)
-    windows.tag(window, string.format("mgem-place_%d_%d_%d_%d", window.at.x, window.at.y, window.size.x, window.size.y))
+    local place = windows.place(window)
+    windows.tag(window, string.format("mgem-place_%d_%d_%d_%d", place.x, place.y, place.width, place.height))
 end
 
 --- Returns the place that was kept, and forgets it.
@@ -101,14 +106,12 @@ function windows.new_place(window)
     }
 end
 
---- Returns where a floating window can be with its whole frame on the screen: the left, top, right
---- and bottom of the room for what is inside the frame.
+--- Returns the left, top, right and bottom of the room that a floating window has on its screen.
 function windows.area(window)
-    local monitor, title, edge, line = window.monitor, windows.frame(window)
+    local monitor = window.monitor
     local taken = monitor.reserved
-    return monitor.x + taken.left + line, monitor.y + taken.top + title + line,
-        monitor.x + monitor.width / monitor.scale - taken.right - line,
-        monitor.y + monitor.height / monitor.scale - taken.bottom - edge - line
+    return monitor.x + taken.left, monitor.y + taken.top,
+        monitor.x + monitor.width / monitor.scale - taken.right, monitor.y + monitor.height / monitor.scale - taken.bottom
 end
 
 --- Returns the place nearest to one that is all in the room of the window's screen, smaller where it has to be.

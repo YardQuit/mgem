@@ -111,7 +111,7 @@ hl.config({
     -- A stack of windows has its title from mgem-frame. The line around it is that of any window.
     group = {
         col = { border_active = ink, border_inactive = ink, border_locked_active = ink, border_locked_inactive = ink },
-        groupbar = { enabled = false },
+        groupbar = { enabled = hl.get_config("plugin.mgem_frame.ink") == nil }, -- Hyprland's own, where that is not there
         drag_into_group = 0, -- a window that is let go over a stack stays by itself
     },
     binds = { movefocus_cycles_groupfirst = false }, -- the keys go from stack to stack

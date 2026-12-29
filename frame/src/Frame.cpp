@@ -9,32 +9,6 @@ using Measures::Box;
 using Measures::Form;
 using Measures::Pixels;
 
-namespace {
-
-/// The turn of a frame in what Hyprland draws, under its window.
-class FrameElement : public IPassElement {
-  public:
-    FrameElement(SP<Frame> frame, float alpha, const Render::SWindowRenderPresentation& presentation)
-        : m_frame(std::move(frame)), m_alpha(alpha), m_presentation(presentation) {}
-
-    std::vector<UP<IPassElement>> draw(Render::CRenderContext& ctx) override {
-        m_frame->render(ctx, m_alpha, m_presentation);
-        return {};
-    }
-    bool                needsLiveBlur(Render::CRenderContext&) override { return false; }
-    bool                needsPrecomputeBlur(Render::CRenderContext&) override { return false; }
-    std::optional<CBox> boundingBox(Render::CRenderContext& ctx) override {
-        return m_frame->place(m_presentation, ctx.m_data.pMonitor.lock()).expand(1);
-    }
-    const char*      passName() override { return "MgemFrameElement"; }
-    ePassElementType type() override { return EK_CUSTOM; }
-
-  private:
-    SP<Frame>                         m_frame;
-    float                             m_alpha;
-    Render::SWindowRenderPresentation m_presentation;
-};
-
 /// Draws boxes and textures of one frame, each only where `clip` allows.
 class Brush {
   public:
@@ -93,6 +67,32 @@ class Brush {
     float                   m_alpha;
 };
 
+namespace {
+
+/// The turn of a frame in what Hyprland draws, under its window.
+class FrameElement : public IPassElement {
+  public:
+    FrameElement(SP<Frame> frame, float alpha, const Render::SWindowRenderPresentation& presentation)
+        : m_frame(std::move(frame)), m_alpha(alpha), m_presentation(presentation) {}
+
+    std::vector<UP<IPassElement>> draw(Render::CRenderContext& ctx) override {
+        m_frame->render(ctx, m_alpha, m_presentation);
+        return {};
+    }
+    bool                needsLiveBlur(Render::CRenderContext&) override { return false; }
+    bool                needsPrecomputeBlur(Render::CRenderContext&) override { return false; }
+    std::optional<CBox> boundingBox(Render::CRenderContext& ctx) override {
+        return m_frame->place(m_presentation, ctx.m_data.pMonitor.lock()).expand(1);
+    }
+    const char*      passName() override { return "MgemFrameElement"; }
+    ePassElementType type() override { return EK_CUSTOM; }
+
+  private:
+    SP<Frame>                         m_frame;
+    float                             m_alpha;
+    Render::SWindowRenderPresentation m_presentation;
+};
+
 CHyprColor colour(const SP<Config::Values::CColorValue>& value) {
     return CHyprColor{static_cast<uint64_t>(value->value())};
 }
@@ -114,11 +114,33 @@ SP<Render::ITexture> wholePicture(const PHLWINDOW& window) {
     return TEXTURE && TEXTURE->ok() ? TEXTURE : nullptr;
 }
 
+/// Returns the window that is seen where a window is: the one in front of its stack, or itself.
+PHLWINDOW shownFor(const PHLWINDOW& window) {
+    const Stack STACK{window};
+    return STACK.windows.empty() ? window : STACK.windows[STACK.front];
+}
+
 Box pixelsOf(CBox box, double scale) {
     box.scale(scale).round();
     return {static_cast<int>(box.x), static_cast<int>(box.y), static_cast<int>(box.w), static_cast<int>(box.h)};
 }
 
+}
+
+Stack::Stack(const PHLWINDOW& window) {
+    const auto GROUP = window ? window->grouping().group() : nullptr;
+    if (!GROUP)
+        return;
+    // Hyprland can be in the middle of changing the group, or of closing a window in it.
+    const auto& MEMBERS = GROUP->windows();
+    for (size_t index = 0; index < MEMBERS.size(); ++index) {
+        const auto MEMBER = MEMBERS[index].lock();
+        if (!validMapped(MEMBER))
+            continue;
+        if (index == GROUP->getCurrentIdx())
+            front = windows.size();
+        windows.push_back(MEMBER);
+    }
 }
 
 TitleStyle::TitleStyle(const char* name, const char* description, const char* usual)
@@ -153,16 +175,18 @@ const std::string* Frame::ruled(Desktop::Rule::CWindowRuleEffectContainer::stora
 
 Form Frame::wantedForm() const {
     const auto WINDOW = window();
-    if (!validMapped(WINDOW) || !WINDOW->m_ruleApplicator->decorate().valueOrDefault() || !m_ours)
-        return Form::None;
-    const auto* ALWAYS = ruled(g_state->alwaysRule);
-    if ((!(ALWAYS && truthy(*ALWAYS)) && !leavesFrameToUs(WINDOW))
+    if (!validMapped(WINDOW) || !WINDOW->m_ruleApplicator->decorate().valueOrDefault()
         || Fullscreen::controller()->getFullscreenModes(WINDOW).internal == Fullscreen::FSMODE_FULLSCREEN)
+        return Form::None;
+    // A stack has its title also over windows that draw their own.
+    const bool  STACKED = WINDOW->grouping().group() != nullptr;
+    const auto* ALWAYS  = ruled(g_state->alwaysRule);
+    if (!STACKED && (!m_ours || (!(ALWAYS && truthy(*ALWAYS)) && !leavesFrameToUs(WINDOW))))
         return Form::None;
 
     if (const auto* RULE = ruled(g_state->formRule)) {
         if (const auto FORM = Measures::formFrom(*RULE))
-            return *FORM;
+            return STACKED && *FORM == Form::None ? Form::Ruler : *FORM;
     }
     return WINDOW->isFloating() ? Form::Accessory : Form::Thin;
 }
@@ -178,6 +202,9 @@ SDecorationPositioningInfo Frame::getPositioningInfo() {
 }
 
 void Frame::refresh() {
+    // One that closes leaves its stack first.
+    if (!validMapped(window()))
+        return;
     const Form FORM = wantedForm();
     const int  SIZE = g_state->fontSize->value();
     if (FORM == m_form && SIZE == m_fontSize)
@@ -210,30 +237,42 @@ Measures::Parts Frame::parts(const Render::SWindowRenderPresentation& presentati
     return Measures::partsOf(m_form, outer, inner, {monitor->m_scale});
 }
 
-Part Frame::partAt(const Vector2D& where) const {
+Spot Frame::spotAt(const Vector2D& where) const {
     const auto WINDOW  = window();
     const auto MONITOR = WINDOW ? WINDOW->m_monitor.lock() : nullptr;
     if (m_form == Form::None || !MONITOR || !validMapped(WINDOW))
-        return Part::None;
-    Box        outer, inner;
-    const auto PARTS = parts(WINDOW->presentation().renderPresentation(), MONITOR, outer, inner);
-    const auto AT    = (where - MONITOR->m_position) * MONITOR->m_scale;
-    if (PARTS.closeBox.contains(AT.x, AT.y)) return Part::Close;
-    if (PARTS.fullBox.contains(AT.x, AT.y)) return Part::Full;
-    if (PARTS.sizer.contains(AT.x, AT.y)) return Part::Sizer;
-    if (PARTS.title.contains(AT.x, AT.y)) return Part::Title;
-    return Part::None;
+        return {};
+    Box         outer, inner;
+    const auto  PARTS = parts(WINDOW->presentation().renderPresentation(), MONITOR, outer, inner);
+    const auto  AT    = (where - MONITOR->m_position) * MONITOR->m_scale;
+    if (PARTS.sizer.contains(AT.x, AT.y)) return {Part::Sizer, WINDOW};
+    if (!PARTS.title.contains(AT.x, AT.y)) return {};
+    const Stack STACK{WINDOW};
+    if (STACK.windows.empty()) {
+        if (PARTS.closeBox.contains(AT.x, AT.y)) return {Part::Close, WINDOW};
+        return {PARTS.fullBox.contains(AT.x, AT.y) ? Part::Full : Part::Title, WINDOW};
+    }
+    const Pixels PIXELS{MONITOR->m_scale};
+    const int    LINE   = PIXELS.line();
+    const auto   SHARED = Measures::stackPartsOf(m_form, PARTS.title, STACK.windows.size(), STACK.front, PIXELS);
+    for (size_t index = 0; index < SHARED.tabs.size(); ++index) {
+        const auto& TAB = SHARED.tabs[index];
+        if (TAB.closeBox.contains(AT.x, AT.y)) return {Part::Close, STACK.windows[index]};
+        // The line at its right and the one below belong to it.
+        if (AT.x >= TAB.box.x && AT.x < TAB.box.x + TAB.box.w + LINE) return {Part::Title, STACK.windows[index]};
+    }
+    return {SHARED.fullBox.contains(AT.x, AT.y) ? Part::Full : Part::Title, STACK.windows[STACK.front]};
 }
 
-void Frame::press(Part part) {
-    if (part == m_pressed)
+void Frame::press(const Spot& spot) {
+    if (spot == m_pressed)
         return;
-    m_pressed = part;
+    m_pressed = spot;
     damageEntire();
 }
 
 void Frame::damageEntire() {
-    const auto WINDOW = window();
+    const auto WINDOW = shownFor(window());
     if (!validMapped(WINDOW) || m_form == Form::None)
         return;
     const auto PRESENTATION = WINDOW->presentation().renderPresentation();
@@ -269,11 +308,76 @@ void Frame::draw(Render::CRenderContext& ctx, PHLMONITOR, const float& alpha, co
         Render::IHyprRenderer::addPassElement(ctx, makeUnique<FrameElement>(dynamicPointerCast<Frame>(self()), alpha, presentation));
 }
 
-void Frame::updateName(const std::string& text, const CHyprColor& ink, bool strong, int room, double scale) {
-    if (m_name.made && m_name.text == text && m_name.ink == ink && m_name.strong == strong && m_name.room == room
-        && m_name.scale == scale)
+void Frame::drawName(Brush& brush, const Box& middle, const CHyprColor& ink, const CHyprColor& paper, bool strong, int pad,
+                     double scale) {
+    const Pixels PIXELS{scale};
+    const auto   WINDOW = window();
+    const int    ROOM   = Measures::nameRoom(middle, PIXELS, pad);
+    // A picture of the screen blacks out the contents of such a window, but not what is around it.
+    const bool   SECRET = WINDOW->m_ruleApplicator->noScreenShare().valueOrDefault();
+    const auto   TEXT   = SECRET ? std::string{} : WINDOW->metadata().title();
+    if (!m_name.made || m_name.text != TEXT || m_name.ink != ink || m_name.strong != strong || m_name.room != ROOM || m_name.scale != scale)
+        m_name = {TEXT, ink, strong, ROOM, scale, true, Drawing::name(TEXT, g_state->font->value(), m_fontSize * scale, strong, ink, ROOM)};
+    if (!m_name.texture)
         return;
-    m_name = {text, ink, strong, room, scale, true, Drawing::name(text, g_state->font->value(), m_fontSize * scale, strong, ink, room)};
+    const int WIDTH = m_name.texture->m_size.x;
+    const Box NAME  = Measures::nameBox(middle, WIDTH, PIXELS, pad);
+    brush.box(NAME, paper);
+    brush.centred(m_name.texture, {NAME.x + PIXELS.of(pad), NAME.y, WIDTH, NAME.h});
+}
+
+void Frame::drawMark(Brush& brush, const Box& box, const Spot& spot, Drawing::Mark mark, const CHyprColor& ink, const CHyprColor& paper,
+                     double scale) const {
+    if (box.empty())
+        return;
+    const Pixels PIXELS{scale};
+    const bool   PRESSED = spot == m_pressed;
+    const int    MARGIN  = PIXELS.of(box.w > PIXELS.of(20) ? 4 : 1);
+    if (PRESSED)
+        brush.box({box.x + MARGIN, box.y + MARGIN, box.w - 2 * MARGIN, box.h - 2 * MARGIN}, ink, PIXELS.of(4));
+    brush.centred(Drawing::mark(mark, PRESSED ? paper : ink, scale), box);
+}
+
+void Frame::drawTabs(Brush& brush, const Stack& stack, const Box& outer, const Box& title, int round, float power, bool focused,
+                     double scale) {
+    const auto  PARTS = Measures::stackPartsOf(m_form, title, stack.windows.size(), stack.front, {scale});
+    const int   LINE  = Pixels{scale}.line();
+    const auto  PAPER = colour(g_state->paper), INK = colour(g_state->ink), DIM = colour(g_state->dim);
+    for (size_t index = 0; index < PARTS.tabs.size(); ++index) {
+        const auto& TAB      = PARTS.tabs[index];
+        const bool  IN_FRONT = static_cast<int>(index) == stack.front;
+        if (m_form == Form::Ruler) {
+            brush.box(TAB.middle, focused ? INK : DIM);
+            continue;
+        }
+        auto back = PAPER, front = INK;
+        if (IN_FRONT && focused) {
+            back  = colour(titleStyle().style().back);
+            front = colour(titleStyle().style().front);
+            // The first has the round corner of the window.
+            brush.box(outer, back, round, power, TAB.box);
+            drawPattern(brush, TAB.middle, scale);
+        }
+        // A window that is just opening has no frame yet.
+        if (const auto FRAME = frameOf(stack.windows[index]))
+            FRAME->drawName(brush, TAB.middle, focused || IN_FRONT ? front : DIM, back, IN_FRONT, IN_FRONT ? TAB.pad : 0, scale);
+        drawMark(brush, TAB.closeBox, {Part::Close, stack.windows[index]}, Drawing::Mark::Close, front, back, scale);
+        brush.box({TAB.box.x + TAB.box.w, TAB.box.y, LINE, TAB.box.h}, INK);
+    }
+    drawMark(brush, PARTS.fullBox, {Part::Full, stack.windows[stack.front]}, Drawing::Mark::Full, INK, PAPER, scale);
+}
+
+TitleStyle& Frame::titleStyle() const {
+    return *(Measures::floats(m_form) ? g_state->title : g_state->tiledTitle);
+}
+
+void Frame::drawPattern(Brush& brush, const Box& middle, double scale) const {
+    const auto& STYLE   = titleStyle().style();
+    const auto  PEN     = colour(STYLE.pen);
+    const auto& PATTERN = Drawing::pattern(titleStyle().text(), STYLE, PEN, scale);
+    brush.repeated(PATTERN.tile, middle);
+    for (const auto& line : PATTERN.lines)
+        brush.box({middle.x, middle.y + line.y, middle.w, line.h}, PEN);
 }
 
 void Frame::render(Render::CRenderContext& ctx, float alpha, const Render::SWindowRenderPresentation& presentation) {
@@ -288,10 +392,11 @@ void Frame::render(Render::CRenderContext& ctx, float alpha, const Render::SWind
     const Pixels PIXELS{SCALE};
     const int    LINE     = PIXELS.line();
     const bool   FOCUSED  = WINDOW == Desktop::focusState()->window();
-    TitleStyle&  title    = *(Measures::floats(m_form) ? g_state->title : g_state->tiledTitle);
-    const auto&  STYLE    = title.style();
+    const Stack  STACK{WINDOW};
+    const auto&  STYLE    = titleStyle().style();
     const auto   PAPER = colour(g_state->paper), INK = colour(g_state->ink), DIM = colour(g_state->dim);
-    const auto   BACK = FOCUSED ? colour(STYLE.back) : PAPER, FRONT = FOCUSED ? colour(STYLE.front) : INK;
+    const bool   STYLED = FOCUSED && STACK.windows.empty();
+    const auto   BACK = STYLED ? colour(STYLE.back) : PAPER, FRONT = STYLED ? colour(STYLE.front) : INK;
     const int    ROUND = std::round(WINDOW->presentation().rounding() * SCALE);
     const float  POWER = WINDOW->presentation().roundingPower();
 
@@ -319,37 +424,18 @@ void Frame::render(Render::CRenderContext& ctx, float alpha, const Render::SWind
         }
     }
 
-    if (FOCUSED) {
-        const auto  PEN     = colour(STYLE.pen);
-        const auto& PATTERN = Drawing::pattern(title.text(), STYLE, PEN, SCALE);
-        brush.repeated(PATTERN.tile, PARTS.middle);
-        for (const auto& line : PATTERN.lines)
-            brush.box({PARTS.middle.x, PARTS.middle.y + line.y, PARTS.middle.w, line.h}, PEN);
-    }
+    if (STACK.windows.empty()) {
+        if (FOCUSED)
+            drawPattern(brush, PARTS.middle, SCALE);
+        drawName(brush, PARTS.middle, FOCUSED ? FRONT : DIM, BACK, FOCUSED, Measures::NAME_PAD, SCALE);
+        drawMark(brush, PARTS.closeBox, {Part::Close, WINDOW}, Drawing::Mark::Close, FRONT, BACK, SCALE);
+        drawMark(brush, PARTS.fullBox, {Part::Full, WINDOW}, Drawing::Mark::Full, FRONT, BACK, SCALE);
+    } else
+        drawTabs(brush, STACK, outer, PARTS.title, ROUND, POWER, FOCUSED, SCALE);
+    drawMark(brush, PARTS.sizer, {Part::Sizer, WINDOW}, Drawing::Mark::Size, INK, PAPER, SCALE);
 
-    // A picture of the screen blacks out the contents of such a window, but not what is around it.
-    const bool SECRET = WINDOW->m_ruleApplicator->noScreenShare().valueOrDefault();
-    updateName(SECRET ? "" : WINDOW->metadata().title(), FOCUSED ? FRONT : DIM, FOCUSED, Measures::nameRoom(PARTS.middle, PIXELS), SCALE);
-    if (m_name.texture) {
-        const Box NAME = Measures::nameBox(PARTS.middle, m_name.texture->m_size.x, PIXELS);
-        brush.box(NAME, BACK);
-        brush.centred(m_name.texture, {NAME.x + PIXELS.of(12), NAME.y, static_cast<int>(m_name.texture->m_size.x), NAME.h});
-    }
-
-    const auto MARK = [&](const Box& box, Part part, Drawing::Mark mark, const CHyprColor& ink, const CHyprColor& paper) {
-        if (box.empty())
-            return;
-        const bool PRESSED = part == m_pressed;
-        const int  MARGIN  = PIXELS.of(box.w > PIXELS.of(20) ? 4 : 1);
-        if (PRESSED)
-            brush.box({box.x + MARGIN, box.y + MARGIN, box.w - 2 * MARGIN, box.h - 2 * MARGIN}, ink, PIXELS.of(4));
-        brush.centred(Drawing::mark(mark, PRESSED ? paper : ink, SCALE), box);
-    };
-    MARK(PARTS.closeBox, Part::Close, Drawing::Mark::Close, FRONT, BACK);
-    MARK(PARTS.fullBox, Part::Full, Drawing::Mark::Full, FRONT, BACK);
-    MARK(PARTS.sizer, Part::Sizer, Drawing::Mark::Size, INK, PAPER);
-
-    brush.box({PARTS.title.x, PARTS.title.y + PARTS.title.h - LINE, PARTS.title.w, LINE}, INK);
+    if (m_form != Form::Ruler)
+        brush.box({PARTS.title.x, PARTS.title.y + PARTS.title.h - LINE, PARTS.title.w, LINE}, INK);
     if (!PARTS.edge.empty())
         brush.box({PARTS.edge.x, PARTS.edge.y, PARTS.edge.w, LINE}, INK);
 }

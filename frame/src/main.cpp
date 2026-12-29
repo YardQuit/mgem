@@ -5,6 +5,9 @@
 // slim, thin or accessory. A program that draws its own frame gets none, unless the window rule
 // "mgem_frame:always" is true for it.
 //
+// The windows of a stack, a group of Hyprland's, share one title whoever draws their own. With the
+// form none it is a low strip with a line for each.
+//
 // Began as hyprbars, whose licence is in LICENSE.hyprbars.
 #include "Drawing.hpp"
 #include "Frame.hpp"
