@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Keys
+Comment=Your GPG keys and those of others
+Keywords=gpg;pgp;openpgp;encryption;signature;password;renew;
+Icon=application-x-executable
+Exec=mgem-keys
+TryExec=gpg
+OnlyShowIn=MGEM;
+Categories=Settings;

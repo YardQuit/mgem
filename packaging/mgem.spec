@@ -15,6 +15,7 @@ Requires:       gdk-pixbuf2
 Requires:       glib2
 Requires:       glycin-libs
 Requires:       glycin-loaders
+Requires:       gnupg2 >= 2.4
 Requires:       gsettings-desktop-schemas
 Requires:       gvfs
 Requires:       hyprland >= 0.57
@@ -99,6 +100,7 @@ install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/themes themes/*.json
 %{_bindir}/mgem-drives
 %{_bindir}/mgem-files
 %{_bindir}/mgem-firewall
+%{_bindir}/mgem-keys
 %{_bindir}/mgem-lock
 %{_bindir}/mgem-network
 %{_bindir}/mgem-pdf

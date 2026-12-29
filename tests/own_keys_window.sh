@@ -1,0 +1,187 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Checks the Keys window in a real MGEM session, with keys, a pinentry and a key server that are made
+# up. The parts:
+#   own_keys_window.sh renew      renewing, a wrong password, and a window for one that nobody answers
+#   own_keys_window.sh send       sending and looking up keys, and what is asked before
+#   own_keys_window.sh delete     deleting
+#   own_keys_window.sh make       making a key, with what is offered then
+#   own_keys_window.sh files      files that are there already, and taking in keys
+#   own_keys_window.sh secret     a file with the secret part of somebody's key
+#   own_keys_window.sh keeper     what is asked after something was stopped
+# Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session", which gives it "point", "click"
+# and "type".
+set -uo pipefail
+failed=0
+. /mgem/tests/made_up_keys.sh
+check() {
+    if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi
+}
+# Waits up to five seconds for what a command prints to become this.
+soon() { # what is checked, what is expected, command
+    local found
+    for _ in $(seq 50); do found="$("${@:3}" 2> /dev/null)"; [ "$found" = "$2" ] && break; sleep 0.1; done
+    check "$1" "$found" "$2"
+}
+picture() { grim "/mgem/.project/tools/check/tmp-$1.png" 2> /dev/null; }
+titles() { hyprctl -j clients | jq -r '.[].title' | sort | paste -sd,; }
+days() { quietly --with-colons --list-keys -- "$1" | awk -F: -v now="$(date +%s)" \
+    '/^pub/ { print int(($7 - now) / 86400 + 0.5) }'; }
+names() { quietly --with-colons --list-keys | awk -F: '/^uid/ { sub(/ <.*/, "", $10); print $10 }' | \
+    sort | paste -sd,; }
+secrets() { quietly --with-colons --list-secret-keys | grep -c ^sec; }
+at() { point $((x + $1)) $((y + $2)); click; }  # a place in the window, from its corner
+row() { at 100 $((top + 30 * $1)); }            # a row of the keys, from 0
+deed() { at 100 $((92 + 30 * $1)); }            # a row of what can be done with one
+main() { at 590 543; sleep 0.4; }               # the button at the right
+open_window() {
+    mgem-keys > "$HOME/window" 2>&1 &
+    sleep 2.2
+    read -r x y < <(hyprctl -j clients | jq -r '.[] | select(.class == "mgem-keys") | .at | join(" ")')
+}
+# With a line on keys that end soon the list begins lower.
+top=145
+mkdir -p "$HOME/.config/mgem"
+echo "{ \"keyServer\": \"$address\" }" > "$HOME/.config/mgem/settings.json"
+words "one word"
+
+case "$1" in
+renew)
+    new_key "Anna Lind <anna@example.org>" 2y; new_key "Zoe <zoe@example.org>" 1y 350
+    zoe="$(print_of zoe@)" top=172
+    bo="$HOME/bo"; ( . /mgem/tests/made_up_keys.sh; words "one word"; new_key "Bo <bo@example.org>" 1y
+        quietly --export > "$bo" )
+    hyprctl eval "hl.exec_cmd('echo \$PINENTRY_BINARY > $HOME/asks')" > /dev/null
+    soon "the session has a window for passwords" /usr/bin/pinentry-qt cat "$HOME/asks"
+    words "another word"; open_window
+    row 0; main; deed 0; picture renew-chosen; main
+    sleep 1; picture renew-wrong
+    check "a wrong password renews nothing" "$(days "$zoe")" 15
+    words "one word"; main
+    soon "the key that ends soon stands first and is renewed" 730 days "$zoe"
+    sleep 0.6; picture renew-done
+    words wait; top=145; row 1; main; deed 3; main
+    soon "the password is asked for" 1 asked
+    picture renew-asking; quietly --import "$HOME/bo"
+    type -k Escape; sleep 1
+    check "Escape gives it up, and not the window" \
+        "$(cat /proc/[0-9]*/cmdline 2> /dev/null | tr '\0' ' ' | grep -c "$HOME/[p]inentry") $(titles)" "0 Keys"
+    picture renew-stopped
+    # What came here since the keys were read is in the list, so they were read again.
+    row 2; main; deed 2; main; sleep 0.4; type "Bo" -k Return
+    soon "what was done until then is shown" "Anna Lind,Zoe" names ;;
+send)
+    new_key "Anna Lind <anna@example.org>" 2y; new_key "Bo <bo@example.org>" 2y; bo="$(print_of bo@)"
+    quietly --armor --export -- "$bo" > "$server/$bo.asc"; quietly --yes --delete-secret-and-public-key -- "$bo"
+    printf 'info:1:1\npub:%s:22:255:1::\n' "$bo" > "$server/index"
+    serve; open_window
+    row 0; main; deed 1; main; sleep 0.8; picture send-asked
+    check "sending asks first" "$(titles) $(told)" "Keys,Keys "
+    type -k Escape; sleep 1
+    check "without a yes nothing is sent" "$(titles) $(told)" "Keys "
+    main; sleep 0.8; type -k Return
+    soon "with one it is" sent told
+    sleep 0.6; picture send-done; : > "$server/log"
+    row 3; sleep 0.4; type "bo@example.org"; picture send-find
+    check "nothing is looked for while one types" "$(told)" ""
+    type -k Return
+    soon "it is then" "index bo@example.org,get 0x$bo" told
+    sleep 0.6; picture send-found
+    check "a found key is not taken in" "$(names)" "Anna Lind"
+    type -k Escape; sleep 0.4
+    check "nor by going back" "$(names) $(titles)" "Anna Lind Keys"
+    row 3; sleep 0.4; type "bo@example.org" -k Return; sleep 1; main
+    soon "it is when that is said" "Anna Lind,Bo" names ;;
+delete)
+    new_key "Anna Lind <anna@example.org>" 2y; new_key "Bo <bo@example.org>" 2y; new_key "Cecilia <c@example.org>" 2y
+    open_window; row 1; main; deed 6; main; sleep 0.4; picture delete-asked
+    type -k Return; sleep 0.8
+    check "Return alone deletes nothing" "$(names) $(titles)" "Anna Lind,Bo,Cecilia Delete a key,Keys"
+    type "Cecilia" -k Return; sleep 1; picture delete-wrong
+    check "nor does another name" "$(names) $(titles)" "Anna Lind,Bo,Cecilia Keys"
+    main; sleep 0.4; type "Bo"; type -k Escape; sleep 0.6
+    check "nor the right one without a yes" "$(names)" "Anna Lind,Bo,Cecilia"
+    main; sleep 0.4; type "Bo" -k Return
+    soon "the chosen key goes when its name is typed" "Anna Lind,Cecilia" names ;;
+make)
+    open_window; row 0; sleep 0.4; type "Dora Ek" -k Return; type "nowhere" -k Return; sleep 0.6; picture make-address
+    check "without an address no key is made" "$(names)" ""
+    type -M ctrl -k a -m ctrl "dora@example.org" -k Return
+    soon "a key is made" "Dora Ek" names
+    sleep 1.2; picture make-offer; type -k Return; sleep 1; picture make-place; type -k Return
+    saved() { stat -c '%a %n' "$HOME"/*.asc 2> /dev/null | sed "s|$HOME/||" | paste -sd,; }
+    soon "a backup is offered and saved" "600 dora-ek-secret.asc" saved
+    sleep 1.2; picture make-certificate; type -k Return; sleep 1; type -k Return
+    soon "so is the certificate that takes it back" "600 dora-ek-revocation.asc,600 dora-ek-secret.asc" saved
+    sleep 0.6; picture make-done
+    check "and then no more" "$(titles)" Keys
+    grep -v "Wayland\|INFO" "$HOME/window" ;;
+files)
+    new_key "Anna Lind <anna@example.org>" 2y; new_key "Bo <bo@example.org>" 2y
+    quietly --armor --export -- bo@ > "$HOME/zz.asc"; quietly --yes --delete-secret-and-public-key -- "$(print_of bo@)"
+    echo mine > "$HOME/anna-lind.asc"
+    open_window; row 0; main; deed 2; main; sleep 1; type -k Return; sleep 1; picture files-there
+    check "a file that is there is asked about" "$(titles) $(cat "$HOME/anna-lind.asc")" "Keys,Keys mine"
+    type -k Escape; sleep 0.6
+    check "and stays without a yes" "$(titles) $(cat "$HOME/anna-lind.asc")" "Keys mine"
+    main; sleep 1; type -k Return; sleep 1; type -k Return
+    first() { head -c 26 "$HOME/anna-lind.asc"; }
+    soon "it is replaced with one" "-----BEGIN PGP PUBLIC KEY " first
+    sleep 0.6; row 2; main; sleep 1; type "zz" -k Return; sleep 1.2; picture files-shown
+    check "what is in a file is shown, and not taken in" "$(names)" "Anna Lind"
+    main
+    soon "it is when that is said" "Anna Lind,Bo" names ;;
+secret)
+    new_key "Anna Lind <anna@example.org>" 2y
+    # A key of somebody with its secret part, where the public one is here.
+    ( . /mgem/tests/made_up_keys.sh; words "one word"; new_key "Eva <e@example.org>" 1y
+        quietly --armor --export > /tmp/eva; quietly --armor --export-secret-keys > /tmp/eva.key )
+    quietly --import /tmp/eva; mv /tmp/eva.key "$HOME/zzz.asc"; open_window
+    row 3; main; sleep 1; type "zzz" -k Return; sleep 1.2; main; sleep 0.6; picture files-secret
+    check "a secret part is asked about" "$(titles) $(secrets)" "Keys,Keys 1"
+    type -k Escape; sleep 0.4
+    check "and not taken in without a yes" "$(titles) $(secrets)" "Keys 1"
+    main; sleep 0.8
+    # Back in the window behind it, and then Return in the question.
+    question="$(hyprctl -j clients | jq -r '.[] | select(.class == "mgem-keys" and .size[0] < 500) | .address')"
+    at 510 543; sleep 0.4; picture secret-behind
+    hyprctl eval "hl.dispatch(hl.dsp.focus({ window = 'address:$question' }))" > /dev/null; sleep 0.4; type -k Return
+    soon "it is with one, whatever the window shows by then" 2 secrets ;;
+keeper)
+    # A script that still answers when it is told to end, and one more question before it has.
+    cat > "$HOME/slow.py" <<'PY'
+import json, signal, sys, time
+def end(*_):
+    print(json.dumps({"from": "first"}), flush=True)
+    time.sleep(0.5)
+    sys.exit()
+signal.signal(signal.SIGTERM, end)
+for line in sys.stdin:
+    if json.loads(line)["do"] == "wait":
+        time.sleep(10)
+    print(json.dumps({"from": json.loads(line)["do"]}), flush=True)
+PY
+    cat > "$HOME/keeper.qml" <<QML
+import QtQuick
+import Quickshell
+ShellRoot {
+    id: root
+    property var keeper: Qt.createComponent("file:///usr/share/mgem/qml/Mgem/Keys/Keeper.qml")
+        .createObject(root, { script: "$HOME/slow.py" })
+    Component.onCompleted: keeper.ask({ do: "wait" }, answer => console.info("first got", JSON.stringify(answer)))
+    Timer { interval: 1000; running: true; onTriggered: {
+        root.keeper.stop();
+        root.keeper.ask({ do: "second" }, answer => {
+            console.info("second got", JSON.stringify(answer));
+            Qt.quit();
+        });
+    } }
+}
+QML
+    QML_IMPORT_PATH=/usr/share/mgem/qml timeout 8 qs -p "$HOME/keeper.qml" --no-color > "$HOME/told" 2>&1
+    check "an answer to what was stopped is not one to the next question" \
+        "$(grep -o '[a-z]* got .*' "$HOME/told" | paste -sd,)" \
+        'first got {"problem":"stopped"},second got {"from":"second"}' ;;
+esac
+exit "$failed"

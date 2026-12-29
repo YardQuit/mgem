@@ -1,0 +1,273 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// What the Keys window and the reminder say of keys, in the shape in which the scripts beside this tell of them.
+// keeping.py describes it. Nothing here knows which program looks after a kind of key.
+.pragma library
+.import Mgem.Files as Files
+
+const day = 86400;
+/** How many days before the end of a key it is time to do something. */
+const early = 30;
+
+/** Returns in how many days a key ends, less than 0 when it has, or null when it does not. `now` is in seconds. */
+function daysLeft(key, now) {
+    if (key.ends === null || key.ends === undefined)
+        return null;
+    return key.ends < now ? -Math.ceil((now - key.ends) / day) : Math.floor((key.ends - now) / day);
+}
+
+/** Whether a secret part of a key is here that the person has not said to be theirs. */
+function isUnsaid(key) {
+    return key.secret !== "none" && !key.own;
+}
+
+/** Whether a key can be renewed here. That needs its first part, which some keep elsewhere. */
+function isRenewable(key) {
+    return key.actions.includes("renew");
+}
+
+/** Whether a key of one's own has ended or does so soon. */
+function isPressing(key, now) {
+    const left = daysLeft(key, now);
+    return key.own && key.state === "good" && left !== null && left < early;
+}
+
+/**
+ * Returns the keys in the order they are shown: one's own that end soon or have ended, one's own, those
+ * that may be, and those of others.
+ */
+function sorted(keys, now) {
+    const place = key => isPressing(key, now) ? 0 : key.own ? 1 : isUnsaid(key) ? 2 : 3;
+    return [...keys].sort((a, b) => place(a) - place(b) || (place(a) === 0 ? a.ends - b.ends : 0)
+        || nameOf(a).localeCompare(nameOf(b)) || (a.id < b.id ? -1 : 1));
+}
+
+/** Returns a text from outside on one line, with a mark for what cannot be seen. */
+function shown(text) {
+    return Files.Listing.shown(text ?? "");
+}
+
+/** Returns a text from outside in a length that leaves room for others, with a mark where its middle is left out. */
+function brief(text) {
+    const letters = Array.from(shown(text)), most = 60;
+    return letters.length <= most ? letters.join("") : letters.slice(0, 35).join("") + "\u2026"
+        + letters.slice(1 - most + 35).join("");
+}
+
+/** Returns a text with others in the place of its %1, %2 and so on, whatever stands in those. */
+function fill(text, ...others) {
+    return text.replace(/%([1-9])/g, (mark, at) => others[at - 1] ?? mark);
+}
+
+/** Returns what a key is called. */
+function nameOf(key) {
+    return brief(key.name) || brief(key.address) || qsTr("Without a name");
+}
+
+/** Returns the name of a key with its address. */
+function wholeName(key) {
+    const address = brief(key.address);
+    return address === "" || address === nameOf(key) ? nameOf(key) : nameOf(key) + " <" + address + ">";
+}
+
+/** Returns when a key ends, as a sentence without its point. `date` turns seconds into the text of a day. */
+function ending(key, now, date) {
+    const left = daysLeft(key, now);
+    if (left === null)
+        return qsTr("Does not end");
+    if (left < 0)
+        return qsTr("Ended %1").arg(date(key.ends));
+    if (left >= early)
+        return qsTr("Ends %1").arg(date(key.ends));
+    return left === 0 ? qsTr("Ends within a day") : left === 1 ? qsTr("Ends in 1 day")
+        : qsTr("Ends in %1 days").arg(left);
+}
+
+/** Returns what stands beside a key in the list. */
+function detail(key, now, date) {
+    if (key.state !== "good")
+        return key.state === "revoked" ? qsTr("Taken back") : qsTr("Cannot be used");
+    if (isPressing(key, now) || daysLeft(key, now) < 0)
+        return ending(key, now, date);
+    return key.own ? qsTr("Yours") : isUnsaid(key) ? qsTr("Not said to be yours")
+        : key.trusted ? qsTr("Trusted") : qsTr("Not compared");
+}
+
+const uses = { sign: qsTr("signing"), encrypt: qsTr("encrypting"), login: qsTr("logging in"),
+    certify: qsTr("vouching for others") };
+const secrets = {
+    here: qsTr("The secret part is here."), part: qsTr("Not all of the secret part is here."),
+    card: qsTr("The secret part is on a card."), none: qsTr("The secret part is not here.")
+};
+
+/** Returns the first names a key has beside its own, as a sentence, or an empty text. */
+function otherNames(key) {
+    const most = 3, others = key.others ?? [], more = Math.max(0, others.length - most) + (key.unnamed ?? 0);
+    const names = others.slice(0, most).map(other => key.trusted && !other.trusted
+        ? fill(qsTr("%1 (not compared)"), brief(other.name)) : brief(other.name)).join(", ");
+    return names === "" ? "" : more > 0 ? fill(qsTr("Also: %1 and %2 more."), names, more)
+        : fill(qsTr("Also: %1."), names);
+}
+
+/** Returns the names of a key as they are, each on a line. There may be more, which `comparable` says. */
+function allNames(key) {
+    const name = shown(key.name), address = shown(key.address);
+    return [name && address ? name + " <" + address + ">" : name || address,
+        ...(key.others ?? []).map(other => shown(other.name))].join("\n");
+}
+
+/** Returns what is told of a key that is chosen. What counts most comes first, as there may not be room for all. */
+function facts(key, now, date) {
+    const served = (key.uses ?? []).filter(use => use !== "certify" || key.uses.length === 1)
+        .map(use => uses[use] ?? "");
+    const found = "known" in key;
+    return [
+        brief(key.address),
+        [served.length ? qsTr("For %1.").arg(served.join(qsTr(" and "))) : "",
+            shown(key.make) ? shown(key.make) + "." : "",
+            key.ends === undefined ? "" : ending(key, now, date) + "."].filter(part => part).join(" "),
+        key.state === "revoked" ? qsTr("It was taken back and is not to be used any more.") : found ? ""
+            : isUnsaid(key) ? qsTr("A secret part is here, but you have not said that the key is yours.")
+            : secrets[key.secret] ?? "",
+        shown(key.fingerprint),
+        found ? news(key, date) : key.comparable || key.own ? ""
+            : qsTr("It has more or longer names than can be compared, so it cannot be trusted here."),
+        otherNames(key)
+    ].filter(line => line !== "").join("\n");
+}
+
+/** Returns what stands beside a key that was found. */
+function foundAs(key) {
+    if (key.state === "revoked")
+        return qsTr("Taken back");
+    if (key.private)
+        return qsTr("With the secret part");
+    return !key.known ? qsTr("New") : key.changes ? qsTr("Changes the one here") : qsTr("Here already");
+}
+
+/** Returns what taking in a key that was found does beside adding it, as sentences, or an empty text. */
+function news(key, date) {
+    const changes = key.changes ?? {}, list = names => names.some.map(brief).join(", ")
+        + (names.count > names.some.length ? qsTr(" and %1 more").arg(names.count - names.some.length) : "");
+    return [
+        changes.revoked ? qsTr("The key here is taken back. It can then not be used for signing any more, nor for " +
+            "encrypting to it, and this cannot be undone.") : "",
+        changes.lost ? qsTr("Parts that are taken back: %1. This cannot be undone.")
+            .arg(changes.lost) : "",
+        changes.added ? qsTr("New parts: %1.").arg(changes.added) : "",
+        changes.ends ? changes.ends[0] === null ? qsTr("It does not end any more.")
+            : qsTr("Its new end is %1.").arg(date(changes.ends[0])) : "",
+        changes.names ? fill(qsTr("New names: %1."), list(changes.names)) : "",
+        changes.dropped ? fill(qsTr("Names that are taken back: %1."), list(changes.dropped)) : "",
+        key.private ? qsTr("The secret part comes with it. Take it in only from a backup of your own.") : ""
+    ].filter(part => part).join(" ");
+}
+
+/** Returns the question before keys that were found are taken in, or an empty text when nothing is to be asked. */
+function beforeTaking(keys, date) {
+    const most = 4, telling = keys.map(key => [key, news(key, date)]).filter(([_, told]) => told !== "");
+    if (telling.length === 0)
+        return "";
+    // Those that are left out are the ones that do least.
+    const weight = key => key.changes?.revoked ? 0 : key.private ? 1 : key.changes?.lost ? 2 : 3;
+    telling.sort((a, b) => weight(a[0]) - weight(b[0]));
+    return telling.slice(0, most).map(([key, told]) => wholeName(key) + ":\n" + told).join("\n\n") + "\n\n"
+        + (telling.length > most ? qsTr("Others that change: %1.").arg(telling.length - most) + "\n\n" : "")
+        + (keys.length === 1 ? qsTr("Take it in?") : qsTr("Take them in?"));
+}
+
+/** Returns the keys of one's own, among all that are here, that have the name or the address of another key. */
+function sameName(key, keys) {
+    const called = one => [one.name, one.address].map(text => shown(text).trim().toLowerCase()).filter(text => text);
+    return keys.filter(one => one.own && one.id !== key.id && called(one).some(text => called(key).includes(text)));
+}
+
+/** Returns the fingerprint of a key on two lines, to be compared or read out. */
+function toCompare(key) {
+    const parts = shown(key.fingerprint).split(" "), half = Math.ceil(parts.length / 2);
+    return parts.length < 2 ? parts[0] : parts.slice(0, half).join(" ") + "\n" + parts.slice(half).join(" ");
+}
+
+/** Returns the name for a file with something of a key, with only letters that every drive takes. */
+function fileName(key, action) {
+    const name = nameOf(key).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+    return (name || "key") + ({ backup: "-secret", revocation: "-revocation" }[action] ?? "") + ".asc";
+}
+
+/**
+ * Returns the keys to remind of today: one's own that end soon, or ended no longer ago than that, that can be renewed
+ * here and were not told of today. `told` has the ids of those that were.
+ */
+function due(keys, now, told) {
+    return sorted(keys.filter(key => isPressing(key, now) && isRenewable(key) && daysLeft(key, now) >= -early
+        && !told.includes(key.id)), now);
+}
+
+/** Returns the ids of the keys that were told of on a day, from the text of the file that remembers it. */
+function toldOn(day, text) {
+    let said = null;
+    try {
+        said = JSON.parse(text);
+    } catch (error) {
+        // There is none yet, or it was cut short.
+    }
+    return said?.day === day && Array.isArray(said.keys) ? said.keys : [];
+}
+
+/** Returns the text of that file after some keys were told of. */
+function remembered(day, ids) {
+    return JSON.stringify({ day: day, keys: ids }) + "\n";
+}
+
+/** Returns what the reminder says of some keys. */
+function reminder(keys, now, date) {
+    const most = 5, lines = keys.slice(0, most).map(key => wholeName(key) + ": "
+        + ending(key, now, date).toLowerCase() + ".");
+    if (keys.length > most)
+        lines.push(qsTr("And %1 more.").arg(keys.length - most));
+    return (keys.length === 1 ? qsTr("A key of yours is to be renewed.") : qsTr("Keys of yours are to be renewed."))
+        + "\n\n" + lines.join("\n");
+}
+
+const problems = {
+    broken: qsTr("The script that looks after the keys has ended. Try again."),
+    stopped: qsTr("Stopped. What was done until then stays."),
+    failed: qsTr("It could not be done."),
+    slow: qsTr("It took too long and was stopped."),
+    large: qsTr("That is too large."),
+    unlisted: qsTr("The keys could not be read."),
+    gone: qsTr("That key is not here any more."),
+    impossible: qsTr("That cannot be done with this key."),
+    cancelled: qsTr("No password was given, so it was not done."),
+    wrong: qsTr("The password was wrong, so it was not done."),
+    locked: qsTr("No password was given, or not the right one, so it was not done."),
+    prompt: qsTr("The window that asks for passwords cannot be shown. Install pinentry-qt, and begin a new session."),
+    open: qsTr("This key has no password, and a backup without one could be used by whoever finds it. Give it a " +
+        "password first."),
+    partly: qsTr("The key is renewed, but not all of its parts. Renew it once more."),
+    halfway: qsTr("Some parts of the key have the new password and others the old one. Change it once more, and give " +
+        "each part the password that it has."),
+    remains: qsTr("The secret part is deleted, but the public part could not be, so the key is still here. Look at " +
+        "where gpg keeps its keys, and try again."),
+    kept: qsTr("The secret part could not be deleted, or not all of it, so the key is still here. Try again."),
+    changed: qsTr("The key has changed since it was shown. Look at it again."),
+    foreign: qsTr("The file takes back a key that is not here."),
+    name: qsTr("A name has letters, and none of < > ( ) @ \"."),
+    address: qsTr("That is no address, such as anna@example.org."),
+    unread: qsTr("The file could not be read."),
+    keyless: qsTr("There is no key in that file."),
+    many: qsTr("There are too many keys in that file."),
+    unimported: qsTr("It could not be taken in. A key without a name is not."),
+    unwritten: qsTr("It could not be saved there."),
+    unclear: qsTr("Type a whole address, or a whole fingerprint of 40 digits and letters."),
+    server: qsTr("The setting keyServer is no address of a key server."),
+    offline: qsTr("The server could not be reached."),
+    nothing: qsTr("The server has no such key."),
+    nameless: qsTr("The server gives no name with that key, so it cannot be taken in. Ask its owner for the file."),
+    untyped: qsTr("That is not the name of the key. Nothing was deleted.")
+};
+
+/** Returns a sentence for a problem of the scripts. */
+function refusal(problem) {
+    return problems[problem] ?? problems.failed;
+}

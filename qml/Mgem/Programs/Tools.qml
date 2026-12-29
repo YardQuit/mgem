@@ -31,7 +31,11 @@ Scope {
         },
         {
             name: qsTr("SSH"), program: "mgem-ssh", needs: "ssh-keygen",
-            about: qsTr("Logging in here from another computer, and your keys.")
+            about: qsTr("Logging in here from another computer, and the keys that may.")
+        },
+        {
+            name: qsTr("Keys"), program: "mgem-keys", needs: "gpg",
+            about: qsTr("Your GPG keys: when they end, renewing them, backups, and the keys of others.")
         },
         {
             name: qsTr("Users"), program: "mgem-users",

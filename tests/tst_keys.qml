@@ -1,0 +1,294 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtTest
+import Mgem.Keys
+import Mgem.Toolkit
+
+TestCase {
+    id: test
+    name: "Keys"
+    when: windowShown
+    width: 600
+    height: 500
+
+    readonly property int now: 1800000000
+    readonly property int day: 86400
+
+    function key(id: string, more: var): var {
+        return Object.assign({ kind: "gpg", id: id, name: id, address: "", others: [], unnamed: 0,
+            uses: ["sign", "encrypt", "certify"],
+            begins: 0, ends: null, secret: "here", fingerprint: "0123 4567 89AB CDEF 0123 4567 89AB CDEF 0123 4567",
+                make: "Ed25519",
+            state: "good", trusted: true, typed: id, own: (more?.secret ?? "here") !== "none", comparable: true,
+            shared: [],
+            actions: ["renew", "export", "delete"] }, more);
+    }
+
+    function date(seconds: real): string {
+        return "day " + Math.floor(seconds / day);
+    }
+
+    function test_order() {
+        const keys = [key("theirs", { secret: "none", ends: now + 5 * day }), key("Later", { ends: now + 20 * day }),
+            key("mine"),
+            key("ended", { ends: now - 90 * day }), key("back", { ends: now, state: "revoked" }),
+                key("card", { secret: "card", ends: now + 30 * day }),
+            key("unsaid", { own: false, ends: now })];
+        compare(KeyRules.sorted(keys, now).map(one => one.id), ["ended", "Later", "back", "card", "mine", "unsaid", "theirs"]);
+        compare(keys[0].id, "theirs", "the list that is given stays as it is");
+    }
+
+    function test_ending_data() {
+        return [
+            { tag: "never", ends: null, text: "Does not end" },
+            { tag: "long", ends: 40 * day, text: "Ends day 20873" },
+            { tag: "on the thirtieth day", ends: 30 * day, text: "Ends day 20863" },
+            { tag: "before it", ends: 30 * day - 1, text: "Ends in 29 days" },
+            { tag: "soon", ends: 1.5 * day, text: "Ends in 1 day" },
+            { tag: "today", ends: 60, text: "Ends within a day" },
+            { tag: "just now", ends: -1, text: "Ended day 20833" }
+        ];
+    }
+
+    function test_ending(data) {
+        compare(KeyRules.ending(key("a", { ends: data.ends === null ? null : now + data.ends }), now, date), data.text);
+    }
+
+    function test_detail() {
+        const said = more => KeyRules.detail(key("a", more), now, date);
+        compare(said({}), "Yours");
+        compare(said({ ends: now + 3 * day }), "Ends in 3 days");
+        compare(said({ secret: "none" }), "Trusted");
+        compare(said({ own: false }), "Not said to be yours", "a secret part does not say it");
+        compare(said({ own: false, secret: "part", trusted: false }), "Not said to be yours");
+        compare(said({ secret: "none", trusted: false }), "Not compared");
+        compare(said({ secret: "none", ends: now - 1 }), "Ended day 20833");
+        compare(said({ state: "revoked", ends: now - 1 }), "Taken back");
+        compare(said({ state: "unusable" }), "Cannot be used");
+    }
+
+    function test_hostile_names() {
+        const evil = key("x", { name: "A\u202e\n\u200bb<b>", address: "a@b.c\u0007",
+            others: [{ name: "c\nd", trusted: true }],
+            typed: "89ABCDEF", fingerprint: "" });
+        compare(KeyRules.wholeName(evil), "A\ufffd\ufffd\ufffdb<b> <a@b.c\ufffd>");
+        verify(!/[\u202e\u200b\u0007]/.test(KeyRules.facts(evil, now, date)));
+        verify(KeyRules.facts(evil, now, date).includes("Also: c\ufffdd."));
+        verify(KeyActions.deleting(evil, "Does not end").includes("Type \"89ABCDEF\""));
+        verify(!/[\u202e\u200b\u0007]/.test(KeyActions.deleting(evil, "Does not end")
+            + KeyActions.question("trust", evil, "") + KeyActions.question("send", evil, "s")));
+        compare(KeyRules.nameOf(key("x", { name: "", address: "" })), "Without a name");
+    }
+
+    function test_facts() {
+        const told = KeyRules.facts(key("Anna", { address: "a@b.c", unnamed: 3,
+            others: [{ name: "One", trusted: true }, { name: "Two", trusted: false }] }), now,
+            date).split("\n");
+        compare(told, ["a@b.c", "For signing and encrypting. Ed25519. Does not end.", "The secret part is here.",
+            "0123 4567 89AB CDEF 0123 4567 89AB CDEF 0123 4567",
+            "Also: One, Two (not compared) and 3 more."]);
+        const unsaid = KeyRules.facts(key("Anna", { own: false }), now, date);
+        verify(unsaid.includes("you have not said that the key is yours"), unsaid);
+        verify(KeyRules.facts(key("a", { secret: "none", comparable: false }), now, date).includes("cannot be trusted"));
+        verify(!KeyRules.facts(key("a", { secret: "none" }), now, date).includes("cannot be trusted"));
+        // A certificate that takes back a key has less to tell.
+        compare(KeyRules.facts({ kind: "gpg", id: "A", name: "", fingerprint: "ABCD", state: "revoked",
+            known: false }, now, date),
+            "It was taken back and is not to be used any more.\nABCD");
+    }
+
+    function test_names_that_look_like_marks() {
+        const odd = "%1 %2 %3 %4 %5 %6", evil = key("0123ABCDEF", { name: odd, address: "%2@b.c", typed: odd,
+            others: [{ name: "%1 other", trusted: false }], unnamed: 2 });
+        const whole = odd + " <%2@b.c>", print = KeyRules.toCompare(evil);
+        verify(KeyActions.question("send", evil, "%1.org")
+            .startsWith("Send the public part of " + whole + " to %1.org?"));
+        compare(KeyActions.question("trust", evil, "").split("\n\n").slice(1),
+            [print, whole + "\n%1 other"]);
+        verify(KeyActions.question("own", evil, "", []).includes("\n\n" + whole + "\n" + print + "\n\n"));
+        verify(KeyActions.question("backup", evil, "").startsWith("Save the secret part of " + whole + " to a file?"));
+        const asked = KeyActions.deleting(evil, "Ends %1");
+        verify(asked.startsWith("Delete the key " + whole + "?\nEnds %1.\n" + print + "\n\nIts secret part"), asked);
+        verify(asked.endsWith("Type \"" + odd + "\" to delete it, or the end of the fingerprint, 23ABCDEF:"), asked);
+        verify(KeyRules.beforeTaking([key("a", { name: odd, address: "%2@b.c", known: true, private: false,
+            changes: { names: { count: 1, some: ["%2 %1"] }, dropped: { count: 1, some: ["%1"] } } })], date)
+            .startsWith(whole + ":\nNew names: %2 %1. Names that are taken back: %1."));
+    }
+
+    function test_deleting_says_what_stays() {
+        const mine = key("b", { name: "Anna", address: "a@b.c", fingerprint: "AAAA BBBB" });
+        const boss = key("c", { name: "Boss", own: false, secret: "part", fingerprint: "CCCC DDDD" });
+        const deleting = one => KeyActions.deleting(one, "", [one, mine, mine, boss]);
+        const used = key("a", { shared: ["b", "ssh"] }), unsaid = key("a", { own: false });
+        const uses = "for your key Anna <a@b.c> (AAAA BBBB) and logging in with SSH";
+        verify(deleting(used).includes("also used " + uses + " stays."), deleting(used));
+        verify(deleting(used).includes("never be read again"));
+        verify(!deleting(used).includes("first"), "one's own keys and SSH are not to go");
+        verify(KeyActions.sentence("password", used, "", [mine]).endsWith("new one " + uses + "."));
+        verify(!deleting(key("a")).includes("stays"));
+        verify(deleting(unsaid).includes("stays, as you have not said that the key is yours"));
+        verify(!deleting(unsaid).includes("never be read again"));
+        // A key of somebody else holds a part of one's own.
+        const held = deleting(key("a", { shared: ["c"] }));
+        verify(held.includes("also used for the key Boss (not said to be yours, CCCC DDDD) stays. " +
+            "Delete what is not said to be yours first, and nothing of this key stays."), held);
+        const both = deleting(key("a", { shared: ["b", "c", "mail"] }));
+        verify(both.includes("used for the key Boss (not"), both);
+        verify(both.includes(" and your key Anna <a@b.c> (AAAA BBBB) and a certificate for mail (S/MIME) stays. " +
+            "Delete what is not said to be yours first, and nothing stays for that."), both);
+        // Nobody is told to say that such a key is theirs.
+        const theirs = deleting(key("a", { own: false, secret: "part", shared: ["b"] }));
+        verify(theirs.includes("stays. It is also used for your key Anna"), theirs);
+        verify(!theirs.includes("say so first"), theirs);
+        verify(KeyActions.all.delete.doneKept.includes("still here"));
+    }
+
+    function test_a_secret_part_that_is_not_only_its_own() {
+        const mine = key("b", { name: "Anna", address: "a@b.c", fingerprint: "AAAA BBBB" });
+        const asked = shared => KeyActions.question("own", key("new", { name: "Boss", own: false, secret: "part",
+            shared: shared }), "", [mine]);
+        verify(asked(["b"]).includes("also used for your key Anna <a@b.c> (AAAA BBBB). Anybody can"), asked(["b"]));
+        for (const what of ["most likely not yours", "a new password for it is also", "signed are trusted"])
+            verify(asked(["b"]).includes(what), what);
+        verify(asked(["ssh"]).includes("also used for logging in with SSH. "), asked(["ssh"]));
+        verify(asked(["mail"]).includes("also used for a certificate for mail (S/MIME). "));
+        // One's own key from a backup can have been given to SSH already.
+        verify(asked(["ssh", "mail"]).includes("so this key may not be yours. If you say that it is, a new"));
+        verify(asked(["ssh", "b"]).includes("so this key is most likely not yours. If"));
+        verify(!asked([]).includes("also used"));
+        const many = Array.from({ length: 30 }, (_, at) => key("k" + at, { name: "N".repeat(300),
+            address: "n".repeat(300), own: at === 29, fingerprint: at === 29 ? "MINE" : "F" }));
+        const long = KeyActions.question("own", key("new", { own: false, shared: many.map(one => one.id) }), "", many);
+        verify(long.includes("your key ") && long.includes("MINE") && long.includes("28 more keys"), long);
+        verify(long.length < 1000, long.length);
+    }
+
+    function test_another_key_with_the_same_name() {
+        const print = "AAAA BBBB CCCC DDDD EEEE FFFF 0000 1111 2222 3333";
+        const mine = key("mine", { name: "Anna Lind", address: "anna@example.org", fingerprint: print });
+        const asked = (more, keys) => KeyActions.question("own", key("new", Object.assign({ own: false }, more)), "", keys);
+        verify(asked({ name: "Anna", address: "Anna@Example.org" }, [mine]).includes(KeyRules.toCompare(mine)));
+        verify(asked({ name: "anna lind", address: "x@y.z" }, [mine]).includes("another key by that name"));
+        verify(!asked({ name: "Bo", address: "" }, [mine, key("none", { name: "", address: "" })]).includes("another key"));
+        verify(!asked({ name: "Anna Lind" }, [Object.assign({}, mine, { own: false })]).includes("another key"));
+        verify(asked({ secret: "part" }, []).includes("Not all of its secret part"));
+    }
+
+    function test_long_names_leave_room() {
+        const long = "Anna " + "x".repeat(300) + " Lind";
+        const evil = key("k", { name: long, address: long, others: Array(19).fill({ name: long, trusted: false }),
+            unnamed: 7 });
+        compare(KeyRules.brief("a".repeat(60)).length, 60);
+        const cut = KeyRules.brief(long);
+        compare(cut.length, 60);
+        verify(cut.startsWith("Anna x") && cut.endsWith("x Lind") && cut.includes("\u2026"));
+        const names = { count: 26, some: [long, long, long] };
+        const asked = KeyRules.beforeTaking([key("k", { name: long, address: long, known: true, private: false,
+            changes: { names: names } })], date);
+        verify(asked.length < 500, asked);
+        verify(asked.includes(" and 23 more."), asked);
+        for (const action of ["send", "own", "backup"])
+            verify(KeyActions.question(action, evil, "server", []).length < 700, action);
+        verify(KeyActions.deleting(evil, "Does not end").length < 700);
+        // Those that are to be trusted are all there, and after the fingerprint.
+        const trust = KeyActions.question("trust", evil, "", []);
+        compare(trust.split(long).length - 1, 21);
+        verify(trust.indexOf(KeyRules.toCompare(evil)) < 250);
+        const lines = KeyRules.facts(evil, now, date).split("\n");
+        compare(lines[3], evil.fingerprint);
+        verify(lines[4].endsWith(" and 23 more."), lines[4]);
+    }
+
+    function test_found() {
+        const as = more => KeyRules.foundAs(key("a", Object.assign({ known: false, private: false, changes: null,
+            own: false }, more)));
+        compare(as({}), "New");
+        compare(as({ known: true }), "Here already");
+        compare(as({ known: true, changes: { added: 1 } }), "Changes the one here");
+        compare(as({ known: true, private: true }), "With the secret part");
+        compare(as({ state: "revoked", private: true }), "Taken back");
+    }
+
+    function test_before_taking() {
+        const asks = (...more) => KeyRules.beforeTaking(more.map((one, at) => key("k" + at, Object.assign({ known: true,
+            private: false, changes: null }, one))), date);
+        compare(asks({}), "", "nothing is asked when nothing changes");
+        verify(asks({ changes: { revoked: true } }).includes("cannot be undone"));
+        compare(asks({ changes: { lost: 1, ends: [now], added: 2 } }),
+            "k0:\nParts that are taken back: 1. This cannot be "
+            + "undone. New parts: 2. Its new end is day 20833.\n\nTake it in?");
+        verify(asks({ changes: { ends: [null] } }).includes("does not end any more"));
+        verify(asks({ known: false, private: true }).includes("backup of your own"));
+        // The one that does most is not among those that are left out.
+        const many = asks(...Array(5).fill({ changes: { added: 1 } }), { changes: { revoked: true } });
+        verify(many.startsWith("k5:\nThe key here is taken back."), many);
+        verify(many.endsWith("Others that change: 2.\n\nTake them in?"), many);
+    }
+
+    function test_file_names() {
+        compare(KeyRules.fileName(key("Åsa Öberg"), "export"), "asa-oberg.asc");
+        compare(KeyRules.fileName(key("../../etc/x y"), "backup"), "etc-x-y-secret.asc");
+        compare(KeyRules.fileName(key("Анна"), "revocation"), "key-revocation.asc");
+    }
+
+    function test_due() {
+        const ids = (more, told = []) => KeyRules.due([key("a", more)], now, told).map(one => one.id);
+        compare(ids({ ends: now + 29 * day }), ["a"]);
+        compare(ids({ ends: now + 31 * day }), []);
+        compare(ids({ ends: null }), []);
+        compare(ids({ ends: now - 5 * day }), ["a"], "one that has just ended");
+        compare(ids({ ends: now - 40 * day }), [], "but not for ever");
+        compare(ids({ ends: now, secret: "none" }), [], "never for others");
+        compare(ids({ ends: now, state: "revoked" }), []);
+        compare(ids({ ends: now, actions: ["export"] }), [], "one that is not to be renewed here");
+        compare(ids({ ends: now + day }, ["a"]), [], "once a day");
+        compare(ids({ ends: now + day }, ["b"]), ["a"]);
+    }
+
+    function test_remembered() {
+        const text = KeyRules.remembered("2027-01-01", ["a", "b"]);
+        compare(KeyRules.toldOn("2027-01-01", text), ["a", "b"]);
+        compare(KeyRules.toldOn("2027-01-02", text), []);
+        for (const odd of ["", "{", "null", "[]", '{"day":"2027-01-01"}'])
+            compare(KeyRules.toldOn("2027-01-01", odd), [], odd);
+    }
+
+    function test_reminder() {
+        const keys = Array.from({ length: 7 }, (_, at) => key("k" + at, { ends: now + at * day }));
+        verify(KeyRules.reminder(keys.slice(0, 1), now, date).startsWith("A key of yours is to be renewed."));
+        const lines = KeyRules.reminder(keys, now, date).split("\n");
+        compare(lines.length, 8);
+        compare(lines[4], "k2: ends in 2 days.");
+        compare(lines[7], "And 2 more.");
+    }
+
+    function test_every_action_says_what_comes_after() {
+        for (const [id, action] of Object.entries(KeyActions.all)) {
+            verify(KeyActions.sentence(id, key("a"), "the server").length > 20, id);
+            verify(action.done.length > 10, id + action.done);
+            compare(KeyActions.question(id, key("a"), "the server", []) !== "", Boolean(action.agrees), id);
+        }
+        for (const id of ["send", "backup", "trust", "own"])
+            verify(KeyActions.question(id, key("a"), "the server", []) !== "", id);
+        verify(KeyActions.question("send", key("a"), "keys.example").includes("keys.example"));
+        verify(KeyActions.question("trust", key("a"), "").includes("0123 4567 89AB CDEF 0123\n"));
+        verify(KeyActions.deleting(key("a"), "").includes("never be read again"));
+        verify(!KeyActions.deleting(key("a", { secret: "none" }), "").includes("never be read again"));
+    }
+
+    function test_problems() {
+        compare(KeyRules.refusal("wrong"), "The password was wrong, so it was not done.");
+        compare(KeyRules.refusal("something new"), KeyRules.refusal("failed"));
+    }
+
+    Component { id: panels; ListPanel { width: 600; height: 500; asked: "Name"; words: "one\ntwo\nthree\nfour\nfive" } }
+
+    function test_room_for_words() {
+        const usual = createTemporaryObject(panels, test), more = createTemporaryObject(panels, test, { wordLines: 4 });
+        compare(findChild(usual, "words").lineCount, 2);
+        compare(findChild(more, "words").lineCount, 4);
+        compare(findChild(more, "words").height - findChild(usual, "words").height, Theme.fontSize * 2.8);
+        for (const panel of [usual, more])
+            verify(findChild(panel, "entry").y >= findChild(panel, "words").y + findChild(panel, "words").height);
+    }
+}

@@ -1,0 +1,5 @@
+module Mgem.Keys
+KeyActions 1.0 KeyActions.js
+KeyRules 1.0 KeyRules.js
+KeysWindow 1.0 KeysWindow.qml
+internal Keeper Keeper.qml
