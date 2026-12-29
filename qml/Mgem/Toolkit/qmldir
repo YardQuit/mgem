@@ -21,4 +21,5 @@ Slider 1.0 Slider.qml
 TextBox 1.0 TextBox.qml
 Frame 1.0 Frame.qml
 FrameWindow 1.0 FrameWindow.qml
+internal ActiveLook ActiveLook.qml
 internal MarkButton MarkButton.qml

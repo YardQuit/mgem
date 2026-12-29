@@ -33,11 +33,16 @@ FloatingWindow {
     color: "transparent"
     minimumSize: Qt.size(200, 150)
 
+    ActiveLook {
+        id: look
+        hasKeyboard: frame.Window.active
+    }
+
     Frame {
         id: frame
         anchors.fill: parent
         title: win.title
-        focused: Window.active
+        focused: look.active
         // The screen's own devicePixelRatio is rounded up at 1.25 and 1.5.
         ratio: win.devicePixelRatio
         onCloseRequested: entirely => win.closeRequested(entirely)

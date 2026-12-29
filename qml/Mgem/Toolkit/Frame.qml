@@ -31,7 +31,7 @@ Item {
     property string title
     /*! Text of the line under the title. Without text there is no line. */
     property string info
-    /*! Whether the window has the keyboard. */
+    /*! Whether the window looks like the active one. */
     property bool focused: true
     /*! What the scroll bars scroll, usually the view among the contents. */
     property Flickable flickable: null
