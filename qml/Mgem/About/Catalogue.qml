@@ -65,6 +65,10 @@ QtObject {
             name: qsTr("SSH"), icon: "mgem-ssh", restsOn: "OpenSSH",
             sentence: qsTr("Logging in here from another computer, and the keys that may.")
         },
+        "mgem-terminal": {
+            name: qsTr("Terminal"), icon: "application-x-executable", restsOn: "libghostty-vt",
+            sentence: qsTr("Runs a shell and programs that write in a window.")
+        },
         "mgem-text": {
             name: qsTr("Text"), icon: "text-x-generic",
             sentence: qsTr("Writes and changes texts.")

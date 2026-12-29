@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=Terminal
+GenericName=Terminal emulator
+Comment=Runs a shell and programs that write in a window
+Keywords=shell;prompt;command;console;
+Icon=utilities-terminal
+Exec=mgem-terminal
+TryExec=mgem-terminal
+StartupWMClass=mgem-terminal
+OnlyShowIn=MGEM;
+Categories=System;TerminalEmulator;
+X-TerminalArgExec=--
+X-TerminalArgDir=--working-directory=
+X-TerminalArgTitle=--title=
+X-TerminalArgAppId=--app-id=
+X-TerminalArgHold=--hold

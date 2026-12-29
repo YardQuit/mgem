@@ -6,6 +6,7 @@
 #include <QGuiApplication>
 #include <QInputMethodEvent>
 #include <QQuickWindow>
+#include <QSGRendererInterface>
 #include <QStyleHints>
 #include <QTimer>
 
@@ -57,8 +58,23 @@ void TerminalItem::start(const QStringList& command, const QString& folder) {
         words.push_back(word.toStdString());
     if (words.empty())
         words.push_back(loginShell());
+    toStart.emplace(std::move(words), folder.toStdString());
+    if (window() && window()->isSceneGraphInitialized())
+        begin();
+}
+
+// Starts the program now that the window is drawn, or tells why that cannot be.
+void TerminalItem::begin() {
+    if (!toStart || !window())
+        return;
+    const auto [words, folder] = *std::exchange(toStart, {});
+    // The letters are put together by the graphics card. Drawn without one, by Qt itself, the window stays empty.
+    if (!QSGRendererInterface::isApiRhiBased(window()->rendererInterface()->graphicsApi())) {
+        emit undrawable(tr("Qt draws without OpenGL here (QT_QUICK_BACKEND), which the terminal needs"));
+        return;
+    }
     refit();
-    if (const auto problem = emulator.start(words, folder.toStdString()))
+    if (const auto problem = emulator.start(words, folder))
         emit finished(127, QString::fromStdString(problem.message()));
     else
         // The cursor is to blink also before the program prints anything.
@@ -230,6 +246,13 @@ void TerminalItem::geometryChange(const QRectF& now, const QRectF& before) {
 
 void TerminalItem::itemChange(ItemChange change, const ItemChangeData& data) {
     QQuickItem::itemChange(change, data);
+    if (change == ItemSceneChange && data.window) {
+        // From the thread that draws. When something is connected to the second, Qt does not end the process.
+        connect(data.window, &QQuickWindow::sceneGraphInitialized, this, &TerminalItem::begin, Qt::QueuedConnection);
+        connect(data.window, &QQuickWindow::sceneGraphError, this,
+            [this](QQuickWindow::SceneGraphError, const QString& reason) { emit undrawable(reason); },
+            Qt::QueuedConnection);
+    }
     if (change == ItemDevicePixelRatioHasChanged || change == ItemSceneChange)
         refit();
 }

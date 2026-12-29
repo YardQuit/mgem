@@ -147,6 +147,49 @@ until_so opened; sleep 1.5
 hyprctl dispatch 'hl.dsp.window.close()' > /dev/null; until_so closed
 check "a shell that waits for a command is not asked about" "$(windows)" 0
 
+# What a program was given, whatever is in it, by the command and by the one that starts the chosen terminal.
+printf '#!/usr/bin/bash\n{ pwd; printf "[%%q]" "$@"; } > /tmp/got; sleep 2\n' > ~/tell; chmod +x ~/tell
+given=(-e "a b" "" $'two\nlines' $'\x1f' --title=x 'ö"$HOME')
+mgem-terminal --working-directory=/usr --title "One name" --app-id other.name -- ~/tell "${given[@]}" > /dev/null 2>&1 &
+soon() { hyprctl -j clients | jq -e "any(.[]; .class == \"$1\" and .title == \"$2\")" > /dev/null; }
+until_so soon other.name "One name"
+check "it has the title and the name it was given" "$(hyprctl -j clients | jq -r '.[] | .class + " " + .title')" \
+    "other.name One name"
+until_so [ -s /tmp/got ]
+check "a program gets its arguments and its folder" "$(cat /tmp/got)" "/usr
+$(printf '[%q]' "${given[@]}")"
+sleep 2.5; rm /tmp/got
+mkdir -p ~/.config; echo mgem-terminal.desktop > ~/.config/xdg-terminals.list
+XDG_CURRENT_DESKTOP=MGEM:Hyprland xdg-terminal-exec --dir=/usr --title="By others" --app-id=third.name -- \
+    ~/tell "${given[@]}" > /dev/null 2>&1 &
+until_so soon third.name "By others"
+check "the same through xdg-terminal-exec" "$? $(until_so [ -s /tmp/got ]; cat /tmp/got)" "0 /usr
+$(printf '[%q]' "${given[@]}")"
+sleep 2.5
+mgem-terminal --hold echo over > /dev/null 2>&1 &
+until_so soon mgem-terminal "Terminal (ended)"
+check "a window can stay when its program has ended" $? 0
+hyprctl dispatch 'hl.dsp.window.close()' > /dev/null; until_so closed
+check "and is then closed without a question" "$(windows)" 0
+# An update writes the files again while a program runs in the terminal, and then the terminal crashes.
+cp -r /usr/share/mgem-terminal /tmp/app
+sed 's#/usr/share/mgem-terminal#/tmp/app#' "$(command -v mgem-terminal)" > /tmp/started; chmod +x /tmp/started
+/tmp/started sh -c 'echo $$ >> /tmp/runs; exec sleep 60' > /tmp/crash.log 2>&1 &
+program=$!
+until_so opened; sleep 11
+echo "// Another line." >> /tmp/app/terminal.qml; sleep 3
+check "an update does not end or start again what runs" \
+    "$(wc -l < /tmp/runs) $(gone "$(tail -n 1 /tmp/runs)" || echo runs)" "1 runs"
+kill -SEGV "$program"; until_so closed; sleep 2
+check "nor does a crash start it again" "$(wc -l < /tmp/runs) $(windows)" "1 0"
+
+rm -f /tmp/ran
+QT_QUICK_BACKEND=software timeout 10 mgem-terminal sh -c 'echo > /tmp/ran' > /tmp/undrawn.log 2>&1
+check "where it cannot be drawn it says so, and runs nothing" \
+    "$? $(ls /tmp/ran 2> /dev/null) $(grep -c 'cannot be drawn' /tmp/undrawn.log)" "255  1"
+
+check "an option that is none is told of" "$(mgem-terminal --nothing 2>&1 | grep -c 'no option --nothing')" 1
+
 [ $# -eq 0 ] || { "$1" > /tmp/item.log; check "what is drawn is right" $? 0; grep -A3 'FAIL!' /tmp/item.log; }
 # Qt complains itself of the order in which two windows pass on the text input.
 check "nothing complained" \

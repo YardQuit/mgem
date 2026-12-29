@@ -649,9 +649,16 @@ well, at any time while the question is shown. Locking the screen refuses what i
 
 ## A terminal of its own
 
-`terminal/` has MGEM's terminal, built on [libghostty-vt](https://github.com/ghostty-org/ghostty).
-No package has it yet. It takes the look and the terminal's font and size from the settings, also
-while it is open, and keeps 100,000 lines.
+`mgem-terminal` is MGEM's terminal, built on [libghostty-vt](https://github.com/ghostty-org/ghostty).
+It has a package of its own. It takes the look and the terminal's font and size from the settings,
+also while it is open, and keeps 100,000 lines.
+
+```sh
+mgem-terminal                                   # your shell, in this folder
+mgem-terminal --working-directory /tmp -- ls -l # a program; -e does the same as --
+mgem-terminal --title Notes --app-id notes vim  # a title that stays, and a name for window rules
+mgem-terminal --hold make                       # the window stays when the program has ended
+```
 
 | Keys and mouse              | What they do                                             |
 |-----------------------------|----------------------------------------------------------|
@@ -660,15 +667,20 @@ while it is open, and keeps 100,000 lines.
 | Shift+Insert, middle button | Paste what the mouse selected last                       |
 | Ctrl+Shift+A                | Select everything                                        |
 | Shift+PgUp, Shift+PgDown    | Go through what went out of view                         |
+| Ctrl+Shift+N                | Open another window                                      |
 | Ctrl+Shift+W                | Close the window                                         |
 | Drag, double, triple click  | Select text, words and lines, further when held outside  |
 | Shift and the mouse         | Select while a program such as vim or htop has the mouse |
 
 A text that could run commands by itself is asked about before it is pasted, and so is closing the
-window while a program runs.
+window while a program runs. A program that rings the bell is not heard and not shown: MGEM gives its own
+windows the keyboard when they ask for attention, and a program could take it that way.
 
-It is built on Fedora 45 in two steps, of which only the first needs the network, and then
-with CMake:
+It needs a graphics driver with OpenGL, and ends with an error without one.
+
+`packaging/build-terminal-rpm.sh` builds the package on Fedora 45. The library and the Zig that
+compiles it are fetched first, each with its checksum; the build itself needs no network. With
+`--source` it makes a source package for Copr. Without a package:
 
 ```sh
 terminal/library/fetch.sh fetched

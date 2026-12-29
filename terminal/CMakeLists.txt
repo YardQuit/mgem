@@ -52,6 +52,9 @@ include(GNUInstallDirs)
 install(TARGETS mgem-terminal LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/qt6/qml/Mgem/Terminal)
 install(FILES ${MODULE_FOLDER}/qmldir ${MODULE_FOLDER}/mgem-terminal.qmltypes qml/TerminalWindow.qml
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/qt6/qml/Mgem/Terminal)
+install(PROGRAMS bin/mgem-terminal DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES app/terminal.qml DESTINATION ${CMAKE_INSTALL_DATADIR}/mgem-terminal)
+install(FILES mgem-terminal.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 
 enable_testing()
 add_executable(emulator-test tests/emulator.cpp)

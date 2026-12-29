@@ -1,9 +1,54 @@
 #!/usr/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Opens a terminal in this folder, with the person's shell or another program:
-#   mgem-terminal [program [argument...]]
-MGEM_TERMINAL_COMMAND=
-[ $# -eq 0 ] || MGEM_TERMINAL_COMMAND="$(printf '%s\037' "$@")"
-export MGEM_TERMINAL_COMMAND QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+# Opens a terminal with your shell, or with a program:
+#   mgem-terminal [option...] [[--] program [argument...]]
+#
+#   --working-directory FOLDER  start there, not in the folder this is called from
+#   --title TITLE               keep this title, whatever the program says
+#   --app-id NAME               the name by which the desktop knows the window (also --class)
+#   --hold                      leave the window open when the program has ended
+#   -e                          the same as --, for those who know it from xterm
+#   --version, --help
+[ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
+
+fail() {
+    echo "mgem-terminal: $1" >&2
+    exit 2
+}
+
+unset MGEM_TERMINAL_TITLE MGEM_TERMINAL_HOLD
+# Named so that the program does not get them in place of the person's own.
+MGEM_TERMINAL_NAME=mgem-terminal
+while [ $# -gt 0 ]; do
+    MGEM_TERMINAL_OPTION="$1"
+    case "$MGEM_TERMINAL_OPTION" in
+        --working-directory | --title | --app-id | --class)
+            [ $# -gt 1 ] || fail "$MGEM_TERMINAL_OPTION needs something after it"
+            MGEM_TERMINAL_VALUE="$2"
+            shift ;;
+        --*=*) MGEM_TERMINAL_VALUE="${MGEM_TERMINAL_OPTION#*=}" MGEM_TERMINAL_OPTION="${MGEM_TERMINAL_OPTION%%=*}" ;;
+    esac
+    case "$MGEM_TERMINAL_OPTION" in
+        --working-directory) CDPATH= cd -- "$MGEM_TERMINAL_VALUE" || exit ;;
+        --title) export MGEM_TERMINAL_TITLE="$MGEM_TERMINAL_VALUE" ;;
+        --app-id | --class) MGEM_TERMINAL_NAME="$MGEM_TERMINAL_VALUE" ;;
+        --hold) export MGEM_TERMINAL_HOLD=1 ;;
+        --help) sed -n '4,/^\[/s/^# \{0,1\}//p' "$0"; exit ;;
+        -- | -e) shift; break ;;
+        -*) fail "there is no option $MGEM_TERMINAL_OPTION; --help lists them" ;;
+        *) break ;;
+    esac
+    shift
+done
+
+# Quickshell takes no arguments for its programs, so each goes in a variable of its own.
+export MGEM_TERMINAL_COUNT=$# QS_APP_ID="$MGEM_TERMINAL_NAME"
+while [ $# -gt 0 ]; do
+    export "MGEM_TERMINAL_$((MGEM_TERMINAL_COUNT - $# + 1))=$1"
+    shift
+done
+# An update of the package must not start the program in it again, nor may a crash.
+export QS_DISABLE_FILE_WATCHER=1 QS_DISABLE_CRASH_HANDLER=1
+export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
 exec quickshell --path /usr/share/mgem-terminal/terminal.qml

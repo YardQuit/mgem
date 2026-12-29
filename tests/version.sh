@@ -16,14 +16,14 @@ check() {
 }
 
 # Without a screen a program that opens a window would fail or go on, not print this.
-for program in bin/mgem*; do
+for program in bin/mgem* terminal/bin/mgem-terminal; do
     name="${program##*/}"
     check "$name from the source tree" "$(PATH="$PWD/bin:$PATH" timeout 5 "$program" --version 2>&1)" \
         "$name, MGEM from source"
 done
 
 mkdir -p "$work/usr/bin" "$work/usr/share/mgem"
-cp bin/mgem* "$work/usr/bin/"
+cp bin/mgem* terminal/bin/mgem-terminal "$work/usr/bin/"
 installed() { PATH="$work/usr/bin:$PATH" timeout 5 "$work/usr/bin/$1" --version 2>&1; }
 # As the spec writes it, with what build-rpm.sh defines.
 written() {
@@ -34,9 +34,10 @@ written 12 1a2b3c4 2026-12-29
 check "installed" "$(installed mgem-files)" "mgem-files, MGEM 0.0.1, build 12, commit 1a2b3c4, 2026-12-29"
 check "mgem itself" "$(installed mgem)" "mgem, MGEM 0.0.1, build 12, commit 1a2b3c4, 2026-12-29"
 written "" "" ""
+check "the terminal, from a package of its own" "$(installed mgem-terminal)" "mgem-terminal, MGEM 0.0.1"
 check "built without a number" "$(installed mgem-pdf)" "mgem-pdf, MGEM 0.0.1"
 
-for file in applications/*.desktop; do
+for file in applications/*.desktop terminal/*.desktop; do
     name="$(basename "$file" .desktop)"
     comment="$(sed -n 's/^Comment=//p' "$file")"
     said="$(grep -A3 "^        \"$name\": {" qml/Mgem/About/Catalogue.qml | sed -n 's/.*sentence: qsTr("\(.*\)")/\1/p')"

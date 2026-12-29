@@ -23,4 +23,9 @@ done
 ZIG_GLOBAL_CACHE_DIR="$work/cache" "$work"/zig-*/zig build --prefix "$out" \
     --system "$(echo "$work"/libghostty-vt-*-deps)" \
     -Doptimize="$kind" -Dcpu=baseline -Dstrip=true
-install -m 0644 LICENSE "$out/LICENSE"
+
+# The licences of all that is in the library now, for whoever hands it on.
+rm -rf "$out/licenses"
+cd "$work"
+find libghostty-vt-*[0-9]/LICENSE libghostty-vt-*[0-9]/pkg/simdutf libghostty-vt-*-deps zig-*/LICENSE \
+    -type f -iname 'LICENSE*' -exec install -D -m 0644 {} "$out/licenses/{}" \;

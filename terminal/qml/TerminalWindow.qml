@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
+import Mgem.Menus
 import Mgem.Toolkit
 
 /*!
@@ -20,10 +21,22 @@ FrameWindow {
     property alias fontFamily: terminal.fontFamily
     property alias fontSize: terminal.fontSize
 
+    /*! A title that stays whatever the program says, or empty for the program's. */
+    property string name: ""
+    /*! Whether the window stays when the program has ended, to show what it printed. */
+    property bool hold: false
+
+    /*! The menus of the program, a list of AppMenu. */
+    readonly property var menus: [fileMenu, editMenu]
+
     /*! The window is done: closed, or its program has ended. */
     signal finished
+    /*! The window cannot be drawn, for \a reason, and nothing was started in it. */
+    signal undrawable(string reason)
+    /*! Another window was asked for. */
+    signal anotherAsked
 
-    title: terminal.title || qsTr("Terminal")
+    title: (name || terminal.title || qsTr("Terminal")) + (ended ? " " + qsTr("(ended)") : "")
     flickable: scroll
     implicitWidth: Math.ceil(80 * terminal.cell.width) + 2 * terminal.margin + 21
     implicitHeight: Math.ceil(24 * terminal.cell.height) + 2 * terminal.margin + Theme.fontSize + 35
@@ -45,6 +58,8 @@ FrameWindow {
             + "\n\n" + qsTr("It ends if the window is closed, and what it has not saved is lost.");
         closing.visible = true;
     }
+
+    property bool ended: false
 
     // Only counts rows for the scroll bar. The terminal draws those in view, wherever that is among very many.
     Flickable {
@@ -78,16 +93,39 @@ FrameWindow {
             if (Math.round(scroll.contentY / cell.height) !== firstRow)
                 scroll.contentY = firstRow * cell.height;
         }
+        onUndrawable: reason => window.undrawable(reason)
         onPasteRefused: question.visible = true
         onFinished: (status, problem) => {
             closing.visible = false;
-            if (!problem)
-                return window.finished();
-            failure.text = qsTr("The program could not be started: %1").arg(problem);
+            if (problem)
+                failure.text = qsTr("The program could not be started: %1").arg(problem);
+            else if (window.hold)
+                window.ended = true;
+            else
+                window.finished();
         }
         Component.onCompleted: start(window.command, window.folder)
     }
 
+    AppMenu {
+        id: fileMenu
+        title: qsTr("File")
+
+        MenuItem { text: qsTr("New window"); keys: "Shift+^N"; onTriggered: window.anotherAsked() }
+        MenuItem { line: true }
+        MenuItem { text: qsTr("Close"); keys: "Shift+^W"; onTriggered: window.leave() }
+    }
+
+    AppMenu {
+        id: editMenu
+        title: qsTr("Edit")
+
+        MenuItem { text: qsTr("Copy"); keys: "Shift+^C"; onTriggered: terminal.copy() }
+        MenuItem { text: qsTr("Paste"); keys: "Shift+^V"; onTriggered: terminal.paste() }
+        MenuItem { text: qsTr("Select all"); keys: "Shift+^A"; onTriggered: terminal.selectAll() }
+    }
+
+    Shortcut { sequence: "Ctrl+Shift+N"; onActivated: window.anotherAsked() }
     Shortcut { sequence: "Ctrl+Shift+C"; onActivated: terminal.copy() }
     Shortcut { sequence: "Ctrl+Shift+V"; onActivated: terminal.paste() }
     Shortcut { sequence: "Shift+Ins"; onActivated: terminal.paste(true) }

@@ -35,7 +35,10 @@ class TerminalItem : public QQuickItem {
 public:
     explicit TerminalItem(QQuickItem* parent = nullptr);
 
-    /*! Starts a program with its arguments in a folder; the person's shell when \a command is empty. */
+    /*!
+        Starts a program with its arguments in a folder; the person's shell when \a command is empty. It waits until
+        the window can be drawn.
+    */
     Q_INVOKABLE void start(const QStringList& command, const QString& folder);
     /*! Puts the selected text on the clipboard. */
     Q_INVOKABLE void copy();
@@ -76,6 +79,8 @@ signals:
     void viewChanged();
     /*! The program ended with \a status, or could not be started for \a problem. */
     void finished(int status, const QString& problem);
+    /*! Nothing can be drawn in this window, for \a reason. The program is not started. */
+    void undrawable(const QString& reason);
     /*! What was to be pasted could run commands. */
     void pasteRefused();
 
@@ -98,6 +103,7 @@ protected:
     void wheelEvent(QWheelEvent* event) override;
 
 private:
+    void begin();
     void refit();
     void follow();
     void changeColours();
@@ -107,6 +113,8 @@ private:
     void selectTo(QPointF place);
     bool tellMouse(GhosttyMouseAction action, const QSinglePointEvent& event);
 
+    // What to start, and in which folder, until the window can be drawn.
+    std::optional<std::pair<std::vector<std::string>, std::string>> toStart;
     Emulator emulator;
     QString family = QStringLiteral("monospace"), name;
     qreal fontSize = 14;
