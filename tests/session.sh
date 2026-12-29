@@ -1,7 +1,8 @@
 #!/usr/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Checks that bin/mgem-session puts back the look that other desktops had chosen, and ends the services.
+# Checks that bin/mgem-session puts back the look that other desktops had chosen, ends the services and
+# leaves nothing that would keep another desktop from starting.
 # Hyprland and gsettings are stand-ins, and the home folder is made up.
 set -uo pipefail
 SESSION="$(cd "$(dirname "$0")/.." && pwd)/bin/mgem-session"
@@ -46,6 +47,12 @@ cat > "$WORK/bin/systemctl" <<'EOF'
 case "$2" in
     show-environment) printf 'LANG=en_GB.UTF-8\nLC_TIME=en_GB.UTF-8\nLC_NAME=x\n' ;;
     stop) echo "$*, $(cat "$HOME/ended" 2>/dev/null || echo "not ended")" >> "$HOME/stopped" ;;
+    unset-environment)
+        shift 2
+        case " $* " in
+            *" WAYLAND_DISPLAY "*) echo "$*, $(cat "$HOME/ended" 2>/dev/null || echo "not ended")" >> "$HOME/gone" ;;
+            *) echo "systemd unset-environment $*" >> "$HOME/told" ;;
+        esac ;;
     *) shift; echo "systemd $*" >> "$HOME/told" ;;
 esac
 EOF
@@ -79,6 +86,10 @@ check "after Hyprland has ended" "$(cat "$WORK/ended")" ended
 check "services end before a session and after it" "$(tail -n 2 "$WORK/stopped")" \
     "--user stop mgem-session.target, not ended
 --user stop --no-block mgem-session.target, ended"
+
+screen="WAYLAND_DISPLAY DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP QT_QPA_PLATFORMTHEME"
+check "another desktop finds nothing of the screen" "$(tail -n 2 "$WORK/gone" 2>/dev/null)" "$screen, not ended
+$screen, ended"
 
 sed 's/^wait$/exit 1/' "$WORK/bin/start-hyprland" > "$WORK/bin/failing"
 mv "$WORK/bin/start-hyprland" "$WORK/bin/working"

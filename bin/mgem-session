@@ -55,9 +55,17 @@ if [ -n "$region" ] && locale -a | grep -qx "$region\.utf8"; then
     dbus-update-activation-environment --systemd $parts
 fi
 
+# systemd's part of the login also keeps where the screen is and what desktop it was. Another desktop would
+# take itself for a window on that screen and not start.
+screen_gone() {
+    systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY HYPRLAND_INSTANCE_SIGNATURE \
+        XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP QT_QPA_PLATFORMTHEME
+}
+
 # The desktop portals and other services of the session end with it. Those of one that was cut off would
 # still look for its screen.
 systemctl --user stop mgem-session.target
+screen_gone
 
 # Told to stop, the shell still waits for Hyprland to end.
 trap 'kill "$hyprland" 2>/dev/null' TERM HUP INT
@@ -65,6 +73,7 @@ start-hyprland -- --config /usr/share/mgem/hypr/mgem.lua &
 hyprland=$!
 while kill -0 "$hyprland" 2>/dev/null; do wait "$hyprland"; done
 systemctl --user stop --no-block mgem-session.target
+screen_gone
 put_back
 region_back
 # The login screen takes a 1 for a password that was refused, and then does not come back.
