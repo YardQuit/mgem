@@ -25,8 +25,19 @@ A key has a "kind" and an "id", its "name" and "address", and "others", names th
 null; "secret", which is "here", "part", "card" or "none"; "own", whether it is the person's, which a secret part alone
 does not say; "fingerprint", "make", "state", which is "good", "revoked" or "unusable"; "trusted", which is about the
 name that is shown; "comparable", whether all its names are told of; "typed" and "actions", what can be done with it;
-and "shared", what else uses its secret parts, so that they stay when it is deleted: "ssh", "mail" and the ids of other
-keys.
+"end", the end of its fingerprint, which can be typed as well; and "shared", what else uses its secret parts, so that
+they stay when it is deleted: "ssh", "mail" and the ids of other keys.
+
+One of the kind "ssh" is a file, and also has "file", its name in the folder of SSH; "locked", whether its secret part
+has a password, or null; "loaded", whether ssh-agent has it, or null without one; "hosts", the computers that the
+settings of SSH use it for, and "admitted", whether it may log in to this account; and what is odd: "weak", a kind that
+is too easily broken, "exposed", others here can read its secret part, "linked", its file is a link to another place,
+"mismatched", the public file beside it is that of another key, and "certificate". Its "secret" can also be "unread",
+when what is there is no key that can be read, and it has these requests:
+
+    copy                          "text", the public part
+    load, unload                  gives it to ssh-agent, and takes it from there
+    remake                        makes a new key to take its place, and answers the "id" of that
 
 One that find or look answered also has "known", whether it is here already; "private", whether its secret part comes
 with it; and "changes", null or what taking it in does to the one that is here: "revoked" alone, or "lost" and "added",
@@ -66,10 +77,14 @@ class Refused(Exception):
         self.more = more
 
 
+def seen(text):
+    """Returns a text without the letters that cannot be seen."""
+    return "".join(letter for letter in text if letter not in UNSEEN and unicodedata.category(letter)[0] != "C")
+
+
 def plain(text):
     """Returns whether a text has only letters that can be seen and typed, and single spaces between them."""
-    return bool(text) and text == " ".join(text.split()) \
-        and not any(letter in UNSEEN or unicodedata.category(letter)[0] == "C" for letter in text)
+    return bool(text) and text == " ".join(text.split()) and text == seen(text)
 
 
 def stopped(process):
@@ -80,15 +95,17 @@ def stopped(process):
         file.close()
 
 
-def run(command, given=b"", patience=PATIENCE, hear=None):
-    """Runs a program, without a shell, and hands it some bytes. Returns its exit code and what it printed.
+def run(command, given=b"", patience=PATIENCE, hear=None, files=(), settings=None):
+    """Runs a program, without a shell, and hands it some bytes. Returns its exit code and what it printed. It also gets
+    the open files that are named by their numbers, and more settings for its environment.
 
     The function "hear" gets each line of what it tells, as text, and whether that came by TOLD and not as an error. It
     returns true to end the program, whose code is None then. The program also ends when this one does."""
     told, tell = os.pipe()
     process = subprocess.Popen(
         ["/usr/bin/setpriv", "--pdeathsig", "KILL", "--", *(str(tell) if word == TOLD else word for word in command)],
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, pass_fds=(tell,), bufsize=0)
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, pass_fds=(tell, *files), bufsize=0,
+        env={**os.environ, **(settings or {})})
     os.close(tell)
     until, output, given = time.monotonic() + patience, bytearray(), memoryview(given)
     into, out, error = (file.fileno() for file in (process.stdin, process.stdout, process.stderr))
@@ -189,10 +206,22 @@ def shortened(text):
     return text if len(text) <= MOST_NAME else text[:MOST_NAME] + "\u2026"
 
 
+def ending(fingerprint):
+    """Returns the end of a fingerprint, by which a key can be named."""
+    return re.sub(r"\W", "", fingerprint)[-8:]
+
+
 def typed(name, fingerprint):
     """Returns what is to be typed before a key is deleted: its name, or the end of its fingerprint when the name is
     none that can be typed."""
-    return name if plain(name) and len(name) <= 60 else re.sub(r"\W", "", fingerprint)[-8:]
+    return name if plain(name) and len(name) <= 60 else ending(fingerprint)
+
+
+def confirm(key, words):
+    """Refuses to delete a key, as an answer tells of it, unless its name or the end of its fingerprint was typed."""
+    words = " ".join(words.split())
+    if not words or words != key["typed"] and words.replace(" ", "").upper() != key["end"].upper():
+        raise Refused("untyped")
 
 
 def serve(actions):

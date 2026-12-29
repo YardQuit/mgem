@@ -68,11 +68,14 @@ def wait(files, until, writing=False):
 class Sandbox:
     """A script with one file, in bubblewrap. The script is named by its whole path. The file can be None for one that
     needs none. It gets the words after the path of the file, and has room for so many bytes of files of its own, which
-    are in memory. It can read the files or folders that "beside" names, each by its name in /run."""
+    are in memory. It can read the files or folders that "beside" names, each by its name in /run. With "named" the person
+    has a made-up name there, without which some programs end."""
 
-    def __init__(self, file, script, *words, room=100_000_000, beside=None):
+    def __init__(self, file, script, *words, room=100_000_000, beside=None, named=False):
         self.file, inside = file, "/run/" + os.path.basename(script)
-        self.filter = seccomp()
+        self.filter, self.users = seccomp(), os.memfd_create("users") if named else None
+        if named:
+            os.write(self.users, f"someone:x:{os.getuid()}:{os.getgid()}::/tmp:/usr/bin/false\n".encode())
         self.command = [
             "/usr/bin/bwrap", "--unshare-all", "--unshare-user", "--disable-userns", "--die-with-parent",
             "--new-session", "--cap-drop", "ALL", "--clearenv", "--setenv", "PATH", "/usr/bin",
@@ -82,6 +85,7 @@ class Sandbox:
             "--dev", "/dev", "--size", str(room), "--tmpfs", "/tmp",
             "--ro-bind", script, inside,
             *(word for name, path in (beside or {}).items() for word in ("--ro-bind-try", path, "/run/" + name)),
+            *(["--ro-bind-data", str(self.users), "/etc/passwd"] if named else []),
             "--seccomp", str(self.filter), "--remount-ro", "/dev", "--remount-ro", "/", "--chdir", "/",
             "/usr/bin/python3", "-I", inside, *(["/run/file.pdf"] if file is not None else []), *words]
         self.process = None
@@ -102,8 +106,9 @@ class Sandbox:
         def limit():
             resource.setrlimit(resource.RLIMIT_AS, (MOST_MEMORY, MOST_MEMORY))
 
-        os.lseek(self.filter, 0, os.SEEK_SET)
-        command, files = self.command, [self.filter]
+        command, files = self.command, [self.filter, *([self.users] if self.users is not None else [])]
+        for file in files:
+            os.lseek(file, 0, os.SEEK_SET)
         if self.file is not None:
             at = command.index("--seccomp")
             command = [*command[:at], self.way(), str(self.file), "/run/file.pdf", *command[at:]]
@@ -131,6 +136,8 @@ class Sandbox:
         """Ends it for good."""
         self.stop()
         os.close(self.filter)
+        if self.users is not None:
+            os.close(self.users)
 
     def write(self, data, until):
         """Hands over a request. One that is not taken in time is refused."""

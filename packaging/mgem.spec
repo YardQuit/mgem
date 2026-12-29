@@ -21,6 +21,8 @@ Requires:       gvfs
 Requires:       hyprland >= 0.57
 Requires:       kitty
 Requires:       libseccomp
+# ssh-keygen and ssh-add, for one's own keys and those that may log in.
+Requires:       openssh-clients
 Requires:       openssl
 Requires:       pam
 Requires:       pango

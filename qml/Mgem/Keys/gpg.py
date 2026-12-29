@@ -16,7 +16,8 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gpgkey import FINGERPRINT, TERM, changes, listed  # noqa: E402
-from keeping import LONG_PATIENCE, PATIENCE, TOLD, Refused, plain, read, run, save, serve, vacant  # noqa: E402
+from keeping import (LONG_PATIENCE, PATIENCE, TOLD, Refused, confirm, plain, read, run, save, serve,  # noqa: E402
+                     vacant)
 
 HOME = os.environ.get("GNUPGHOME") or os.path.expanduser("~/.gnupg")
 # Where gpg keeps the keys, unless its settings name another place by one of the lines after that.
@@ -527,8 +528,7 @@ def delete(id, typed):
     """Answers "delete". "stays" says whether a secret part is still here: those of a key that is not said to be one's
     own, and those that something else uses."""
     key = chosen(id, "delete")
-    if " ".join(typed.split()) != key.described()["typed"] and "".join(typed.split()).upper() != key.id[-8:]:
-        raise Refused("untyped")
+    confirm(key.described(), typed)
     keys = everything()
     uses = users(keys)
     ending = {grip for grip in key.grips() if key.own and uses[grip] == {key.id}}

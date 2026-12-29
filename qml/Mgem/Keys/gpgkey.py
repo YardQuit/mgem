@@ -4,7 +4,7 @@ person: when a key ends for its uses, which parts are to be renewed, and what ca
 import re
 import time
 
-from keeping import MOST_NAME, shortened, typed
+from keeping import MOST_NAME, ending, shortened, typed
 
 # How long a key holds, as gpg reads it and in seconds.
 TERM, TERM_SECONDS = "2y", 2 * 365 * 86400
@@ -129,7 +129,8 @@ class Key:
             "begins": first["begins"], "ends": self.ends(), "secret": self.secret, "fingerprint": spaced,
             "make": first["curve"].capitalize() or f"{MAKES.get(first['make'], '')} {first['bits']}".strip(),
             "state": "revoked" if first["state"] == "r" else "good" if first["good"] else "unusable",
-            "trusted": names[0][0] in TRUSTED, "typed": typed(name, self.id)}
+            "trusted": names[0][0] in TRUSTED, "typed": typed(name, self.id),
+            "end": ending(self.id)}
 
     def actions(self, vouching, revocable):
         """Returns what can be done with it, by whether there is a key that can vouch for others, and whether there is a
