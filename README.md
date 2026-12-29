@@ -349,6 +349,50 @@ are made at once, after an administrator's password.
   administrator, and other groups.
   The files of a removed account stay. It needs `accountsservice`.
 
+## Your keys
+
+`mgem-keys`, also in the Desk menu and in the Control Panel under Security, shows the GPG keys you have:
+your own, by which you sign and others write to you in secret, and those of others that you have taken in.
+Your own that end within 30 days, or have ended, come first. Choose a key to see what it is for, when it
+ends and whether its secret part is here, and press "What to do..." for the rest. Each choice says what it
+does, and what to do afterwards.
+
+- "Make a key..." asks for your name and mail address. The key is the kind that GnuPG itself chooses, holds
+  for two years, and gets its password in a window of the system's own. MGEM never sees a password. Then you
+  are offered a backup and the certificate that takes the key back when it is stolen: keep them apart,
+  and away from the computer.
+- Renew gives a key two more years. Others see it once they have the public part again.
+- The public part is for others. A backup has the secret part, locked with the password of the key; a key
+  without a password is not saved that way.
+- "Take in keys from a file..." shows what is in the file before anything is taken in. It asks first when that
+  changes a key you have, such as its end, or brings a secret part.
+- A key that was made on this computer counts as yours. One from a backup or another computer is listed as "Not
+  said to be yours" until you choose "This key is mine". Before that it is not renewed or saved, and deleting it
+  leaves its secret part where it is. The question says when that part is also used by another key or by SSH:
+  then the key is most likely somebody else's. In gpg's words, a key of yours has ultimate trust.
+- Trust is for others' keys. Compare the fingerprint with its owner, by telephone or face to face. It holds
+  for the names that the key has then, on this computer only. A key with more than 20 names cannot be trusted here.
+- Deleting asks for the name of the key or the last eight digits of its fingerprint, and offers a backup first.
+  A secret part that another key, SSH or a mail certificate also uses stays, and the question names what does. A key
+  of somebody else can hold a part of yours too: delete that key first, and nothing of yours stays.
+
+Nothing goes to the network before you press the button for it. "Look for a key at a server..." and "Send
+to a key server" ask `keys.openpgp.org`, and the window names it. What is sent can be read by everyone and
+cannot be taken back. That server shows a key by its address only after you have confirmed the address on its
+page. For another server, set `keyServer` in `settings.json`, such as `"hkps://keyserver.ubuntu.com"`.
+
+The session tells you when a key of yours is to be renewed, from a month before it ends and at most once a
+day. It leaves out a key whose first part you keep elsewhere, as that cannot be renewed here. "Reminder" in
+the window switches that off.
+
+Of your settings of gpg, in `gpg.conf` or the file that gpg reads in its place, only the lines count that say
+where the keys are: `keyring`, `primary-keyring`, `no-default-keyring` and `trustdb-name`. The settings of
+`gpg-agent` and `dirmngr` count as they are.
+
+The window needs GnuPG 2.4 and `pinentry-qt`, which come with the package. `pinentry-gnome3` shows nothing
+outside GNOME, so the session sets `PINENTRY_BINARY` to the other, unless you have set it. A
+`pinentry-program` in your `gpg-agent.conf` still counts before that.
+
 ## Locking the screen
 
 Super+Escape, the Desk menu, `mgem-lock` and `loginctl lock-session` lock the screen. It is
