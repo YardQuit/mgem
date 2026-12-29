@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=Keys
-Comment=Your GPG keys and those of others
-Keywords=gpg;pgp;openpgp;encryption;signature;password;renew;
+Comment=Your GPG and SSH keys, and the GPG keys of others
+Keywords=gpg;ssh;pgp;openpgp;encryption;signature;password;renew;
 Icon=application-x-executable
 Exec=mgem-keys
 TryExec=gpg

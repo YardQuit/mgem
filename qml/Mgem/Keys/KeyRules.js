@@ -63,8 +63,10 @@ function nameOf(key) {
     return brief(key.name) || brief(key.address) || qsTr("Without a name");
 }
 
-/** Returns the name of a key with its address. */
+/** Returns the name of a key with its address, or with its file for one that is a file. */
 function wholeName(key) {
+    if (key.file)
+        return brief(key.file) === nameOf(key) ? nameOf(key) : fill(qsTr("%1 (%2)"), nameOf(key), brief(key.file));
     const address = brief(key.address);
     return address === "" || address === nameOf(key) ? nameOf(key) : nameOf(key) + " <" + address + ">";
 }
@@ -86,6 +88,9 @@ function ending(key, now, date) {
 function detail(key, now, date) {
     if (key.state !== "good")
         return key.state === "revoked" ? qsTr("Taken back") : qsTr("Cannot be used");
+    if (key.kind === "ssh")
+        return key.weak ? qsTr("SSH, weak") : key.certificate ? qsTr("SSH, certificate")
+            : key.secret === "none" ? qsTr("SSH, public part") : qsTr("SSH");
     if (isPressing(key, now) || daysLeft(key, now) < 0)
         return ending(key, now, date);
     return key.own ? qsTr("Yours") : isUnsaid(key) ? qsTr("Not said to be yours")
@@ -115,8 +120,43 @@ function allNames(key) {
         ...(key.others ?? []).map(other => shown(other.name))].join("\n");
 }
 
+/** Returns what is odd about an SSH key, as sentences, or an empty text. */
+function warnings(key) {
+    return [
+        key.weak ? qsTr("Its kind is weak: make a new one to take its place.") : "",
+        key.locked === false ? qsTr("It has no password, so whoever gets the file can use it.") : "",
+        key.exposed ? qsTr("Others on this computer can read its file, and ssh does not use it. A new password mends " +
+            "that.") : "",
+        key.mismatched ? qsTr("The public file beside it is that of another key.") : "",
+        key.linked ? qsTr("Its file is a link to another place.") : ""
+    ].filter(part => part).join(" ");
+}
+
+const sshSecrets = {
+    here: qsTr("The secret part is here."), card: qsTr("The secret part is in a security key."),
+    none: qsTr("The secret part is not here."), unread: qsTr("The file with the secret part cannot be read.")
+};
+
+/** Returns what is told of an SSH key that is chosen. */
+function sshFacts(key, date) {
+    const found = "known" in key, make = shown(key.make);
+    return [
+        [make === "" ? "" : key.certificate ? fill(qsTr("Certificate for %1."), make) : make + ".",
+            found ? "" : fill(qsTr("The file %1 in ~/.ssh."), brief(key.file))].filter(part => part).join(" "),
+        shown(key.fingerprint) || (key.state === "good" ? qsTr("Which key it is shows when it gets a new password or " +
+            "is taken in, as its file is of an old form.") : ""),
+        [found || key.certificate ? "" : sshSecrets[key.secret] ?? "",
+            key.locked ? qsTr("It is locked with a password.") : "",
+            key.loaded ? qsTr("ssh-agent has it.") : ""].filter(part => part).join(" "),
+        warnings(key),
+        found ? news(key, date) : key.hosts.length ? fill(qsTr("Used for: %1."), key.hosts.map(brief).join(", ")) : ""
+    ].filter(line => line !== "").join("\n");
+}
+
 /** Returns what is told of a key that is chosen. What counts most comes first, as there may not be room for all. */
 function facts(key, now, date) {
+    if (key.kind === "ssh")
+        return sshFacts(key, date);
     const served = (key.uses ?? []).filter(use => use !== "certify" || key.uses.length === 1)
         .map(use => uses[use] ?? "");
     const found = "known" in key;
@@ -191,7 +231,8 @@ function toCompare(key) {
 function fileName(key, action) {
     const name = nameOf(key).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
         .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
-    return (name || "key") + ({ backup: "-secret", revocation: "-revocation" }[action] ?? "") + ".asc";
+    return (name || "key") + ({ backup: "-secret", revocation: "-revocation" }[action] ?? "")
+        + (key.kind !== "ssh" ? ".asc" : action === "backup" ? ".key" : ".pub");
 }
 
 /**
@@ -248,13 +289,18 @@ const problems = {
     halfway: qsTr("Some parts of the key have the new password and others the old one. Change it once more, and give " +
         "each part the password that it has."),
     remains: qsTr("The secret part is deleted, but the public part could not be, so the key is still here. Look at " +
-        "where gpg keeps its keys, and try again."),
+        "the folder where it is kept, and try again."),
     kept: qsTr("The secret part could not be deleted, or not all of it, so the key is still here. Try again."),
     changed: qsTr("The key has changed since it was shown. Look at it again."),
     foreign: qsTr("The file takes back a key that is not here."),
     name: qsTr("A name has letters, and none of < > ( ) @ \"."),
+    label: qsTr("A name has letters that can be seen, at most 100."),
     address: qsTr("That is no address, such as anna@example.org."),
     unread: qsTr("The file could not be read."),
+    unreadable: qsTr("The key in that file is damaged, or of a kind that ssh does not read any more."),
+    public: qsTr("That file has only the public part of a key. Choose the one with the secret part."),
+    hardware: qsTr("That key belongs to a security key, and is of no use without it. Copy its files by hand."),
+    present: qsTr("That key is here already."),
     keyless: qsTr("There is no key in that file."),
     many: qsTr("There are too many keys in that file."),
     unimported: qsTr("It could not be taken in. A key without a name is not."),

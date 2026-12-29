@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
+import Quickshell
 import Mgem.Files
 import Mgem.Region
 import Mgem.Settings
@@ -19,10 +20,10 @@ ListWindow {
 
     // What the list has: "keys", the "actions" for the one that is chosen, or the keys that were "found".
     property string view: "keys"
-    // What is typed now, "name", "address" or "find", or empty.
+    // What is typed now, "name", "address", "label" or "find", or empty.
     property string step: ""
     property var keys: []
-    // What can be done without a key.
+    // What can be done without a key, each with its kind of key, such as "gpg:make".
     property var free: []
     property bool known: false
     // The key that the actions are for.
@@ -38,13 +39,16 @@ ListWindow {
     // When the keys were read, in seconds.
     property real now: Date.now() / 1000
 
+    // Who looks after each kind of key.
+    readonly property var keepers: ({ gpg: gpgKeeper, ssh: sshKeeper })
+    readonly property bool busy: gpgKeeper.busy || sshKeeper.busy
     readonly property string server: settings.values.keyServer
     readonly property string serverName: server.replace(/^hkps?:\/\//, "")
     readonly property var pressing: keys.filter(key => Rules.isPressing(key, now) && Rules.isRenewable(key))
     // What is chosen in the list, as a key or as one of the things that can be done without one.
     readonly property var chosen: (view === "found" ? found : keys).find(key => key.id === panel.chosen) ?? null
     readonly property var chosenFree: view === "keys" && free.includes(panel.chosen) ? Actions.free[panel.chosen] : null
-    readonly property var chosenAction: view === "actions" ? Actions.all[panel.chosen] ?? null : null
+    readonly property var chosenAction: view === "actions" ? Actions.about(panel.chosen, subject) ?? null : null
 
     function date(seconds: real): string {
         return Format.day(new Date(seconds * 1000), "d MMM yyyy");
@@ -60,10 +64,10 @@ ListWindow {
     }
 
     // Asks for something, forgetting what was said of the last thing. With a problem "then" is not called.
-    function ask(request: var, then: var) {
+    function ask(kind: string, request: var, then: var) {
         note = "";
         trouble = "";
-        keeper.ask(request, answer => {
+        keepers[kind].ask(request, answer => {
             if (answer.problem)
                 trouble = Rules.refusal(answer.problem);
             else
@@ -73,22 +77,39 @@ ListWindow {
 
     // Reads the keys again and shows them, with one of them chosen and a word on what was done.
     function read(value: string, words: string, then: var) {
-        ask({ do: "list" }, answer => {
-            now = Date.now() / 1000;
-            keys = Rules.sorted(answer.keys, now);
-            free = answer.actions.filter(action => action in Actions.free);
-            known = true;
-            show("keys", keys.some(key => key.id === value) ? value : "");
-            note = words;
-            then?.();
-        });
+        const kinds = Object.keys(keepers), answers = {};
+        note = "";
+        trouble = "";
+        for (const kind of kinds)
+            keepers[kind].ask({ do: "list" }, answer => {
+                answers[kind] = answer;
+                if (kinds.every(one => one in answers))
+                    list(kinds.map(one => [one, answers[one]]), value, words, then);
+            });
+    }
+
+    // Shows the keys of all kinds that were read. Those of a kind that could not be are left out, and it is said why.
+    function list(answers: var, value: string, words: string, then: var) {
+        if (answers.some(([_, answer]) => answer.problem === "stopped"))
+            return;
+        const read = answers.filter(([_, answer]) => !answer.problem);
+        now = Date.now() / 1000;
+        keys = Rules.sorted([].concat(...read.map(([_, answer]) => answer.keys)), now);
+        free = [].concat(...read.map(([kind, answer]) => answer.actions.map(action => kind + ":" + action)))
+            .filter(action => action in Actions.free);
+        known = true;
+        show("keys", keys.some(key => key.id === value) ? value : "");
+        note = words;
+        trouble = answers.filter(([_, answer]) => answer.problem)
+            .map(([_, answer]) => Rules.refusal(answer.problem))[0] ?? "";
+        then?.();
     }
 
     // Does something with a key. What it wants beside the key is in "more".
     function act(action: string, key: var, more: var) {
         note = "";
         trouble = "";
-        keeper.ask(Object.assign({ do: action, id: key.id }, more), answer => {
+        keepers[key.kind].ask(Object.assign({ do: action, id: key.id }, more), answer => {
             if (answer.problem === "exists") {
                 replacing.wish = { action: action, key: key, more: more };
                 replacing.visible = true;
@@ -97,8 +118,12 @@ ListWindow {
             } else if (answer.problem) {
                 trouble = Rules.refusal(answer.problem);
                 offer.next = "";
+            } else if (answer.id) {
+                made(answer.id, Actions.outcome(action, key, false));
             } else {
-                read(key.id, answer.stays ? Actions.all[action].doneKept : Actions.all[action].done, offer.go);
+                if (answer.text)
+                    Quickshell.clipboardText = answer.text;
+                read(key.id, Actions.outcome(action, key, answer.stays), offer.go);
             }
         });
     }
@@ -116,7 +141,7 @@ ListWindow {
     }
 
     function goOn(action: string, key: var) {
-        if (Actions.all[action].file)
+        if (Actions.about(action, key).file)
             saving.about(action, key);
         else
             act(action, key, action === "send" ? { server: server } : {});
@@ -128,11 +153,21 @@ ListWindow {
         panel.entry = person;
     }
 
+    // Shows a key that was made, with a word on it, and offers what is wise to do next.
+    function made(id: string, words: string) {
+        offer.key = null;
+        read(id, words, () => {
+            offer.key = keys.find(key => key.id === id) ?? null;
+            offer.next = "backup";
+            offer.go();
+        });
+    }
+
     function make(again: bool) {
         const name = person, address = panel.entry.trim();
         note = "";
         trouble = "";
-        keeper.ask({ do: "make", name: name, address: address, again: again }, answer => {
+        keepers.gpg.ask({ do: "make", name: name, address: address, again: again }, answer => {
             if (answer.problem === "there") {
                 second.visible = true;
             } else if (answer.problem) {
@@ -140,13 +175,8 @@ ListWindow {
                 if (answer.problem === "name")
                     nameAgain();
             } else {
-                offer.key = null;
-                read(answer.id, qsTr("The key is made. Give the public part to others, and keep a backup of the " +
-                    "secret one."), () => {
-                    offer.key = keys.find(key => key.id === answer.id) ?? null;
-                    offer.next = "backup";
-                    offer.go();
-                });
+                made(answer.id, qsTr("The key is made. Give the public part to others, and keep a backup of the " +
+                    "secret one."));
             }
         });
     }
@@ -161,12 +191,11 @@ ListWindow {
 
     // Takes in keys that were found, and shows the first of them.
     function take(taken: var) {
-        const secret = taken.some(key => key.private), first = taken[0].id;
-        ask({ do: "import", ids: taken.map(key => key.id) }, answer => {
+        const secret = taken.some(key => key.private), kind = taken[0].kind, first = taken[0].id;
+        ask(kind, { do: "import", ids: taken.map(key => key.id) }, answer => {
             found = [];
-            read(first, answer.left > 0 ? qsTr("%1 of the keys could not be taken in.").arg(answer.left)
-                : secret ? qsTr("It is taken in, with the secret part. It does not count as yours before you say " +
-                    "so under \"What to do\".")
+            read(answer.id ?? first, answer.left > 0 ? qsTr("%1 of the keys could not be taken in.").arg(answer.left)
+                : secret ? Actions.free[kind + ":look"].taken
                 : qsTr("It is taken in. Compare the fingerprint with its owner before you trust it."), null);
         });
     }
@@ -174,8 +203,9 @@ ListWindow {
     function back(): bool {
         if (panel.endSearch())
             return true;
-        if (keeper.busy && known) {
-            keeper.stop();
+        if (busy && known) {
+            for (const keeper of Object.values(keepers))
+                keeper.stop();
             // Some of it may have been done.
             read(view === "actions" ? subject.id : "", Rules.refusal("stopped"), null);
             return true;
@@ -198,6 +228,9 @@ ListWindow {
         address: { asked: qsTr("Mail address"),
             words: qsTr("Your mail address. Then a window asks for a password for " +
             "the key. Choose a long one: it is all that protects the key when somebody gets hold of the file.") },
+        label: { asked: qsTr("Name"), words: qsTr("A name for the key, such as yours and that of this computer. It " +
+            "stands in the public part, where others see it. Then a window asks for a password for the key. Choose a " +
+            "long one: it is all that protects the key when somebody gets hold of the file.") },
         find: { asked: qsTr("Mail address or fingerprint"),
             words: qsTr("%1 is asked, and learns what you look for and from where. Nothing is taken in before you " +
                 "say so.").arg(serverName) }
@@ -205,16 +238,16 @@ ListWindow {
 
     function keyItem(key: var, detail: string): var {
         return { name: Rules.nameOf(key), value: key.id, detail: detail, marked: false,
-            words: [Rules.allNames(key), key.id, key.fingerprint].join(" ") };
+            words: [Rules.allNames(key), key.id, key.fingerprint, Rules.shown(key.file)].join(" ") };
     }
 
     function buttons(): var {
         const back = { id: "back", name: step === "" ? qsTr("Back") : qsTr("Cancel") };
-        if (keeper.busy)
+        if (busy)
             return known ? [{ id: "stop", name: qsTr("Stop") }] : [];
         if (step !== "")
             return [back, { id: step, primary: true, off: panel.entry.trim() === "",
-                name: step === "name" ? qsTr("Next") : step === "address" ? qsTr("Make key") : qsTr("Look for it") }];
+                name: step === "name" ? qsTr("Next") : step === "find" ? qsTr("Look for it") : qsTr("Make key") }];
         if (view === "actions")
             return [back, { id: "do", primary: true, off: chosenAction === null,
                 name: chosenAction?.asks || chosenAction?.file || panel.chosen === "delete" ? qsTr("Go on...")
@@ -224,7 +257,7 @@ ListWindow {
                 name: place === "" && found.length > 1 ? qsTr("Take in all") : qsTr("Take in") }];
         if (chosenFree?.button)
             return [{ id: "look", name: chosenFree.button, primary: true }];
-        return chosen ? [{ id: "choose", name: qsTr("What to do..."), primary: true }] : [];
+        return chosen?.actions.length ? [{ id: "choose", name: qsTr("What to do..."), primary: true }] : [];
     }
 
     title: qsTr("Keys")
@@ -232,12 +265,14 @@ ListWindow {
     implicitHeight: Theme.fontSize * 41
     Component.onCompleted: read("", "", null)
 
-    Keeper { id: keeper; script: "gpg.py" }
+    Keeper { id: gpgKeeper; script: "gpg.py" }
+    Keeper { id: sshKeeper; script: "ssh.py" }
 
     FilePicker {
         id: opening
-        title: qsTr("File with keys")
-        onChosen: uri => win.ask({ do: "look", path: Listing.pathOf(uri) }, answer => win.showFound(answer, ""))
+        property string kind: "gpg"
+        title: Actions.free[kind + ":look"].title
+        onChosen: uri => win.ask(kind, { do: "look", path: Listing.pathOf(uri) }, answer => win.showFound(answer, ""))
     }
 
     FilePicker {
@@ -273,7 +308,7 @@ ListWindow {
         }
         title: qsTr("Keys")
         text: key ? Actions.question(action, key, win.serverName, win.keys) : ""
-        answer: Actions.all[action]?.agrees ?? ""
+        answer: key ? Actions.about(action, key).agrees ?? "" : ""
         onAnswered: win.goOn(action, key)
     }
 
@@ -338,12 +373,7 @@ ListWindow {
         title: qsTr("Keys")
         cancellable: false
         other: qsTr("Later")
-        text: action === "backup"
-            ? qsTr("The key is made. Save a backup now? Without one, the key is lost with this computer, and with it " +
-                "all that was encrypted to it.\n\nThe file is locked with the password of the key. Keep it in a safe " +
-                "place, away from this computer.")
-            : qsTr("Save the certificate that takes the key back? With it you can declare the key invalid when it is " +
-                "stolen or you forget the password. Keep it apart from the backup.")
+        text: key ? Actions.about(action, key)?.offered ?? "" : ""
         answer: qsTr("Save...")
         onAnswered: saving.about(action, key)
         onOthered: Qt.callLater(go)
@@ -359,29 +389,29 @@ ListWindow {
                 detail: place === "" ? qsTr("Keys: %1").arg(found.length) : place }]
             : pressing.length > 0 ? [{ name: qsTr("Ending"),
                 detail: qsTr("Your keys to renew: %1").arg(pressing.length) }] : []
-        items: view === "actions" ? subject.actions.filter(action => action in Actions.all)
-                .map(action => ({ name: Actions.all[action].name, value: action, marked: false }))
+        items: view === "actions" ? subject.actions.filter(action => Actions.about(action, subject))
+                .map(action => ({ name: Actions.about(action, subject).name, value: action, marked: false }))
             : view === "found" ? found.map(key => keyItem(key, Rules.foundAs(key)))
             : keys.map(key => keyItem(key, Rules.detail(key, now, date)))
                 .concat(free.map(action => ({ name: Actions.free[action].name, value: action, marked: false })))
         empty: known ? "" : trouble || qsTr("Reading...")
-        words: keeper.busy ? (known ? qsTr("Working... If a password is needed, a window asks for it.") : "")
+        words: busy ? (known ? qsTr("Working... If a password is needed, a window asks for it.") : "")
             : trouble || note || (questions[step]?.words
                 ?? (chosenAction ? Actions.sentence(panel.chosen, subject, serverName, keys)
             : chosenFree ? chosenFree.says
             : chosen ? Rules.facts(chosen, now, date)
             : view === "actions" ? Rules.facts(subject, now, date)
-            : known ? qsTr("Your keys, and those of others that you have taken in. With the reminder on, the session " +
-                "tells you a month before one of yours ends.") : ""))
+            : known ? qsTr("Your GPG keys, those of others that you have taken in, and the SSH keys in ~/.ssh. With " +
+                "the reminder on, the session tells you a month before one of yours ends.") : ""))
         asked: questions[step]?.asked ?? ""
         actions: buttons()
         onSwitched: on => win.trouble = settings.save({ keyReminder: on })
         onPicked: value => {
-            if (keeper.busy)
+            if (win.busy)
                 return;
             note = trouble = "";
             panel.chosen = value;
-            step = view !== "keys" ? "" : value === "make" ? "name" : value === "find" ? "find" : "";
+            step = view !== "keys" ? "" : { "gpg:make": "name", "gpg:find": "find", "ssh:make": "label" }[value] ?? "";
         }
         onActed: id => {
             if (id === "stop" || id === "back") {
@@ -392,14 +422,18 @@ ListWindow {
             } else if (id === "do") {
                 begin(panel.chosen, subject);
             } else if (id === "look") {
+                opening.kind = panel.chosen.split(":")[0];
                 opening.open("");
             } else if (id === "name") {
                 person = panel.entry.trim();
                 step = "address";
             } else if (id === "address") {
                 make(false);
+            } else if (id === "label") {
+                ask("ssh", { do: "make", name: panel.entry.trim() }, answer => made(answer.id, qsTr("The key is " +
+                    "made. Give its public part to the computers and sites that you want to log in to.")));
             } else if (id === "find") {
-                ask({ do: "find", text: panel.entry, server: server }, answer => showFound(answer, serverName));
+                ask("gpg", { do: "find", text: panel.entry, server: server }, answer => showFound(answer, serverName));
             } else if (id === "take") {
                 taking.about(place === "" ? [chosen, ...found.filter(key => key !== chosen)] : [chosen]);
             }

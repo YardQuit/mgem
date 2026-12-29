@@ -9,6 +9,8 @@
 #   own_keys_window.sh make       making a key, with what is offered then
 #   own_keys_window.sh files      files that are there already, and taking in keys
 #   own_keys_window.sh secret     a file with the secret part of somebody's key
+#   own_keys_window.sh ssh        making, copying, renewing and deleting an SSH key
+#   own_keys_window.sh sshtake    taking in one, and what is shown when gpg cannot be asked
 #   own_keys_window.sh keeper     what is asked after something was stopped
 #   own_keys_window.sh reminder   what the session tells of
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session", which gives it "point", "click"
@@ -149,6 +151,43 @@ secret)
     at 510 543; sleep 0.4; picture secret-behind
     hyprctl eval "hl.dispatch(hl.dsp.focus({ window = 'address:$question' }))" > /dev/null; sleep 0.4; type -k Return
     soon "it is with one, whatever the window shows by then" 2 secrets ;;
+ssh)
+    there() { ls -A "$HOME/.ssh" 2> /dev/null | paste -sd,; }
+    saved() { stat -c '%a %n' "$HOME"/*.key 2> /dev/null | sed "s|$HOME/||" | paste -sd,; }
+    open_window; row 3; sleep 0.4; picture ssh-name; type "Kim at home" -k Return
+    soon "an SSH key is made" id_ed25519,id_ed25519.pub there
+    sleep 1.2; picture ssh-offer; type -k Return; sleep 1; type -k Return
+    soon "a backup is offered and saved" "600 kim-at-home-secret.key" saved
+    sleep 0.8; picture ssh-list
+    check "and then no more" "$(titles)" Keys
+    row 0; sleep 0.3; picture ssh-chosen; main; deed 0; main; sleep 0.8; picture ssh-copied
+    check "the public part is on the clipboard" "$(timeout 3 wl-paste -n)" "$(cat "$HOME/.ssh/id_ed25519.pub")"
+    main; deed 2; main; sleep 0.8; picture ssh-renew
+    check "renewing asks first" "$(titles) $(there)" "Keys,Keys id_ed25519,id_ed25519.pub"
+    type -k Return
+    count() { ls "$HOME/.ssh" | wc -l; }
+    soon "a new key is made beside the old one" 4 count
+    sleep 1.2; type -k Escape; sleep 0.5; picture ssh-renewed
+    row 0; main; deed 5; main; sleep 0.4; picture ssh-delete; type "Kim at home" -k Return
+    soon "the chosen key goes when its name is typed" 2 count
+    check "and the other stays" "$(cut -d' ' -f3- "$HOME"/.ssh/*.pub)" "Kim at home $(date +%F)" ;;
+sshtake)
+    new_ssh_key zzz Kim; mv "$HOME/.ssh/zzz" "$HOME/zzz.key"; rm -r "${HOME:?}/.ssh"
+    there() { ls -A "$HOME/.ssh" 2> /dev/null | paste -sd,; }
+    open_window; row 4; main; sleep 1; type "zzz" -k Return; sleep 1.5; picture ssh-found
+    check "what is in a file is shown, and not taken in" "$(titles) $(there)" "Keys "
+    main; sleep 0.8; picture ssh-taking
+    check "it is asked about" "$(titles) $(there)" "Keys,Keys "
+    type -k Return
+    soon "with a yes and its password it is taken in" id_ed25519,id_ed25519.pub there
+    sleep 0.6; picture ssh-taken
+    type -k Escape; sleep 0.5
+    # A folder that gpg cannot use.
+    new_key "Anna Lind <anna@example.org>" 2y; gpgconf --kill all; echo "keyring" > "$GNUPGHOME/gpg.conf"
+    chmod 000 "$GNUPGHOME"; open_window; picture ssh-alone; row 0; main; deed 0; main; sleep 0.8
+    check "the SSH keys are there when those of gpg cannot be read" "$(timeout 3 wl-paste -n | cut -d' ' -f1,3-)" \
+        "ssh-ed25519 Kim"
+    chmod 700 "$GNUPGHOME" ;;
 keeper)
     # A script that still answers when it is told to end, and one more question before it has.
     cat > "$HOME/slow.py" <<'PY'

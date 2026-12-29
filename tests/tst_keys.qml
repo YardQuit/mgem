@@ -19,9 +19,16 @@ TestCase {
             uses: ["sign", "encrypt", "certify"],
             begins: 0, ends: null, secret: "here", fingerprint: "0123 4567 89AB CDEF 0123 4567 89AB CDEF 0123 4567",
                 make: "Ed25519",
-            state: "good", trusted: true, typed: id, own: (more?.secret ?? "here") !== "none", comparable: true,
+            state: "good", trusted: true, typed: id, end: id.slice(-8), own: (more?.secret ?? "here") !== "none", comparable: true,
             shared: [],
             actions: ["renew", "export", "delete"] }, more);
+    }
+
+    function ssh(id: string, more: var): var {
+        return key(id, Object.assign({ kind: "ssh", make: "Ed25519", uses: ["login"], fingerprint: "SHA256:" + id,
+            file: "id_" + id, locked: true, loaded: null, hosts: [], admitted: false, weak: false, exposed: false,
+            linked: false, mismatched: false, certificate: false, trusted: false,
+            actions: ["copy", "export", "remake", "password", "backup", "delete"] }, more));
     }
 
     function date(seconds: real): string {
@@ -231,6 +238,68 @@ TestCase {
         compare(KeyRules.fileName(key("Анна"), "revocation"), "key-revocation.asc");
     }
 
+    function test_ssh_facts() {
+        const told = more => KeyRules.facts(ssh("a", more), now, date).split("\n");
+        compare(told({}), ["Ed25519. The file id_a in ~/.ssh.", "SHA256:a",
+            "The secret part is here. It is locked with a password."]);
+        compare(told({ hosts: ["work", "*"], loaded: true }).slice(2),
+            ["The secret part is here. It is locked with a password. ssh-agent has it.", "Used for: work, *."]);
+        verify(told({ locked: false })[3].startsWith("It has no password"));
+        verify(told({ weak: true })[3].startsWith("Its kind is weak"));
+        verify(told({ exposed: true })[3].includes("ssh does not use it"));
+        verify(told({ mismatched: true })[3].includes("another key"));
+        verify(told({ fingerprint: "", make: "" })[1].includes("of an old form"));
+        compare(told({ certificate: true, secret: "none", locked: null }),
+            ["Certificate for Ed25519. The file id_a in ~/.ssh.", "SHA256:a"]);
+        const found = KeyRules.facts(ssh("a", { file: undefined, secret: "none", known: false, private: true,
+            changes: null }), now, date);
+        verify(found.includes("backup of your own") && !found.includes("undefined"), found);
+        verify(!/[\u202e\n]/.test(KeyRules.wholeName(ssh("a", { name: "x\u202e", file: "y\n" }))));
+    }
+
+    function test_ssh_in_the_list() {
+        const as = more => KeyRules.detail(ssh("a", more), now, date);
+        compare([as({}), as({ weak: true }), as({ secret: "none", own: false }), as({ certificate: true }),
+            as({ state: "unusable" })], ["SSH", "SSH, weak", "SSH, public part", "SSH, certificate", "Cannot be used"]);
+        compare(KeyRules.due([ssh("a", { ends: null })], now, []), [], "the reminder leaves them out");
+        compare(KeyRules.wholeName(ssh("a", { name: "Anna" })), "Anna (id_a)");
+        compare(KeyRules.wholeName(ssh("a", { name: "id_a" })), "id_a");
+        compare(KeyRules.fileName(ssh("a b"), "export"), "a-b.pub");
+        compare(KeyRules.fileName(ssh("a b"), "backup"), "a-b-secret.key");
+    }
+
+    function test_ssh_actions() {
+        const known = ssh("a", { hosts: ["work"], admitted: true });
+        for (const id of ["copy", "export", "load", "unload", "remake", "password", "backup", "delete"]) {
+            verify(KeyActions.sentence(id, known, "", []).length > 20, id);
+            verify(KeyActions.outcome(id, known, false).length > 10, id);
+            compare(KeyActions.question(id, known, "", []) !== "", Boolean(KeyActions.about(id, known).agrees), id);
+            // Nothing is said of an SSH key that holds for GPG alone.
+            for (const text of [KeyActions.sentence(id, known, "", []), KeyActions.outcome(id, known, false),
+                    KeyActions.question(id, known, "", [])])
+                verify(!/encrypt|sign/.test(text), id + text);
+        }
+        for (const text of [KeyActions.question("remake", known, "", []), KeyActions.outcome("remake", known, false)]) {
+            verify(text.includes("use this key for: work. It may log in to this account."), text);
+            verify(text.includes("Other places that have it are not known here"), text);
+        }
+        verify(KeyActions.question("remake", ssh("a"), "", []).includes("does not know which places have it"));
+        verify(KeyActions.outcome("delete", known, true).includes("still where the link led, or in ssh-agent"));
+        verify(KeyActions.question("remake", ssh("a", { name: "%1 %2" }), "", []).includes("place of %1 %2 (id_a)?"));
+    }
+
+    function test_deleting_an_ssh_key() {
+        const asked = (more, keys = []) => KeyActions.deleting(ssh("a", more), "Does not end", keys);
+        verify(asked({}).includes("you cannot log in any more"), asked({}));
+        verify(asked({}).endsWith("Type \"a\" to delete it:"), "the end of the fingerprint is the same here");
+        verify(asked({ typed: "Anna", end: "" }).endsWith("Type \"Anna\" to delete it:"));
+        verify(asked({ typed: "Anna" }).endsWith("Type \"Anna\" to delete it, or the end of the fingerprint, a:"));
+        verify(asked({ linked: true }).includes("Only the link is deleted"));
+        verify(!asked({ linked: true }).includes("cannot log in"));
+        verify(asked({ secret: "none", own: false }).includes("Its secret part is not here"));
+        verify(asked({ shared: ["b"] }, [ssh("b")]).includes("also in id_b, which stays."));
+    }
+
     function test_due() {
         const ids = (more, told = []) => KeyRules.due([key("a", more)], now, told).map(one => one.id);
         compare(ids({ ends: now + 29 * day }), ["a"]);
@@ -265,7 +334,7 @@ TestCase {
     function test_every_action_says_what_comes_after() {
         for (const [id, action] of Object.entries(KeyActions.all)) {
             verify(KeyActions.sentence(id, key("a"), "the server").length > 20, id);
-            verify(action.done.length > 10, id + action.done);
+            verify(KeyActions.outcome(id, key("a"), false).length > 10, id);
             compare(KeyActions.question(id, key("a"), "the server", []) !== "", Boolean(action.agrees), id);
         }
         for (const id of ["send", "backup", "trust", "own"])

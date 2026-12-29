@@ -35,7 +35,7 @@ Scope {
         },
         {
             name: qsTr("Keys"), program: "mgem-keys", needs: "gpg",
-            about: qsTr("Your GPG keys: when they end, renewing them, backups, and the keys of others.")
+            about: qsTr("Your GPG and SSH keys: when they end, renewing them, backups, and the keys of others.")
         },
         {
             name: qsTr("Users"), program: "mgem-users",

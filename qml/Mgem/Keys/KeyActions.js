@@ -2,16 +2,18 @@
 // What the Keys window says of the things that can be done, by the words that the scripts have for them.
 .pragma library
 .import "KeyRules.js" as Rules
+.import "SshActions.js" as Ssh
 
 // Each has its name, what it does and what comes after it. "asks" is what is asked before it is done, with the text of
-// the button that agrees, and "file" says that it needs a place for a file.
+// the button that agrees, and "file" says that it needs a place for a file. "offered" is what is said when it is
+// offered after a key was made. These are for GPG keys, and SshActions.js has those for SSH.
 const all = {
     renew: {
         name: qsTr("Renew"),
         says: () => qsTr("The key holds for two years from today, with its parts. It stays the same key, and nothing " +
             "that was encrypted to it is lost."),
-        done: qsTr("The key is renewed. Those who have it still see the old end: send it to the key server again, or " +
-            "save the public part and give them that.")
+        done: () => qsTr("The key is renewed. Those who have it still see the old end: send it to the key server " +
+            "again, or save the public part and give them that.")
     },
     send: {
         name: qsTr("Send to a key server"),
@@ -21,8 +23,8 @@ const all = {
             "stays."),
             Rules.wholeName(key), server),
         agrees: qsTr("Send"),
-        done: qsTr("The key was sent. Tell others its fingerprint, so that they can compare it. Some servers show " +
-            "the address only after you have confirmed it on their page.")
+        done: () => qsTr("The key was sent. Tell others its fingerprint, so that they can compare it. Some servers " +
+            "show the address only after you have confirmed it on their page.")
     },
     trust: {
         name: qsTr("Trust"),
@@ -32,8 +34,8 @@ const all = {
             "face, and not by mail. Is it this one, and are all of its names theirs?\n\n%1\n\n%2"),
             Rules.toCompare(key), Rules.allNames(key)),
         agrees: qsTr("It is the same"),
-        done: qsTr("The key is trusted. What is signed with it is now shown as theirs, and you can encrypt to it. " +
-            "This is known on this computer only.")
+        done: () => qsTr("The key is trusted. What is signed with it is now shown as theirs, and you can encrypt to " +
+            "it. This is known on this computer only.")
     },
     own: {
         name: qsTr("This key is mine"),
@@ -54,23 +56,23 @@ const all = {
                     "made to look like it:\n%1"), same.map(Rules.toCompare).join("\n\n")) : "");
         },
         agrees: qsTr("It is mine"),
-        done: qsTr("The key is known as yours.")
+        done: () => qsTr("The key is known as yours.")
     },
     export: {
         name: qsTr("Save the public part"),
         says: () => qsTr("Writes a file for others, who need it to write to you and to check what you signed. There " +
             "is nothing secret in it."),
         file: true,
-        done: qsTr("The public part is saved. Give the file to others, and tell them the fingerprint in another way, " +
-            "so that they can compare it.")
+        done: () => qsTr("The public part is saved. Give the file to others, and tell them the fingerprint in " +
+            "another way, so that they can compare it.")
     },
     password: {
         name: qsTr("Change the password"),
         says: (key, keys) => qsTr("Asks for the old password and then for a new one. The key stays the same, and " +
             "nobody else has to know.") + (key.shared.length
             ? " " + Rules.fill(qsTr("It is then also the new one for %1."), otherUses(key, keys)) : ""),
-        done: qsTr("The password is changed. A backup from before still has the old one: make a new backup, and " +
-            "delete the old.")
+        done: () => qsTr("The password is changed. A backup from before still has the old one: make a new backup, " +
+            "and delete the old.")
     },
     backup: {
         name: qsTr("Save a backup"),
@@ -80,17 +82,22 @@ const all = {
             "can read what was written to you and sign as you. Keep it on a stick or a disk in a safe place, not in " +
             "a mail or a shared folder."), Rules.wholeName(key)),
         agrees: qsTr("Choose a place..."),
+        offered: qsTr("The key is made. Save a backup now? Without one, the key is lost with this computer, and with " +
+            "it all that was encrypted to it.\n\nThe file is locked with the password of the key. Keep it in a safe " +
+            "place, away from this computer."),
         file: true,
-        done: qsTr("The backup is saved, locked with the password of the key. Put it in a safe place, away from this " +
-            "computer.")
+        done: () => qsTr("The backup is saved, locked with the password of the key. Put it in a safe place, away " +
+            "from this computer.")
     },
     revocation: {
         name: qsTr("Save the certificate that takes it back"),
         says: () => qsTr("Writes a file by which the key can be declared invalid when it is stolen or its password " +
             "forgotten. Keep it apart from the backup."),
+        offered: qsTr("Save the certificate that takes the key back? With it you can declare the key invalid when it " +
+            "is stolen or you forget the password. Keep it apart from the backup."),
         file: true,
-        done: qsTr("The certificate is saved. Whoever has it can make your key invalid, so keep it safe. The file " +
-            "says how it is used.")
+        done: () => qsTr("The certificate is saved. Whoever has it can make your key invalid, so keep it safe. The " +
+            "file says how it is used.")
     },
     delete: {
         name: qsTr("Delete"),
@@ -98,29 +105,46 @@ const all = {
             "to it cannot be read any more without a backup.")
             : Rules.isUnsaid(key) ? qsTr("Takes the public part of the key away from this computer.")
             : qsTr("Takes the key away from this computer. It can be taken in again from a file or a key server."),
-        done: qsTr("The key is deleted."),
+        done: () => qsTr("The key is deleted."),
         doneKept: qsTr("The key is deleted. A secret part of it is still here.")
     }
 };
 
-// What can be done without a key.
+// What can be done without a key, by the kind of key and the word that its script has. "taken" is said when a key was
+// taken in with its secret part.
 const free = {
-    make: {
-        name: qsTr("Make a key..."),
+    "gpg:make": {
+        name: qsTr("Make a GPG key..."),
         says: qsTr("A key for signing and for encrypting, with a password of your own. It holds for two years and " +
             "can be renewed.")
     },
-    look: {
-        name: qsTr("Take in keys from a file..."),
+    "gpg:look": {
+        name: qsTr("Take in GPG keys from a file..."),
         says: qsTr("Shows what is in a file with keys, such as one that somebody sent you or a backup. Nothing is " +
             "taken in before you say so."),
-        button: qsTr("Choose a file...")
+        button: qsTr("Choose a file..."),
+        title: qsTr("File with keys"),
+        taken: qsTr("It is taken in, with the secret part. It does not count as yours before you say so under \"What " +
+            "to do\".")
     },
-    find: {
-        name: qsTr("Look for a key at a server..."),
+    "gpg:find": {
+        name: qsTr("Look for a GPG key at a server..."),
         says: qsTr("Asks a key server for the key of somebody else.")
-    }
+    },
+    "ssh:make": Ssh.free.make,
+    "ssh:look": Ssh.free.look
 };
+
+/** Returns what there is to say of an action with a key, or undefined when nothing is known of it. */
+function about(action, key) {
+    return key.kind === "ssh" ? Ssh.all[action] : all[action];
+}
+
+/** Returns what is said when an action was done with a key, where `stays` says that its secret part is still here. */
+function outcome(action, key, stays) {
+    const one = about(action, key);
+    return stays ? one.doneKept : one.done(key);
+}
 
 /** Returns what else uses secret parts of a key, as a part of a sentence. `keys` are all that are here. Not more than
     two of them are named, first those that are one's own where this one is not, and the other way round. */
@@ -152,18 +176,20 @@ function staying(key, keys) {
 /** Returns what is said of an action with a key, where `server` is the name of the key server and `keys` are all that
     are here. */
 function sentence(action, key, server, keys) {
-    return action === "send" ? all.send.says(server) : all[action].says(key, keys);
+    return action === "send" ? all.send.says(server) : about(action, key).says(key, keys);
 }
 
 /** Returns what is asked before an action, or an empty text when nothing is. `keys` are all that are here. */
 function question(action, key, server, keys) {
-    return all[action].asks?.(key, server, keys) ?? "";
+    return about(action, key).asks?.(key, server, keys) ?? "";
 }
 
-/** Returns the question before a key is deleted, where `keys` are all that are here. Its name is to be typed. */
+/** Returns the question before a key is deleted, where `ending` says when it ends and `keys` are all that are here. Its
+    name is to be typed. */
 function deleting(key, ending, keys) {
-    const digits = key.id.slice(-8), name = Rules.shown(key.typed);
-    const lost = key.own ? qsTr("Its secret part is deleted too. What was encrypted to it can never be read again, " +
+    const digits = key.end, name = Rules.shown(key.typed);
+    const lost = key.kind === "ssh" ? Ssh.losing(key, keys)
+        : key.own ? qsTr("Its secret part is deleted too. What was encrypted to it can never be read again, " +
             "unless you have a backup.")
             + staying(key, keys)
         : Rules.isUnsaid(key) && key.shared.length ? Rules.fill(qsTr("A secret part of it is here, and stays. It is " +
@@ -171,7 +197,7 @@ function deleting(key, ending, keys) {
         : Rules.isUnsaid(key) ? qsTr("A secret part is here, and stays, as you have not said that the key is yours. " +
             "If it is, say so first: then that part is deleted too.")
         : qsTr("What it signed can no longer be checked here.");
-    const asked = name === digits ? qsTr("Type \"%5\" to delete it:")
+    const asked = name === digits || digits === "" ? qsTr("Type \"%5\" to delete it:")
         : qsTr("Type \"%5\" to delete it, or the end of the fingerprint, %6:");
     return Rules.fill(qsTr("Delete the key %1?\n%2.\n%3\n\n%4") + "\n\n" + asked, Rules.wholeName(key), ending,
         Rules.toCompare(key), lost, name, digits);
