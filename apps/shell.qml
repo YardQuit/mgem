@@ -7,6 +7,7 @@ import Quickshell
 import Quickshell.Io
 import Mgem.Drives
 import Mgem.Hyprland
+import Mgem.Keys
 import Mgem.Launcher
 import Mgem.Power
 import Mgem.Programs
@@ -57,6 +58,8 @@ ShellRoot {
         onHeldChanged: Qt.callLater(follow)
         Component.onCompleted: follow()
     }
+
+    KeyReminder { on: config.values.keyReminder }
 
     Power { id: power }
 

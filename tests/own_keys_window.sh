@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Checks the Keys window in a real MGEM session, with keys, a pinentry and a key server that are made
+# Checks the Keys window and the reminder in a real MGEM session, with keys, a pinentry and a key server that are made
 # up. The parts:
 #   own_keys_window.sh renew      renewing, a wrong password, and a window for one that nobody answers
 #   own_keys_window.sh send       sending and looking up keys, and what is asked before
@@ -10,6 +10,7 @@
 #   own_keys_window.sh files      files that are there already, and taking in keys
 #   own_keys_window.sh secret     a file with the secret part of somebody's key
 #   own_keys_window.sh keeper     what is asked after something was stopped
+#   own_keys_window.sh reminder   what the session tells of
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session", which gives it "point", "click"
 # and "type".
 set -uo pipefail
@@ -183,5 +184,42 @@ QML
     check "an answer to what was stopped is not one to the next question" \
         "$(grep -o '[a-z]* got .*' "$HOME/told" | paste -sd,)" \
         'first got {"problem":"stopped"},second got {"from":"second"}' ;;
+reminder)
+    new_key "Anna Lind <anna@example.org>" 2y; new_key "Zoe <zoe@example.org>" 1y 350
+    new_key "Bo <bo@example.org>" 1y 350
+    quietly --armor --export -- bo@ > "$HOME/bo"; quietly --yes --delete-secret-and-public-key -- "$(print_of bo@)"
+    quietly --import "$HOME/bo"
+    end_shell() {
+        for process in /proc/[0-9]*; do
+            tr '\0' ' ' < "$process/cmdline" | grep -q 'apps/shell.qml' && kill "${process#/proc/}"
+        done 2> /dev/null
+        sleep 0.5
+    }
+    shell() {
+        end_shell
+        hyprctl eval "hl.exec_cmd('env HOME=$HOME GNUPGHOME=$GNUPGHOME PATH=$PATH MGEM_MINUTE=1 mgem-shell > /tmp/shell.log 2>&1')" > /dev/null
+        sleep 3.5
+    }
+    record="$HOME/.local/state/mgem/keys.json"
+    zoe="$(print_of zoe@)"
+    echo '{ "keyReminder": false }' > "$HOME/.config/mgem/settings.json"
+    shell
+    check "switched off it says nothing" "$(titles) $(ls "$record" 2> /dev/null)" " "
+    echo '{}' > "$HOME/.config/mgem/settings.json"
+    shell; picture reminder
+    check "it tells of a key that ends soon" "$(titles) $(jq -c .keys "$record")" "Keys [\"$zoe\"]"
+    type -k Escape; sleep 0.4
+    check "and is closed by Escape" "$(titles)" ""
+    shell
+    check "it says so once a day, whatever happens to the session" "$(titles)" ""
+    jq -c '.day = "2020-01-01"' "$record" > "$HOME/r" && mv "$HOME/r" "$record"
+    shell
+    check "and again on another day" "$(titles)" Keys
+    type -k Return; sleep 2.5; picture reminder-window
+    check "from there the window is opened" "$(hyprctl -j clients | jq -r '.[].class')" mgem-keys
+    read -r x y < <(hyprctl -j clients | jq -r '.[] | select(.class == "mgem-keys") | .at | join(" ")')
+    at 247 61; sleep 0.6; picture reminder-off
+    check "where it can be switched off" "$(jq -c . "$HOME/.config/mgem/settings.json")" '{"keyReminder":false}'
+    end_shell ;;
 esac
 exit "$failed"
