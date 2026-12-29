@@ -5,10 +5,13 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QRegularExpression>
+#include <QMouseEvent>
 #include <QSignalSpy>
 #include <QTest>
 #include <fcntl.h>
 #include <linux/input-event-codes.h>
+#include <pwd.h>
+#include <sys/prctl.h>
 #include <unistd.h>
 
 namespace {
@@ -25,8 +28,7 @@ struct Running {
     }
 
     QString text() {
-        const auto view = emulator.view();
-        emulator.select({0, 0}, {79, int(view.total) - 1}, Emulator::Unit::Cell);
+        emulator.selectAll();
         const QString found = emulator.selectedText();
         emulator.clearSelection();
         return found;
@@ -252,14 +254,210 @@ private slots:
         Running running("printf 'one two-three four\\nlast line'; sleep 5");
         QVERIFY(running.shows("last line"));
         const auto chosen = [&](QPoint from, QPoint to, Emulator::Unit unit) {
-            running.emulator.select(from, to, unit);
+            running.emulator.startSelection(from, unit);
+            running.emulator.extendSelection(to);
             return running.emulator.selectedText();
         };
         QCOMPARE(chosen({4, 0}, {6, 0}, Emulator::Unit::Cell), "two");
         QCOMPARE(chosen({3, 1}, {14, 0}, Emulator::Unit::Cell), "four\nlast");
         QCOMPARE(chosen({1, 0}, {1, 0}, Emulator::Unit::Word), "one");
         QCOMPARE(chosen({5, 1}, {5, 1}, Emulator::Unit::Line), "last line");
-        QCOMPARE(chosen({0, 0}, {900, 900}, Emulator::Unit::Cell), "");
+        // Outside the screen is its nearest cell.
+        QCOMPARE(chosen({5, 1}, {900, -3}, Emulator::Unit::Cell), chosen({5, 1}, {79, 0}, Emulator::Unit::Cell));
+    }
+
+    void aSelectionStaysWhereItStarted() {
+        Running running("echo first; read go; seq 40; sleep 5");
+        QVERIFY(running.shows("first"));
+        running.emulator.startSelection({0, 0}, Emulator::Unit::Word);
+        running.press(Qt::Key_Return, {}, "\r");
+        QTRY_VERIFY(running.emulator.view().total > 40);
+        running.emulator.extendSelection({1, 0});
+        QVERIFY2(running.emulator.selectedText().startsWith("first\n"), qPrintable(running.emulator.selectedText()));
+    }
+
+    void aProgramChangesTheScreenWhileSelecting() {
+        GhosttyRenderState state = nullptr;
+        ghostty_render_state_new(nullptr, &state);
+        Running running("seq 9; read go; printf '\\033[?1049hother'; read go; printf '\\033[?1049l'; sleep 5");
+        QVERIFY(running.shows("9"));
+        for (const auto unit : {Emulator::Unit::Cell, Emulator::Unit::Word, Emulator::Unit::Line}) {
+            running.emulator.startSelection({0, 1}, unit);
+            running.emulator.extendSelection({0, 2});
+            QCOMPARE(running.emulator.selectedText(), "2\n3");
+        }
+        running.press(Qt::Key_Return, {}, "\r");
+        QVERIFY(running.shows("other"));
+        // The mouse moves on in a screen where nothing was pressed.
+        running.emulator.extendSelection({9, 5});
+        QVERIFY(running.emulator.update(state));
+        QCOMPARE(running.emulator.selectedText(), "");
+        running.emulator.startSelection({0, 0}, Emulator::Unit::Word);
+        running.press(Qt::Key_Return, {}, "\r");
+        QVERIFY(running.shows("9"));
+        running.emulator.extendSelection({9, 5});
+        QVERIFY(running.emulator.update(state));
+        QCOMPARE(running.emulator.selectedText(), "");
+        ghostty_render_state_free(state);
+    }
+
+    void facesOfSeveralParts() {
+        // A person, a joiner and a rocket are one letter, two cells wide; also after a program has set all back.
+        Running running("printf '\\033c👩\342\200\215🚀🇸🇪'; sleep 5");
+        QVERIFY(running.shows("🇸🇪"));
+        QCOMPARE(running.emulator.cursor().cell, QPoint(4, 0));
+    }
+
+    void selectingUpwards() {
+        Running running("seq 100; sleep 5");
+        QVERIFY(running.shows("100"));
+        running.emulator.startSelection({2, 5}, Emulator::Unit::Cell);
+        for (int i = 0; i < 90; ++i) {
+            running.emulator.scrollBy(-1);
+            running.emulator.extendSelection({0, -1});
+        }
+
+        QVERIFY(running.emulator.selectedText().startsWith("1\n2\n"));
+    }
+
+    void mouse_data() {
+        QTest::addColumn<QByteArray>("modes");
+        QTest::addColumn<int>("held");
+        QTest::addColumn<QString>("sent");
+        // Pressed at 2, 1 and let go there, moved to 3, 1 with nothing pressed, and the wheel down by two steps.
+        QTest::newRow("not asked for") << QByteArray() << int(Qt::NoModifier) << "";
+        QTest::newRow("buttons") << QByteArray("\\033[?1000h\\033[?1006h") << int(Qt::NoModifier)
+                                 << "E[<0;3;2ME[<0;3;2mE[<65;3;2ME[<65;3;2M";
+        QTest::newRow("all moves") << QByteArray("\\033[?1003h\\033[?1006h") << int(Qt::NoModifier)
+                                   << "E[<0;3;2ME[<0;3;2mE[<35;4;2ME[<65;3;2ME[<65;3;2M";
+        QTest::newRow("Shift is the person's") << QByteArray("\\033[?1003h\\033[?1006h")
+                                               << int(Qt::ShiftModifier) << "";
+        QTest::newRow("Shift given away") << QByteArray("\\033[?1000h\\033[?1006h\\033[>1s") << int(Qt::ShiftModifier)
+                                          << "E[<4;3;2ME[<4;3;2mE[<69;3;2ME[<69;3;2M";
+    }
+
+    void mouse() {
+        QFETCH(QByteArray, modes);
+        QFETCH(int, held);
+        QFETCH(QString, sent);
+        const QByteArray script = "stty raw -echo; printf '" + modes + "ready'; timeout --foreground 0.5 cat"
+            " | tr '\\033' E; echo .";
+        Running running(script.constData());
+        auto& emulator = running.emulator;
+        emulator.resize({80, 24, 10, 20});
+        QVERIFY(running.shows("ready"));
+        const auto event = [&](QEvent::Type type, Qt::MouseButton button, Qt::MouseButtons buttons) {
+            return QMouseEvent(type, QPointF(), QPointF(), button, buttons, Qt::KeyboardModifiers(held));
+        };
+        const QPointF place(25, 30);
+        if (emulator.takesMouse(Qt::KeyboardModifiers(held))) {
+            emulator.sendMouse(GHOSTTY_MOUSE_ACTION_PRESS, GHOSTTY_MOUSE_BUTTON_LEFT,
+                event(QEvent::MouseButtonPress, Qt::LeftButton, Qt::LeftButton), place);
+            emulator.sendMouse(GHOSTTY_MOUSE_ACTION_RELEASE, GHOSTTY_MOUSE_BUTTON_LEFT,
+                event(QEvent::MouseButtonRelease, Qt::LeftButton, Qt::NoButton), place);
+            for (const int within : {0, 3})
+                emulator.sendMouse(GHOSTTY_MOUSE_ACTION_MOTION, GHOSTTY_MOUSE_BUTTON_UNKNOWN,
+                    event(QEvent::MouseMove, Qt::NoButton, Qt::NoButton), place + QPointF(10 + within, 0));
+        }
+        for (int line = 0; line < 6; ++line)
+            emulator.wheel(1, event(QEvent::MouseMove, Qt::NoButton, Qt::NoButton), place);
+        QVERIFY(running.ended.wait(5000));
+        QCOMPARE(running.text(), "ready" + sent + ".");
+    }
+
+    void signsWithShiftInKittysProtocol() {
+        // Asks for all keys as escape codes, with what they give without Shift.
+        Running running("stty raw -echo; printf '\\033[>13uready'; timeout --foreground 0.5 cat"
+            " | tr '\\033' E; echo .");
+        QVERIFY(running.shows("ready"));
+        const QKeyEvent key(QEvent::KeyPress, Qt::Key_Exclam, Qt::ShiftModifier, KEY_1 + 8, 0, 0, "!");
+        running.emulator.sendKey(key, U'1');
+        QVERIFY(running.ended.wait(5000));
+        QCOMPARE(running.text(), "readyE[49:33;2u.");
+    }
+
+    void whatAnInputMethodSendsIsTyped() {
+        Running running("seq 100; sleep 5");
+        QVERIFY(running.shows("100"));
+        running.emulator.scrollTo(0);
+        running.emulator.selectAll();
+        running.emulator.sendText("é");
+        const auto view = running.emulator.view();
+        QCOMPARE(view.first, view.total - view.rows);
+        QCOMPARE(running.emulator.selectedText(), "");
+    }
+
+    void aShellThatIsGone() {
+        const QByteArray before = qgetenv("SHELL");
+        const std::string own = getpwuid(getuid())->pw_shell;
+        for (const char* gone : {"/no/such/shell", "/etc/passwd", "/etc", ""}) {
+            qputenv("SHELL", gone);
+            QCOMPARE(loginShell(), own);
+        }
+        qputenv("SHELL", "/bin/sh");
+        QCOMPARE(loginShell(), "/bin/sh");
+        qputenv("SHELL", before);
+    }
+
+    void aCrashLeavesNothingOnTheDisk() {
+        // What the kernel writes no core file of has files in /proc that are not the person's.
+        Running running("[ -O /proc/$$/environ ] && echo as others; ulimit -c; sleep 5");
+        QCOMPARE(prctl(PR_GET_DUMPABLE), 0);
+        QVERIFY(running.shows("as others"));
+    }
+
+    void whatIsRunning() {
+        const auto start = [](std::vector<std::string> command) {
+            auto emulator = std::make_unique<Emulator>();
+            emulator->start(command, "/");
+            return emulator;
+        };
+        // A shell for a person gives what it starts a group of its own.
+        const auto shell = start({"/bin/bash", "--norc", "-i"});
+        QTRY_VERIFY(shell->cursor().cell.x() > 0);
+        QCOMPARE(shell->running(), std::nullopt);
+        shell->sendText("sleep 30 | cat\r");
+        QTRY_COMPARE(shell->running(), "sleep");
+        shell->sendText("\x03");
+        QTRY_COMPARE(shell->running(), std::nullopt);
+        const auto direct = start({"/bin/sleep", "30"});
+        QTRY_COMPARE(direct->running(), "sleep");
+        const auto script = start({"/bin/sh", "-c", "sleep 30; true"});
+        QTRY_COMPARE(script->running(), "sh");
+        const auto file = start({"/bin/sh", "/dev/stdin"});
+        QTRY_COMPARE(file->running(), "sh");
+    }
+
+    void titlesWithoutEnd() {
+        // The window has to answer meanwhile, and is told of a new title only after it has read the last.
+        Running running("while :; do printf '\\033]2;%s\\007' $((i = i + 1)); done");
+        QSignalSpy titled(&running.emulator, &Emulator::titleChanged);
+        QTRY_VERIFY(!titled.isEmpty());
+        QTest::qWait(500);
+        QCOMPARE(titled.size(), 1);
+        running.emulator.title();
+        QTRY_COMPARE(titled.size(), 2);
+    }
+
+    void aFloodDoesNotKeepTheWindow() {
+        Running running("yes \"$(head -c 2000 /dev/urandom | base64 -w 0)\"");
+        QTRY_VERIFY(running.emulator.view().total > 1000);
+        qint64 longest = 0;
+        for (int i = 0; i < 200; ++i) {
+            QElapsedTimer timer;
+            timer.start();
+            running.emulator.view();
+            running.press(Qt::Key_A, {}, "a");
+            longest = std::max(longest, timer.elapsed());
+            QTest::qWait(1);
+        }
+        QVERIFY2(longest < 100, qPrintable(QString::number(longest)));
+    }
+
+    void oddOutput() {
+        // Whatever the bytes, the next command is shown.
+        Running running("head -c 3000000 /dev/urandom; printf '\\030\\033c'; echo still here; sleep 5");
+        QVERIFY(QTest::qWaitFor([&] { return running.text().contains("still here"); }, 20000));
     }
 
     void aHalfDrawnScreenIsNotShown() {
@@ -270,6 +468,24 @@ private slots:
         QVERIFY(!quick.emulator.update(state));
         QTest::qWait(Emulator::longestHold.count() + 20);
         QVERIFY(quick.emulator.update(state));
+        ghostty_render_state_free(state);
+    }
+
+    void screensDrawnWithoutAPause() {
+        // The next begins as soon as one is done, so whenever the window looks one is half drawn.
+        GhosttyRenderState state = nullptr;
+        ghostty_render_state_new(nullptr, &state);
+        Running running("printf '\\033[?2026h'; while :; do printf 'half'; sleep 0.02;"
+                        "printf ' done\\r\\033[?2026l\\033[?2026h'; done");
+        QTRY_VERIFY(running.text().contains("done"));
+        QElapsedTimer timer;
+        timer.start();
+        int shown = 0, looks = 0;
+        for (; timer.elapsed() < 1500; ++looks) {
+            shown += running.emulator.update(state);
+            QTest::qWait(8);
+        }
+        QVERIFY2(shown >= 5 && shown < looks / 2, qPrintable(QString("%1 of %2").arg(shown).arg(looks)));
         ghostty_render_state_free(state);
     }
 };

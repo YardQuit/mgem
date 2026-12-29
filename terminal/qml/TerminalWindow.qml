@@ -3,7 +3,8 @@ import QtQuick
 import Mgem.Toolkit
 
 /*!
-    A window with a terminal. The program in it starts with the window. Font and size are those of the Theme.
+    A window with a terminal. The program in it starts with the window. Before the window closes while a program
+    runs, it asks.
 */
 FrameWindow {
     id: window
@@ -13,7 +14,11 @@ FrameWindow {
     /*! The folder it starts in. */
     property string folder: "/"
     /*! The 16 colours that programs choose from. */
-    property alias palette: terminal.palette
+    property alias colours: terminal.colours
+
+    /*! The font of the terminal and its size in pixels. */
+    property alias fontFamily: terminal.fontFamily
+    property alias fontSize: terminal.fontSize
 
     /*! The window is done: closed, or its program has ended. */
     signal finished
@@ -22,8 +27,24 @@ FrameWindow {
     flickable: scroll
     implicitWidth: Math.ceil(80 * terminal.cell.width) + 2 * terminal.margin + 21
     implicitHeight: Math.ceil(24 * terminal.cell.height) + 2 * terminal.margin + Theme.fontSize + 35
-    onCloseRequested: finished()
-    onClosed: finished()
+    onCloseRequested: leave()
+    // Closed from outside, such as by a key of the desktop.
+    // It is gone then, though its property says otherwise, and comes back when it has to ask.
+    onClosed: {
+        visible = false;
+        Qt.callLater(leave);
+    }
+
+    /*! Closes the window, and asks first when that would end a program. */
+    function leave() {
+        const name = terminal.running();
+        if (name === null)
+            return finished();
+        visible = true;
+        closing.text = (name ? qsTr("\"%1\" is still running.").arg(name) : qsTr("A program is still running."))
+            + "\n\n" + qsTr("It ends if the window is closed, and what it has not saved is lost.");
+        closing.visible = true;
+    }
 
     // Only counts rows for the scroll bar. The terminal draws those in view, wherever that is among very many.
     Flickable {
@@ -59,6 +80,7 @@ FrameWindow {
         }
         onPasteRefused: question.visible = true
         onFinished: (status, problem) => {
+            closing.visible = false;
             if (!problem)
                 return window.finished();
             failure.text = qsTr("The program could not be started: %1").arg(problem);
@@ -68,6 +90,9 @@ FrameWindow {
 
     Shortcut { sequence: "Ctrl+Shift+C"; onActivated: terminal.copy() }
     Shortcut { sequence: "Ctrl+Shift+V"; onActivated: terminal.paste() }
+    Shortcut { sequence: "Shift+Ins"; onActivated: terminal.paste(true) }
+    Shortcut { sequence: "Ctrl+Shift+A"; onActivated: terminal.selectAll() }
+    Shortcut { sequence: "Ctrl+Shift+W"; onActivated: window.leave() }
     Shortcut { sequence: "Shift+PgUp"; onActivated: terminal.scrollBy(1 - terminal.visibleRows) }
     Shortcut { sequence: "Shift+PgDown"; onActivated: terminal.scrollBy(terminal.visibleRows - 1) }
 
@@ -77,7 +102,14 @@ FrameWindow {
         text: qsTr("The text on the clipboard has several lines or hidden signs. "
             + "Pasted here, it can run commands at once.")
         answer: qsTr("Paste")
-        onAnswered: terminal.paste(true)
+        onAnswered: terminal.pasteAnyway()
+    }
+
+    Question {
+        id: closing
+        title: qsTr("Close the terminal")
+        answer: qsTr("Close")
+        onAnswered: window.finished()
     }
 
     Label {

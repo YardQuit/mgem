@@ -83,30 +83,37 @@ GhosttyKey physicalKey(const QKeyEvent& key) {
 
 } // namespace
 
-void describeKey(GhosttyKeyEvent event, const QKeyEvent& key, QByteArray& text) {
-    const auto held = key.modifiers();
+GhosttyMods toMods(Qt::KeyboardModifiers held) {
     GhosttyMods mods = 0;
     for (const auto& [modifier, bit] : {std::pair{Qt::ShiftModifier, GHOSTTY_MODS_SHIFT},
              {Qt::ControlModifier, GHOSTTY_MODS_CTRL}, {Qt::AltModifier, GHOSTTY_MODS_ALT},
              {Qt::MetaModifier, GHOSTTY_MODS_SUPER}})
         if (held & modifier)
             mods |= bit;
+    return mods;
+}
+
+void describeKey(GhosttyKeyEvent event, const QKeyEvent& key, char32_t plain, QByteArray& text) {
+    const auto held = key.modifiers();
+    const GhosttyMods mods = toMods(held);
 
     // The library wants the letter itself and works out what Ctrl makes of it. Qt gives the result.
     QString typed = key.text();
     const bool letter = key.key() > 0x20 && key.key() < Qt::Key_Escape;
-    const QString plain = letter ? QString::fromUcs4(reinterpret_cast<const char32_t*>(std::array{key.key()}.data()), 1)
+    const QString named = letter ? QString::fromUcs4(reinterpret_cast<const char32_t*>(std::array{key.key()}.data()), 1)
                                  : key.key() == Qt::Key_Space ? QStringLiteral(" ") : QString();
+    // Qt names a key by what it gives with Shift: 1 is ! then.
+    const QString bare = letter && plain ? QString::fromUcs4(&plain, 1) : named.toLower();
     if (typed.isEmpty() || typed[0].unicode() < 0x20 || typed[0].unicode() == 0x7f)
-        typed = held & Qt::ShiftModifier ? plain : plain.toLower();
+        typed = held & Qt::ShiftModifier ? named : bare;
     text = typed.toUtf8();
 
     ghostty_key_event_set_action(event, key.type() == QEvent::KeyRelease ? GHOSTTY_KEY_ACTION_RELEASE
             : key.isAutoRepeat() ? GHOSTTY_KEY_ACTION_REPEAT : GHOSTTY_KEY_ACTION_PRESS);
     ghostty_key_event_set_key(event, physicalKey(key));
     ghostty_key_event_set_mods(event, mods);
-    ghostty_key_event_set_consumed_mods(event, typed != plain.toLower() ? mods & GHOSTTY_MODS_SHIFT : 0);
+    ghostty_key_event_set_consumed_mods(event, typed != bare ? mods & GHOSTTY_MODS_SHIFT : 0);
     ghostty_key_event_set_utf8(event, {reinterpret_cast<const uint8_t*>(text.constData()), size_t(text.size())});
-    const auto lower = plain.toLower().toUcs4();
-    ghostty_key_event_set_unshifted_codepoint(event, lower.isEmpty() ? 0 : lower[0]);
+    const auto sign = bare.toUcs4();
+    ghostty_key_event_set_unshifted_codepoint(event, sign.isEmpty() ? 0 : sign[0]);
 }

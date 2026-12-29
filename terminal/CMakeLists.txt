@@ -12,6 +12,8 @@ endif()
 add_compile_options(-Wall -Wextra)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Quick Test)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(keyboard REQUIRED IMPORTED_TARGET wayland-client xkbcommon)
 qt_standard_project_setup(REQUIRES 6.8)
 # Built by library/build.sh, whose folder is given in CMAKE_PREFIX_PATH.
 find_package(ghostty-vt REQUIRED CONFIG)
@@ -39,10 +41,10 @@ qt_add_qml_module(mgem-terminal
     PLUGIN_TARGET mgem-terminal
     OUTPUT_DIRECTORY ${MODULE_FOLDER}
     NO_CACHEGEN
-    SOURCES src/Glyphs.cpp src/Grid.cpp src/TerminalItem.cpp src/TerminalItem.hpp
+    SOURCES src/Glyphs.cpp src/Grid.cpp src/Layout.cpp src/Signs.cpp src/TerminalItem.cpp src/TerminalItem.hpp
     QML_FILES qml/TerminalWindow.qml)
 qt_add_resources(mgem-terminal shaders PREFIX /mgem/terminal BASE ${CMAKE_CURRENT_BINARY_DIR} FILES ${SHADERS})
-target_link_libraries(mgem-terminal PRIVATE emulator Qt6::Quick)
+target_link_libraries(mgem-terminal PRIVATE emulator Qt6::Quick PkgConfig::keyboard)
 # The library is ours alone, also in a process that loads another copy.
 target_link_options(mgem-terminal PRIVATE LINKER:--exclude-libs,ALL)
 
@@ -56,3 +58,10 @@ add_executable(emulator-test tests/emulator.cpp)
 set_target_properties(emulator-test PROPERTIES AUTOMOC ON)
 target_link_libraries(emulator-test PRIVATE emulator Qt6::Test)
 add_test(NAME emulator COMMAND emulator-test)
+
+# Needs a window, so tests/session.sh runs it.
+add_executable(item-test tests/item.cpp)
+set_target_properties(item-test PROPERTIES AUTOMOC ON)
+target_compile_definitions(item-test PRIVATE TERMINAL_IMPORT_PATH="${CMAKE_CURRENT_BINARY_DIR}/qml")
+target_link_libraries(item-test PRIVATE Qt6::Quick Qt6::Test)
+add_dependencies(item-test mgem-terminal)

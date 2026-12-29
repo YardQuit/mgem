@@ -3,6 +3,7 @@
 #include "Emulator.hpp"
 #include "Grid.hpp"
 
+#include <QBasicTimer>
 #include <QElapsedTimer>
 #include <QQuickItem>
 #include <QtQml/qqmlregistration.h>
@@ -21,7 +22,7 @@ class TerminalItem : public QQuickItem {
     /*! Colours of text and paper, and the 16 that programs choose from. */
     Q_PROPERTY(QColor foreground READ foreground WRITE setForeground NOTIFY lookChanged)
     Q_PROPERTY(QColor background READ background WRITE setBackground NOTIFY lookChanged)
-    Q_PROPERTY(QList<QColor> palette READ palette WRITE setPalette NOTIFY lookChanged)
+    Q_PROPERTY(QList<QColor> colours READ palette WRITE setPalette NOTIFY lookChanged)
     /*! Size of one cell. */
     Q_PROPERTY(QSizeF cell READ cell NOTIFY cellChanged)
     /*! The title the program gave its window, or empty. */
@@ -38,8 +39,18 @@ public:
     Q_INVOKABLE void start(const QStringList& command, const QString& folder);
     /*! Puts the selected text on the clipboard. */
     Q_INVOKABLE void copy();
-    /*! Pastes the clipboard. Text that could run commands is only told of by pasteRefused(), unless \a evenUnsafe. */
-    Q_INVOKABLE void paste(bool evenUnsafe = false);
+    /*!
+        Pastes the clipboard, or with \a chosen what was selected last with the mouse. Text that could run commands is
+        only told of by pasteRefused(); after that, pasteAnyway() pastes it.
+    */
+    Q_INVOKABLE void paste(bool chosen = false);
+    Q_INVOKABLE void pasteAnyway();
+    Q_INVOKABLE void selectAll() { emulator.selectAll(); }
+    /*!
+        Returns the name of the program that would end with the terminal, or null when that is only a shell waiting
+        for a command. The name comes from outside, and is empty when there is none.
+    */
+    Q_INVOKABLE QVariant running();
     /*! Scrolls by rows, down when positive. */
     Q_INVOKABLE void scrollBy(qreal rows) { emulator.scrollBy(qRound64(rows)); }
 
@@ -73,6 +84,7 @@ protected:
     void componentComplete() override;
     void geometryChange(const QRectF& now, const QRectF& before) override;
     void itemChange(ItemChange change, const ItemChangeData& data) override;
+    void timerEvent(QTimerEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void keyReleaseEvent(QKeyEvent* event) override;
     void inputMethodEvent(QInputMethodEvent* event) override;
@@ -82,13 +94,18 @@ protected:
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
+    void hoverMoveEvent(QHoverEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
 
 private:
     void refit();
     void follow();
     void changeColours();
+    void showCursor();
+    void hold(QBasicTimer& timer, bool wanted, std::chrono::milliseconds interval);
     QPoint cellAt(QPointF place) const;
+    void selectTo(QPointF place);
+    bool tellMouse(GhosttyMouseAction action, const QSinglePointEvent& event);
 
     Emulator emulator;
     QString family = QStringLiteral("monospace"), name;
@@ -97,11 +114,24 @@ private:
     CellFont font;
     qreal ratio = 1;
     TerminalView view;
+    TerminalCursor writing;
 
-    QPoint pressedCell;
+    // How long the cursor is shown or hidden when it blinks, and when it was last used.
+    QBasicTimer blink;
+    QElapsedTimer sinceUse;
+    bool cursorShown = true;
+    // What an input method has made so far.
+    QString unfinished;
+    QString refused;
+
     QPointF pressedAt;
     QElapsedTimer sincePress;
     int presses = 0;
     bool selecting = false;
+    // Whether the button held down was given to the program.
+    bool given = false;
+    // Scrolls while the mouse is held outside.
+    QBasicTimer pulling;
+    QPointF pulledTo;
     int wheelTurned = 0;
 };

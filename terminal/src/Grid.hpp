@@ -20,14 +20,20 @@ public:
         CellFont font;
         qreal ratio = 1;
         QColor foreground, background;
-        /** Whether the cursor is that of the window with the keyboard. */
-        bool active = false;
 
         bool operator==(const Look&) const = default;
     };
 
+    /** What is shown where the next letter goes. */
+    struct Writing {
+        /** Whether the window has the keyboard, and whether a blinking cursor is to be seen at the moment. */
+        bool active = false, shown = true;
+        /** What an input method has made so far, which is no text yet. */
+        QString unfinished;
+    };
+
     /** Draws again what changed. Returns false when the program wants to print more before it is shown. */
-    bool update(Emulator& emulator, const Look& look);
+    bool update(Emulator& emulator, const Look& look, const Writing& writing);
 
 private:
     // Where a corner is, in units of the window, and where in the image of the letters, in its pixels.
@@ -42,10 +48,12 @@ private:
     class Quads;
 
     void drawRow(int y);
-    void drawCursor();
+    void drawCursor(const Writing& writing);
+    void drawUnfinished(const QString& text, int x, int y);
+    void drawCursorShape(GhosttyCursorStyle shape, int x, int y, Cell cell);
     Cell readCell(int x, bool selected);
     void add(QRectF place, QRectF source, Colour ink, Colour paper);
-    void addCell(int x, int y, const Cell& cell);
+    bool addCell(int x, int y, const Cell& cell, Colour nextPaper = {}, bool beside = false);
     void addBlock(int x, int y, QRect part, Colour ink);
 
     QQuickWindow* window;

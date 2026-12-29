@@ -6,6 +6,7 @@
 #include <QKeyEvent>
 #include <QObject>
 #include <QPoint>
+#include <QPointerEvent>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -27,6 +28,14 @@ struct TerminalView {
     qint64 total = 0, first = 0, rows = 0;
 
     bool operator==(const TerminalView&) const = default;
+};
+
+/** Where the next letter goes, in cells of what is in view, and whether the program wants the place to blink. */
+struct TerminalCursor {
+    QPoint cell;
+    bool blinking = false;
+
+    bool operator==(const TerminalCursor&) const = default;
 };
 
 /**
@@ -51,26 +60,43 @@ public:
     void resize(TerminalSize size);
     void setColours(const TerminalColours& colours);
 
-    /** Sends a key as the program asks for keys at the moment. Returns whether it means anything to a terminal. */
-    bool sendKey(const QKeyEvent& event);
-    /** Sends text that was typed in another way, such as with an input method. */
+    /**
+     * Sends a key as the program asks for keys at the moment. Returns whether it means anything to a terminal. Plain
+     * is the sign the key gives without Shift, or 0 when that is not known.
+     */
+    bool sendKey(const QKeyEvent& event, char32_t plain = 0);
+    /** Sends text that was typed in another way, such as with an input method, and does for the rest as a key does. */
     void sendText(const QByteArray& text);
     /** Pastes a text, unless it is unsafe: it could run commands, and the program does not ask for pastes marked. */
     Paste paste(const QByteArray& text, bool evenUnsafe);
     /** Tells a program that asked for it whether its window has the keyboard. */
     void sendFocus(bool focused);
-    /** Turns the wheel by lines, down when positive: scrolls, or sends keys to a program that fills the screen. */
-    void wheel(int lines);
+    /** Whether the program takes the mouse. With Shift it is the person's, unless the program asked for that too. */
+    bool takesMouse(Qt::KeyboardModifiers held);
+    /** Tells the program what the mouse did, at a place in pixels. Button is the one that changed, if one did. */
+    void sendMouse(GhosttyMouseAction action, GhosttyMouseButton button, const QSinglePointEvent& event, QPointF place);
+    /**
+     * Turns the wheel by lines, down when positive: tells the program, sends it keys when it fills the screen, or
+     * scrolls.
+     */
+    void wheel(int lines, const QSinglePointEvent& event, QPointF place);
 
     void scrollTo(qint64 row);
     void scrollBy(qint64 rows);
     /** Returns what is in view. The next changed() comes only after this was called. */
     TerminalView view();
+    TerminalCursor cursor();
 
-    /** Selects from one cell to another, both included. Their rows count from the start of the scrollback. */
-    void select(QPoint from, QPoint to, Unit unit);
+    /** Starts to select at a cell of what is in view, and forgets what was selected. */
+    void startSelection(QPoint cell, Unit unit);
+    /** Selects from where it started to another cell, both included, wherever the first has scrolled to. */
+    void extendSelection(QPoint cell);
+    void selectAll();
     void clearSelection();
     QString selectedText();
+
+    /** The name of the program in front, when that is another than a shell waiting for a command. */
+    std::optional<QString> running();
 
     /** The title the program gave, on one line and of a bounded length. */
     QString title();
@@ -78,7 +104,7 @@ public:
     static constexpr std::chrono::milliseconds longestHold{150};
     /**
      * Brings a render state up to date. Returns false when the program asked for its screen not to be shown until
-     * it has printed more.
+     * it has printed more, or there is no memory for it.
      */
     bool update(GhosttyRenderState state);
 
@@ -99,12 +125,19 @@ private:
     void showPrompt();
     void scroll(GhosttyTerminalScrollViewport where);
     bool mode(GhosttyMode mode);
+    GhosttyPoint pointAt(QPoint cell) const;
+    GhosttySelection around(const GhosttyGridRef& cell) const;
     void announce();
     void set(GhosttyTerminalOption option, const void* value) { ghostty_terminal_set(terminal, option, value); }
 
     GhosttyTerminal terminal = nullptr;
     GhosttyKeyEncoder encoder = nullptr;
     GhosttyKeyEvent keyEvent = nullptr;
+    GhosttyMouseEncoder mouseEncoder = nullptr;
+    GhosttyMouseEvent mouseEvent = nullptr;
+    int wheelTurned = 0;
+    GhosttyTrackedGridRef anchor = nullptr;
+    Unit unit = Unit::Cell;
     std::unique_ptr<Pty> pty;
     TerminalSize size;
     bool dark = false;
@@ -113,7 +146,9 @@ private:
     std::atomic<int> waiting = 0;
     std::atomic<bool> announced = false;
     std::atomic<bool> titled = false;
-    std::optional<std::chrono::steady_clock::time_point> held;
+    // Whether the program asks for its screen not to be shown, and since when no picture was, once it has.
+    bool held = false;
+    std::optional<std::chrono::steady_clock::time_point> hiddenSince;
 
     std::mutex outbox;
     QByteArray queued;

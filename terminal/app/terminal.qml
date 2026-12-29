@@ -17,7 +17,9 @@ ShellRoot {
         corner: mode.corner
         command: (Quickshell.env("MGEM_TERMINAL_COMMAND") ?? "").split("\x1f").slice(0, -1)
         folder: Quickshell.env("PWD") ?? "/"
-        palette: Colours.terminal(settings.colours)
+        fontFamily: settings.values.terminalFont || settings.values.font
+        fontSize: settings.values.terminalFontSize || settings.values.fontSize
+        colours: Colours.terminal(settings.colours)
         onFinished: Qt.quit()
     }
 }

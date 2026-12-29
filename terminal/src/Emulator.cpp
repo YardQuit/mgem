@@ -6,6 +6,7 @@
 #include <cerrno>
 #include <poll.h>
 #include <sys/eventfd.h>
+#include <sys/prctl.h>
 #include <unistd.h>
 
 using namespace std::chrono_literals;
@@ -18,13 +19,22 @@ constexpr size_t scrollbackBytes = 256 << 20;
 constexpr qsizetype mostReplies = 1 << 20;
 constexpr size_t longestTitle = 256;
 constexpr size_t longestString = 64 << 10;
-// How much is read before others get their turn.
+// A program that takes the wheel moves about this much at each of its steps.
+constexpr int linesOfOneStep = 3;
+// How much is read at once, and how much of it is worked on before the window gets its turn. Letters with many accents
+// take the library a hundred times as long as plain ones.
 constexpr size_t blockLength = 128 << 10;
+constexpr size_t pieceLength = 16 << 10;
 // More than the kernel keeps of what was printed and not yet read.
 constexpr int blocksAfterTheEnd = 8;
 
 GhosttyColorRgb toRgb(const QColor& colour) {
     return {uint8_t(colour.red()), uint8_t(colour.green()), uint8_t(colour.blue())};
+}
+
+// Returns a text without line ends, and without what turns the direction of the text around it.
+QString printable(QString text) {
+    return text.removeIf([](QChar c) { return !c.isPrint() && !c.isSurrogate(); });
 }
 
 GhosttyString toString(std::string_view text) {
@@ -50,7 +60,9 @@ private:
 Emulator::Emulator(QObject* parent) : QObject(parent) {
     if (ghostty_terminal_new(nullptr, &terminal, size.columns, size.rows) != GHOSTTY_SUCCESS
         || ghostty_key_encoder_new(nullptr, &encoder) != GHOSTTY_SUCCESS
-        || ghostty_key_event_new(nullptr, &keyEvent) != GHOSTTY_SUCCESS)
+        || ghostty_key_event_new(nullptr, &keyEvent) != GHOSTTY_SUCCESS
+        || ghostty_mouse_encoder_new(nullptr, &mouseEncoder) != GHOSTTY_SUCCESS
+        || ghostty_mouse_event_new(nullptr, &mouseEvent) != GHOSTTY_SUCCESS)
         qFatal("no memory for a terminal");
 
     // Of what a program may ask, this is all that is answered or done. The clipboard, notifications, the window's
@@ -66,7 +78,11 @@ Emulator::Emulator(QObject* parent) : QObject(parent) {
             emit static_cast<Emulator*>(self)->titleChanged();
     }));
     set(GHOSTTY_TERMINAL_OPT_RENDER_HOLD, reinterpret_cast<const void*>(+[](GhosttyTerminal, void* self, bool held) {
-        static_cast<Emulator*>(self)->held = held ? std::optional(std::chrono::steady_clock::now()) : std::nullopt;
+        auto& emulator = *static_cast<Emulator*>(self);
+        emulator.held = held;
+        // A program may begin the next before the last was shown, and so on without end: then the time goes on.
+        if (held && !emulator.hiddenSince)
+            emulator.hiddenSince = std::chrono::steady_clock::now();
     }));
     set(GHOSTTY_TERMINAL_OPT_COLOR_SCHEME, reinterpret_cast<const void*>(+[](GhosttyTerminal, void* self,
         GhosttyColorScheme* scheme) {
@@ -76,6 +92,17 @@ Emulator::Emulator(QObject* parent) : QObject(parent) {
     set(GHOSTTY_TERMINAL_OPT_XTVERSION, reinterpret_cast<const void*>(+[](GhosttyTerminal, void*) {
         return toString("mgem-terminal");
     }));
+
+    // Moving the mouse inside one cell tells a program nothing.
+    const bool yes = true;
+    ghostty_mouse_encoder_set(mouseEncoder, GHOSTTY_MOUSE_ENCODER_OPT_TRACK_LAST_CELL, &yes);
+    // For a program that asks for the usual cursor, and before any does.
+    const GhosttyTerminalModeConfig blinking{GHOSTTY_MODE_CURSOR_BLINKING, true};
+    set(GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK, &yes);
+    set(GHOSTTY_TERMINAL_OPT_MODE_DEFAULT, &blinking);
+    // A letter made of several code points, as a flag is, takes the room of one. Also after a reset.
+    const GhosttyTerminalModeConfig whole{GHOSTTY_MODE_GRAPHEME_CLUSTER, true};
+    set(GHOSTTY_TERMINAL_OPT_MODE_DEFAULT, &whole);
 
     const uint64_t noPictures = 0;
     set(GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT, &noPictures);
@@ -94,6 +121,9 @@ Emulator::~Emulator() {
     if (wake >= 0)
         close(wake);
     pty.reset();
+    ghostty_tracked_grid_ref_free(anchor);
+    ghostty_mouse_event_free(mouseEvent);
+    ghostty_mouse_encoder_free(mouseEncoder);
     ghostty_key_event_free(keyEvent);
     ghostty_key_encoder_free(encoder);
     ghostty_terminal_free(terminal);
@@ -107,6 +137,9 @@ std::error_code Emulator::start(const std::vector<std::string>& command, const s
     if (!started)
         return started.error();
     pty = std::move(*started);
+    // What was on the screen must not end up in what a crash leaves on the disk. The program has that as before, as a
+    // process gets it back when it becomes another program.
+    prctl(PR_SET_DUMPABLE, 0);
     reader = std::thread(&Emulator::read, this);
     return {};
 }
@@ -148,15 +181,15 @@ bool Emulator::readBlock() {
     while (length < block.size() && (got = ::read(pty->fd(), block.data() + length, block.size() - length)) > 0)
         length += size_t(got);
     const bool more = got > 0 || errno == EAGAIN || errno == EINTR;
-    if (length > 0) {
+    for (size_t at = 0; at < length; at += pieceLength) {
         for (int others; (others = waiting) > 0;)
             waiting.wait(others);
-        {
-            const std::lock_guard lock(library);
-            ghostty_terminal_vt_write(terminal, reinterpret_cast<const uint8_t*>(block.data()), length);
-        }
-        announce();
+        const std::lock_guard lock(library);
+        ghostty_terminal_vt_write(terminal, reinterpret_cast<const uint8_t*>(block.data() + at),
+            std::min(pieceLength, length - at));
     }
+    if (length > 0)
+        announce();
     return more;
 }
 
@@ -217,9 +250,9 @@ void Emulator::setColours(const TerminalColours& colours) {
     announce();
 }
 
-bool Emulator::sendKey(const QKeyEvent& event) {
+bool Emulator::sendKey(const QKeyEvent& event, char32_t plain) {
     QByteArray text;
-    describeKey(keyEvent, event, text);
+    describeKey(keyEvent, event, plain, text);
     std::array<uint8_t, 256> bytes;
     size_t length = 0;
     {
@@ -237,6 +270,7 @@ bool Emulator::sendKey(const QKeyEvent& event) {
 
 void Emulator::sendText(const QByteArray& text) {
     enqueue(text.constData(), size_t(text.size()), false);
+    showPrompt();
 }
 
 Emulator::Paste Emulator::paste(const QByteArray& text, bool evenUnsafe) {
@@ -274,7 +308,52 @@ bool Emulator::mode(GhosttyMode mode) {
     return ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_MODE, &found) == GHOSTTY_SUCCESS && found.value;
 }
 
-void Emulator::wheel(int lines) {
+bool Emulator::takesMouse(Qt::KeyboardModifiers held) {
+    const Turn turn(*this);
+    bool wanted = false, withShift = false;
+    ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING, &wanted);
+    ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_MOUSE_SHIFT_CAPTURE, &withShift);
+    return wanted && (withShift || !(held & Qt::ShiftModifier));
+}
+
+void Emulator::sendMouse(GhosttyMouseAction action, GhosttyMouseButton button, const QSinglePointEvent& event,
+    QPointF place) {
+    ghostty_mouse_event_set_action(mouseEvent, action);
+    if (button == GHOSTTY_MOUSE_BUTTON_UNKNOWN)
+        ghostty_mouse_event_clear_button(mouseEvent);
+    else
+        ghostty_mouse_event_set_button(mouseEvent, button);
+    ghostty_mouse_event_set_mods(mouseEvent, toMods(event.modifiers()));
+    ghostty_mouse_event_set_position(mouseEvent, {float(place.x()), float(place.y())});
+
+    const bool pressed = event.buttons() != Qt::NoButton;
+    auto room = GHOSTTY_INIT_SIZED(GhosttyMouseEncoderSize);
+    room.cell_width = std::max<uint32_t>(1, size.cellWidth);
+    room.cell_height = std::max<uint32_t>(1, size.cellHeight);
+    room.screen_width = size.columns * room.cell_width;
+    room.screen_height = size.rows * room.cell_height;
+    ghostty_mouse_encoder_set(mouseEncoder, GHOSTTY_MOUSE_ENCODER_OPT_ANY_BUTTON_PRESSED, &pressed);
+    ghostty_mouse_encoder_set(mouseEncoder, GHOSTTY_MOUSE_ENCODER_OPT_SIZE, &room);
+    {
+        const Turn turn(*this);
+        ghostty_mouse_encoder_set_from_terminal(mouseEncoder, terminal);
+    }
+    std::array<uint8_t, 128> bytes;
+    size_t length = 0;
+    if (ghostty_mouse_encoder_encode(mouseEncoder, mouseEvent, bytes.data(), bytes.size(), &length) == GHOSTTY_SUCCESS
+        && length > 0)
+        enqueue(reinterpret_cast<const char*>(bytes.data()), length, false);
+}
+
+void Emulator::wheel(int lines, const QSinglePointEvent& event, QPointF place) {
+    if (takesMouse(event.modifiers())) {
+        wheelTurned += lines;
+        // The library has the wheel as two more buttons, up and down.
+        const auto button = lines < 0 ? GHOSTTY_MOUSE_BUTTON_FOUR : GHOSTTY_MOUSE_BUTTON_FIVE;
+        for (; std::abs(wheelTurned) >= linesOfOneStep; wheelTurned -= lines < 0 ? -linesOfOneStep : linesOfOneStep)
+            sendMouse(GHOSTTY_MOUSE_ACTION_PRESS, button, event, place);
+        return;
+    }
     bool keys, cursorKeys;
     {
         const Turn turn(*this);
@@ -286,7 +365,8 @@ void Emulator::wheel(int lines) {
     if (!keys)
         return scrollBy(lines);
     const QByteArray key = QByteArray("\x1b") + (cursorKeys ? 'O' : '[') + (lines > 0 ? 'B' : 'A');
-    sendText(key.repeated(std::abs(lines)));
+    const QByteArray sent = key.repeated(std::abs(lines));
+    enqueue(sent.constData(), size_t(sent.size()), false);
 }
 
 // Goes back to where is typed, without the selection. Draws nothing when that is in view already: the answer to a
@@ -331,33 +411,74 @@ TerminalView Emulator::view() {
     return {qint64(bar.total), qint64(bar.offset), qint64(bar.len)};
 }
 
-void Emulator::select(QPoint from, QPoint to, Unit unit) {
+TerminalCursor Emulator::cursor() {
+    const Turn turn(*this);
+    uint16_t x = 0, y = 0;
+    GhosttyTerminalScrollbar bar{};
+    ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_CURSOR_X, &x);
+    ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_CURSOR_Y, &y);
+    ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar);
+    return {{x, y + int(bar.total - bar.len - bar.offset)}, mode(GHOSTTY_MODE_CURSOR_BLINKING)};
+}
+
+GhosttyPoint Emulator::pointAt(QPoint cell) const {
+    GhosttyPoint point{GHOSTTY_POINT_TAG_VIEWPORT, {}};
+    point.value.coordinate = {uint16_t(std::clamp(cell.x(), 0, size.columns - 1)),
+        uint32_t(std::clamp(cell.y(), 0, size.rows - 1))};
+    return point;
+}
+
+// What one cell is widened to; itself where there is no word.
+GhosttySelection Emulator::around(const GhosttyGridRef& cell) const {
+    GhosttySelection found{cell, cell, false};
+    if (unit == Unit::Word) {
+        auto options = GHOSTTY_INIT_SIZED(GhosttyTerminalSelectWordOptions);
+        options.ref = cell;
+        ghostty_terminal_select_word(terminal, &options, &found);
+    } else if (unit == Unit::Line) {
+        auto options = GHOSTTY_INIT_SIZED(GhosttyTerminalSelectLineOptions);
+        options.ref = cell;
+        ghostty_terminal_select_line(terminal, &options, &found);
+    }
+    return found;
+}
+
+void Emulator::startSelection(QPoint cell, Unit wanted) {
+    clearSelection();
+    const Turn turn(*this);
+    unit = wanted;
+    ghostty_tracked_grid_ref_free(std::exchange(anchor, nullptr));
+    ghostty_terminal_grid_ref_track(terminal, pointAt(cell), &anchor);
+}
+
+void Emulator::extendSelection(QPoint cell) {
     {
         const Turn turn(*this);
-        bool whole = true;
-        const auto at = [&](QPoint cell) {
-            GhosttyPoint point{GHOSTTY_POINT_TAG_SCREEN, {}};
-            point.value.coordinate = {uint16_t(std::clamp(cell.x(), 0, size.columns - 1)),
-                uint32_t(std::max(0, cell.y()))};
-            GhosttyGridRef found{};
-            whole &= ghostty_terminal_grid_ref(terminal, point, &found) == GHOSTTY_SUCCESS;
-            // What one cell is widened to; itself where there is no word.
-            GhosttySelection around{found, found, false};
-            if (unit == Unit::Word) {
-                auto options = GHOSTTY_INIT_SIZED(GhosttyTerminalSelectWordOptions);
-                options.ref = found;
-                ghostty_terminal_select_word(terminal, &options, &around);
-            } else if (unit == Unit::Line) {
-                auto options = GHOSTTY_INIT_SIZED(GhosttyTerminalSelectLineOptions);
-                options.ref = found;
-                ghostty_terminal_select_line(terminal, &options, &around);
-            }
-            return around;
-        };
-        const auto first = at(from), last = at(to);
-        const bool forward = from.y() < to.y() || (from.y() == to.y() && from.x() <= to.x());
+        GhosttyGridRef from{}, to{};
+        GhosttyPointCoordinate start{}, end{};
+        // Where it started may have left the scrollback since, or be in the other of the two screens. The library
+        // ends the process when it is given a selection that is not all in the screen in use.
+        if (!anchor || ghostty_tracked_grid_ref_snapshot(anchor, &from) != GHOSTTY_SUCCESS
+            || ghostty_terminal_grid_ref(terminal, pointAt(cell), &to) != GHOSTTY_SUCCESS
+            || ghostty_terminal_point_from_grid_ref(terminal, &from, GHOSTTY_POINT_TAG_SCREEN, &start)
+                != GHOSTTY_SUCCESS
+            || ghostty_terminal_point_from_grid_ref(terminal, &to, GHOSTTY_POINT_TAG_SCREEN, &end) != GHOSTTY_SUCCESS)
+            return;
+        const auto first = around(from), last = around(to);
+        const bool forward = start.y < end.y || (start.y == end.y && start.x <= end.x);
         const GhosttySelection selection{forward ? first.start : first.end, forward ? last.end : last.start, false};
-        set(GHOSTTY_TERMINAL_OPT_SELECTION, whole ? &selection : nullptr);
+        set(GHOSTTY_TERMINAL_OPT_SELECTION, &selection);
+    }
+    announce();
+}
+
+void Emulator::selectAll() {
+    {
+        const Turn turn(*this);
+        GhosttySelection selection{};
+        if (ghostty_terminal_select_all(terminal, &selection) != GHOSTTY_SUCCESS)
+            return;
+        set(GHOSTTY_TERMINAL_OPT_SELECTION, &selection);
     }
     announce();
 }
@@ -381,15 +502,21 @@ QString Emulator::selectedText() {
         || ghostty_formatter_terminal_new(nullptr, &formatter, terminal) != GHOSTTY_SUCCESS)
         return {};
     const bool unwrapped = true;
-    ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_UNWRAP, &unwrapped);
-    ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_SELECTION, &selection);
     uint8_t* text = nullptr;
     size_t length = 0;
-    ghostty_formatter_format_alloc(formatter, nullptr, &text, &length);
+    // Without the selection it would give all there is.
+    if (ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_UNWRAP, &unwrapped) == GHOSTTY_SUCCESS
+        && ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_SELECTION, &selection) == GHOSTTY_SUCCESS)
+        ghostty_formatter_format_alloc(formatter, nullptr, &text, &length);
     ghostty_formatter_free(formatter);
     const QString found = QString::fromUtf8(reinterpret_cast<const char*>(text), qsizetype(length));
     ghostty_free(nullptr, text, length);
     return found;
+}
+
+std::optional<QString> Emulator::running() {
+    const auto name = pty ? pty->foreground() : std::nullopt;
+    return name ? std::optional(printable(QString::fromUtf8(*name))) : std::nullopt;
 }
 
 QString Emulator::title() {
@@ -402,15 +529,16 @@ QString Emulator::title() {
             found = QString::fromUtf8(reinterpret_cast<const char*>(given.ptr),
                 qsizetype(std::min(given.len, longestTitle)));
     }
-    // No line ends, and nothing that turns the direction of the text around it.
-    found.removeIf([](QChar c) { return !c.isPrint() && !c.isSurrogate(); });
-    return found;
+    return printable(found);
 }
 
 bool Emulator::update(GhosttyRenderState state) {
     const Turn turn(*this);
-    if (held && std::chrono::steady_clock::now() - *held < Emulator::longestHold)
+    const auto now = std::chrono::steady_clock::now();
+    if (held && hiddenSince && now - *hiddenSince < longestHold)
         return false;
-    ghostty_render_state_update(state, terminal);
+    if (ghostty_render_state_update(state, terminal) != GHOSTTY_SUCCESS)
+        return false;
+    hiddenSince = held ? std::optional(now) : std::nullopt;
     return true;
 }

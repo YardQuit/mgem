@@ -4,6 +4,7 @@
 # Checks the terminal's window: typing, what is shown, its size, copying and pasting, and that the window and its
 # shell end together. Runs inside a session on a screen of 1280 x 720 at scale 1, started by "terminal/dev session",
 # which gives it "point", "click", "drag" and "type".
+#   session.sh [item-test]     with the test of what is drawn, which the build makes
 set -uo pipefail
 failed=0
 [ -e /run/.containerenv ] || { echo "This types into windows, so it runs only in the container." >&2; exit 2; }
@@ -36,11 +37,15 @@ wanted = bytes(map(int, sys.argv[1:]))
 print(sum(data[i:i + 3] == wanted for i in range(0, len(data), 3)))' "$@"
 }
 
+# The shell and the settings here are not those of a person.
+HOME="$(mktemp -d)"; export HOME; mkdir -p ~/.config/mgem
+unset XDG_CONFIG_HOME XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME
 # Bash asks for pastes to be marked, and then none is refused.
-printf "PS1='$ '; bind 'set enable-bracketed-paste off'\n" > /tmp/startup
-mgem-terminal bash --noprofile --rcfile /tmp/startup > /tmp/terminal.log 2>&1 &
+printf "PS1='$ '; bind 'set enable-bracketed-paste off'\n" >> ~/.bashrc
+mgem-terminal bash > /tmp/terminal.log 2>&1 &
 until_so opened; sleep 1.5
-read -r x y wide high < <(window '[.at[], .size[]] | @tsv')
+place() { read -r x y wide high < <(window '[.at[], .size[]] | @tsv'); }
+place
 
 enter 'echo $$ > /tmp/shell; stty size > /tmp/size'
 until_so [ -s /tmp/size ]
@@ -60,6 +65,12 @@ left=$((x + 8)) line=$((y + 30 + 7 + 22 * 17 + 8))
 drag "$left" "$line" $((left + 4 * 8 + 4)) "$line"
 type -M ctrl -M shift -k c -m shift -m ctrl
 check "what is selected is copied" "$(wl-paste --no-newline)" first
+
+# What the mouse selected is pasted by its middle button.
+enter "clear; echo echo middle"; sleep 0.3
+drag "$left" $((y + 45)) $((left + 10 * 8 + 4)) $((y + 45))
+click middle; enter ' > /tmp/middle'; until_so [ -s /tmp/middle ]
+check "the middle button pastes what the mouse selected" "$(cat /tmp/middle 2>&1)" middle
 
 printf 'echo pasted > /tmp/pasted' | wl-copy
 type -M ctrl -M shift -k v -m shift -m ctrl; type -k Return
@@ -88,6 +99,15 @@ check "three notches of the wheel bring nine lines" "$(pixels 200 10 90)" $((2 *
 type x; type -k BackSpace; sleep 0.3
 check "typing goes to the prompt again" "$(pixels 200 10 90)" 0
 
+enter "clear; printf '\\033[41m%10s\\033[0m\\n' ''"
+sleep 0.3; light="$(grim -g "$((x + 20)),$((y + 40)) 1x1" -t ppm - | tail -c 3 | od -An -tx1)"
+echo '{ "dark": true }' > ~/.config/mgem/settings.json; sleep 1.5
+dark="$(grim -g "$((x + 20)),$((y + 40)) 1x1" -t ppm - | tail -c 3 | od -An -tx1)"
+check "its colours follow the theme while it is open" "$([ "$light" != "$dark" ] && echo other)" other
+check "and so does its paper" "$(grim -g "$((x + 300)),$((y + 300)) 1x1" -t ppm - | tail -c 3 | od -An -tu1 |
+    awk '{ print ($1 + $2 + $3 < 300) }')" 1
+echo '{}' > ~/.config/mgem/settings.json; sleep 1.5
+
 rm /tmp/size
 hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "maximized" })' > /dev/null; sleep 1
 enter 'stty size > /tmp/size'; until_so [ -s /tmp/size ]
@@ -102,11 +122,16 @@ enter 'sleep 1000 & exit'
 until_so closed
 check "the window goes with its shell" "$(windows)" 0
 
-mgem-terminal bash --noprofile --rcfile /tmp/startup >> /tmp/terminal.log 2>&1 &
+mgem-terminal bash >> /tmp/terminal.log 2>&1 &
 program=$!
 until_so opened; sleep 1.5
 rm /tmp/shell; enter 'echo $$ > /tmp/shell; sleep 1000'; until_so [ -s /tmp/shell ]
-hyprctl dispatch 'hl.dsp.window.close()' > /dev/null
+hyprctl dispatch 'hl.dsp.window.close()' > /dev/null; sleep 1
+check "a window with a running program asks before it closes" \
+    "$(windows) $(gone "$(cat /tmp/shell)" || echo runs)" "2 runs"
+type -k Escape; sleep 0.5
+check "and stays when that is refused" "$(windows) $(gone "$(cat /tmp/shell)" || echo runs)" "1 runs"
+place; point $((x + 15)) $((y + 14)); click; sleep 1.5; type -k Return
 until_so gone "$(cat /tmp/shell)" && until_so gone "$program"
 check "the shell goes with its window" $? 0
 
@@ -117,5 +142,13 @@ hyprctl dispatch 'hl.dsp.window.close()' > /dev/null
 until_so closed
 check "and that window can be closed" "$(windows)" 0
 
-check "nothing complained" "$(grep -E 'WARN|ERROR|rror:' /tmp/terminal.log | grep -v -i locale)" ""
+mgem-terminal bash > /dev/null 2>&1 &
+until_so opened; sleep 1.5
+hyprctl dispatch 'hl.dsp.window.close()' > /dev/null; until_so closed
+check "a shell that waits for a command is not asked about" "$(windows)" 0
+
+[ $# -eq 0 ] || { "$1" > /tmp/item.log; check "what is drawn is right" $? 0; grep -A3 'FAIL!' /tmp/item.log; }
+# Qt complains itself of the order in which two windows pass on the text input.
+check "nothing complained" \
+    "$(grep -E 'WARN|ERROR|rror:' /tmp/terminal.log | grep -v -i -e locale -e wayland.textinput)" ""
 exit "$failed"

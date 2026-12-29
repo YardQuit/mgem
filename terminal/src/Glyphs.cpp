@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Glyphs.hpp"
+#include "Signs.hpp"
 
 #include <QGlyphRun>
 #include <QPainter>
@@ -12,7 +13,6 @@
 namespace {
 
 constexpr int firstSide = 1024, largestSide = 4096;
-constexpr uint8_t wideKey = 0x40, lineKey = 0x80;
 
 } // namespace
 
@@ -47,6 +47,8 @@ void Glyphs::restart() {
     }
     pictures.fill(Qt::transparent);
     known.clear();
+    composed.clear();
+    lines.fill({});
     ascii.fill({});
     // The first cell is the white one.
     QPainter(&pictures).fillRect(QRect({}, look.cell), Qt::white);
@@ -74,52 +76,71 @@ QPoint Glyphs::place(int cells) {
     return found;
 }
 
-Glyphs::Glyph Glyphs::letter(const QString& text, uint8_t style, bool wide) {
-    std::optional<Glyph>* simple = text.size() == 1 && text[0].unicode() < 128 && !wide
-        ? &ascii[text[0].unicode() * 4 + style] : nullptr;
-    if (simple && *simple)
-        return **simple;
-    const Key key(text, wide ? style | wideKey : style);
-    if (!simple)
-        if (const auto found = known.constFind(key); found != known.cend())
-            return *found;
+// Draws a letter by itself: with an image as large as its cells, nothing gets into its neighbours.
+QImage Glyphs::draw(const Letter& letter, uint8_t style, Room room) const {
+    const auto blank = [&](int cells) {
+        QImage picture(QSize(cells * look.cell.width(), look.cell.height()), QImage::Format_ARGB32_Premultiplied);
+        picture.fill(Qt::transparent);
+        return picture;
+    };
+    if (letter.whole.isEmpty()) {
+        QImage picture = blank(1);
+        QPainter painter(&picture);
+        if (drawSign(painter, letter.first, look.cell, look.line))
+            return picture;
+    }
 
-    const int cells = wide ? 2 : 1;
-    const QSize room(cells * look.cell.width(), look.cell.height());
     QFont font = look.font;
     font.setBold(style & Bold);
     font.setItalic(style & Italic);
-    QTextLayout layout(text, font);
+    QTextLayout layout(letter.whole.isEmpty() ? QString::fromUcs4(&letter.first, 1) : letter.whole, font);
     layout.beginLayout();
     const QTextLine line = layout.createLine();
     layout.endLayout();
 
-    Glyph made;
-    made.at = place(cells);
-    // Drawn by itself first: with an image as large as its cell, nothing gets into its neighbours.
-    QImage picture(room, QImage::Format_ARGB32_Premultiplied);
-    picture.fill(Qt::transparent);
-    {
-        QPainter painter(&picture);
-        painter.setPen(Qt::white);
-        // The layout was made with whole pixels; its fonts are drawn at the size meant.
-        const qreal exact = look.size / font.pixelSize(), width = line.horizontalAdvance() * exact;
-        // Letters of another font, such as pictures of faces, can be wider than their cells.
-        const qreal scale = width > room.width() + 1 ? room.width() / width : 1;
-        for (QGlyphRun run : layout.glyphRuns()) {
-            QRawFont raw = run.rawFont();
-            raw.setPixelSize(raw.pixelSize() * exact * scale);
-            run.setRawFont(raw);
-            auto places = run.positions();
-            for (auto& place : places)
-                place = QPointF(place.x(), place.y() - line.ascent()) * exact * scale;
-            run.setPositions(places);
-            painter.drawGlyphRun(QPointF(0, look.baseline), run);
-        }
+    // The layout was made with whole pixels; its fonts are drawn at the size meant.
+    const qreal exact = look.size / font.pixelSize(), width = line.horizontalAdvance() * exact;
+    const int cell = look.cell.width();
+    QImage picture = blank(room == Room::Two || (room == Room::Icon && width > cell + 1) ? 2 : 1);
+    // Letters of another font, such as pictures of faces, can be wider than their cells. Narrower ones, as Chinese
+    // ones are, stand in the middle of theirs.
+    const qreal scale = width > picture.width() + 1 ? picture.width() / width : 1;
+    const qreal left = room == Room::Two ? std::max(0.0, std::round((picture.width() - width * scale) / 2)) : 0;
+    QPainter painter(&picture);
+    painter.setPen(Qt::white);
+    for (QGlyphRun run : layout.glyphRuns()) {
+        QRawFont raw = run.rawFont();
+        raw.setPixelSize(raw.pixelSize() * exact * scale);
+        run.setRawFont(raw);
+        auto places = run.positions();
+        for (auto& place : places)
+            place = QPointF(place.x(), place.y() - line.ascent()) * exact * scale;
+        run.setPositions(places);
+        painter.drawGlyphRun(QPointF(left, look.baseline), run);
     }
-    for (int y = 0; y < room.height() && !made.coloured; ++y) {
+    return picture;
+}
+
+Glyphs::Glyph Glyphs::letter(const Letter& letter, uint8_t style, Room room) {
+    const bool simple = letter.whole.isEmpty(), common = simple && letter.first < 128 && room == Room::One;
+    const quint64 key = quint64(letter.first) | quint64(style) << 32 | quint64(room) << 40;
+    if (common) {
+        if (const auto& found = ascii[letter.first * 4 + style])
+            return *found;
+    } else if (simple) {
+        if (const auto found = known.constFind(key); found != known.cend())
+            return *found;
+    } else if (const auto found = composed.constFind({letter.whole, key}); found != composed.cend()) {
+        return *found;
+    }
+
+    const QImage picture = draw(letter, style, room);
+    Glyph made;
+    made.cells = uint8_t(picture.width() / look.cell.width());
+    made.at = place(made.cells);
+    for (int y = 0; y < picture.height() && !made.coloured; ++y) {
         const auto* pixels = reinterpret_cast<const QRgb*>(picture.constScanLine(y));
-        made.coloured = std::any_of(pixels, pixels + room.width(), [](QRgb pixel) {
+        made.coloured = std::any_of(pixels, pixels + picture.width(), [](QRgb pixel) {
             return qRed(pixel) != qAlpha(pixel) || qGreen(pixel) != qAlpha(pixel) || qBlue(pixel) != qAlpha(pixel);
         });
     }
@@ -127,18 +148,19 @@ Glyphs::Glyph Glyphs::letter(const QString& text, uint8_t style, bool wide) {
     painter.setCompositionMode(QPainter::CompositionMode_Source);
     painter.drawImage(made.at, picture);
 
-    if (simple)
-        *simple = made;
-    else
+    if (common)
+        ascii[letter.first * 4 + style] = made;
+    else if (simple)
         known.insert(key, made);
+    else
+        composed.insert({letter.whole, key}, made);
     return made;
 }
 
 Glyphs::Glyph Glyphs::underline(Line kind) {
-    const Key key(QString(), lineKey | uint8_t(kind));
-    if (const auto found = known.constFind(key); found != known.cend())
+    if (const auto& found = lines[size_t(kind)])
         return *found;
-    const Glyph made{place(1), false};
+    const Glyph made{place(1)};
     const int width = look.cell.width(), thick = look.line;
     QPainter painter(&pictures);
     painter.setClipRect(QRect(made.at, look.cell));
@@ -163,7 +185,7 @@ Glyphs::Glyph Glyphs::underline(Line kind) {
         bar(width - width / 3, look.underline, width / 3);
         break;
     case Line::Curly: {
-        const qreal high = 1.5 * thick, middle = look.cell.height() - high - thick / 2.0;
+        const qreal high = std::max(1.0, 0.75 * thick), middle = look.cell.height() - high - thick / 2.0;
         QPainterPath wave(QPointF(0, middle));
         wave.quadTo(width * 0.25, middle - 2 * high, width * 0.5, middle);
         wave.quadTo(width * 0.75, middle + 2 * high, width, middle);
@@ -172,6 +194,6 @@ Glyphs::Glyph Glyphs::underline(Line kind) {
         break;
     }
     }
-    known.insert(key, made);
+    lines[size_t(kind)] = made;
     return made;
 }

@@ -6,10 +6,12 @@
 #include <csignal>
 #include <cstdlib>
 #include <fcntl.h>
+#include <fstream>
 #include <pwd.h>
 #include <string_view>
 #include <sys/ioctl.h>
 #include <sys/pidfd.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <termios.h>
 #include <unistd.h>
@@ -30,6 +32,22 @@ std::vector<char*> pointers(const std::vector<std::string>& strings) {
         found.push_back(const_cast<char*>(string.c_str()));
     found.push_back(nullptr);
     return found;
+}
+
+std::string_view nameOf(std::string_view path) {
+    return path.substr(path.rfind('/') + 1);
+}
+
+// Whether a command is a shell for a person, by the list of the system's shells. With a file or a command to run it
+// is not.
+bool isShell(const std::vector<std::string>& command) {
+    bool found = false;
+    setusershell();
+    while (const char* shell = getusershell())
+        found |= nameOf(shell) == nameOf(command[0]);
+    endusershell();
+    return found && std::all_of(command.begin() + 1, command.end(),
+        [](const std::string& word) { return word.starts_with('-') && word != "-c"; });
 }
 
 // What the new process does until it is the program. Between fork and exec only system calls are safe, as another
@@ -117,14 +135,14 @@ std::expected<std::unique_ptr<Pty>, std::error_code> Pty::start(const std::vecto
         close(master);
         return found;
     }
-    return std::unique_ptr<Pty>(new Pty(master, process, pid));
+    return std::unique_ptr<Pty>(new Pty(master, process, pid, isShell(command)));
 }
 
 Pty::~Pty() {
     // The kernel tells the program in front. A shell that waits for it is told here.
     close(master);
     if (pid > 0) {
-        kill(pid, SIGHUP);
+        pidfd_send_signal(process, SIGHUP, nullptr, 0);
         waitpid(pid, nullptr, WNOHANG);
     }
     close(process);
@@ -135,6 +153,16 @@ int Pty::status() {
     waitpid(pid, &found, 0);
     pid = 0;
     return WIFSIGNALED(found) ? 128 + WTERMSIG(found) : WEXITSTATUS(found);
+}
+
+std::optional<std::string> Pty::foreground() const {
+    const pid_t own = pid, group = tcgetpgrp(master);
+    if (own == 0 || group <= 0 || (group == own && shell))
+        return {};
+    // The first of the group may have ended before the others.
+    std::string name;
+    std::getline(std::ifstream("/proc/" + std::to_string(group) + "/comm"), name);
+    return name;
 }
 
 void Pty::resize(TerminalSize size) {
@@ -158,8 +186,12 @@ std::vector<std::string> terminalEnvironment() {
 }
 
 std::string loginShell() {
-    if (const char* shell = getenv("SHELL"); shell && *shell)
+    const auto runs = [](const char* path) {
+        struct stat found;
+        return path && stat(path, &found) == 0 && S_ISREG(found.st_mode) && access(path, X_OK) == 0;
+    };
+    if (const char* shell = getenv("SHELL"); runs(shell))
         return shell;
     const passwd* account = getpwuid(getuid());
-    return account && *account->pw_shell ? account->pw_shell : "/bin/sh";
+    return account && runs(account->pw_shell) ? account->pw_shell : "/bin/sh";
 }

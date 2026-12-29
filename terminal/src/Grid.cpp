@@ -19,6 +19,11 @@ std::array<uint8_t, 4> solid(const QColor& colour) {
     return {uint8_t(colour.red()), uint8_t(colour.green()), uint8_t(colour.blue()), 255};
 }
 
+// Icons of the fonts for programmers, in the planes that Unicode leaves to others. All count as one cell wide.
+bool isIcon(char32_t sign) {
+    return (sign >= 0xe000 && sign <= 0xf8ff) || (sign >= 0xf0000 && sign <= 0x10fffd);
+}
+
 std::array<uint8_t, 4> between(const std::array<uint8_t, 4>& first, const std::array<uint8_t, 4>& second) {
     std::array<uint8_t, 4> found;
     std::ranges::transform(first, second, found.begin(), [](int a, int b) { return uint8_t((a + b) / 2); });
@@ -29,7 +34,7 @@ std::array<uint8_t, 4> between(const std::array<uint8_t, 4>& first, const std::a
 
 /** What one cell shows. */
 struct Grid::Cell {
-    QString text;
+    Glyphs::Letter letter;
     uint8_t style = 0;
     bool wide = false, spacer = false, struck = false, overlined = false;
     Glyphs::Line line = Glyphs::Line::None;
@@ -88,10 +93,13 @@ public:
         geometry.setDrawingMode(QSGGeometry::DrawTriangles);
         setGeometry(&geometry);
         setMaterial(material);
+        fill({});
     }
 
     void fill(const std::vector<Vertex>& vertices) {
-        const int count = int(vertices.size() / 4);
+        // The renderer forgets a node without geometry, also when it gets some later. So there is always a
+        // rectangle, if need be one without a size.
+        const int count = std::max(1, int(vertices.size() / 4));
         if (geometry.vertexCount() != count * 4) {
             geometry.allocate(count * 4, count * 6);
             quint16* index = geometry.indexDataAsUShort();
@@ -99,7 +107,10 @@ public:
                 for (const int corner : {0, 1, 2, 2, 1, 3})
                     *index++ = quint16(quad * 4 + corner);
         }
-        std::ranges::copy(vertices, static_cast<Vertex*>(geometry.vertexData()));
+        auto* target = static_cast<Vertex*>(geometry.vertexData());
+        if (vertices.empty())
+            std::fill_n(target, 4, Vertex{});
+        std::ranges::copy(vertices, target);
         markDirty(DirtyGeometry);
     }
 
@@ -136,7 +147,7 @@ Grid::~Grid() {
     ghostty_render_state_free(state);
 }
 
-bool Grid::update(Emulator& emulator, const Look& wanted) {
+bool Grid::update(Emulator& emulator, const Look& wanted, const Writing& writing) {
     if (!emulator.update(state))
         return false;
 
@@ -173,7 +184,7 @@ bool Grid::update(Emulator& emulator, const Look& wanted) {
             while (ghostty_render_state_row_iterator_next_dirty(iterator, &y))
                 drawRow(y);
         }
-        drawCursor();
+        drawCursor(writing);
         if (generation == glyphs.generation())
             break;
         all = true;
@@ -209,7 +220,9 @@ Grid::Cell Grid::readCell(int x, bool selected) {
     GhosttyCodepointBuffer text{codepoints, mostCodepoints, 0};
     get(GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_BUF, &text);
     if (text.len > 0)
-        cell.text = QString::fromUcs4(reinterpret_cast<const char32_t*>(codepoints),
+        cell.letter.first = codepoints[0];
+    if (text.len > 1)
+        cell.letter.whole = QString::fromUcs4(reinterpret_cast<const char32_t*>(codepoints),
             qsizetype(std::min(text.len, mostCodepoints)));
 
     GhosttyColorRgb ink = colours.foreground, paper = colours.background;
@@ -230,7 +243,7 @@ Grid::Cell Grid::readCell(int x, bool selected) {
     if (style.flags & GHOSTTY_STYLE_FLAG_FAINT)
         cell.ink = between(cell.ink, cell.paper);
     if (style.flags & GHOSTTY_STYLE_FLAG_INVISIBLE)
-        cell.text.clear();
+        cell.letter = {};
     if (selected) {
         cell.ink = solid(look.background);
         cell.paper = solid(look.foreground);
@@ -246,7 +259,7 @@ Grid::Cell Grid::readCell(int x, bool selected) {
             ? solid(colours.palette[style.underline_color.value.palette])
         : cell.ink;
     // A cell without a letter or a colour of its own is the background, which is drawn already.
-    if (!painted && (cell.text.isEmpty() || cell.text == u' '))
+    if (!painted && cell.letter.empty())
         cell.paper = nothing;
     return cell;
 }
@@ -261,42 +274,90 @@ void Grid::drawRow(int y) {
         == GHOSTTY_SUCCESS;
     uint16_t columns = 0;
     ghostty_render_state_get(state, GHOSTTY_RENDER_STATE_DATA_COLS, &columns);
-    for (int x = 0; x < columns; ++x)
-        addCell(x, y, readCell(x, selected && x >= selection.start_x && x <= selection.end_x));
+    const auto read = [&](int x) {
+        return x < columns ? readCell(x, selected && x >= selection.start_x && x <= selection.end_x) : Cell();
+    };
+    Cell cell = read(0);
+    for (int x = 0; x < columns; ++x) {
+        Cell next = read(x + 1);
+        if (addCell(x, y, cell, next.paper, x + 1 < columns && next.letter.empty()))
+            next.paper = nothing;
+        cell = std::move(next);
+    }
     rows[size_t(y)]->fill(vertices);
 }
 
-void Grid::drawCursor() {
+void Grid::drawCursor(const Writing& writing) {
     vertices.clear();
     auto found = GHOSTTY_INIT_SIZED(GhosttyRenderStateCursor);
     ghostty_render_state_get(state, GHOSTTY_RENDER_STATE_DATA_CURSOR, &found);
-    if (found.visible && found.viewport_has_value) {
+    if (found.viewport_has_value) {
         const int x = found.viewport_x - (found.wide_tail ? 1 : 0), y = found.viewport_y;
-        ghostty_render_state_get(state, GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, &iterator);
-        for (int row = 0; row <= y && ghostty_render_state_row_iterator_next(iterator);)
-            ++row;
-        ghostty_render_state_row_get(iterator, GHOSTTY_RENDER_STATE_ROW_DATA_CELLS, &cells);
-        Cell cell = readCell(x, false);
-        const Colour ink = solid(colours.cursor_has_value ? colours.cursor : colours.foreground);
-        const int width = look.font.cell.width() * (cell.wide ? 2 : 1), height = look.font.cell.height();
-        const int thick = look.font.line;
-        const auto shape = look.active ? found.visual_style : GHOSTTY_CURSOR_STYLE_BLOCK_HOLLOW;
-        if (shape == GHOSTTY_CURSOR_STYLE_BLOCK) {
-            cell.paper = ink;
-            cell.ink = cell.lineInk = solid(colours.background);
-            addCell(x, y, cell);
-        } else if (shape == GHOSTTY_CURSOR_STYLE_BAR) {
-            addBlock(x, y, {0, 0, std::max(2, thick), height}, ink);
-        } else if (shape == GHOSTTY_CURSOR_STYLE_UNDERLINE) {
-            addBlock(x, y, {0, height - 2 * thick, width, 2 * thick}, ink);
-        } else {
-            addBlock(x, y, {0, 0, width, thick}, ink);
-            addBlock(x, y, {0, height - thick, width, thick}, ink);
-            addBlock(x, y, {0, thick, thick, height - 2 * thick}, ink);
-            addBlock(x, y, {width - thick, thick, thick, height - 2 * thick}, ink);
+        if (!writing.unfinished.isEmpty()) {
+            drawUnfinished(writing.unfinished, x, y);
+        } else if (found.visible && (writing.shown || !found.blinking || !writing.active)) {
+            ghostty_render_state_get(state, GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, &iterator);
+            for (int row = 0; row <= y && ghostty_render_state_row_iterator_next(iterator);)
+                ++row;
+            ghostty_render_state_row_get(iterator, GHOSTTY_RENDER_STATE_ROW_DATA_CELLS, &cells);
+            drawCursorShape(writing.active ? found.visual_style : GHOSTTY_CURSOR_STYLE_BLOCK_HOLLOW, x, y,
+                readCell(x, false));
         }
     }
     cursor->fill(vertices);
+}
+
+// Draws what is being written over what is there, underlined, with the cursor after it.
+void Grid::drawUnfinished(const QString& text, int x, int y) {
+    std::vector<Cell> made;
+    int width = 0;
+    const auto points = text.toUcs4();
+    for (qsizetype at = 0; at < points.size();) {
+        uint8_t cells = 1;
+        const size_t length = std::max<size_t>(1,
+            ghostty_unicode_grapheme_width(points.constData() + at, size_t(points.size() - at), &cells));
+        Cell cell;
+        cell.letter.first = points[at];
+        if (length > 1)
+            cell.letter.whole = QString::fromUcs4(reinterpret_cast<const char32_t*>(points.constData() + at),
+                qsizetype(length));
+        cell.wide = cells > 1;
+        cell.line = Glyphs::Line::Single;
+        cell.ink = cell.lineInk = solid(colours.foreground);
+        cell.paper = solid(colours.background);
+        width += cell.wide ? 2 : 1;
+        made.push_back(std::move(cell));
+        at += qsizetype(length);
+    }
+    // One that does not fit to the right starts earlier.
+    uint16_t columns = 0;
+    ghostty_render_state_get(state, GHOSTTY_RENDER_STATE_DATA_COLS, &columns);
+    x = std::clamp(columns - width - 1, 0, x);
+    for (const auto& cell : made) {
+        addCell(x, y, cell);
+        x += cell.wide ? 2 : 1;
+    }
+    drawCursorShape(GHOSTTY_CURSOR_STYLE_BAR, x, y, {});
+}
+
+void Grid::drawCursorShape(GhosttyCursorStyle shape, int x, int y, Cell cell) {
+    const Colour ink = solid(colours.cursor_has_value ? colours.cursor : colours.foreground);
+    const int width = look.font.cell.width() * (cell.wide ? 2 : 1), height = look.font.cell.height();
+    const int thick = look.font.line;
+    if (shape == GHOSTTY_CURSOR_STYLE_BLOCK) {
+        cell.paper = ink;
+        cell.ink = cell.lineInk = solid(colours.background);
+        addCell(x, y, cell);
+    } else if (shape == GHOSTTY_CURSOR_STYLE_BAR) {
+        addBlock(x, y, {0, 0, std::max(2, thick), height}, ink);
+    } else if (shape == GHOSTTY_CURSOR_STYLE_UNDERLINE) {
+        addBlock(x, y, {0, height - 2 * thick, width, 2 * thick}, ink);
+    } else {
+        addBlock(x, y, {0, 0, width, thick}, ink);
+        addBlock(x, y, {0, height - thick, width, thick}, ink);
+        addBlock(x, y, {0, thick, thick, height - 2 * thick}, ink);
+        addBlock(x, y, {width - thick, thick, thick, height - 2 * thick}, ink);
+    }
 }
 
 void Grid::add(QRectF place, QRectF source, Colour ink, Colour paper) {
@@ -308,18 +369,27 @@ void Grid::add(QRectF place, QRectF source, Colour ink, Colour paper) {
                 float(bottom ? source.bottom() : source.top()), ink, paper});
 }
 
-void Grid::addCell(int x, int y, const Cell& cell) {
+// Beside says whether the cell after this one is empty, so that an icon may use it, on the paper of that cell.
+// Returns whether it did.
+bool Grid::addCell(int x, int y, const Cell& cell, Colour nextPaper, bool beside) {
     // The second half of a wide letter was drawn with the first.
     if (cell.spacer)
-        return;
+        return false;
+    bool spread = false;
     const QSize size = look.font.cell;
     const QRect place(x * size.width(), y * size.height(), size.width() * (cell.wide ? 2 : 1), size.height());
-    if (cell.text.isEmpty() || cell.text == u' ') {
+    if (cell.letter.empty()) {
         if (cell.paper != nothing)
             addBlock(x, y, {{}, place.size()}, cell.paper);
     } else {
-        const auto glyph = glyphs.letter(cell.text, cell.style, cell.wide);
-        add(place, QRect(glyph.at, place.size()), glyph.coloured ? nothing : cell.ink, cell.paper);
+        const auto room = cell.wide ? Glyphs::Room::Two : beside && isIcon(cell.letter.first) ? Glyphs::Room::Icon
+            : Glyphs::Room::One;
+        const auto glyph = glyphs.letter(cell.letter, cell.style, room);
+        const Colour ink = glyph.coloured ? nothing : cell.ink;
+        add(place, QRect(glyph.at, place.size()), ink, cell.paper);
+        spread = glyph.cells > (cell.wide ? 2 : 1);
+        if (spread)
+            add(place.translated(size.width(), 0), QRect(glyph.at + QPoint(size.width(), 0), size), ink, nextPaper);
     }
     if (cell.line != Glyphs::Line::None)
         for (int half = 0; half < (cell.wide ? 2 : 1); ++half)
@@ -329,6 +399,7 @@ void Grid::addCell(int x, int y, const Cell& cell) {
         addBlock(x, y, {0, look.font.baseline * 2 / 3, place.width(), look.font.line}, cell.ink);
     if (cell.overlined)
         addBlock(x, y, {0, 0, place.width(), look.font.line}, cell.ink);
+    return spread;
 }
 
 void Grid::addBlock(int x, int y, QRect part, Colour ink) {

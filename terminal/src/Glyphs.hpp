@@ -34,9 +34,22 @@ public:
     enum Style : uint8_t { Bold = 1, Italic = 2 };
     enum class Line : uint8_t { None, Single, Double, Curly, Dotted, Dashed };
 
+    /** What one cell shows: a letter, and the whole of it when more belongs to it, such as accents. */
+    struct Letter {
+        char32_t first = 0;
+        QString whole;
+
+        bool empty() const { return first == 0 || first == U' '; }
+        bool operator==(const Letter&) const = default;
+    };
+
+    /** How many cells a letter may take. An icon takes the second only when it does not fit in one. */
+    enum class Room : uint8_t { One, Icon, Two };
+
     struct Glyph {
-        /** The top left corner in the image. It is as large as one cell, or as two. */
+        /** The top left corner in the image, of as many cells as it takes. */
         QPoint at;
+        uint8_t cells = 1;
         bool coloured = false;
     };
 
@@ -44,8 +57,8 @@ public:
     void setFont(const CellFont& font);
     const CellFont& font() const { return look; }
 
-    /** Returns the picture of what one cell shows, letter and accents, drawn over one cell or two. */
-    Glyph letter(const QString& text, uint8_t style, bool wide);
+    /** Returns the picture of a letter. */
+    Glyph letter(const Letter& letter, uint8_t style, Room room);
     /** Returns the picture of a line under a cell. */
     Glyph underline(Line line);
     /** Returns a place in the image that is all white. */
@@ -58,15 +71,17 @@ public:
     int generation() const { return started; }
 
 private:
-    using Key = std::pair<QString, uint8_t>;
-
     void restart();
+    QImage draw(const Letter& letter, uint8_t style, Room room) const;
     QPoint place(int cells);
 
     CellFont look;
     QImage pictures;
-    QHash<Key, Glyph> known;
-    // Most text is plain ASCII, for which no string is made or looked up.
+    // By their code point, and by all of them for those with several; style and room are in the upper bits.
+    QHash<quint64, Glyph> known;
+    QHash<std::pair<QString, quint64>, Glyph> composed;
+    std::array<std::optional<Glyph>, 6> lines;
+    // Most text is plain ASCII, for which nothing is looked up.
     std::array<std::optional<Glyph>, 128 * 4> ascii;
     QPoint next;
     bool changed = false;

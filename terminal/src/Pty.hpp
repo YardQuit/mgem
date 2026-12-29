@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -36,12 +38,21 @@ public:
     int ending() const { return process; }
     /** Returns how the program ended, as a shell counts it. To be called once, after it has. */
     int status();
+    /**
+     * The name of the program that has the keyboard, unless that is the shell started here. Empty when the program
+     * cannot be named.
+     */
+    std::optional<std::string> foreground() const;
     void resize(TerminalSize size);
 
 private:
-    Pty(int master, int process, int pid) : master(master), process(process), pid(pid) {}
+    Pty(int master, int process, int pid, bool shell) : master(master), process(process), pid(pid), shell(shell) {}
 
-    int master, process, pid;
+    int master, process;
+    // 0 once it has ended.
+    std::atomic<int> pid;
+    // Whether it is one that waits for commands.
+    bool shell;
 };
 
 /** Returns the environment for a terminal's program: this process's own, without what belongs to its window. */

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "TerminalItem.hpp"
+#include "Layout.hpp"
 
 #include <QClipboard>
 #include <QGuiApplication>
@@ -8,24 +9,44 @@
 #include <QStyleHints>
 #include <QTimer>
 
+using namespace std::chrono_literals;
+
 namespace {
 
 // Wider or higher than any screen; a line is one row of the scene graph, which counts to 65535.
 constexpr int mostCells = 2000;
 constexpr int linesOfOneNotch = 3;
+// A cursor that is not used stops blinking, so that an idle window draws nothing.
+constexpr std::chrono::milliseconds blinksFor = 15s;
+constexpr std::chrono::milliseconds pullInterval = 40ms;
+
+GhosttyMouseButton toButton(Qt::MouseButtons buttons) {
+    return buttons & Qt::LeftButton ? GHOSTTY_MOUSE_BUTTON_LEFT
+        : buttons & Qt::RightButton ? GHOSTTY_MOUSE_BUTTON_RIGHT
+        : buttons & Qt::MiddleButton ? GHOSTTY_MOUSE_BUTTON_MIDDLE
+        : buttons & Qt::BackButton ? GHOSTTY_MOUSE_BUTTON_EIGHT
+        : buttons & Qt::ForwardButton ? GHOSTTY_MOUSE_BUTTON_NINE : GHOSTTY_MOUSE_BUTTON_UNKNOWN;
+}
 
 } // namespace
 
 TerminalItem::TerminalItem(QQuickItem* parent) : QQuickItem(parent) {
     setFlags(ItemHasContents | ItemAcceptsInputMethod);
-    setAcceptedMouseButtons(Qt::LeftButton);
+    setAcceptedMouseButtons(Qt::AllButtons);
+    setAcceptHoverEvents(true);
+    setCursor(Qt::IBeamCursor);
+    // It has to be there before the window gets the keyboard, to be told how the layout stands.
+    Layout::current();
     colours.foreground = Qt::black;
     colours.background = Qt::white;
     colours.palette.fill(Qt::black);
     connect(&emulator, &Emulator::changed, this, &TerminalItem::follow);
+    // Not at once, as a program may change it without end. No more is told until it is read.
     connect(&emulator, &Emulator::titleChanged, this, [this] {
-        name = emulator.title();
-        emit titleChanged();
+        QTimer::singleShot(100ms, this, [this] {
+            name = emulator.title();
+            emit titleChanged();
+        });
     });
     connect(&emulator, &Emulator::ended, this, [this](int status) { emit finished(status, {}); });
 }
@@ -39,6 +60,9 @@ void TerminalItem::start(const QStringList& command, const QString& folder) {
     refit();
     if (const auto problem = emulator.start(words, folder.toStdString()))
         emit finished(127, QString::fromStdString(problem.message()));
+    else
+        // The cursor is to blink also before the program prints anything.
+        follow();
 }
 
 void TerminalItem::copy() {
@@ -46,10 +70,21 @@ void TerminalItem::copy() {
         QGuiApplication::clipboard()->setText(text);
 }
 
-void TerminalItem::paste(bool evenUnsafe) {
-    const QByteArray text = QGuiApplication::clipboard()->text().toUtf8();
-    if (!text.isEmpty() && emulator.paste(text, evenUnsafe) == Emulator::Paste::Unsafe)
-        emit pasteRefused();
+void TerminalItem::paste(bool chosen) {
+    const QString text = QGuiApplication::clipboard()->text(chosen ? QClipboard::Selection : QClipboard::Clipboard);
+    if (text.isEmpty() || emulator.paste(text.toUtf8(), false) != Emulator::Paste::Unsafe)
+        return;
+    refused = text;
+    emit pasteRefused();
+}
+
+void TerminalItem::pasteAnyway() {
+    emulator.paste(std::exchange(refused, {}).toUtf8(), true);
+}
+
+QVariant TerminalItem::running() {
+    const auto name = emulator.running();
+    return name ? QVariant(*name) : QVariant::fromValue(nullptr);
 }
 
 void TerminalItem::setFontFamily(const QString& wanted) {
@@ -121,7 +156,45 @@ void TerminalItem::follow() {
         view = now;
         emit viewChanged();
     }
+    if (const TerminalCursor now = emulator.cursor(); now != writing) {
+        writing = now;
+        showCursor();
+        updateInputMethod(Qt::ImCursorRectangle);
+    }
     update();
+}
+
+// Shows the cursor, which has moved or been used, and lets it blink from now on.
+void TerminalItem::showCursor() {
+    const int flash = QGuiApplication::styleHints()->cursorFlashTime();
+    sinceUse.start();
+    if (!std::exchange(cursorShown, true))
+        update();
+    blink.stop();
+    hold(blink, writing.blinking && flash > 0 && hasActiveFocus(), std::chrono::milliseconds(flash / 2));
+}
+
+void TerminalItem::hold(QBasicTimer& timer, bool wanted, std::chrono::milliseconds interval) {
+    if (!wanted)
+        timer.stop();
+    else if (!timer.isActive())
+        timer.start(interval, this);
+}
+
+void TerminalItem::timerEvent(QTimerEvent* event) {
+    if (event->timerId() == blink.timerId()) {
+        cursorShown = !cursorShown || sinceUse.durationElapsed() > blinksFor;
+        if (cursorShown && sinceUse.durationElapsed() > blinksFor)
+            blink.stop();
+        update();
+    } else if (event->timerId() == pulling.timerId()) {
+        // The further out, the faster.
+        const qreal over = pulledTo.y() < 0 ? pulledTo.y() : std::max(0.0, pulledTo.y() - height());
+        emulator.scrollBy(qint64(std::copysign(1 + std::abs(over) / (2 * cell().height()), over)));
+        emulator.extendSelection(cellAt(pulledTo));
+    } else {
+        QQuickItem::timerEvent(event);
+    }
 }
 
 void TerminalItem::setFirstRow(qreal row) {
@@ -140,7 +213,8 @@ QSGNode* TerminalItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
         float((std::round(corner.y()) - corner.y()) / ratio));
     if (shift != grid->matrix())
         grid->setMatrix(shift);
-    if (!grid->update(emulator, {font, ratio, colours.foreground, colours.background, hasActiveFocus()}))
+    if (!grid->update(emulator, {font, ratio, colours.foreground, colours.background},
+            {hasActiveFocus(), cursorShown, unfinished}))
         // This is not the thread of the item, which waits meanwhile.
         QMetaObject::invokeMethod(this, [this] {
             QTimer::singleShot(Emulator::longestHold, this, &QQuickItem::update);
@@ -161,16 +235,22 @@ void TerminalItem::itemChange(ItemChange change, const ItemChangeData& data) {
 }
 
 void TerminalItem::keyPressEvent(QKeyEvent* event) {
-    event->setAccepted(emulator.sendKey(*event));
+    event->setAccepted(emulator.sendKey(*event, Layout::current().plain(event->nativeScanCode())));
+    showCursor();
 }
 
 void TerminalItem::keyReleaseEvent(QKeyEvent* event) {
-    event->setAccepted(emulator.sendKey(*event));
+    event->setAccepted(emulator.sendKey(*event, Layout::current().plain(event->nativeScanCode())));
 }
 
 void TerminalItem::inputMethodEvent(QInputMethodEvent* event) {
     if (!event->commitString().isEmpty())
         emulator.sendText(event->commitString().toUtf8());
+    if (event->preeditString() != unfinished) {
+        unfinished = event->preeditString();
+        showCursor();
+        update();
+    }
     event->accept();
 }
 
@@ -180,6 +260,8 @@ QVariant TerminalItem::inputMethodQuery(Qt::InputMethodQuery query) const {
         return true;
     case Qt::ImHints:
         return int(Qt::ImhNoPredictiveText | Qt::ImhNoAutoUppercase | Qt::ImhSensitiveData);
+    case Qt::ImCursorRectangle:
+        return QRectF({writing.cell.x() * cell().width(), writing.cell.y() * cell().height()}, cell());
     default:
         return QQuickItem::inputMethodQuery(query);
     }
@@ -188,45 +270,89 @@ QVariant TerminalItem::inputMethodQuery(Qt::InputMethodQuery query) const {
 void TerminalItem::focusInEvent(QFocusEvent* event) {
     QQuickItem::focusInEvent(event);
     emulator.sendFocus(true);
+    showCursor();
     update();
 }
 
 void TerminalItem::focusOutEvent(QFocusEvent* event) {
     QQuickItem::focusOutEvent(event);
     emulator.sendFocus(false);
+    blink.stop();
     update();
 }
 
+// The cell of what is in view, beside it when the place is.
 QPoint TerminalItem::cellAt(QPointF place) const {
-    return {int(place.x() / cell().width()), int(view.first + qint64(std::floor(place.y() / cell().height())))};
+    return {int(std::floor(place.x() / cell().width())), int(std::floor(place.y() / cell().height()))};
+}
+
+// Tells the program of the mouse if it wants to know. Returns whether it does.
+bool TerminalItem::tellMouse(GhosttyMouseAction action, const QSinglePointEvent& event) {
+    if (!emulator.takesMouse(event.modifiers()))
+        return false;
+    const auto button = action == GHOSTTY_MOUSE_ACTION_MOTION ? event.buttons() : Qt::MouseButtons(event.button());
+    emulator.sendMouse(action, toButton(button), event, event.position() * ratio);
+    return true;
 }
 
 void TerminalItem::mousePressEvent(QMouseEvent* event) {
     forceActiveFocus(Qt::MouseFocusReason);
+    given = tellMouse(GHOSTTY_MOUSE_ACTION_PRESS, *event);
+    if (given)
+        return;
+    if (event->button() == Qt::MiddleButton)
+        return paste(true);
+    if (event->button() != Qt::LeftButton)
+        return;
     const auto* hints = QGuiApplication::styleHints();
     const bool again = presses && sincePress.elapsed() < hints->mouseDoubleClickInterval()
         && (event->position() - pressedAt).manhattanLength() < hints->startDragDistance();
     presses = again ? presses % 3 + 1 : 1;
     sincePress.start();
     pressedAt = event->position();
-    pressedCell = cellAt(pressedAt);
+    emulator.startSelection(cellAt(pressedAt),
+        presses == 2 ? Emulator::Unit::Word : presses == 3 ? Emulator::Unit::Line : Emulator::Unit::Cell);
     selecting = presses > 1;
     if (selecting)
-        mouseMoveEvent(event);
-    else
-        emulator.clearSelection();
+        selectTo(pressedAt);
 }
 
 void TerminalItem::mouseMoveEvent(QMouseEvent* event) {
+    if (given) {
+        tellMouse(GHOSTTY_MOUSE_ACTION_MOTION, *event);
+        return;
+    }
+    if (!(event->buttons() & Qt::LeftButton))
+        return;
     selecting |= (event->position() - pressedAt).manhattanLength()
         >= QGuiApplication::styleHints()->startDragDistance();
     if (selecting)
-        emulator.select(pressedCell, cellAt(event->position()),
-            presses == 2 ? Emulator::Unit::Word : presses == 3 ? Emulator::Unit::Line : Emulator::Unit::Cell);
+        selectTo(event->position());
 }
 
-void TerminalItem::mouseReleaseEvent(QMouseEvent*) {
-    selecting = false;
+void TerminalItem::selectTo(QPointF place) {
+    pulledTo = place;
+    hold(pulling, place.y() < 0 || place.y() > height(), pullInterval);
+    emulator.extendSelection(cellAt(place));
+}
+
+void TerminalItem::mouseReleaseEvent(QMouseEvent* event) {
+    if (given) {
+        tellMouse(GHOSTTY_MOUSE_ACTION_RELEASE, *event);
+        given = event->buttons() != Qt::NoButton;
+        return;
+    }
+    pulling.stop();
+    if (event->button() == Qt::LeftButton && std::exchange(selecting, false))
+        if (auto* clipboard = QGuiApplication::clipboard(); clipboard->supportsSelection())
+            if (const QString text = emulator.selectedText(); !text.isEmpty())
+                clipboard->setText(text, QClipboard::Selection);
+}
+
+void TerminalItem::hoverMoveEvent(QHoverEvent* event) {
+    const auto shape = tellMouse(GHOSTTY_MOUSE_ACTION_MOTION, *event) ? Qt::ArrowCursor : Qt::IBeamCursor;
+    if (QQuickItem::cursor().shape() != shape)
+        setCursor(shape);
 }
 
 void TerminalItem::wheelEvent(QWheelEvent* event) {
@@ -237,6 +363,6 @@ void TerminalItem::wheelEvent(QWheelEvent* event) {
     wheelTurned += touchpad ? event->pixelDelta().y() : event->angleDelta().y();
     if (const int lines = wheelTurned / line) {
         wheelTurned -= lines * line;
-        emulator.wheel(-lines);
+        emulator.wheel(-lines, *event, event->position() * ratio);
     }
 }
