@@ -13,6 +13,8 @@ SettingLine {
     property var chosen: page.values[setting]
     /*! The choices, each with its \c name on the button and its \c value. */
     property var choices: [{ name: qsTr("On"), value: true }, { name: qsTr("Off"), value: false }]
+    /*! Asks for a value. */
+    property var ask: value => page.changed({ [setting]: value })
 
     Repeater {
         model: line.choices
@@ -22,7 +24,7 @@ SettingLine {
             text: modelData.name
             checked: line.chosen === modelData.value
             pixels: line.page.pixels
-            onClicked: line.page.changed({ [line.setting]: modelData.value })
+            onClicked: line.ask(modelData.value)
         }
     }
 }

@@ -8,6 +8,7 @@ import Mgem.Power
 import Mgem.Programs
 import Mgem.Region
 import Mgem.Settings
+import Mgem.Shell
 import Mgem.Sound
 import Mgem.Toolkit
 
@@ -185,6 +186,7 @@ FrameWindow {
         values: Object.assign({}, win.settings.values, win.waiting)
         colours: win.settings.colours
         themes: list.items
+        applets: barApplets.found
         facts: system.facts
         computer: computer.keyboard
         layouts: win.layouts
@@ -228,6 +230,8 @@ FrameWindow {
     }
 
     Tools { id: tools }
+
+    AppletList { id: barApplets }
 
     TextBox {
         id: finder

@@ -345,6 +345,12 @@ on and off and picks an exit node. An applet is a folder with a `BarWidget.qml` 
 since they would run in the program that asks for passwords. The account that you let control
 Tailscale can change its settings without a password, and so can every program you run.
 
+"Menu bar", under Appearance, switches off what you do not want there: the workspaces, the keyboard
+layout, the volume, the battery, the clock, the sign that the computer is kept awake, and each
+applet, by the name of its folder. An applet that is off is not loaded at all. One that is newly
+installed is shown. The menus stay, and so does the progress of a copy to the desktop, since a
+click there stops it.
+
 ## Firewall, SSH and users
 
 These are windows of their own too, in the Control Panel under Security. Changes

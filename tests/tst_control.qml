@@ -198,6 +198,21 @@ Item {
             verify(findChild(panel, "documentFontSize").visible);
         }
 
+        function test_menu_bar() {
+            panel.applets = ["tailscale"];
+            waitForPolish(panel.Window.window);
+            press("clock-false");
+            compare(scene.asked, { barHidden: "clock" });
+            verify(findChild(panel, "clock-false").checked);
+            press("applet:tailscale-false");
+            compare(scene.asked, { barHidden: "clock,applet:tailscale" });
+            press("clock-true");
+            compare(scene.asked, { barHidden: "applet:tailscale" });
+            verify(panel.spotsIn(panel.sections[0], 0).some(spot => spot.name === "tailscale applet"),
+                "the search finds it");
+            panel.applets = [];
+        }
+
         function test_a_slider_that_goes_below_zero() {
             panel.current = 1;
             const slider = findChild(panel, "pointerSpeed");

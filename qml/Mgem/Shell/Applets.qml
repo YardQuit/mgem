@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Mgem.Programs
+import Mgem.Settings
 import Mgem.Toolkit
 
 /*!
@@ -24,9 +25,8 @@ Row {
     required property var colours
     property real barHeight: 28
 
-    // Tests have a folder of their own.
-    readonly property string folder: Quickshell.env("MGEM_APPLETS") || "/usr/share/quickshell/bar-applets"
-    property var found: []
+    /*! The settings, as Look.settings returns them: an applet that they leave out is not loaded. */
+    required property var values
 
     // The names are those that Niwaniwa's bar gives, which the applets know.
     readonly property QtObject look: QtObject {
@@ -47,25 +47,30 @@ Row {
         readonly property real barHeight: applets.barHeight
     }
 
-    Process {
-        command: ["sh", "-c", 'cd "$1" 2> /dev/null && ls -d ./*/BarWidget.qml 2> /dev/null; true', "sh", applets.folder]
-        running: Quickshell.env("MGEM_SHELL_PLAIN") !== "1"
-        stdout: StdioCollector {
-            onStreamFinished: applets.found = text.split("\n").map(line => /^\.\/([A-Za-z0-9._-]+)\/BarWidget\.qml$/.exec(line)?.[1])
-                .filter(name => name)
-        }
+    AppletList {
+        id: list
+        wanted: Quickshell.env("MGEM_SHELL_PLAIN") !== "1"
     }
 
     Repeater {
-        model: applets.found
+        model: list.found
 
         Loader {
             id: applet
             required property string modelData
+            readonly property bool off: Look.hides(applets.values, "applet:" + modelData)
             // One that does not load takes no room and says so in the journal.
             visible: status === Loader.Ready
-            Component.onCompleted: setSource(`file://${applets.folder}/${modelData}/BarWidget.qml`,
-                { theme: applets.look, barWindow: applets.barWindow })
+            onOffChanged: load()
+            Component.onCompleted: load()
+
+            function load() {
+                if (off)
+                    source = "";
+                else if (status === Loader.Null)
+                    setSource(`file://${list.folder}/${modelData}/BarWidget.qml`,
+                        { theme: applets.look, barWindow: applets.barWindow })
+            }
         }
     }
 }

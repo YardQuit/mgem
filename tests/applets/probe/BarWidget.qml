@@ -17,8 +17,12 @@ Rectangle {
     implicitWidth: 30
     implicitHeight: theme.barHeight
     color: theme.accent
-    // For the test of a shell that does not get far with it.
-    Component.onCompleted: if (Quickshell.env("MGEM_PROBE") === "ends") Qt.exit(3)
+    Component.onCompleted: {
+        tell("/tmp/probe-loaded", "yes");
+        // For the test of a shell that does not get far with it.
+        if (Quickshell.env("MGEM_PROBE") === "ends")
+            Qt.exit(3);
+    }
 
     MouseArea {
         anchors.fill: parent

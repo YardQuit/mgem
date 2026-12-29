@@ -11,7 +11,7 @@ TestCase {
     function test_empty_settings_are_the_usual_ones() {
         const found = Look.settings("{}");
         compare(found.values, { theme: "st-green", dark: false, font: "Cascadia Mono NF", fontSize: 14, barFont: "", barFontSize: 0, terminalFont: "",
-            terminalFontSize: 0, fixedFont: "", fixedFontSize: 0, documentFont: "", documentFontSize: 0, corners: 9, shadow: 22,
+            terminalFontSize: 0, fixedFont: "", fixedFontSize: 0, documentFont: "", documentFontSize: 0, barHidden: "", corners: 9, shadow: 22,
             iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, activeFrame: true, frameColour: "theme", otherFrames: "theme", deskColour: "theme", textWrap: true, textNumbers: true,
             frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", fileOrder: "name", oneClick: false, clickFocus: true, browserTitle: true, ownClose: true, dimOthers: 0, volumeStep: 2, pointerSpeed: 0,
             pointerAcceleration: true, leftHanded: false, hidePointer: 0, hidePointerTyping: false, mouseNatural: false,
@@ -41,6 +41,17 @@ TestCase {
         compare(Look.settings('{"fontSize": 0}').values.fontSize, 10, "but not that of the system");
     }
 
+    function test_parts_of_the_menu_bar() {
+        let values = Look.settings("{}").values;
+        verify(!Look.hides(values, "clock"));
+        for (const [part, shown] of [["clock", false], ["applet:tail_scale-1.0", false], ["clock", false]])
+            values = Look.settings(JSON.stringify({ barHidden: Look.withPart(values, part, shown) })).values;
+        compare(values.barHidden, "applet:tail_scale-1.0,clock");
+        verify(Look.hides(values, "clock") && Look.hides(values, "applet:tail_scale-1.0"));
+        verify(!Look.hides(values, "applet:new"), "one that is new is shown");
+        compare(Look.withPart(values, "applet:tail_scale-1.0", true), "clock");
+    }
+
     function test_wrong_values_data() {
         return [
             { tag: "too large", key: "gap", given: 900, value: 32 },
@@ -62,7 +73,8 @@ TestCase {
             { tag: "a quote in a font", key: "font", given: "A\"B", value: "Cascadia Mono NF" },
             { tag: "a quote in a terminal's font", key: "terminalFont", given: "A\"B", value: "" },
             { tag: "a bar too small to read", key: "barFontSize", given: 4, value: 10 },
-            { tag: "a huge document font", key: "documentFontSize", given: 90, value: 20 }
+            { tag: "a huge document font", key: "documentFontSize", given: 90, value: 20 },
+            { tag: "a path for an applet", key: "barHidden", given: "applet:../x", value: "" }
         ];
     }
 

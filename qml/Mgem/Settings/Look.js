@@ -8,6 +8,8 @@ const colour = /^#[0-9a-fA-F]{6}$/;
 const frameColour = /^(theme|ink|#[0-9a-fA-F]{6})$/;
 const otherFrames = /^(theme|ink|none|#[0-9a-fA-F]{6})$/;
 const deskColour = /^(theme|#[0-9a-fA-F]{6})$/;
+// Parts of the menu bar: MGEM's by a word, an applet by "applet:" and the name of its folder.
+const barParts = /^(([a-z]+|applet:[A-Za-z0-9._-]+)(,(?=.)|$))*$/;
 const themeId = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const path = /^(\/[^\x00-\x1f\x7f]{1,4000})?$/;
 const layouts = /^([A-Za-z0-9_-]+(\([A-Za-z0-9_-]+\))?(,(?=.)|$)){0,4}$/;
@@ -33,6 +35,8 @@ const settingRules = {
     // Without a font here, programs keep the one for documents that they had before MGEM, and its size.
     documentFont: { value: "", form: ownFont },
     documentFontSize: ownSize,
+    // What is not shown in the menu bar. What is not named is shown, such as an applet that is new.
+    barHidden: { value: "", form: barParts },
     corners: { value: 9, from: 0, to: 20 },
     shadow: { value: 22, from: 0, to: 60 },
     iconSize: { value: 48, from: 32, to: 96 },
@@ -204,6 +208,17 @@ function limits(name) {
 /** Whether a theme's file may have this name, without its ending. A path may not. */
 function isThemeId(id) {
     return themeId.test(id);
+}
+
+/** Whether a part of the menu bar, named as in `barHidden`, is left out. */
+function hides(values, part) {
+    return values.barHidden.split(",").includes(part);
+}
+
+/** Returns `barHidden` of the settings with a part of the menu bar `shown` or not. */
+function withPart(values, part, shown) {
+    const others = values.barHidden.split(",").filter(other => other !== "" && other !== part);
+    return (shown ? others : others.concat(part)).join(",");
 }
 
 /**

@@ -16,6 +16,8 @@ Item {
     property var values: Look.settings("{}").values
     /*! The colours of the theme in use, as Look.theme returns them. */
     property var colours: Look.theme("{}", false).values
+    /*! The applets of the menu bar, as AppletList has them. */
+    property var applets: []
     /*! The themes to choose from, as ThemeList has them. */
     property var themes: []
     /*! What is known of the computer, as SystemFacts has it. */
@@ -121,7 +123,7 @@ Item {
 
     /*! The sections, each with its pages and the programs, by name, that have a window of their own. */
     readonly property var sections: [
-        { title: qsTr("Appearance"), pages: [look, fonts, windows], programs: [] },
+        { title: qsTr("Appearance"), pages: [look, fonts, menuBar, windows], programs: [] },
         { title: qsTr("Keyboard and mouse"), pages: [keyboard, pointer], programs: ["mgem-shortcuts"] },
         { title: qsTr("Devices"), pages: [displays, sounds, powers], programs: [] },
         { title: qsTr("Connections"), pages: [], programs: ["mgem-network", "mgem-bluetooth", "mgem-drives", "gliff"] },
@@ -341,6 +343,16 @@ Item {
                 values: panel.values
                 pixels: panel.pixels
                 onFontRequested: setting => panel.fontRequested(setting)
+                onChanged: changes => panel.changed(changes)
+            }
+
+            BarPage {
+                id: menuBar
+                visible: panel.isShown(menuBar)
+                width: place.width
+                values: panel.values
+                applets: panel.applets
+                pixels: panel.pixels
                 onChanged: changes => panel.changed(changes)
             }
 

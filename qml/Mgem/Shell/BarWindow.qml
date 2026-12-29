@@ -103,7 +103,7 @@ PanelWindow {
         menus: JSON.parse(win.titles)
         open: win.popups.findIndex(popup => popup.visible)
         openCell: volumePopup.visible ? "volume" : ""
-        workspaces: workspaces.list
+        workspaces: Look.hides(win.settings.values, "workspaces") ? [] : workspaces.list
         cells: [
             { id: "doing", text: win.doing },
             { id: "awake", text: win.awake ? qsTr("Awake") : "" },
@@ -112,7 +112,7 @@ PanelWindow {
                 spoken: win.status.volume ? qsTr("Volume %1").arg(win.status.volume) : qsTr("Muted") },
             { id: "battery", text: win.status.battery },
             { id: "clock", text: win.status.clock }
-        ]
+        ].filter(cell => !Look.hides(win.settings.values, cell.id))
         extras: Item {
             width: applets.width
             height: bar.implicitHeight
@@ -121,6 +121,7 @@ PanelWindow {
                 id: applets
                 barWindow: win
                 colours: win.settings.colours
+                values: win.settings.values
                 barHeight: bar.implicitHeight
             }
             // Over the applets, and leaves the clicks to them.

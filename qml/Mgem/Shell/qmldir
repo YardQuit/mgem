@@ -1,4 +1,5 @@
 module Mgem.Shell
+AppletList 1.0 AppletList.qml
 DesktopWindow 1.0 DesktopWindow.qml
 DimWindow 1.0 DimWindow.qml
 MenuBar 1.0 MenuBar.qml

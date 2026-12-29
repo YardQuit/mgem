@@ -7,6 +7,7 @@
 # and can run in sessions side by side:
 #   bar.sh menus       opening and closing the menus
 #   bar.sh applets     what other packages put into the bar
+#   bar.sh hidden      leaving parts out of the bar
 #   bar.sh choices     what can be chosen, and logging out
 set -uo pipefail
 failed=0
@@ -73,6 +74,39 @@ applets() {
     check "what is broken is named in the log" "$(grep -c 'broken/BarWidget.qml' /tmp/shell.log | sed 's/^[1-9][0-9]*$/yes/')" yes
 }
 
+# Prints whether there is anything at the right of the bar.
+at_right() {
+    grim -g "980,0 300x26" -t ppm - | python3 -I -c '
+import sys
+print("something" if min(sys.stdin.buffer.read()[-300 * 26 * 3:]) < 128 else "nothing")'
+}
+set_hidden() { echo "{\"barHidden\": \"$1\"}" > ~/.config/mgem/settings.json; sleep 1; }
+start_shell() {
+    end_shell
+    hyprctl eval "hl.exec_cmd('env $1 MGEM_APPLETS=/mgem/tests/applets mgem-shell > /tmp/shell.log 2>&1')" > /dev/null; sleep 2.5
+}
+# The width of the applet in the bar, 0 without it.
+applet() { local x; x="$(/mgem/tests/applets/where.sh 600 680)"; echo "${x#* }"; }
+
+hidden() {
+    set_hidden applet:probe
+    # This applet ends the shell as soon as it is loaded.
+    start_shell MGEM_PROBE=ends
+    point 30 14; click
+    # The probe leaves a mark when it is loaded: a shell that it had ended would be back without applets.
+    sleep 1
+    check "an applet that is off is not loaded" "$(lit) $(applet) $(cat /tmp/probe-loaded 2> /dev/null)" "Desk 0 "
+    point 700 600; click
+    start_shell MGEM_PROBE=stays
+    set_hidden ""
+    check "switched on, it is in the bar" "$(applet) $(at_right)" "30 something"
+    set_hidden "workspaces,layout,volume,battery,clock,awake,applet:probe"
+    check "all parts can be left out" "$(applet) $(at_right)" "0 nothing"
+    point 30 14; click
+    check "the menus stay" "$(lit)" Desk
+    picture hidden
+}
+
 choices() {
     hyprctl eval 'hl.exec_cmd("mgem-files")' > /dev/null; sleep 1.5
     point 140 14; click; point 170 98; click; sleep 0.5
@@ -111,7 +145,7 @@ choices() {
 }
 
 case "${1:-}" in
-    menus | applets | choices) "$1" ;;
+    menus | applets | hidden | choices) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"
