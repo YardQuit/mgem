@@ -45,7 +45,7 @@ sums() { (cd "$S" && cat $1 2> /dev/null | md5sum); }
 # Begins with an empty folder.
 afresh() { rm -r "${S:?}"; mkdir -m 700 "$S"; }
 leftovers() {
-    find "$S" "$XDG_RUNTIME_DIR" \( -name 'mgem-keys-*' -o -name 'mgem-ssh-*' -o -name '.mgem-*' \) 2> /dev/null | wc -l
+    find "$S" "$XDG_RUNTIME_DIR" \( -name 'mgem-keys-*' -o -name '.mgem-*' \) 2> /dev/null | wc -l
 }
 # Takes a copy of the scripts, which start $HOME/ssh-keygen and $HOME/ssh-add in place of the real ones.
 stand_in() {
@@ -304,9 +304,9 @@ OTHER
     # A key that is being made when the script is killed, and another script that is at work then.
     printf '#!/usr/bin/bash\n[ "$2" = "-t" ] && echo secret > "${@: -1}" && exec sleep 20\nexec /usr/bin/ssh-keygen "$@"\n' \
         > "$HOME/ssh-keygen"
-    words "one word"; made() { ls -d "$XDG_RUNTIME_DIR"/mgem-ssh-*/key 2> /dev/null | wc -l; }
+    words "one word"; made() { ls -d "$XDG_RUNTIME_DIR"/mgem-keys-*/key 2> /dev/null | wc -l; }
     begin() { { echo '{"do": "make", "name": "x"}'; sleep 20; } | python3 -I "$script" > /dev/null 2>&1 & sleep 2; }
-    begin; check "a new key is made in memory" "$(made) $(find /tmp -name 'mgem-ssh-*' | wc -l)" "1 0"
+    begin; check "a new key is made in memory" "$(made) $(find /tmp -name 'mgem-keys-*' | wc -l)" "1 0"
     kill -9 "$(at_work)"; sleep 0.3; check "killed outright, the script leaves it" "$(made)" 1
     begin; check "the next one clears that away, and has one of its own" "$(made)" 1
     ask 1 '{"do": "list"}' > /dev/null; check "which no other takes from it" "$(made)" 1
@@ -314,7 +314,7 @@ OTHER
     check "without a folder in memory none is made" \
         "$(XDG_RUNTIME_DIR= ask 'a["problem"]' '{"do": "make", "name": "x"}') $(there)" "placeless k k.pub"
     # The folder can be full after the first of the two files.
-    check "a secret part without its public one is not left" "$(python3 -I - "$scripts/Keys" <<'PY'
+    check "a secret part without its public one is not left" "$(python3 -I -B - "$scripts/Keys" <<'PY'
 import sys
 sys.path.insert(0, sys.argv[1])
 import ssh
@@ -330,6 +330,36 @@ except ssh.Refused as refused:
     print(refused)
 PY
 ) $(there)" "unwritten k k.pub"
+    # Another script that starts before the folder is opened, or before it is locked, takes it as one of nobody.
+    check "a folder that is taken away before it is locked is made again" \
+        "$(python3 -I -B - "$scripts/Keys" 2>&1 <<'PY' | tail -n 1
+import fcntl, os, sys, tempfile
+sys.path.insert(0, sys.argv[1])
+import ssh
+def clearing(module, name, before):
+    """Lets the first call of a function be interrupted by another script that clears."""
+    real, left = getattr(module, name), [1]
+    def call(*given, **more):
+        if not left:
+            return real(*given, **more)
+        left.clear()
+        if before:
+            ssh.clear()
+        answer = real(*given, **more)
+        if not before:
+            ssh.clear()
+        return answer
+    setattr(module, name, call)
+told = []
+for module, name, before in ((tempfile, "mkdtemp", False), (fcntl, "flock", True)):
+    clearing(module, name, before)
+    with ssh.workplace() as path:
+        told.append(os.path.isdir(os.environ["XDG_RUNTIME_DIR"]) and os.path.isdir(
+            path if os.path.basename(path) != "key" else os.path.dirname(path)))
+print(*told)
+PY
+)" "True True"
+    check "nothing of the tests is left beside the scripts" "$(find "$scripts" -name __pycache__)" ""
     # Stopped while it asks.
     script="$scripts/Keys/ssh.py"; words wait; id="$(of k 'k["id"]')"
     { echo "{\"do\": \"password\", \"id\": \"$id\"}"; sleep 3; } | python3 -I "$script" > /dev/null &

@@ -9,6 +9,7 @@
 #   own_keys.sh delete   deleting
 #   own_keys.sh borrowed keys of others that use a part of one's own, or of what is no key of gpg
 #   own_keys.sh settings what the person's own settings of gpg change, and where the keys are
+#   own_keys.sh killed   what a script that was killed leaves behind
 #   own_keys.sh limits   what holds when gpg or a server does not behave
 # All of it happens in a home folder that is made for it.
 set -uo pipefail
@@ -702,6 +703,42 @@ PY
         "$(act delete "$new" '"typed": "New"') $(names) $(ls "$HOME/.gnupg/private-keys-v1.d" | wc -l) $(ls "$HOME/.gnupg/public-keys.d" | xargs)" \
         "done  0 pubring.db pubring.db.lock"
     gpgconf --kill all ;;
+killed)
+    new_key "Anna Lind <anna@example.org>" 2y; quietly --export-secret-keys > "$HOME/secret"
+    # Begins to look at a file in the folder that gpg gets for it, and prints that. It ends when it is killed.
+    begin() {
+        python3 -I -B - "$(dirname "$script")" "$HOME/secret" > "$HOME/folder" 2>> "$HOME/begun" <<'PY' &
+import sys, time
+sys.path.insert(0, sys.argv[1])
+import gpg
+with gpg.elsewhere() as folder:
+    gpg.Answer(["--import"], open(sys.argv[2], "rb").read(), home=folder)
+    print(folder, flush=True)
+    time.sleep(60)
+PY
+        looking=$!
+        for _ in $(seq 100); do [ -s "$HOME/folder" ] && break; sleep 0.1; done
+        folder="$(cat "$HOME/folder")"
+    }
+    kept() { ls "$folder/private-keys-v1.d" 2> /dev/null | wc -l; }
+    agents() { cat /proc/[0-9]*/cmdline 2> /dev/null | tr '\0' ' ' | grep -c "gpg-agent --homedir $folder "; }
+    begin; ask 1 '{"do": "list"}' > /dev/null
+    check "a folder in use stays, with its gpg-agent" "$(kept) $(agents)" "2 1"
+    kill -9 "$looking"; wait "$looking" 2> /dev/null
+    check "killed outright, a script leaves its own" "$(kept) $(agents)" "2 1"
+    mkdir "$HOME/theirs" "$XDG_RUNTIME_DIR/mgem-keys-of-mine" "$XDG_RUNTIME_DIR/other"; touch "$HOME/theirs/file"
+    ln -s "$HOME/theirs" "$XDG_RUNTIME_DIR/mgem-keys-abcdefgh"; touch "$XDG_RUNTIME_DIR/mgem-keys-ijklmnop"
+    ask 1 '{"do": "list"}' > /dev/null
+    check "the next start clears it, and ends its gpg-agent" "$(kept) $(agents) $(ls -d "$folder" 2> /dev/null)" "0 0 "
+    check "what no script has made stays" "$(ls "$XDG_RUNTIME_DIR" | grep -e mgem -e other | paste -sd ' ') $(
+        ls "$HOME/theirs")" "mgem-keys-abcdefgh mgem-keys-ijklmnop mgem-keys-of-mine other file"
+    rm "$XDG_RUNTIME_DIR"/mgem-keys-{abcdefgh,ijklmnop}; rmdir "$XDG_RUNTIME_DIR"/{mgem-keys-of-mine,other}
+    begin; kill -9 "$looking"; wait "$looking" 2> /dev/null
+    echo '{"do": "list"}' | python3 -I "$(dirname "$script")/ssh.py" > /dev/null
+    check "the script for SSH keys does that too" "$(kept) $(agents) $(ls -d "$folder" 2> /dev/null)" "0 0 "
+    check "without a folder in memory no file is looked at" \
+        "$(XDG_RUNTIME_DIR= ask 'a["problem"]' "{\"do\": \"look\", \"path\": \"$HOME/secret\"}")" placeless
+    check "nothing is left beside the scripts" "$(find "$(dirname "$script")" -name __pycache__)" "" ;;
 limits)
     new_key "Anna Lind <anna@example.org>" 2y; new_key "Bo <bo@example.org>" 2y; bo="$(print_of bo@)"
     new_key "Cecilia <c@example.org>" 1y 10

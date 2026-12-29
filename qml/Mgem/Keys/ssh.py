@@ -9,15 +9,11 @@ the public file beside it by itself. What changes a secret part is done with a c
 the file when it was seen to be the same key, locked with the password that was given. A file with more than one key is
 not changed. Security keys and certificates are shown and left as they are."""
 import base64
-import contextlib
-import fcntl
 import hashlib
 import os
 import re
-import shutil
 import stat
 import sys
-import tempfile
 import time
 import unicodedata
 import urllib.parse
@@ -26,8 +22,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "../Files")]
 sys.dont_write_bytecode = True
 import sandbox  # noqa: E402
-from keeping import (LONG_PATIENCE, Refused, confirm, ending, plain, read, run, save, serve,  # noqa: E402
-                     shortened, typed, vacant)
+from keeping import (LONG_PATIENCE, Refused, clear, confirm, ending, plain, read, run, save, serve,  # noqa: E402
+                     shortened, typed, vacant, workplace)
 from pinentry import ask  # noqa: E402
 from sshkey import KEYGEN, MOST_KEY, SECRET, Public, examined, lent, opened, public, tool  # noqa: E402
 from sshplaces import admitted, hosts  # noqa: E402
@@ -48,8 +44,6 @@ RESERVED = {"config", "authorized_keys", "authorized_keys2", "known_hosts", "kno
 PRECIOUS = re.compile(rb"-----BEGIN [A-Z0-9 ]*PRIVATE KEY")
 # What is done to a file as a whole, so that all else in it would be lost or kept without a word.
 WHOLE = ("password", "backup", "delete")
-# How the folders in memory begin in which new keys are made.
-WORKPLACE = "mgem-ssh-"
 # The bytes of the file that was looked at last, and what was told of it, by its id.
 held = {}
 
@@ -294,43 +288,6 @@ def locked_with(data, password, blob):
     return data
 
 
-def memory():
-    """Returns the person's folder that is in memory."""
-    folder = os.environ.get("XDG_RUNTIME_DIR")
-    if not folder:
-        raise Refused("placeless")
-    return folder
-
-
-@contextlib.contextmanager
-def workplace():
-    """Makes a folder in memory for a new key, and yields the place for it. It is locked for as long as it is used, as
-    clear() takes away those that are not."""
-    with tempfile.TemporaryDirectory(prefix=WORKPLACE, dir=memory()) as folder:
-        hold = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
-        try:
-            fcntl.flock(hold, fcntl.LOCK_EX)
-            yield os.path.join(folder, "key")
-        finally:
-            os.close(hold)
-
-
-def clear():
-    """Takes away the folders of scripts that were killed."""
-    with contextlib.suppress(Refused, OSError):
-        for name in os.listdir(memory()):
-            if not name.startswith(WORKPLACE):
-                continue
-            with contextlib.suppress(OSError):
-                path = os.path.join(memory(), name)
-                hold = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
-                try:
-                    fcntl.flock(hold, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    shutil.rmtree(path)
-                finally:
-                    os.close(hold)
-
-
 def stems(kind, label):
     """Yields names for the files of a new key. ssh looks for the first one by itself."""
     first = "id_" + re.sub(r"[^a-z0-9]", "", kind.removeprefix("ssh-").split("-")[0].lower())
@@ -374,7 +331,8 @@ def make(name):
     if not plain(name) or len(name) > MOST_LABEL:
         raise Refused("label")
     password = ask(f"A password for the new SSH key {name}", new=True)
-    with workplace() as path:
+    with workplace() as folder:
+        path = os.path.join(folder, "key")
         code, _, _ = tool(KEYGEN, "-q", "-t", "ed25519", "-C", name, "-f", path, passwords=(password, password))
         made = public(kept(path + ".pub") or b"")
         if code != 0 or not made:
@@ -414,7 +372,8 @@ def copy(id):
 
 
 def outwards(path, replace):
-    """Refuses to write over anything in the folder with the keys or below it, and over a secret key anywhere."""
+    """Refuses to write over anything in the folder with the keys or below it, and over a secret key, or what
+    cannot be read, anywhere."""
     vacant(path, replace)
     if not os.path.lexists(path):
         return

@@ -36,7 +36,8 @@ is too easily broken, "exposed", others here can read its secret part, "linked",
 "links", the names of links in the folder that lead to it, and "certificate". Its "secret" can also be "unread", when
 what is there is no key that can be read, or "unsure", when it is a public part beside a secret file that does not say
 which key it is. A secret file like that has no fingerprint. Deleting one answers "stays" as "link", "agent" or
-"unsure", or as an empty text, and taking one in answers whether it is "locked". It has these requests:
+"unsure", or as an empty text, which it also is when ssh-agent says that it has no keys. Taking one in answers whether
+it is "locked". It has these requests:
 
     copy                          "text", the public part
     load, unload                  gives it to ssh-agent, and takes it from there
@@ -49,11 +50,14 @@ names that are taken back, each with their "count" and "some" of them.
 
 What cannot be done is answered with a "problem", a word. Passwords are never a part of this: the programs ask for
 them by pinentry."""
+import contextlib
+import fcntl
 import json
 import os
 import re
 import resource
 import selectors
+import shutil
 import signal
 import stat
 import subprocess
@@ -68,6 +72,9 @@ TOLD = "{told}"
 PATIENCE, LONG_PATIENCE = 60, 600
 # Bytes that a program may answer, that a file may have, and letters in a name.
 MOST_ANSWER, MOST_FILE, MOST_NAME = 100_000_000, 10_000_000, 200
+# How the names of the folders in memory begin in which something is worked on, and the whole form of one.
+WORKPLACE = "mgem-keys-"
+WORKPLACES = re.compile(WORKPLACE + "[a-z0-9_]{8}")
 # Letters by their kind that cannot be seen, beside those that say so themselves.
 UNSEEN = "\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0"
 
@@ -167,6 +174,81 @@ def read(path):
     if len(data) > MOST_FILE:
         raise Refused("large")
     return data
+
+
+def memory():
+    """Returns the person's folder that is in memory."""
+    folder = os.environ.get("XDG_RUNTIME_DIR")
+    if not folder:
+        raise Refused("placeless")
+    return folder
+
+
+def grasp(path):
+    """Opens a folder to be locked, and returns the number of that."""
+    return os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+
+
+def claimed():
+    """Makes a folder in memory and locks it. Returns its path and the open folder, or None when clear() of another
+    script took it before it was locked."""
+    folder = tempfile.mkdtemp(prefix=WORKPLACE, dir=memory())
+    try:
+        hold = grasp(folder)
+    except FileNotFoundError:
+        return None
+    fcntl.flock(hold, fcntl.LOCK_EX)
+    with contextlib.suppress(FileNotFoundError):
+        if os.path.samestat(os.fstat(hold), os.stat(folder)):
+            return folder, hold
+    os.close(hold)
+    return None
+
+
+@contextlib.contextmanager
+def workplace():
+    """Makes a folder in memory for something that is worked on, yields its path and takes it away afterwards. It is
+    locked for as long as it is used, as clear() takes away those that are not."""
+    while not (claim := claimed()):
+        pass
+    folder, hold = claim
+    try:
+        yield folder
+    finally:
+        try:
+            shutil.rmtree(folder)
+        finally:
+            os.close(hold)
+
+
+def hush(folder):
+    """Ends what gpg has started for a folder of its own."""
+    # Told to end, dirmngr first waits for a server that does not answer.
+    asked = run(["/usr/bin/gpg-connect-agent", "--homedir", folder, "--no-autostart", "--dirmngr", "GETINFO pid",
+                 "/bye"])[1]
+    for pid in re.findall(rb"(?m)^D (\d+)$", asked):
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(int(pid), signal.SIGKILL)
+    for words in (["--kill", "all"], ["--remove-socketdir"]):
+        run(["/usr/bin/gpgconf", "--homedir", folder, *words])
+
+
+def clear():
+    """Takes away the folders of scripts that were killed, and ends what gpg has started for them."""
+    with contextlib.suppress(Refused, OSError):
+        for name in filter(WORKPLACES.fullmatch, os.listdir(memory())):
+            path = os.path.join(memory(), name)
+            # One that is in use, or that something still writes in, waits for the next time.
+            with contextlib.suppress(Refused, OSError):
+                hold = grasp(path)
+                try:
+                    if os.fstat(hold).st_uid != os.getuid():
+                        continue
+                    fcntl.flock(hold, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    hush(path)
+                    shutil.rmtree(path)
+                finally:
+                    os.close(hold)
 
 
 def vacant(path, replace):

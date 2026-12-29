@@ -12,12 +12,12 @@ import re
 import shutil
 import signal
 import sys
-import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
 from gpgkey import FINGERPRINT, TERM, changes, listed  # noqa: E402
-from keeping import (LONG_PATIENCE, PATIENCE, TOLD, Refused, confirm, plain, read, run, save, serve,  # noqa: E402
-                     vacant)
+from keeping import (LONG_PATIENCE, PATIENCE, TOLD, Refused, clear, confirm, hush, plain, read, run,  # noqa: E402
+                     save, serve, vacant, workplace)
 
 HOME = os.environ.get("GNUPGHOME") or os.path.expanduser("~/.gnupg")
 # Where gpg keeps the keys, unless its settings name another place by one of the lines after that.
@@ -124,18 +124,11 @@ def gpg(*words, also=None):
 @contextlib.contextmanager
 def elsewhere():
     """Makes a folder for gpg that has nothing of the person's, and takes it away afterwards with what gpg started."""
-    with tempfile.TemporaryDirectory(prefix="mgem-keys-", dir=os.environ.get("XDG_RUNTIME_DIR")) as folder:
+    with workplace() as folder:
         try:
             yield folder
         finally:
-            # Told to end, dirmngr first waits for a server that does not answer.
-            asked = run(["/usr/bin/gpg-connect-agent", "--homedir", folder, "--no-autostart", "--dirmngr",
-                         "GETINFO pid", "/bye"])[1]
-            for pid in re.findall(rb"(?m)^D (\d+)$", asked):
-                with contextlib.suppress(ProcessLookupError):
-                    os.kill(int(pid), signal.SIGKILL)
-            for words in (["--kill", "all"], ["--remove-socketdir"]):
-                run(["/usr/bin/gpgconf", "--homedir", folder, *words])
+            hush(folder)
 
 
 def agent(command, grips):
@@ -559,6 +552,7 @@ def delete(id, typed):
 
 
 if __name__ == "__main__":
+    clear()
     serve({"list": show_all, "find": find, "look": look, "import": take, "make": make, "renew": renew,
            "password": password, "trust": trust, "own": own, "export": export, "backup": backup,
            "revocation": revocation, "send": send, "delete": delete})
