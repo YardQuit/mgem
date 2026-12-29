@@ -647,6 +647,26 @@ it. Escape refuses. If "Somebody else" is there, another account can give its pa
 Where the system takes fingers (`with-fingerprint` of `authselect`), a stored finger does as
 well, at any time while the question is shown. Locking the screen refuses what is asked.
 
+## A terminal of its own, on trial
+
+`terminal/` has a terminal for MGEM, built on
+[libghostty-vt](https://github.com/ghostty-org/ghostty). It is a trial: no package has it,
+and kitty stays the terminal that Super+Return opens. It takes the look, the font and its
+size from the settings, and keeps 100,000 lines. Ctrl+Shift+C copies what is selected and
+Ctrl+Shift+V pastes. Shift+PgUp and Shift+PgDown go through what went out of view.
+
+It is built on Fedora 45 in two steps, of which only the first needs the network, and then
+with CMake:
+
+```sh
+terminal/library/fetch.sh fetched
+terminal/library/build.sh fetched library
+cmake -G Ninja -S terminal -B build -DCMAKE_PREFIX_PATH=$PWD/library && ninja -C build
+```
+
+`ctest --test-dir build` tests the part that needs no window, and `terminal/tests/session.sh`
+the window, inside a session.
+
 ## License
 
 Copyright (C) 2026 Michael A Jones.

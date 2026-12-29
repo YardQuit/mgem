@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "Emulator.hpp"
+#include "Glyphs.hpp"
+
+#include <QQuickWindow>
+#include <QSGGeometryNode>
+#include <QSGMaterial>
+#include <QSGTexture>
+#include <memory>
+#include <vector>
+
+/** The picture of a terminal's screen in the scene graph. Used by the thread that draws, but for making it. */
+class Grid : public QSGTransformNode {
+public:
+    explicit Grid(QQuickWindow* window);
+    ~Grid() override;
+
+    struct Look {
+        CellFont font;
+        qreal ratio = 1;
+        QColor foreground, background;
+        /** Whether the cursor is that of the window with the keyboard. */
+        bool active = false;
+
+        bool operator==(const Look&) const = default;
+    };
+
+    /** Draws again what changed. Returns false when the program wants to print more before it is shown. */
+    bool update(Emulator& emulator, const Look& look);
+
+private:
+    // Where a corner is, in units of the window, and where in the image of the letters, in its pixels.
+    struct Vertex {
+        float x, y, u, v;
+        std::array<uint8_t, 4> ink, paper;
+    };
+    using Colour = std::array<uint8_t, 4>;
+    struct Cell;
+    class Material;
+    class Shader;
+    class Quads;
+
+    void drawRow(int y);
+    void drawCursor();
+    Cell readCell(int x, bool selected);
+    void add(QRectF place, QRectF source, Colour ink, Colour paper);
+    void addCell(int x, int y, const Cell& cell);
+    void addBlock(int x, int y, QRect part, Colour ink);
+
+    QQuickWindow* window;
+    Look look;
+    Glyphs glyphs;
+    int generation = 0;
+    std::unique_ptr<QSGTexture> texture;
+    std::unique_ptr<Material> material;
+    std::vector<Quads*> rows;
+    Quads* cursor;
+    std::vector<Vertex> vertices;
+
+    GhosttyRenderState state = nullptr;
+    GhosttyRenderStateRowIterator iterator = nullptr;
+    GhosttyRenderStateRowCells cells = nullptr;
+    GhosttyRenderStateColors colours;
+};

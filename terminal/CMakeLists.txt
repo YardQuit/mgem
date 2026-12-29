@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+cmake_minimum_required(VERSION 3.27)
+project(mgem-terminal DESCRIPTION "A terminal for MGEM, a QML module on libghostty-vt" LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
+add_compile_options(-Wall -Wextra)
+
+find_package(Qt6 6.8 REQUIRED COMPONENTS Quick Test)
+qt_standard_project_setup(REQUIRES 6.8)
+# Built by library/build.sh, whose folder is given in CMAKE_PREFIX_PATH.
+find_package(ghostty-vt REQUIRED CONFIG)
+
+# What needs no window, for the plugin and the tests.
+add_library(emulator STATIC src/Pty.cpp src/Emulator.cpp src/Keys.cpp)
+target_include_directories(emulator PUBLIC src)
+target_link_libraries(emulator PUBLIC Qt6::Gui ghostty-vt::ghostty-vt-static)
+
+find_program(QSB NAMES qsb qsb-qt6 HINTS ${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS} REQUIRED)
+set(SHADERS)
+foreach(stage vert frag)
+    set(made ${CMAKE_CURRENT_BINARY_DIR}/grid.${stage}.qsb)
+    add_custom_command(OUTPUT ${made} DEPENDS src/grid.${stage}
+        COMMAND ${QSB} $<$<STREQUAL:${stage},vert>:-b> --glsl "300 es,150" -o ${made}
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/grid.${stage}
+        VERBATIM COMMAND_EXPAND_LISTS)
+    list(APPEND SHADERS ${made})
+endforeach()
+
+set(MODULE_FOLDER ${CMAKE_CURRENT_BINARY_DIR}/qml/Mgem/Terminal)
+qt_add_qml_module(mgem-terminal
+    URI Mgem.Terminal
+    VERSION 1.0
+    PLUGIN_TARGET mgem-terminal
+    OUTPUT_DIRECTORY ${MODULE_FOLDER}
+    NO_CACHEGEN
+    SOURCES src/Glyphs.cpp src/Grid.cpp src/TerminalItem.cpp src/TerminalItem.hpp
+    QML_FILES qml/TerminalWindow.qml)
+qt_add_resources(mgem-terminal shaders PREFIX /mgem/terminal BASE ${CMAKE_CURRENT_BINARY_DIR} FILES ${SHADERS})
+target_link_libraries(mgem-terminal PRIVATE emulator Qt6::Quick)
+# The library is ours alone, also in a process that loads another copy.
+target_link_options(mgem-terminal PRIVATE LINKER:--exclude-libs,ALL)
+
+include(GNUInstallDirs)
+install(TARGETS mgem-terminal LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/qt6/qml/Mgem/Terminal)
+install(FILES ${MODULE_FOLDER}/qmldir ${MODULE_FOLDER}/mgem-terminal.qmltypes qml/TerminalWindow.qml
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/qt6/qml/Mgem/Terminal)
+
+enable_testing()
+add_executable(emulator-test tests/emulator.cpp)
+set_target_properties(emulator-test PROPERTIES AUTOMOC ON)
+target_link_libraries(emulator-test PRIVATE emulator Qt6::Test)
+add_test(NAME emulator COMMAND emulator-test)

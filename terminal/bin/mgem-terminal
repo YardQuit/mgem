@@ -1,0 +1,9 @@
+#!/usr/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Opens a terminal in this folder, with the person's shell or another program:
+#   mgem-terminal [program [argument...]]
+MGEM_TERMINAL_COMMAND=
+[ $# -eq 0 ] || MGEM_TERMINAL_COMMAND="$(printf '%s\037' "$@")"
+export MGEM_TERMINAL_COMMAND QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+exec quickshell --path /usr/share/mgem-terminal/terminal.qml
