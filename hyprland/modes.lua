@@ -77,8 +77,8 @@ local function count_for(screen)
     return look.strip_screens[screen] or look.strip_windows
 end
 
--- A tiled window in a strip is tagged with the number that its width was made for, so that a
--- change of the number, or of the screen, is seen also after a reload.
+-- A tiled window in a strip is tagged with how many its width was made for, so that a change of
+-- the number, the screen or the windows is seen also after a reload.
 local function mark(window, count)
     local wanted = "mgem-share_" .. count
     for _, found in ipairs(window.tags or {}) do
@@ -119,35 +119,42 @@ local function part(count)
     return string.format("colresize %.6f", 1 / count)
 end
 
--- Gives the windows of a strip the same width: as many as the screen's number are seen whole. With
--- fewer windows they share the screen, or with `keep` have the width that they will have with more.
-local function equalize(name, keep)
-    local windows = strip_of(name)
-    if #windows == 0 then return end
+-- How many columns the windows of a strip make, and how many of them are to be seen whole: all of
+-- them, or the screen's number when there are more.
+local function columns_of(windows)
     local columns, count = {}, 0
     for _, window in ipairs(windows) do
         local index = window.layout.column.index
         if not columns[index] then columns[index], count = true, count + 1 end
     end
-    local wanted = count_for(windows[1].monitor.name)
+    return count, math.min(count, count_for(windows[1].monitor.name))
+end
+
+-- Gives the windows of a strip the same width, so that as many as are to be seen whole fill the screen.
+local function equalize(name)
+    local windows = strip_of(name)
+    if #windows == 0 then return end
+    local count, shown = columns_of(windows)
     local seen = windows[1].workspace.last_window
     if not seen or seen.floating then seen = windows[1] end
     -- "fit all" shows the strip from its start. From there a fit of one column leaves none cut.
     local messages = { "fit all" }
-    if keep or count > wanted then
-        local width = part(wanted)
+    if count > shown then
+        local width = part(shown)
         messages = { "fit all", (width:gsub("colresize", "colresize all")), width }
     end
     tell_strip(seen, messages)
-    for _, window in ipairs(windows) do mark(window, wanted) end
+    for _, window in ipairs(windows) do mark(window, shown) end
 end
 
--- Gives every strip whose number is no longer the one that its widths were made for new widths.
+-- Gives new widths to every strip where as many windows are no longer to be seen as its widths were made for.
 local function follow()
     for workspace = 1, last do
         local name = tostring(workspace)
-        for _, window in ipairs(strip_of(name)) do
-            if not has_tag(window, "mgem-share_" .. count_for(window.monitor.name)) then
+        local windows = strip_of(name)
+        local shown = #windows > 0 and select(2, columns_of(windows))
+        for _, window in ipairs(windows) do
+            if not has_tag(window, "mgem-share_" .. shown) then
                 equalize(name)
                 break
             end
@@ -309,7 +316,7 @@ function modes.set(mode, workspace)
     hl.dispatch(hl.dsp.event("mgem-modes")) -- for Modes.qml, which reads the file again
     for _, window in ipairs(hl.get_workspace_windows(name)) do settle(window) end
     -- Hyprland lays them out with the widths that they had when they opened.
-    equalize(name, true)
+    equalize(name)
 end
 
 --- Gives the windows on the strip in use the same width again.
@@ -353,11 +360,16 @@ function modes.start(file, values)
         hl.window_rule({ name = "strip-" .. screen, match = { workspace = "m[" .. screen .. "]" },
             scrolling_width = 1 / count })
     end
+    -- While there are no more windows than the number, they share the screen, so each that comes or goes counts.
+    -- Hyprland has given a window its place, or taken it out, right after the event.
+    local function soon() hl.timer(follow, { timeout = 1, type = "oneshot" }) end
     hl.on("window.open", function(window)
         if window.workspace and chosen[window.workspace.name] == "strip" and not window.floating then
             mark(window, count_for(window.monitor.name))
         end
+        soon()
     end)
+    hl.on("window.close", soon)
     -- The number may have changed with the reload that runs this, and a screen that comes or goes takes
     -- workspaces with it. Hyprland has done with either a moment later.
     local function later() hl.timer(follow, { timeout = 200, type = "oneshot" }) end
@@ -377,6 +389,7 @@ function modes.start(file, values)
                 tell_strip(window, { part(count) })
                 mark(window, count)
             end
+            follow()
         end, { timeout = 1, type = "oneshot" })
     end)
 end

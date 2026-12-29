@@ -6,6 +6,7 @@
 # sessions side by side:
 #   strip.sh widths    one, two and three side by side, and a change while windows are open
 #   strip.sh key       the key that gives them the same width again, and what undoes a width
+#   strip.sh few       fewer windows than the number, as they open and close
 #   strip.sh full      a window that fills the screen meanwhile
 #   strip.sh screens   a number of its own for a second screen, which exists only in memory
 #   strip.sh moved     windows and workspaces that go to a screen with another number
@@ -75,7 +76,8 @@ key() {
     look '{"stripWindows": 3}'
     act 'focus({ workspace = 2 })'
     open one two
-    check "with fewer than the number each has its width already" "$(widths 2)" "411 412"
+    check "two share the screen where there is room for three" "$(places 2)" "11+623 646+623"
+    act 'window.resize({ x = 100, y = 0, relative = true })'
     type -M logo -k w -m logo; sleep 0.5
     check "Super+W shares the screen between two" "$(places 2)" "11+623 646+623"
     open three
@@ -105,6 +107,31 @@ key() {
     check "the key leaves a grid alone" "$(places 3)" "$before"
     lua 'mgem.set("strip")'
     check "which gets the widths when it becomes a strip" "$(widths 3)" "623 623"
+}
+
+few() {
+    look '{"stripWindows": 3}'
+    act 'focus({ workspace = 2 })'
+    open one
+    check "one window fills the screen" "$(places 2)" "11+1258"
+    open two
+    check "two have half each" "$(places 2)" "11+623 646+623"
+    open three
+    check "three a third" "$(places 2)" "11+411 434+412 858+411"
+    open four
+    check "of four, three are seen whole" "$(seen 2), $(widths 2)" "3 whole, 0 cut, 411 411 412 411"
+    act 'window.close()'
+    check "and the three that are left" "$(seen 2): $(widths 2)" "3 whole, 0 cut: 411 412 411"
+    act 'window.close()'
+    check "two share the screen again" "$(places 2)" "11+623 646+623"
+    act 'window.move({ workspace = 3, follow = false })'
+    check "one that goes to another workspace leaves its room" "$(places 2)" "11+1258"
+    act 'focus({ workspace = 3 })'; act 'window.move({ workspace = 2, follow = false })'
+    check "and gets half when it comes back" "$(places 2)" "11+623 646+623"
+    # One that closes on a workspace that is not in view does not take the keyboard there.
+    act 'focus({ workspace = 1 })'
+    kill "$(hyprctl -j clients | jq '.[] | select(.title == "one").pid')"; sleep 0.8
+    check "also on one that is not in view" "$(places 2), $(hyprctl -j activeworkspace | jq .id)" "11+1258, 1"
 }
 
 full() {
@@ -179,7 +206,7 @@ moved() {
 
 case "${1:-}" in
     widths) widths_of_one_two_three ;;
-    key | full | screens | moved) "$1" ;;
+    key | few | full | screens | moved) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 check "Hyprland has nothing to complain of" "$(hyprctl configerrors | tr -d '\n')" ""

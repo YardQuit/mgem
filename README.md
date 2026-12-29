@@ -41,10 +41,10 @@ active window then has a coloured frame, and the others a grey one.
 
 How many windows stand side by side in Strip is set in the Control Panel, under Appearance,
 Windows: from 1 to 6, and 2 at first. With several screens, each can have a number of its
-own, which it keeps while it is not connected. A window that is alone fills the screen; with
-fewer windows than the number, each has the width that it will have when more open. A new
-number holds at once for the windows that are open: as many as the number are then seen
-whole, and fewer share the screen. Super+W, or "Same width" in the View menu, does the same
+own, which it keeps while it is not connected. Until there are more windows than the
+number, those that are open share the screen: with 3, one fills it, two have half each and
+three a third, also when one closes. With more, as many as the number are seen whole. A new
+number holds at once for the windows that are open. Super+W, or "Same width" in the View menu, does the same
 on the strip in use, also for windows whose size was changed by hand.
 
 Other programs get the same title, close and full boxes and sizer from `mgem-frame`, a
