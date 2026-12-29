@@ -461,11 +461,14 @@ def load(id):
 
 def unloaded(pair):
     """Takes a key from ssh-agent. Returns nothing when it is not there any more, "agent" when it is, and "unsure" when
-    that cannot be told."""
+    that cannot be told. An agent that is locked says that it has no keys, and nothing tells that from an empty one."""
     agent = Agent()
     if agent.has(pair) and not agent.keeps:
-        tool(ADD, "-q", "-d", "-", given=pair.lines(), patience=AGENT_PATIENCE)
+        code, _, _ = tool(ADD, "-q", "-d", "-", given=pair.lines(), patience=AGENT_PATIENCE)
         agent = Agent()
+        # It was locked meanwhile.
+        if code != 0 and agent.keys == set():
+            return "unsure"
     if not agent.there or agent.keys == set():
         return ""
     return {True: "agent", False: "", None: "unsure"}[agent.has(pair)]

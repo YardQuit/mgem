@@ -415,6 +415,16 @@ $S/o.pub"
     check "a key that the agent does not have by then is not said to be there" "$(act load free)" failed
     ssh-add -q "$S/free"
     check "nor one gone that it still has" "$(act unload free) $(stays free Free) $(has)" "failed agent Free Free"
+    # One that is locked says that it has no keys.
+    export SSH_ASKPASS="$HOME/ssh-askpass" SSH_ASKPASS_REQUIRE=force
+    printf '#!/usr/bin/bash\necho lock\n' > "$SSH_ASKPASS"; chmod +x "$SSH_ASKPASS"
+    printf '#!/usr/bin/bash\n[ "$1" = -L ] || SSH_ASKPASS="%s" /usr/bin/ssh-add -x\nexec /usr/bin/ssh-add "$@"\n' \
+        "$SSH_ASKPASS" > "$HOME/ssh-add"
+    new_ssh_key late Late ""; ssh-add -q "$S/late"
+    check "a key is not said to be gone from an agent that is locked by then" \
+        "$(act unload late) $(ssh-add -q -X 2> /dev/null; has)" "failed Free Free Late"
+    check "nor when it is deleted" "$(stays late Late) $(ssh-add -q -X 2> /dev/null; has)" "unsure Free Free Late"
+    unset SSH_ASKPASS SSH_ASKPASS_REQUIRE
     script="$scripts/Keys/ssh.py"; ssh-add -q -D
     # That of gpg.
     kill "$SSH_AGENT_PID"; unset SSH_AGENT_PID; echo enable-ssh-support >> "$GNUPGHOME/gpg-agent.conf"
