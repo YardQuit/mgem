@@ -1,0 +1,4 @@
+module Mgem.About
+singleton Catalogue 1.0 Catalogue.qml
+AboutSheet 1.0 AboutSheet.qml
+AboutWindow 1.0 AboutWindow.qml

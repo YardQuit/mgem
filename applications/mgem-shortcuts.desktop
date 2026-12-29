@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Shortcuts
-Comment=Keyboard shortcuts
+Comment=The keys that start programs and move windows
 Keywords=keys;keyboard;hotkeys;bindings;
 Icon=application-x-executable
 Exec=mgem-shortcuts

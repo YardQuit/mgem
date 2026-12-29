@@ -339,16 +339,20 @@ Save as then offers `letter.copy.txt` for `letter.txt`.
 
 As on the Atari, the menus of a program are in the bar at the top while one of
 its windows is in use. `mgem-text` is the first to have them: File, Edit and
-View. Desk stays, and its first line tells about the program. The mode of the
-workspace and the title bars are at the end of the program's View. Click the
-desktop to get the desktop's own menus back. The right button in the window has
-the same items.
+View. Desk stays. The mode of the workspace and the title bars are at the end of
+the program's View. Click the desktop to get the desktop's own menus back. The
+right button in the window has the same items.
 
-## Version
+## About
 
-In a terminal, `mgem-files --version` and the like, or `mgem --version`, print
-the version and build on one line. Run from the source tree they say "from
-source". The Control Panel shows the same under About.
+The first line of Desk tells about the program whose window is in use, and about
+MGEM on the desktop: what it is for, the version and build, the author and the
+licence, and what it rests on. A program without menus of its own has only this
+line; the rest of the bar is the desktop's. Copy puts the name, version, build,
+Hyprland and system on the clipboard, for telling of a fault. In a terminal,
+`mgem-files --version` and the like, or `mgem --version`, print the version and
+build on one line. Run from the source tree they say "from source". In another
+desktop there is no bar at the top, and so no About.
 
 ## Network and Bluetooth
 

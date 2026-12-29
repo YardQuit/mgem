@@ -7,6 +7,7 @@ import Quickshell.Io
 import Mgem.Files
 import Mgem.Hyprland
 import Mgem.Launcher
+import Mgem.Menus
 import Mgem.Settings
 
 ShellRoot {
@@ -75,4 +76,6 @@ ShellRoot {
             }
         }
     }
+
+    ProgramMenus { program: "mgem-files" }
 }

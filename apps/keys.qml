@@ -4,6 +4,7 @@
 import QtQuick
 import Quickshell
 import Mgem.Keys
+import Mgem.Menus
 import Mgem.Settings
 
 ShellRoot {
@@ -17,4 +18,6 @@ ShellRoot {
         onFinished: keys.leave()
         onLeft: Qt.quit()
     }
+
+    ProgramMenus { program: "mgem-keys" }
 }

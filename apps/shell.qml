@@ -5,6 +5,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Mgem.About
 import Mgem.Drives
 import Mgem.Hyprland
 import Mgem.Keys
@@ -177,15 +178,7 @@ ShellRoot {
     // Hyprland moves windows about while the screens change.
     Timer { id: screensSettled; interval: 800; onTriggered: screenQuestion.visible = screenSetup.trial }
 
-    Question {
-        id: about
-        title: qsTr("About MGEM")
-        text: qsTr("The Modern Graphics Environment Manager.\n\n"
-            + "Copyright (C) 2026 Michael A Jones.\n\n"
-            + "MGEM is free software under the GNU General Public License, version 3 or any later version, "
-            + "which you may share and change on its terms. It comes with absolutely no warranty.")
-        cancellable: false
-    }
+    AboutWindow { id: about }
 
     Question {
         id: logout

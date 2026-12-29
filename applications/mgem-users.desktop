@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Users
-Comment=The accounts of this computer
+Comment=Who can log in, and who is an administrator
 Keywords=accounts;password;
 Icon=application-x-executable
 Exec=mgem-users

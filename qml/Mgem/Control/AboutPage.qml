@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-pragma ComponentBehavior: Bound
 import QtQuick
 import Mgem.System
 import Mgem.Toolkit
@@ -39,7 +38,7 @@ Page {
     Component.onCompleted: follow()
 
     title: qsTr("About")
-    words: qsTr("version computer system")
+    words: qsTr("version build computer system")
 
     SettingLine {
         offered: page.computer !== ""
@@ -87,29 +86,17 @@ Page {
         wrapMode: Text.Wrap
     }
 
-    Repeater {
-        model: [
-            { name: qsTr("MGEM"), fact: "mgem" }, { name: qsTr("Hyprland"), fact: "hyprland" },
-            { name: qsTr("System"), fact: "system" }, { name: qsTr("Kernel"), fact: "kernel" },
-            { name: qsTr("Processor"), fact: "processor" },
-            { name: qsTr("Memory"), fact: "memory" }, { name: qsTr("Graphics"), fact: "graphics" },
-            { name: qsTr("Disk"), fact: "disk" }
-        ].filter(row => page.facts[row.fact])
-
-        Item {
-            id: row
-            required property var modelData
-            width: page.width
-            height: page.pixels.snap(Math.max(name.height, text.height))
-            Label { id: name; text: row.modelData.name }
-            Label {
-                id: text
-                objectName: "fact-" + row.modelData.fact
-                x: page.labelWidth
-                width: parent.width - x
-                text: page.facts[row.modelData.fact]
-                wrapMode: Text.Wrap
-            }
-        }
+    FactRows {
+        width: page.width
+        spacing: page.spacing
+        labelWidth: page.labelWidth
+        pixels: page.pixels
+        facts: [
+            { name: qsTr("MGEM"), key: "mgem" }, { name: qsTr("Hyprland"), key: "hyprland" },
+            { name: qsTr("System"), key: "system" }, { name: qsTr("Kernel"), key: "kernel" },
+            { name: qsTr("Processor"), key: "processor" },
+            { name: qsTr("Memory"), key: "memory" }, { name: qsTr("Graphics"), key: "graphics" },
+            { name: qsTr("Disk"), key: "disk" }
+        ].filter(row => page.facts[row.key]).map(row => Object.assign({ value: page.facts[row.key] }, row))
     }
 }

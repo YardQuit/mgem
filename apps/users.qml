@@ -3,8 +3,9 @@
 // The Users window as a program. bin/mgem-users starts it.
 import QtQuick
 import Quickshell
-import Mgem.Users
+import Mgem.Menus
 import Mgem.Settings
+import Mgem.Users
 
 ShellRoot {
     // Dresses the window as the settings say.
@@ -33,4 +34,6 @@ ShellRoot {
         }
         onBusyChanged: Qt.callLater(endIfDone)
     }
+
+    ProgramMenus { program: "mgem-users" }
 }

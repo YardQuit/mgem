@@ -4,6 +4,7 @@
 import QtQuick
 import Quickshell
 import Mgem.Control
+import Mgem.Menus
 import Mgem.Settings
 
 ShellRoot {
@@ -11,4 +12,6 @@ ShellRoot {
         settings: Settings {}
         onFinished: Qt.quit()
     }
+
+    ProgramMenus { program: "mgem-control" }
 }

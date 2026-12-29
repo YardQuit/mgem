@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Bluetooth
-Comment=Connects headphones, mice and other devices
+Comment=Headphones, keyboards and other devices without a cable
 Keywords=headset;pair;
 Icon=application-x-executable
 Exec=mgem-bluetooth

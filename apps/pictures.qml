@@ -30,9 +30,7 @@ ShellRoot {
     }
 
     ProgramMenus {
-        name: qsTr("Pictures")
-        about: qsTr("Pictures shows pictures, all of a folder or one at a time.\n\n"
-            + "A part of MGEM, The Modern Graphics Environment Manager.")
+        program: "mgem-pictures"
         menus: window.menus
     }
 }

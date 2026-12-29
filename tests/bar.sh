@@ -129,13 +129,13 @@ choices() {
     point 1046 14; click; sleep 0.5
 
     point 30 14; click; sleep 0.3; grim /tmp/desk.png; point 60 45; click; sleep 0.8
-    check "About opens" "$(titles)" "About MGEM Home/"
+    check "About is about the program in use" "$(titles)" "About Files Home/"
     type -k Escape; sleep 0.3
     check "and closes" "$(titles)" Home/
     point 30 14; click; point 60 45; click; sleep 0.8
     hyprctl dispatch 'hl.dsp.window.close()' > /dev/null; sleep 0.5
     point 30 14; click; point 60 45; click; sleep 0.8
-    check "closed from outside, it opens again" "$(titles)" "About MGEM Home/"
+    check "closed from outside, it opens again" "$(titles)" "About Files Home/"
     type -k Escape; sleep 0.3
     point 30 14; click; sleep 0.3; type -k Up; type -k Return; sleep 0.8
     check "logging out asks first" "$(titles)" "Home/ Log out"

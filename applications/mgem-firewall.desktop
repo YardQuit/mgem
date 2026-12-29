@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Firewall
-Comment=Says what others on the network can reach
+Comment=What other computers can reach on this one
 Keywords=ports;security;
 Icon=application-x-executable
 Exec=mgem-firewall

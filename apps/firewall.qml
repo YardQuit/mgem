@@ -4,6 +4,7 @@
 import QtQuick
 import Quickshell
 import Mgem.Firewall
+import Mgem.Menus
 import Mgem.Settings
 
 ShellRoot {
@@ -11,4 +12,6 @@ ShellRoot {
     Settings {}
 
     FirewallWindow { onFinished: Qt.quit() }
+
+    ProgramMenus { program: "mgem-firewall" }
 }

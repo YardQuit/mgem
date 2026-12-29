@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import Mgem.Hyprland
 import Mgem.Launcher
+import Mgem.Menus
 import Mgem.Settings
 
 ShellRoot {
@@ -20,4 +21,6 @@ ShellRoot {
         onStarted: id => list.start(id)
         onFinished: Qt.quit()
     }
+
+    ProgramMenus { program: "mgem-programs" }
 }

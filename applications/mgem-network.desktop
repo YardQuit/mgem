@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Network
-Comment=Connects to Wi-Fi and other networks
+Comment=Wi-Fi and cables: what is connected, and what is near
 Keywords=wifi;wireless;internet;
 Icon=network-workgroup
 Exec=mgem-network

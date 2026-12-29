@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=SSH
-Comment=Keys and logins from other computers
+Comment=Logging in here from another computer, and the keys that may
 Keywords=keys;remote;
 Icon=application-x-executable
 Exec=mgem-ssh

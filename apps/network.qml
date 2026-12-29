@@ -3,6 +3,7 @@
 // The Network window as a program. bin/mgem-network starts it.
 import QtQuick
 import Quickshell
+import Mgem.Menus
 import Mgem.Network
 import Mgem.Settings
 
@@ -11,4 +12,6 @@ ShellRoot {
     Settings {}
 
     NetworkWindow { onFinished: Qt.quit() }
+
+    ProgramMenus { program: "mgem-network" }
 }

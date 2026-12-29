@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+pragma Singleton
+import QtQuick
+
+/*!
+    What each program of MGEM is called and what it is for. About, the menu bar and the Control Panel take it from
+    here, and the Comment of the program's .desktop file says the same.
+*/
+QtObject {
+    /*!
+        By the name of the command, with "" for MGEM itself. Each has a \c name, an \c icon, a \c sentence, and
+        where it matters \c restsOn, the library or service it rests on. A program with a version of its own, not
+        MGEM's, gives it as \c version.
+    */
+    readonly property var programs: ({
+        "": {
+            name: "MGEM", icon: "applications-other",
+            sentence: qsTr("The Modern Graphics Environment Manager.")
+        },
+        "mgem-bluetooth": {
+            name: qsTr("Bluetooth"), icon: "application-x-executable", restsOn: "BlueZ",
+            sentence: qsTr("Headphones, keyboards and other devices without a cable.")
+        },
+        "mgem-control": {
+            name: qsTr("Control Panel"), icon: "applications-other",
+            sentence: qsTr("Sets the look, the screens, the sound and more.")
+        },
+        "mgem-drives": {
+            name: qsTr("Drives"), icon: "drive-harddisk", restsOn: "Homeport",
+            sentence: qsTr("The drives of the computer, and where they are mounted.")
+        },
+        "mgem-files": {
+            name: qsTr("Files"), icon: "folder",
+            sentence: qsTr("Looks through folders and changes files.")
+        },
+        "mgem-firewall": {
+            name: qsTr("Firewall"), icon: "application-x-executable", restsOn: "firewalld",
+            sentence: qsTr("What other computers can reach on this one.")
+        },
+        "mgem-keys": {
+            name: qsTr("Keys"), icon: "application-x-executable", restsOn: "GnuPG and OpenSSH",
+            sentence: qsTr("Your GPG and SSH keys: when they end, renewing them, backups, and the keys of others.")
+        },
+        "mgem-network": {
+            name: qsTr("Network"), icon: "network-workgroup", restsOn: "NetworkManager",
+            sentence: qsTr("Wi-Fi and cables: what is connected, and what is near.")
+        },
+        "mgem-pdf": {
+            name: qsTr("PDF"), icon: "application-pdf", restsOn: "Poppler",
+            sentence: qsTr("Shows PDF documents.")
+        },
+        "mgem-pictures": {
+            name: qsTr("Pictures"), icon: "image-x-generic", restsOn: "glycin",
+            sentence: qsTr("Shows pictures and goes through a folder of them.")
+        },
+        "mgem-programs": {
+            name: qsTr("Programs"), icon: "applications-other",
+            sentence: qsTr("Shows the programs of this computer and starts them.")
+        },
+        "mgem-shortcuts": {
+            name: qsTr("Shortcuts"), icon: "application-x-executable",
+            sentence: qsTr("The keys that start programs and move windows.")
+        },
+        "mgem-ssh": {
+            name: qsTr("SSH"), icon: "application-x-executable", restsOn: "OpenSSH",
+            sentence: qsTr("Logging in here from another computer, and the keys that may.")
+        },
+        "mgem-text": {
+            name: qsTr("Text"), icon: "text-x-generic",
+            sentence: qsTr("Writes and changes texts.")
+        },
+        "mgem-users": {
+            name: qsTr("Users"), icon: "application-x-executable", restsOn: "AccountsService",
+            sentence: qsTr("Who can log in, and who is an administrator.")
+        }
+    })
+}

@@ -25,8 +25,7 @@ ShellRoot {
     }
 
     ProgramMenus {
-        name: qsTr("Text")
-        about: qsTr("Text writes and changes texts.\n\nA part of MGEM, The Modern Graphics Environment Manager.")
+        program: "mgem-text"
         menus: window.menus
     }
 }

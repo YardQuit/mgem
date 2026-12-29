@@ -23,10 +23,7 @@ ShellRoot {
     }
 
     ProgramMenus {
-        name: qsTr("PDF")
-        about: qsTr("PDF shows documents. Text can be found and copied, forms filled in, and pages moved, turned "
-            + "and taken out. Each document is read in a sandbox.\n\n"
-            + "A part of MGEM, The Modern Graphics Environment Manager.")
+        program: "mgem-pdf"
         menus: window.menus
     }
 }

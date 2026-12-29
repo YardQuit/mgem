@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Checks what every program says for --version, from the source tree and from an installed
-# one that exists only in a scratch folder. Needs no screen: "dev run tests/version.sh".
+# one that exists only in a scratch folder, and that the sentence on each program is the same
+# in About and in its .desktop file. Needs no screen: "dev run tests/version.sh".
 set -uo pipefail
 cd "$(dirname "$0")/.."
 failed=0
@@ -34,4 +35,10 @@ check "mgem itself" "$(installed mgem)" "mgem, MGEM 0.0.1, build 12, commit 1a2b
 written "" "" ""
 check "built without a number" "$(installed mgem-pdf)" "mgem-pdf, MGEM 0.0.1"
 
+for file in applications/*.desktop; do
+    name="$(basename "$file" .desktop)"
+    comment="$(sed -n 's/^Comment=//p' "$file")"
+    said="$(grep -A3 "^        \"$name\": {" qml/Mgem/About/Catalogue.qml | sed -n 's/.*sentence: qsTr("\(.*\)")/\1/p')"
+    check "the sentence on $name" "$comment." "$said"
+done
 exit "$failed"

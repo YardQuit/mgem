@@ -4,6 +4,7 @@
 import QtQuick
 import Quickshell
 import Mgem.Homeport
+import Mgem.Menus
 import Mgem.Settings
 
 ShellRoot {
@@ -11,4 +12,6 @@ ShellRoot {
     Settings {}
 
     DrivesWindow { onFinished: Qt.quit() }
+
+    ProgramMenus { program: "mgem-drives" }
 }

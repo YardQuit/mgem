@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Keys
-Comment=Your GPG and SSH keys, and the GPG keys of others
+Comment=Your GPG and SSH keys: when they end, renewing them, backups, and the keys of others
 Keywords=gpg;ssh;pgp;openpgp;encryption;signature;password;renew;
 Icon=application-x-executable
 Exec=mgem-keys

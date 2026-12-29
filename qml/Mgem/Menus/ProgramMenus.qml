@@ -2,17 +2,18 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import Mgem.Toolkit
+import Mgem.About
 import "MenuRules.js" as Rules
 
-/*! Puts the menus of a program in the bar at the top while one of its windows is in use. */
+/*!
+    Puts the menus of a program in the bar at the top while one of its windows is in use, and has its About window.
+    A program without menus gets only "About" in Desk, and the bar keeps the desktop's other menus.
+*/
 Scope {
-    id: program
+    id: menu
 
-    /*! The name of the program. */
-    required property string name
-    /*! What "About" says of it. */
-    required property string about
+    /*! The name of the command, such as "mgem-text". */
+    required property string program
     /*! The menus, a list of AppMenu. */
     property var menus: []
 
@@ -20,7 +21,7 @@ Scope {
     readonly property bool shown: socket.connected
 
     readonly property bool active: Qt.application.state === Qt.ApplicationActive
-    readonly property string told: Rules.told(name, active, menus)
+    readonly property string told: Rules.told(Catalogue.programs[program].name, active, menus)
     // What was chosen. It waits until the bar has given the keyboard back: only the window in use has the clipboard.
     property string asked: ""
 
@@ -30,14 +31,14 @@ Scope {
         asked = "";
         patience.stop();
         if (item === "about")
-            question.visible = true;
+            about.visible = true;
         else
             item?.triggered();
     }
 
     onActiveChanged: if (active && asked !== "") Qt.callLater(act)
 
-    Timer { id: patience; interval: 500; onTriggered: program.act() }
+    Timer { id: patience; interval: 500; onTriggered: menu.act() }
 
     // Tells the bar how things are now.
     function tell() {
@@ -54,12 +55,12 @@ Scope {
         id: socket
         path: Quickshell.env("XDG_RUNTIME_DIR") + "/mgem-menus-" + Quickshell.env("WAYLAND_DISPLAY")
         connected: true
-        onConnectionStateChanged: program.tell()
+        onConnectionStateChanged: menu.tell()
         parser: SplitParser {
             onRead: line => {
-                program.asked = line;
-                if (program.active)
-                    program.act();
+                menu.asked = line;
+                if (menu.active)
+                    menu.act();
                 else
                     patience.restart();
             }
@@ -74,10 +75,8 @@ Scope {
         onTriggered: socket.connected = true
     }
 
-    Question {
-        id: question
-        title: qsTr("About %1").arg(program.name)
-        text: program.about
-        cancellable: false
+    AboutWindow {
+        id: about
+        program: menu.program
     }
 }

@@ -49,12 +49,14 @@ PanelWindow {
     /*! Whether the pointer is in the bar. */
     readonly property alias hovered: pointer.hovered
     readonly property var program: programs.program
+    // One without menus leaves the desktop's File and View.
+    readonly property bool programHasMenus: (program?.menus.length ?? 0) > 0
     readonly property bool programHasView: program?.menus.some(menu => menu.role === "view") ?? false
-    readonly property var popups: !program ? [deskMenu, fileMenu, viewMenu]
+    readonly property var popups: !programHasMenus ? [deskMenu, fileMenu, viewMenu]
         : [deskMenu].concat(programPopups, programHasView ? [] : [viewMenu])
     property var programPopups: []
     // As a text, it changes only when the names do. The open menu hangs from one of them.
-    readonly property string titles: JSON.stringify([qsTr("Desk")].concat(!program ? [qsTr("File"), qsTr("View")]
+    readonly property string titles: JSON.stringify([qsTr("Desk")].concat(!programHasMenus ? [qsTr("File"), qsTr("View")]
         : program.menus.map(menu => menu.title).concat(programHasView ? [] : [qsTr("View")])))
     readonly property string mode: modes.of(workspaces.active)
     readonly property string titleSetting: ModeRules.titleSetting(mode)

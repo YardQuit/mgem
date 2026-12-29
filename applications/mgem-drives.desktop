@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Drives
-Comment=Shows the drives and how they are
+Comment=The drives of the computer, and where they are mounted
 Keywords=disks;storage;
 Icon=drive-harddisk
 Exec=mgem-drives

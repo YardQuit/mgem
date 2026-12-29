@@ -3,6 +3,7 @@
 // The Shortcuts window as a program. bin/mgem-shortcuts starts it.
 import QtQuick
 import Quickshell
+import Mgem.Menus
 import Mgem.Settings
 import Mgem.Shortcuts
 
@@ -11,4 +12,6 @@ ShellRoot {
     Settings {}
 
     ShortcutsWindow { onFinished: Qt.quit() }
+
+    ProgramMenus { program: "mgem-shortcuts" }
 }

@@ -88,6 +88,15 @@ follow)
     check "one on the window those of the program" "$(bar)" "$mine"
     mgem-control > /dev/null 2>&1 & sleep 2.5
     check "a program without menus leaves the desktop's" "$(bar)" "$desktop"
+    choose $desk 1
+    check "but Desk tells about that program" "$(titles)" "About Control Panel / Control Panel / a.txt"
+    printf 'before' | wl-copy
+    # OK has no key of its own for Copy, which is reached with Tab.
+    type -k Tab -k space; sleep 0.8; picture about-program
+    check "Copy puts it on the clipboard" "$(wl-paste | head -n 2 | tr '\n' '|')" \
+        "Program: Control Panel|Version: from source|"
+    type -k Escape; sleep 0.5
+    check "and Escape closes it" "$(titles)" "Control Panel / a.txt"
     hyprctl dispatch 'hl.dsp.window.move({ x = 60, y = 30, relative = false })' > /dev/null
     hyprctl dispatch 'hl.dsp.window.move({ window = "class:mgem-text", x = 760, y = 94, relative = false })' > /dev/null
     # The way to the bar leads over the desktop and the other window, where a slow pointer rests.
