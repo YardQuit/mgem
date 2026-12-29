@@ -100,6 +100,10 @@ hidden() {
     start_shell MGEM_PROBE=stays
     set_hidden ""
     check "switched on, it is in the bar" "$(applet) $(at_right)" "30 something"
+    set_hidden applet:probe
+    check "switched off, it is gone" "$(applet)" 0
+    set_hidden ""
+    check "and it comes back" "$(applet)" 30
     set_hidden "workspaces,layout,volume,battery,clock,awake,applet:probe"
     check "all parts can be left out" "$(applet) $(at_right)" "0 nothing"
     point 30 14; click

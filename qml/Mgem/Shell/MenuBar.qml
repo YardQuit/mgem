@@ -155,7 +155,6 @@ Item {
 
         Item {
             id: extras
-            visible: width > 0
             width: bar.pixels.snap(childrenRect.width)
             height: bar.lineHeight - bar.pixels.line
         }
