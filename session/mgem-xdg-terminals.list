@@ -1,0 +1,14 @@
+# The terminal that MGEM starts when none is chosen, or when the chosen one is gone. The choice is in
+# ~/.config/xdg-terminals.list, which goes before this. "mgem terminal" starts the first one here also without
+# xdg-terminal-exec, by the name of its file, so its command has the same name and takes "-- COMMAND...".
+kitty.desktop
+
+# These do not run a program with its arguments as they are after the option that they would be given. The first three take one
+# text there, which is read as a line for a shell or parted at its spaces, and the others know no such option.
+-com.raggesilver.BlackBox.desktop
+-guake.desktop
+-terminology.desktop
+-org.gnome.Terminal.Preferences.desktop
+-org.kde.station.desktop
+-tilda.desktop
+-tilda-dbus.desktop

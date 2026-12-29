@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import Mgem.Fingers
 import Mgem.Hyprland
+import Mgem.Launcher
 import Mgem.Power
 import Mgem.Programs
 import Mgem.Region
@@ -16,8 +17,8 @@ import Mgem.Toolkit
 /*!
     The Control Panel. A change is saved at once, so that the whole desktop shows
     it. Save keeps it; Cancel and the close box put back what was there before. The
-    screens, the sound, the power profile, the region and the name of the computer, the time and the fingers are not
-    among the settings and stay as they were made.
+    screens, the sound, the power profile, the region and the name of the computer, the time, the usual programs and
+    the fingers are not among the settings and stay as they were made.
 */
 FrameWindow {
     id: win
@@ -34,13 +35,15 @@ FrameWindow {
     /*! Why the last change could not be saved, or empty. */
     property string problem: ""
     /*!
-        What is being chosen in place of the pages: "font", "layout", "mode", "output", "input", "pointer",
+        What is being chosen in place of the pages: "font", "layout", "mode", "output", "input", "pointer", "program",
         "zone", "region" or "computerRegion" from a list, or the "colour" for the setting \l colouring, or empty.
     */
     property string choosing: ""
     property string colouring: "frameColour"
     /*! The setting that a font is being chosen for. */
     property string fontSetting: "font"
+    /*! What a usual program is being chosen for. */
+    property string purpose: "terminal"
     /*! The names of the fonts that have one width for every letter. */
     property var fixedFamilies: []
     readonly property var fonts: {
@@ -88,6 +91,11 @@ FrameWindow {
         }
         if (choosing === "pointer") {
             panel.showPointer(value);
+            choosing = "";
+            return;
+        }
+        if (choosing === "program") {
+            defaults.set(purpose, value);
             choosing = "";
             return;
         }
@@ -160,6 +168,7 @@ FrameWindow {
         : choosing === "mode" ? qsTr("Control Panel/Resolution/")
         : choosing === "output" ? qsTr("Control Panel/Output/")
         : choosing === "pointer" ? qsTr("Control Panel/Pointing device/")
+        : choosing === "program" ? qsTr("Control Panel/Default program/")
         : choosing === "region" ? qsTr("Control Panel/Region/")
         : choosing === "computerRegion" ? qsTr("Control Panel/Region of the computer/")
         : choosing === "zone" ? qsTr("Control Panel/Time zone/")
@@ -231,6 +240,11 @@ FrameWindow {
         onProfileAsked: name => power.use(name)
         onFingerAsked: finger => finger === "" ? fingers.stop() : fingers.add(finger)
         onFingerRemoved: finger => fingers.remove(finger)
+        programs: defaults
+        onProgramRequested: purpose => {
+            win.purpose = purpose;
+            win.choose("program");
+        }
         onScreensApplied: text => trial.exec(["quickshell", "ipc", "--path", "/usr/share/mgem/apps/shell.qml",
             "call", "screens", "attempt", text])
         onPicturesRequested: Quickshell.execDetached(["mgem-pictures"])
@@ -267,11 +281,11 @@ FrameWindow {
         searched: finder.text
         items: win.searching ? Search.found(win.searched, finder.text) : win.choosingDevice
             ? sound[win.choosing + "s"].map(device => ({ name: device.title, value: String(device.id) }))
-            : ({ font: win.fonts, layout: win.layouts, mode: win.modes,
+            : ({ font: win.fonts, layout: win.layouts, mode: win.modes, program: defaults.found?.[win.purpose].choices ?? [],
                 pointer: pointers.devices.map(device => ({ name: device.title, value: device.name })) })[win.choosing] ?? []
         current: win.choosingDevice ? String(sound[win.choosing]?.id ?? "")
             : ({ font: panel.values[win.fontSetting], mode: panel.screen?.wanted.mode,
-                pointer: panel.pointer?.name, zone: time.zone,
+                pointer: panel.pointer?.name, program: defaults.found?.[win.purpose].usual, zone: time.zone,
                 region: panel.values.region, computerRegion: computerRegion.region })[win.choosing] ?? ""
         pixels: win.pixels
         onChosen: value => win.pick(value)
@@ -320,6 +334,8 @@ FrameWindow {
     SystemRegion { id: computerRegion; whole: panel.timeShown }
     TimeDate { id: time; whole: panel.timeShown }
     Power { id: power; whole: panel.powerShown }
+    // A search finds what there is to choose for too.
+    DefaultPrograms { id: defaults; whole: panel.programsShown || panel.finding }
     Fingers { id: fingers; whole: win.visible }
 
     // Asks mgem-shell, which outlasts this window. Its answer is in the last line.

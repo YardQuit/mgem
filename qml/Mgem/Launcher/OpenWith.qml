@@ -48,33 +48,8 @@ Scope {
         refused(reason);
     }
 
-    function kinds(words: var): var {
-        return ["bash", Listing.pathOf(Qt.resolvedUrl("kinds.sh").toString()), ...words];
-    }
-
     // It goes on when the window is gone.
-    Component {
-        id: keeper
-
-        Process {
-            id: keeping
-            required property string type
-            required property string program
-            command: root.kinds(["keep", type, program])
-            running: true
-            stdout: StdioCollector {
-                onStreamFinished: {
-                    const usual = ProgramRules.programsFor(text).usual;
-                    if (usual === "")
-                        root.refused(qsTr("The choice of the usual program could not be saved in ~/.config/mimeapps.list."));
-                    else if (usual !== keeping.program)
-                        root.refused(qsTr("The choice was saved, but the usual program is still another one. A mgem-mimeapps.list or "
-                            + "hyprland-mimeapps.list in ~/.config goes before it."));
-                    keeping.destroy();
-                }
-            }
-        }
-    }
+    Kinds { id: keeper; onRefused: reason => root.refused(reason) }
 
     LazyLoader {
         active: root.uris.length > 0
@@ -84,7 +59,7 @@ Scope {
 
             // What the files are, and then the name of their kind and its programs, once each is known.
             property var kind: null
-            property var known: null
+            readonly property var known: kinds.known?.[kind?.type] ?? null
             readonly property bool settled: known !== null && list.loaded
             readonly property var programs: !settled ? [] : ProgramRules.openers(list.items, Object.assign({}, kind, known))
                 .map(item => item.usual ? Object.assign({}, item, { detail: qsTr("The usual one") }) : item)
@@ -99,7 +74,7 @@ Scope {
                 else if (root.failed && kind.program)
                     root.refuse(Listing.programRefused);
                 else
-                    naming.exec(root.kinds(["of", kind.type]));
+                    kinds.read([kind.type]);
             }
 
             onSettledChanged: {
@@ -107,13 +82,8 @@ Scope {
                     shown = true;
                     return;
                 }
-                // GIO knows few terminals, so it may be only that which failed.
-                const usual = ProgramRules.openers(list.items, Object.assign({}, kind, known)).find(item => item.usual);
-                if (usual?.terminal)
-                    open(usual.value);
-                else
-                    root.refuse(qsTr("Cannot be opened with %1, the usual program for this kind of file.")
-                        .arg(usual?.name ?? Listing.shown(known.usual)));
+                root.refuse(qsTr("Cannot be opened with %1, the usual program for this kind of file.")
+                    .arg(list.items.find(item => item.value === known.usual)?.name ?? Listing.shown(known.usual)));
             }
 
             function open(id: string) {
@@ -126,20 +96,17 @@ Scope {
                     return;
                 }
                 if (always)
-                    keeper.createObject(root, { type: kind.type, program: id });
+                    keeper.keep(id, [kind.type]);
                 root.end();
             }
 
             ProgramList { id: list }
+            Kinds { id: kinds }
 
             Process {
                 command: Listing.checkCommand(root.uris)
                 running: true
                 stdout: StdioCollector { onStreamFinished: asking.kind = ProgramRules.kind(Listing.facts(text), root.uris.length) }
-            }
-            Process {
-                id: naming
-                stdout: StdioCollector { onStreamFinished: asking.known = ProgramRules.programsFor(text) }
             }
 
             // A server may not answer for a long time, or never.

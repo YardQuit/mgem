@@ -122,17 +122,24 @@ function kind(facts, count) {
 }
 
 /**
- * Returns what kinds.sh told about a kind of files: its `name` in words or "", and the ids of the `usual` program,
- * or "", and of those that `fit`.
+ * Returns what kinds.sh told about kinds of files, by the type of each: its `name` in words or "", and the ids of the
+ * `usual` program, or "", of those that `fit` and of those that say they open this very kind, `says`. After a choice
+ * they have too whether it `failed` to be written, and the file that goes `before` the one it is in, or "".
  */
-function programsFor(text) {
-    const told = word => text.split("\n").filter(line => line.startsWith(word + " ")).map(line => line.slice(word.length + 1));
-    return { name: told("name")[0] ?? "", usual: told("usual")[0] ?? "", fit: told("fits") };
+function kindsIn(text) {
+    const found = {};
+    for (const part of text.split(/^type /m).slice(1)) {
+        const [type, ...lines] = part.split("\n");
+        const told = word => lines.filter(line => line.startsWith(word + " ")).map(line => line.slice(word.length + 1));
+        found[type] = { name: told("name")[0] ?? "", usual: told("usual")[0] ?? "", fit: told("fits"), says: told("says"),
+            failed: lines.includes("failed"), before: told("before")[0] ?? "" };
+    }
+    return found;
 }
 
 /**
- * Returns those of the programs that can be given files of a `kind`, with what `kind` and `programsFor` return: the usual one first,
- * then those that say they open them, then the others. Each has `usual` or `fits` set if it is so.
+ * Returns those of the programs that can be given files of a `kind`, with what `kind` returns and
+ * `kindsIn` has for it: the usual one first, then those that say they open them, then the others. Each has `usual` or `fits` set if it is so.
  */
 function openers(programs, kind) {
     const usual = item => item.value === kind.usual, fits = item => usual(item) || kind.fit.includes(item.value);

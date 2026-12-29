@@ -9,7 +9,7 @@
 #   open_with.sh found     programs that are left out, one in a terminal, and choosing with the mouse
 #   open_with.sh desktop   the same on the desktop, and for a program
 #   open_with.sh trash     the same for a file in the trash
-#   open_with.sh terminal  a usual program that needs a terminal which GIO does not know
+#   open_with.sh terminal  a usual program that needs a terminal
 #   open_with.sh changes   programs that come and go while the window is there
 #   open_with.sh quoted    programs that would read the name of a file as a command
 #   open_with.sh slow      a system that does not answer, and a file that becomes a program
@@ -78,16 +78,16 @@ case "$1" in
 kinds)
     programs
     of() { bash "$tools/kinds.sh" of "$@" | paste -sd,; }
-    check "a kind with programs" "$(of application/x-apple)" "name Apple & pear,fits Apple,fits Banana,fits Damson,fits Elder,usual Apple"
-    check "one without" "$(LANGUAGE=sv LANG=sv_SE.UTF-8 of application/x-plum)" "name Plum"
-    check "the usual one is changed" "$(bash "$tools/kinds.sh" keep application/x-plum Cherry | paste -sd,)" "fits Cherry,usual Cherry"
+    check "a kind with programs" "$(of application/x-apple)" "type application/x-apple,name Apple & pear,fits Apple,fits Banana,fits Damson,fits Elder,says Apple,says Banana,says Damson,says Elder,usual Apple"
+    check "one without" "$(LANGUAGE=sv LANG=sv_SE.UTF-8 of application/x-plum)" "type application/x-plum,name Plum"
+    check "the usual one is changed" "$(bash "$tools/kinds.sh" keep Cherry application/x-plum | paste -sd,)" "type application/x-plum,name Plum,fits Cherry,says Cherry,usual Cherry"
     check "in the file that all desktops read" "$(grep -c '^application/x-plum=Cherry.desktop' ~/.config/mimeapps.list)" 2
-    check "one that cannot be kept is told by nothing" "$(bash "$tools/kinds.sh" keep application/x-plum Nothing 2> /dev/null)" ""
+    check "one that cannot be kept is told of" "$(bash "$tools/kinds.sh" keep Nothing application/x-plum 2> /dev/null | tail -2 | paste -sd,)" "usual Cherry,failed"
     chmod 555 ~/.config
-    check "nor by one that cannot be written" "$(bash "$tools/kinds.sh" keep application/x-plum Apple 2> /dev/null)" ""
+    check "and so is one that cannot be written" "$(bash "$tools/kinds.sh" keep Apple application/x-plum 2> /dev/null | tail -2 | paste -sd,)" "usual Cherry,failed"
     chmod 755 ~/.config
     printf '[Default Applications]\napplication/x-plum=Apple.desktop\n' > ~/.config/mgem-mimeapps.list
-    check "one that MGEM has for itself goes before" "$(bash "$tools/kinds.sh" keep application/x-plum Cherry | grep usual)" "usual Apple"
+    check "one that MGEM has for itself goes before" "$(bash "$tools/kinds.sh" keep Cherry application/x-plum | grep usual)" "usual Apple"
     start() { bash "$tools/start.sh" ~/bin/say "$@"; got; }
     check "a path of any name" "$(start $'\1file:///a%20b/%27%22%25%5Cn%24(x)%0A-\1' $'--f=\1file:///%C3%A9\1.' "")" \
         "$(printf '[%q]' $'/a b/\'"%\\n$(x)\n-' '--f=/é.' "")"
@@ -179,12 +179,8 @@ trash)
     check "another gets its address" "$(got)" "[Cherry][trash:///a%20b.plum]" ;;
 terminal)
     programs; printf '\1\2' > ~/work/one.grape
-    # GIO finds no terminal then.
-    mkdir ~/system; ln -s /usr/bin/* ~/system; rm ~/system/xterm
-    export PATH="/mgem/bin:$HOME/system"
-    check "GIO cannot start it" "$(gio open ~/work/one.grape 2>&1 | grep -ci terminal)" 1
     window; first; double; sleep 1.5
-    check "it is opened in ours" "$(got) $(titles)" "[Grape][~/work/one.grape] Home/work/"; picture terminal
+    check "it is opened in one" "$(got) $(titles)" "[Grape][~/work/one.grape] Home/work/"; picture terminal
     check "nothing went wrong" "$(faults)" "" ;;
 found)
     programs; printf '\1\2' > ~/work/one.apple; window; first
@@ -220,13 +216,12 @@ quoted)
     sed "s/Name=Quoted/Name=Terminal/; \$aTerminal=true" "$own/Quoted.desktop" > "$own/Terminal.desktop"
     printf '%s\n' "[MIME Cache]" "application/x-grape=Terminal.desktop;Quoted.desktop;" > "$own/mimeinfo.cache"
     printf '\1\2' > ~/work/"$own_name"
-    # GIO finds no terminal then.
-    mkdir ~/system; ln -s /usr/bin/* ~/system; rm ~/system/xterm; export PATH="/mgem/bin:$HOME/system"
     made() { find / -name 'pwned*' 2> /dev/null; }
     window; first; with; type "quoted" -k Return; sleep 0.5
     check "a program with the file in quotes is not there" "$(got) $(made) $(titles)" "  Home/work/ / Open with"
     type -k Escape; sleep 0.3; double; sleep 2.5; picture quoted
-    check "nor is a usual one in a terminal started" "$(got) $(made) $(titles)" "  Home/work/"
+    # GIO puts the name in quotes of its own.
+    check "nor does a usual one read the name as a command" "$(got | grep -c Quoted) $(made) $(titles)" "1  Home/work/"
     check "nothing went wrong" "$(faults)" "" ;;
 slow)
     # A gio that does what the files in the home folder say.

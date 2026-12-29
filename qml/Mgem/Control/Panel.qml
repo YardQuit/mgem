@@ -62,6 +62,10 @@ Item {
     property var time: ({})
     /*! Whether the page for the time was shown. */
     readonly property bool timeShown: times.visible
+    /*! The usual programs, in the form of the properties of DefaultPrograms. */
+    property var programs: ({})
+    /*! Whether the page for the usual programs is shown. */
+    readonly property bool programsShown: usuals.visible
     /*! The programs that look after the computer, as Tools has them. */
     property var tools: []
     /*! Why something could not be saved, or empty. */
@@ -108,6 +112,8 @@ Item {
     signal timeAsked(moment: real)
     /*! The computer is to have this name. */
     signal nameAsked(name: string)
+    /*! Another usual program for a \a purpose is to be chosen from the list. */
+    signal programRequested(purpose: string)
     /*! A finger is to be added, or, when it is empty, adding is to stop. */
     signal fingerAsked(finger: string)
     /*! A stored finger is to be removed. */
@@ -145,6 +151,7 @@ Item {
         { title: qsTr("Devices"), pages: [displays, sounds, powers], programs: [] },
         { title: qsTr("Connections"), pages: [], programs: ["mgem-network", "mgem-bluetooth", "mgem-drives", "gliff"] },
         { title: qsTr("Security"), pages: [prints], programs: ["mgem-firewall", "mgem-ssh", "mgem-keys", "mgem-users"] },
+        { title: qsTr("Programs"), pages: [usuals], programs: [] },
         { title: qsTr("Region and time"), pages: [places, times, clocks], programs: [] },
         { title: qsTr("About"), pages: [about], programs: [] }
     ]
@@ -449,6 +456,15 @@ Item {
                 onChanged: changes => panel.changed(changes)
                 onAddAsked: finger => panel.fingerAsked(finger)
                 onRemoveAsked: finger => panel.fingerRemoved(finger)
+            }
+
+            ProgramsPage {
+                id: usuals
+                visible: panel.isShown(usuals)
+                width: place.width
+                programs: panel.programs
+                pixels: panel.pixels
+                onProgramRequested: purpose => panel.programRequested(purpose)
             }
 
             RegionPage {

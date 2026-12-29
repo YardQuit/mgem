@@ -53,6 +53,7 @@ Item {
     SignalSpy { id: deviceAsks; target: panel; signalName: "deviceRequested" }
     SignalSpy { id: layoutAsks; target: panel; signalName: "layoutRequested" }
     SignalSpy { id: pointerAsks; target: panel; signalName: "pointerRequested" }
+    SignalSpy { id: programAsks; target: panel; signalName: "programRequested" }
     SignalSpy { id: toolAsks; target: panel; signalName: "toolAsked" }
     SignalSpy { id: fontAsks; target: panel; signalName: "fontRequested" }
 
@@ -408,6 +409,32 @@ Item {
             compare(panel.current, 4);
             tryVerify(() => findChild(panel, "mgem-firewall").activeFocus);
             panel.tools = [];
+        }
+
+        function test_default_programs() {
+            const found = (title, choices, others) => ({ usual: title.toLowerCase(), title, choices: choices, others: others ?? [] });
+            panel.current = 5;
+            verify(!findChild(panel, "program-web").visible, "nothing is shown before it is known");
+            panel.programs = { busy: false, trouble: "", found: { terminal: found("kitty", [{}, {}]), web: found("", [{}]), mail: found("", []),
+                pictures: found("View", [{}], [{ title: "Paint", kinds: ["PNG image", "GIF image"] },
+                    { title: "Many", kinds: ["a", "b", "c", "d", "e", "f"] }]) } };
+            waitForPolish(panel.Window.window);
+            compare(findChild(panel, "program-terminal").text, "kitty");
+            compare(findChild(panel, "program-web").text, "None");
+            verify(!findChild(panel, "program-mail").visible, "what no program does is left out");
+            verify(!findChild(panel, "others-terminal").visible);
+            const others = findChild(panel, "others-pictures"), button = findChild(panel, "program-pictures");
+            compare(others.text, "With Paint: PNG image, GIF image.\nWith Many: a, b, c, d and 2 more.");
+            verify(others.mapToItem(panel, 0, 0).y >= button.mapToItem(panel, 0, button.height).y, "below the button");
+            press("program-pictures");
+            compare(programAsks.signalArguments[0][0], "pictures");
+            verify(searched("browser").includes("Default web browser: Programs, Default programs"));
+            compare(searched("mail program").length, 0);
+            panel.stopFinding();
+            panel.programs = Object.assign({}, panel.programs, { busy: true, trouble: "It could not be saved." });
+            verify(!findChild(panel, "program-web").enabled);
+            verify(findChild(panel, "programsTrouble").visible);
+            panel.programs = {};
         }
 
         function test_a_section_ends_the_search() {

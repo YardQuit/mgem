@@ -14,6 +14,7 @@ internal Lit Lit.qml
 internal LookPage LookPage.qml
 internal Page Page.qml
 internal PointerPage PointerPage.qml
+internal ProgramsPage ProgramsPage.qml
 internal PowerPage PowerPage.qml
 internal RegionPage RegionPage.qml
 internal Rule Rule.qml

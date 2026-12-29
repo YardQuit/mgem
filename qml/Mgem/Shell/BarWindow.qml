@@ -238,7 +238,7 @@ PanelWindow {
         id: fileMenu
 
         MenuItem { text: qsTr("New file window"); keys: win.keysOf.files; onTriggered: win.start("mgem-files") }
-        MenuItem { text: qsTr("New terminal"); keys: win.keysOf.terminal; onTriggered: win.start("kitty") }
+        MenuItem { text: qsTr("New terminal"); keys: win.keysOf.terminal; onTriggered: Quickshell.execDetached(["mgem", "terminal"]) }
         MenuItem { line: true }
         MenuItem {
             text: qsTr("Close window")

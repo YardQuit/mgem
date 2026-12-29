@@ -13,14 +13,14 @@ Scope {
     /*!
         The programs by name, in the form that FileGrid and PickList have their items. The \c value
         is the id of the .desktop file, \c takes and \c single are what ProgramRules says of it, and
-        \c terminal is whether it needs a terminal.
+        \c emulator is whether it is a terminal that can be the usual one.
     */
     property var items: []
     /*! Whether the programs have been read. */
     property bool loaded: false
 
     /*!
-        Starts the program with this id, in a terminal if it needs one, with the files \a uris if there are any.
+        Starts the program with this id, in the usual terminal if it needs one, with the files \a uris if there are any.
         Returns whether there is such a program and it takes files, if there are any.
     */
     function start(id: string, uris: var): bool {
@@ -30,7 +30,7 @@ Scope {
         const commands = ProgramRules.commands(entry.execString, uris ?? [], entry.name, entry.icon);
         for (const command of commands) {
             Quickshell.execDetached({
-                command: ["bash", script("start.sh"), ...(entry.runInTerminal ? ["kitty", "--"] : []), ...command],
+                command: ["bash", script("start.sh"), ...(entry.runInTerminal ? ["mgem", "terminal", "--"] : []), ...command],
                 workingDirectory: entry.workingDirectory
             });
         }
@@ -42,12 +42,12 @@ Scope {
     }
 
     // An icon given by its path is shown only if that is one of \a files.
-    function item(entry: var, files: var): var {
+    function item(entry: var, files: var, terminals: var): var {
         const drawn = Drawings.has(entry.icon), path = entry.icon.startsWith("/");
         return {
             uri: "program:" + entry.id, value: entry.id, name: Listing.shown(entry.name), key: entry.name.toLowerCase(), detail: Listing.shown(entry.genericName || entry.comment),
             words: [entry.comment, ...entry.keywords].join(" "), folder: false, emblem: "",
-            takes: ProgramRules.takes(entry.execString), single: ProgramRules.single(entry.execString), terminal: entry.runInTerminal,
+            takes: ProgramRules.takes(entry.execString), single: ProgramRules.single(entry.execString), emulator: terminals.has(entry.id),
             icon: drawn ? entry.icon : "application-x-executable",
             picture: drawn || !entry.icon || path && !files.has(entry.icon) ? "" : path ? Listing.uriOf(entry.icon) : Quickshell.iconPath(entry.icon, true)
         };
@@ -69,10 +69,10 @@ Scope {
             onStreamFinished: {
                 const lines = text.split("\n");
                 const told = word => new Set(lines.filter(line => line.startsWith(word + " ")).map(line => line.slice(word.length + 1)));
-                const hidden = told("hide"), files = told("icon");
+                const hidden = told("hide"), files = told("icon"), terminals = told("terminal");
                 list.items = Listing.sorted(DesktopEntries.applications.values
                     .filter(entry => entry.name && ProgramRules.words(entry.execString).length > 0 && !hidden.has(entry.id))
-                    .map(entry => list.item(entry, files)), "name");
+                    .map(entry => list.item(entry, files, terminals)), "name");
                 list.loaded = true;
             }
         }

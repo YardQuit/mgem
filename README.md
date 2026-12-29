@@ -87,8 +87,8 @@ one, for files, the desktop and the programs. Ctrl, Shift and a frame then still
 
 ## Settings
 
-The Control Panel, Super+C or `mgem-control`, has seven sections: Appearance, Keyboard and
-mouse, Devices, Connections, Security, Region and time, and About. A section shows all its
+The Control Panel, Super+C or `mgem-control`, has eight sections: Appearance, Keyboard and
+mouse, Devices, Connections, Security, Programs, Region and time, and About. A section shows all its
 settings and is scrolled. What is a window of its own, such as Network, is opened from its
 section. Type a word, such as "focus" or "hover", to find a setting; Return goes to it, and
 Ctrl+F begins another search. The panel sets the theme, light or dark mode, the fonts, the size of
@@ -129,6 +129,18 @@ they are plugged in again the settings of one can go to another.
 Under About, the name of the computer can be changed: letters from a to z, digits and hyphens, at most 63.
 The system may ask for a password. The name holds for everyone at once, though programs that are open can
 show the old one until they are started again, and Cancel does not take it back.
+
+Under Programs you choose the default programs: the terminal, the web browser, and those for mail, folders,
+text, pictures, music, video and PDFs. What no installed program does is left out. A program gets only the kinds
+of files that it says it opens, and those that stay with another one are named below the button. A choice holds
+at once, and Cancel does not take it back. Except for the terminal it holds in other
+desktops too, as with "Open with..." below.
+
+The terminal is what Super+Return and "New terminal" open, and what programs without a window run in. It is
+kitty until you choose, and again if the chosen one is removed. `mgem terminal` opens it, with `--` and a command
+to run one in it. The choice is kept in `~/.config/xdg-terminals.list` for `xdg-terminal-exec`. In other desktops only
+programs that use that, as many made with GTK do, go by it. Terminals that cannot run a program with its arguments as
+they are, such as Guake and Terminology, are not offered.
 
 "Region" says how dates, numbers and money are written, whatever the language is: an English desktop
 can have Swedish dates. It is found by a country or a language, and holds for you alone. MGEM follows

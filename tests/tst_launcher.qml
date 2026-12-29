@@ -3,6 +3,7 @@ import QtQuick
 import QtTest
 import Mgem.Launcher
 import "../qml/Mgem/Launcher" as Inside
+import "../qml/Mgem/Launcher/DefaultRules.js" as DefaultRules
 
 Item {
     id: scene
@@ -249,9 +250,34 @@ Item {
         }
 
         function test_programs_for() {
-            const found = ProgramRules.programsFor("name Plain text\nusual a.b\nfits c\nfits a.b\n");
-            compare([found.name, found.usual, ...found.fit].join("|"), "Plain text|a.b|c|a.b");
-            compare(ProgramRules.programsFor("").usual, "");
+            const all = ProgramRules.kindsIn("type text/plain\nname A type of text\nusual a.b\nfits c\nfits a.b\nsays c\ntype a/b\n");
+            const found = all["text/plain"];
+            compare([found.name, found.usual, ...found.fit, ...found.says].join("|"), "A type of text|a.b|c|a.b|c");
+            compare(all["a/b"], { name: "", usual: "", fit: [], says: [], failed: false, before: "" });
+            compare(ProgramRules.kindsIn(""), {});
+        }
+
+        function test_default_programs() {
+            const programs = ["kitty", "foot", "Fox", "Paint", "View"].map(name =>
+                ({ name: name, value: name.toLowerCase(), emulator: ["kitty", "foot"].includes(name) }));
+            const kind = (usual, says, name) => ({ name: name ?? "", usual, fit: says, says });
+            const known = {
+                terminal: kind("kitty", []), "x-scheme-handler/https": kind("fox", ["fox"]),
+                "image/jpeg": kind("view", ["paint", "view"]), "image/png": kind("paint", ["paint", "view"], "PNG image"),
+                "image/webp": kind("fox", ["fox"], "WebP image"), "image/gif": kind("paint", ["paint"]), "image/qoi": kind("", []),
+                "application/pdf": kind("not.there", []), "text/plain": { name: "", usual: "", fit: ["fox"], says: [] }
+            };
+            const found = DefaultRules.found(programs, known);
+            const names = purpose => found[purpose].choices.map(item => item.value).join();
+            compare([names("terminal"), names("web"), names("pictures")], ["kitty,foot", "fox", "paint,view"]);
+            compare([found.pictures.usual, found.pictures.title], ["view", "View"]);
+            compare(found.pictures.others, [{ title: "Paint", kinds: ["PNG image", "image/gif"] }, { title: "Fox", kinds: ["WebP image"] }]);
+            compare(found.web.others, [], "what no program opens is not told of");
+            compare([names("mail"), names("text"), found.mail.title], ["", "", ""], "one that opens a wider kind only is not offered");
+            compare([names("pdf"), found.pdf.title], ["", "not.there"]);
+            compare(DefaultRules.typesFor("pictures", "paint", programs, known), ["image/jpeg", "image/png", "image/gif"]);
+            compare(DefaultRules.typesFor("terminal", "foot", programs, known), ["terminal"]);
+            compare(DefaultRules.typesFor("pdf", "gone", programs, known), ["application/pdf"]);
         }
 
         function test_what_is_lit_stays() {

@@ -44,6 +44,8 @@ Requires:       udisks2
 Requires:       util-linux
 Requires:       wl-clipboard
 Requires:       xdg-desktop-portal-gtk
+# Starts the terminal that is chosen, for GIO too.
+Requires:       xdg-terminal-exec
 Requires:       xkeyboard-config
 # hyprland/mgem.lua sets what this plugin of the same commit knows.
 Conflicts:      mgem-frame < 0.1%{?snapshot}
@@ -90,6 +92,7 @@ install -Dpm 0755 -t %{buildroot}%{_libexecdir} libexec/mgem-service
 install -Dpm 0644 -t %{buildroot}%{_datadir}/applications applications/*.desktop applications/mgem-mimeapps.list
 install -Dpm 0644 session/mgem.desktop %{buildroot}%{_datadir}/wayland-sessions/mgem.desktop
 install -Dpm 0644 session/mgem-portals.conf %{buildroot}%{_datadir}/xdg-desktop-portal/mgem-portals.conf
+install -Dpm 0644 -t %{buildroot}%{_datadir}/xdg-terminal-exec session/mgem-xdg-terminals.list
 install -Dpm 0644 -t %{buildroot}%{_prefix}/lib/systemd/user session/mgem-session.target
 install -Dpm 0755 -t %{buildroot}%{_bindir} bin/mgem bin/mgem-*
 install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/apps apps/*.qml
@@ -129,4 +132,5 @@ printf '%%s\n' '# Written by packaging/mgem.spec.' 'version=%{release_version}' 
 %{_datadir}/mgem/
 %{_datadir}/wayland-sessions/mgem.desktop
 %{_datadir}/xdg-desktop-portal/mgem-portals.conf
+%{_datadir}/xdg-terminal-exec/mgem-xdg-terminals.list
 %{_prefix}/lib/systemd/user/mgem-session.target

@@ -38,6 +38,19 @@ entries() {
     entry "$system/action.desktop" "Exec=true" "[Desktop Action new]" "OnlyShowIn=KDE;"
     entry "$system/changed.desktop" "OnlyShowIn=KDE;"
     entry "$own/changed.desktop" "Exec=true"
+    # Terminals. A server is one by its categories, but opens no window.
+    entry "$system/term.desktop" "Categories=System;TerminalEmulator;"
+    entry "$system/term-last.desktop" "Categories=System;TerminalEmulator"
+    entry "$system/term é.desktop" "Categories=TerminalEmulator;"
+    entry "$system/term+.desktop" "Categories=TerminalEmulator;"
+    entry "$system/term-server.desktop" "Categories=TerminalEmulator;"
+    entry "$system/term-like.desktop" "Categories=NoTerminalEmulator;"
+    entry "$system/term-action.desktop" "Exec=true" "[Desktop Action new]" "Categories=TerminalEmulator;"
+    entry "$system/term-changed.desktop" "Categories=TerminalEmulator;"
+    entry "$own/term-changed.desktop" "Exec=true"
+    mkdir "$work/a folder/xdg-terminal-exec"; echo "-term-server.desktop" > "$work/a folder/xdg-terminal-exec/xdg-terminals.list"
+    entry "$system/term-line.desktop" "Categories=TerminalEmulator;"
+    echo "-term-line.desktop" > "$work/a folder/xdg-terminal-exec/mgem-xdg-terminals.list"
     # Things that are no names or no icons.
     entry "$system/.desktop" "OnlyShowIn=KDE;"
     entry "$system/x"$'\n'"plain.desktop" "OnlyShowIn=KDE;"
@@ -46,7 +59,7 @@ entries() {
     entry "$system/picture.desktop" "Icon=$work/a picture.png"
     check "what is not for this desktop is left out" \
         "$(XDG_CURRENT_DESKTOP=MGEM:Hyprland XDG_DATA_HOME="$work/own" XDG_DATA_DIRS="$work/a folder:$work/none" \
-            bash /mgem/qml/Mgem/Launcher/entries.sh | paste -sd' ')" "hide gone hide gone-path hide kde hide kde-module hide not-here icon $work/a picture.png"
+            bash /mgem/qml/Mgem/Launcher/entries.sh | paste -sd' ')" "hide gone hide gone-path hide kde hide kde-module hide not-here icon $work/a picture.png terminal term terminal term-last"
     check "a computer without any is no fault" \
         "$(XDG_DATA_HOME="$work/none" XDG_DATA_DIRS="$work/none" bash /mgem/qml/Mgem/Launcher/entries.sh 2>&1)" ""
 }

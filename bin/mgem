@@ -14,13 +14,15 @@
 #   mgem titles         show or hide title bars in this mode
 #   mgem launch         open the box to start a program, or close it
 #   mgem launch ID      start the program with this .desktop file, named without its ending
+#   mgem terminal [-- COMMAND...]
+#                       open the terminal that is chosen in the Control Panel, with a command to run in it
 #   mgem eject FOLDER   let the drive go that this folder is on, to take it out
 #   mgem --version      print the version and the build
 own="${XDG_DATA_HOME:-$HOME/.local/share}/mgem/themes"
 shipped=/usr/share/mgem/themes
 
 usage() {
-    sed -n '4,18s/^# //p' "$0" >&2
+    sed -n '4,20s/^# //p' "$0" >&2
     exit 2
 }
 
@@ -54,6 +56,18 @@ list_themes() {
     done | sort -u
 }
 
+# Opens the terminal that is chosen, or with --print-id prints which one that is. A desktop is of little use without any, so
+# the first one in MGEM's own list is started by itself when xdg-terminal-exec is not there or knows none that can be.
+open_terminal() {
+    program=$(xdg-terminal-exec --print-cmd 2>/dev/null | head -n 1)
+    ! command -v -- "$program" >/dev/null || exec xdg-terminal-exec "$@"
+    usual=$(sed -n '/^[a-z].*\.desktop$/{p;q}' /usr/share/xdg-terminal-exec/mgem-xdg-terminals.list)
+    case "${1:-}" in
+        --print-id) echo "$usual" ;;
+        *) exec "${usual%.desktop}" "$@" ;;
+    esac
+}
+
 # Asks mgem-shell for something and prints the answer. Quickshell's own messages come
 # first; the last line is the answer.
 ask() {
@@ -69,6 +83,7 @@ tell() {
 }
 
 case "$1:$#" in
+    terminal:*) shift; open_terminal "$@" ;;
     --version:1) version mgem ;;
     --version:2) version "$2" ;;
     theme:1) list_themes ;;

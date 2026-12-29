@@ -21,7 +21,7 @@ local light = "brightnessctl --class=backlight --exponent=4 --min-value=2 set "
 
 -- What each does, and how its keys behave.
 local actions = {
-    terminal = { run("kitty") },
+    terminal = { run("mgem terminal") },
     launch = { run("mgem launch") },
     programs = { run("mgem-programs") },
     files = { run("mgem-files") },
