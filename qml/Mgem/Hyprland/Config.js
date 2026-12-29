@@ -3,6 +3,12 @@
 .pragma library
 .import Mgem.Settings as Settings
 
+/** Returns a text as Lua has it, on one line. */
+function quoted(text) {
+    const coded = letter => "\\" + String(letter.charCodeAt(0)).padStart(3, "0");
+    return `"${text.replace(/[\\"]/g, "\\$&").replace(/[\x00-\x1f\x7f]/g, coded)}"`;
+}
+
 /**
  * Returns a Lua file with the look, for hyprland/mgem.lua. Takes what Settings.qml has, and
  * the keyboard of the computer as Keyboard.computer returns it.
@@ -10,6 +16,8 @@
 function look(values, colours, computer) {
     const keyboard = Settings.Keyboard.inUse(values, computer), layouts = Settings.Keyboard.split(keyboard.layouts);
     const colour = value => `"${value.slice(1)}"`;
+    const pointers = values.pointers.map(own => `{ name = ${quoted(own.name)}, speed = ${own.pointerSpeed}, `
+        + `acceleration = ${own.pointerAcceleration}, left_handed = ${own.leftHanded}, natural = ${own.natural} }`);
     const rows = [
         ["paper", colour(colours.paper)], ["ink", colour(colours.ink)], ["desk", colour(colours.desk)], ["dim", colour(colours.dim)],
         ["frame", colour(Settings.Look.colourOf("frameColour", values.frameColour, colours))],
@@ -22,6 +30,7 @@ function look(values, colours, computer) {
         ["pointer_speed", values.pointerSpeed], ["pointer_acceleration", values.pointerAcceleration],
         ["left_handed", values.leftHanded], ["hide_pointer", values.hidePointer],
         ["hide_pointer_typing", values.hidePointerTyping], ["mouse_natural", values.mouseNatural],
+        ["pointers", `{ ${pointers.join(", ")} }`],
         ["pad_natural", values.padNatural], ["pad_tap", values.padTap], ["pad_drag", values.padDrag],
         ["pad_drag_lock", values.padDragLock], ["pad_off_typing", values.padOffTyping],
         ["repeat_delay", values.repeatDelay], ["repeat_rate", values.repeatRate],

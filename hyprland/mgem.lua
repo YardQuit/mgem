@@ -18,6 +18,7 @@ local look = {
     click_focus = true, dim_others = 0,
     pointer_speed = 0, pointer_acceleration = true, left_handed = false,
     hide_pointer = 0, hide_pointer_typing = false, mouse_natural = false,
+    pointers = {},
     pad_natural = true, pad_tap = true, pad_drag = true, pad_drag_lock = false, pad_off_typing = true,
     repeat_delay = 600, repeat_rate = 25,
     layouts = "us", variants = "", key_options = "",
@@ -145,6 +146,17 @@ hl.config({
         },
     },
 })
+
+-- The pointing devices with settings of their own. In all else they follow those above.
+for _, own in ipairs(look.pointers) do
+    hl.device({
+        name = own.name,
+        sensitivity = own.speed / 10,
+        accel_profile = own.acceleration and "adaptive" or "flat",
+        left_handed = own.left_handed,
+        natural_scroll = own.natural,
+    })
+end
 
 -- mgem-frame, a plugin, puts MGEM's title and sizer on other programs. Hyprland loads it once
 -- this file has been read, and then reads the file again. If it does not fit this Hyprland,

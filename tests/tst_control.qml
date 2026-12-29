@@ -51,6 +51,7 @@ Item {
     SignalSpy { id: profileAsks; target: panel; signalName: "profileAsked" }
     SignalSpy { id: deviceAsks; target: panel; signalName: "deviceRequested" }
     SignalSpy { id: layoutAsks; target: panel; signalName: "layoutRequested" }
+    SignalSpy { id: pointerAsks; target: panel; signalName: "pointerRequested" }
     SignalSpy { id: toolAsks; target: panel; signalName: "toolAsked" }
     SignalSpy { id: fontAsks; target: panel; signalName: "fontRequested" }
 
@@ -62,6 +63,8 @@ Item {
             slider.value = 10;
             scene.asked = {};
             panel.values = Look.settings("{}").values;
+            panel.pointers = [];
+            panel.showPointer("");
             panel.stopFinding();
             panel.current = 0;
         }
@@ -254,7 +257,10 @@ Item {
 
         // Scrolls to a button and clicks it.
         function press(name) {
-            const button = findChild(panel.view, name) ?? findChild(panel, name);
+            pressItem(findChild(panel.view, name) ?? findChild(panel, name));
+        }
+
+        function pressItem(button) {
             waitForPolish(panel.Window.window);
             panel.reveal(button);
             mouseClick(button);
@@ -445,6 +451,97 @@ Item {
             press(row.tag + "-" + wanted);
             compare(scene.asked, { [row.tag]: wanted });
             compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0);
+        }
+
+        readonly property var mice: [
+            { name: "a-mouse", title: "A Mouse", pad: false, connected: true },
+            { name: "b-pad", title: "B Pad", pad: true, connected: true }
+        ]
+
+        // A part of a line for the device alone.
+        function ofDevice(line, name) {
+            return findChild(findChild(panel, line), name);
+        }
+
+        function test_settings_for_one_device() {
+            panel.current = 1;
+            verify(!findChild(panel, "device").visible, "without a device there is nothing to set");
+            panel.pointers = mice;
+            compare(findChild(panel, "device").text, "A Mouse");
+            verify(findChild(panel, "own-false").checked);
+            verify(!findChild(panel, "ownSpeed").visible);
+            pointerAsks.clear();
+            press("device");
+            compare(pointerAsks.count, 1);
+            panel.showPointer("b-pad");
+            panel.values = Object.assign({}, panel.values, { pointerSpeed: 4 });
+
+            press("own-true");
+            const usual = { name: "b-pad", pointerSpeed: 4, pointerAcceleration: true, leftHanded: false, natural: true };
+            compare(scene.asked, { pointers: [usual] }, "it begins with what it followed");
+            compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0);
+            ofDevice("ownSpeed", "pointerSpeed").forceActiveFocus();
+            keyClick(Qt.Key_Right);
+            compare(scene.asked.pointers[0].pointerSpeed, 5);
+            compare(panel.values.pointerSpeed, 4, "the others stay as they are");
+            compare(ofDevice("ownSpeed", "pointerSpeed").from, -10);
+            for (let i = 0; i < 6; i++)
+                keyClick(Qt.Key_Left);
+            compare(scene.asked.pointers[0].pointerSpeed, -1, "it goes below nought");
+            for (const [line, button, setting, value] of [["ownAcceleration", "pointerAcceleration-false", "pointerAcceleration", false],
+                    ["ownButton", "leftHanded-true", "leftHanded", true], ["ownScrolling", "natural-false", "natural", false]]) {
+                const part = ofDevice(line, button);
+                pressItem(part);
+                compare(scene.asked.pointers[0][setting], value);
+                verify(part.checked);
+            }
+
+            panel.showPointer("a-mouse");
+            verify(!findChild(panel, "ownSpeed").visible);
+            press("own-true");
+            compare(scene.asked.pointers.map(own => own.name), ["b-pad", "a-mouse"]);
+            press("own-false");
+            compare(scene.asked.pointers.map(own => own.name), ["b-pad"], "the other keeps its own");
+            compare(findChild(panel, "device").text, "A Mouse", "and the same one is still shown");
+        }
+
+        function test_a_device_that_is_plugged_in_takes_no_place() {
+            panel.current = 1;
+            panel.pointers = [mice[1]];
+            compare(findChild(panel, "device").text, "B Pad");
+            panel.pointers = mice;
+            compare(findChild(panel, "device").text, "B Pad", "it was shown first");
+            panel.pointers = [mice[0]];
+            compare(findChild(panel, "device").text, "A Mouse", "but one that is gone is not");
+            panel.pointers = mice;
+            compare(findChild(panel, "device").text, "A Mouse");
+        }
+
+        function test_a_device_that_is_away() {
+            panel.current = 1;
+            panel.pointers = mice.map(mouse => Object.assign({}, mouse, { connected: mouse.name !== "b-pad" }));
+            panel.showPointer("b-pad");
+            verify(findChild(panel, "deviceAway").visible);
+            panel.showPointer("a-mouse");
+            verify(!findChild(panel, "deviceAway").visible);
+        }
+
+        function test_search_finds_a_device() {
+            compare(searched("trackball"), []);
+            panel.stopFinding();
+            panel.pointers = mice;
+            panel.showPointer("b-pad");
+            compare(searched("trackball"), ["Pointing device: Keyboard and mouse, Pointer"]);
+            panel.stopFinding();
+            compare(searched("speed of the device"), [], "not before it has its own");
+            panel.stopFinding();
+            panel.values = Look.settings('{"pointers": [{"name": "b-pad"}]}').values;
+            compare(searched("speed of the device"), ["Speed of the device: Keyboard and mouse, Pointer"]);
+            keyClick(Qt.Key_Return);
+            panel.pointers = [];
+            panel.showPointer("");
+            panel.pointers = mice;
+            compare(findChild(panel, "device").text, "B Pad", "the first with its own is shown");
         }
 
         function test_slider_steps() {

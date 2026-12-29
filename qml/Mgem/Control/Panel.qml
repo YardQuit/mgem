@@ -26,6 +26,12 @@ Item {
     property var computer: Keyboard.computer("", "")
     /*! The layouts there are, as Keyboard.known returns them. */
     property var layouts: []
+    /*! The pointing devices, as PointerRules.all returns them. */
+    property var pointers: []
+    /*! The pointing device whose settings are shown, or undefined. */
+    readonly property alias pointer: pointer.device
+    /*! Whether the page for the pointer is shown. */
+    readonly property bool pointersShown: pointer.visible
     /*! The connected screens, as ScreenRules.connected returns them. */
     property var screens: []
     /*! Why the screens were not changed, or empty. */
@@ -74,6 +80,8 @@ Item {
     signal colourRequested(setting: string)
     /*! Another layout for the keyboard is to be chosen from the list. */
     signal layoutRequested
+    /*! Another pointing device is to be chosen from the list. */
+    signal pointerRequested
     /*! A folder with pictures is to be shown, to choose a wallpaper from. */
     signal picturesRequested
     /*! Another resolution for \l screen is to be chosen from the list. */
@@ -108,6 +116,11 @@ Item {
     /*! Changes the resolution of \l screen, on the page. */
     function setMode(mode: string) {
         displays.setMode(mode);
+    }
+
+    /*! Shows the settings of the pointing device with this \a name. */
+    function showPointer(name: string) {
+        pointer.show(name);
     }
 
     /*! Takes the keyboard, for a setting to be searched for. */
@@ -384,6 +397,8 @@ Item {
                 visible: panel.isShown(pointer)
                 width: place.width
                 values: panel.values
+                devices: panel.pointers
+                onDeviceRequested: panel.pointerRequested()
                 pixels: panel.pixels
                 onChanged: changes => panel.changed(changes)
             }

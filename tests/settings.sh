@@ -117,6 +117,9 @@ check "pointer" "$(for name in input:sensitivity input:accel_profile input:left_
 check "touchpad" "$(for name in natural_scroll tap_to_click tap_and_drag drag_lock disable_while_typing; do
     option input:touchpad:$name; done | xargs)" "false false false 2 false"
 check "keyboard" "$(option input:repeat_delay) $(option input:repeat_rate)" "300 40"
+# The names of devices come from the hardware.
+settings "$(jq -nc '{pointers: [{name: "wl_pointer", pointerSpeed: 5}, {name: "an \"odd\" \\ mouse®]]", natural: true}]}')"
+check "a device of its own" "$(hyprctl configerrors | tr -d '\n')$(grep -c 'name = "an \\"odd\\" \\\\ mouse®]]"' ~/.local/state/mgem/hyprland-look.lua)" 1
 settings '{"layouts": "no,us(altgr-intl)", "capsLock": "caps:escape"}'
 check "layouts" "$(option input:kb_layout) $(option input:kb_variant) $(option input:kb_options)" \
     "no,us ,altgr-intl caps:escape,grp:alt_shift_toggle"

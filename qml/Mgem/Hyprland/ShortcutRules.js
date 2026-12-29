@@ -2,6 +2,7 @@
 // The shortcuts: what is in shortcuts.json, what Hyprland tells of its own, and how keys are written.
 // Keys have the form that Hyprland takes, "SUPER + SHIFT + E", with the modifiers in one order.
 .pragma library
+.import "Config.js" as Config
 
 const modifiers = [["SUPER", 64, "Super"], ["CTRL", 4, "Ctrl"], ["ALT", 8, "Alt"], ["SHIFT", 1, "Shift"]];
 const sides = { left: "left", right: "right", up: "up", down: "down",
@@ -115,9 +116,8 @@ function written(saved) {
 
 /** Returns a Lua file for hyprland/keys.lua. Takes what `read` returns. */
 function lua(saved) {
-    const quoted = text => `"${text.replace(/[\\"]/g, "\\$&")}"`;
-    const keys = Object.keys(usual).map(name => `        ${name} = ${quoted(saved.keys[name] ?? usual[name])},\n`);
-    const own = saved.own.map(one => `        { keys = ${quoted(one.keys)}, command = ${quoted(one.command)} },\n`);
+    const keys = Object.keys(usual).map(name => `        ${name} = ${Config.quoted(saved.keys[name] ?? usual[name])},\n`);
+    const own = saved.own.map(one => `        { keys = ${Config.quoted(one.keys)}, command = ${Config.quoted(one.command)} },\n`);
     return "-- Made by MGEM from ~/.config/mgem/shortcuts.json. Changes made here are lost.\nreturn {\n"
         + `    keys = {\n${keys.join("")}    },\n    own = {\n${own.join("")}    },\n}\n`;
 }

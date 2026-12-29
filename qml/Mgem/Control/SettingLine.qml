@@ -12,6 +12,11 @@ Item {
     property string fullName: label
     /*! Other words to find it by. */
     property string words
+    /*!
+        Where the settings on the line are: something with \c values and the signal \c changed, as a page has
+        them. It is the page itself, unless they are of one thing among several.
+    */
+    property var source: page
     /*! Whether the line is of use on this computer now. */
     property bool offered: true
     /*! Whether the name is shown dark, for a moment, as what was searched for. */

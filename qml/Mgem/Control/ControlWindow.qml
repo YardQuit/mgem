@@ -33,7 +33,7 @@ FrameWindow {
     /*! Why the last change could not be saved, or empty. */
     property string problem: ""
     /*!
-        What is being chosen in place of the pages: "font", "layout", "mode", "output", "input",
+        What is being chosen in place of the pages: "font", "layout", "mode", "output", "input", "pointer",
         "zone", "region" or "computerRegion" from a list, or the "colour" for the setting \l colouring, or empty.
     */
     property string choosing: ""
@@ -82,6 +82,11 @@ FrameWindow {
         }
         if (choosing === "mode") {
             panel.setMode(value);
+            choosing = "";
+            return;
+        }
+        if (choosing === "pointer") {
+            panel.showPointer(value);
             choosing = "";
             return;
         }
@@ -153,6 +158,7 @@ FrameWindow {
         : choosing === "layout" ? qsTr("Control Panel/Layout/")
         : choosing === "mode" ? qsTr("Control Panel/Resolution/")
         : choosing === "output" ? qsTr("Control Panel/Output/")
+        : choosing === "pointer" ? qsTr("Control Panel/Pointing device/")
         : choosing === "region" ? qsTr("Control Panel/Region/")
         : choosing === "computerRegion" ? qsTr("Control Panel/Region of the computer/")
         : choosing === "zone" ? qsTr("Control Panel/Time zone/")
@@ -202,6 +208,8 @@ FrameWindow {
             win.choose("colour");
         }
         onLayoutRequested: win.choose("layout")
+        pointers: pointers.devices
+        onPointerRequested: win.choose("pointer")
         screens: screenList.screens
         sound: sound
         power: power
@@ -256,9 +264,11 @@ FrameWindow {
         searched: finder.text
         items: win.searching ? Search.found(win.searched, finder.text) : win.choosingDevice
             ? sound[win.choosing + "s"].map(device => ({ name: device.title, value: String(device.id) }))
-            : ({ font: win.fonts, layout: win.layouts, mode: win.modes })[win.choosing] ?? []
+            : ({ font: win.fonts, layout: win.layouts, mode: win.modes,
+                pointer: pointers.devices.map(device => ({ name: device.title, value: device.name })) })[win.choosing] ?? []
         current: win.choosingDevice ? String(sound[win.choosing]?.id ?? "")
-            : ({ font: panel.values[win.fontSetting], mode: panel.screen?.wanted.mode, zone: time.zone,
+            : ({ font: panel.values[win.fontSetting], mode: panel.screen?.wanted.mode,
+                pointer: panel.pointer?.name, zone: time.zone,
                 region: panel.values.region, computerRegion: computerRegion.region })[win.choosing] ?? ""
         pixels: win.pixels
         onChosen: value => win.pick(value)
@@ -277,6 +287,12 @@ FrameWindow {
 
     ComputerKeyboard { id: computer }
     ScreenList { id: screenList }
+    Pointers {
+        id: pointers
+        // A search finds their settings too.
+        whole: panel.pointersShown || panel.finding || win.choosing === "pointer"
+        kept: panel.values.pointers.map(own => own.name)
+    }
     Sound {
         id: sound
         whole: true

@@ -17,7 +17,7 @@ SettingLine {
     /*! The room for the number or the word at the right. */
     property real amountWidth: page.pixels.snap(Theme.fontSize * 4.5)
 
-    readonly property int value: page.values[setting]
+    readonly property int value: source.values[setting]
     readonly property var limits: Look.limits(setting)
     // A setting that can be off has 0 one step below the smallest number.
     readonly property int lowest: limits.off ? limits.from - step : limits.from
@@ -32,7 +32,7 @@ SettingLine {
         to: line.limits.to
         step: line.step
         pixels: line.page.pixels
-        onMoved: value => line.page.changed({ [line.setting]: value < line.limits.from ? 0 : value })
+        onMoved: value => line.source.changed({ [line.setting]: value < line.limits.from ? 0 : value })
     }
 
     Label {

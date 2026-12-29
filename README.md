@@ -112,6 +112,14 @@ Own... beside them, and set it with the sliders or type a code such as `#2f6bff`
 the theme, until you choose the theme's colour again. The other frames can also have none; the
 room for it stays, so that no window moves or changes its size when you go to another.
 
+Under Pointer, a mouse, touchpad or other pointing device can have settings of its own: choose it beside
+"Device" and press "Its own". It then has its own speed, acceleration, main button and way to scroll, and
+follows the settings for all in the rest. They are kept while it is not connected, and "Those for all"
+takes them away. One gadget can be in the list more than once, as some have a mouse and a wheel or a
+touchpad that count as devices of their own. Those of one name have a number. Hyprland tells them apart by
+the order in which it found them, with keyboards of that name counted too, so after a new login or when
+they are plugged in again the settings of one can go to another.
+
 "Region" says how dates, numbers and money are written, whatever the language is: an English desktop
 can have Swedish dates. It is found by a country or a language, and holds for you alone. MGEM follows
 at once, other programs from the next login. The names of days and months are those of the region.

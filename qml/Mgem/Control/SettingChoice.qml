@@ -10,11 +10,11 @@ SettingLine {
     /*! The name of the setting. */
     required property string setting
     /*! The value that is shown as chosen. */
-    property var chosen: page.values[setting]
+    property var chosen: source.values[setting]
     /*! The choices, each with its \c name on the button and its \c value. */
     property var choices: [{ name: qsTr("On"), value: true }, { name: qsTr("Off"), value: false }]
     /*! Asks for a value. */
-    property var ask: value => page.changed({ [setting]: value })
+    property var ask: value => source.changed({ [setting]: value })
 
     Repeater {
         model: line.choices

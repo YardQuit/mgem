@@ -19,6 +19,18 @@ const ownFont = /^[^\x00-\x1f\x7f"\\]{0,100}$/;
 // The size of such a font, where 0 stands for the same.
 const ownSize = { value: 0, from: 10, to: 20, off: true };
 
+// Hyprland's name of a pointing device. It comes from the hardware, and what uses it must take any character.
+const deviceName = /^[^\0]{1,200}$/;
+
+// The settings that a pointing device can have of its own.
+const pointerRules = {
+    name: { value: "", form: deviceName },
+    pointerSpeed: { value: 0, from: -10, to: 10 },
+    pointerAcceleration: { value: true },
+    leftHanded: { value: false },
+    natural: { value: false }
+};
+
 const settingRules = {
     theme: { value: "st-green", form: themeId },
     dark: { value: false },
@@ -62,9 +74,11 @@ const settingRules = {
     dimOthers: { value: 0, from: 0, to: 60 },
     // By how many percent a step of the wheel over the menu bar changes the volume.
     volumeStep: { value: 2, from: 1, to: 10 },
-    pointerSpeed: { value: 0, from: -10, to: 10 },
-    pointerAcceleration: { value: true },
-    leftHanded: { value: false },
+    pointerSpeed: pointerRules.pointerSpeed,
+    pointerAcceleration: pointerRules.pointerAcceleration,
+    leftHanded: pointerRules.leftHanded,
+    // The pointing devices that do not follow the settings for all, by name.
+    pointers: { value: [], each: pointerRules, most: 64 },
     hidePointer: { value: 0, from: 0, to: 30 },
     hidePointerTyping: { value: false },
     mouseNatural: { value: false },
@@ -143,6 +157,25 @@ function fits(rule, given) {
     return typeof given === typeof rule.value;
 }
 
+// Returns the entries of a list, each checked as `rule` says. One without a name of its own is left out, and
+// so are those after the most that there can be.
+function checkEach(key, given, rule) {
+    const values = [], problems = [], names = new Set([""]), entries = Array.isArray(given) ? given : [given];
+    if (entries.length > rule.most)
+        problems.push(`"${key}" has more than ${rule.most} entries, and the rest are left out`);
+    for (const entry of entries.slice(0, rule.most)) {
+        const found = check(entry, rule.each);
+        if (names.has(found.values.name)) {
+            problems.push(`"${key}" has an entry without a name of its own, which is left out`);
+            continue;
+        }
+        names.add(found.values.name);
+        values.push(found.values);
+        problems.push(...found.problems.map(problem => `In "${key}", ${problem}`));
+    }
+    return { values: values, problems: problems };
+}
+
 function check(found, rules) {
     const values = {}, problems = [];
     for (const key of Object.keys(rules)) {
@@ -150,6 +183,12 @@ function check(found, rules) {
         values[key] = rule.value;
         if (given === undefined)
             continue;
+        if (rule.each) {
+            const list = checkEach(key, given, rule);
+            values[key] = list.values;
+            problems.push(...list.problems);
+            continue;
+        }
         const limited = "from" in rule && !(rule.off && given === 0);
         if (fits(rule, given))
             values[key] = limited ? Math.round(Math.max(rule.from, Math.min(rule.to, given))) : given;
@@ -221,12 +260,24 @@ function withPart(values, part, shown) {
     return (shown ? others : others.concat(part)).join(",");
 }
 
+/** Whether a pointing device with this name can have settings of its own. */
+function isDeviceName(name) {
+    return deviceName.test(name);
+}
+
 /**
  * Returns the text of a settings file with some values changed. What MGEM does
- * not know stays in it. Returns null for a file that is broken, so that what
- * someone wrote is not lost.
+ * not know stays in it, also in an entry of a list, which is known by its name.
+ * Returns null for a file that is broken, so that what someone wrote is not lost.
  */
 function changed(text, changes) {
     const found = text.trim() ? objectIn(text) : {};
-    return found && JSON.stringify(Object.assign(found, changes), null, 4) + "\n";
+    if (!found)
+        return null;
+    for (const [key, value] of Object.entries(changes)) {
+        const before = Array.isArray(found[key]) ? found[key] : [];
+        found[key] = settingRules[key]?.each
+            ? value.map(entry => Object.assign({}, before.find(old => old?.name === entry.name), entry)) : value;
+    }
+    return JSON.stringify(found, null, 4) + "\n";
 }
