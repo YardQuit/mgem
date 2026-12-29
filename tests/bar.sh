@@ -117,14 +117,14 @@ choices() {
     check "a mode is chosen" "$(mgem mode)" strip
     point 140 14; click; type -k Home -k Down -k Return; sleep 0.5
     check "also with the keyboard" "$(mgem mode)" desktop
-    point 140 14; click; point 170 313; click; sleep 1
+    point 140 14; click; point 170 339; click; sleep 1
     check "files are shown as a detailed list" "$(jq -r .fileView ~/.config/mgem/settings.json)" details
     picture details
-    point 140 14; click; sleep 0.4; picture view; point 170 454; click; sleep 1
+    point 140 14; click; sleep 0.4; picture view; point 170 480; click; sleep 1
     check "files are sorted by type" "$(jq -r .fileOrder ~/.config/mgem/settings.json)" type
     picture type
-    point 140 14; click; point 170 287; click; sleep 1; picture list
-    point 140 14; click; point 170 491; click; sleep 0.5
+    point 140 14; click; point 170 313; click; sleep 1; picture list
+    point 140 14; click; point 170 517; click; sleep 0.5
     check "dark mode is switched" "$(jq .dark ~/.config/mgem/settings.json)" true
     grim /tmp/dark.png
 
