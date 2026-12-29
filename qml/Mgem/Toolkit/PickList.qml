@@ -56,14 +56,19 @@ ListView {
             renewed = false;
     }
 
-    /*! Selects the value in use and brings it into view. */
+    /*! Selects the value in use, brings it into view and takes the keyboard. */
     function showCurrent() {
+        light();
+        forceActiveFocus();
+    }
+
+    /*! The same without taking the keyboard, which can be in a box that is about it. */
+    function light() {
         before = items;
         currentIndex = items.findIndex(item => item.value === current);
         // Not what was selected in a list that was here before. The line above may change nothing.
         kept = current;
         positionViewAtIndex(Math.max(0, currentIndex), ListView.Center);
-        forceActiveFocus();
     }
 
     /*! Takes the keyboard, with the first one selected when none is. */

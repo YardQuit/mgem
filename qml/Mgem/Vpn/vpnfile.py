@@ -54,10 +54,11 @@ WORDS = {"http-proxy": 2, "socks-proxy": 2}
 
 class Found:
     """What a file has: the "lines" that NetworkManager is to import, and the "parts" that have to be files of their
-    own, bytes by name. "left" has what was left out: names of lines that run "commands", and of "others"."""
+    own, bytes by name. "left" has what was left out: names of lines that run "commands", and of "others". "username" is
+    the name at the server, where it is known."""
 
     def __init__(self, kind):
-        self.kind, self.lines, self.parts = kind, [], {}
+        self.kind, self.lines, self.parts, self.username = kind, [], {}, ""
         self.left = {"commands": [], "others": []}
 
     def drop(self, name):
@@ -67,6 +68,12 @@ class Found:
         names = self.left["commands" if known in COMMANDS else "others"]
         if name not in names:
             names.append(name)
+
+    def take(self, name, data):
+        """Takes in the bytes of a part, which have to look like what it is."""
+        if name != "pkcs12" and not PEM.search(data):
+            raise Refused("part", part=name)
+        self.parts[name] = data
 
     def text(self, paths):
         """Returns what is to be imported, with the paths of the parts, by name."""
@@ -196,7 +203,7 @@ def openvpn(text, folder):
         name = name.removeprefix("--")
         if name in PARTS:
             if given and given[0] != "[inline]":
-                found.parts[name] = beside(folder, given[0])
+                found.take(name, beside(folder, given[0]))
             if name in ("tls-auth", "secret") and given[1:] and given[1] in ("0", "1"):
                 found.lines.append(f"key-direction {given[1]}")
         elif name == "auth-user-pass":
@@ -206,9 +213,6 @@ def openvpn(text, folder):
             found.lines.append(" ".join([name, *map(quoted, given[:WORDS.get(name)])]))
         elif name and name not in QUIET:
             found.drop(name)
-    for name, data in found.parts.items():
-        if name != "pkcs12" and not PEM.search(data):
-            raise Refused("part", part=name)
     return found
 
 
@@ -226,7 +230,7 @@ def part(found, name, inside):
         found.lines.append(name)
         found.drop(name)
     elif name in PARTS and name != "pkcs12":
-        found.parts[name] = "\n".join([*inside, ""]).encode()
+        found.take(name, "\n".join([*inside, ""]).encode())
     else:
         found.drop(name)
 

@@ -39,6 +39,8 @@ Item {
     property string asked
     /*! Whether what is typed is hidden. */
     property bool secret: false
+    /*! Whether something can be pasted in the box. */
+    property bool pasting: !secret
     /*! What is typed. */
     property alias entry: box.text
     /*! The buttons, each with its \c name, its \c id, and whether it is \c primary or \c off. */
@@ -81,6 +83,12 @@ Item {
     /*! Brings the chosen one into view and lights it. */
     function reveal() {
         list.showCurrent();
+    }
+
+    /*! The same without taking the keyboard from the box. */
+    function light() {
+        // Once the list has what was asked for with it.
+        Qt.callLater(list.light);
     }
 
     // What can be done below must not concern one that is not seen.
@@ -259,6 +267,7 @@ Item {
             visible: panel.asked !== ""
             label: panel.asked
             secret: panel.secret
+            pasting: panel.pasting
             pixels: panel.pixels
             onAccepted: panel.answer()
         }

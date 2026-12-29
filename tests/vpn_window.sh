@@ -5,7 +5,9 @@
 # asks NetworkManager. tests/vpn.py tests that one.
 #   vpn_window.sh use      connecting, a password, settings, removing
 #   vpn_window.sh import   a file
+#   vpn_window.sh make     a new one
 #   vpn_window.sh stuck    the same with an nmcli that hangs
+#   vpn_window.sh cut      another VPN fails, and one asks for a password, while a new one is typed
 #   vpn_window.sh bar      the sign in the menu bar, with stand-ins for gdbus and nmcli
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session", which gives
 # it "point", "click" and "type".
@@ -29,7 +31,7 @@ at() {
     point $((x + $1)) $((y + $2))
 }
 pick() { at 100 $((61 + 30 * ($1 - 1) - 15)); click; sleep 0.3; }   # a row of the list, from 1
-main() { at 530 564; click; sleep 0.3; }     # the button at the right
+main() { at 530 606; click; sleep 0.3; }     # the button at the right
 yes() { type -k Return; sleep 0.3; }         # in a small window that asks
 
 if [ "$1" = bar ] || [ "$1" = stuck ]; then
@@ -101,13 +103,13 @@ if [ "$1" = use ]; then
     check "and again after a wrong one" "$(told)" "answer text=right"
     picture connected
     check "no password is in the window's log" "$(grep -c 'sesame\|wrong words' "$MADE_UP/log")" 0
-    at 380 564; click; sleep 0.4; picture settings
+    at 380 606; click; sleep 0.4; picture settings
     type -k Down -k Down -k Return; sleep 0.3; picture tailscale; main
     check "Tailscale is put outside" "$(told)" "change uuid=o tailscale=False"
     picture outside
-    type -k Escape; sleep 0.3; at 267 564; click; sleep 1; picture remove
+    type -k Escape; sleep 0.3; at 267 606; click; sleep 1; picture remove
     type -k Escape; check "removing is asked about first" "$(told)" ""
-    at 267 564; click; sleep 1; yes
+    at 267 606; click; sleep 1; yes
     check "and done after that" "$(told)" "remove uuid=o"
     pick 4; pick 3; type -k Escape; sleep 0.5
     check "Escape closes the window" "$(windows)" 0
@@ -125,5 +127,42 @@ if [ "$1" = import ]; then
     main; sleep 1; type "barn" -k Return; sleep 1.2; yes
     check "it is added after one" "$(told)" "look path=$HOME/barn.conf,add name=Barn"
     picture added
+fi
+
+if [ "$1" = cut ]; then
+    now() { echo "$1" > "$MADE_UP/.now"; mv "$MADE_UP/.now" "$MADE_UP/now"; sleep 0.7; }
+    pick 5; main; sleep 0.3; type "Barn" -k Return; sleep 0.2; told > /dev/null
+    now '{"failed": {"uuid": "a", "reason": "network"}}'; picture cut
+    type -k Down -k Return; sleep 0.2; type "10.0.0.2/24" -k Return; type "servers-key" -k Return
+    now '{"asked": {"uuid": "o", "secret": "password", "again": false}}'; picture asked
+    type "open sesame" -k Return; sleep 0.3
+    check "the password goes to the one that asked" "$(told)" "answer text=right"
+    picture back
+    type "vpn.example.org:1" -k Return -k Return; sleep 0.3
+    type -k Down -k Return; sleep 0.3; main; sleep 0.5; picture done
+    check "what was typed before both is still there" \
+        "$(told | grep -o "name=Barn.*10.0.0.2/24.*servers-key.*vpn.example.org:1" | wc -l)" 1
+fi
+
+if [ "$1" = make ]; then
+    pick 5; main; sleep 0.3
+    check "a key is made at once" "$(told)" "key private=None"
+    picture fields
+    type "Office" -k Return; sleep 0.2; type -k Down -k Return; sleep 0.2; type "10.0.0.2/24" -k Return
+    type "servers-key" -k Return; type "bad" -k Return; picture typed
+    type -k Return; sleep 0.3
+    type -k Up -k Return; sleep 0.3; main; sleep 0.3; picture more
+    wl-copy pasted-key; sleep 0.3
+    type -M ctrl v -m ctrl; sleep 0.2; type -k Return
+    check "a private key can be pasted" "$(told)" "key private=pasted-key"
+    picture pasted
+    type -k Return -k Return -k Return; sleep 0.3; main; sleep 0.5; picture wrong
+    check "all goes to the helper" "$(told | sed 's/given=.*endpoint.: .\([a-z]*\).*/\1/')" "make kind=wireguard name=Office bad"
+    type -M ctrl a -m ctrl "vpn.example.org:1" -k Return; picture mended
+    type -k Return -k Return -k Return -k Return -k Return; sleep 0.3; main; sleep 0.5
+    check "once it is right it is added" "$(told | grep -o 'add name=.*')" "add name=Office"
+    check "no key is in the window's log" "$(grep -c pasted-key "$MADE_UP/log")" 0
+    picture made
+    check "and nothing went wrong on the way" "$(grep -c TypeError "$MADE_UP/log")" 0
 fi
 exit "$failed"

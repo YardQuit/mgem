@@ -6,8 +6,10 @@ Item {
     id: box
 
     property alias text: input.text
-    /*! Whether dots are shown in place of the text. It cannot be copied then, and nothing pasted. */
+    /*! Whether dots are shown in place of the text. It cannot be copied then. */
     property bool secret: false
+    /*! Whether something can be pasted. A password is typed, but a key is too long for that. */
+    property bool pasting: !secret
     /*! Whether the box has the keyboard. */
     readonly property alias typing: input.activeFocus
     /*! What an input method or a dead key has begun and not yet put in the text. */
@@ -90,7 +92,7 @@ Item {
             event.accepted = false;
             box.keyPressed(event);
             if (!event.accepted)
-                event.accepted = box.secret && event.matches(StandardKey.Paste);
+                event.accepted = !box.pasting && event.matches(StandardKey.Paste);
         }
         onTextEdited: box.edited()
         onAccepted: box.accepted()
@@ -98,7 +100,7 @@ Item {
         // The middle button pastes too.
         MouseArea {
             anchors.fill: parent
-            enabled: box.secret
+            enabled: !box.pasting
             acceptedButtons: Qt.MiddleButton
         }
     }

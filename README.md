@@ -394,6 +394,11 @@ commands that it wants to run are never kept. Files that it names have to lie be
 is added here is for you alone, needs no administrator, and does not connect by itself until you say
 so under "Settings...". OpenVPN needs the package `NetworkManager-openvpn`.
 
+"New for WireGuard..." and "New for OpenVPN..." ask for what whoever runs the server tells you, one
+thing at a time. For WireGuard a private key is made on this computer; copy the public key that is
+shown and give it to them. A private key that you were given is pasted under "More, which few
+need...", as is a preshared key. For OpenVPN you log in with a certificate, a password or both.
+
 NetworkManager keeps the keys of WireGuard, and a password that you want kept, in a file that only
 root can read. The certificates and the key for OpenVPN are files that only you can read, in
 `~/.local/share/networkmanagement/certificates/nm-openvpn`. Those that this window wrote begin with

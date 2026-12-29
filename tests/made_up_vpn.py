@@ -1,10 +1,13 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Takes the place of vpn.py in the test of its window, with VPNs that do not exist. It writes what it is asked to the
-file "told" in the folder that MADE_UP names, and what is asked for with a password only whether that was right."""
+file "told" in the folder that MADE_UP names, and what is asked for with a password only whether that was right. What is
+in the file "now" there it says by itself."""
 import json
 import os
 import sys
+import threading
+import time
 
 STATE = os.environ["MADE_UP"]
 USUAL = {"kind": "wireguard", "state": "down", "foreign": False, "autoconnect": False, "everything": True,
@@ -28,6 +31,16 @@ def find(uuid):
     return next(vpn for vpn in vpns if vpn["uuid"] == uuid)
 
 
+def by_itself():
+    while True:
+        time.sleep(0.1)
+        if os.path.exists(f"{STATE}/now"):
+            os.rename(f"{STATE}/now", f"{STATE}/then")
+            with open(f"{STATE}/then") as file:
+                print(file.read(), end="", flush=True)
+
+
+threading.Thread(target=by_itself, daemon=True).start()
 tell()
 for line in sys.stdin:
     asked = json.loads(line)
@@ -44,6 +57,12 @@ for line in sys.stdin:
                   "left": {"commands": ["PostUp"], "others": ["Table"]}}
         if "bad" in asked["path"]:
             result = {"problem": "elsewhere", "part": "id_\u202eed25519"}
+    elif what == "key":
+        result = {"problem": "field",
+                  "part": "private"} if asked["private"] == "wrong" else {"text": f"public-of-{asked['private']}"}
+    elif what == "make":
+        result = {"problem": "field",
+                  "part": "endpoint"} if asked["given"].get("endpoint") == "bad" else {"name": asked["name"]}
     elif what == "add":
         vpns.append({**USUAL, "uuid": "b", "name": asked["name"]})
         result = {"uuid": "b"}

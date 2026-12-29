@@ -5,6 +5,7 @@
     vpn.py tight     what the network that the computer is on gets to see, and a server that is gone
     vpn.py files     what is made of files from outside, what is kept, and who can see it
     vpn.py login     passwords for OpenVPN
+    vpn.py make      VPNs that are made of what is typed
     vpn.py windows   two windows at once, one that is closed too soon, and files that are left
 All of it is in one container without a network. A namespace, "net", is the internet and has the servers. Tailscale is
 stood in for by its rules, a device and packets with its mark. What the packets arrive by is counted in "net"."""
@@ -267,21 +268,24 @@ OUT = "out out out out"
 
 
 def routes():
-    servers = [server(1194, "6", "--push", "redirect-gateway def1 ipv6"), server(1195, "4", "--push", "redirect-gateway def1"),
+    servers = [server(1194, "6", "--push", "redirect-gateway def1 ipv6"),
+               server(1195, "4", "--push", "redirect-gateway def1"),
                server(1196, "6", "--push", "route 10.88.0.0 255.255.0.0")]
     helper = Helper()
     # Until the addresses for IPv6 are tried and taken.
     time.sleep(3)
     before = laid()
     check("without a VPN all goes outside", ways(), OUT)
-    kinds = {"WireGuard": helper.add("Office WG.conf", wireguard()), "OpenVPN": helper.add("Office.ovpn", openvpn(1194)),
+    kinds = {"WireGuard": helper.add("Office WG.conf", wireguard()),
+             "OpenVPN": helper.add("Office.ovpn", openvpn(1194)),
              "WireGuard over IPv6": helper.add("six.conf", wireguard(endpoint="[2001:db8:1::10]:51820")),
              "WireGuard in halves": helper.add("half.conf", wireguard("0.0.0.0/1, 128.0.0.0/1, ::/1, 8000::/1"))}
     for name, uuid in kinds.items():
         check(f"{name} is not up by itself", helper.vpn(uuid)["state"], "down")
         check(f"{name} comes up", helper.up(uuid), True)
         check(f"{name}: Tailscale goes inside", ways(), "in in in in")
-        check(f"{name}: what is on the LAN stays there, for Tailscale too", (leads("192.168.50.9"), leads("192.168.50.9", MARK)),
+        check(f"{name}: what is on the LAN stays there, for Tailscale too",
+              (leads("192.168.50.9"), leads("192.168.50.9", MARK)),
               ("eth0", "eth0"))
         check(f"{name}: Tailscale's own network is reached by it", leads("100.101.2.3"), "tailscale0")
         if name.startswith("WireGuard"):
@@ -503,7 +507,8 @@ def files():
     check("nothing of the commands is kept", [one for one in ("owned", "777", "PostUp") if one in stored], [])
     check("it is for the person alone and does not connect by itself",
           ("permissions=user:dev:;" in stored, "autoconnect=false" in stored), (True, True))
-    check("another account does not see it", sh("runuser -u nobody -- nmcli -g NAME con show | grep -c interface", check=False), "0")
+    check("another account does not see it", sh("runuser -u nobody -- nmcli -g NAME con show | grep -c interface",
+                                                check=False), "0")
     public = helper.ask("public", uuid=helper.state["vpns"][0]["uuid"])
     check("its public key can be had", public, {"text": read("client.wgpub")})
     bad = """script-security 2
@@ -527,11 +532,14 @@ verb 3 # a word"""
     check("its key is in a file for the person alone", {oct(os.stat(path).st_mode & 0o777) for path in keys}, {"0o600"})
     looked("bad.ovpn", openvpn(1194, parts=("ca:ca.crt", "cert:server.crt", "key:server.key")))
     helper.ask("add", name="same")
-    check("a second one with the same name leaves the key of the first", {path: open(path).read() for path in keys}, keys)
+    check("a second one with the same name leaves the key of the first", {path: open(path).read() for path in keys},
+          keys)
     helper.ask("remove", uuid=first)
-    check("removing it takes its files alone", (len(glob.glob(PEMS)), [path for path in keys if os.path.exists(path)]), (3, []))
+    check("removing it takes its files alone", (len(glob.glob(PEMS)), [path for path in keys if os.path.exists(path)]),
+          (3, []))
     beside = "client\ndev tun\nremote 203.0.113.10 1194\nca ca.crt\ncert sub/c.crt\nkey \"sub/the key\"\ntls-auth ta.key 1\n"
-    for name, file in (("ca.crt", "ca.crt"), ("sub/c.crt", "client.crt"), ("sub/the key", "client.key"), ("ta.key", "tc.key")):
+    for name, file in (("ca.crt", "ca.crt"), ("sub/c.crt", "client.crt"), ("sub/the key", "client.key"),
+                       ("ta.key", "tc.key")):
         given(name, read(file))
     check("files beside it are taken in", looked("beside.ovpn", beside).get("kind"), "openvpn")
     for what, text, problem in (
@@ -541,25 +549,32 @@ verb 3 # a word"""
             ("a file that is no certificate", beside.replace("sub/c.crt", "beside.ovpn"), "part")):
         check(f"{what} is refused", looked("beside.ovpn", text).get("problem"), problem)
     os.symlink("/etc/passwd", f"{HOME}/given/link")
-    check("so is a link that leads out", looked("beside.ovpn", beside.replace("sub/c.crt", "link")).get("problem"), "elsewhere")
+    check("so is a link that leads out", looked("beside.ovpn", beside.replace("sub/c.crt", "link")).get("problem"),
+          "elsewhere")
     given(".hidden/c.crt", read("client.crt"))
-    check("and one in a hidden folder", looked("beside.ovpn", beside.replace("sub/c.crt", ".hidden/c.crt")).get("problem"),
+    check("and one in a hidden folder", looked("beside.ovpn",
+                                               beside.replace("sub/c.crt", ".hidden/c.crt")).get("problem"),
           "elsewhere")
     sh(f"cd {LAB}; openssl pkcs12 -export -in client.crt -inkey client.key -certfile ca.crt -passout pass:x -out all.p12")
     given("all.p12", open(f"{LAB}/all.p12", "rb").read())
-    check("a PKCS#12 file does for the three", looked("p12.ovpn", "client\nremote a 1\npkcs12 all.p12\n").get("kind"), "openvpn")
+    check("a PKCS#12 file does for the three", looked("p12.ovpn", "client\nremote a 1\npkcs12 all.p12\n").get("kind"),
+          "openvpn")
     blocks = "client\n<connection>\nremote a 1194\nproto tcp\n</connection>\n<ca>\n" + read("ca.crt") + "\n</ca>\n" \
         "<auth-user-pass>\nann\nsecret\n</auth-user-pass>\n"
     found = looked("blocks.ovpn", blocks)
-    check("a password in the file is not taken in", (found.get("login"), found.get("left", {}).get("others")), (True, ["auth-user-pass"]))
+    check("a password in the file is not taken in", (found.get("login"), found.get("left", {}).get("others")),
+          (True, ["auth-user-pass"]))
     uuid = helper.ask("add", name="blocks")["uuid"]
-    check("a server in a block is", "remote=a:1194:tcp" in sh("cat /etc/NetworkManager/system-connections/blocks*"), True)
+    check("a server in a block is", "remote=a:1194:tcp" in sh("cat /etc/NetworkManager/system-connections/blocks*"),
+          True)
     helper.ask("remove", uuid=uuid)
     for name, text, problem in (
-            ("large.conf", wireguard(more="# " + "x" * 1_100_000), "large"), ("nul.conf", wireguard(more="A\0B = 1"), "garbled"),
+            ("large.conf", wireguard(more="# " + "x" * 1_100_000), "large"),
+            ("nul.conf", wireguard(more="A\0B = 1"), "garbled"),
             ("escape.conf", wireguard(more="# \x1b[2J"), "garbled"), ("binary.ovpn", bytes(range(256)), "garbled"),
             ("text.conf", "hello = world", "unknown"), ("line.conf", wireguard(more="nonsense"), "line"),
-            ("open.ovpn", "client\nremote a 1\n<ca>\nabc", "line"), ("key.conf", wireguard().replace("PrivateKey = ", "PrivateKey = x"),
+            ("open.ovpn", "client\nremote a 1\n<ca>\nabc", "line"),
+            ("key.conf", wireguard().replace("PrivateKey = ", "PrivateKey = x"),
                                                                     "meaning")):
         check(f"{name} is refused", looked(name, text).get("problem"), problem)
     key = read("client.wg")
@@ -702,7 +717,8 @@ def windows():
 
 
 def login():
-    first = server(1194, "6", "--auth-user-pass-verify", f"{LAB}/check", "via-file", "--script-security", "2", "--verify-client-cert", "none")
+    first = server(1194, "6", "--auth-user-pass-verify", f"{LAB}/check", "via-file", "--script-security", "2",
+                   "--verify-client-cert", "none")
     helper = Helper()
     text = openvpn(1194, "auth-user-pass", ("ca:ca.crt", "tls-crypt:tc.key"))
     uuid = helper.add("pass.ovpn", text)
@@ -742,7 +758,8 @@ def login():
     check("one that is kept is not asked for again", (helper.up(uuid), helper.asked), (True, None))
     helper.down(uuid)
     stored = f"/etc/NetworkManager/system-connections/pass.nmconnection"
-    check("it is kept where only root can read", (oct(os.stat(stored).st_mode & 0o777), "open sesame" in open(stored).read()),
+    check("it is kept where only root can read", (oct(os.stat(stored).st_mode & 0o777),
+                                                  "open sesame" in open(stored).read()),
           ("0o600", True))
     helper.ask("change", uuid=uuid, autoconnect=True)
     check("another change leaves it", "open sesame" in open(stored).read(), True)
@@ -751,7 +768,8 @@ def login():
     first.terminate()
     first.wait()
     server(1194, "6")
-    locked = helper.add("locked.ovpn", openvpn(1194, "", ("ca:ca.crt", "cert:client.crt", "key:locked.key", "tls-crypt:tc.key")))
+    locked = helper.add("locked.ovpn", openvpn(1194, "", ("ca:ca.crt", "cert:client.crt", "key:locked.key",
+                                                          "tls-crypt:tc.key")))
     helper.ask("connect", uuid=locked)
     helper.until(lambda: helper.asked)
     check("the password of a key is asked for", helper.asked and helper.asked["secret"], "cert-pass")
@@ -759,9 +777,65 @@ def login():
     helper.until(lambda: helper.vpn(locked)["state"] == "up")
     check("and opens it", helper.vpn(locked)["state"], "up")
     helper.end()
-    check("no answer has a password in it", [one for one in ("open sesame", "keypass") if one in "".join(helper.said)], [])
+    check("no answer has a password in it", [one for one in ("open sesame", "keypass") if one in "".join(helper.said)],
+          [])
+
+
+def make():
+    servers = [server(1194, "6", "--push", "redirect-gateway def1 ipv6")]
+    helper = Helper()
+    typed = {"address": "10.9.0.2/24 fd09::2/64", "dns": " 10.9.0.1 ", "public": read("server.wgpub") + " ",
+             "shared": read("shared"), "endpoint": "203.0.113.10:51820", "allowed": "0.0.0.0/0, ::/0", "keepalive": "25"}
+    check("without a key nothing is made", helper.ask("make", kind="wireguard", name="x", given=typed).get("problem"),
+          "key")
+    first, second = (helper.ask("key", private=None).get("text") for _ in range(2))
+    check("each new key is another", (len(first), first != second), (44, True))
+    for wrong in ("nonsense", read("client.wg")[:-1], read("client.wg") + "\nPostUp = x", ""):
+        check(f"{wrong[:8]!r} and so on is no key", helper.ask("key", private=wrong).get("problem"), "field")
+    check("one that is given has the public key that wg says", helper.ask("key", private=read("client.wg")),
+          {"text": read("client.wgpub")})
+    for field, wrong in (("address", ""), ("address", "10.9.0.300"), ("dns", "a b"),
+                         ("public", "x\nPostUp = touch /tmp/owned"),
+                         ("shared", "short"), ("endpoint", "a b:1"), ("endpoint", "host:0"),
+                         ("endpoint", "2001:db8::5:1"), ("endpoint", ""), ("allowed", "all"), ("keepalive", "-1")):
+        check(f"{field} {wrong!r} is refused", helper.ask("make", kind="wireguard", name="x",
+                                                          given={**typed, field: wrong}),
+              {"problem": "field", "part": field})
+    check("what is typed is understood", helper.ask("make", kind="wireguard", name="Made", given=typed)["everything"],
+          True)
+    uuid = helper.ask("add", name="Made")["uuid"]
+    helper.until(lambda: helper.vpn(uuid))
+    check("WireGuard that was made connects, with Tailscale inside", (helper.up(uuid), ways()), (True, "in in in in"))
+    helper.down(uuid)
+    parts = {"ca": "ca.crt", "cert": "client.crt", "key": "client.key", "guard": "tc.key"}
+    paths = {name: given(file, read(file)) for name, file in parts.items()}
+    typed = {"server": "203.0.113.10", "port": "1194", "protocol": "udp", "login": "certificate", "username": "",
+             **paths, "guardkind": "tls-crypt"}
+    for field, wrong in (("server", 'a" b'), ("server", "a\nup /tmp/x"), ("port", "70000"), ("ca", "/etc/passwd"),
+                         ("cert", ""), ("key", "/nowhere"), ("login", "none")):
+        check(f"{field} {wrong!r} is refused", helper.ask("make", kind="openvpn", name="x",
+                                                          given={**typed, field: wrong}),
+              {"problem": "field", "part": field})
+    check("with a certificate no password is asked for",
+          helper.ask("make", kind="openvpn", name="Made", given=typed)["login"], False)
+    uuid = helper.ask("add", name="Made 2")["uuid"]
+    helper.until(lambda: helper.vpn(uuid))
+    check("OpenVPN that was made connects, with Tailscale inside", (helper.up(uuid), ways()), (True, "in in in in"))
+    helper.down(uuid)
+    both = {**typed, "login": "both", "username": "ann", "guardkind": "tls-auth"}
+    check("with both one is", helper.ask("make", kind="openvpn", name="Both", given=both)["login"], True)
+    uuid = helper.ask("add", name="Both")["uuid"]
+    helper.until(lambda: helper.vpn(uuid))
+    stored = sh("cat /etc/NetworkManager/system-connections/Both*")
+    check("the name and the kind of login are kept",
+          [one for one in ("username=ann", "connection-type=password-tls", "ta-dir=1") if one not in stored], [])
+    check("no answer has a secret in it", [one for one in (read("client.wg"),
+                                                           read("shared")) if one in "".join(helper.said)], [])
+    helper.end()
+    for one in servers:
+        one.terminate()
 
 
 world()
-{"routes": routes, "files": files, "login": login, "tight": tight, "windows": windows}[sys.argv[1]]()
+{"routes": routes, "files": files, "login": login, "make": make, "tight": tight, "windows": windows}[sys.argv[1]]()
 sys.exit(failed)

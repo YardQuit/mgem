@@ -1,4 +1,5 @@
 module Mgem.Vpn
+VpnFields 1.0 VpnFields.js
 VpnRules 1.0 VpnRules.js
 VpnWatch 1.0 VpnWatch.qml
 VpnWindow 1.0 VpnWindow.qml

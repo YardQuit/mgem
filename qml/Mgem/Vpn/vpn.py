@@ -5,6 +5,9 @@ object on each line with an "id", and what is to be done as "do":
 
     look        path        reads a file from outside: "kind", "name", "left", what is left out, and of what is told
                             of a VPN "login", "everything", "carries", "stops" and "dns"
+    key         private     takes the key of this computer for a VPN that is to be made, or makes one when that is null,
+                            and answers the public key that belongs to it as "text"
+    make        kind name given    looks at what was typed as at a file, with that key. vpnmake.py says what is "given"
     add         name        has NetworkManager keep what was looked at last, for this person alone: "uuid"
     connect, disconnect, remove   uuid
     change      uuid        and "autoconnect", "everything", "tailscale" or "keep", true or false, or the "username"
@@ -53,6 +56,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, "../Keys")]
 sys.dont_write_bytecode = True
 import laying  # noqa: E402
 import vpnfile  # noqa: E402
+import vpnmake  # noqa: E402
 from keeping import Refused, clear, run, save, seen, workplace  # noqa: E402
 
 NAME, PATH = "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager"
@@ -97,6 +101,14 @@ def public_key(secret):
     code, answer = run(["/usr/bin/openssl", "pkey", "-inform", "DER", "-pubout", "-outform", "DER"],
                        SECRET_KEY + GLib.base64_decode(secret))
     if code != 0 or len(answer) < 32:
+        raise Refused("key")
+    return GLib.base64_encode(answer[-32:])
+
+
+def new_key():
+    """Returns a new secret key as WireGuard writes it."""
+    code, answer = run(["/usr/bin/openssl", "genpkey", "-algorithm", "X25519", "-outform", "DER"])
+    if code != 0 or len(answer) != len(SECRET_KEY) + 32 or not answer.startswith(SECRET_KEY):
         raise Refused("key")
     return GLib.base64_encode(answer[-32:])
 
@@ -200,6 +212,7 @@ class Vpns:
         self.agent = Agent(self.client.get_dbus_connection())
         plugins = NM.VpnPluginInfo.list_load()
         self.openvpn = NM.VpnPluginInfo.list_find_by_service(plugins, laying.OPENVPN)
+        self.secret = None
         self.found, self.told, self.exit, self.due, self.looking = None, None, False, 0, 0
         # For each VPN in use the bytes that came and went, and how often only the second had grown.
         self.heard = {}
@@ -356,6 +369,19 @@ class Vpns:
         found = vpnfile.taken(path)
         return self.hold(found, named(os.path.splitext(os.path.basename(path))[0]))
 
+    def key(self, private):
+        secret = new_key() if private is None else vpnmake.matched("private", private, vpnmake.KEY)[0]
+        public = public_key(secret)
+        self.secret = secret
+        return {"text": public}
+
+    def make(self, kind, name, given):
+        self.found = None
+        if kind == "wireguard" and not self.secret:
+            raise Refused("key")
+        found = vpnmake.wireguard(self.secret, given) if kind == "wireguard" else vpnmake.openvpn(given)
+        return self.hold(found, named(name))
+
     def hold(self, found, name):
         """Keeps what is to be added, once NetworkManager has understood it, and tells what it is."""
         if found.kind == "openvpn" and not self.openvpn:
@@ -411,6 +437,8 @@ class Vpns:
             connection.get_setting_connection().add_permission("user", self.person, None)
             if found.kind == "openvpn":
                 self.keep(connection, False)
+                if found.username:
+                    connection.get_setting_vpn().add_data_item("username", found.username)
             laying.lay(connection, True, True, self.client.get_connections())
         except (GLib.Error, OSError, Refused):
             clear_parts([], uuid)
@@ -419,7 +447,7 @@ class Vpns:
         def added(_):
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(adding(uuid))
-            self.found = None
+            self.found = self.secret = None
             return {"uuid": uuid}
         self.later(self.client.add_connection2, "add_connection2_finish", added,
                    connection.to_dbus(NM.ConnectionSerializationFlags.ALL), ADD, None, False,
@@ -573,9 +601,9 @@ def heard(vpns, line):
     """Does what a line asks for. What takes time is answered later."""
     asked = json.loads(line)
     vpns.number, what = asked.pop("id"), asked.pop("do")
-    actions = {"look": vpns.look, "add": vpns.add, "connect": vpns.connect, "disconnect": vpns.disconnect,
-               "remove": vpns.remove, "change": vpns.change, "public": vpns.public, "answer": vpns.answer,
-               "exit": vpns.exit_again}
+    actions = {"look": vpns.look, "key": vpns.key, "make": vpns.make, "add": vpns.add, "connect": vpns.connect,
+               "disconnect": vpns.disconnect, "remove": vpns.remove, "change": vpns.change, "public": vpns.public,
+               "answer": vpns.answer, "exit": vpns.exit_again}
     try:
         result = actions[what](**asked)
     except Refused as refused:

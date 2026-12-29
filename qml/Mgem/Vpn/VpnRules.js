@@ -177,7 +177,7 @@ function refusal(answer, shown) {
         plugin: qsTr("This is for OpenVPN, which needs the package NetworkManager-openvpn."),
         name: qsTr("It needs a name."),
         field: qsTr("This is not as it should be. Look at it once more."),
-        key: qsTr("The key of this VPN cannot be read."),
+        key: qsTr("This is no key for WireGuard."),
         gone: qsTr("It is not there any more."),
         foreign: qsTr("Another program looks after this one."),
         denied: qsTr("NetworkManager does not allow it without an administrator."),
