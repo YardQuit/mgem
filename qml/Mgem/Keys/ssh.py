@@ -3,15 +3,21 @@
 """The SSH keys of the person who uses the computer, which are the files in ~/.ssh, by ssh-keygen and ssh-add.
 keeping.py says what it can be asked.
 
-A key is always meant by its fingerprint and its file together, as one key can lie in two files. What changes a secret
-part is done with a copy in memory, which takes the place of the file when it was seen to be the same key, locked with
-the password that was given. Security keys and certificates are shown and left as they are."""
+A key is always meant by its fingerprint and its file together, as one key can lie in two files. Which key a secret
+part is comes from that file alone. One that does not say so before it is opened is told of without a fingerprint, and
+the public file beside it by itself. What changes a secret part is done with a copy in memory, which takes the place of
+the file when it was seen to be the same key, locked with the password that was given. A file with more than one key is
+not changed. Security keys and certificates are shown and left as they are."""
 import base64
 import contextlib
+import fcntl
+import hashlib
 import os
 import re
+import shutil
 import stat
 import sys
+import tempfile
 import time
 import unicodedata
 import urllib.parse
@@ -20,10 +26,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "../Files")]
 sys.dont_write_bytecode = True
 import sandbox  # noqa: E402
-from keeping import (Refused, confirm, ending, plain, read, save, serve, shortened, typed,  # noqa: E402
-                     vacant)
+from keeping import (LONG_PATIENCE, Refused, confirm, ending, plain, read, run, save, serve,  # noqa: E402
+                     shortened, typed, vacant)
 from pinentry import ask  # noqa: E402
-from sshkey import (KEYGEN, MOST_KEY, SECRET, Public, aside, examined, opened, public, tool)  # noqa: E402
+from sshkey import KEYGEN, MOST_KEY, SECRET, Public, examined, lent, opened, public, tool  # noqa: E402
 from sshplaces import admitted, hosts  # noqa: E402
 
 FOLDER = os.path.expanduser("~/.ssh")
@@ -36,6 +42,14 @@ AGENT_PATIENCE = 10
 MOST_TOLD = 2 * MOST_KEY
 TOLD = {"make": r"[A-Za-z0-9 -]{0,40}", "print": r"(SHA256:[A-Za-z0-9+/]{43})?"}
 TRIES = ("", "That was not the password. Try again.", "That was not the password. This is the last try.")
+# Names in the folder that ssh gives a meaning, which no key is to get.
+RESERVED = {"config", "authorized_keys", "authorized_keys2", "known_hosts", "known_hosts2", "rc", "environment"}
+# What a file has that is not to be written over by a public part or a backup, of gpg too.
+PRECIOUS = re.compile(rb"-----BEGIN [A-Z0-9 ]*PRIVATE KEY")
+# What is done to a file as a whole, so that all else in it would be lost or kept without a word.
+WHOLE = ("password", "backup", "delete")
+# How the folders in memory begin in which new keys are made.
+WORKPLACE = "mgem-ssh-"
 # The bytes of the file that was looked at last, and what was told of it, by its id.
 held = {}
 
@@ -49,43 +63,66 @@ def kept(path):
     return data if len(data) <= MOST_KEY else None
 
 
-class Pair:
-    """A key in the folder: a secret part with the public one that belongs to it, or one of them alone. "name" is that
-    of the file with the secret part, or of the public one when there is no other."""
+def single(text):
+    """Returns whether a public file has one line and no more."""
+    return len(text.strip().splitlines()) == 1
 
-    def __init__(self, name, data=None, beside=None):
-        self.name, self.data, self.public, self.beside = name, data, beside, beside is not None
-        self.path = os.path.join(FOLDER, name)
-        self.locked, self.odd, self.mismatched = None, False, False
-        if data is not None:
-            try:
-                found, self.locked = examined(data)
-            except Refused:
-                found, self.odd = None, True
-            # Of the old form one learns which key it is only with its password. ssh goes by the file beside it too.
-            if found and beside and found.blob != beside.blob:
-                self.mismatched, self.beside = True, False
-            if found and (not beside or self.mismatched):
-                self.public = found
+
+class Pair:
+    """A key in the folder: a secret part with the public one that is proved to belong to it, or one of them alone.
+    "name" is that of the file with the secret part, or of the public one when there is no other. "files" are the bytes
+    of all files there. For a public part "stem" is the Pair of the secret file that it lies beside, if there is one."""
+
+    def __init__(self, name, files, stem=None):
+        self.name, self.path, self.stem = name, os.path.join(FOLDER, name), stem
+        self.data = files[name] if SECRET.search(files[name]) else None
+        self.locked, self.odd, self.alone, self.mismatched = None, False, True, False
+        # What is to be deleted with it, the secret part first, by name.
+        self.files = {name: files[name]}
+        if self.data is None:
+            self.public, self.alone = public(files[name]), single(files[name])
+        else:
+            self.read(files.get(name + ".pub"))
         self.about = self.public.told() if self.public else {"make": "", "print": "", "weak": False}
-        if data is not None and SECRET.search(data)[1] == b"DSA":
+        if self.data is not None and SECRET.search(self.data)[1] == b"DSA":
             self.about |= {"make": "DSA", "weak": True}
+
+    def read(self, text):
+        """Finds out which key the secret part is, and whether a public file with this text is that of the same."""
+        self.public = None
+        try:
+            self.public, self.locked, self.alone = examined(self.data)
+        except Refused:
+            self.odd = True
+        beside = public(text) if text else None
+        if not self.public or not beside:
+            return
+        if beside.blob != self.public.blob:
+            self.mismatched = True
+            return
+        self.public = beside
+        # Of a link only that is deleted, and what else is in a file stays.
+        if not self.linked and single(text):
+            self.files[self.name + ".pub"] = text
 
     @property
     def id(self):
-        """Its fingerprint and the name of its file, in letters that every program takes."""
-        return self.about["print"] + "/" + urllib.parse.quote(os.fsencode(self.name), safe="")
+        """Its fingerprint and the name of its file, in letters that every program takes. Without a fingerprint what the
+        file holds stands in its place."""
+        mark = self.about["print"] or hashlib.sha256(self.files[self.name]).hexdigest()
+        return mark + "/" + urllib.parse.quote(os.fsencode(self.name), safe="")
 
     @property
     def secret(self):
         """Where the secret part is, as the answers tell it."""
         if self.data is not None:
             return "unread" if self.odd else "card" if self.public and self.public.hardware else "here"
+        if self.public.certificate:
+            return "none"
+        if self.stem and self.stem.data is not None:
+            return "unread" if self.stem.odd else "none" if self.stem.public else "unsure"
         # A file that is no key, or that cannot be read.
-        stem = self.path.removesuffix(".pub")
-        if not self.public.certificate and os.path.lexists(stem) and not SECRET.search(kept(stem) or b""):
-            return "unread"
-        return "none"
+        return "unread" if os.path.lexists(self.path.removesuffix(".pub")) else "none"
 
     @property
     def certificate(self):
@@ -110,43 +147,43 @@ class Pair:
         """What it is called: its comment, or the name of its file."""
         return self.public and self.public.comment or self.name
 
-    def files(self):
-        """Returns what is to be deleted with it, the secret part first."""
-        return [self.path, *([self.path + ".pub"] if self.data is not None and self.beside else [])]
-
     def lines(self):
         """Returns the public part and that of a certificate for it, as ssh-add reads them."""
-        issued = public(kept(self.path + "-cert.pub") or b"")
+        issued = public(kept(self.path.removesuffix(".pub") + "-cert.pub") or b"")
+        if issued and not (issued.certificate and issued.told()["print"] == self.about["print"]):
+            issued = None
         return "".join(one.line + "\n" for one in (self.public, issued) if one).encode()
 
-    def actions(self, loaded):
-        """Returns what can be done with it, by whether ssh-agent has it, or None when there is none."""
+    def actions(self, agent):
+        """Returns what can be done with it. "agent" is the Agent, or None when it was not asked."""
         ours = self.secret == "here"
         told = typed(shortened(self.label), self.about["print"])
         possible = {
             "copy": self.public,
             "export": self.public,
-            "load": ours and loaded is False and not self.exposed,
-            "unload": ours and loaded,
+            "load": ours and agent and agent.keys is not None and not agent.has(self) and not self.exposed,
+            "unload": agent and agent.has(self) and not agent.keeps and not self.certificate
+            and self.secret != "card",
             "remake": ours,
             "password": ours,
             "backup": ours,
-            "delete": told and not self.certificate and self.secret in ("here", "none")}
-        return [action for action, can in possible.items() if can]
+            "delete": told and not self.certificate and self.secret in ("here", "none", "unsure")}
+        return [action for action, can in possible.items() if can and (self.alone or action not in WHOLE)]
 
-    def described(self, loaded, places, words):
-        """Returns what the answers tell of it, by whether ssh-agent has it, the hosts for each file, and the words of
-        the file with the keys that may log in."""
+    def described(self, agent=None, places=None, may=()):
+        """Returns what the answers tell of it, by the Agent, the hosts for each file, and the keys that may log in."""
         name = shortened(self.label)
         return {
             "kind": "ssh", "id": self.id, "name": name, "address": "", "others": [], "uses": ["login"], "begins": None,
-            "secret": self.secret, "own": self.secret != "none", "fingerprint": self.about["print"],
-            "make": self.about["make"], "state": "unusable" if self.secret == "unread" else "good", "trusted": False,
-            "comparable": True, "typed": typed(name, self.about["print"]), "end": ending(self.about["print"]),
-            "actions": self.actions(loaded), "file": shortened(self.name), "locked": self.locked, "loaded": loaded,
-            "hosts": places.get(os.path.realpath(self.path.removesuffix(".pub")), []),
-            "admitted": bool(self.public) and self.public.blob.encode() in words, "weak": self.about["weak"],
-            "exposed": self.exposed, "linked": self.linked, "mismatched": self.mismatched,
+            "secret": self.secret, "own": self.data is not None or self.secret == "unread",
+            "fingerprint": self.about["print"], "make": self.about["make"],
+            "state": "unusable" if self.secret == "unread" else "good", "trusted": False, "comparable": True,
+            "typed": typed(name, self.about["print"]), "end": ending(self.about["print"]),
+            "actions": self.actions(agent), "file": shortened(self.name), "locked": self.locked,
+            "loaded": agent.has(self) if agent else None,
+            "hosts": (places or {}).get(os.path.realpath(self.path.removesuffix(".pub")), []),
+            "admitted": bool(self.public) and self.public.blob in may, "weak": self.about["weak"],
+            "exposed": self.exposed, "linked": self.linked, "mismatched": self.mismatched, "crowded": not self.alone,
             "certificate": self.certificate,
             # When a certificate ends is not looked at, so nothing is said of it.
             **({} if self.certificate else {"ends": None})}
@@ -161,31 +198,36 @@ def everything():
     except OSError as error:
         raise Refused("unlisted") from error
     files = {name: data for name in names if (data := kept(os.path.join(FOLDER, name))) is not None}
-    beside = {name: found for name, data in files.items() if name.endswith(".pub") and (found := public(data))}
-    pairs = []
-    for name, data in files.items():
-        if SECRET.search(data):
-            pairs.append(Pair(name, data, beside.get(name + ".pub")))
-            if pairs[-1].beside:
-                del beside[name + ".pub"]
-    return pairs + [Pair(name, None, found) for name, found in beside.items()]
+    pairs = {name: Pair(name, files) for name, data in files.items() if SECRET.search(data)}
+    proved = {name + ".pub" for name, pair in pairs.items()
+              if name + ".pub" in files and pair.public and not pair.mismatched}
+    return [*pairs.values(), *(Pair(name, files, pairs.get(name.removesuffix(".pub"))) for name, data in files.items()
+                               if name.endswith(".pub") and name not in pairs and name not in proved and public(data))]
 
 
-def in_agent():
-    """Returns the keys that ssh-agent has, in base64, or None when there is no agent."""
-    if not os.environ.get("SSH_AUTH_SOCK"):
-        return None
-    try:
-        code, output, _ = tool(ADD, "-L", patience=AGENT_PATIENCE)
-    except Refused:
-        return None
-    # It ends with 1 when it has none, and with 2 when it cannot be reached.
-    return {words[1] for words in map(str.split, output.split("\n")) if len(words) > 1} if code in (0, 1) else None
+class Agent:
+    """What ssh-agent has now: whether it is "there"; its "keys", in base64, or None when it does not say; and whether
+    it "keeps" them, as that of gpg does, which does not take one out when it is asked to."""
 
+    def __init__(self):
+        self.there, self.keys, self.keeps = bool(os.environ.get("SSH_AUTH_SOCK")), None, False
+        if not self.there:
+            return
+        try:
+            code, output, said = tool(ADD, "-L", patience=AGENT_PATIENCE)
+        except Refused:
+            return
+        if code == 2 and re.search("No such file|refused", said):
+            self.there = False
+        elif code == 0 or "has no identities" in output:
+            self.keys = {words[1] for words in map(str.split, output.split("\n")) if len(words) > 1
+                         and words[1].startswith("AAAA")}
+            place = run(["/usr/bin/gpgconf", "--list-dirs", "agent-ssh-socket"])[1].strip()
+            self.keeps = os.path.realpath(place) == os.path.realpath(os.fsencode(os.environ["SSH_AUTH_SOCK"]))
 
-def loaded(pair, agent):
-    """Returns whether ssh-agent has a key, where "agent" is what in_agent() returned."""
-    return None if agent is None or not pair.public else pair.public.blob in agent
+    def has(self, pair):
+        """Returns whether it has a key, or None when that cannot be told."""
+        return None if self.keys is None or not pair.public else pair.public.blob in self.keys
 
 
 def chosen(id, action):
@@ -193,47 +235,100 @@ def chosen(id, action):
     pair = next((pair for pair in everything() if pair.id == id), None)
     if not pair:
         raise Refused("gone")
-    if action not in pair.actions(loaded(pair, in_agent())):
+    if not pair.alone and action in WHOLE:
+        raise Refused("crowded")
+    if action not in pair.actions(Agent() if action in ("load", "unload") else None):
         raise Refused("impossible")
     return pair
 
 
 def twins(pair, pairs):
-    """Returns the others that are the same key, with the secret part."""
-    return [one for one in pairs if one.id != pair.id and one.secret == "here" and one.public and pair.public
-            and one.public.blob == pair.public.blob]
+    """Returns the others that are the same key, with a secret part of their own. A link to the file of this one, or the
+    file that this one leads to, is no other."""
+    return [one for one in pairs if one.secret == "here" and one.public and pair.public
+            and one.public.blob == pair.public.blob and os.path.realpath(one.path) != os.path.realpath(pair.path)]
+
+
+def ways(path):
+    """Returns the places that a link leads through, with where it ends and without where it begins."""
+    places = []
+    while os.path.islink(path) and len(places) < 40:
+        path = os.path.join(os.path.dirname(path), os.readlink(path))
+        path = os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
+        places.append(path)
+    return places
 
 
 def show_all():
     """Answers "list"."""
-    pairs, agent, places, words = everything(), in_agent(), hosts(FOLDER), admitted(FOLDER)
-    return {"keys": [{**pair.described(loaded(pair, agent), places, words),
-                      "shared": [one.id for one in twins(pair, pairs)]} for pair in pairs],
+    pairs, agent, places, may = everything(), Agent(), hosts(FOLDER), admitted(FOLDER)
+    root = os.path.realpath(FOLDER)
+    led = {pair.name: ways(pair.path) for pair in pairs if pair.linked}
+    return {"keys": [{**pair.described(agent, places, may), "shared": [one.id for one in twins(pair, pairs)],
+                      "links": [shortened(name) for name, way in led.items() if os.path.join(root, pair.name) in way]}
+                     for pair in pairs],
             "actions": ["make", "look"]}
 
 
-def unlocking(path, name, locked):
-    """Returns the password of the secret key at a place, or nothing when it has none, and its Public."""
+def unlocking(data, name, locked):
+    """Returns the password of the secret key in some bytes, or nothing when it has none, and its Public."""
     if not locked:
-        found = opened(path)
+        found = opened(data)
         if not found:
             raise Refused("changed")
         return b"", found
     for wrong in TRIES:
         password = ask(f"The password of the SSH key {name}", wrong)
-        found = opened(path, password)
+        found = opened(data, password)
         if found:
             return password, found
     raise Refused("wrong")
 
 
-def locked_with(path, password, blob):
+def locked_with(data, password, blob):
     """Returns the bytes of a key that ssh-keygen has written. One that is another key, or that opens without this
     password, is refused."""
-    found = opened(path, password)
-    if opened(path) or not found or found.blob != blob:
+    found = opened(data, password)
+    if opened(data) or not found or found.blob != blob:
         raise Refused("failed")
-    return read(path)
+    return data
+
+
+def memory():
+    """Returns the person's folder that is in memory."""
+    folder = os.environ.get("XDG_RUNTIME_DIR")
+    if not folder:
+        raise Refused("placeless")
+    return folder
+
+
+@contextlib.contextmanager
+def workplace():
+    """Makes a folder in memory for a new key, and yields the place for it. It is locked for as long as it is used, as
+    clear() takes away those that are not."""
+    with tempfile.TemporaryDirectory(prefix=WORKPLACE, dir=memory()) as folder:
+        hold = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        try:
+            fcntl.flock(hold, fcntl.LOCK_EX)
+            yield os.path.join(folder, "key")
+        finally:
+            os.close(hold)
+
+
+def clear():
+    """Takes away the folders of scripts that were killed."""
+    with contextlib.suppress(Refused, OSError):
+        for name in os.listdir(memory()):
+            if not name.startswith(WORKPLACE):
+                continue
+            with contextlib.suppress(OSError):
+                path = os.path.join(memory(), name)
+                hold = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+                try:
+                    fcntl.flock(hold, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    shutil.rmtree(path)
+                finally:
+                    os.close(hold)
 
 
 def stems(kind, label):
@@ -279,12 +374,12 @@ def make(name):
     if not plain(name) or len(name) > MOST_LABEL:
         raise Refused("label")
     password = ask(f"A password for the new SSH key {name}", new=True)
-    with aside() as path:
+    with workplace() as path:
         code, _, _ = tool(KEYGEN, "-q", "-t", "ed25519", "-C", name, "-f", path, passwords=(password, password))
         made = public(kept(path + ".pub") or b"")
         if code != 0 or not made:
             raise Refused("failed")
-        data = locked_with(path, password, made.blob)
+        data = locked_with(kept(path) or b"", password, made.blob)
     return placed(place(data, Public(made.kind, made.blob, name).line, name))
 
 
@@ -298,13 +393,15 @@ def password(id):
     """Answers "password". A key of the old form gets the new one by it."""
     pair = chosen(id, "password")
     path = os.path.realpath(pair.path)
-    with aside(pair.data) as copy:
-        old, found = unlocking(copy, pair.name, pair.locked)
-        new = ask(f"The new password for the SSH key {pair.name}", new=True)
-        code, _, _ = tool(KEYGEN, "-q", "-p", "-f", copy, passwords=(*([old] if pair.locked else []), new, new))
-        if code != 0:
-            raise Refused("failed")
-        data = locked_with(copy, new, found.blob)
+    old, found = unlocking(pair.data, pair.name, pair.locked)
+    new = ask(f"The new password for the SSH key {pair.name}", new=True)
+    with lent(pair.data) as (copy, files):
+        code, _, _ = tool(KEYGEN, "-q", "-p", "-f", copy, files=files,
+                          passwords=(*([old] if pair.locked else []), new, new))
+        written = kept(copy)
+    if code != 0 or not written:
+        raise Refused("failed")
+    data = locked_with(written, new, found.blob)
     if kept(path) != pair.data:
         raise Refused("changed")
     save(path, data, True)
@@ -317,10 +414,19 @@ def copy(id):
 
 
 def outwards(path, replace):
-    """Refuses to write over what is in the folder with the keys, where it could be another key."""
+    """Refuses to write over anything in the folder with the keys or below it, and over a secret key anywhere."""
     vacant(path, replace)
-    if replace and os.path.dirname(os.path.realpath(path)) == os.path.realpath(FOLDER):
-        raise Refused("unwritten")
+    if not os.path.lexists(path):
+        return
+    root = os.path.realpath(FOLDER)
+    if os.path.commonpath([root, os.path.realpath(os.path.dirname(path))]) == root:
+        raise Refused("occupied")
+    try:
+        there = read(path)
+    except Refused:
+        there = b""
+    if PRECIOUS.search(there):
+        raise Refused("occupied")
 
 
 def export(id, path, replace=False):
@@ -344,24 +450,29 @@ def backup(id, path, replace=False):
 def load(id):
     """Answers "load"."""
     pair = chosen(id, "load")
-    with aside(pair.data) as path:
-        word, found = unlocking(path, pair.name, pair.locked)
-    code, _, _ = tool(ADD, "-q", pair.path, passwords=[word] if pair.locked else [])
-    if code != 0 or found.blob not in (in_agent() or ()):
+    word, found = unlocking(pair.data, pair.name, pair.locked)
+    # The agent of gpg asks for a password of its own meanwhile.
+    code, _, _ = tool(ADD, "-q", pair.path, passwords=[word] if pair.locked else [], patience=LONG_PATIENCE)
+    if code != 0 or found.blob not in (Agent().keys or ()):
         raise Refused("failed")
     return {}
 
 
 def unloaded(pair):
-    """Takes a key from ssh-agent, and returns whether it is gone from there."""
-    if loaded(pair, in_agent()):
-        tool(ADD, "-q", "-d", "-", given=pair.lines())
-    return not loaded(pair, in_agent())
+    """Takes a key from ssh-agent. Returns nothing when it is not there any more, "agent" when it is, and "unsure" when
+    that cannot be told."""
+    agent = Agent()
+    if agent.has(pair) and not agent.keeps:
+        tool(ADD, "-q", "-d", "-", given=pair.lines(), patience=AGENT_PATIENCE)
+        agent = Agent()
+    if not agent.there or agent.keys == set():
+        return ""
+    return {True: "agent", False: "", None: "unsure"}[agent.has(pair)]
 
 
 def unload(id):
     """Answers "unload"."""
-    if not unloaded(chosen(id, "unload")):
+    if unloaded(chosen(id, "unload")):
         raise Refused("failed")
     return {}
 
@@ -378,7 +489,7 @@ def look(path):
             {"data": base64.b64encode(data).decode()}, MOST_TOLD, sandbox.PATIENCE)
     except sandbox.Refused as refused:
         raise Refused("unread") from refused
-    if told.get("problem") in ("public", "keyless"):
+    if told.get("problem") in ("public", "keyless", "crowded"):
         raise Refused(told["problem"])
     line = told.get("line")
     found = public(line.encode(errors="replace")) if isinstance(line, str) else None
@@ -406,38 +517,45 @@ def take(ids):
     data, found, locked, name = held[ids[0]]
 
     def here(key):
-        """Returns the public part that is here without the secret one, and refuses a key that is here whole."""
-        same = [pair for pair in everything() if pair.public and pair.public.blob == key.blob]
-        if any(pair.data is not None for pair in same):
+        """Returns the name for a public part that is here without the secret one, and refuses a key that is here."""
+        pairs = everything()
+        same = [pair for pair in pairs if pair.public and pair.public.blob == key.blob]
+        if any(pair.data is not None for pair in same) or any(pair.data == data for pair in pairs):
             raise Refused("present")
-        return next((stem for pair in same if not os.path.lexists(os.path.join(
-            FOLDER, stem := pair.name.removesuffix(".pub")))), None)
+        stems = [pair.name.removesuffix(".pub") for pair in same]
+        return next((stem for stem in stems if stem not in RESERVED
+                     and not os.path.lexists(os.path.join(FOLDER, stem))), None)
 
     if found:
         here(found)
-    with aside(data) as path:
-        _, whole = unlocking(path, name, locked)
+    _, whole = unlocking(data, name, locked)
     if found and found.blob != whole.blob:
         raise Refused("unread")
     beside = here(whole)
     whole.comment = whole.comment or (found.comment if found else "")
     stem = place(data, whole.line, whole.comment or name, beside)
     held.clear()
-    return {"left": 0, **placed(stem)}
+    return {"left": 0, "locked": locked, **placed(stem)}
 
 
 def delete(id, typed):
-    """Answers "delete". "stays" says whether the secret part is still somewhere: where a link has led, or with
-    ssh-agent."""
+    """Answers "delete". "stays" says where the secret part still is: nothing, "link" for where a link has led, "agent"
+    for ssh-agent, and "unsure" when that does not say."""
     pair = chosen(id, "delete")
-    pairs = everything()
-    confirm(pair.described(None, {}, ()), typed)
-    stays = pair.linked
+    confirm(pair.described(), typed)
+    stays = ""
+    if pair.linked:
+        stays = "link"
     # What another file has too is still wanted there.
-    if pair.data is not None and not pair.linked and not twins(pair, pairs):
-        with contextlib.suppress(Refused):
-            stays = not unloaded(pair)
-    first, *others = pair.files()
+    elif pair.data is not None and not twins(pair, everything()):
+        try:
+            stays = unloaded(pair)
+        except Refused:
+            stays = "unsure"
+    # The agent can have taken its time.
+    if any(kept(os.path.join(FOLDER, name)) != data for name, data in pair.files.items()):
+        raise Refused("changed")
+    first, *others = (os.path.join(FOLDER, name) for name in pair.files)
     try:
         os.unlink(first)
     except OSError as error:
@@ -451,5 +569,6 @@ def delete(id, typed):
 
 
 if __name__ == "__main__":
+    clear()
     serve({"list": show_all, "make": make, "remake": remake, "password": password, "copy": copy, "export": export,
            "backup": backup, "load": load, "unload": unload, "look": look, "import": take, "delete": delete})

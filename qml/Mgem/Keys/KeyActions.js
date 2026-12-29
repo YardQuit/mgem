@@ -140,10 +140,11 @@ function about(action, key) {
     return key.kind === "ssh" ? Ssh.all[action] : all[action];
 }
 
-/** Returns what is said when an action was done with a key, where `stays` says that its secret part is still here. */
+/** Returns what is said when an action was done with a key, where `stays` says that its secret part is still here,
+    or where. */
 function outcome(action, key, stays) {
     const one = about(action, key);
-    return stays ? one.doneKept : one.done(key);
+    return !stays ? one.done(key) : typeof stays === "string" ? one.doneKept[stays] : one.doneKept;
 }
 
 /** Returns what else uses secret parts of a key, as a part of a sentence. `keys` are all that are here. Not more than

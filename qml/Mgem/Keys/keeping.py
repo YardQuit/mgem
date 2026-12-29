@@ -32,8 +32,11 @@ One of the kind "ssh" is a file, and also has "file", its name in the folder of 
 has a password, or null; "loaded", whether ssh-agent has it, or null without one; "hosts", the computers that the
 settings of SSH use it for, and "admitted", whether it may log in to this account; and what is odd: "weak", a kind that
 is too easily broken, "exposed", others here can read its secret part, "linked", its file is a link to another place,
-"mismatched", the public file beside it is that of another key, and "certificate". Its "secret" can also be "unread",
-when what is there is no key that can be read, and it has these requests:
+"mismatched", the public file beside it is that of another key, "crowded", its file has more in it than one key,
+"links", the names of links in the folder that lead to it, and "certificate". Its "secret" can also be "unread", when
+what is there is no key that can be read, or "unsure", when it is a public part beside a secret file that does not say
+which key it is. A secret file like that has no fingerprint. Deleting one answers "stays" as "link", "agent" or
+"unsure", or as an empty text, and taking one in answers whether it is "locked". It has these requests:
 
     copy                          "text", the public part
     load, unload                  gives it to ssh-agent, and takes it from there

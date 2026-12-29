@@ -41,10 +41,31 @@ opens() { ssh-keygen -y -P "$2" -f "$S/$1" > /dev/null 2>&1 && echo open || echo
 print_in() { ssh-keygen -l -f "$1" | cut -d' ' -f2; }
 there() { ls -A "$S" 2> /dev/null | paste -sd ' '; }
 sum() { md5sum < "$S/$1"; }
-sums() { cat "$S"/$1 | md5sum; }
+sums() { (cd "$S" && cat $1 2> /dev/null | md5sum); }
 # Begins with an empty folder.
 afresh() { rm -r "${S:?}"; mkdir -m 700 "$S"; }
-leftovers() { find "$S" "$XDG_RUNTIME_DIR" \( -name 'mgem-keys-*' -o -name '.mgem-*' \) 2> /dev/null | wc -l; }
+leftovers() {
+    find "$S" "$XDG_RUNTIME_DIR" \( -name 'mgem-keys-*' -o -name 'mgem-ssh-*' -o -name '.mgem-*' \) 2> /dev/null | wc -l
+}
+# Takes a copy of the scripts, which start $HOME/ssh-keygen and $HOME/ssh-add in place of the real ones.
+stand_in() {
+    copy="$HOME/copy"; mkdir "$copy"; cp -r "$scripts/Keys" "$scripts/Files" "$copy"; script="$copy/Keys/ssh.py"
+    printf '#!/usr/bin/bash\nexec "/usr/bin/${0##*/}" "$@"\n' | tee "$HOME/ssh-keygen" > "$HOME/ssh-add"
+    chmod +x "$HOME/ssh-keygen" "$HOME/ssh-add"
+    sed -i "s|^KEYGEN = .*|KEYGEN = \"$HOME/ssh-keygen\"|" "$copy/Keys/sshkey.py"
+    sed -i "s|^ADD = .*|ADD = \"$HOME/ssh-add\"|" "$copy/Keys/ssh.py"
+}
+# The number of the script that is running.
+at_work() {
+    for process in /proc/[0-9]*; do
+        [ "$(tr '\0' ' ' < "$process/cmdline" 2> /dev/null)" = "python3 -I $script " ] && echo "${process#/proc/}"
+    done
+}
+# Deletes the key in a file, by the end of its fingerprint or another word, and prints where it still is.
+stays() { # file, word
+    ask 'a.get("problem", a.get("stays"))' \
+        "{\"do\": \"delete\", \"id\": \"$(of "$1" 'k["id"]')\", \"typed\": \"$2\"}"
+}
 words "one word"
 
 case "$1" in
@@ -64,7 +85,7 @@ list)
     check "one without a password is" "$(of open 'k["locked"], k["name"]')" "(False, 'Open')"
     rm "$S/open.pub"
     check "its name is known without the public file" "$(of open 'k["name"], k["secret"]')" "('Open', 'here')"
-    new_ssh_key alone Alone; rm "$S/alone.pub"
+    new_ssh_key alone Alone; mv "$S/alone.pub" "$HOME/alone.pub"; new_ssh_key open2 Two
     check "that of a locked one is its file's" "$(of alone 'k["name"], len(k["fingerprint"])')" "('alone', 50)"
     new_ssh_key theirs Theirs; rm "$S/theirs"
     check "a public file alone is no key of one's own" \
@@ -76,13 +97,21 @@ list)
     check "so is DSA" "$(of dsa.pub 'k["make"], k["weak"], k["name"]')" "('DSA', True, 'old')"
     printf -- '-----BEGIN DSA PRIVATE KEY-----\nAAAA\n-----END DSA PRIVATE KEY-----\n' > "$S/dsa"
     check "and a secret one is told of and left alone" "$(of dsa 'k["make"], k["weak"], k["state"], k["actions"]')" \
-        "('DSA', True, 'unusable', ['copy', 'export'])"
+        "('DSA', True, 'unusable', [])"
     new_ssh_key old Old "one word" -t rsa -b 2048 -m PEM
-    check "one of the old form is known by the file beside it" "$(of old 'k["make"], k["locked"], k["name"]')" \
-        "('RSA 2048', True, 'Old')"
+    check "one of the old form does not say which it is before it is opened" \
+        "$(of old 'k["fingerprint"], k["locked"], k["name"], " ".join(k["actions"])')" \
+        "('', True, 'old', 'remake password backup delete')"
+    check "and the file beside it is told of by itself" \
+        "$(of old.pub 'k["secret"], k["own"], k["name"], k["make"]')" "('unsure', False, 'Old', 'RSA 2048')"
     rm "$S/old.pub"
-    check "and else not before it is opened" "$(of old 'k["fingerprint"], k["locked"], " ".join(k["actions"])')" \
-        "('', True, 'remake password backup delete')"
+    cat "$S/open" "$S/short" > "$S/both"; cat "$S/short" "$S/open" > "$S/both2"
+    { cat "$S/open"; ssh-keygen -y -f "$S/open"; } > "$S/more"; { cat "$S/open"; echo; } > "$S/spaced"
+    chmod 600 "$S"/{both,both2,more,spaced}
+    check "a file with more than one key is told of, and not to be changed" "$(for file in both both2 more spaced; do
+        of $file 'k["crowded"], {"password", "backup", "delete"} & {*k["actions"]} != set()'; done | xargs)" \
+        "(True, False) (True, False) (True, False) (False, True)"
+    rm "$S"/{both,both2,more,spaced}
     new_ssh_key one One; new_ssh_key two Two; cp "$S/two.pub" "$S/one.pub"
     check "a public file of another key is told" "$(of one 'k["mismatched"], k["name"]') $(of one 'k["fingerprint"]')" \
         "(True, 'one') $(ssh-keygen -y -P "one word" -f "$S/one" | ssh-keygen -l -f - | cut -d' ' -f2)"
@@ -91,7 +120,9 @@ list)
     check "a file that others can read is told, and still read" "$(of two 'k["exposed"], k["locked"], k["make"]')" \
         "(True, True, 'Ed25519')"
     ln -s two "$S/link"; ln -s /nowhere "$S/dangling"; ln -s . "$S/loop"
-    check "a link is told, and that the key is in two files" "$(of link 'k["linked"], len(k["shared"])')" "(True, 1)"
+    check "a link is told, and is no second copy" "$(of link 'k["linked"], k["shared"]') $(
+        of two 'k["shared"], k["links"]')" "(True, []) ([], ['link'])"
+    cp "$S/two" "$S/copy"; check "a copy is one" "$(of two 'len(k["shared"])')" 1; rm "$S/copy"
     mkfifo "$S/pipe" "$S/pipe.pub"; mkdir "$S/folder.pub"; head -c 20000000 /dev/zero > "$S/large.pub"
     printf 'Host x\n# -----BEGIN OPENSSH PRIVATE KEY-----\n' > "$S/config"
     check "what is no key is not one" "$(for file in pipe pipe.pub folder.pub large.pub config dangling loop; do
@@ -142,8 +173,16 @@ PY
     check "the hosts that a key is for are told" "$(for file in id_ed25519 alone two; do
         of $file 'k["hosts"], k["admitted"]'; done | paste -sd ' ')" \
         "(['work *.example.org', 'git'], True) (['*'], False) (['work *.example.org'], False)"
+    { echo "$(cat "$S/one.pub") $(cut -d' ' -f2 "$S/theirs.pub")"; echo "cert-authority $(cat "$HOME/alone.pub")"
+        echo "from=\"cert-authority\" $(cat "$S/open2.pub")"; } > "$S/authorized_keys"
+    check "a key in a comment, or that signs others, does not log in" "$(for file in one.pub theirs.pub alone open2; do
+        of $file 'k["admitted"]'; done | xargs)" "True False False True"
     check "no program in the settings is started" "$(of one 'k["hosts"][0][:10]') $(ls "$HOME/ran" 2> /dev/null)" \
         "Match exec "
+    { printf 'IdentityFile x'; head -c 300000 /dev/zero | tr '\0' ' '; printf 'y\nIdentityFile = "~/.ssh/two" \n'
+        } > "$S/config"
+    check "a long line in the settings takes no time" \
+        "$(printf '{"do": "list"}\n' | timeout 10 python3 -I "$script" | grep -c '"hosts": \["\*"\]')" 1
     chmod 000 "$S"; check "a folder that cannot be read is told" "$(ask 'a["problem"]' '{"do": "list"}')" unlisted
     chmod 700 "$S" ;;
 change)
@@ -192,6 +231,16 @@ change)
     new_ssh_key old Old "one word" -t rsa -b 2048 -m PEM; words "one word" "two words"
     check "one of the old form gets the new one" "$(act password old) $(head -n 1 "$S/old") $(opens old "two words")" \
         "done -----BEGIN OPENSSH PRIVATE KEY----- open"
+    new_ssh_key wrong Wrong "one word" -t rsa -b 2048 -m PEM; cp "$S/k.pub" "$S/wrong.pub"
+    words "one word" "two words"
+    check "then it says which it is, whatever lies beside it" \
+        "$(act password wrong) $(of wrong 'k["mismatched"], len(k["fingerprint"])')" "done (True, 50)"
+    new_ssh_key pem Pem "" -t rsa -b 2048 -m PEM; cat "$S/k" "$S/o" > "$S/both"; cat "$S/pem" "$S/k" > "$S/both2"
+    { cat "$S/k"; cat "$S/k.pub"; } > "$S/more"; chmod 600 "$S"/{both,both2,more}
+    before="$(sums 'both both2 more')"; words "two words" "new word"
+    check "a file with more than one key is left as it is" "$(for file in both both2 more; do
+        act password $file; done | xargs) $(asked) $(sums 'both both2 more')" "crowded crowded crowded 0 $before"
+    rm "$S"/{both,both2,more}
     mkdir "$HOME/else"; new_ssh_key l Linked; mv "$S/l" "$HOME/else/l"; ln -s "$HOME/else/l" "$S/l"
     words "one word" "two words"
     check "a link stays one, and the file it leads to is changed" \
@@ -219,16 +268,14 @@ change)
         "$(act remake id_ed25519) $(cat "$S"/id_ed25519_kim*.pub | cut -d' ' -f3-)" "done Kim $day"
     check "nothing is left behind" "$(leftovers)" 0 ;;
 secrets)
-    copy="$HOME/copy"; mkdir "$copy"; cp -r "$scripts/Keys" "$scripts/Files" "$copy"; script="$copy/Keys/ssh.py"
+    stand_in
     # What each program was started with, and what it could see.
     cat > "$HOME/ssh-keygen" <<SPY
 #!/usr/bin/bash
 { echo "\$0 \$*"; env; } >> "$HOME/seen"
 exec "/usr/bin/\${0##*/}" "\$@"
 SPY
-    chmod +x "$HOME/ssh-keygen"; cp "$HOME/ssh-keygen" "$HOME/ssh-add"
-    sed -i "s|^KEYGEN = .*|KEYGEN = \"$HOME/ssh-keygen\"|" "$copy/Keys/sshkey.py"
-    sed -i "s|^ADD = .*|ADD = \"$HOME/ssh-add\"|" "$copy/Keys/ssh.py"
+    cp "$HOME/ssh-keygen" "$HOME/ssh-add"
     sed -i "2i { echo \"askpass \$*\"; env; } >> '$HOME/seen'" "$copy/Keys/askpass.sh"
     eval "$(ssh-agent)" > /dev/null
     words one-zebra-word; make x > /dev/null
@@ -251,19 +298,47 @@ SPY
     cat > "$HOME/ssh-keygen" <<'OTHER'
 #!/usr/bin/bash
 [ "$1 $2" = "-q -p" ] || exec /usr/bin/ssh-keygen "$@"
-rm "$4"; exec /usr/bin/ssh-keygen -q -t ed25519 -N "one word" -f "$4"
+new="$HOME/another"; /usr/bin/ssh-keygen -q -t ed25519 -N "one word" -f "$new" && cat "$new" > "$4"
 OTHER
     check "nor another key" "$(act password k) $(sum k)" "failed $before"
+    # A key that is being made when the script is killed, and another script that is at work then.
+    printf '#!/usr/bin/bash\n[ "$2" = "-t" ] && echo secret > "${@: -1}" && exec sleep 20\nexec /usr/bin/ssh-keygen "$@"\n' \
+        > "$HOME/ssh-keygen"
+    words "one word"; made() { ls -d "$XDG_RUNTIME_DIR"/mgem-ssh-*/key 2> /dev/null | wc -l; }
+    begin() { { echo '{"do": "make", "name": "x"}'; sleep 20; } | python3 -I "$script" > /dev/null 2>&1 & sleep 2; }
+    begin; check "a new key is made in memory" "$(made) $(find /tmp -name 'mgem-ssh-*' | wc -l)" "1 0"
+    kill -9 "$(at_work)"; sleep 0.3; check "killed outright, the script leaves it" "$(made)" 1
+    begin; check "the next one clears that away, and has one of its own" "$(made)" 1
+    ask 1 '{"do": "list"}' > /dev/null; check "which no other takes from it" "$(made)" 1
+    kill "$(at_work)"; sleep 0.5; check "stopped, it takes that away itself" "$(made)" 0
+    check "without a folder in memory none is made" \
+        "$(XDG_RUNTIME_DIR= ask 'a["problem"]' '{"do": "make", "name": "x"}') $(there)" "placeless k k.pub"
+    # The folder can be full after the first of the two files.
+    check "a secret part without its public one is not left" "$(python3 -I - "$scripts/Keys" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import ssh
+real = ssh.save
+def save(path, *more, **others):
+    if path.endswith(".pub"):
+        raise ssh.Refused("unwritten")
+    real(path, *more, **others)
+ssh.save = save
+try:
+    ssh.place(b"secret", "ssh-ed25519 AAAA x", "x")
+except ssh.Refused as refused:
+    print(refused)
+PY
+) $(there)" "unwritten k k.pub"
     # Stopped while it asks.
     script="$scripts/Keys/ssh.py"; words wait; id="$(of k 'k["id"]')"
     { echo "{\"do\": \"password\", \"id\": \"$id\"}"; sleep 3; } | python3 -I "$script" > /dev/null &
     sleep 1.5
     running() { cat /proc/[0-9]*/cmdline 2> /dev/null | tr '\0' ' ' | grep -c "$HOME/[p]inentry"; }
-    for process in /proc/[0-9]*; do
-        [ "$(tr '\0' ' ' < "$process/cmdline" 2> /dev/null)" = "python3 -I $script " ] && stopped="${process#/proc/}"
-    done
-    check "while it asks a window is there" "$(running) $(asked)" "1 1"
-    kill "$stopped"; sleep 0.5
+    check "while it asks a window is there, and no copy of the key" "$(running) $(asked) $(leftovers)" "1 1 0"
+    check "what it knows cannot get into a core dump" \
+        "$(awk '/^Max core/ { print $5, $6 }' "/proc/$(at_work)/limits")" "0 0"
+    kill "$(at_work)"; sleep 0.5
     check "stopped, it leaves no window, no file and the key as it was" "$(running) $(leftovers) $(sum k)" \
         "0 0 $before" ;;
 files)
@@ -278,15 +353,29 @@ files)
         "$(act backup k "\"path\": \"$out/there\", \"replace\": true") $(same there | xargs)" "done 600 same"
     new_ssh_key other Other; before="$(sums '*')"; ln -s "$S" "$HOME/way"
     check "but never another key" "$(act backup k "\"path\": \"$S/other\", \"replace\": true") $(
-        act export k "\"path\": \"$HOME/way/other\", \"replace\": true") $(sums '*')" "unwritten unwritten $before"
+        act export k "\"path\": \"$HOME/way/other\", \"replace\": true") $(sums '*')" "occupied occupied $before"
+    mkdir "$S/more" "$HOME/dots"; cp "$S/other" "$S/more/deep"; mv "$S/other" "$HOME/dots/other"
+    ln -s "$HOME/dots/other" "$S/other"; echo "Host x" > "$HOME/dots/config"; ln -s "$HOME/dots/config" "$S/config"
+    cp "$HOME/dots/other" "$out/elsewhere"
+    { echo "-----BEGIN PGP PRIVATE KEY BLOCK-----"; echo; } > "$out/gpg.key"
+    before="$(sums '* more/*')"
+    check "nor anything in that folder, a link or deeper, nor a secret key elsewhere" "$(
+        for file in "$S/other" "$S/config" "$S/more/deep" "$out/elsewhere" "$out/gpg.key"; do
+            act backup k "\"path\": \"$file\", \"replace\": true"
+            act export k "\"path\": \"$file\", \"replace\": true"; done | sort | uniq -c | xargs) $(
+        sums '* more/*') $([ -L "$S/other" ] && [ -L "$S/config" ] && echo links) $(
+        grep -c PRIVATE "$out/elsewhere" "$out/gpg.key" | cut -d: -f2 | xargs)" "10 occupied $before links 2 1"
     new_ssh_key open Open ""
     check "one without a password is not saved" \
         "$(act backup open "\"path\": \"$out/open\"") $(ls "$out/open" 2> /dev/null)" "open "
+    { cat "$S/k"; cat "$S/open"; } > "$S/both"; chmod 600 "$S/both"
+    check "nor one with an open key after the first" "$(act backup both "\"path\": \"$out/both\"") $(
+        ls "$out/both" 2> /dev/null)" "crowded "
     check "nor where nothing can be" "$(act backup k '"path": "/nowhere/k"') $(act backup k '"path": "k"')" \
         "unwritten unwritten" ;;
 agent)
     new_ssh_key k Kim; new_ssh_key o Open ""
-    offered() { of k 'k["loaded"], "load" in k["actions"], "unload" in k["actions"]'; }
+    offered() { of "${1:-k}" 'k["loaded"], "load" in k["actions"], "unload" in k["actions"]'; }
     has() { ssh-add -L | grep -v "no identities" | cut -d' ' -f3 | paste -sd ' '; }
     check "without an agent nothing is offered" "$(offered)" "(None, False, False)"
     export SSH_AUTH_SOCK=/nowhere; check "nor with one that is gone" "$(offered)" "(None, False, False)"
@@ -302,11 +391,34 @@ agent)
     check "a key that is still in another file stays there" "$(has) $(ls "$S"/o*)" "Open $S/o
 $S/o.pub"
     check "a key that is deleted goes from there too" "$(ask 'a["stays"]' \
-        "{\"do\": \"delete\", \"id\": \"$(of o 'k["id"]')\", \"typed\": \"Open\"}") $(has)" "False "
+        "{\"do\": \"delete\", \"id\": \"$(of o 'k["id"]')\", \"typed\": \"Open\"}") $(has)" " "
     ssh-keygen -q -t ed25519 -N "" -f "$HOME/issuer"; ssh-keygen -q -s "$HOME/issuer" -I me "$S/k.pub"
     words "one word"
     check "a certificate goes in and out with its key" \
         "$(act load k) $(ssh-add -L | wc -l) $(act unload k) $(has)" "done 2 done "
+    # What lies in the place of its certificate and is none for it.
+    new_ssh_key c Cato; ssh-add -q "$S/o" 2> /dev/null
+    new_ssh_key free Free ""; ssh-add -q "$S/free"
+    cp "$S/free.pub" "$S/c-cert.pub"; words "one word"; act load c > /dev/null
+    check "the public part of another key there does not take that out" "$(act unload c) $(has)" "done Free"
+    ssh-keygen -q -s "$HOME/issuer" -I me "$S/free.pub"; ssh-add -q -D; ssh-add -q "$S/free"
+    cp "$S/free-cert.pub" "$S/c-cert.pub"; words "one word"; act load c > /dev/null
+    check "nor does its certificate" "$(act unload c) $(ssh-add -L | grep -c Free)" "done 2"
+    ssh-add -q -D
+    # Tools that say yes and do nothing.
+    stand_in; printf '#!/usr/bin/bash\n[ "$2" = -L ] || [ "$1" = -L ] && exec /usr/bin/ssh-add "$@"\nexit 0\n' \
+        > "$HOME/ssh-add"
+    check "a key that the agent does not have by then is not said to be there" "$(act load free)" failed
+    ssh-add -q "$S/free"
+    check "nor one gone that it still has" "$(act unload free) $(stays free Free) $(has)" "failed agent Free Free"
+    script="$scripts/Keys/ssh.py"; ssh-add -q -D
+    # That of gpg.
+    kill "$SSH_AGENT_PID"; unset SSH_AGENT_PID; echo enable-ssh-support >> "$GNUPGHOME/gpg-agent.conf"
+    words "one word"; SSH_AUTH_SOCK="$(gpgconf --list-dirs agent-ssh-socket)"; gpg-connect-agent /bye > /dev/null 2>&1
+    new_ssh_key g Gerd ""
+    check "the agent of gpg gets a key, and is not asked to give one up" "$(act load g) $(offered g)" \
+        "done (True, False, False)"
+    check "that it keeps one is told" "$(stays g Gerd)" agent
     chmod 644 "$S/k"
     check "one that others can read is not offered, as ssh-add refuses it" "$(act load k)" impossible ;;
 delete)
@@ -323,7 +435,36 @@ delete)
     rm "$S/a.pub"; mkdir "$HOME/else"; mv "$S/other" "$HOME/else/"; ln -s "$HOME/else/other" "$S/other"
     check "of a link only that goes, and it is told" "$(ask 'a["stays"]' \
         "{\"do\": \"delete\", \"id\": \"$(of other 'k["id"]')\", \"typed\": \"Other\"}") $(there) $(ls "$HOME/else")" \
-        "True  other"
+        "link other.pub other"
+    afresh; new_ssh_key k Kim ""; ln -s k "$S/link"; ln -s link "$S/way"; eval "$(ssh-agent -a "$HOME/agent")" > /dev/null
+    ssh-add -q "$S/k"
+    check "a link leaves the key it leads to, also in the agent" \
+        "$(stays way Kim) $(there) $(ssh-add -L | wc -l)" "link k k.pub link 1"
+    check "a key does not stay for a link to it" "$(stays k Kim) $(there) $(ssh-add -L)" \
+        " link The agent has no identities."
+    # Of the old form, with the public file of another key.
+    afresh; new_ssh_key k Kim ""; new_ssh_key old Old "one word" -t rsa -b 2048 -m PEM; cp "$S/k.pub" "$S/old.pub"
+    ssh-add -q "$S/k"
+    check "one that does not say which it is takes nothing of another" \
+        "$(stays old old) $(there) $(ssh-add -L | cut -d' ' -f3)" "unsure k k.pub old.pub Kim"
+    check "nor is the other said to be in it" "$(of k 'k["shared"]')" "[]"
+    ssh-add -q -D
+    new_ssh_key old Old "one word" -t rsa -b 2048 -m PEM <<< y > /dev/null
+    check "an agent with nothing does not have it" "$(stays old old)" ""
+    cat "$S/k" "$S/k" > "$S/both"; chmod 600 "$S/both"
+    check "a file with more than one key is not deleted" "$(stays both both) $(ls "$S/both")" "crowded $S/both"
+    # An agent that does not answer, and a file that is another by then.
+    stand_in; printf '#!/usr/bin/bash\nexit 1\n' > "$HOME/ssh-add"
+    new_ssh_key mute Mute ""; check "an agent that does not say is told of" "$(stays mute Mute)" unsure
+    new_ssh_key slow Slow ""; ssh-add -q "$S/slow"
+    cat > "$HOME/ssh-add" <<SLOW
+#!/usr/bin/bash
+[ "\$1" = -L ] || { cat "$S/k" > "$S/slow"; cat "$S/k.pub" > "$S/slow.pub"; }
+exec /usr/bin/ssh-add "\$@"
+SLOW
+    check "a file that is another key by then stays" "$(stays slow Slow) $(cmp "$S/k" "$S/slow" && echo same)" \
+        "changed same"
+    script="$scripts/Keys/ssh.py"; afresh
     new_ssh_key k Kim; rm "$S/k"
     check "a public file can be deleted" "$(act delete k.pub "$(typed Kim)") $(there)" "done "
     new_ssh_key old Old "one word" -t rsa -b 2048 -m PEM; rm "$S/old.pub"; mv "$S/old" "$S/$(printf 'o\u202eld')"
@@ -371,6 +512,27 @@ PY
     words "one word"; check "one of the old form is taken in" "$(take "$out/old") $(print_in "$S/id_rsa.pub")" \
         "id_rsa $(print_in "$out/old.pub")"
     check "nor is that a second time" "$(take "$out/old")" present
+    afresh
+    { cat "$out/k"; cat "$out/open"; } > "$out/both"; { cat "$out/old"; cat "$out/open"; } > "$out/both2"
+    check "a file with more than one key is not" \
+        "$(take "$out/both") $(take "$out/both2") $(there)" "crowded crowded "
+    check "it is told when one has no password" "$(python3 -I - "$script" "$out/open" "$out/k" <<'PY'
+import json, subprocess, sys
+for path in sys.argv[2:]:
+    with subprocess.Popen(["python3", "-I", sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          text=True) as script:
+        def ask(request):
+            script.stdin.write(json.dumps(request) + "\n")
+            script.stdin.flush()
+            return json.loads(script.stdout.readline())
+        found = ask({"do": "look", "path": path})
+        print(ask({"do": "import", "ids": [found["keys"][0]["id"]]}).get("locked"), end=" ")
+PY
+)" "False True "
+    afresh; touch "$S/id_ed25519-cert.pub"
+    check "a name that a certificate waits for is not used" "$(take "$out/k")" id_ed25519_kim
+    afresh; for name in authorized_keys config; do cp "$out/k.pub" "$S/$name.pub"; done
+    check "nor one that ssh gives a meaning" "$(take "$out/k")" id_ed25519
     afresh; cp "$out/k.pub" "$S/mine.pub"
     check "it goes beside its public part" "$(take "$out/k") $(there)" "mine mine mine.pub"
     printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n' > "$out/broken"
@@ -379,7 +541,7 @@ PY
         ask 'a["problem"]' "$(look "$out/$file")"; done | xargs)" "public keyless unread large unread unread"
     check "only what was looked at is taken in" "$(ask 'a["problem"]' '{"do": "import", "ids": ["x"]}')" gone
     # A sandbox that lies, and what it can reach.
-    copy="$HOME/copy"; mkdir "$copy"; cp -r "$scripts/Keys" "$scripts/Files" "$copy"; script="$copy/Keys/ssh.py"
+    stand_in
     lies() { # what it does in place of its answer
         cp "$scripts/Keys/sshkey.py" "$copy/Keys/"
         sed -i "s|^    print(json.dumps(answer))|    $1|" "$copy/Keys/sshkey.py"

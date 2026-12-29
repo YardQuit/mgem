@@ -119,7 +119,7 @@ ListWindow {
                 trouble = Rules.refusal(answer.problem);
                 offer.next = "";
             } else if (answer.id) {
-                made(answer.id, Actions.outcome(action, key, false));
+                made(answer.id, Actions.outcome(action, key, false), "backup");
             } else {
                 if (answer.text)
                     Quickshell.clipboardText = answer.text;
@@ -153,12 +153,12 @@ ListWindow {
         panel.entry = person;
     }
 
-    // Shows a key that was made, with a word on it, and offers what is wise to do next.
-    function made(id: string, words: string) {
+    // Shows a key that is new here, with a word on it, and offers what is wise to do next.
+    function made(id: string, words: string, next: string) {
         offer.key = null;
         read(id, words, () => {
             offer.key = keys.find(key => key.id === id) ?? null;
-            offer.next = "backup";
+            offer.next = next;
             offer.go();
         });
     }
@@ -176,7 +176,7 @@ ListWindow {
                     nameAgain();
             } else {
                 made(answer.id, qsTr("The key is made. Give the public part to others, and keep a backup of the " +
-                    "secret one."));
+                    "secret one."), "backup");
             }
         });
     }
@@ -194,6 +194,10 @@ ListWindow {
         const secret = taken.some(key => key.private), kind = taken[0].kind, first = taken[0].id;
         ask(kind, { do: "import", ids: taken.map(key => key.id) }, answer => {
             found = [];
+            if (answer.locked === false) {
+                made(answer.id, Actions.free[kind + ":look"].takenOpen, "password");
+                return;
+            }
             read(answer.id ?? first, answer.left > 0 ? qsTr("%1 of the keys could not be taken in.").arg(answer.left)
                 : secret ? Actions.free[kind + ":look"].taken
                 : qsTr("It is taken in. Compare the fingerprint with its owner before you trust it."), null);
@@ -355,7 +359,7 @@ ListWindow {
         onAnswered: win.take(taken)
     }
 
-    // What is offered after a key was made: a backup, and then the certificate that takes it back.
+    // What is offered for a key that is new here: a backup, and then the certificate that takes it back, or a password.
     Question {
         id: offer
         property var key: null
@@ -374,8 +378,8 @@ ListWindow {
         cancellable: false
         other: qsTr("Later")
         text: key ? Actions.about(action, key)?.offered ?? "" : ""
-        answer: qsTr("Save...")
-        onAnswered: saving.about(action, key)
+        answer: action === "password" ? qsTr("Give it one...") : qsTr("Save...")
+        onAnswered: win.goOn(action, key)
         onOthered: Qt.callLater(go)
     }
 
@@ -431,7 +435,7 @@ ListWindow {
                 make(false);
             } else if (id === "label") {
                 ask("ssh", { do: "make", name: panel.entry.trim() }, answer => made(answer.id, qsTr("The key is " +
-                    "made. Give its public part to the computers and sites that you want to log in to.")));
+                    "made. Give its public part to the computers and sites that you want to log in to."), "backup"));
             } else if (id === "find") {
                 ask("gpg", { do: "find", text: panel.entry, server: server }, answer => showFound(answer, serverName));
             } else if (id === "take") {

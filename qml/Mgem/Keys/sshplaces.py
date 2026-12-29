@@ -5,12 +5,15 @@ import glob
 import os
 import re
 import shlex
+import sys
 
-from keeping import Refused, read, seen, shortened
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../Files"))
+from authorized import is_remark, parse, signs  # noqa: E402
+from keeping import Refused, read, seen, shortened  # noqa: E402
 
-# Files of settings that are read, and names that are told of for one key.
-MOST_FILES, MOST_HOSTS = 50, 20
-LINE = re.compile(r"\s*([A-Za-z]+)(?:\s*=\s*|\s+)(.*?)\s*")
+# Files of settings that are read, bytes of one, and names that are told of for one key.
+MOST_FILES, MOST_SETTINGS, MOST_HOSTS = 50, 1_000_000, 20
+WORD = re.compile(r"([A-Za-z]+)(?:[ \t]*=|[ \t])[ \t]*")
 
 
 def whole(path, folder):
@@ -25,11 +28,16 @@ def identities(path, folder, seen_files, host="*"):
         return
     seen_files.add(path)
     try:
-        lines = os.fsdecode(read(path)).split("\n")
+        data = read(path)
     except Refused:
         return
-    for found in filter(None, map(LINE.fullmatch, lines)):
-        word, rest = found[1].lower(), found[2]
+    if len(data) > MOST_SETTINGS:
+        return
+    for line in map(str.strip, os.fsdecode(data).split("\n")):
+        found = WORD.match(line)
+        if not found:
+            continue
+        word, rest = found[1].lower(), line[found.end():]
         if word in ("host", "match"):
             host = rest if word == "host" else "Match " + rest
             continue
@@ -60,12 +68,13 @@ def hosts(folder):
 
 
 def admitted(folder):
-    """Returns the words of the file with the keys that may log in to this account. The key itself is one of them."""
-    words = set()
+    """Returns the keys that may log in to this account, in base64. One that only signs others is not among them."""
+    keys = set()
     for name in ("authorized_keys", "authorized_keys2"):
         try:
             lines = read(os.path.join(folder, name)).split(b"\n")
         except Refused:
             continue
-        words.update(word for line in lines if not line.lstrip().startswith(b"#") for word in line.split())
-    return words
+        found = [parse(line) for line in lines if not is_remark(line)]
+        keys.update(key.decode() for options, _, key, _ in filter(None, found) if not signs(options))
+    return keys

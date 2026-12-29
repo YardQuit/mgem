@@ -33,8 +33,8 @@ const all = {
     load: {
         name: qsTr("Give it to ssh-agent"),
         says: () => qsTr("You type the password now, and ssh does not ask for it again until you log out or take the " +
-            "key out. The agent of gpg is another matter: it asks for a password of its own, and keeps the key " +
-            "for good."),
+            "key out. The agent of gpg is another matter: it asks for a password of its own, and keeps the key until " +
+            "its line in ~/.gnupg/sshcontrol is taken away."),
         done: () => qsTr("ssh-agent has the key. Programs of yours can log in with it without a password for as long " +
             "as it is there.")
     },
@@ -59,6 +59,8 @@ const all = {
             "and nothing changes where you log in with it.")
             : qsTr("Asks for a password for the key, which has none. The key stays the same, and nothing changes " +
                 "where you log in with it."),
+        offered: qsTr("The key that was taken in has no password, so whoever gets the file can use it. " +
+            "Give it one now?"),
         done: () => qsTr("The key has the new password. A backup from before is still as it was: make a new one, and " +
             "delete the old.")
     },
@@ -84,7 +86,13 @@ const all = {
             : qsTr("Takes the key away from this computer, its secret part too. Without a backup you cannot log in " +
                 "with it any more."),
         done: () => qsTr("The key is deleted. The places where it was used still let it in: take it away there too."),
-        doneKept: qsTr("The key is deleted here. Its secret part is still where the link led, or in ssh-agent.")
+        doneKept: {
+            link: qsTr("The link is deleted. The key is still in the file that it led to."),
+            agent: qsTr("The files are deleted, but ssh-agent still has the key and can log in with it. That of gpg " +
+                "keeps it until its line in ~/.gnupg/sshcontrol is taken away."),
+            unsure: qsTr("The files are deleted. Whether ssh-agent still has the key cannot be told: ssh-add -l " +
+                "lists what it has.")
+        }
     }
 };
 
@@ -98,7 +106,9 @@ const free = {
         says: qsTr("Shows the secret key in a file, such as a backup of yours. Nothing is taken in before you say so."),
         button: qsTr("Choose a file..."),
         title: qsTr("File with a secret key"),
-        taken: qsTr("The key is taken in, with its public part. It has the password that it had.")
+        taken: qsTr("The key is taken in, with its public part. It has the password that it had."),
+        takenOpen: qsTr("The key is taken in, with its public part. It has no password, so whoever gets the file can " +
+            "use it.")
     }
 };
 
@@ -106,10 +116,13 @@ const free = {
 function losing(key, keys) {
     const same = keys.filter(one => key.shared.includes(one.id)).map(one => Rules.brief(one.file));
     return [
-        !key.own ? qsTr("Its secret part is not here, and nothing is said of where that is.")
+        !key.own ? qsTr("Only this public part is deleted.")
             : key.linked ? qsTr("Its file is a link. Only the link is deleted, and the key stays where it leads.")
             : qsTr("Its secret part is deleted too. Where only this key lets you in, you cannot log in any more, " +
                 "unless you have a backup."),
+        key.links.length ? Rules.fill(qsTr("These links lead to it, and will lead nowhere: %1."),
+            key.links.map(Rules.brief).join(", ")) : "",
+        key.own && !key.fingerprint ? qsTr("Its file does not say which key it is.") : "",
         same.length ? Rules.fill(qsTr("The same key is also in %1, which stays."), same.join(", ")) : "",
         key.own ? places(key) : ""
     ].filter(part => part).join(" ");

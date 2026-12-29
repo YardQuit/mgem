@@ -27,7 +27,7 @@ TestCase {
     function ssh(id: string, more: var): var {
         return key(id, Object.assign({ kind: "ssh", make: "Ed25519", uses: ["login"], fingerprint: "SHA256:" + id,
             file: "id_" + id, locked: true, loaded: null, hosts: [], admitted: false, weak: false, exposed: false,
-            linked: false, mismatched: false, certificate: false, trusted: false,
+            linked: false, links: [], mismatched: false, crowded: false, certificate: false, trusted: false,
             actions: ["copy", "export", "remake", "password", "backup", "delete"] }, more));
     }
 
@@ -248,7 +248,10 @@ TestCase {
         verify(told({ weak: true })[3].startsWith("Its kind is weak"));
         verify(told({ exposed: true })[3].includes("ssh does not use it"));
         verify(told({ mismatched: true })[3].includes("another key"));
+        verify(told({ crowded: true })[3].includes("more in it than one key"));
         verify(told({ fingerprint: "", make: "" })[1].includes("of an old form"));
+        const beside = told({ secret: "unsure", own: false, locked: null });
+        verify(beside[2].includes("may be the secret part") && !beside[2].includes("is here"), beside[2]);
         compare(told({ certificate: true, secret: "none", locked: null }),
             ["Certificate for Ed25519. The file id_a in ~/.ssh.", "SHA256:a"]);
         const found = KeyRules.facts(ssh("a", { file: undefined, secret: "none", known: false, private: true,
@@ -284,7 +287,12 @@ TestCase {
             verify(text.includes("Other places that have it are not known here"), text);
         }
         verify(KeyActions.question("remake", ssh("a"), "", []).includes("does not know which places have it"));
-        verify(KeyActions.outcome("delete", known, true).includes("still where the link led, or in ssh-agent"));
+        for (const [stays, words] of [["", "The key is deleted."], ["link", "still in the file that it led to"],
+                ["agent", "ssh-agent still has the key"], ["unsure", "cannot be told"]])
+            verify(KeyActions.outcome("delete", known, stays).includes(words), stays);
+        verify(KeyActions.sentence("load", known, "", []).includes("sshcontrol"));
+        for (const problem of ["crowded", "occupied", "placeless"])
+            verify(KeyRules.refusal(problem) !== KeyRules.refusal("failed"), problem);
         verify(KeyActions.question("remake", ssh("a", { name: "%1 %2" }), "", []).includes("place of %1 %2 (id_a)?"));
     }
 
@@ -296,7 +304,11 @@ TestCase {
         verify(asked({ typed: "Anna" }).endsWith("Type \"Anna\" to delete it, or the end of the fingerprint, a:"));
         verify(asked({ linked: true }).includes("Only the link is deleted"));
         verify(!asked({ linked: true }).includes("cannot log in"));
-        verify(asked({ secret: "none", own: false }).includes("Its secret part is not here"));
+        for (const secret of ["none", "unsure"])
+            verify(asked({ secret: secret, own: false }).includes("Only this public part is deleted."), secret);
+        verify(asked({ links: ["one", "two"] }).includes("will lead nowhere: one, two."));
+        verify(!asked({}).includes("lead nowhere"));
+        verify(asked({ fingerprint: "", end: "" }).includes("does not say which key it is"));
         verify(asked({ shared: ["b"] }, [ssh("b")]).includes("also in id_b, which stays."));
     }
 

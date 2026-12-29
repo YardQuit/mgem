@@ -172,7 +172,8 @@ ssh)
     soon "the chosen key goes when its name is typed" 2 count
     check "and the other stays" "$(cut -d' ' -f3- "$HOME"/.ssh/*.pub)" "Kim at home $(date +%F)" ;;
 sshtake)
-    new_ssh_key zzz Kim; mv "$HOME/.ssh/zzz" "$HOME/zzz.key"; rm -r "${HOME:?}/.ssh"
+    new_ssh_key zzz Kim; new_ssh_key yyy Open ""
+    mv "$HOME/.ssh/zzz" "$HOME/zzz.key"; mv "$HOME/.ssh/yyy" "$HOME/yyy.key"; rm -r "${HOME:?}/.ssh"
     there() { ls -A "$HOME/.ssh" 2> /dev/null | paste -sd,; }
     open_window; row 4; main; sleep 1; type "zzz" -k Return; sleep 1.5; picture ssh-found
     check "what is in a file is shown, and not taken in" "$(titles) $(there)" "Keys "
@@ -181,6 +182,12 @@ sshtake)
     type -k Return
     soon "with a yes and its password it is taken in" id_ed25519,id_ed25519.pub there
     sleep 0.6; picture ssh-taken
+    row 5; main; sleep 1; type "yyy" -k Return; sleep 1.5; main; sleep 0.8; type -k Return; sleep 1.5
+    picture ssh-open; check "one without a password can be given one at once" "$(titles) $(there | tr , '\n' | wc -l)" \
+        "Keys,Keys 4"
+    type -k Return; opens() { ssh-keygen -y -P "one word" -f "$HOME/.ssh/id_ed25519_open" | cut -d' ' -f3
+        ssh-keygen -y -P "" -f "$HOME/.ssh/id_ed25519_open" 2> /dev/null; }
+    soon "and then it is locked" Open opens; sleep 0.5
     type -k Escape; sleep 0.5
     # A folder that gpg cannot use.
     new_key "Anna Lind <anna@example.org>" 2y; gpgconf --kill all; echo "keyring" > "$GNUPGHOME/gpg.conf"

@@ -27,20 +27,23 @@ SECRET = re.compile(rb"(?m)^-----BEGIN (?:([A-Z0-9]+) )?(?:ENCRYPTED )?PRIVATE K
 KIND = r"(?:ssh|ecdsa|sk)-[A-Za-z0-9@.-]{1,80}"
 PUBLIC = re.compile(rf"[ \t]*({KIND})[ \t]+([A-Za-z0-9+/]{{16,}}={{0,2}})(?:[ \t]+(.*))?")
 CERTIFICATE = "-cert-v01@openssh.com"
+# A file with one key and nothing beside it. ssh-keygen reads the first key and passes over all else.
+ALONE = re.compile(rb"\s*-----BEGIN ([A-Z0-9 ]+)-----(?:(?!-----).)*-----END \1-----\s*", re.DOTALL)
 MAKES = {"RSA": "RSA {}", "ECDSA": "ECDSA {}", "ED25519": "Ed25519", "ECDSA-SK": "ECDSA", "ED25519-SK": "Ed25519"}
 # Bits below which RSA is weak.
 FEWEST_BITS = 2048
 
 
-def tool(*words, given=b"", passwords=(), patience=PATIENCE):
+def tool(*words, given=b"", passwords=(), files=(), patience=PATIENCE):
     """Runs a program of OpenSSH, and returns its exit code, what it printed and what it complained of. Each time that
-    it asks for a password it gets the next of those that are given."""
+    it asks for a password it gets the next of those that are given. It also gets the open files that are named by their
+    numbers."""
     said = []
     reading, writing = os.pipe()
     try:
         with open(writing, "wb") as file:
             file.write(b"".join(password + b"\n" for password in passwords))
-        code, output = run(words, given, patience, lambda line, told: said.append(line), files=(reading,), settings={
+        code, output = run(words, given, patience, lambda line, told: said.append(line), (reading, *files), {
             "SSH_ASKPASS": os.path.join(HERE, "askpass.sh"), "SSH_ASKPASS_REQUIRE": "force",
             "MGEM_PASSWORDS": str(reading)})
     finally:
@@ -49,15 +52,23 @@ def tool(*words, given=b"", passwords=(), patience=PATIENCE):
 
 
 @contextlib.contextmanager
-def aside(data=None):
-    """Makes a folder in memory that is the person's alone, and yields the place for a key in it, with these bytes
-    there if any are given."""
-    with tempfile.TemporaryDirectory(prefix="mgem-keys-", dir=os.environ.get("XDG_RUNTIME_DIR")) as folder:
-        path = os.path.join(folder, "key")
-        if data is not None:
+def lent(data):
+    """Yields a place where a program finds the bytes of a secret key, and the open files that it needs for that. They
+    are in memory without a name, so that nothing stays however this ends. ssh-keygen can also write there."""
+    if not os.path.isdir("/proc/self/fd"):
+        # In the sandbox, whose files are in memory and end with it.
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "key")
             with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
                 file.write(data)
-        yield path
+            yield path, ()
+        return
+    with open(os.memfd_create("key"), "wb") as file:
+        # ssh-keygen refuses a key that others can read.
+        os.fchmod(file.fileno(), 0o600)
+        file.write(data)
+        file.flush()
+        yield f"/proc/self/fd/{file.fileno()}", (file.fileno(),)
 
 
 class Public:
@@ -102,10 +113,11 @@ def public(data):
     return Public(first[1], first[2], first[3] or "") if first else None
 
 
-def opened(path, password=b""):
+def opened(data, password=b""):
     """Returns the Public of a secret key when this password opens it, or None. What is no key is refused."""
-    code, output, said = tool(KEYGEN, "-y", *(() if password else ("-P", "")), "-f", path,
-                              passwords=[password] if password else [])
+    with lent(data) as (path, files):
+        code, output, said = tool(KEYGEN, "-y", *(() if password else ("-P", "")), "-f", path, files=files,
+                                  passwords=[password] if password else [])
     if code == 0 and (found := public(output.encode())):
         return found
     if "incorrect passphrase" in said:
@@ -113,9 +125,10 @@ def opened(path, password=b""):
     raise Refused("unreadable")
 
 
-def outside(path):
+def outside(data):
     """Returns the Public that a secret key shows without its password, or None. Those of the old form show nothing."""
-    output = tool(KEYGEN, "-e", "-m", "RFC4716", "-f", path)[1]
+    with lent(data) as (path, files):
+        output = tool(KEYGEN, "-e", "-m", "RFC4716", "-f", path, files=files)[1]
     found = re.search(r"(?m)^-+ BEGIN SSH2 PUBLIC KEY -+\n(?:.*:.*\n)*((?:[A-Za-z0-9+/]+={0,2}\n)+)-+ END", output)
     if not found:
         return None
@@ -126,21 +139,23 @@ def outside(path):
 
 
 def examined(data):
-    """Returns the Public of the secret key in some bytes, or None when that cannot be known, and whether it has a
-    password."""
+    """Returns what the bytes of a file with a secret key hold: the Public of the key, or None when it does not say
+    which key it is before it is opened; whether it has a password; and whether it is alone in the file. Only the file
+    itself is asked. A public file that lies beside it can be that of another key."""
     if SECRET.search(data)[1] == b"DSA":
         raise Refused("unreadable")
-    with aside(data) as path:
-        found = opened(path)
-        return (found, False) if found else (outside(path), True)
+    found = opened(data)
+    return found or outside(data), not found, bool(ALONE.fullmatch(data))
 
 
 def inside(data):
     """Returns what is known of the secret key in the bytes of a file: its public "line", or an empty text, whether it
-    is "locked", and what told() returns."""
+    is "locked", and what told() returns. A file with more than one key in it is refused."""
     if not SECRET.search(data):
         raise Refused("public" if public(data) else "keyless")
-    found, locked = examined(data)
+    found, locked, alone = examined(data)
+    if not alone:
+        raise Refused("crowded")
     return {"line": found.line if found else "", "locked": locked,
             **(found.told() if found else {"make": "", "print": "", "weak": False})}
 

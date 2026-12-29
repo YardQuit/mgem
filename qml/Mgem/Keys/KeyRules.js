@@ -90,7 +90,7 @@ function detail(key, now, date) {
         return key.state === "revoked" ? qsTr("Taken back") : qsTr("Cannot be used");
     if (key.kind === "ssh")
         return key.weak ? qsTr("SSH, weak") : key.certificate ? qsTr("SSH, certificate")
-            : key.secret === "none" ? qsTr("SSH, public part") : qsTr("SSH");
+            : !key.own ? qsTr("SSH, public part") : qsTr("SSH");
     if (isPressing(key, now) || daysLeft(key, now) < 0)
         return ending(key, now, date);
     return key.own ? qsTr("Yours") : isUnsaid(key) ? qsTr("Not said to be yours")
@@ -127,6 +127,7 @@ function warnings(key) {
         key.locked === false ? qsTr("It has no password, so whoever gets the file can use it.") : "",
         key.exposed ? qsTr("Others on this computer can read its file, and ssh does not use it. A new password mends " +
             "that.") : "",
+        key.crowded ? qsTr("Its file has more in it than one key, so it is not changed, saved or deleted here.") : "",
         key.mismatched ? qsTr("The public file beside it is that of another key.") : "",
         key.linked ? qsTr("Its file is a link to another place.") : ""
     ].filter(part => part).join(" ");
@@ -134,7 +135,8 @@ function warnings(key) {
 
 const sshSecrets = {
     here: qsTr("The secret part is here."), card: qsTr("The secret part is in a security key."),
-    none: qsTr("The secret part is not here."), unread: qsTr("The file with the secret part cannot be read.")
+    none: qsTr("The secret part is not here."), unread: qsTr("The file with the secret part cannot be read."),
+    unsure: qsTr("The file beside it may be the secret part, and says so only when its password is changed.")
 };
 
 /** Returns what is told of an SSH key that is chosen. */
@@ -300,6 +302,10 @@ const problems = {
     unreadable: qsTr("The key in that file is damaged, or of a kind that ssh does not read any more."),
     public: qsTr("That file has only the public part of a key. Choose the one with the secret part."),
     hardware: qsTr("That key belongs to a security key, and is of no use without it. Copy its files by hand."),
+    crowded: qsTr("That file has more in it than one key, and this window keeps to files with one. Put each key in a " +
+        "file of its own."),
+    occupied: qsTr("That place has a secret key, or is in the folder of SSH. Choose another name."),
+    placeless: qsTr("There is no folder in memory to make the key in (XDG_RUNTIME_DIR). Begin a new session."),
     present: qsTr("That key is here already."),
     keyless: qsTr("There is no key in that file."),
     many: qsTr("There are too many keys in that file."),
