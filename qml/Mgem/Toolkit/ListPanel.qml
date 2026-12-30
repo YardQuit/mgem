@@ -21,6 +21,12 @@ Item {
         found by, in \c words.
     */
     property var items: []
+    /*!
+        What can be done besides, such as making a new one, in the same form. They stand below the list's own ones, whose
+        names are bold then unless they say \c bold themselves, and a line parts the two.
+    */
+    property var deeds: []
+    readonly property var foundItems: Search.found(items, search)
     /*! Whether there is a box to search the list with. */
     property bool searchable: false
     /*! What is searched for. Items with all of its words in them are shown. */
@@ -102,7 +108,7 @@ Item {
 
     // What can be done below must not concern one that is not seen.
     onSearchChanged: {
-        const item = items.find(item => item.value === chosen);
+        const item = items.concat(deeds).find(item => item.value === chosen);
         if (item && Search.found([item], search).length === 0)
             chosen = "";
     }
@@ -227,7 +233,9 @@ Item {
         height: Math.max(0, foot.y - y)
         clip: true
         focus: true
-        items: Search.found(panel.items, panel.search)
+        items: panel.deeds.length === 0 ? panel.foundItems
+            : panel.foundItems.map(item => Object.assign({ bold: true }, item)).concat(Search.found(panel.deeds, panel.search))
+        parting: panel.deeds.length === 0 ? 0 : panel.foundItems.length
         pixels: panel.pixels
         onChosen: value => panel.picked(value)
         Keys.onLeftPressed: event => {

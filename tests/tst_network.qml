@@ -32,6 +32,7 @@ Item {
 
         function init() {
             panel.items = [{ name: "Attic", value: "a", detail: "50%" }, { name: "Barn", value: "b", marked: true }, { name: "Cellar", value: "c" }];
+            panel.deeds = [];
             panel.chosen = "";
             panel.asked = "";
             panel.searchable = false;
@@ -77,6 +78,35 @@ Item {
             verify(panel.endSearch());
             verify(!panel.endSearch());
             compare(shown(), "Attic,Barn,Old barn");
+        }
+
+        function rows(): var {
+            const list = findChild(panel, "list");
+            tryVerify(() => list.itemAtIndex(list.count - 1) !== null);
+            waitForPolish(panel.Window.window);
+            return list.items.map(item => (item.bold ? "bold " : "") + item.name).concat(list.parting);
+        }
+
+        function test_what_can_be_done_besides() {
+            compare(rows(), ["Attic", "Barn", "Cellar", 0]);
+            panel.deeds = [{ name: "New barn...", value: "+" }];
+            compare(rows(), ["bold Attic", "bold Barn", "bold Cellar", "New barn...", 3]);
+            const name = Array.from(findChild(panel, "item0").children).find(child => String(child.text ?? "").includes("Attic"));
+            verify(name.font.bold);
+            mouseClick(findChild(panel, "item3"));
+            compare([scene.log.pop(), panel.chosen], ["pick +", "+"]);
+            panel.searchable = true;
+            panel.search = "barn";
+            compare(rows(), ["bold Barn", "New barn...", 1]);
+            compare(panel.chosen, "+", "it is still seen");
+            panel.search = "new";
+            compare(rows(), ["New barn...", 0]);
+            panel.search = "attic";
+            compare(rows(), ["bold Attic", 1]);
+            compare(panel.chosen, "");
+            panel.search = "";
+            panel.items = [];
+            compare(rows(), ["New barn...", 0]);
         }
 
         function test_order() {

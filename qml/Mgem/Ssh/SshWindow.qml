@@ -92,7 +92,7 @@ ListWindow {
             .filter(text => text !== "").map(text => ({ name: "", detail: text }))
         items: !keys.known ? [] : win.ruleItems().concat(keys.found.keys.map(one => ({ name: win.nameOf(one), value: one.key, detail: Rules.detail(one),
                 words: one.print + " " + Listing.shown(one.options), marked: false })))
-            .concat({ name: qsTr("Add a key..."), value: win.fresh, marked: false })
+        deeds: keys.known ? [{ name: qsTr("Add a key..."), value: win.fresh, marked: false }] : []
         empty: (keys.trouble || qsTr("Reading..."))
         words: daemon.trouble || keys.trouble
             || (win.adding ? qsTr("Paste the line of the other computer's file that ends with .pub.")

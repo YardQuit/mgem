@@ -243,9 +243,9 @@ ListWindow {
                 .concat(programs.items.filter(item => /^[\w.-]+$/.test(item.value))
                     .map(item => ({ name: item.name, value: item.value, words: item.words, detail: item.detail, marked: false })))
             : list.items.map(one => ({ name: titleOf(one), value: one.value, detail: spokenAll(one.keys) || qsTr("None"),
-                    words: one.command ?? "", marked: one.changed ?? false }))
-                .concat({ name: qsTr("Add a shortcut..."), value: fresh, marked: false },
-                    { name: qsTr("The usual keys for all..."), value: every, marked: false })
+                    words: one.command ?? "", marked: one.changed ?? false, bold: false }))
+        deeds: step === "program" ? [] : [{ name: qsTr("Add a shortcut..."), value: fresh, marked: false },
+            { name: qsTr("The usual keys for all..."), value: every, marked: false }]
         words: step === "keys" ? note || qsTr("Press the keys for \"%1\". Escape leaves it.")
                 .arg(command !== "" ? nameOf(command) : titleOf(target))
             : step === "taken" ? qsTr("%1 is used for \"%2\". Used here, it goes from there.")

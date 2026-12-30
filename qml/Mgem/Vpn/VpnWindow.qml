@@ -309,14 +309,15 @@ ListWindow {
             ? settings.map(one => ({ name: one.name, value: one.id, detail: one.value, marked: false }))
             : view === "fields" ? fields.map(one => ({ name: one.name, value: one.id,
                     detail: Fields.valueOf(one, values, Listing.shown), marked: false }))
-                .concat(whole ? [] : { name: qsTr("More, which few need..."), value: more, marked: false },
-                    { name: qsTr("Make the VPN"), value: done, marked: false })
             : vpns.list.map(vpn => ({ name: vpn.shown, value: vpn.uuid, detail: Rules.detail(vpn),
-                marked: vpn.state === "up" })).concat(vpns.present
-                    ? [{ name: qsTr("Import a file..."), value: importing, marked: false },
-                        { name: qsTr("New for WireGuard..."), value: "+wireguard", marked: false }] : [],
-                    vpns.present && vpns.hasOpenvpn
-                        ? { name: qsTr("New for OpenVPN..."), value: "+openvpn", marked: false } : [])
+                marked: vpn.state === "up" }))
+        deeds: view === "settings" ? []
+            : view === "fields" ? [].concat(whole ? [] : { name: qsTr("More, which few need..."), value: more, marked: false },
+                { name: qsTr("Make the VPN"), value: done, marked: false })
+            : !vpns.present ? []
+            : [{ name: qsTr("Import a file..."), value: importing, marked: false },
+                { name: qsTr("New for WireGuard..."), value: "+wireguard", marked: false }].concat(vpns.hasOpenvpn
+                    ? { name: qsTr("New for OpenVPN..."), value: "+openvpn", marked: false } : [])
         empty: vpns.known ? qsTr("NetworkManager does not answer.") : qsTr("Reading...")
         words: trouble || note || (question ? (asking?.keep ? qsTr("%1: NetworkManager keeps it from now on.")
                 : qsTr("%1: it is used for this once, and kept nowhere.")).arg(Rules.secretOf(question.secret))

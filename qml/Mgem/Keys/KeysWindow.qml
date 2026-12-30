@@ -267,7 +267,7 @@ ListWindow {
     })
 
     function keyItem(key: var, detail: string): var {
-        return { name: Rules.nameOf(key), value: key.id, detail: detail, marked: false, bold: true,
+        return { name: Rules.nameOf(key), value: key.id, detail: detail, marked: false,
             words: [Rules.allNames(key), key.id, key.fingerprint, Rules.shown(key.file)].join(" ") };
     }
 
@@ -423,7 +423,7 @@ ListWindow {
                 .map(action => ({ name: Actions.about(action, subject).name, value: action, marked: false }))
             : view === "found" ? found.map(key => keyItem(key, Rules.foundAs(key)))
             : keys.map(key => keyItem(key, Rules.detail(key, now, date)))
-                .concat(free.map(action => ({ name: Actions.free[action].name, value: action, marked: false })))
+        deeds: view === "keys" ? free.map(action => ({ name: Actions.free[action].name, value: action, marked: false })) : []
         empty: known ? "" : trouble || qsTr("Reading...")
         words: busy ? (known ? qsTr("Working... If a password is needed, a window asks for it.") : "")
             : trouble || note || (questions[step]?.words

@@ -137,7 +137,9 @@ ListWindow {
         items: win.step === "groups" ? accounts.groups.map(group => ({ name: group.name, value: group.name,
                 detail: group.strong ? qsTr("Like an administrator") : "", marked: win.person.groups.includes(group.name) }))
             : accounts.own === "" ? [] : accounts.list.map(one => ({ name: Listing.shown(one.real ? one.real + " (" + one.name + ")" : one.name), value: one.path,
-                detail: Rules.detail(one, accounts.own), marked: false })).concat(accounts.known ? { name: qsTr("New account..."), value: win.fresh, marked: false } : [])
+                detail: Rules.detail(one, accounts.own), marked: false }))
+        deeds: win.step !== "groups" && accounts.own !== "" && accounts.known
+            ? [{ name: qsTr("New account..."), value: win.fresh, marked: false }] : []
         empty: win.step === "groups" ? qsTr("There are no other groups.") : accounts.trouble || qsTr("Reading...")
         words: accounts.trouble || win.note || (panel.entry !== "" && win.wrong) || (win.questions[win.step]?.words ?? "")
         asked: win.questions[win.step]?.asked ?? ""
