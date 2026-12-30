@@ -8,8 +8,6 @@ const longestKey = 100, longestName = 41, longestText = 130, mostSeen = 64;
 /** How many programs are shown in the bar at most, and how many are looked at at all. */
 const mostInBar = 4, mostPrograms = 32;
 const mostLines = 500;
-/** How many letters are taken from background.py within a second, and how often it is started again in ten minutes. */
-const mostHeard = 2000000, mostStarts = 5;
 /** How many .desktop files are remembered. */
 const mostKnown = 100;
 // Programs that run others, by the name of the file without its version.

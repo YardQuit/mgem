@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Mgem.Files
+import Mgem.System
 import "BackgroundRules.js" as Rules
 
 /*!
@@ -24,12 +24,6 @@ Scope {
     signal menuWanted(number: int)
 
     property int count: 0
-    // The start of a line that is not whole yet, and how much came since when.
-    property string rest
-    property int came: 0
-    property double since: 0
-    // When it has ended.
-    property var ends: []
 
     /*! Asks for something, with \a more that it needs. */
     function ask(what: string, more: var) {
@@ -37,26 +31,9 @@ Scope {
             return;
         if (what === "menu")
             menu = null;
-        helper.write(JSON.stringify(Object.assign({ id: ++count, do: what }, more)) + "\n");
+        helper.ask(Object.assign({ id: ++count, do: what }, more));
         if (!patience.running)
             patience.start();
-    }
-
-    function hear(data: string) {
-        const now = Date.now();
-        if (now - since > 1000) {
-            since = now;
-            came = 0;
-        }
-        came += data.length;
-        const lines = (rest + data).split("\n");
-        rest = lines.pop();
-        if (came > Rules.mostHeard || rest.length > Rules.mostHeard) {
-            fail("says too much");
-            return;
-        }
-        for (const line of lines)
-            take(Rules.told(line));
     }
 
     function take(told: var) {
@@ -70,39 +47,22 @@ Scope {
             menuWanted(told.opens);
     }
 
-    function fail(why: string) {
-        console.warn("The helper for programs in the background " + why);
-        rest = "";
-        helper.signal(9);
-    }
-
-    Process {
+    Helper {
         id: helper
-        running: true
+        purpose: "programs in the background"
         command: ["/usr/bin/python3", "-I", "-X", "utf8", Listing.pathOf(Qt.resolvedUrl("background.py").toString()),
             items.folder]
-        stdinEnabled: true
-        // As it comes, since a line could be of any length.
-        stdout: SplitParser { splitMarker: ""; onRead: data => items.hear(data) }
-        stderr: SplitParser { onRead: line => console.warn(line.slice(0, 500)) }
         onStarted: items.ask("hello", {})
-        onExited: {
+        onTold: line => items.take(Rules.told(line))
+        onEnded: {
             patience.stop();
-            items.rest = "";
             items.found = [];
             items.menu = null;
-            const now = Date.now();
-            items.ends = items.ends.filter(end => now - end < 600000).concat(now);
-            if (items.ends.length <= Rules.mostStarts)
-                pause.start();
-            else
-                console.warn("The icons of programs in the background stay away until the next login");
         }
     }
 
     // With the clock of the menu bar, so that a computer at rest is not woken once more.
     SystemClock { precision: SystemClock.Minutes; onMinutesChanged: items.ask("hello", {}) }
 
-    Timer { id: pause; interval: 1000; onTriggered: helper.running = true }
-    Timer { id: patience; interval: 5000; onTriggered: items.fail("does not answer") }
+    Timer { id: patience; interval: 5000; onTriggered: helper.fail("does not answer") }
 }
