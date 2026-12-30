@@ -63,7 +63,15 @@ stand_in() { printf '#!/usr/bin/bash\n%s\n' "$1" > ~/system/mgem-terminal; chmod
 got() { sleep 0.8; paste -sd' ' /tmp/got 2> /dev/null; rm -f /tmp/got; }
 
 # Opens the list for a line of the panel that is open.
-choose() { type -M ctrl f -m ctrl; type "$1"; sleep 1; type -k Return; sleep 0.4; type -k space; sleep 0.5; }
+# The panel finds it when the programs have been read, which takes a while on a busy computer. Then the line is dark.
+choose() {
+    type -M ctrl f -m ctrl; type "$1"; sleep 0.5
+    for _ in $(seq 60); do
+        [ "$(grim -g "520,160 1x1" -t ppm - | tail -c 3 | od -An -tu1 | tr -s ' ')" = " 0 0 0" ] && break
+        sleep 0.1
+    done
+    sleep 0.3; type -k Return; sleep 0.4; type -k space; sleep 0.5
+}
 
 case "$1" in
 keep)
