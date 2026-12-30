@@ -706,4 +706,9 @@ func TestThePortal(t *testing.T) {
 	b.same("a choice for the app counts", fmt.Sprint(b.comes(), b.titles()), "[] []")
 	b.notify(mail, "", 0, "of another", "", nil, hints{"desktop-entry": "org.b"}, -1)
 	b.same("and not for others", b.comes(), []string{"of another"})
+
+	b.ask(`{"do": "rules"}`)
+	b.notify(mail, "", 0, "kept", "", nil, hints{"desktop-entry": app}, -1)
+	b.again("one")
+	b.same("its id is whole when read from the file", b.store.list[0].Name, app)
 }

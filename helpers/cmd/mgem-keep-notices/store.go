@@ -85,7 +85,8 @@ func (s *store) load(bus string, now time.Time) error {
 
 // check puts a notice from the file within the limits for one from a program.
 func (n *notice) check(now time.Time) {
-	n.App, n.Name = clean(n.App, maxApp, 1), clean(n.Name, maxName, 1)
+	// A name can be the id of an app, which is longer than the names that programs give.
+	n.App, n.Name = clean(n.App, maxApp, 1), clean(n.Name, maxApp, 1)
 	n.Title, n.Text = clean(n.Title, maxTitle, 1), clean(n.Text, maxText, maxLines)
 	n.Time = min(n.Time, now.UnixMilli())
 	n.Wait = min(max(n.Wait, 0), maxWait)
