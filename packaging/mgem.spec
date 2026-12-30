@@ -57,6 +57,7 @@ Conflicts:      mgem-frame < 0.1%{?snapshot}
 # Plasma's is left to do it where it is installed.
 Recommends:     (gnome-keyring or kf6-kwallet)
 Recommends:     accountsservice
+Recommends:     bash-completion
 Recommends:     bluez
 Recommends:     brightnessctl
 Recommends:     firewalld
