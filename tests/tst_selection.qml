@@ -20,6 +20,17 @@ Item {
         MenuItem { text: "Open"; keys: "Enter" }
     }
 
+    // Wide texts, so that the menu's width is theirs and not its least one.
+    Menu {
+        id: wide
+        width: implicitWidth
+        height: implicitHeight
+        visible: true
+        MenuItem { text: "Minimize all the windows of this program"; keys: "Shift+Ctrl+M" }
+        MenuItem { text: "Move all the windows of this program to"; more: true }
+        MenuItem { text: "Cannot"; enabled: false }
+    }
+
     PickList {
         id: list
         y: 60
@@ -90,6 +101,32 @@ Item {
             verify(Qt.colorEqual(fill.border.color, Theme.ink));
             menu.current = -1;
             verify(!filled(row, Theme.accent));
+        }
+
+        function test_menu_bold_data() {
+            return [{ tag: "proportional", family: "Noto Sans" }, { tag: "fixed", family: "Cascadia Mono NF" }];
+        }
+
+        function test_menu_bold(data) {
+            wide.fontFamily = data.family;
+            wait(0);
+            const width = wide.implicitWidth;
+            for (const index of [0, 1]) {
+                wide.current = index;
+                const row = findChild(wide, "row" + index);
+                const word = words(row, wide.items[index].text), shortcut = words(row, wide.items[index].keys || ">");
+                verify(word.font.bold, "the selected one is bold");
+                compare(wide.implicitWidth, width, "and the menu is as wide as before");
+                verify(word.x + word.implicitWidth <= shortcut.x, `${word.x + word.implicitWidth} runs into ${shortcut.x}`);
+                compare(shortcut.x + shortcut.width, row.width - 9);
+                verify(!shortcut.font.bold);
+                wide.current = -1;
+                verify(!word.font.bold);
+            }
+            // One that cannot be chosen, were it ever the present one.
+            wide.current = 2;
+            verify(!words(findChild(wide, "row2"), "Cannot").font.bold);
+            wide.current = -1;
         }
 
         function test_list() {

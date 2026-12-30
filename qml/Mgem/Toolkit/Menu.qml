@@ -34,7 +34,7 @@ Item {
     readonly property real edge: pixels.line
     readonly property real padding: pixels.snap(5)
     readonly property real signSize: pixels.snap(fontSize + 4)
-    readonly property real indent: 9 + (items.some(item => item.sign) ? signSize + 8 : textWidth("* "))
+    readonly property real indent: 9 + (items.some(item => item.sign) ? signSize + 8 : textWidth("* ", metrics))
     readonly property list<real> tops: {
         const found = [(hanging ? 0 : edge) + padding];
         for (const item of items)
@@ -46,8 +46,9 @@ Item {
         let widest = 0;
         for (const item of items)
             if (!item.line && item.present)
-                widest = Math.max(widest, textWidth(item.text)
-                    + (item.keys || item.more ? textWidth("  " + (item.more ? ">" : item.keys)) : 0));
+                // Its text is bold while it is selected, and the menu is not to change its width then.
+                widest = Math.max(widest, textWidth(item.text, bold)
+                    + (item.keys || item.more ? textWidth("  " + (item.more ? ">" : item.keys), metrics) : 0));
         return pixels.snap(Math.max(minimumWidth, Math.ceil(widest + indent) + 9 + 2 * (padding + edge)));
     }
     implicitHeight: tops[items.length] + padding + edge
@@ -76,9 +77,9 @@ Item {
             && items[index].enabled && items[index].present;
     }
 
-    function textWidth(text: string): real {
+    function textWidth(text: string, measure: FontMetrics): real {
         // The font is named so that a binding is worked out again when it changes.
-        return metrics.font ? metrics.advanceWidth(text) : 0;
+        return measure.font ? measure.advanceWidth(text) : 0;
     }
 
     function heightOf(item: MenuItem): real {
@@ -134,6 +135,13 @@ Item {
         id: metrics
         font.family: menu.fontFamily
         font.pixelSize: menu.fontSize
+    }
+
+    FontMetrics {
+        id: bold
+        font.family: menu.fontFamily
+        font.pixelSize: menu.fontSize
+        font.bold: true
     }
 
     Rectangle {
@@ -233,7 +241,7 @@ Item {
                 y: menu.pixels.snap((parent.height - height) / 2)
                 visible: !row.item.line
                 text: row.item.text
-                font.bold: row.item.heading
+                font.bold: row.item.heading || row.lit && row.item.enabled
                 color: row.ink
                 font.family: menu.fontFamily
                 font.pixelSize: menu.fontSize
