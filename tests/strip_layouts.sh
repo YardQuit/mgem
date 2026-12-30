@@ -274,10 +274,17 @@ save() {
     check "the window does the same" \
         "$(saved '.stripLayouts[1]') $(mgem layout)" '{"name":"Layout 1","widths":[60,40]} Layout 1'
     type -k Escape; sleep 0.5
+    to a; mgem-layout >> /tmp/layout.log 2>&1 & sleep 2.5
+    check "in the strip the window has a place too" "$(row 2 | sed -E 's/ [-0-9]+[+][0-9]+//g')" "a, Layouts, b, c"
+    read -r x y < <(hyprctl -j clients | jq -r '.[] | select(.title == "Layouts") | .at | join(" ")')
+    # The list stands above the rest there.
+    at 137 217 1.5
+    check "which is left out of what is seen" "$(saved '.stripLayouts[2].widths')" "[60,40]"
+    type -k Escape; sleep 0.5
     act 'focus({ workspace = 4 })'
     window
     at 137 509 1
-    check "nothing comes of a workspace without a strip" "$(saved '.stripLayouts | length')" 2
+    check "nothing comes of a workspace without a strip" "$(saved '.stripLayouts | length')" 3
 }
 
 view() {

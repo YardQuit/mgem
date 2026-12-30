@@ -35,7 +35,10 @@ Scope {
         return problem || (name === "" ? "" : lacking());
     }
 
-    /*! Reads the widths of the windows that are seen in the strip on a workspace. They are \l told. */
+    /*!
+        Reads the widths of the windows that are seen in the strip on a workspace, without that of this program. They
+        are \l told.
+    */
     function read(workspace: string) {
         reader.workspace = workspace;
         reader.running = true;
@@ -47,7 +50,7 @@ Scope {
         command: ["sh", "-c", "printf '['; hyprctl -j monitors; printf ','; hyprctl -j clients; printf ']'"]
         stdout: StdioCollector {
             onStreamFinished: strip.told(reader.workspace, strip.modes.of(reader.workspace) === "strip"
-                ? Rules.onScreen(text, reader.workspace) : null)
+                ? Rules.onScreen(text, reader.workspace, Quickshell.processId) : null)
         }
     }
 }

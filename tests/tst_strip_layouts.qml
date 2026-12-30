@@ -146,7 +146,7 @@ TestCase {
     // Windows on a screen of 1280, each with its gap of 10 around it and a line of 1.
     function told(edges, more) {
         const clients = edges.slice(1).map((edge, place) => ({
-            at: [edges[place] + 6, 38], size: [edge - edges[place] - 12, 670], monitor: 0, floating: false,
+            pid: 100 + place, at: [edges[place] + 6, 38], size: [edge - edges[place] - 12, 670], monitor: 0, floating: false,
                 workspace: { name: "2" }
         }));
         const monitor = Object.assign({ id: 0, x: 0, y: 0, width: 1280, height: 720, scale: 1, transform: 0,
@@ -167,5 +167,12 @@ TestCase {
         compare(StripRules.onScreen(told([5, 365, 715], { transform: 1 }), "2"), [51, 49], "a turned screen");
         compare(StripRules.onScreen(told([5, 429, 849], { width: 1280, scale: 1.5 }), "2"), [50, 50],
             "and a scaled one");
+    }
+
+    function test_the_window_that_asks_is_left_out() {
+        compare(StripRules.onScreen(told([5, 767, 1275, 1783]), "2", 101), [60, 40], "the next one takes its place");
+        compare(StripRules.onScreen(told([-757, 5, 513, 1275]), "2", 102), [60, 40], "at the end the strip goes back");
+        compare(StripRules.onScreen(told([5, 640, 1275]), "2", 101), [100], "one is left");
+        compare(StripRules.onScreen(told([5, 1275]), "2", 100), null, "none is");
     }
 }
