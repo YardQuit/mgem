@@ -142,6 +142,18 @@ TestCase {
         compare(Look.changed('{"gap": 4', { gap: 1 }), null);
     }
 
+    function test_going_back_leaves_what_others_changed() {
+        const before = '{"gap": 4,   "theme": "mono"}';
+        const now = Look.changed(before, { gap: 9, corners: 3 });
+        compare(Look.restored(now, before, ["gap", "corners"]), before, "as it was written");
+        const more = Look.changed(now, { stripLayouts: [{ name: "Code", widths: [40, 60] }] });
+        compare(JSON.parse(Look.restored(more, before, ["gap", "corners", "gap"])),
+            { theme: "mono", gap: 4, stripLayouts: [{ name: "Code", widths: [40, 60] }] });
+        compare(JSON.parse(Look.restored('{"gap": 9, "dark": true}', "", ["gap"])), { dark: true });
+        compare(Look.restored('{"gap": 9}', "", ["gap"]), "");
+        compare(Look.restored("{", before, ["gap"]), null);
+    }
+
     function test_hyprland_look() {
         const text = Config.look(Look.settings('{"gap": 3}').values, Look.theme('{"light": {"desk": "#23303a"}}', false).values, computer);
         verify(text.includes('    desk = "23303a",\n'));

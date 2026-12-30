@@ -131,7 +131,11 @@ FrameWindow {
         choosing = "";
     }
 
+    // The names of the settings that were changed here since it opened.
+    property var changed: []
+
     function change(changes: var) {
+        changed = changed.concat(Object.keys(changes).filter(name => !changed.includes(name)));
         waiting = Object.assign({}, waiting, changes);
         if (!pace.running)
             pace.start();
@@ -153,9 +157,10 @@ FrameWindow {
                 return;
         } else {
             pace.stop();
-            settings.restore(before);
+            settings.restore(before, changed);
         }
         before = settings.snapshot();
+        changed = [];
         finished();
     }
 

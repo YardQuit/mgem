@@ -303,6 +303,24 @@ function withPlace(values, program, place) {
         .slice(-settingRules.background.most);
 }
 
+/**
+ * Returns the text of a settings file with the settings called `names` as the text `before` has them, usual ones left
+ * out as there. It is `before` itself when nothing else has changed since, and null for a file that is broken.
+ */
+function restored(text, before, names) {
+    const found = text.trim() ? objectIn(text) : {}, old = before.trim() ? objectIn(before) : {};
+    if (!found || !old)
+        return null;
+    for (const name of names) {
+        delete found[name];
+        if (name in old)
+            found[name] = old[name];
+    }
+    const all = Object.keys(Object.assign({}, found, old));
+    return all.every(name => JSON.stringify(found[name]) === JSON.stringify(old[name])) ? before
+        : JSON.stringify(found, null, 4) + "\n";
+}
+
 /** Whether a pointing device with this name can have settings of its own. */
 function isDeviceName(name) {
     return deviceName.test(name);

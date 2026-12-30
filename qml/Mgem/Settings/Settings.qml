@@ -36,11 +36,16 @@ Scope {
         return file.text();
     }
 
-    /*! Puts back what \l snapshot returned. */
-    function restore(text: string) {
-        if (file.text() === text)
+    /*!
+        Puts the settings with these \a names back to what they were when \l snapshot returned the \a text. What
+        another program has changed since stays.
+    */
+    function restore(text: string, names: var) {
+        file.reload();
+        const back = Look.restored(file.text(), text, names);
+        if (back === null || back === file.text())
             return;
-        file.setText(text || "{}\n");
+        file.setText(back || "{}\n");
         read();
     }
 
