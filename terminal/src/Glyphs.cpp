@@ -14,6 +14,42 @@ namespace {
 
 constexpr int firstSide = 1024, largestSide = 4096;
 
+// How far Qt Quick moves the outline of a letter outwards, in pixels, as qsgdistancefieldutil.cpp does for a font of this
+// size: its letters come from pictures of 54 pixels, and smaller ones than 16 are made a little stronger.
+qreal thickening(qreal size) {
+    const qreal scale = size / 54, small = 1 - (std::clamp(scale, 0.15, 0.3) - 0.15) / 0.15;
+    return 0.065 * small * 10 * scale;
+}
+
+// How many pixels are covered by how much, from 0 to 255.
+using Counts = std::array<int, 256>;
+
+// Counts the pixels of what `draw` paints in white.
+template <typename Draw> Counts counted(QSize room, const Draw& draw) {
+    QImage picture(room, QImage::Format_ARGB32_Premultiplied);
+    picture.fill(Qt::transparent);
+    QPainter painter(&picture);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::white);
+    draw(painter);
+    painter.end();
+    Counts found{};
+    for (int y = 0; y < picture.height(); ++y) {
+        const auto* pixels = reinterpret_cast<const QRgb*>(picture.constScanLine(y));
+        for (int x = 0; x < picture.width(); ++x)
+            ++found[qAlpha(pixels[x])];
+    }
+    return found;
+}
+
+// How many whole pixels that makes, when the half covered ones are drawn with their share to this power.
+qreal ink(const Counts& count, qreal power) {
+    qreal sum = 0;
+    for (int covered = 1; covered < 256; ++covered)
+        sum += count[covered] * std::pow(covered / 255.0, power);
+    return sum;
+}
+
 } // namespace
 
 CellFont::CellFont(const QString& family, qreal wanted, qreal ratio)
@@ -37,6 +73,7 @@ void Glyphs::setFont(const CellFont& font) {
     if (font == look)
         return;
     look = font;
+    strengths = {};
     pictures = {};
     restart();
 }
@@ -90,6 +127,59 @@ std::optional<QPoint> Glyphs::place(int cells) {
     return found;
 }
 
+// Hinting puts strokes on whole pixels, which makes them stronger or weaker than their outlines are, by a sixth in
+// small sizes. Qt Quick draws the outlines. So the half covered pixels at the edges are made as much weaker or
+// stronger as gives common letters the ink of their outlines; whole pixels stay whole, and the letters sharp.
+const Glyphs::Strength& Glyphs::strength(uint8_t style) const {
+    auto& found = strengths[style];
+    if (found)
+        return *found;
+    QFont font = look.font;
+    font.setBold(style & Bold);
+    font.setItalic(style & Italic);
+    QRawFont hinted = QRawFont::fromFont(font);
+    hinted.setPixelSize(look.size);
+    font.setHintingPreference(QFont::PreferNoHinting);
+    QRawFont exact = QRawFont::fromFont(font);
+    exact.setPixelSize(look.size);
+
+    const auto letters = hinted.glyphIndexesForString(QStringLiteral("abcdefghijklmnopqrstuvwxyzABCDEHLMNORST0123456789"));
+    const int side = 2 * look.cell.height();
+    const QSize room(side * int(letters.size()), side);
+    QList<QPointF> places;
+    for (int index = 0; index < letters.size(); ++index)
+        places.append(QPointF(index * side + look.cell.width() / 2, look.baseline * 1.25));
+
+    const Counts drawn = counted(room, [&](QPainter& painter) {
+        QGlyphRun run;
+        run.setRawFont(hinted);
+        run.setGlyphIndexes(letters);
+        run.setPositions(places);
+        painter.drawGlyphRun({}, run);
+    });
+    const Counts outlined = counted(room, [&](QPainter& painter) {
+        const qreal wider = 2 * thickening(look.size);
+        painter.setPen(wider > 0 ? QPen(Qt::white, wider) : QPen(Qt::NoPen));
+        painter.setBrush(Qt::white);
+        for (int index = 0; index < letters.size(); ++index) {
+            QPainterPath outline = exact.pathForGlyph(letters[index]).translated(places[index]);
+            outline.setFillRule(Qt::WindingFill);
+            painter.drawPath(outline);
+        }
+    });
+
+    const qreal wanted = ink(outlined, 1);
+    qreal low = 0.5, high = 2.5;
+    for (int step = 0; step < 12; ++step) {
+        const qreal middle = (low + high) / 2;
+        (ink(drawn, middle) > wanted ? low : high) = middle;
+    }
+    found.emplace();
+    for (int covered = 0; covered < 256; ++covered)
+        (*found)[covered] = uint8_t(std::lround(255 * std::pow(covered / 255.0, low)));
+    return *found;
+}
+
 // Draws a letter by itself: with an image as large as its cells, nothing gets into its neighbours.
 QImage Glyphs::draw(const Letter& letter, uint8_t style, Room room) const {
     const auto blank = [&](int cells) {
@@ -131,6 +221,15 @@ QImage Glyphs::draw(const Letter& letter, uint8_t style, Room room) const {
             place = QPointF(place.x(), place.y() - line.ascent()) * exact * scale;
         run.setPositions(places);
         painter.drawGlyphRun(QPointF(left, look.baseline), run);
+    }
+    painter.end();
+    const auto& strong = strength(style);
+    for (int y = 0; y < picture.height(); ++y) {
+        auto* pixels = reinterpret_cast<QRgb*>(picture.scanLine(y));
+        for (int x = 0; x < picture.width(); ++x)
+            // What has colours of its own is no letter of this font.
+            if (const int covered = qAlpha(pixels[x]); pixels[x] == qRgba(covered, covered, covered, covered))
+                pixels[x] = strong[covered] * 0x01010101u;
     }
     return picture;
 }

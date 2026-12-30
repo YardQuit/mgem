@@ -83,6 +83,9 @@ private:
     void restart();
     QImage draw(const Letter& letter, uint8_t style, Room room) const;
     std::optional<QPoint> place(int cells);
+    // How strong a pixel is drawn, by how much of it the letter covers.
+    using Strength = std::array<uint8_t, 256>;
+    const Strength& strength(uint8_t style) const;
 
     CellFont look;
     QImage pictures;
@@ -92,6 +95,8 @@ private:
     std::array<std::optional<Glyph>, 6> lines;
     // Most text is plain ASCII, for which nothing is looked up.
     std::array<std::optional<Glyph>, 128 * 4> ascii;
+    // For each style, worked out when its first letter is drawn.
+    mutable std::array<std::optional<Strength>, 4> strengths;
     QPoint next;
     bool changed = false;
     int started = 0;

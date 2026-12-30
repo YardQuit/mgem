@@ -213,6 +213,10 @@ check "and runs what was given, once" "$(cat /tmp/once)" x
 check "an option that is none is told of" "$(mgem-terminal --nothing 2>&1 | grep -c 'no option --nothing')" 1
 
 [ $# -eq 0 ] || { "$1" > /tmp/item.log; check "what is drawn is right" $? 0; grep -A3 'FAIL!' /tmp/item.log; }
+for scale in 1.25 1.5 1.6 2; do
+    [ $# -eq 0 ] || { QT_SCALE_FACTOR=$scale "$1" lettersAreAsStrongAsThoseOfWindows > /tmp/item.log 2>&1
+        check "letters are as strong as those of the windows at $scale" $? 0; grep -A3 'FAIL!' /tmp/item.log; }
+done
 # Qt complains itself of the order in which two windows pass on the text input.
 check "nothing complained" \
     "$(grep -E 'WARN|ERROR|rror:' /tmp/terminal.log | grep -v -i -e locale -e wayland.textinput)" ""

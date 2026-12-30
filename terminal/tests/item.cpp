@@ -65,6 +65,19 @@ struct Shown {
     }
 };
 
+// How much ink a part of a picture has, in pixels that are all of it.
+double weight(const QImage& picture, QRect part, QColor ink, QColor paper) {
+    const double red = ink.red() - paper.red(), green = ink.green() - paper.green(), blue = ink.blue() - paper.blue();
+    double found = 0;
+    for (int y = part.top(); y <= part.bottom(); ++y)
+        for (int x = part.left(); x <= part.right(); ++x) {
+            const QRgb pixel = picture.pixel(x, y);
+            found += (qRed(pixel) - paper.red()) * red + (qGreen(pixel) - paper.green()) * green
+                + (qBlue(pixel) - paper.blue()) * blue;
+        }
+    return found / (red * red + green * green + blue * blue);
+}
+
 } // namespace
 
 class ItemTest : public QObject {
@@ -97,6 +110,49 @@ private slots:
         QInputMethodEvent making("漢字漢字", {});
         QGuiApplication::sendEvent(shown.terminal.get(), &making);
         QVERIFY(shown.ink({31, 0, 8, 1}) > 0.05);
+    }
+
+    void lettersAreAsStrongAsThoseOfWindows_data() {
+        QTest::addColumn<QColor>("ink");
+        QTest::addColumn<QColor>("paper");
+        const std::tuple<const char*, QColor, QColor> looks[] = {{"dark on light", "#000000", "#ffffff"},
+            {"light on dark", "#e6ebe7", "#080d15"}, {"red on light", "#b3261e", "#ffffff"},
+            {"blue on dark", "#6ea3f5", "#080d15"}, {"dark on an accent", "#000000", "#35a152"}};
+        for (const auto& [name, ink, paper] : looks)
+            QTest::newRow(name) << ink << paper;
+    }
+
+    // Text in the terminal and in a Text of the same font and size, as MGEM's windows have it.
+    void lettersAreAsStrongAsThoseOfWindows() {
+        QFETCH(QColor, ink);
+        QFETCH(QColor, paper);
+        const QString words = "The quick brown fox jumps over 0123 {}[]";
+        Shown shown("printf '\033[?25l%s\n\033[1m%s' '" + words + "' '" + words + "'; sleep 9");
+        shown.terminal->setProperty("foreground", ink);
+        shown.terminal->setProperty("background", paper);
+        shown.window.setColor(paper);
+        for (const bool bold : {false, true}) {
+            QQmlComponent component(&shown.engine);
+            component.setData("import QtQuick\nText { textFormat: Text.PlainText; font.family: \"Cascadia Mono NF\" }", {});
+            std::unique_ptr<QQuickItem> text(qobject_cast<QQuickItem*>(component.create()));
+            text->setProperty("text", words);
+            text->setProperty("color", ink);
+            QFont font = text->property("font").value<QFont>();
+            font.setPixelSize(shown.terminal->property("fontSize").toInt());
+            font.setBold(bold);
+            text->setProperty("font", font);
+            text->setParentItem(shown.window.contentItem());
+            text->setPosition({0, shown.terminal->height() + 10});
+            const QImage picture = shown.window.grabWindow();
+            const qreal ratio = picture.width() / qreal(shown.window.width());
+            const auto part = [&](qreal y, qreal width, qreal height) {
+                return QRectF(0, y * ratio, width * ratio, height * ratio).toRect();
+            };
+            const double here = weight(picture, part(bold * shown.cell.height(), shown.terminal->width(), shown.cell.height()), ink, paper);
+            const double there = weight(picture, part(text->y(), text->width() + 2, text->height()), ink, paper);
+            qInfo("at %g %s: %.0f and %.0f pixels, %.3f", ratio, bold ? "bold" : "plain", here, there, here / there);
+            QCOMPARE_LT(std::abs(here / there - 1), 0.04);
+        }
     }
 
     void linesMeet() {
