@@ -116,7 +116,7 @@ private slots:
         QTest::addColumn<QColor>("ink");
         QTest::addColumn<QColor>("paper");
         const std::tuple<const char*, QColor, QColor> looks[] = {{"dark on light", "#000000", "#ffffff"},
-            {"light on dark", "#e6ebe7", "#080d15"}, {"red on light", "#b3261e", "#ffffff"},
+            {"light on dark", "#dadada", "#080d15"}, {"red on light", "#b3261e", "#ffffff"},
             {"blue on dark", "#6ea3f5", "#080d15"}, {"dark on an accent", "#000000", "#35a152"}};
         for (const auto& [name, ink, paper] : looks)
             QTest::newRow(name) << ink << paper;

@@ -109,9 +109,9 @@ TestCase {
     }
 
     function test_marks_stand_out_from_a_light_accent_in_the_dark() {
-        const home = accent => Drawings.svg("user-home", 48, 2, "", { ink: "#e6ebe7", paper: "#080d15", accent, onaccent: "#000004" });
+        const home = accent => Drawings.svg("user-home", 48, 2, "", { ink: "#dadada", paper: "#080d15", accent, onaccent: "#000004" });
         verify(home("#d2a8ff").includes('stroke="#080d15"'));
-        verify(home("#3fa662").includes('fill="none" stroke="#e6ebe7"'), "the theme's own looks as it did");
+        verify(home("#3fa662").includes('fill="none" stroke="#dadada"'), "the theme's own looks as it did");
     }
 
     // The square cuts off what goes beyond it.

@@ -183,7 +183,7 @@ const colourRules = {
     },
     dark: {
         paper: { value: "#080d15", form: colour },
-        ink: { value: "#e6ebe7", form: colour },
+        ink: { value: "#dadada", form: colour },
         desk: { value: "#1f4a2c", form: colour },
         accent: { value: "#3fa662", form: colour },
         accentInk: { value: "#0b0d10", form: colour },

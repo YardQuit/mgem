@@ -53,8 +53,8 @@ TestCase {
                     + "#3f4550",
                 "-faint": "#342025 #342511 #342c11 #182f27 #162e35 #132b3b #1a2a3f #222e3f #2c293f #251f3b #282525 "
                     + "#1e242c"
-            }, terminal: "#40454a #fa7970 #5fc97a #ffba00 #6eb0ff #d2a8ff #53c2c9 #a3a8a8 #828789 #fb948d #7fd495 "
-                + "#ffc833 #8bc0ff #dbb9ff #75ced4 #d0d5d2" }
+            }, terminal: "#3d4046 #fa7970 #5fc97a #ffba00 #6eb0ff #d2a8ff #53c2c9 #9b9d9f #7c7e81 #fb948d #7fd495 "
+                + "#ffc833 #8bc0ff #dbb9ff #75ced4 #c5c6c6" }
         ];
     }
 

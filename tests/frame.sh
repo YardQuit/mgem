@@ -593,9 +593,9 @@ own_colours() {
     check "the theme's is the usual look again" "$(title_picture)" "$usual"
 
     set_look ', "dark": true, "stackActive": "ink", "stackOther": "#808080"'
-    check "in dark mode ink is light" "$(fills)" "808080 808080 e6ebe7"
+    check "in dark mode ink is light" "$(fills)" "808080 808080 dadada"
     check "and the dark paper is read on both" "$(names 080d15)" "yes yes yes"
-    check "not the light ink on grey" "$(holds "372,178 40x16" e6ebe7)" no
+    check "not the light ink on grey" "$(holds "372,178 40x16" dadada)" no
 
     # As a settings file of an older version of MGEM leaves it.
     look=~/.local/state/mgem/hyprland-look.lua
