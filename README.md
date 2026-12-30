@@ -76,7 +76,7 @@ shortcut...", which has the layouts after the programs. They are kept in
 
 The widths of a layout are set by `mgem-frame`, the plugin described below. Without it, and after an
 update that brings it anew until the next login, windows in Strip have the same width, and a strip
-that is not in view follows a change once it is.
+that is not in view follows a change once it is. The Layouts window and `mgem layout Code` say so.
 
 Other programs get the same title, close and full boxes and sizer from `mgem-frame`, a
 plugin for Hyprland with a package of its own. A program that can only draw its own title

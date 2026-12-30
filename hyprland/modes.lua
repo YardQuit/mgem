@@ -40,7 +40,14 @@ local function load()
     file:close()
 end
 
--- Written beside the file and moved over it, so that nobody reads half of it.
+-- What mgem-frame lays out a strip with, without a word to any window: see Strip.hpp. It is nil where the plugin is not
+-- there, or older than this file.
+local function lay_strip()
+    return hl.plugin and hl.plugin.mgem_frame and hl.plugin.mgem_frame.lay_strip
+end
+
+-- The modes, and whether the windows of a strip can be given widths one by one, which MGEM's programs say when they
+-- cannot. Written beside the file and moved over it, so that nobody reads half of it.
 local function save()
     local rows = {}
     for workspace = 1, last do
@@ -48,7 +55,7 @@ local function save()
     end
     local file = io.open(path .. ".new", "w")
     if not file then return end
-    file:write("{\n", table.concat(rows, ",\n"), "\n}\n")
+    file:write("{\n", table.concat(rows, ",\n"), string.format(',\n    "widths": %s\n}\n', lay_strip() ~= nil))
     file:close()
     os.rename(path .. ".new", path)
 end
@@ -63,12 +70,6 @@ end
 -- How many windows stand side by side in a strip on the screen with this name.
 local function count_for(screen)
     return look.strip_screens[screen] or look.strip_windows
-end
-
--- What mgem-frame lays out a strip with, without a word to any window: see Strip.hpp. It is nil where the plugin is not
--- there, or older than this file.
-local function lay_strip()
-    return hl.plugin and hl.plugin.mgem_frame and hl.plugin.mgem_frame.lay_strip
 end
 
 -- What decides how wide the windows of a strip are. Returns the width of each of `count` columns, as a `part` of a

@@ -38,6 +38,15 @@ Scope {
             Hyprland.dispatch(`function() mgem.share("${name}") end`);
     }
 
+    /*! Whether the windows of a strip can be given widths one by one, which takes mgem-frame. */
+    function setsWidths(): bool {
+        if (!running)
+            return true;
+        // Hyprland loads the plugin after it has first read the file that writes this, and tells of no change then.
+        file.reload();
+        return Rules.setsWidths(file.text());
+    }
+
     /*! Ends the session. */
     function logOut() {
         if (running)

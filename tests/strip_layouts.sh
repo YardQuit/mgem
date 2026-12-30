@@ -21,6 +21,7 @@
 #   strip_layouts.sh keep      a new start of mgem-shell, a reload and another mode
 #   strip_layouts.sh screens   a second screen, which exists only in memory, a turned one and a narrow window
 #   strip_layouts.sh stacks    a stack is one place
+#   strip_layouts.sh frame     what mgem-frame is asked for that does not fit, and what is said without it
 set -uo pipefail
 failed=0
 [ -e /run/.containerenv ] || { echo "This changes settings, so it runs only in the container." >&2; exit 2; }
@@ -468,9 +469,40 @@ stacks() {
         "$(hyprctl -j clients | jq -c '[.[] | select(.workspace.name == "2") | .size[0]] | unique')" "[623]"
 }
 
+frame() {
+    begin
+    open a b c
+    local closed b before odd
+    closed=$(hyprctl -j activewindow | jq -r .address)
+    act 'window.close()' 0.8
+    b=$(hyprctl -j activewindow | jq -r .address)
+    before=$(row 2)
+    # Hyprland goes on with the windows as they were, whatever it is asked for.
+    for odd in "" "1, 2, 3" "'x', {}, 'y'" "{ 4, 5 }, '$b'" "{ ['$b'] = 'wide' }, '$b'" "{ ['$b'] = 0/0 }, '$b'" \
+        "{ ['$b'] = 1/0 }, '$b'" "{ ['$b'] = -1 }, '$b'" "{ ['$closed'] = 0.5 }, '$closed'" "{ ['$b'] = 0.5 }, 42"; do
+        hyprctl eval "hl.plugin.mgem_frame.lay_strip($odd)" > /dev/null
+    done
+    sleep 0.8
+    check "what does not fit is passed over" "$(row 2)" "$before"
+    check "the session says that widths can be set" \
+        "$(jq .widths "${XDG_STATE_HOME:-$HOME/.local/state}/mgem/modes.json")" true
+    # As with a mgem-frame that is older than this: the next change of a mode writes it down. Saving a setting
+    # loads Hyprland's configuration anew, which brings the function back, so it is taken away before each.
+    lacking() { sleep 1; lua 'hl.plugin.mgem_frame.lay_strip = nil'; lua "mgem.set('$1', '8')"; }
+    lacking grid
+    check "without it the command says so" "$(mgem layout Code 2>&1)" \
+        "mgem: mgem-frame is missing or older than MGEM, so windows do not get the widths of a layout."
+    check "the workspace has the layout all the same" "$(mgem layout)" Code
+    lacking desktop
+    check "and none is no cause to say it" "$(mgem layout --none 2>&1)" ""
+    lacking grid
+    window
+    grim /mgem/.project/tools/check/tmp-layout-lacking.png
+}
+
 case "${1:-}" in
     use | more | fewer | hand | edit | keyboard | delete | save | view | none | gone | sizes | quiet | busy | keep | \
-        screens | stacks) "$1" ;;
+        screens | stacks | frame) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 touch /tmp/layout.log

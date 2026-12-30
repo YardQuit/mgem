@@ -13,6 +13,13 @@ TestCase {
             compare(Modes.read(text), {}, text);
     }
 
+    function test_widths_one_by_one() {
+        verify(!Modes.setsWidths('{"1": "desktop", "widths": false}'));
+        for (const text of ['{"widths": true}', '{"1": "grid"}', "", "{", "null"])
+            verify(Modes.setsWidths(text), text);
+        compare(Modes.read('{"3": "grid", "widths": false}'), { "3": "grid" });
+    }
+
     function test_clean() {
         const values = { stripTitles: false, gridTitles: true };
         verify(Modes.isClean("strip", values));

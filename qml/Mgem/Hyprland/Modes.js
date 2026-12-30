@@ -26,6 +26,18 @@ function read(text) {
     return modes;
 }
 
+/**
+ * Whether the same file says that the windows of a strip can be given widths one by one. It does not where
+ * mgem-frame, which does that, is missing or older than hyprland/modes.lua. Without the file nothing is known.
+ */
+function setsWidths(text) {
+    try {
+        return JSON.parse(text)?.widths !== false;
+    } catch (error) {
+        return true;
+    }
+}
+
 /** Returns the setting that says whether windows have title bars in a mode, or "" on a desktop. */
 function titleSetting(mode) {
     return { strip: "stripTitles", grid: "gridTitles" }[mode] ?? "";

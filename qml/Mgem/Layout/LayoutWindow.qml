@@ -42,8 +42,11 @@ FrameWindow {
     // It begins with the one that is in use where the window opens. Hyprland tells of that a moment later.
     property bool begun: false
     readonly property string here: modes.workspace
+    // Asked once, as the window opens.
+    property string lacking
     onHereChanged: begin()
     Component.onCompleted: {
+        lacking = strips.lacking();
         choose(layouts[0]?.name ?? "");
         begin();
     }
@@ -383,7 +386,7 @@ FrameWindow {
             text: win.note || (numbers.typing >= 0
                 ? qsTr("From %1 to %2. Return keeps it, Escape puts %3 back.").arg(StripLayouts.least)
                     .arg(StripLayouts.largest(numbers.saved)).arg(numbers.saved[numbers.typing] ?? "")
-                : qsTr("Fewer windows share the screen by these widths. More begin again with place 1, "
+                : win.lacking || qsTr("Fewer windows share the screen by these widths. More begin again with place 1, "
                     + "and the strip scrolls."))
         }
         Row {

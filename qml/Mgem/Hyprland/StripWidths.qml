@@ -15,16 +15,24 @@ Scope {
     /*! What \l read was asked for: the \a widths on a \a workspace as a layout has them, or null for no windows. */
     signal told(workspace: string, widths: var)
 
+    /*! Returns why a layout's widths cannot be given to any window, or an empty text. */
+    function lacking(): string {
+        return modes.setsWidths() ? ""
+            : qsTr("mgem-frame is missing or older than MGEM, so windows do not get the widths of a layout.");
+    }
+
     /*!
         Has a workspace use the layout with this name, or none with an empty one. One that is in use already gives the
-        windows its widths again. Returns why it cannot, or an empty text.
+        windows its widths again. Returns why it cannot, or an empty text. Without mgem-frame the workspace has the
+        layout all the same, and what is returned says that its windows do not get the widths.
     */
     function use(name: string, workspace: string): string {
-        if ((StripLayouts.usedOn(settings.values, workspace)?.name ?? "") === name) {
+        let problem = "";
+        if ((StripLayouts.usedOn(settings.values, workspace)?.name ?? "") === name)
             modes.share(workspace);
-            return "";
-        }
-        return settings.save(values => StripLayouts.using(values, workspace, name));
+        else
+            problem = settings.save(values => StripLayouts.using(values, workspace, name));
+        return problem || (name === "" ? "" : lacking());
     }
 
     /*! Reads the widths of the windows that are seen in the strip on a workspace. They are \l told. */
