@@ -145,6 +145,75 @@ TestCase {
             verify(red(place) < 64, `ink at ${place}: ${red(place)}`);
     }
 
+    function themed(theme: string, mode: string): var {
+        const request = new XMLHttpRequest();
+        request.open("GET", Qt.resolvedUrl(`../themes/${theme}.json`), false);
+        request.send();
+        return JSON.parse(request.responseText)[mode];
+    }
+
+    function test_the_logo_in_every_theme_data() {
+        const rows = [];
+        for (const theme of ["green", "clay", "night", "mono"])
+            for (const mode of ["light", "dark"])
+                rows.push({ tag: `${theme} ${mode}`, theme: theme, mode: mode });
+        return rows;
+    }
+
+    function test_the_logo_in_every_theme(row) {
+        const colours = themed(row.theme, row.mode);
+        for (const name of ["mgem", "mgem-symbolic"])
+            shown({ name: name, ink: colours.ink, paper: colours.paper, accent: colours.accent }).destroy();
+    }
+
+    function filled(markup: string): string {
+        return markup.match(/<path [^>]*fill="(#\w+)" stroke="none"/)[1];
+    }
+
+    // Paper is told from the first accent by more than 2.2 to 1 and from the second by less.
+    function test_the_stone_on_its_tile_stays_visible_data() {
+        return [{ tag: "paper", accent: "#35a152", stone: "#ffffff" }, { tag: "ink", accent: "#d4d6d9", stone: "#000000" },
+                { tag: "just enough", accent: "#aaaaaa", stone: "#ffffff" },
+                { tag: "just too little", accent: "#b0b0b0", stone: "#000000" }];
+    }
+
+    function test_the_stone_on_its_tile_stays_visible(row) {
+        const colours = { ink: "#000000", paper: "#ffffff", accent: row.accent, onaccent: "#123456" };
+        compare(filled(Drawings.svg("mgem", 64, 1, "", colours)), row.stone);
+        compare(filled(Drawings.svg("mgem-symbolic", 64, 1, "", colours)), "#000000", "alone it is in the ink");
+    }
+
+    function test_the_lines_of_the_stone_lie_on_whole_pixels_data() {
+        // The sizes of the menu bar with small and large fonts, of About and of an icon, at scales 1 to 2.
+        return [20, 23, 24, 30, 32, 38, 48, 60, 64, 72, 77, 96, 128].map(pixels => ({ tag: String(pixels), pixels: pixels }));
+    }
+
+    function test_the_lines_of_the_stone_lie_on_whole_pixels(row) {
+        for (const name of ["mgem", "mgem-symbolic"]) {
+            const drawn = markup(name, row.pixels, 1, ""), unit = row.pixels / 24;
+            const path = drawn.match(/<path d="([^"]*)"/)[1];
+            const lines = path.split("Z").filter(line => line).map(line =>
+                line.slice(1).split("L").map(corner => corner.split(" ").map(Number)));
+            compare(lines.length, 6, name);
+            for (const corners of lines) {
+                const heights = corners.map(([x, y]) => y);
+                for (const y of [Math.min(...heights), Math.max(...heights)])
+                    verify(Math.abs(y - Math.round(y)) < 1e-9, `${name}: a line begins or ends at ${y}`);
+                verify(corners.every(([x, y]) => x >= 0 && x <= row.pixels && y >= 0 && y <= row.pixels), `${name} is cut off`);
+            }
+            verify(drawn.includes(`scale(${1 / unit})`), "drawn in pixels");
+        }
+    }
+
+    // As designed: eight apart in a square of 64, two thirds of that thick.
+    function test_the_stone_has_its_shape() {
+        const first = markup("mgem-symbolic", 192, 1, "").match(/<path d="M([^Z]*)Z/)[1];
+        const corners = first.split("L").map(corner => corner.split(" ").map(Number));
+        compare(corners[0], [46 * 3, 24]);
+        compare(corners[corners.length - 1], [18 * 3, 24]);
+        compare(corners[1][1], 40);
+    }
+
     function test_sheets_change_documents_only() {
         verify(markup("application-pdf", 48, 1, "") !== markup("application-pdf", 48, 2, ""));
         verify(markup("application-pdf", 48, 2, "") !== markup("application-pdf", 48, 3, ""));

@@ -3,9 +3,13 @@
 //
 // A drawing is SVG markup. Shapes are paper with an ink outline unless they say
 // otherwise; the words @ink, @paper, @accent and @onaccent stand for the theme's
-// colours, and @mark for a line drawn over the accent: the ink, or the paper where
-// the accent is too close to the ink for it to be seen. Names follow the freedesktop icon naming specification and the
-// shared MIME database where these have one.
+// colours. For what is drawn over the accent there are @mark, a line in the ink, or
+// in the paper where the accent is too close to the ink for it to be seen, and
+// @ontile, a shape in the paper, or in the ink where the paper is lost on it. A
+// drawing that must lie on whole pixels at every size is a function instead: it is
+// given the size and the width of a line, both in pixels, and draws in them.
+// Names follow the freedesktop icon naming specification and the shared MIME
+// database where these have one.
 .pragma library
 .import "Contrast.js" as Contrast
 
@@ -24,6 +28,35 @@ const band = '<path d="M5.5 12.2h13v6.3h-13z" fill="@accent"/>';
 const rod = 'M5.67 16.49L12.06 10.11A3.8 3.8 0 1 1 13.89 11.94L7.51 18.33A2.6 2.6 0 1 1 5.67 16.49z';
 const pad = 'M7.5 4.5q1.4 0 2 1.3h5q.6-1.3 2-1.3 2.7 0 3.6 2.9 1.4 4.3 1.4 8.6 0 3.5-2.6 3.5-1.7 0-3-2.6-3.9 1-7.8 0-1.3 2.6-3 2.6-2.6 0-2.6-3.5 0-4.3 1.4-8.6.9-2.9 3.6-2.9z';
 const eyes = 'M6.6 10.5a1.8 2 0 1 0 3.6 0 1.8 2 0 1 0-3.6 0zM13.8 10.5a1.8 2 0 1 0 3.6 0 1.8 2 0 1 0-3.6 0z';
+
+// What is drawn over the accent in each of these words: the first colour, or the second where the first is told from
+// the accent by less than the figure.
+const overAccent = { mark: ["ink", "paper", 2], ontile: ["paper", "ink", 2.2] };
+
+// MGEM's stone, a cut stone made of six title lines, designed on a square of 64 with the lines 8 apart and two thirds
+// of that thick. In a square of `pixels` it takes `share` of the size it has alone, `down` units of 64 lower. The
+// lines are a whole number of pixels thick and apart, so its size goes in steps.
+function stone(colour, pixels, share, down) {
+    const step = Math.max(2, Math.min(Math.round(share * pixels / 8), Math.floor(share * pixels / 7)));
+    const scale = step / 8, thick = Math.max(1, Math.round(step * 2 / 3)) / scale;
+    const left = Math.round(pixels / 2 - 32 * scale), top = Math.round(pixels / 2 - 32 * scale + down * pixels / 64);
+    // Widest at 26, narrower above to the table and below to the tip.
+    const side = y => y <= 26 ? 18 - 14 * (y - 8) / 18 : 4 + 28 * (y - 26) / 32;
+    let path = "";
+    for (let y = 8; y < 56; y += 8) {
+        const heights = y < 26 && y + thick > 26 ? [y, 26, y + thick] : [y, y + thick];
+        const corners = heights.map(h => [64 - side(h), h]).concat(heights.reverse().map(h => [side(h), h]));
+        path += "M" + corners.map(([x, h]) => `${left + x * scale} ${top + h * scale}`).join("L") + "Z";
+    }
+    return `<path d="${path}" fill="${colour}" stroke="none"/>`;
+}
+
+// The stone on a tile in the accent, where MGEM stands among icons.
+function stoneTile(pixels, line) {
+    const edge = Math.round(pixels / 32 - line / 2) + line / 2, side = pixels - 2 * edge;
+    return `<rect x="${edge}" y="${edge}" width="${side}" height="${side}" rx="${pixels * 13 / 64}" fill="@accent"/>`
+        + stone("@ontile", pixels, 0.75, 1);
+}
 
 // Drawn on a sheet of paper, see sheet().
 const papers = new Map(Object.entries({
@@ -96,7 +129,11 @@ const drawings = new Map(Object.entries({
     "steam": `<circle cx="13.5" cy="10.5" r="8" fill="@accent"/><path d="${rod}"/><circle cx="15.5" cy="8.5" r="1.6" fill="@accent"/>`,
     // In ink alone, for the menu bar.
     "discord-symbolic": `<path d="${pad}${eyes}" fill="@ink" fill-rule="evenodd" stroke="none"/>`,
-    "steam-symbolic": `<path d="M5 10.5a8.5 8.5 0 1 0 17 0 8.5 8.5 0 1 0-17 0z${rod}M13.7 8.5a1.8 1.8 0 1 0 3.6 0 1.8 1.8 0 1 0-3.6 0z" fill="@ink" fill-rule="evenodd" stroke="none"/>`
+    "steam-symbolic": `<path d="M5 10.5a8.5 8.5 0 1 0 17 0 8.5 8.5 0 1 0-17 0z${rod}M13.7 8.5a1.8 1.8 0 1 0 3.6 0 1.8 1.8 0 1 0-3.6 0z" fill="@ink" fill-rule="evenodd" stroke="none"/>`,
+
+    // MGEM's logo: on its tile, and the stone alone, where MGEM names itself.
+    "mgem": stoneTile,
+    "mgem-symbolic": pixels => stone("@ink", pixels, 1, 0)
 }));
 
 // Other names that programs ask for, and what is shown.
@@ -152,15 +189,20 @@ function has(name) {
  * Returns an icon as an SVG document of `pixels` by `pixels`, or the "unknown"
  * icon for a name that has none. `colours` has ink, paper, accent and onaccent.
  * The outline is a whole number of pixels wide and lies on whole pixels when
- * `pixels` is a multiple of 48.
+ * `pixels` is a multiple of 48, and in a drawing that is a function at every size.
  */
 function svg(name, pixels, sheets, emblem, colours) {
     const drawn = aliases.get(name) ?? name;
     const unit = pixels / 24, line = Math.max(1, Math.round(0.75 * unit));
     const shift = line % 2 / 2 / unit;
-    const inside = (drawings.get(drawn) ?? sheet(papers.get(drawn) ?? papers.get("unknown"), sheets)) + (emblems.get(emblem) ?? "");
+    let shape = drawings.get(drawn) ?? sheet(papers.get(drawn) ?? papers.get("unknown"), sheets);
+    if (typeof shape === "function")
+        shape = `<g transform="translate(${-shift} ${-shift}) scale(${1 / unit})" stroke-width="${line}">${shape(pixels, line)}</g>`;
+    const inside = shape + (emblems.get(emblem) ?? "");
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${pixels}" height="${pixels}" viewBox="0 0 24 24">`
         + `<g transform="translate(${shift} ${shift})" fill="@paper" stroke="@ink" stroke-width="${line / unit}" stroke-linejoin="round" stroke-linecap="round">${inside}</g></svg>`
-            .replace(/@(\w+)/g, (word, colour) => colour !== "mark" ? colours[colour]
-            : Contrast.contrast(colours.ink, colours.accent) < 2 ? colours.paper : colours.ink);
+            .replace(/@(\w+)/g, (word, colour) => {
+                const [first, second, enough] = overAccent[colour] ?? [colour];
+                return colours[enough && Contrast.contrast(colours[first], colours.accent) < enough ? second : first];
+            });
 }
