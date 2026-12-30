@@ -14,6 +14,8 @@ function config(values, colours, own) {
         // kitty counts in points, of which there are 72 to 96 pixels.
         ["font_size", (values.terminalFontSize || values.fontSize) * 0.75],
         ["window_padding_width", 6],
+        // How long kitty waits after a change of this file, which is written at once.
+        ["auto_reload_config", 0.01],
         ["foreground", colours.ink], ["background", colours.paper],
         ["cursor", colours.ink], ["cursor_text_color", colours.paper],
         ["selection_foreground", colours.paper], ["selection_background", colours.ink],

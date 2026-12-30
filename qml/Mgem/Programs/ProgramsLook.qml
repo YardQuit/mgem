@@ -14,7 +14,8 @@ import "Kitty.js" as Kitty
     hyprland/mgem.lua Qt programs are told to take theirs from it. Newer GNOME programs bring their own look and
     take only light or dark and the font.
 
-    MGEM's icons are written out as an icon theme, in the colours of the look.
+    MGEM's icons are written out as an icon theme, in the colours of the look. Both themes are kept for light and
+    for dark mode, so that a switch only has to tell the programs. look.sh does the writing and the telling.
 
     Which themes, fonts and mode to use is kept where GNOME keeps its own choice, so
     bin/mgem-session puts that back when the session ends.
@@ -30,24 +31,22 @@ import "Kitty.js" as Kitty
 Scope {
     id: look
 
-    /*! The settings and the theme, from Settings. */
-    required property var values
-    required property var colours
+    /*! The settings, with the theme. */
+    required property Settings settings
+    readonly property var values: settings.values
+    readonly property var colours: settings.colours
 
-    // Each is a theme: files with a path and a text of one line. Its name comes from
-    // its text, so the icons stay when only the font changes.
-    readonly property var gtk: [3, 4].map(version => ({ path: `gtk-${version}.0/gtk.css`,
-        text: Gtk.css(version, values, colours).replace(/\n+/g, " ") }))
-    readonly property var icons: Icons.files({ sheets: values.sheets }, colours)
-    readonly property string gtkName: nameOf(gtk)
-    readonly property string iconName: nameOf(icons)
+    // The themes for the look in use, and those that are kept ready for the other mode, so that a switch writes
+    // nothing. Both are as themesFor returns them.
+    property var themes: null
+    property var otherThemes: null
     readonly property string data: Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share"
     readonly property string state: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/mgem"
     // Each is a schema, a key and a value. bin/mgem-session puts back what was there, and so does an empty value
     // at once, for a key that had been given one.
     readonly property list<string> choices: [
-        "interface", "gtk-theme", gtkName,
-        "interface", "icon-theme", iconName,
+        "interface", "gtk-theme", themes?.gtk ?? "",
+        "interface", "icon-theme", themes?.icons ?? "",
         "interface", "color-scheme", values.dark ? "prefer-dark" : "prefer-light",
         "interface", "font-name", gtkFont("", 0),
         "interface", "monospace-font-name", gtkFont(values.fixedFont, values.fixedFontSize),
@@ -63,26 +62,81 @@ Scope {
         return `${family || values.font} ${(size || values.fontSize) * 0.75}`;
     }
 
+    // Returns the themes in these colours: the names, `gtk` and `icons`, and what they are made from. A name comes
+    // from the text of the files, so the icons stay when only the font changes.
+    function themesFor(colours: var): var {
+        const made = { colours: colours, values: values, drawn: JSON.stringify([values.sheets, colours]) };
+        made.gtk = nameOf(gtkFiles(made));
+        // Drawing over 500 icons to learn their name takes as long as some frames of the menu bar.
+        const known = [themes, otherThemes].find(one => one?.drawn === made.drawn);
+        made.icons = known?.icons ?? nameOf(iconFiles(made));
+        return made;
+    }
+
+    // Each file has a path in its theme and a text.
+    function gtkFiles(made: var): var {
+        return [3, 4].map(version => ({ path: `gtk-${version}.0/gtk.css`, text: Gtk.css(version, made.values, made.colours) }))
+            // While the desktop is dark GTK 4 looks for this file alone, and takes its own look when there is none.
+            .concat({ path: "gtk-4.0/gtk-dark.css", text: '@import url("gtk.css");\n' },
+                { path: "index.theme", text: "[Desktop Entry]\nType=X-GNOME-Metatheme\nName=MGEM\n" });
+    }
+
+    function iconFiles(made: var): var {
+        return Icons.files(made.values, made.colours).concat({ path: "index.theme", text: Icons.index(made.colours) });
+    }
+
     function nameOf(files: var): string {
         return Gtk.nameFor(files.map(file => file.path + file.text).join(""));
     }
 
-    // Returns the files as the script below reads them, two lines for each.
+    // Returns the files as look.sh reads them.
     function listed(folder: string, files: var): string {
-        return files.map(file => `${folder}/${file.path}\n${file.text}\n`).join("");
+        return files.map(file => `${folder}/${file.path}\n${file.text}\x1e`).join("") + "\x1e";
     }
 
-    function tell() {
-        // One at a time, or the end of one would take away the themes of the next.
-        if (setter.running)
-            setter.again = true;
-        else
-            setter.running = true;
-    }
-
-    onChoicesChanged: Qt.callLater(tell)
-    Component.onCompleted: {
+    function follow() {
+        const before = themes;
+        themes = themesFor(colours);
+        if (before && before.values.dark !== values.dark)
+            otherThemes = before;
         tell();
+    }
+
+    // The choices that programs were told last, and whether the other mode's themes have been written since.
+    property string told: ""
+    property bool ready: false
+
+    // Most settings are nothing to other programs, and then nothing is started.
+    function tell() {
+        // One at a time, or the end of one would take away the themes of the next. It comes back here.
+        if (setter.running)
+            return;
+        const wanted = [...choices].join("\n");
+        if (wanted !== told) {
+            told = wanted;
+            ready = false;
+            setter.start(themes, otherThemes, choices);
+        } else if (!ready) {
+            ahead.restart();
+        }
+    }
+
+    // Writes the themes of the other mode, once the look has stayed for a moment.
+    Timer {
+        id: ahead
+        interval: 1000
+        onTriggered: {
+            look.ready = true;
+            look.otherThemes = look.themesFor(look.settings.themeColours(!look.values.dark, ""));
+            setter.start(look.otherThemes, look.themes, []);
+        }
+    }
+
+    // Settings and theme change together.
+    onValuesChanged: Qt.callLater(follow)
+    onColoursChanged: Qt.callLater(follow)
+    Component.onCompleted: {
+        Qt.callLater(follow);
         browsers.tell();
     }
 
@@ -112,56 +166,25 @@ Scope {
         }
     }
 
-    // Writes the themes, unless they are there, sets the choices, then takes away the
-    // themes of earlier looks. index.theme comes last: with it a theme is complete.
+    // Writes themes, unless they are there, sets the choices and takes away the themes of earlier looks.
     Process {
         id: setter
-        property bool again: false
-        command: ["sh", "-c", `gtk=$1 icons=$2 index=$3 state=$5
-            mkdir -p "$4" "$state" && cd "$4" || exit
-            shift 5
-            while IFS= read -r path && IFS= read -r text && [ -n "$path" ]; do
-                theme=\${path#*/} theme=\${path%%/*}/\${theme%%/*}
-                [ -f "$theme/index.theme" ] && continue
-                mkdir -p "\${path%/*}"
-                printf '%s\\n' "$text" > "$path"
-            done
-            printf '[Desktop Entry]\\nType=X-GNOME-Metatheme\\nName=MGEM\\n' > "themes/$gtk/index.theme"
-            printf '%s' "$index" > "icons/$icons/index.theme"
-            while [ $# -gt 0 ]; do
-                if [ -n "$3" ]; then
-                    if [ "$2" = document-font-name ]; then
-                        # A session begun by an mgem-session that did not save this key: save it before it is set.
-                        if [ -e "$state/interface.before" ] && [ ! -e "$state/$2.chosen" ] &&
-                            ! grep -q "^$2 " "$state/interface.before"; then
-                            echo "$2 $(gsettings get "org.gnome.desktop.$1" "$2")" >> "$state/interface.before"
-                        fi
-                        : > "$state/$2.chosen"
-                    fi
-                    gsettings set "org.gnome.desktop.$1" "$2" "$3" || echo "cannot set $2" >&2
-                elif [ -e "$state/$2.chosen" ]; then
-                    before=$(sed -n "s/^$2 //p" "$state/interface.before")
-                    gsettings reset "org.gnome.desktop.$1" "$2"
-                    [ -z "$before" ] || [ "$(gsettings get "org.gnome.desktop.$1" "$2")" = "$before" ] ||
-                        gsettings set "org.gnome.desktop.$1" "$2" "$before"
-                    rm "$state/$2.chosen"
-                fi
-                shift 3
-            done
-            hex='[0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
-            for old in themes/MGEM-$hex$hex icons/MGEM-$hex$hex; do
-                case "$old" in "themes/$gtk" | "icons/$icons") ;; *) rm -rf "$old" ;; esac
-            done`, "sh", look.gtkName, look.iconName, Icons.index(look.colours), look.data, look.state,
-            ...look.choices]
-        stdinEnabled: true
-        // An empty path ends the list.
-        onStarted: write(look.listed("themes/" + look.gtkName, look.gtk)
-            + look.listed("icons/" + look.iconName, look.icons) + "\n\n")
-        onExited: {
-            if (again) {
-                again = false;
-                Qt.callLater(look.tell);
-            }
+        property var made: null
+
+        function start(themes: var, others: var, choices: var) {
+            ahead.stop();
+            made = themes;
+            command = ["sh", Qt.resolvedUrl("look.sh").toString().replace("file://", ""), look.data, look.state,
+                themes.gtk, themes.icons, others?.gtk ?? "", others?.icons ?? "", ...choices];
+            running = true;
         }
+
+        stdinEnabled: true
+        // It asks for the files of a theme that is not there.
+        stdout: SplitParser {
+            onRead: asked => setter.write(asked === "icons" ? look.listed("icons/" + setter.made.icons, look.iconFiles(setter.made))
+                : look.listed("themes/" + setter.made.gtk, look.gtkFiles(setter.made)))
+        }
+        onExited: Qt.callLater(look.tell)
     }
 }

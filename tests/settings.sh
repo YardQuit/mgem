@@ -115,6 +115,26 @@ ShellRoot {
         other.restore(before, ["gap"]);
         one.save({});
         console.info("back", one.values.gap, one.values.corners, one.values.stripLayouts.length);
+        meanwhile.enabled = true;
+        one.save({ corners: 5 });
+        console.info("meanwhile", JSON.parse(one.snapshot()).gap, JSON.parse(one.snapshot()).corners, one.values.gap);
+        // The folder cannot be written in.
+        Quickshell.execDetached(["chmod", "555", Quickshell.env("HOME") + "/.config/mgem"]);
+        locked.start();
+    } }
+    // Saves something while the first one takes on its change.
+    Connections {
+        id: meanwhile
+        target: one
+        enabled: false
+        function onValuesChanged() {
+            enabled = false;
+            other.save({ gap: 11 });
+        }
+    }
+    Timer { id: locked; interval: 500; onTriggered: {
+        const turn = values => ({ dark: !values.dark });
+        console.info("locked", one.save(turn) !== "", one.values.dark, one.save(turn) !== "", one.values.dark);
         Qt.quit();
     } }
 }
@@ -122,6 +142,10 @@ END
     QML_IMPORT_PATH=/usr/share/mgem/qml timeout 10 quickshell --path /tmp/together.qml > /tmp/together.log 2>&1
     check "both have their layout" "$(grep -o 'saved.*' /tmp/together.log)" "saved One,Other"
     check "going back leaves what the other one saved" "$(grep -o 'back.*' /tmp/together.log)" "back 4 3 2"
+    check "what is saved while a change is taken on stays" "$(grep -o 'meanwhile.*' /tmp/together.log)" "meanwhile 11 5 11"
+    check "a file that cannot be written is told of, and the look stays as in it" \
+        "$(grep -o 'locked.*' /tmp/together.log)" "locked true false true false"
+    chmod 755 ~/.config/mgem
 }
 
 if [ -n "${1:-}" ]; then

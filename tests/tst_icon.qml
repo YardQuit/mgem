@@ -20,6 +20,21 @@ TestCase {
         return icon;
     }
 
+    function test_other_colours_are_drawn_once() {
+        const icon = shown({ name: "folder", ink: "#000000", paper: "#ffffff" });
+        const drawn = createTemporaryObject(counter, testCase, { target: icon });
+        icon.ink = "#ffffff";
+        icon.paper = "#101010";
+        icon.accent = "#ff0000";
+        tryCompare(drawn, "count", 1);
+        verify(decodeURIComponent(icon.source).includes("#101010"));
+        wait(50);
+        compare(drawn.count, 1);
+        compare(icon.status, Image.Ready);
+    }
+
+    Component { id: counter; SignalSpy { signalName: "sourceChanged" } }
+
     function markup(name, pixels, sheets, emblem): string {
         return Drawings.svg(name, pixels, sheets, emblem,
             { ink: "#000001", paper: "#000002", accent: "#000003", onaccent: "#000004" });

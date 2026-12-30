@@ -36,7 +36,8 @@ local actions = {
     mode = { function() mgem.next() end },
     titles = { run("mgem titles") },
     share = { function() mgem.share() end },
-    dark = { run("mgem light-or-dark") },
+    -- Told to mgem-shell without a program between them, which would take longer than the change itself.
+    dark = { hl.dsp.global("mgem:dark") },
     stack = { function() mgem.stacks.toggle() end },
     stack_previous = { function() return mgem.stacks.turn(false) end },
     stack_next = { function() return mgem.stacks.turn(true) end },

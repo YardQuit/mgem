@@ -42,7 +42,7 @@ function css(version, values, colours) {
 @import url("resource://${sources[version][Toolkit.Contrast.isDark(colours) ? "dark" : "light"]}");
 ${Object.keys(names).map(name => `@define-color ${name} ${names[name]};`).join("\n")}
 ${weighty(`
-* { text-shadow: none; -gtk-icon-shadow: none; }
+* { text-shadow: none; -gtk-icon-shadow: none; transition: none; }
 window, .background, dialog, stack, box.sidebar, viewport, scrolledwindow, notebook > stack, paned,
 actionbar, statusbar, toolbar, .toolbar, .view, view, textview, textview text, iconview, treeview.view, list,
 listview, columnview, calendar, tooltip.background, infobar {

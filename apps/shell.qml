@@ -30,12 +30,9 @@ ShellRoot {
     // For mgem-session, which passes it on to all programs at the next login.
     GeneratedFile { name: "region"; text: config.values.region + "\n" }
 
-    Shortcuts { id: shortcuts }
+    Shortcuts { id: shortcuts; onDarkPressed: look.toggleDark() }
 
-    ProgramsLook {
-        values: config.values
-        colours: config.colours
-    }
+    ProgramsLook { settings: config }
 
     Modes { id: workspaceModes }
     StripWidths { id: stripWidths; settings: config; modes: workspaceModes }
@@ -372,6 +369,7 @@ ShellRoot {
     }
 
     IpcHandler {
+        id: look
         target: "settings"
 
         function setTheme(id: string): string {

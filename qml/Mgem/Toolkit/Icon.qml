@@ -37,8 +37,21 @@ Image {
     fillMode: Image.PreserveAspectFit
     // One from elsewhere may take its time.
     asynchronous: shown !== ""
-    source: shown || "data:image/svg+xml," + encodeURIComponent(Drawings.svg(name, Math.round(size * ratio), sheets, emblem,
-        { ink: ink, paper: paper, accent: accent, onaccent: Theme.accentInk }))
+    // In other colours a drawing is read anew, which takes a frame. The one before stays until then.
+    retainWhileLoading: shown === ""
+
+    // The colours change one after another, and a window can have a hundred icons: each is drawn once for all of them.
+    readonly property var wanted: [name, size * ratio, sheets, emblem, ink, paper, accent, Theme.accentInk]
+    property bool drawn: false
+    onWantedChanged: if (drawn) Qt.callLater(draw)
+    onShownChanged: if (drawn) draw()
+    Component.onCompleted: draw()
+
+    function draw() {
+        drawn = true;
+        source = shown || "data:image/svg+xml," + encodeURIComponent(Drawings.svg(name, Math.round(size * ratio), sheets, emblem,
+            { ink: ink, paper: paper, accent: accent, onaccent: Theme.accentInk }));
+    }
 
     Accessible.ignored: true
 }

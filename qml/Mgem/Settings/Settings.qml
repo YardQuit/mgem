@@ -25,14 +25,39 @@ Scope {
         some a moment ago. Returns why it cannot, or an empty text.
     */
     function save(changes: var): string {
+        const before = onDisk(), text = changed(before, changes);
+        // This program first: it needs the time that the others take to notice, and all change together.
+        if (text !== null)
+            take(text);
+        // Another program can have saved something in that time.
+        const now = onDisk(), wanted = now === before ? text : changed(now, changes);
+        const problem = wanted === null ? file.path + " has a mistake in it and is left as it is." : write(wanted);
+        if (problem !== "" || wanted !== text)
+            read();
+        return problem;
+    }
+
+    // Returns the text of a settings file with the changes that save was given, or null for a broken one.
+    function changed(text: string, changes: var): var {
+        return Look.changed(text, typeof changes !== "function" ? changes
+            : changes(Look.settings(text || "{}").values));
+    }
+
+    function onDisk(): string {
         file.reload();
-        const text = Look.changed(file.text(), typeof changes !== "function" ? changes
-            : changes(Look.settings(file.text() || "{}").values));
-        if (text === null)
-            return file.path + " has a mistake in it and is left as it is.";
+        return file.text();
+    }
+
+    // Writes the file. Returns why it cannot, or an empty text.
+    function write(text: string): string {
+        file.failed = false;
         file.setText(text);
-        read();
-        return "";
+        if (!file.failed)
+            return "";
+        // Until then it has the text that was to be written.
+        file.reload();
+        console.warn(file.path + " cannot be written.");
+        return file.path + " cannot be written, so nothing is changed.";
     }
 
     /*!
@@ -53,16 +78,19 @@ Scope {
         another program has changed since stays.
     */
     function restore(text: string, names: var) {
-        file.reload();
-        const back = Look.restored(file.text(), text, names);
-        if (back === null || back === file.text())
+        const now = onDisk(), back = Look.restored(now, text, names);
+        if (back === null || back === now)
             return;
-        file.setText(back || "{}\n");
+        write(back || "{}\n");
         read();
     }
 
     function read() {
-        const found = Look.settings(file.text() || "{}");
+        take(file.text());
+    }
+
+    function take(text: string) {
+        const found = Look.settings(text || "{}");
         if (found.broken) {
             console.warn(file.path + " is not valid JSON and is not used.");
             return;
@@ -70,7 +98,8 @@ Scope {
         for (const problem of found.problems)
             console.warn(file.path + ": " + problem + ".");
         readTheme(found.values);
-        values = found.values;
+        if (differ(found.values, values))
+            values = found.values;
         dress();
     }
 
@@ -82,7 +111,14 @@ Scope {
         }
         for (const problem of found.problems)
             console.warn(`Theme "${id}": ${problem}.`);
-        colours = Look.dressed(found.values, values);
+        const dressed = Look.dressed(found.values, values);
+        if (differ(dressed, colours))
+            colours = dressed;
+    }
+
+    // What this program saves itself is read again when the file is seen to change. Then nothing is to be done anew.
+    function differ(one: var, other: var): bool {
+        return JSON.stringify(one) !== JSON.stringify(other);
     }
 
     function dress() {
@@ -116,6 +152,9 @@ Scope {
         id: file
         place: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/mgem/settings.json"
         onChanged: settings.read()
+        // Known as soon as setText returns.
+        property bool failed: false
+        onSaveFailed: failed = true
     }
 
     ThemeFile { id: themes }

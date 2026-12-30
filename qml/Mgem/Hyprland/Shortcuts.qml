@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Mgem.Settings
 import "ShortcutRules.js" as Rules
@@ -21,6 +22,11 @@ Scope {
             found[name] = Rules.spoken((saved.keys[name] ?? Rules.usual[name])[0] ?? "");
         return found;
     }
+
+    /*! The key for light or dark mode was pressed. */
+    signal darkPressed
+
+    GlobalShortcut { appid: "mgem"; name: "dark"; onPressed: shortcuts.darkPressed() }
 
     function read() {
         const found = Rules.read(file.text());
