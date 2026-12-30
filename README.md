@@ -8,12 +8,13 @@ learned since: windows can float, scroll in a strip or tile in a grid.
 It is at an early stage. There is a menu bar, a desktop with icons, and a file window,
 `mgem-files`, that shows folders and opens, renames, copies and moves files. Sticks,
 cards, discs and floppies have an icon on the desktop: open it to see what is on them, and
-right-click and choose Eject before you take them out. The Desk menu ejects them too, also
-all at once. A picture can be the wallpaper, in its own colours or in the theme's: choose
-it with a right-click in a file window, or with `mgem wallpaper`. The Control Panel sets
-the look, the windows, the pointer and the keyboard with its layouts. It also sets up the
-screens and which of them is the main one, with the desktop icons: a change goes back by
-itself unless it is kept. In a virtual machine the screen is as large as the machine's
+right-click and choose Eject before you take them out. The Desk menu, which opens from the
+stone at the left end of the menu bar, ejects them too, also all at once. A picture can be
+the wallpaper, in its own colours or in the theme's: choose it with a right-click in a file
+window, or with `mgem wallpaper`. The Control Panel sets the look, the windows, the pointer
+and the keyboard with its layouts. It also sets up the screens and which of them is the main
+one, with the desktop icons: a change goes back by itself unless it is kept. In a virtual
+machine the screen is as large as the machine's
 window, unless a size was chosen. With SPICE, as in virt-manager, that window can also
 share the clipboard and send files to it. Sound has the devices, the microphone, the
 volume of each program that plays, and how much a step of the wheel over the volume in the
@@ -468,13 +469,13 @@ Save as then offers `letter.copy.txt` for `letter.txt`.
 
 As on the Atari, the menus of a program are in the bar at the top while one of
 its windows is in use. `mgem-text` is the first to have them: File, Edit and
-View. Desk stays. The mode of the workspace and the title bars are at the end of
-the program's View. Click the desktop to get the desktop's own menus back. The
-right button in the window has the same items.
+View. The Desk menu, under the stone, stays. The mode of the workspace and the
+title bars are at the end of the program's View. Click the desktop to get the
+desktop's own menus back. The right button in the window has the same items.
 
 ## About
 
-The first line of Desk tells about the program whose window is in use, and about
+The first line of the Desk menu tells about the program whose window is in use, and about
 MGEM on the desktop: what it is for, the version and build, the author and the
 licence, and what it rests on. A program without menus of its own has only this
 line; the rest of the bar is the desktop's. Copy puts the name, version, build,

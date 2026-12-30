@@ -25,7 +25,7 @@ gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import GdkPixbuf
 picture = GdkPixbuf.Pixbuf.new_from_file("/tmp/bar.png")
 row, step, data = 14 * picture.get_rowstride(), picture.get_n_channels(), picture.get_pixels()
-print(*[name for name, x in (("Desk", 9), ("File", 66), ("View", 120)) if data[row + x * step] < 60])
+print(*[name for name, x in (("Desk", 9), ("File", 57), ("View", 111)) if data[row + x * step] < 60])
 PY
 }
 picture() { grim "/mgem/.project/tools/check/tmp-bar-$1.png" 2> /dev/null; }
@@ -40,6 +40,9 @@ menus() {
     picture view
     type -k Left
     check "the keyboard too" "$(lit)" File
+    type -k Left
+    check "also to the stone" "$(lit)" Desk
+    type -k Right
     click; click
     check "a click on the name closes it" "$(lit)" ""
     click; point 700 660; click

@@ -79,6 +79,27 @@ Item {
             compare(bar.titleAt(0), findChild(bar, "menu0"));
         }
 
+        // The stone stands for the desk's menu, which keeps its name and a target as wide as a word's.
+        function test_the_stone() {
+            const desk = findChild(bar, "menu0"), icon = desk.children.find(child => child.name === "mgem-symbolic");
+            verify(icon.visible);
+            compare(desk.Accessible.name, "Desk");
+            compare(desk.Accessible.role, Accessible.MenuItem);
+            verify(!desk.children.some(child => child.text === "Desk"), "no word");
+            verify(desk.width >= 30, desk.width);
+            compare(String(icon.ink), String(Theme.ink));
+            compare(findChild(bar, "menu1").text, "File");
+            mouseClick(desk, desk.width - 2, 5);
+            compare(scene.log.join(), "menu0 menu0");
+            compare(String(icon.ink), String(Theme.paper), "turned with its menu");
+            for (const size of [10, 20]) {
+                Theme.barFontSize = size;
+                waitForPolish(bar.Window.window);
+                verify(icon.size <= bar.lineHeight && desk.width >= 30, size);
+            }
+            Theme.barFontSize = Qt.binding(() => Theme.fontSize);
+        }
+
         function test_right_side() {
             verify(findChild(bar, "workspace1").lit);
             mouseClick(findChild(bar, "workspace2"));

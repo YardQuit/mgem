@@ -13,7 +13,10 @@ import Mgem.Toolkit
 Item {
     id: bar
 
-    /*! The names of the menus. */
+    /*!
+        The names of the menus. The first is the desk's: MGEM's stone stands for it, and the name is only said by a
+        screen reader.
+    */
     property list<string> menus
     /*! Position of the menu that is open, or -1. */
     property int open: -1
@@ -73,6 +76,7 @@ Item {
         property bool lit: false
         readonly property color ink: lit ? Theme.paper : Theme.ink
         property real space: 10
+        property real iconSize: bar.pixels.snap(Theme.barFontSize + 6)
 
         signal clicked
 
@@ -98,7 +102,7 @@ Item {
             x: bar.pixels.snap(cell.space)
             y: bar.pixels.snap((parent.height - height) / 2)
             name: cell.icon
-            size: bar.pixels.snap(Theme.barFontSize + 6)
+            size: cell.iconSize
             ratio: bar.pixels.ratio
             ink: cell.ink
         }
@@ -132,7 +136,11 @@ Item {
                 required property int index
                 required property string modelData
                 objectName: "menu" + index
-                text: modelData
+                text: index === 0 ? "" : modelData
+                icon: index === 0 ? "mgem-symbolic" : ""
+                // The stone is mostly room between its lines, so it is drawn larger than other signs.
+                iconSize: bar.pixels.snap(Theme.barFontSize + 10)
+                spoken: modelData
                 lit: bar.open === index
                 Accessible.role: Accessible.MenuItem
                 onClicked: bar.menuRequested(index, title)
