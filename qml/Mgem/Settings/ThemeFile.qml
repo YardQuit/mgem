@@ -12,9 +12,15 @@ Scope {
         (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/mgem/themes"
     readonly property string shippedFolder: "/usr/share/mgem/themes"
 
-    /*! Returns the theme with this id in its light or dark colours, as Look.theme returns it. */
+    /*!
+        Returns the theme with this id in its light or dark colours, as Look.theme returns it. One that is gone has
+        the usual colours.
+    */
     function read(id: string, dark: bool): var {
-        return Look.theme(textIn(ownFolder, id) || textIn(shippedFolder, id), dark);
+        const text = textIn(ownFolder, id) || textIn(shippedFolder, id);
+        if (text === "")
+            console.warn(`There is no theme "${id}".`);
+        return Look.theme(text || '{ "light": {}, "dark": {} }', dark);
     }
 
     function textIn(folder: string, id: string): string {

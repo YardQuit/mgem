@@ -34,6 +34,8 @@ echo '{ "deskColour": "#336699", "theme": "clay", "dark": true }' > ~/.config/mg
 check "it stays with another theme" "$(colour 1200 600)" "51 102 153"
 echo '{ "deskColour": "red" }' > ~/.config/mgem/settings.json; sleep 1
 check "what is no colour is the theme's" "$(colour 1200 600)" "79 195 107"
+echo '{ "theme": "gone", "dark": true }' > ~/.config/mgem/settings.json; sleep 1
+check "a theme that is gone has the usual colours, dark ones too" "$(colour 1200 600)" "31 74 44"
 echo '{}' > ~/.config/mgem/settings.json; sleep 0.5
 
 mgem-control > /tmp/control2.log 2>&1 & sleep 1.8

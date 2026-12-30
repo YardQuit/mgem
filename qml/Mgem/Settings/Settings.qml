@@ -69,7 +69,7 @@ Scope {
     function readTheme(values: var) {
         const id = values.theme, found = themes.read(id, values.dark);
         if (found.broken) {
-            console.warn(`The theme "${id}" is missing or not valid JSON.`);
+            console.warn(`The theme "${id}" is not valid JSON.`);
             return;
         }
         for (const problem of found.problems)
