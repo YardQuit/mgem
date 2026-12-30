@@ -7,7 +7,7 @@ import "Modes.js" as Rules
 
 /*!
     How the window of this program is to look in the mode of the workspace it is on.
-    For a program with one window.
+    For a program with one window, besides its dialogs.
 */
 Scope {
     id: windowMode
@@ -26,8 +26,14 @@ Scope {
     readonly property real corner: Rules.corner(mode, values)
 
     // Until the window is open, it is taken to open on the workspace in use.
-    readonly property var own: modes.running
-        ? Hyprland.toplevels.values.find(window => window.lastIpcObject?.pid === Quickshell.processId) ?? null : null
+    readonly property var own: {
+        if (!modes.running)
+            return null;
+        const ours = Hyprland.toplevels.values.filter(window => window.lastIpcObject?.pid === Quickshell.processId);
+        // hyprland/modes.lua gives the tag to dialogs. A rule of a person's own can give it to any window.
+        return ours.find(window => !(window.lastIpcObject.tags ?? []).some(tag => /^mgem-small\*?$/.test(tag))) ?? ours[0] ?? null;
+    }
+
 
     Modes { id: modes }
 
@@ -36,9 +42,24 @@ Scope {
         function onRawEvent(event) {
             // A window's process is told only when asked for, and so is its stack. hyprland/stacks.lua tells
             // when to ask, and the others are Hyprland's own, for keys of a person's own.
+            if (event.name === "openwindow" && !windowMode.own)
+                again.left = 10;
             if (event.name === "openwindow" && !windowMode.own || event.name === "custom" && event.data === "mgem-stacks"
                     || ["togglegroup", "moveintogroup", "moveoutofgroup"].includes(event.name))
                 Hyprland.refreshToplevels();
+        }
+    }
+
+    // Quickshell does not ask while an answer is on its way, which can be from before the window opened.
+    Timer {
+        id: again
+        property int left: 0
+        interval: 100
+        repeat: true
+        running: left > 0 && !windowMode.own
+        onTriggered: {
+            left--;
+            Hyprland.refreshToplevels();
         }
     }
 }
