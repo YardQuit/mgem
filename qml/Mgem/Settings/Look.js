@@ -56,7 +56,7 @@ const useRules = {
 };
 
 const settingRules = {
-    theme: { value: "st-green", form: themeId },
+    theme: { value: "green", form: themeId },
     dark: { value: false },
     deskColour: { value: "theme", form: deskColour },
     font: { value: "Cascadia Mono NF", form: plain },

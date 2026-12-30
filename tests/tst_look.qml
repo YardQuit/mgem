@@ -11,7 +11,7 @@ TestCase {
 
     function test_empty_settings_are_the_usual_ones() {
         const found = Look.settings("{}");
-        compare(found.values, { theme: "st-green", dark: false, font: "Cascadia Mono NF", fontSize: 14, barFont: "", barFontSize: 0, terminalFont: "",
+        compare(found.values, { theme: "green", dark: false, font: "Cascadia Mono NF", fontSize: 14, barFont: "", barFontSize: 0, terminalFont: "",
             terminalFontSize: 0, fixedFont: "", fixedFontSize: 0, documentFont: "", documentFontSize: 0, barHidden: "", background: [], corners: 9, shadow: 22,
             stripLayouts: [], stripUses: [],
             iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, stripWindows: 2, stripScreens: [], titleStyle: "lines", tiledTitleStyle: "ink", activeFrame: true, frameColour: "theme", otherFrames: "theme", stackActive: "theme", stackOther: "theme", deskColour: "theme", textWrap: true, textNumbers: true,
@@ -80,9 +80,9 @@ TestCase {
             { tag: "text for a number", key: "gap", given: "10", value: 10 },
             { tag: "no value", key: "gap", given: null, value: 10 },
             { tag: "text for yes or no", key: "dark", given: "yes", value: false },
-            { tag: "a path as a theme", key: "theme", given: "../../etc/passwd", value: "st-green" },
-            { tag: "an empty theme", key: "theme", given: "", value: "st-green" },
-            { tag: "a list as a theme", key: "theme", given: ["night"], value: "st-green" },
+            { tag: "a path as a theme", key: "theme", given: "../../etc/passwd", value: "green" },
+            { tag: "an empty theme", key: "theme", given: "", value: "green" },
+            { tag: "a list as a theme", key: "theme", given: ["night"], value: "green" },
             { tag: "a line break in a font", key: "font", given: "A\nB", value: "Cascadia Mono NF" },
             { tag: "a colour that is none", key: "frameColour", given: "red", value: "theme" },
             { tag: "a desk of ink", key: "deskColour", given: "ink", value: "theme" },
