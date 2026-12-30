@@ -74,6 +74,23 @@ Item {
         }
 
         // As in a strip of three windows, or a grid of four, on a small screen.
+        // Sliders and lists stop growing with the window, and a line of choices still has its room.
+        function test_wide() {
+            const slider = findChild(panel, "corners"), font = findChild(panel, "font");
+            panel.width = 1200;
+            waitForPolish(panel.Window.window);
+            const widths = [slider.width, font.width];
+            panel.width = 3000;
+            waitForPolish(panel.Window.window);
+            compare([slider.width, font.width], widths);
+            verify(slider.width >= 300 && font.width <= Theme.fontSize * 46, widths);
+            verify(slider.parent.width >= panel.widest - Theme.fontSize * 10 - 10, "room for the widest line");
+            panel.width = 640;
+            waitForPolish(panel.Window.window);
+            verify(slider.width < widths[0], "a small window has them as wide as there is room for");
+            panel.width = Qt.binding(() => panel.implicitWidth);
+        }
+
         function test_narrow() {
             const width = panel.implicitWidth, height = panel.implicitHeight;
             for (const narrow of [600, 400]) {

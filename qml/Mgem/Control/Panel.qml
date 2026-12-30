@@ -451,7 +451,8 @@ Item {
         Column {
             id: place
             y: 18
-            width: pane.width - panel.margin
+            // On a wide screen a slider or a list as wide as the window would be hard to use, and a text hard to read.
+            width: Math.min(pane.width - panel.margin, Math.max(panel.widest, panel.pixels.snap(Theme.fontSize * 46)))
             spacing: panel.pixels.snap(28)
 
             LookPage {
