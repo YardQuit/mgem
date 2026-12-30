@@ -1775,6 +1775,7 @@ FrameWindow {
 
     Signer {
         id: signer
+        parentWindow: win
         // The lines of text of the signature that is being made.
         property var lines: []
         ask: (request, then) => win.askWorking(request, then)

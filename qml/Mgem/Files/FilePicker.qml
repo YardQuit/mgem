@@ -7,6 +7,9 @@ import "Listing.js" as Listing
 FrameWindow {
     id: win
 
+    // It can be made larger, and without a window that it belongs to it would be laid out as a program's own.
+    required parentWindow
+
     /*! The folder that is shown, as a URI. */
     property string folder: places.home
     /*! Whether a name can be typed, for a file that need not be there. */

@@ -15,6 +15,8 @@ Scope {
 
     /*! Asks read.py something, a function of the request and of what takes the answer. */
     required property var ask
+    /*! The window that its own belong to. */
+    required property var parentWindow
     /*! Whether one of its windows is open. */
     readonly property bool open: picker.visible || locked.visible || shown.visible
 
@@ -58,6 +60,7 @@ Scope {
 
     FilePicker {
         id: picker
+        parentWindow: signer.parentWindow
         onChosen: uri => {
             signer.path = Listing.pathOf(uri);
             if (signer.path === "")

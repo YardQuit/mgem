@@ -299,6 +299,7 @@ ListWindow {
     Keeper { id: sshKeeper; script: "ssh.py" }
 
     FilePicker {
+        parentWindow: win
         id: opening
         property string kind: "gpg"
         title: Actions.free[kind + ":look"].title
@@ -306,6 +307,7 @@ ListWindow {
     }
 
     FilePicker {
+        parentWindow: win
         id: saving
         property string action
         property var key: null

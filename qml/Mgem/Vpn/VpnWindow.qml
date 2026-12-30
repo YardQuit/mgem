@@ -259,6 +259,7 @@ ListWindow {
     onInUseChanged: if (inUse && vpns.tailscale !== "") vpns.ask("exit", {}, () => {})
 
     FilePicker {
+        parentWindow: win
         id: part
         title: qsTr("Choose a file for a VPN")
         onChosen: uri => {
@@ -270,6 +271,7 @@ ListWindow {
     }
 
     FilePicker {
+        parentWindow: win
         id: opening
         title: qsTr("Choose a file for a VPN")
         onChosen: uri => win.ask("look", { path: Listing.pathOf(uri) }, answer => adding.about(answer))
