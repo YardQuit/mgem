@@ -46,7 +46,7 @@ ListWindow {
 
     readonly property var titles: ({
         terminal: qsTr("New terminal"), launch: qsTr("Start a program by its name"), programs: qsTr("All programs"),
-        files: qsTr("New file window"), control: qsTr("Control Panel"),
+        files: qsTr("New file window"), control: qsTr("Control Panel"), notices: qsTr("Notices"),
         close: qsTr("Close the window"), mode: qsTr("Next mode: desktop, strip, grid"), titles: qsTr("Show or hide title bars"),
         share: qsTr("Same width in Strip, or those of the layout"),
         dark: qsTr("Light or dark mode"),
@@ -272,7 +272,7 @@ ListWindow {
                 : chosen.kind === "file" ? qsTr("It is in ~/.config/mgem/hyprland.lua, and is changed there.")
                 : chosen.kind === "fixed" ? qsTr("It stays as it is.")
                 : chosen.kind === "own" ? Listing.shown(chosen.command)
-                : chosen.changed ? qsTr("Usually: %1").arg(spokenAll(ShortcutRules.usual[chosen.name]))
+                : chosen.changed ? qsTr("Usually: %1").arg(spokenAll(ShortcutRules.usual[chosen.name]) || qsTr("None"))
                 : chosen.keys.length > 1 ? qsTr("Click a key, or press Left or Right, to mark it.") : "")
         asked: step === "command" ? qsTr("Command") : ""
         actions: step === "keys" || step === "program" ? [{ id: "back", name: qsTr("Cancel") }]

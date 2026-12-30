@@ -32,6 +32,7 @@ local actions = {
     programs = { run("mgem-programs") },
     files = { run("mgem-files") },
     control = { run("mgem-control") },
+    notices = { run("mgem-notices") },
     close = { hl.dsp.window.close() },
     mode = { function() mgem.next() end },
     titles = { run("mgem titles") },
@@ -56,6 +57,9 @@ local actions = {
     brighter = { run(light .. "5%+"), { locked = true, repeating = true } },
     darker = { run(light .. "5%-"), { locked = true, repeating = true } },
 }
+
+-- It has none until the person gives it one.
+keys.usual.notices = {}
 
 local steps = { left = { -40, 0 }, right = { 40, 0 }, up = { 0, -40 }, down = { 0, 40 } }
 -- Each has a letter beside its arrow, as in vi.

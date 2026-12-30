@@ -84,6 +84,13 @@ TestCase {
         compare([again.keys.focus_left, again.own[0].keys], [[], []], "no keys stay none");
     }
 
+    function test_one_without_usual_keys() {
+        compare(Rules.usual.notices, []);
+        const saved = Rules.assigned(Rules.read(""), "notices", ["SUPER + N"]);
+        compare(saved.keys, { notices: ["SUPER + N"] });
+        compare(Rules.assigned(saved, "notices", []).keys, {});
+    }
+
     function test_new_usual_keys_take_nothing_away() {
         const found = Rules.read(JSON.stringify({ keys: { files: "SUPER + L" }, own: [{ keys: "SUPER + H", command: "mine" }] }));
         compare(found.keys, { files: ["SUPER + L"], focus_left: ["SUPER + left"], focus_right: ["SUPER + right"] });

@@ -22,7 +22,7 @@ const limit = 6;
  */
 const usual = Object.assign(single({
     terminal: "SUPER + Return", launch: "SUPER + Space", programs: "SUPER + A", files: "SUPER + F",
-    control: "SUPER + C",
+    control: "SUPER + C", notices: "",
     close: "SUPER + Q", mode: "SUPER + M", titles: "SUPER + B", share: "SUPER + W",
     dark: "SUPER + D",
     stack: "SUPER + S", stack_previous: "ALT + H", stack_next: "ALT + L",
@@ -34,7 +34,8 @@ const usual = Object.assign(single({
     family("send", "SUPER + SHIFT", numbers));
 
 function single(keys) {
-    return Object.keys(keys).reduce((all, name) => Object.assign(all, { [name]: [keys[name]] }), {});
+    return Object.keys(keys).reduce((all, name) =>
+        Object.assign(all, { [name]: keys[name] === "" ? [] : [keys[name]] }), {});
 }
 
 // Shortcuts of one kind: `last` has the keys for the end of each name.
