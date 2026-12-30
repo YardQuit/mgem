@@ -172,10 +172,10 @@ print(library.crypt(b"long enough", sys.argv[1].encode()).decode() == sys.argv[1
     type "Bo" -k Return; type -k Return; type "long enough" -k Return; type "long enough" -k Return
     main; sleep 0.4; type "dial" -k Return; main; sleep 1; picture users-refused
     check "groups that were refused are asked for once" "$(grep -c user-groups "$state/told")" 1
-    # The words of the window: their first line is as long as this sentence.
+    # The words of the window, in red: their first line is as long as this sentence.
     grim -g "$((x + 18)),$((y + 380)) 460x20" -t ppm "$state/words.ppm"
     check "and the window says so" "$(tail -c $((460 * 20 * 3)) "$state/words.ppm" | od -An -v -tu1 -w3 |
-        awk '$1 < 100 && (NR - 1) % 460 > 300 {found = 1} END {print found + 0}')" 1 ;;
+        awk '$1 > 150 && $2 < 100 && (NR - 1) % 460 > 300 {found = 1} END {print found + 0}')" 1 ;;
 leaving)
     top=45
     touch "$state/slow" "$state/no-groups"; row 2
