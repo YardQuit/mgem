@@ -46,7 +46,7 @@ if [ "$1" = page ]; then
     mgem-control > "$state/control.log" 2>&1 &
     sleep 2.5
     place_panel
-    point 380 238; click; sleep 0.5
+    point 380 310; click; sleep 0.5
     point 667 164; click; sleep 1
     type "open sesame" -k Return; sleep 0.5
     reader "SCAN a"; reader "RETRY 1"; reader "SCAN a"
