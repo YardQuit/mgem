@@ -3,9 +3,11 @@
 //
 // A drawing is SVG markup. Shapes are paper with an ink outline unless they say
 // otherwise; the words @ink, @paper, @accent and @onaccent stand for the theme's
-// colours. Names follow the freedesktop icon naming specification and the
+// colours, and @mark for a line drawn over the accent: the ink, or the paper where
+// the accent is too close to the ink for it to be seen. Names follow the freedesktop icon naming specification and the
 // shared MIME database where these have one.
 .pragma library
+.import "Contrast.js" as Contrast
 
 const folder = '<path d="M2.5 18V6.5q0-1.5 1.5-1.5h4.6l2.2 2.3H20q1.5 0 1.5 1.5V18q0 1.5-1.5 1.5H4q-1.5 0-1.5-1.5z" fill="@accent"/>';
 const panel = '<path d="M4 4.5h16q1.5 0 1.5 1.5v12q0 1.5-1.5 1.5H4q-1.5 0-1.5-1.5V6q0-1.5 1.5-1.5z"/>';
@@ -36,15 +38,15 @@ const papers = new Map(Object.entries({
 }));
 
 const drawings = new Map(Object.entries({
-    "folder": folder + '<path d="M2.5 10.7h19"/>',
-    "folder-code": folder + '<path d="M9.8 10.8L7.3 13.3l2.5 2.5M14.2 10.8l2.5 2.5-2.5 2.5" fill="none"/>',
+    "folder": folder + '<path d="M2.5 10.7h19" stroke="@mark"/>',
+    "folder-code": folder + '<path d="M9.8 10.8L7.3 13.3l2.5 2.5M14.2 10.8l2.5 2.5-2.5 2.5" fill="none" stroke="@mark"/>',
     "folder-documents": folder + '<path d="M9 9.8h6v7H9z"/><path d="M10.7 12.2h2.6M10.7 14.4h2.6" fill="none"/>',
-    "folder-download": folder + '<path d="M12 10v5.5M9.5 13.2l2.5 2.5 2.5-2.5" fill="none"/>',
+    "folder-download": folder + '<path d="M12 10v5.5M9.5 13.2l2.5 2.5 2.5-2.5" fill="none" stroke="@mark"/>',
     "folder-favorites": folder + '<path d="M12 9.8l1.1 2.3 2.5.3-1.8 1.8.4 2.5-2.2-1.2-2.2 1.2.4-2.5-1.8-1.8 2.5-.3z"/>',
-    "folder-music": folder + '<path d="M10.3 16.2v-5l4-1v5" fill="none"/><circle cx="9.2" cy="16.2" r="1.1"/><circle cx="13.2" cy="15.2" r="1.1"/>',
-    "folder-pictures": folder + '<path d="M7.5 16.5l3-3.5 2.5 2.5 1.5-1.5 2.5 2.5" fill="none"/><circle cx="14.5" cy="11" r=".9"/>',
+    "folder-music": folder + '<path d="M10.3 16.2v-5l4-1v5" fill="none" stroke="@mark"/><circle cx="9.2" cy="16.2" r="1.1"/><circle cx="13.2" cy="15.2" r="1.1"/>',
+    "folder-pictures": folder + '<path d="M7.5 16.5l3-3.5 2.5 2.5 1.5-1.5 2.5 2.5" fill="none" stroke="@mark"/><circle cx="14.5" cy="11" r=".9"/>',
     "folder-videos": folder + '<path d="M10 10l5.2 3.3-5.2 3.3z"/>',
-    "user-home": folder + '<path d="M8.5 13.4L12 10l3.5 3.4M9.5 12.6v4.2h5v-4.2" fill="none"/>',
+    "user-home": folder + '<path d="M8.5 13.4L12 10l3.5 3.4M9.5 12.6v4.2h5v-4.2" fill="none" stroke="@mark"/>',
 
     "application-epub+zip": '<path d="M12 6.5Q9 4.5 3 4.8v13.4q6-.3 9 1.8 3-2.1 9-1.8V4.8q-6-.3-9 1.7z"/><path d="M12 6.5V20" fill="none"/><path d="M15.5 5v6l1.5-1.2 1.5 1.2V4.8z" fill="@accent"/>',
     "application-x-cd-image": disc,
@@ -80,7 +82,7 @@ const drawings = new Map(Object.entries({
         + '<path d="M15.6 8.3q.3 2.6 2.9 4.9 2.5 2.2 2.5 4.2a4.8 4.1 0 0 1-9.6 0q0-2.2 1.7-3.6.2 1.3 1.3 1.7-.4-4 1.2-7.2z" fill="@accent"/>',
     "preferences-system": '<rect x="2.5" y="3.5" width="19" height="17" rx="1.5"/><path d="M5.5 7.5h13M5.5 12h13M5.5 16.5h13" fill="none"/>'
         + '<path d="M13.5 6h2.5v3h-2.5zM7.5 10.5H10v3H7.5zM11.5 15H14v3h-2.5z" fill="@accent"/>',
-    "preferences-system-bluetooth": '<rect x="5" y="2.5" width="14" height="19" rx="7" fill="@accent"/><path d="M8.6 8.8l6.4 6.4-3 3V5.8l3 3-6.4 6.4" fill="none"/>',
+    "preferences-system-bluetooth": '<rect x="5" y="2.5" width="14" height="19" rx="7" fill="@accent"/><path d="M8.6 8.8l6.4 6.4-3 3V5.8l3 3-6.4 6.4" fill="none" stroke="@mark"/>',
     "preferences-system-windows": '<rect x="2.5" y="4.5" width="19" height="15" rx="1.5"/><path d="M10 4.5h5v15h-5z" fill="@accent"/><path d="M2.5 8.5h19" fill="none"/>',
     "preferences-system-login": '<path d="M14 16.5v4M9.5 20.5h9" fill="none"/><rect x="6.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M15.5 13h3.5" fill="none"/>'
         + '<path d="M2 8.3h6V5.5l5.2 4.5L8 14.5v-2.8H2z" fill="@accent"/>',
@@ -159,5 +161,6 @@ function svg(name, pixels, sheets, emblem, colours) {
     const inside = (drawings.get(drawn) ?? sheet(papers.get(drawn) ?? papers.get("unknown"), sheets)) + (emblems.get(emblem) ?? "");
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${pixels}" height="${pixels}" viewBox="0 0 24 24">`
         + `<g transform="translate(${shift} ${shift})" fill="@paper" stroke="@ink" stroke-width="${line / unit}" stroke-linejoin="round" stroke-linecap="round">${inside}</g></svg>`
-            .replace(/@(\w+)/g, (word, colour) => colours[colour]);
+            .replace(/@(\w+)/g, (word, colour) => colour !== "mark" ? colours[colour]
+            : Contrast.contrast(colours.ink, colours.accent) < 2 ? colours.paper : colours.ink);
 }

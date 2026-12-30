@@ -64,6 +64,20 @@ TestCase {
         compare(new Set(drawn.map(name => markup(name, 48, 2, ""))).size, drawn.length);
     }
 
+    function test_lines_on_the_accent_stay_visible_data() {
+        const marked = ["folder", "folder-code", "folder-download", "folder-music", "folder-pictures", "user-home",
+            "preferences-system-bluetooth"];
+        return marked.map(name => ({ tag: name, name: name }));
+    }
+
+    // On an accent like the ink they are drawn in the paper, and on any other in the ink.
+    function test_lines_on_the_accent_stay_visible(row) {
+        const drawn = accent => Drawings.svg(row.name, 48, 2, "",
+            { ink: "#000000", paper: "#ffffff", accent: accent, onaccent: "#123456" });
+        verify(drawn("#000000").includes('stroke="#ffffff"'), "black on black");
+        verify(!drawn("#35a152").includes('stroke="#ffffff"'));
+    }
+
     function test_every_program_has_the_accent() {
         for (const [command, program] of Object.entries(Catalogue.programs))
             verify(markup(program.icon, 48, 2, "").includes("#000003"), command);
@@ -76,6 +90,12 @@ TestCase {
         icon.picture = Qt.resolvedUrl("icon.svg").toString();
         compare(icon.source.toString(), icon.picture);
         tryCompare(icon, "status", Image.Ready);
+    }
+
+    function test_marks_stand_out_from_a_light_accent_in_the_dark() {
+        const home = accent => Drawings.svg("user-home", 48, 2, "", { ink: "#e6ebe7", paper: "#080d15", accent, onaccent: "#000004" });
+        verify(home("#d2a8ff").includes('stroke="#080d15"'));
+        verify(home("#3fa662").includes('fill="none" stroke="#e6ebe7"'), "the theme's own looks as it did");
     }
 
     // The square cuts off what goes beyond it.

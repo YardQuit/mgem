@@ -27,6 +27,12 @@ const styles = {
     plain: "paper ink ink:"
 };
 
+// A bar in an accent that can hardly be told from the paper has a line above and below, or the window in use
+// would look like the others.
+function description(name, faint) {
+    return faint && name === "accent" ? styles[name] + " line 0 0, line 12 0" : styles[name];
+}
+
 /** Returns the names of all styles. */
 function names() {
     return Object.keys(styles);
@@ -40,20 +46,21 @@ function colours(name) {
 
 /**
  * Returns a style as mgem-frame takes it. It knows paper and ink; the other colours are put in from
- * `colours`, which has \c accent, \c accentInk and \c frame as #rrggbb.
+ * `colours`, which has \c accent, \c accentInk and \c frame as #rrggbb, and \c accentFaint as Look.dressed has it.
  */
 function described(name, colours) {
-    return styles[name].replace(/\b(accent|accentInk|frame)\b/g, word => colours[word].slice(1));
+    return description(name, colours.accentFaint).replace(/\b(accent|accentInk|frame)\b/g, word => colours[word].slice(1));
 }
 
 /**
  * Returns the pattern of a style in pixels of a screen with this `ratio`: its `height`, the `lines`
  * from side to side, each with `y` and `height`, and the `tile` that is repeated beside itself, or null.
- * A tile has a `width` and `boxes` with `x`, `y`, `width` and `height`.
+ * A tile has a `width` and `boxes` with `x`, `y`, `width` and `height`. With `faint` the accent can hardly be told
+ * from the paper.
  */
-function pattern(name, ratio) {
+function pattern(name, ratio, faint) {
     const line = Math.max(1, Math.floor(ratio)), room = Math.round(12 * ratio);
-    const parts = styles[name].split(":")[1].split(",").map(part => part.trim().split(" "));
+    const parts = description(name, faint).split(":")[1].split(",").map(part => part.trim().split(" "));
     const all = word => parts.filter(part => part[0] === word).map(part => part.slice(1).map(Number));
     const [[step, steps] = [0, 0]] = all("across"), [[rise, rises] = [0, 0]] = all("down");
     // Not less than a pixel, on a screen where everything is made smaller.

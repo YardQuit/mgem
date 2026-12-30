@@ -2,6 +2,7 @@
 import QtQuick
 import QtTest
 import Mgem.Programs
+import Mgem.Toolkit
 import Mgem.Settings
 
 TestCase {
@@ -12,7 +13,7 @@ TestCase {
 
     function test_colours() {
         compare(Colours.mix("#000000", "#ff8000", 0.5), "#804000");
-        compare(Colours.contrast("#ffffff", "#000000"), 21);
+        compare(Contrast.contrast("#ffffff", "#000000"), 21);
         verify(Colours.isDark(night));
         verify(!Colours.isDark(day));
     }
@@ -32,7 +33,7 @@ TestCase {
         found.forEach((colour, i) => {
             verify(/^#[0-9a-f]{6}$/.test(colour), colour);
             if (i > 0)
-                verify(Colours.contrast(colour, row.colours.paper) >= 4.5, `${i}: ${colour}`);
+                verify(Contrast.contrast(colour, row.colours.paper) >= 4.5, `${i}: ${colour}`);
         });
     }
 

@@ -23,7 +23,7 @@ Item {
     /*! Colour of the marks on the bar. */
     readonly property color front: focused ? Theme[colours.front] : Theme.ink
 
-    readonly property var pattern: Titles.pattern(style, pixels.ratio)
+    readonly property var pattern: Titles.pattern(style, pixels.ratio, Theme.accentFaint)
     readonly property color pen: Theme[colours.pen]
 
     implicitHeight: pattern.height / pixels.ratio

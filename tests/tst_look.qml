@@ -4,6 +4,7 @@ import QtTest
 import Mgem.Hyprland
 import Mgem.Programs
 import Mgem.Settings
+import Mgem.Toolkit
 
 TestCase {
     name: "Look"
@@ -14,7 +15,7 @@ TestCase {
         compare(found.values, { theme: "green", dark: false, font: "Cascadia Mono NF", fontSize: 14, barFont: "", barFontSize: 0, terminalFont: "",
             terminalFontSize: 0, fixedFont: "", fixedFontSize: 0, documentFont: "", documentFontSize: 0, barHidden: "", background: [], corners: 9, shadow: 22,
             stripLayouts: [], stripUses: [],
-            iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, stripWindows: 2, stripScreens: [], titleStyle: "lines", tiledTitleStyle: "ink", activeFrame: true, frameColour: "theme", otherFrames: "theme", stackActive: "theme", stackOther: "theme", deskColour: "theme", textWrap: true, textNumbers: true,
+            iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, stripWindows: 2, stripScreens: [], titleStyle: "lines", tiledTitleStyle: "ink", activeFrame: true, frameColour: "theme", otherFrames: "theme", stackActive: "theme", stackOther: "theme", deskColour: "theme", accentColour: "theme", textWrap: true, textNumbers: true,
             frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", fileOrder: "name", oneClick: false, clickFocus: true, browserTitle: true, ownClose: true, dimOthers: 0, volumeStep: 2, pointerSpeed: 0,
             pointerAcceleration: true, leftHanded: false, pointers: [], hidePointer: 0, hidePointerTyping: false, mouseNatural: false,
             padNatural: true, padTap: true, padDrag: true, padDragLock: false, padOffTyping: true, repeatDelay: 600,
@@ -198,6 +199,50 @@ TestCase {
         compare(colours.desk, "#123456");
     }
 
+    function test_accent_of_ones_own_data() {
+        const rows = [];
+        for (const [name, accent] of [["light yellow", "#fff3a0"], ["dark blue", "#0b1a5c"], ["white", "#ffffff"],
+                ["black", "#000000"]])
+            for (const dark of [false, true])
+                rows.push({ tag: name + (dark ? ", dark" : ", light"), accent: accent, dark: dark,
+                    faint: dark ? name === "black" || name === "dark blue" : name === "white" || name === "light yellow" });
+        return rows;
+    }
+
+    function test_accent_of_ones_own(row) {
+        const theme = Look.theme("{}", row.dark).values;
+        const found = Look.dressed(theme, Look.settings(JSON.stringify({ accentColour: row.accent })).values);
+        compare(found.accent, row.accent);
+        compare(found.accentInk, Contrast.readableOn(row.accent, theme));
+        verify(Contrast.contrast(found.accentInk, row.accent) >= 3, "it is read on it");
+        compare(found.accentFaint, row.faint);
+        compare(found.paper, theme.paper);
+    }
+
+    function test_accent_of_the_theme_is_left_alone() {
+        const theme = Look.theme('{"light": {"accent": "#abcdef", "accentInk": "#123456"}}', false).values;
+        const found = Look.dressed(theme, Look.settings("{}").values);
+        compare([found.accent, found.accentInk], ["#abcdef", "#123456"]);
+        const wrong = Look.settings('{"accentColour": "ink"}');
+        compare(wrong.values.accentColour, "theme");
+        compare(wrong.problems.length, 1);
+    }
+
+    function test_accent_reaches_other_programs() {
+        const values = Look.settings('{"accentColour": "#fff3a0", "tiledTitleStyle": "accent"}').values;
+        const colours = Look.dressed(Look.theme("{}", false).values, values);
+        verify(Gtk.css(4, values, colours).includes("@define-color accent_bg_color #fff3a0;"));
+        const filled = css => /progressbar progress \{([^}]*)\}/.exec(css.replace(/:not\(#mgem\)/g, ""))[1].replace(/\s+/g, " ");
+        compare(filled(Gtk.css(4, values, colours)),
+            " background: #fff3a0; border: 1px solid #000000; margin: 0; min-height: 4px; ", "a faint one has a line");
+        const usual = Look.dressed(Look.theme("{}", false).values, Look.settings("{}").values);
+        compare(filled(Gtk.css(4, values, usual)), " background: #35a152; border: none; ");
+        verify(Icons.files({ sheets: 2 }, colours).some(file => file.text.includes("#fff3a0")));
+        verify(Kitty.config(values, colours, "/own").includes("url_color " + Colours.readable("#fff3a0", colours, 4.5)));
+        const hyprland = Config.look(values, colours, computer);
+        verify(hyprland.includes('"fff3a0 000000 ink: line 0 0, line 12 0"'), hyprland);
+    }
+
     function test_frame_colours_data() {
         return [
             { tag: "the active one", setting: "frameColour", name: "frame", usual: "123456" },
@@ -236,8 +281,8 @@ TestCase {
     }
 
     function test_what_is_read_on_a_colour(data) {
-        compare(Colours.readableOn(data.colour, Look.theme("{}", false).values), data.usual);
-        compare(Colours.readableOn(data.colour, Look.theme("{}", true).values), data.dark);
+        compare(Contrast.readableOn(data.colour, Look.theme("{}", false).values), data.usual);
+        compare(Contrast.readableOn(data.colour, Look.theme("{}", true).values), data.dark);
     }
 
     function test_title_styles_for_hyprland() {

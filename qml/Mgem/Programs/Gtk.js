@@ -2,6 +2,7 @@
 // A theme for GTK 3 and GTK 4, made from the settings. Qt programs take their
 // colours from the GTK 3 one.
 .pragma library
+.import Mgem.Toolkit as Toolkit
 .import "Colours.js" as Colours
 
 const sources = {
@@ -22,7 +23,10 @@ function weighty(rules) {
 function css(version, values, colours) {
     const { paper, ink, accent, accentInk, dim } = colours;
     const line = `1px solid ${ink}`, thin = `1px solid ${Colours.mix(paper, ink, 0.25)}`;
-    const radius = Math.min(6, values.corners);
+    const radius = Math.min(6, values.corners), trough = Colours.mix(paper, ink, 0.25);
+    // Without a line, how far a bar is filled could not be seen with an accent close to what is around it.
+    // GTK's own theme puts the filled part over the trough's border, where the trough would cut the line off.
+    const edged = Toolkit.Contrast.faint(accent, paper) || Toolkit.Contrast.faint(accent, trough);
     const popups = version === 3 ? "menu, .menu, .context-menu, popover.background" : "popover > contents";
     const items = version === 3 ? "menuitem" : "popover modelbutton";
     // Names that programs, and Qt, look colours up by.
@@ -103,8 +107,11 @@ check:checked, radio:checked, check:indeterminate { background: ${ink}; color: $
 switch { background: ${paper}; border: ${line}; }
 switch:checked { background: ${accent}; }
 switch slider, scale slider { background: ${paper}; border: ${line}; box-shadow: none; }
-scale trough, progressbar trough { background: ${Colours.mix(paper, ink, 0.25)}; border: none; }
-scale highlight, progressbar progress { background: ${accent}; border: none; }
+scale trough, progressbar trough { background: ${trough}; border: none;${edged ? " min-height: 6px;" : ""} }
+scale highlight, progressbar progress {
+    background: ${accent};
+    border: ${edged ? `${line}; margin: 0; min-height: 4px` : "none"};
+}
 
 scrollbar { background: ${paper}; border: none; }
 scrollbar slider { background: ${ink}; border-radius: 8px; }

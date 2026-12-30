@@ -13,7 +13,7 @@ SettingLine {
     readonly property var names: ({
         lines: qsTr("Lines"), fine: qsTr("Fine lines"), bars: qsTr("Bars"), double: qsTr("Two lines"),
         slanted: qsTr("Slanted"), crossed: qsTr("Crossed"), dots: qsTr("Dots"), bricks: qsTr("Bricks"),
-        coloured: qsTr("Coloured"), ink: qsTr("Ink"), accent: qsTr("Theme"), plain: qsTr("Plain")
+        coloured: qsTr("Coloured"), ink: qsTr("Ink"), accent: qsTr("Accent"), plain: qsTr("Plain")
     })
 
     height: pictures.y + pictures.height

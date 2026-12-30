@@ -9,7 +9,7 @@
 const colour = /^#[0-9a-fA-F]{6}$/;
 const frameColour = /^(theme|ink|#[0-9a-fA-F]{6})$/;
 const otherFrames = /^(theme|ink|none|#[0-9a-fA-F]{6})$/;
-const deskColour = /^(theme|#[0-9a-fA-F]{6})$/;
+const themeOrOwn = /^(theme|#[0-9a-fA-F]{6})$/;
 // Parts of the menu bar: MGEM's by a word, an applet by "applet:" and the name of its folder.
 const barParts = /^(([a-z]+|applet:[A-Za-z0-9._-]+)(,(?=.)|$))*$/;
 const themeId = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -58,7 +58,8 @@ const useRules = {
 const settingRules = {
     theme: { value: "green", form: themeId },
     dark: { value: false },
-    deskColour: { value: "theme", form: deskColour },
+    deskColour: { value: "theme", form: themeOrOwn },
+    accentColour: { value: "theme", form: themeOrOwn },
     font: { value: "Cascadia Mono NF", form: plain },
     fontSize: { value: 14, from: 10, to: 20 },
     // The menu bar, terminals and programs that want a fixed width go by the two above unless these say otherwise.
@@ -278,17 +279,29 @@ function theme(text, dark) {
 }
 
 /**
- * Returns the colour that `choice` stands for in a theme, as a value of `setting`: deskColour,
+ * Returns the colour that `choice` stands for in a theme, as a value of `setting`: deskColour, accentColour,
  * frameColour, otherFrames, stackActive or stackOther. For "none" it is one that lets everything through.
  */
 function colourOf(setting, choice, colours) {
-    const usual = { deskColour: "desk", frameColour: "frame", otherFrames: "dim", stackActive: "paper", stackOther: "paper" }[setting];
+    const usual = { deskColour: "desk", accentColour: "accent", frameColour: "frame", otherFrames: "dim", stackActive: "paper", stackOther: "paper" }[setting];
     return { theme: colours[usual], ink: colours.ink, none: "#00000000" }[choice] ?? choice;
 }
 
-/** Returns a theme's colours, as `theme` has them, with what the settings put in their place. */
+/**
+ * Returns a theme's colours, as `theme` has them, with what the settings put in their place. On an accent of one's
+ * own, names and marks are in the ink or the paper. `accentFaint` says that the accent can hardly be told from the
+ * paper, so that what it fills needs a line of its own.
+ */
 function dressed(colours, values) {
-    return values.deskColour === "theme" ? colours : Object.assign({}, colours, { desk: values.deskColour });
+    const found = Object.assign({}, colours);
+    if (values.deskColour !== "theme")
+        found.desk = values.deskColour;
+    if (values.accentColour !== "theme") {
+        found.accent = values.accentColour;
+        found.accentInk = Toolkit.Contrast.readableOn(found.accent, found);
+    }
+    found.accentFaint = Toolkit.Contrast.faint(found.accent, found.paper);
+    return found;
 }
 
 /** Returns the limits, `from` and `to`, of a setting that is a number. With `off` it can be 0 as well. */

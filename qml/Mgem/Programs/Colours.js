@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Works out more colours from the few a theme has. Colours are "#rrggbb".
 .pragma library
+.import Mgem.Toolkit as Toolkit
 
 function parts(colour) {
     return [1, 3, 5].map(at => parseInt(colour.slice(at, at + 2), 16));
@@ -12,34 +13,16 @@ function mix(first, second, share) {
     return "#" + a.map((value, i) => Math.round(value + (b[i] - value) * share).toString(16).padStart(2, "0")).join("");
 }
 
-// How light a colour looks, from 0 to 1, as the web's accessibility rules (WCAG) have it.
-function lightness(colour) {
-    const [red, green, blue] = parts(colour).map(value => value / 255)
-        .map(value => value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4));
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-}
-
-/** Returns how well one colour can be read on another, from 1 to 21. */
-function contrast(first, second) {
-    const a = lightness(first) + 0.05, b = lightness(second) + 0.05;
-    return Math.max(a, b) / Math.min(a, b);
-}
-
-/** Returns the ink or the paper of a theme, whichever is easier to read on a colour. */
-function readableOn(colour, colours) {
-    return contrast(colours.ink, colour) >= contrast(colours.paper, colour) ? colours.ink : colours.paper;
-}
-
 /** Whether these are the colours of a dark theme. */
 function isDark(colours) {
-    return lightness(colours.paper) < lightness(colours.ink);
+    return Toolkit.Contrast.lightness(colours.paper) < Toolkit.Contrast.lightness(colours.ink);
 }
 
 /** Returns the colour, moved towards the ink as far as text on the paper needs. */
 function readable(colour, colours, wanted) {
     for (let share = 0; share < 1; share += 0.05) {
         const found = mix(colour, colours.ink, share);
-        if (contrast(found, colours.paper) >= wanted)
+        if (Toolkit.Contrast.contrast(found, colours.paper) >= wanted)
             return found;
     }
     return colours.ink;

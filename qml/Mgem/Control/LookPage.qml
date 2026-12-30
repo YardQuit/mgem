@@ -42,6 +42,22 @@ Page {
         }
     }
 
+    SettingColour {
+        page: page
+        label: qsTr("Accent colour")
+        words: qsTr("highlight")
+        setting: "accentColour"
+        choices: [
+            { name: qsTr("The theme's colour"), value: "theme",
+                colour: page.themes.find(theme => theme.id === page.values.theme)?.accent ?? Theme.accent },
+            { name: qsTr("Blue"), value: "#2f6bff", colour: "#2f6bff" },
+            { name: qsTr("Purple"), value: "#8e5cd9", colour: "#8e5cd9" },
+            { name: qsTr("Red"), value: "#d6336c", colour: "#d6336c" },
+            { name: qsTr("Orange"), value: "#e8730c", colour: "#e8730c" },
+            { name: qsTr("Yellow"), value: "#f2b705", colour: "#f2b705" }
+        ]
+    }
+
     SettingChoice {
         page: page
         label: qsTr("Mode")

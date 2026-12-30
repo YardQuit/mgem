@@ -31,7 +31,7 @@ function look(values, colours, computer) {
     const fill = (name, setting) => {
         const own = values[setting] === "theme" ? null : Settings.Look.colourOf(setting, values[setting], colours);
         const given = value => own ? `"${value.slice(1)}ff"` : `"00000000"`;
-        return [[name, given(own)], [`${name}_ink`, given(own && Programs.Colours.readableOn(own, colours))]];
+        return [[name, given(own)], [`${name}_ink`, given(own && Toolkit.Contrast.readableOn(own, colours))]];
     };
     const rows = [
         ["paper", colour(colours.paper)], ["ink", colour(colours.ink)], ["desk", colour(colours.desk)], ["dim", colour(colours.dim)],

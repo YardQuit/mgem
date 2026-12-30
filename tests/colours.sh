@@ -18,8 +18,8 @@ code() { type -k Tab -k Tab -k Tab; type -M ctrl a -m ctrl; type "$1"; sleep 0.6
 mgem-control > /tmp/control.log 2>&1 & sleep 2
 read -r x y < <(hyprctl -j clients | jq -r '.[0].at | "\(.[0]) \(.[1])"')
 grim /mgem/.project/tools/check/tmp-look.png 2> /dev/null
-# The line for the desk colour is the second under the themes; its button comes after one dot.
-point $((x + 423)) $((y + 200)); click; sleep 0.5
+# The line for the desk colour is the third under the themes; its button comes after one dot.
+point $((x + 423)) $((y + 240)); click; sleep 0.5
 grim /mgem/.project/tools/check/tmp-colour.png 2> /dev/null
 code 336699
 check "the desk changes at once" "$(colour 1200 600) $(setting deskColour)" "51 102 153 #336699"
@@ -36,6 +36,22 @@ echo '{ "deskColour": "red" }' > ~/.config/mgem/settings.json; sleep 1
 check "what is no colour is the theme's" "$(colour 1200 600)" "79 195 107"
 echo '{ "theme": "gone", "dark": true }' > ~/.config/mgem/settings.json; sleep 1
 check "a theme that is gone has the usual colours, dark ones too" "$(colour 1200 600)" "31 74 44"
+echo '{}' > ~/.config/mgem/settings.json; sleep 0.5
+
+# What the other programs are given: the frame, GTK and Qt, kitty and the icons.
+given() {
+    local look=~/.local/state/mgem theme icons
+    theme="$(gsettings get org.gnome.desktop.interface gtk-theme | tr -d "'")"
+    icons="$(gsettings get org.gnome.desktop.interface icon-theme | tr -d "'")"
+    echo "$(grep -c "fff3a0 000000 ink: line 0 0, line 12 0" "$look/hyprland-look.lua")" \
+        "$(grep -c "accent_bg_color #fff3a0" ~/.local/share/themes/"$theme"/gtk-3.0/gtk.css)" \
+        "$([ "$(grep "^url_color " "$look/kitty/kitty.conf")" != "$usual" ] && echo yes)" \
+        "$(grep -l "#fff3a0" ~/.local/share/icons/"$icons"/*/* | head -1 | wc -l)"
+}
+usual="$(grep "^url_color " ~/.local/state/mgem/kitty/kitty.conf)"
+echo '{ "accentColour": "#fff3a0", "tiledTitleStyle": "accent" }' > ~/.config/mgem/settings.json; sleep 4
+check "an accent of one's own reaches the other programs" "$(given)" "1 1 yes 1"
+grim /mgem/.project/tools/check/tmp-look-accent.png 2> /dev/null
 echo '{}' > ~/.config/mgem/settings.json; sleep 0.5
 
 mgem-control > /tmp/control2.log 2>&1 & sleep 1.8

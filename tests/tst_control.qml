@@ -900,7 +900,7 @@ Item {
         }
 
         function test_own_colours() {
-            for (const [page, setting] of [[0, "deskColour"], [0, "frameColour"], [0, "otherFrames"], [0, "stackActive"],
+            for (const [page, setting] of [[0, "deskColour"], [0, "accentColour"], [0, "frameColour"], [0, "otherFrames"], [0, "stackActive"],
                     [0, "stackOther"]]) {
                 panel.current = page;
                 colourAsks.clear();
@@ -915,6 +915,18 @@ Item {
                 compare(scene.asked, { [setting]: "theme" });
                 verify(!findChild(panel, setting + "-#102030"));
             }
+        }
+
+        function test_accent_colour() {
+            verify(findChild(panel, "accentColour-theme").chosen);
+            compare(findChild(panel, "accentColour-theme").Accessible.name, "Accent colour: The theme's colour");
+            for (const value of ["#2f6bff", "#8e5cd9", "#d6336c", "#e8730c", "#f2b705", "theme"]) {
+                press("accentColour-" + value);
+                compare(scene.asked, { accentColour: value });
+                verify(findChild(panel, "accentColour-" + value).chosen);
+                compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0, value);
+            }
+            compare(searched("accent colour")[0], "Accent colour: Appearance, Look");
         }
 
         function test_colour_by_its_sliders() {

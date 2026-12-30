@@ -109,6 +109,20 @@ Item {
                 verify(/^((paper|ink|[0-9a-f]{6}) ?){3}:/.test(Titles.described(style, colours)), style);
         }
 
+        function test_a_faint_accent_has_lines() {
+            const colours = { accent: "#fff3a0", accentInk: "#000000", frame: "#778899", accentFaint: true };
+            compare(Titles.described("accent", colours), "fff3a0 000000 ink: line 0 0, line 12 0");
+            compare(Titles.described("plain", colours), "paper ink ink:");
+            compare(Titles.pattern("accent", 1, true).lines.map(line => line.y), [0, 12]);
+            compare(Titles.pattern("accent", 1, false).lines, []);
+            compare(Titles.pattern("plain", 1, true).lines, []);
+            Theme.titleStyle = "accent";
+            Theme.accentFaint = true;
+            compare(band().pattern.lines.length, 2);
+            Theme.accentFaint = false;
+            compare(band().pattern.lines.length, 0);
+        }
+
         function band() { return findChild(frame, "titleText").parent.parent; }
 
         function test_which_title_has_which_style() {

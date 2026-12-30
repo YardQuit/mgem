@@ -78,7 +78,7 @@ Scope {
     }
 
     function dress() {
-        for (const colour of ["paper", "ink", "accent", "accentInk", "dim"])
+        for (const colour of ["paper", "ink", "accent", "accentInk", "accentFaint", "dim"])
             Theme[colour] = colours[colour];
         Theme.frame = Look.colourOf("frameColour", values.frameColour, colours);
         Theme.titleStyle = values.titleStyle;
