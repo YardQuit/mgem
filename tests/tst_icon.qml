@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtTest
+import Mgem.About
 import Mgem.Toolkit
 
 TestCase {
@@ -61,6 +62,11 @@ TestCase {
     function test_every_drawing_is_another() {
         const drawn = Drawings.names().filter(name => !["application-x-cd-image", "media-optical"].includes(name));
         compare(new Set(drawn.map(name => markup(name, 48, 2, ""))).size, drawn.length);
+    }
+
+    function test_every_program_has_the_accent() {
+        for (const [command, program] of Object.entries(Catalogue.programs))
+            verify(markup(program.icon, 48, 2, "").includes("#000003"), command);
     }
 
     // The square cuts off what goes beyond it.
