@@ -72,6 +72,8 @@ const settingRules = {
     // Without a font here, programs keep the one for documents that they had before MGEM, and its size.
     documentFont: { value: "", form: ownFont },
     documentFontSize: ownSize,
+    // Whether the first menu of the bar has its name, Desk, instead of MGEM's logo.
+    deskWord: { value: false },
     // What is not shown in the menu bar. What is not named is shown, such as an applet that is new.
     barHidden: { value: "", form: barParts },
     // Where the icons of programs in the background are, for those that are not in the menu bar: in the list behind

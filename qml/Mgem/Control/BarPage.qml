@@ -29,6 +29,14 @@ Page {
         ask: shown => page.changed({ barHidden: Look.withPart(page.values, part, shown) })
     }
 
+    SettingChoice {
+        page: page
+        setting: "deskWord"
+        label: qsTr("First menu")
+        words: qsTr("logo icon stone desk word retro")
+        choices: [{ name: qsTr("Logo"), value: false }, { name: qsTr("Desk"), value: true }]
+    }
+
     Part { label: qsTr("Workspaces"); words: qsTr("numbers desktops"); part: "workspaces" }
     Part {
         label: qsTr("Notices")

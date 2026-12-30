@@ -250,6 +250,9 @@ Item {
         function test_menu_bar() {
             panel.applets = ["tailscale"];
             waitForPolish(panel.Window.window);
+            verify(findChild(panel, "deskWord-false").checked, "the logo is the usual one");
+            press("deskWord-true");
+            compare(scene.asked, { deskWord: true });
             press("clock-false");
             compare(scene.asked, { barHidden: "clock" });
             verify(findChild(panel, "clock-false").checked);

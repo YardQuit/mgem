@@ -159,6 +159,7 @@ PanelWindow {
             : noticeMenu.visible ? [noticeMenu.keyTarget] : []
         pixels: win.pixels
         menus: JSON.parse(win.titles)
+        deskWord: win.settings.values.deskWord
         open: win.popups.findIndex(popup => popup.visible)
         openCell: volumePopup.visible ? "volume" : noticeMenu.visible ? "notices" : ""
         background: win.background.programs

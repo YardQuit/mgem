@@ -9,7 +9,8 @@ It is at an early stage. There is a menu bar, a desktop with icons, and a file w
 `mgem-files`, that shows folders and opens, renames, copies and moves files. Sticks,
 cards, discs and floppies have an icon on the desktop: open it to see what is on them, and
 right-click and choose Eject before you take them out. The Desk menu, which opens from the
-stone at the left end of the menu bar, ejects them too, also all at once. A picture can be
+stone at the left end of the menu bar, ejects them too, also all at once. The word Desk can
+stand there instead: Control Panel, Menu bar, First menu. A picture can be
 the wallpaper, in its own colours or in the theme's: choose it with a right-click in a file
 window, or with `mgem wallpaper`. The Control Panel sets the look, the windows, the pointer
 and the keyboard with its layouts. It also sets up the screens and which of them is the main

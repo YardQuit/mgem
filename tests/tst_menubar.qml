@@ -113,6 +113,20 @@ Item {
             Theme.barFontSize = Qt.binding(() => Theme.fontSize);
         }
 
+        function test_the_word() {
+            const desk = findChild(bar, "menu0"), icon = desk.children.find(child => child.name === "mgem-symbolic");
+            bar.deskWord = true;
+            compare(desk.text, "Desk");
+            verify(!icon?.visible, "no stone beside it");
+            compare(desk.Accessible.name, "Desk");
+            mouseClick(desk);
+            // Another menu is open: the pointer asks for this one as it comes, and the click once more.
+            compare(scene.log.join(), "menu0 menu0");
+            bar.deskWord = false;
+            compare(desk.text, "");
+            compare(desk.icon, "mgem-symbolic");
+        }
+
         function test_right_side() {
             verify(findChild(bar, "workspace1").lit);
             mouseClick(findChild(bar, "workspace2"));

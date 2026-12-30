@@ -15,9 +15,11 @@ Item {
 
     /*!
         The names of the menus. The first is the desk's: MGEM's stone stands for it, and the name is only said by a
-        screen reader.
+        screen reader, unless \l deskWord is set.
     */
     property list<string> menus
+    /*! Whether the desk's menu has its name instead of the stone. */
+    property bool deskWord: false
     /*! Position of the menu that is open, or -1. */
     property int open: -1
     /*! The workspaces, each with a \c name and whether it is \c active. */
@@ -138,9 +140,10 @@ Item {
                 id: title
                 required property int index
                 required property string modelData
+                readonly property bool stone: index === 0 && !bar.deskWord
                 objectName: "menu" + index
-                text: index === 0 ? "" : modelData
-                icon: index === 0 ? "mgem-symbolic" : ""
+                text: stone ? "" : modelData
+                icon: stone ? "mgem-symbolic" : ""
                 // The stone is mostly room between its lines, so it is drawn larger than other signs.
                 iconSize: bar.pixels.snap(Theme.barFontSize + 10)
                 spoken: modelData
