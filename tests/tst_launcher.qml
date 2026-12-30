@@ -56,6 +56,12 @@ Item {
             return ProgramRules.ranked(scene.programs, text).map(item => item.name).join(", ");
         }
 
+        function test_a_word_within_a_name_goes_before_a_part_of_one() {
+            const named = names => names.map(name => ({ name, detail: "", words: "", value: "" }));
+            for (const name of ["Visual Code", "Visual-Code", "Visual (Code)", "Ögon Code"])
+                compare(ProgramRules.ranked(named(["Barcode", name]), "code").map(item => item.name), [name, "Barcode"]);
+        }
+
         function test_ranked() {
             compare(names("fi"), "Files, Firefox, Profiler", "the beginning first, then within");
             compare(names("web"), "Web Mail, Firefox", "a name before what is said about it");

@@ -9,7 +9,8 @@ function fit(item, word) {
     const name = Toolkit.Search.folded(item.name);
     if (name.startsWith(word))
         return 4;
-    if (name.split(/[^\p{L}\p{N}]+/u).some(part => part.startsWith(word)))
+    // Qt's engine does not know \p{L}.
+    if (name.split(/[\s!-\/:-@[-`{-~]+/).some(part => part.startsWith(word)))
         return 3;
     if (name.includes(word))
         return 2;
