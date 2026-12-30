@@ -1,0 +1,42 @@
+# Built by packaging/build-helpers-rpm.sh, which sets snapshot for a build between releases.
+#
+# The programs use Go's own library and nothing else, so the build needs no network and no
+# module from anywhere. One that did would have to be vendored into the source.
+# gdb writes its index of the debug data in another order each time, which changes the program's
+# checksum of that file and so the program itself.
+%undefine _include_gdb_index
+%global _debugsource_template %{nil}
+
+Name:           mgem-helpers
+Version:        0.1%{?snapshot}
+Release:        1%{?dist}
+Summary:        The programs behind MGEM's windows
+# Go's library, which is linked into each program, is BSD.
+License:        GPL-3.0-or-later AND BSD-3-Clause
+Source0:        mgem-helpers.tar.gz
+ExclusiveArch:  x86_64 aarch64
+
+BuildRequires:  golang >= 1.25
+# For the tests.
+BuildRequires:  dbus-daemon
+
+%description
+The programs that MGEM's windows start to speak with the system. mgem-pair pairs with a
+Bluetooth device.
+
+%prep
+%autosetup -c
+
+%build
+helpers/build.sh "$PWD/built"
+
+%check
+cd helpers
+CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=readonly go test ./...
+
+%install
+install -Dpm 0755 -t %{buildroot}%{_libexecdir} built/mgem-*
+
+%files
+%license LICENSE
+%{_libexecdir}/mgem-pair

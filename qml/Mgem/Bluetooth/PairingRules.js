@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the Bluetooth window shows of a device, and what may be typed as its code.
 .pragma library
+.import "../Files/Listing.js" as Listing
 
 /** What a device is, by the name of the icon that BlueZ gives it. */
 function kindOf(icon) {
@@ -36,14 +37,26 @@ function warning(device) {
         : "Pair it only when it is yours and in pairing mode.";
 }
 
-/** Returns a line of pair.py as a question with its \c id, \c kind and \c code, or null when there is none. */
+/** Returns a line of mgem-pair as a question with its \c id, \c kind and \c code, or null when there is none. */
 function question(line) {
     try {
         const said = JSON.parse(line);
-        return ["confirm", "show", "pin", "passkey"].includes(said.kind) ? { id: said.id, kind: said.kind, code: String(said.code ?? "") } : null;
+        return ["confirm", "show", "pin", "passkey"].includes(said.kind)
+            ? { id: said.id, kind: said.kind, code: Listing.shown(String(said.code ?? "")) } : null;
     } catch (error) {
         return null;
     }
+}
+
+/** Returns a line that mgem-pair or BlueZ wrote about what went wrong, as it goes into the log. */
+function logged(line) {
+    return "Pairing: " + Listing.shown(line);
+}
+
+/** Returns what to say when pairing failed, where \a started is whether mgem-pair could be run at all. */
+function failure(started) {
+    return started ? qsTr("It could not be paired. Is it still in pairing mode?")
+        : qsTr("Pairing needs mgem-pair, of the package mgem-helpers.");
 }
 
 /** Whether \a text can be the answer to a question of this \a kind. */

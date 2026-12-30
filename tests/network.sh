@@ -91,6 +91,8 @@ at 385 501; click
 soon "a number that is not the same is refused" "RequestConfirmation None" told_of
 begin 135; sleep 0.4; picture bluetooth-failed
 soon "a code to type is shown" "DisplayPasskey ()" told_of
+logged() { grep -q "Pairing: org.bluez.Error.AuthenticationFailed: .*Authentication $1Failed" "$state/window" && echo yes; }
+soon "what BlueZ says is logged as it is shown" yes logged $'\xef\xbf\xbd'
 begin 195; sleep 0.5; picture bluetooth-code; type "0000" -k Return
 soon "a code is typed" "RequestPinCode ('0000',),4 Trusted True" told_of
 sleep 0.5; begin 135

@@ -154,6 +154,10 @@ Item {
 
         function test_bluetooth_questions() {
             compare(PairingRules.question('{"id": 3, "kind": "confirm", "code": "012345"}'), { id: 3, kind: "confirm", code: "012345" });
+            compare(PairingRules.question('{"id": 4, "kind": "show", "code": "1\\u202e2\\n3"}').code, "1\ufffd2\ufffd3");
+            compare(PairingRules.logged("org.bluez.Error.Failed: \u202ella\u001b[2J"), "Pairing: org.bluez.Error.Failed: \ufffdlla\ufffd[2J");
+            verify(PairingRules.failure(true).includes("pairing mode"));
+            verify(PairingRules.failure(false).includes("mgem-helpers") && !PairingRules.failure(false).includes("pairing mode"));
             for (const line of ["", "nonsense", "null", '{"kind": "none"}', '{"kind": "other"}'])
                 compare(PairingRules.question(line), null, line);
             for (const [kind, text, fits] of [["confirm", "yes", true], ["confirm", "y", false], ["pin", "0000", true], ["pin", "a\nb", false],

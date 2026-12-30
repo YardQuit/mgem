@@ -24,7 +24,8 @@ off or you log out. Where [Homeport](https://github.com/YardQuit/homeport) is in
 Drives shows the computer's drives and where they are mounted. Where
 [Gliff](https://github.com/omacom/gliff) is installed, it opens the desktop of another
 computer with Hyprland, over SSH. [uri](https://github.com/YardQuit/uri) is a Fedora image
-with MGEM installed, for testing. `packaging/build-rpm.sh` builds the package.
+with MGEM installed, for testing. `packaging/build-rpm.sh` builds the package, and
+`packaging/build-helpers-rpm.sh` that of the programs written in Go.
 
 ## Modes
 
@@ -428,6 +429,11 @@ Connections, show what is connected and what is near. Choose a network and type 
 NetworkManager. Put a Bluetooth device in pairing mode, choose it and press Pair. When both
 show a number, compare them before you press Yes. A network that wants a name as well as a
 password is set up with `nmtui`. The windows need NetworkManager and BlueZ.
+
+Pairing is done by `mgem-pair`, from the package `mgem-helpers`. It is written in Go with Go's own
+library and nothing else. `packaging/build-helpers-rpm.sh` builds the package on Fedora 45 without
+a network. Without a package, `helpers/build.sh FOLDER` puts the program in a folder; MGEM looks
+for it in `/usr/libexec`.
 
 ## VPN
 

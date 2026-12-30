@@ -66,6 +66,8 @@ Recommends:     NetworkManager-openvpn
 Recommends:     gliff
 Recommends:     homeport
 Recommends:     mgem-frame
+# Pairs with Bluetooth devices.
+Recommends:     mgem-helpers
 Recommends:     mgem-terminal
 Recommends:     kf6-syntax-highlighting
 Recommends:     openssh-server

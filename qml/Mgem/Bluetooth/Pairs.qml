@@ -69,6 +69,7 @@ Scope {
             return;
         trouble = "";
         pairing = key;
+        helper.started = false;
         helper.running = true;
     }
 
@@ -124,12 +125,17 @@ Scope {
         id: helper
         property bool stopped: false
         property int code: 1
-        command: ["/usr/bin/python3", "-I", Qt.resolvedUrl("pair.py").toString().replace("file://", ""), pairs.pairing]
+        property bool started: false
+        command: ["/usr/libexec/mgem-pair", pairs.pairing]
         stdinEnabled: true
         stdout: SplitParser { onRead: line => pairs.question = Rules.question(line) }
-        onStarted: code = 1
+        stderr: SplitParser { onRead: line => console.warn(Rules.logged(line)) }
+        onStarted: {
+            started = true;
+            code = 1;
+        }
         onExited: code => helper.code = code
-        // Python can be missing, and then nothing exits.
+        // The program can be missing, and then nothing exits.
         onRunningChanged: {
             if (running)
                 return;
@@ -141,7 +147,7 @@ Scope {
                 device.trusted = true;
                 device.connect();
             } else {
-                pairs.trouble = qsTr("It could not be paired. Is it still in pairing mode?");
+                pairs.trouble = Rules.failure(started);
             }
             stopped = false;
             code = 1;

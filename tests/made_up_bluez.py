@@ -65,7 +65,8 @@ def pair(sender, path, invocation):
                 change(path, "Paired", True)
                 invocation.return_value(None)
             else:
-                invocation.return_dbus_error("org.bluez.Error.AuthenticationFailed", "Authentication Failed")
+                # With a character that turns the direction of the text, which must not reach the log.
+                invocation.return_dbus_error("org.bluez.Error.AuthenticationFailed", "Authentication \u202eFailed")
         bus.call(sender, agents[sender], "org.bluez.Agent1", method, arguments, None, Gio.DBusCallFlags.NONE, 30000, None, done)
 
     name = objects[path][1]["Name"]
