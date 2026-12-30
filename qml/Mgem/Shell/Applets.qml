@@ -59,6 +59,8 @@ Row {
             id: applet
             required property string modelData
             readonly property bool off: Look.hides(applets.values, "applet:" + modelData)
+            // An applet can be lower than the bar.
+            anchors.verticalCenter: parent?.verticalCenter
             // One that does not load takes no room and says so in the journal.
             visible: status === Loader.Ready
             onOffChanged: load()

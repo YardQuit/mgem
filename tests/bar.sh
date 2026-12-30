@@ -53,6 +53,15 @@ end_shell() {
     sleep 0.5
 }
 
+# The first and the last row of the bar with something red.
+red_rows() {
+    grim -g "600,0 680x28" -t ppm - | python3 -I -c '
+import sys
+data = sys.stdin.buffer.read()[-680 * 28 * 3:]
+rows = [i // (680 * 3) for i in range(0, len(data), 3) if data[i] > 200 and data[i + 1] < 40 and data[i + 2] < 40]
+print(rows[0], rows[-1]) if rows else print("none")'
+}
+
 applets() {
     end_shell
     hyprctl eval "hl.exec_cmd('env MGEM_APPLETS=/mgem/tests/applets mgem-shell > /tmp/shell.log 2>&1')" > /dev/null; sleep 2.5
@@ -65,6 +74,14 @@ applets() {
     point "${x% *}" 14; click; sleep 0.5
     check "a click on the applet closes it" "$(lit)" ""
     check "the applet has the look and the window" "$(cat /tmp/probe)" "#ffffff #000000 Cascadia Mono NF 28 true"
+    # One that is lower than the bar, beside one that fills it.
+    end_shell
+    mkdir -p /tmp/uneven/low
+    cp -r /mgem/tests/applets/probe /tmp/uneven/
+    echo 'import QtQuick; Rectangle { property var theme; property var barWindow; implicitWidth: 10; implicitHeight: 10; color: "red" }' \
+        > /tmp/uneven/low/BarWidget.qml
+    hyprctl eval "hl.exec_cmd('env MGEM_APPLETS=/tmp/uneven mgem-shell > /tmp/shell.log 2>&1')" > /dev/null; sleep 2.5
+    check "a low applet is in the middle of the bar" "$(red_rows)" "9 18"
     # One that ends the shell each time.
     end_shell
     hyprctl eval "hl.exec_cmd('env MGEM_PROBE=ends MGEM_APPLETS=/mgem/tests/applets mgem-shell > /tmp/shell.log 2>&1')" > /dev/null; sleep 7
