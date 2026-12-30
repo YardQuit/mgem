@@ -22,7 +22,18 @@ echo 'hl.config({ input = { resolve_binds_by_sym = true } })' >> ~/.config/mgem/
 hyprctl reload > /dev/null; sleep 0.5
 lua() { hyprctl eval "$1" > /dev/null; sleep "${2:-0.5}"; }
 act() { lua "hl.dispatch(hl.dsp.$1)" "${2:-0.5}"; }
-open() { for title in "$@"; do act "exec_cmd('kitty --title $title')" 0.8; done; }
+# Waits for each window, which takes the focus when it comes: on a busy machine that can be later than what follows.
+open() {
+    local title
+    for title in "$@"; do
+        act "exec_cmd('kitty --title $title')" 0
+        for _ in $(seq 100); do
+            hyprctl -j activewindow | jq -e --arg title "$title" '.title == $title' > /dev/null && break
+            sleep 0.1
+        done
+        sleep 0.5
+    done
+}
 look() { echo "$1" > ~/.config/mgem/settings.json; sleep 1.3; }
 # Hyprland rounds where a window starts and ends, so of equal columns some are a pixel wider.
 # Prints where the windows of a workspace are from left to right, each as "left+width".
