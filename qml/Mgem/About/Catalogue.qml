@@ -14,7 +14,7 @@ QtObject {
     */
     readonly property var programs: ({
         "": {
-            name: "MGEM", icon: "applications-other",
+            name: "MGEM", icon: "mgem-symbolic",
             sentence: qsTr("The Modern Graphics Environment Manager.")
         },
         "mgem-bluetooth": {

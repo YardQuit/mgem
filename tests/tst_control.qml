@@ -741,6 +741,7 @@ Item {
             panel.current = 9;
             compare(findChild(panel, "fact-system").text, "Some Linux 1");
             verify(!findChild(panel, "fact-kernel"), "what is not known is left out");
+            compare(findChild(panel, "stone").name, "mgem-symbolic", "the stone stands beside the name");
         }
 
         function test_name_of_the_computer() {

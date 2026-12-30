@@ -40,6 +40,25 @@ Page {
     title: qsTr("About")
     words: qsTr("version build computer system")
 
+    Item {
+        width: page.width
+        height: stone.height
+
+        Icon {
+            id: stone
+            objectName: "stone"
+            name: "mgem-symbolic"
+            ratio: page.pixels.ratio
+        }
+        Label {
+            x: page.pixels.snap(stone.width + 14)
+            y: page.pixels.snap((stone.height - height) / 2)
+            text: "MGEM"
+            font.bold: true
+            font.pixelSize: 2 * Theme.fontSize
+        }
+    }
+
     SettingLine {
         offered: page.computer !== ""
         page: page

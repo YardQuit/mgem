@@ -94,7 +94,8 @@ TestCase {
     }
 
     function test_every_program_has_the_accent() {
-        for (const [command, program] of Object.entries(Catalogue.programs))
+        // MGEM itself is named by its stone, in ink alone.
+        for (const [command, program] of Object.entries(Catalogue.programs).filter(([command]) => command !== ""))
             verify(markup(program.icon, 48, 2, "").includes("#000003"), command);
     }
 
