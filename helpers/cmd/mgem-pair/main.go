@@ -9,8 +9,6 @@
 package main
 
 import (
-	"bufio"
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -18,6 +16,7 @@ import (
 	"time"
 
 	"mgem/helpers/internal/dbus"
+	"mgem/helpers/internal/lines"
 )
 
 const bluezName = "org.bluez"
@@ -63,12 +62,13 @@ func pair(bus *dbus.Conn, device dbus.ObjectPath, in io.Reader, out io.Writer) e
 	if err != nil {
 		return err
 	}
-	messages, lines := make(chan *dbus.Message), make(chan string)
+	messages, answers := make(chan *dbus.Message), make(chan string)
 	lost := make(chan error, 1)
 	go read(bus, messages, lost)
-	go readLines(in, lines)
+	// No answer is as long as this.
+	go lines.Read(in, 256, answers)
 
-	a := &agent{device: device, bluez: bluez, out: unblocked(out)}
+	a := &agent{device: device, bluez: bluez, out: lines.Unblocked(out)}
 	var pairing uint32
 	deadline := time.After(registerTime)
 	for {
@@ -94,7 +94,7 @@ func pair(bus *dbus.Conn, device dbus.ObjectPath, in io.Reader, out io.Writer) e
 			case m.Answers == pairing:
 				return m.Err()
 			}
-		case line, open := <-lines:
+		case line, open := <-answers:
 			if !open {
 				return errors.New("given up")
 			}
@@ -115,38 +115,6 @@ func pair(bus *dbus.Conn, device dbus.ObjectPath, in io.Reader, out io.Writer) e
 	}
 }
 
-// queue takes lines for a writer that may not read them, and never makes its caller wait.
-type queue chan []byte
-
-// unblocked returns a writer that passes on to out in the background. When out has stopped
-// reading and many lines wait, the oldest is dropped: only the newest can still be answered.
-// One goroutine at a time may write to it.
-func unblocked(out io.Writer) io.Writer {
-	q := make(queue, 16)
-	go func() {
-		for line := range q {
-			out.Write(line)
-		}
-	}()
-	return q
-}
-
-func (q queue) Write(line []byte) (int, error) {
-	kept := bytes.Clone(line)
-	for {
-		select {
-		case q <- kept:
-			return len(line), nil
-		default:
-		}
-		// Full. What waits longest makes room, unless it has just been taken.
-		select {
-		case <-q:
-		default:
-		}
-	}
-}
-
 func read(bus *dbus.Conn, messages chan<- *dbus.Message, lost chan<- error) {
 	for {
 		m, err := bus.Read()
@@ -155,19 +123,5 @@ func read(bus *dbus.Conn, messages chan<- *dbus.Message, lost chan<- error) {
 			return
 		}
 		messages <- m
-	}
-}
-
-// readLines sends each whole line of the input, and closes the channel at its end or at a
-// line too long to be an answer.
-func readLines(in io.Reader, lines chan<- string) {
-	defer close(lines)
-	reader := bufio.NewReaderSize(in, 256)
-	for {
-		line, err := reader.ReadSlice('\n')
-		if err != nil {
-			return
-		}
-		lines <- string(line[:len(line)-1])
 	}
 }
