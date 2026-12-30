@@ -118,7 +118,7 @@ ShellRoot {
         onDoingClicked: stopping.visible = desktop?.copying ?? false
         awake: idle.awake
         quiet: root.quiet
-        hidden: idle.hiding
+        hidden: idle.hiding || passwords.asking
         onAwakeRequested: on => idle.awake = on
         drives: desktop?.drives ?? []
         onEjectRequested: drives => desktop?.eject(drives)

@@ -6,11 +6,14 @@
 # which gives it "point", "click" and "type".
 #   prompt.sh          questions, answers and refusals
 #   prompt.sh menu     a menu that is open when the question comes
+#   prompt.sh applet   an applet that opens windows by itself before and after the question
+#   prompt.sh typing   keys that are pressed too early, held, or after the keyboard was lost
 #   prompt.sh finger   a finger or the password, whichever comes first
 #   prompt.sh taken    a reader that is taken, wrong fingers, an agent that hangs
 #   prompt.sh locked   the screen is locked while something is asked
 #   prompt.sh black    it is black, since the screen is to be locked and is not yet
 #   prompt.sh screens  an applet on another screen that wants the keyboard
+#   prompt.sh unplugged  the screen that the question is on goes away
 set -uo pipefail
 failed=0
 [ -e /run/.containerenv ] || { echo "This is for the container, which has no polkit." >&2; exit 2; }
@@ -30,7 +33,9 @@ if [ "${1:-}" = black ]; then
     chmod +x /tmp/black/mgem-lock
     touch /tmp/black/fails
 fi
-[ "${1:-}" != screens ] || export MGEM_APPLETS=/mgem/tests/applets
+# With it the shell sets the modes of the workspaces.
+[ "${1:-}" != applet ] || export XDG_CURRENT_DESKTOP=MGEM:Hyprland
+case "${1:-}" in screens | applet | unplugged | typing) export MGEM_APPLETS=/mgem/tests/applets ;; esac
 . /mgem/tests/made_up_system.sh
 check "it reports to polkit" "$(told registered)" registered
 
@@ -43,6 +48,104 @@ if [ "${1:-}" = menu ]; then
     check "nothing opens over the question" "$(hyprctl -j layers | grep -c '"namespace": "mgem-launcher"')" 0
     type "open sesame" -k Return
     check "and it gets the password" "$(told done | sed 's/.*,right/right/')" "right,done Set the clock"
+    exit "$failed"
+fi
+
+screen="$(hyprctl -j monitors | jq -r '.[0].name')"
+probe() { # what the applet is to open, screen
+    quickshell ipc --path /usr/share/mgem/apps/shell.qml call "probe ${2:-$screen}" "$1" > /dev/null; sleep 0.7
+}
+# What was typed before the keyboard was lost can go on for so long.
+rest() { sleep 2.2; }
+unanswered() { echo "$([ -e "$state/told" ] && cat "$state/told") $(shown)"; }
+if [ "${1:-}" = typing ]; then
+    notice() { grim -g "430,370 420x60" - | md5sum; }
+    ask "Set the clock"
+    plain="$(notice)"
+    type "open ses"; probe over; sleep 0.2
+    type "ame" -k Return
+    check "the rest of a password is no answer, also after a pause" "$(unanswered)" " 1"
+    rest; type "open sesame" -k Return
+    check "the whole one is" "$(told done | sed 's/.*,right/right/')" "right,done Set the clock"
+    sleep 0.5; type -k Escape
+
+    echo "Read a disk" > "$state/ask"; sleep 0.4
+    wtype -P x -s 1600 -p x -s 100; sleep 0.7
+    check "one key says nothing" "$([ "$(notice)" = "$plain" ] && echo empty)" empty
+    type "open sesame" -k Return
+    check "a key that is held from before is not typed" "$(told done | sed 's/.*,right/right/')" "right,done Read a disk"
+
+    echo "Add a user" > "$state/ask"; sleep 0.35
+    wtype -d 100 "open" -s 100; sleep 0.8
+    grim /mgem/.project/tools/check/tmp-prompt-early.png 2> /dev/null
+    check "several too early are told of" "$([ "$(notice)" = "$plain" ] || echo said)" said
+    type "open sesame" -k Return
+    check "and are no part of the answer" "$(told done | sed 's/.*,right/right/')" "right,done Add a user"
+
+    ask "Open a port"
+    probe slow; sleep 5
+    layers() { hyprctl -j layers | jq -c '[.. | objects | select(.namespace? == "mgem-password") | .address]'; }
+    before="$(layers)"
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 0.2; [ "$(layers)" = "$before" ] || before=another; done
+    check "a window that takes the keyboard back after a second is not fought for ever either" "$before" "$(layers)"
+    probe leave; rest
+    type "open sesame" -k Return
+    check "and the question is answered when it is gone" "$(told done | sed 's/.*,right/right/')" "right,done Open a port"
+    exit "$failed"
+fi
+if [ "${1:-}" = applet ]; then
+    probed() { cat /tmp/probed 2> /dev/null | paste -sd ''; rm -f /tmp/probed; }
+    red() { grim -g "${1:-350,150} 1x1" -t ppm - | tail -c 3 | od -An -tu1 | xargs; }
+    bars() { hyprctl -j layers | grep -c '"namespace": "mgem-bar"'; }
+    printf '#!/bin/bash\ntrap "stty size >> /tmp/sizes" WINCH\nwhile :; do sleep 0.05; done\n' > /tmp/sized; chmod +x /tmp/sized
+    check "windows are side by side" "$(mgem mode strip 2>&1)" ""; sleep 1
+    hyprctl eval "hl.exec_cmd('kitty /tmp/sized')" > /dev/null; sleep 1.5
+    rm -f /tmp/sizes
+    layer() { hyprctl -j layers | jq -r --arg name "$1" '[.. | objects | select(.namespace? == $name) | .address] | join(" ")'; }
+    read -r x _ < <(/mgem/tests/applets/where.sh 600 680)
+    probe grab; type "a"
+    check "an applet's menu has the keyboard" "$(probed) $(red 640,250)" "a 255 0 0"
+    # A click elsewhere closes it.
+    point 100 600; click
+    point "$x" 14; click middle; point 100 600
+    check "and its panel is open" "$(red)" "255 0 0"
+    ask "Set the clock"
+    check "the panel is not over the question, and the bar is away" "$([ "$(red)" = "255 0 0" ] || echo gone) $(bars)" "gone 0"
+    type "open"
+    probe grab
+    type " sesame" -k Return
+    check "a menu that opens after the question gets nothing" "$(probed)" ""
+    check "and the password goes to the question" "$(told done | sed 's/.*,right/right/')" "right,done Set the clock"
+    sleep 0.5
+    check "the bar and the panel are there again" "$(bars) $(shown) $(red)" "1 0 255 0 0"
+    type "b"
+    check "but not the menu, which would get what is typed next" "$(probed)" ""
+
+    ask "Read a disk"
+    # What is typed goes on while another window comes over the question.
+    wtype -d 100 "open sesame" -k Return & sleep 0.5
+    probe over; sleep 1
+    grim /mgem/.project/tools/check/tmp-prompt-applet-over.png 2> /dev/null
+    check "no part of a password is an answer when the keyboard was lost" "$(unanswered)" " 1"
+    probed > /dev/null; rest
+    type "open sesame" -k Return
+    check "but the whole one is, typed anew" "$(told done | sed 's/.*,right/right/')" "right,done Read a disk"
+    check "and the other window got nothing of that" "$(probed)" ""
+    sleep 0.5; type -k Escape
+
+    ask "Add a user"
+    type "open"
+    probe keep; sleep 0.8
+    before="$(layer mgem-password)"
+    for _ in 1 2 3 4 5; do sleep 0.2; [ "$(layer mgem-password)" = "$before" ] || before=another; done
+    check "a window that takes the keyboard back each time is not fought for ever" "$before" "$(layer mgem-password)"
+    grim /mgem/.project/tools/check/tmp-prompt-applet-keep.png 2> /dev/null
+    type -k Return
+    check "and nothing is answered" "$(unanswered)" " 1"
+    probe leave; rest
+    type "open sesame" -k Return
+    check "until it is gone" "$(told done | sed 's/.*,right/right/')" "right,done Add a user"
+    check "no window has changed its size meanwhile" "$(cat /tmp/sizes 2> /dev/null)" ""
     exit "$failed"
 fi
 
@@ -135,9 +238,37 @@ if [ "${1:-}" = black ]; then
     exit "$failed"
 fi
 
+go() { hyprctl dispatch "hl.dsp.cursor.move({ x = $1, y = $2 })" > /dev/null; sleep 0.4; }
+where() { hyprctl -j layers | jq -r 'to_entries[] | select([.value | .. | objects | .namespace?] | index("mgem-password")) | .key'; }
+if [ "${1:-}" = unplugged ]; then
+    # Its screen goes, when the question is as it came and when it was put up anew.
+    for raise in "" over; do
+        [ -n "$(hyprctl -j monitors | jq -r '.[] | select(.name == "SECOND") | .name')" ] || { hyprctl output create headless SECOND > /dev/null; sleep 2; }
+        left="$(hyprctl -j monitors | jq -r '.[] | select(.name == "SECOND") | .x')"
+        go $((left + 300)) 300
+        ask "Open a port"
+        check "it is on the other screen" "$(where)" SECOND
+        [ -z "$raise" ] || { probe over; }
+        type "open"
+        hyprctl output remove SECOND > /dev/null; rest
+        check "it comes to the screen that is left${raise:+, also after it was put up anew}" "$(where) $(shown)" "$screen 1"
+        type "open sesame" -k Return
+        check "and is answered there" "$(told done | sed 's/.*,right/right/')" "right,done Open a port"
+        sleep 0.5; type -k Escape
+    done
+    ask "Format a disk"
+    hyprctl output remove "$screen" > /dev/null; sleep 1.5
+    hyprctl output create headless THIRD > /dev/null; rest
+    check "it is there when a screen comes after the only one went" "$(where)" THIRD
+    type "open sesame" -k Return
+    check "and can be answered" "$(told done | sed 's/.*,right/right/')" "right,done Format a disk"
+    sleep 0.5; ask "Set the clock"
+    check "and so can the next one" "$(shown)" 1
+    exit "$failed"
+fi
+
 if [ "${1:-}" = screens ]; then
     hyprctl output create headless SECOND > /dev/null; sleep 2
-    go() { hyprctl dispatch "hl.dsp.cursor.move({ x = $1, y = $2 })" > /dev/null; sleep 0.4; }
     read -r left width < <(hyprctl -j monitors | jq -r '.[] | select(.name == "SECOND") | "\(.x) \(.width)"')
     read -r x _ < <(/mgem/tests/applets/where.sh "$left" "$width")
     go "$x" 14; click right; sleep 0.5
@@ -150,6 +281,28 @@ if [ "${1:-}" = screens ]; then
     type " sesame" -k Return
     check "the password goes to the prompt, wherever the pointer is" "$(told done | sed 's/.*,right/right/')" "right,done Set the clock"
     check "and nothing of it to the applet" "$(paste -sd '' /tmp/probed)" a
+
+    for over in "$screen" SECOND; do
+        go 600 400
+        ask "Read a disk"
+        before="$(where)"
+        go $((left + 300)) 300
+        probe over "$over"
+        go $((left + 320)) 320
+        check "the question stays on its screen when a window opens on $over" "$(where)" "$before"
+        rest
+        type "open sesame" -k Return
+        check "and gets the password" "$(told done | sed 's/.*,right/right/')" "right,done Read a disk"
+        type -k Escape; sleep 0.8
+        [ "$over" = "$screen" ] || continue
+        go 600 400
+        # The one from the beginning is still there.
+        probe leave SECOND
+        ask "Turn it off"; probe over SECOND
+        check "the shade of the other screen is over a window that opens there" "$(hyprctl -j layers |
+            jq -r '.SECOND.levels["3"] | map(.namespace) | last')" mgem-password-cover
+        type -k Escape; told refused > /dev/null; sleep 0.5; type -k Escape
+    done
     exit "$failed"
 fi
 

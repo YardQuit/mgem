@@ -5,11 +5,18 @@
 
 /**
  * Returns what is to be said below the box, or an empty text. `request` is one as agent.py
- * describes it, or null.
+ * describes it, or null. `lost` is why what was typed is gone: "early" when it came too soon, "once" when another
+ * window has taken the keyboard, "again" when that is not fought any longer, and else empty.
  */
-function notice(request) {
+function notice(request, lost) {
     if (!request)
         return "";
+    if (lost === "again")
+        return qsTr("Another window keeps taking the keyboard. Close it to type an answer.");
+    if (lost === "once")
+        return qsTr("Another window took the keyboard. Wait a moment, then type the answer from the beginning.");
+    if (lost === "early")
+        return qsTr("That was too early. Wait a moment, then type the answer from the beginning.");
     // Such as that the account is locked for some minutes.
     if (request.said)
         return Listing.shown(request.said);

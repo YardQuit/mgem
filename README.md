@@ -534,8 +534,12 @@ applet](https://github.com/YardQuit/tailscale-applet) is one, and is installed w
 where the package is to be had: it shows the machines of your tailnet, switches Tailscale on
 and off and picks an exit node. An applet is a folder with a `BarWidget.qml` in
 `/usr/share/quickshell/bar-applets`. Applets in the home folder are not loaded, since they
-would run in the program that asks for passwords. The account that you let control Tailscale
-can change its settings without a password, and so can every program you run.
+would run in the program that asks for passwords. While it asks for one the menu bar is empty, and
+no panel hung from the menu bar can lie over the question. When another window takes the keyboard
+meanwhile, the question comes back over it, empty, and says so. After three times it stays behind that
+window. Close the window to answer, or lock the screen, which refuses what was asked.
+The account that you let control Tailscale can change its settings without a password, and so can every
+program you run.
 
 "Menu bar", under Appearance, switches off what you do not want there: the workspaces, the sign that
 a VPN is up, the keyboard layout, the volume, the battery, the clock, the sign that the computer is

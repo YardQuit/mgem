@@ -32,14 +32,23 @@ Item {
     signal cancelled
     /*! Somebody else is to be asked. */
     signal personRequested
+    /*! Something was typed while no answer is waited for. */
+    signal unheard
 
     implicitWidth: frame.pixels.snap(Theme.fontSize * 32)
     implicitHeight: frame.pixels.snap(column.implicitHeight + Theme.fontSize + 14 + 40)
 
     // Escape works also while the answer is checked.
-    onReadyChanged: ready ? box.takeFocus() : dialog.forceActiveFocus()
-    Component.onCompleted: box.takeFocus()
+    onReadyChanged: {
+        box.held = 0;
+        ready ? box.takeFocus() : dialog.forceActiveFocus();
+    }
+    Component.onCompleted: ready ? box.takeFocus() : dialog.forceActiveFocus()
     Keys.onEscapePressed: cancelled()
+    Keys.onPressed: event => {
+        if (!ready && event.text !== "" && !event.isAutoRepeat)
+            unheard();
+    }
 
     Frame {
         id: frame
@@ -108,6 +117,16 @@ Item {
                 enabled: dialog.ready
                 pixels: frame.pixels
                 onAccepted: dialog.accepted()
+
+                // The key that was pressed last. One that is held since before an answer was waited for repeats, and
+                // is not typed here.
+                property int held: 0
+                onKeyPressed: event => {
+                    if (!event.isAutoRepeat)
+                        held = event.key;
+                    else if (event.key !== held)
+                        event.accepted = true;
+                }
             }
             // Its place is kept, so that nothing moves when there is something to say.
             Label {

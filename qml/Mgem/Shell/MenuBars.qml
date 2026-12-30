@@ -7,6 +7,7 @@ import Mgem.Background
 import Mgem.Hyprland
 import Mgem.Menus
 import Mgem.Settings
+import Mgem.Toolkit
 
 /*! A menu bar on every screen. A click anywhere outside an open menu closes it. */
 Scope {
@@ -26,8 +27,8 @@ Scope {
     /*! Whether something else needs the keyboard alone. No menu opens then, and one that is open closes. */
     property bool quiet: false
     /*!
-        Whether the bars are taken off the screen. What applets have hung from them goes with them, as
-        Hyprland draws that over every other window.
+        Whether empty bars take the place of these. What applets have hung from them goes with them, as
+        Hyprland draws that over every other window, and nothing more can be hung from them.
     */
     property bool hidden: false
 
@@ -101,12 +102,19 @@ Scope {
         model: root.hidden ? Quickshell.screens : []
 
         PanelWindow {
+            id: room
             required property ShellScreen modelData
             screen: modelData
             anchors { top: true; left: true; right: true }
-            implicitHeight: bars.instances.find(bar => bar.screen === modelData)?.implicitHeight ?? 0
+            implicitHeight: empty.implicitHeight
             color: "transparent"
             WlrLayershell.namespace: "mgem-bar-room"
+
+            MenuBar {
+                id: empty
+                anchors.fill: parent
+                pixels: PixelGrid { ratio: room.devicePixelRatio }
+            }
         }
     }
 
