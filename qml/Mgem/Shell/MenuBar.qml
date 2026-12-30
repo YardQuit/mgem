@@ -27,6 +27,8 @@ Item {
         name, and is then \c spoken of in words. Those with neither text nor icon are left out.
     */
     property var cells: []
+    /*! The same left of the workspaces, for what can come and go: the others keep their place. */
+    property var leading: []
     /*!
         The programs that run in the background, as BackgroundPrograms has them. As many icons as there is room for are
         left of the workspaces, which so stay in their place, and the rest is behind an arrow.
@@ -105,6 +107,7 @@ Item {
             size: cell.iconSize
             ratio: bar.pixels.ratio
             ink: cell.ink
+            paper: cell.lit ? Theme.ink : Theme.paper
         }
 
         Label {
@@ -247,10 +250,35 @@ Item {
         }
     }
 
+    component Texts: Repeater {
+        property var cells: []
+        model: cells.filter(cell => cell.text || cell.icon)
+        Cell {
+            id: status
+            required property var modelData
+            objectName: "cell-" + modelData.id
+            text: modelData.text
+            icon: modelData.icon ?? ""
+            spoken: modelData.spoken ?? text
+            lit: bar.openCell === modelData.id
+            onClicked: bar.cellClicked(modelData.id, status)
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onClicked: mouse => mouse.button === Qt.RightButton ? bar.cellRightClicked(status.modelData.id)
+                    : status.clicked()
+                onWheel: wheel => bar.cellTurned(status.modelData.id, wheel.angleDelta.y / 120)
+            }
+        }
+    }
+
     Row {
         id: others
         x: bar.pixels.snap(parent.width - width - 6)
         spacing: 2
+
+        Texts { cells: bar.leading }
 
         Repeater {
             model: bar.workspaces
@@ -276,27 +304,7 @@ Item {
             height: bar.lineHeight - bar.pixels.line
         }
 
-        Repeater {
-            model: bar.cells.filter(cell => cell.text || cell.icon)
-            Cell {
-                id: status
-                required property var modelData
-                objectName: "cell-" + modelData.id
-                text: modelData.text
-                icon: modelData.icon ?? ""
-                spoken: modelData.spoken ?? text
-                lit: bar.openCell === modelData.id
-                onClicked: bar.cellClicked(modelData.id, status)
-
-                MouseArea {
-                    anchors.fill: parent
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    onClicked: mouse => mouse.button === Qt.RightButton ? bar.cellRightClicked(status.modelData.id)
-                        : status.clicked()
-                    onWheel: wheel => bar.cellTurned(status.modelData.id, wheel.angleDelta.y / 120)
-                }
-            }
-        }
+        Texts { cells: bar.cells }
     }
 
     Rectangle {

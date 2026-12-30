@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import Mgem.Background
 import Mgem.Hyprland
 import Mgem.Menus
+import Mgem.Notices
 import Mgem.Settings
 import Mgem.Toolkit
 
@@ -18,6 +19,7 @@ Scope {
     required property StripWidths strips
     /*! The keys of the shortcuts, as Shortcuts has them \c spoken. */
     required property var keysOf
+    required property NoticeKeeper notices
     /*! The drives, as Drives has them. */
     property var drives: []
     /*! What the desktop is doing with files, or empty. */
@@ -92,6 +94,7 @@ Scope {
             onDoingClicked: root.doingClicked()
             onAwakeRequested: on => root.awakeRequested(on)
             background: backgroundPrograms
+            notices: root.notices
             drives: root.drives
             onEjectRequested: drives => root.ejectRequested(drives)
         }

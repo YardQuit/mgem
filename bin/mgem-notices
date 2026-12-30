@@ -1,0 +1,13 @@
+#!/usr/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Shows what programs have told, also earlier:
+#   mgem-notices [NUMBER]     opens with the notice that has this number
+# A window that is there already comes to the front.
+[ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
+case "${1:-0}" in *[!0-9]*) echo "mgem-notices [NUMBER]" >&2; exit 2 ;; esac
+export MGEM_NOTICE="${1:-0}" QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+window=/usr/share/mgem/apps/notices.qml
+answer="$(timeout 3 quickshell ipc --path "$window" call window open "$MGEM_NOTICE" 2> /dev/null)" &&
+    [ "$(echo "$answer" | tail -n 1)" = ok ] && exit
+exec quickshell --path "$window"

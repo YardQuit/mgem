@@ -25,7 +25,7 @@ const ownSize = { value: 0, from: 10, to: 20, off: true };
 // Hyprland's name of a pointing device. It comes from the hardware, and what uses it must take any character.
 const deviceName = /^[^\0]{1,200}$/;
 
-// What a program in the background is kept under: its id, or its name.
+// What a choice for a program is kept under: its id, or its name.
 const programKey = /^[^\x00-\x1f\x7f]{1,100}$/;
 
 // The settings that a pointing device can have of its own.
@@ -79,6 +79,13 @@ const settingRules = {
     background: {
         value: [], most: 64,
         each: { name: { value: "", form: programKey }, place: { value: "bar", form: /^(bar|list|hidden)$/ } }
+    },
+    // Whether only critical notices of programs come on the screen.
+    notDisturbed: { value: false },
+    // What becomes of the notices of a program that are not shown as they come: only kept, or not even that.
+    notices: {
+        value: [], most: 64,
+        each: { name: { value: "", form: programKey }, show: { value: "yes", form: /^(yes|keep|never)$/ } }
     },
     corners: { value: 9, from: 0, to: 20 },
     shadow: { value: 22, from: 0, to: 60 },
@@ -347,14 +354,27 @@ function placeOf(values, program) {
     return values.background.find(one => one.name === program)?.place ?? "bar";
 }
 
-/**
- * Returns `background` of the settings with another place for a program. The oldest choice gives way to one too
- * many.
- */
+/** Returns `background` of the settings with another place for a program. */
 function withPlace(values, program, place) {
-    const others = values.background.filter(one => one.name !== program);
-    return (place === "bar" ? others : others.concat({ name: program, place: place }))
-        .slice(-settingRules.background.most);
+    return withChoice(values, "background", program, { place: place });
+}
+
+/** Returns what becomes of the notices of a program: "yes" for shown, "keep" for only kept, or "never". */
+function noticesOf(values, program) {
+    return values.notices.find(one => one.name === program)?.show ?? "yes";
+}
+
+/** Returns `notices` of the settings with another choice for a program. */
+function withNotices(values, program, show) {
+    return withChoice(values, "notices", program, { show: show });
+}
+
+// A list of the settings with another choice for a program. The usual one is not kept, and the oldest gives way to
+// one too many.
+function withChoice(values, setting, program, choice) {
+    const rules = settingRules[setting], others = values[setting].filter(one => one.name !== program);
+    const usual = Object.keys(choice).every(name => choice[name] === rules.each[name].value);
+    return (usual ? others : others.concat(Object.assign({ name: program }, choice))).slice(-rules.most);
 }
 
 /**

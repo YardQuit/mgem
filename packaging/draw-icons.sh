@@ -25,7 +25,7 @@ QtObject {
 QML
 export LC_ALL=C.UTF-8 QT_QPA_PLATFORM=offscreen QT_MESSAGE_PATTERN='%{message}' QT_FORCE_STDERR_LOGGING=1
 mkdir -p "$OUT"
-for name in mgem-bluetooth mgem-firewall mgem-layout mgem-ssh mgem-users; do
+for name in mgem-bluetooth mgem-firewall mgem-layout mgem-notices mgem-ssh mgem-users; do
     picture="$(timeout 10 qml-qt6 "$WORK/draw.qml" -- "$name" 2>&1)" || true
     [[ $picture == "<svg "*"</svg>" ]] || { echo "$name: $picture" >&2; exit 1; }
     printf '<!-- SPDX-License-Identifier: GPL-3.0-or-later. Written by packaging/draw-icons.sh. -->\n%s\n' "$picture" > "$OUT/$name.svg"

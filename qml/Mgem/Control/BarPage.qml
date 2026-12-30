@@ -30,6 +30,12 @@ Page {
     }
 
     Part { label: qsTr("Workspaces"); words: qsTr("numbers desktops"); part: "workspaces" }
+    Part {
+        label: qsTr("Notices")
+        fullName: qsTr("Notices in the menu bar")
+        words: qsTr("bell notifications unread")
+        part: "notices"
+    }
     Part { label: qsTr("Keyboard layout"); words: qsTr("menu bar"); part: "layout" }
     Part { label: qsTr("VPN"); fullName: qsTr("VPN in the menu bar"); words: qsTr("tunnel network"); part: "vpn" }
     Part { label: qsTr("Volume"); fullName: qsTr("Volume in the menu bar"); words: qsTr("sound speaker"); part: "volume" }

@@ -22,6 +22,9 @@ const disc = '<circle cx="12" cy="12" r="9.5"/><path d="M12 5.5A6.5 6.5 0 0 1 18
     + '<circle cx="12" cy="12" r="2.8" fill="@accent"/>';
 const bin = '<path d="M5.4 8.5l.8 11.5q.1 1.5 1.6 1.5h8.4q1.5 0 1.6-1.5l.8-11.5z"/><path d="M8.7 11.2l.3 7.6M12 11.2v7.6M15.3 11.2l-.3 7.6" fill="none"/>';
 const speaker = '<path d="M2.5 8.6h4l5-4.8v15l-5-4.8h-4z" fill="@ink"/>';
+const bell = '<path d="M3.5 17.3L6 14V9.5a6 6 0 0 1 12 0V14l2.5 3.3z" ';
+const clapper = '<path d="M9.5 19.2a2.5 2.5 0 0 0 5 0z" fill="@ink"';
+const barBell = bell + 'fill="none" stroke-width="1.8"/>' + clapper + ' stroke="none"/>';
 const band = '<path d="M5.5 12.2h13v6.3h-13z" fill="@accent"/>';
 
 // The rod that turns a wheel, and a game pad with a face: each is drawn in colour and in ink alone.
@@ -116,6 +119,7 @@ const drawings = new Map(Object.entries({
     "preferences-system": '<rect x="2.5" y="3.5" width="19" height="17" rx="1.5"/><path d="M5.5 7.5h13M5.5 12h13M5.5 16.5h13" fill="none"/>'
         + '<path d="M13.5 6h2.5v3h-2.5zM7.5 10.5H10v3H7.5zM11.5 15H14v3h-2.5z" fill="@accent"/>',
     "preferences-system-bluetooth": '<rect x="5" y="2.5" width="14" height="19" rx="7" fill="@accent"/><path d="M8.6 8.8l6.4 6.4-3 3V5.8l3 3-6.4 6.4" fill="none" stroke="@mark"/>',
+    "preferences-system-notifications": bell + 'fill="@accent"/>' + clapper + '/>',
     "preferences-system-windows": '<rect x="2.5" y="4.5" width="19" height="15" rx="1.5"/><path d="M10 4.5h5v15h-5z" fill="@accent"/><path d="M2.5 8.5h19" fill="none"/>',
     "preferences-system-login": '<path d="M14 16.5v4M9.5 20.5h9" fill="none"/><rect x="6.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M15.5 13h3.5" fill="none"/>'
         + '<path d="M2 8.3h6V5.5l5.2 4.5L8 14.5v-2.8H2z" fill="@accent"/>',
@@ -132,6 +136,10 @@ const drawings = new Map(Object.entries({
     "steam-symbolic": `<path d="M5 10.5a8.5 8.5 0 1 0 17 0 8.5 8.5 0 1 0-17 0z${rod}M13.7 8.5a1.8 1.8 0 1 0 3.6 0 1.8 1.8 0 1 0-3.6 0z" fill="@ink" fill-rule="evenodd" stroke="none"/>`,
 
     // MGEM's logo: on its tile, and the stone alone, where MGEM names itself.
+    "mgem-bell-symbolic": barBell,
+    // With a dot for what is unread.
+    "mgem-bell-unread-symbolic": barBell + '<circle cx="17.3" cy="6.2" r="5.6" fill="@paper" stroke="none"/>'
+        + '<circle cx="17.3" cy="6.2" r="4" fill="@accent"/>',
     "mgem": stoneTile,
     "mgem-symbolic": pixels => stone("@ink", pixels, 1, 0)
 }));
@@ -148,7 +156,7 @@ const aliases = new Map(Object.entries({
     "folder-remote": "network-workgroup", "network-server": "network-workgroup",
     "bluetooth": "preferences-system-bluetooth", "preferences-bluetooth": "preferences-system-bluetooth",
     "mgem-bluetooth": "preferences-system-bluetooth", "mgem-firewall": "preferences-security-firewall",
-    "mgem-layout": "preferences-system-windows",
+    "mgem-layout": "preferences-system-windows", "mgem-notices": "preferences-system-notifications",
     "mgem-ssh": "preferences-system-login", "mgem-users": "preferences-system-users",
     "preferences-desktop": "preferences-system", "preferences-desktop-cryptography": "dialog-password",
     "preferences-desktop-keyboard-shortcut": "preferences-desktop-keyboard-shortcuts",

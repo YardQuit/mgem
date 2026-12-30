@@ -81,7 +81,7 @@ finish() {
     # The next lock need not wait for this.
     exec 9>&-
     # A mgem-shell that is not there to be told would lock again when it is back.
-    [ "$1" = 0 ] && rm -f "$XDG_RUNTIME_DIR/mgem-hiding" && tell unlocked
+    if [ "$1" = 0 ]; then rm -f "$XDG_RUNTIME_DIR/mgem-hiding"; tell unlocked; else tell failed; fi
     exit "$1"
 }
 tell locks &

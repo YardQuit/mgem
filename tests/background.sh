@@ -30,15 +30,15 @@ made() {
     sleep 0.5
 }
 asked() { sleep 0.4; tr '\n' '|' < "/tmp/$1" 2> /dev/null; rm -f "/tmp/$1"; }
-# Prints the middle of each icon left of the workspaces, the arrow among them.
+# Prints the middle of each icon left of the bell for notices, the arrow among them.
 icons() {
     sleep "${1:-0.6}"
-    grim -t ppm -g "560,3 465x20" - | python3 -Ic '
+    grim -t ppm -g "560,3 430x20" - | python3 -Ic '
 import sys
-data = sys.stdin.buffer.read()[-465 * 20 * 3:]
-inked = [min(data[(y * 465 + x) * 3 + 1] for y in range(20)) < 128 for x in range(465)]
+data = sys.stdin.buffer.read()[-430 * 20 * 3:]
+inked = [min(data[(y * 430 + x) * 3 + 1] for y in range(20)) < 128 for x in range(430)]
 groups = []
-for x in filter(inked.__getitem__, range(465)):
+for x in filter(inked.__getitem__, range(430)):
     if groups and x - groups[-1][1] < 6:
         groups[-1][1] = x
     else:

@@ -1,0 +1,12 @@
+module Mgem.Notices
+singleton NoticeLook 1.0 NoticeLook.qml
+NoticeCard 1.0 NoticeCard.qml
+NoticeCards 1.0 NoticeCards.qml
+NoticeKeeper 1.0 NoticeKeeper.qml
+NoticeMenu 1.0 NoticeMenu.qml
+NoticePopups 1.0 NoticePopups.qml
+NoticeRules 1.0 NoticeRules.js
+NoticeStack 1.0 NoticeStack.qml
+NoticesView 1.0 NoticesView.qml
+NoticesWindow 1.0 NoticesWindow.qml
+internal AppNames AppNames.qml

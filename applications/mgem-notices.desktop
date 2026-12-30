@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Notices
+Comment=What programs have told, also when you were away
+Keywords=notifications;messages;unread;
+Icon=mgem-notices
+Exec=mgem-notices
+OnlyShowIn=MGEM;
+Categories=Utility;

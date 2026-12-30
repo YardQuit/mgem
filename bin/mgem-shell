@@ -46,7 +46,7 @@ while true; do
     # shellcheck disable=SC2086
     set -- $ends
     if [ $# -ge 3 ] && [ -z "${MGEM_SHELL_PLAIN:-}" ]; then
-        logger -t mgem-shell "It starts without applets and icons of programs in the menu bar"
+        logger -t mgem-shell "It starts without applets, icons of programs in the menu bar, and notices"
         export MGEM_SHELL_PLAIN=1
     fi
     sleep 1

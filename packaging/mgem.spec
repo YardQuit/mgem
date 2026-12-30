@@ -66,7 +66,7 @@ Recommends:     NetworkManager-openvpn
 Recommends:     gliff
 Recommends:     homeport
 Recommends:     mgem-frame
-# Pairs with Bluetooth devices.
+# Pairs with Bluetooth devices, and takes the notices of programs.
 Recommends:     mgem-helpers
 Recommends:     mgem-terminal
 Recommends:     kf6-syntax-highlighting
@@ -120,6 +120,7 @@ printf '%%s\n' '# Written by packaging/mgem.spec.' 'version=%{release_version}' 
 %{_bindir}/mgem-layout
 %{_bindir}/mgem-lock
 %{_bindir}/mgem-network
+%{_bindir}/mgem-notices
 %{_bindir}/mgem-open-terminal
 %{_bindir}/mgem-pdf
 %{_bindir}/mgem-pictures

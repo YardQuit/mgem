@@ -13,7 +13,7 @@ TestCase {
     function test_empty_settings_are_the_usual_ones() {
         const found = Look.settings("{}");
         compare(found.values, { theme: "green", dark: false, font: "Cascadia Mono NF", fontSize: 14, barFont: "", barFontSize: 0, terminalFont: "",
-            terminalFontSize: 0, fixedFont: "", fixedFontSize: 0, documentFont: "", documentFontSize: 0, barHidden: "", background: [], corners: 9, shadow: 22,
+            terminalFontSize: 0, fixedFont: "", fixedFontSize: 0, documentFont: "", documentFontSize: 0, barHidden: "", background: [], notDisturbed: false, notices: [], corners: 9, shadow: 22,
             stripLayouts: [], stripUses: [],
             iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, stripWindows: 2, stripScreens: [], titleStyle: "lines", tiledTitleStyle: "ink", activeFrame: true, frameColour: "theme", otherFrames: "theme", stackActive: "theme", stackOther: "theme", deskColour: "theme", accentColour: "theme", textWrap: true, textNumbers: true,
             frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", fileOrder: "name", oneClick: false, clickFocus: true, browserTitle: true, ownClose: true, dimOthers: 0, volumeStep: 2, pointerSpeed: 0,
@@ -60,6 +60,19 @@ TestCase {
         compare(Look.settings('{"background": [{"name": "a", "place": "../x"}, {"name": "b\\nc"}, 4, null]}').values.background,
             [{ name: "a", place: "bar" }]);
         compare(Look.settings('{"background": "all"}').values.background, []);
+    }
+
+    function test_notices_of_programs() {
+        let values = Look.settings("{}").values;
+        compare([values.notDisturbed, Look.noticesOf(values, "Mail")], [false, "yes"]);
+        const choose = (program, show) => values = Look.settings(JSON.stringify({ notices: Look.withNotices(values, program, show) })).values;
+        choose("Mail", "keep");
+        choose("org.box.App", "never");
+        compare([Look.noticesOf(values, "Mail"), Look.noticesOf(values, "org.box.App")], ["keep", "never"]);
+        choose("Mail", "yes");
+        compare(values.notices, [{ name: "org.box.App", show: "never" }], "the usual choice is not kept");
+        compare(Look.settings('{"notices": [{"name": "a", "show": "loud"}, {"name": "b\\nc", "show": "keep"}]}').values.notices
+            .filter(one => one.show !== "yes" && one.name !== ""), []);
     }
 
     function test_parts_of_the_menu_bar() {

@@ -49,6 +49,10 @@ QtObject {
             name: qsTr("Network"), icon: "network-workgroup", restsOn: "NetworkManager",
             sentence: qsTr("Wi-Fi and cables: what is connected, and what is near.")
         },
+        "mgem-notices": {
+            name: qsTr("Notices"), icon: "mgem-notices",
+            sentence: qsTr("What programs have told, also when you were away.")
+        },
         "mgem-pdf": {
             name: qsTr("PDF"), icon: "application-pdf", restsOn: "Poppler",
             sentence: qsTr("Shows PDF documents.")

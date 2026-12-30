@@ -52,6 +52,19 @@ Item {
             Theme.ink = ink;
         }
 
+        function test_what_leads() {
+            const place = findChild(bar, "workspace1").mapToItem(bar, 0, 0).x;
+            bar.leading = [{ id: "notices", icon: "mgem-bell-symbolic", text: "", spoken: "Notices" }];
+            const bell = findChild(bar, "cell-notices");
+            waitForPolish(bar.Window.window);
+            verify(bell.mapToItem(bar, 0, 0).x < findChild(bar, "workspace1").mapToItem(bar, 0, 0).x);
+            compare(findChild(bar, "workspace1").mapToItem(bar, 0, 0).x, place, "the others keep their place");
+            compare(bell.Accessible.name, "Notices");
+            mouseClick(bell);
+            compare(scene.log, ["click notices"]);
+            bar.leading = [];
+        }
+
         function test_a_font_of_its_own() {
             const height = bar.implicitHeight, size = Theme.barFontSize, family = Theme.barFontFamily;
             const clock = findChild(bar, "cell-clock"), width = clock.implicitWidth;

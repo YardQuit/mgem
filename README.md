@@ -581,9 +581,9 @@ window. Close the window to answer, or lock the screen, which refuses what was a
 The account that you let control Tailscale can change its settings without a password, and so can every
 program you run.
 
-"Menu bar", under Appearance, switches off what you do not want there: the workspaces, the sign that
-a VPN is up, the keyboard layout, the volume, the battery, the clock, the sign that the computer is
-kept awake, and each applet, by the name of its folder. An applet that is off is not loaded at all.
+"Menu bar", under Appearance, switches off what you do not want there: the workspaces, the bell for
+notices, the sign that a VPN is up, the keyboard layout, the volume, the battery, the clock, the sign
+that the computer is kept awake, and each applet, by the name of its folder. An applet that is off is not loaded at all.
 One that is newly installed is shown. The menus stay, and so does the progress of a copy to the
 desktop, since a click there stops it.
 
@@ -624,6 +624,56 @@ password because an icon looks like that of a program you trust.
 
 The icons use KDE's StatusNotifierItem, which nearly all programs speak. Very old ones that only know
 the way of X11 are not shown.
+
+## Notices
+
+What programs tell, such as a new letter or a battery that is nearly empty, comes as a notice at the
+upper right of the screen in use. At most four are there, two of one program, with the newest at the
+top. A notice goes by itself after 7 seconds, or after 3 to 30 when the program asks for that. A
+critical one has a thicker line and stays until you put it away. Their time stands still while the
+pointer is on them, and new ones wait until it leaves. A notice never takes the keyboard.
+
+A click on a notice does what the program has for that, such as opening the letter. Where it has
+nothing, the notice opens in the Notices window. The buttons are the program's own, and the cross
+puts the notice away. The program may come to the front for two seconds after you asked it for
+something. A click in the first moment after a notice has come or moved does nothing, since it may
+have been meant for something else.
+
+The bell in the menu bar has a dot in the accent while something is unread. Its menu has:
+
+- "Not disturbed": only critical notices come on the screen, and the others are kept. In the
+  settings file it is `notDisturbed`.
+- The newest unread ones. One that you choose opens in the window.
+- "Mark all as read" and "All notices...".
+
+The bell can be left out under "Menu bar" in the Control Panel. Notices come all the same.
+
+`mgem-notices` shows those that are kept, by day, with the unread ones in bold. `mgem-notices NUMBER`
+opens with one of them. "Unread" and "All" choose what is listed, and Ctrl+F searches in the name of
+the program, the title and the text. The arrows go through the list, Return does what a click on the
+notice would, and Delete deletes it. The program's buttons are there as long as it still answers for
+them. At the bottom is what becomes of all notices of that program: "Show", "Only keep", which never
+comes on the screen, or "Never", which is not kept either. The settings file has the last two as
+`notices`, a list of `{"name": "Discord", "show": "keep"}` or `"never"`.
+
+Notices are kept for 30 days, at most 500 and 100 of one program, in
+`~/.local/state/mgem/notices.json`, which only you can read. One that the program calls transient is
+only shown. Their pictures are in `~/.cache/mgem/notices`.
+
+Nothing of a notice is seen on a locked screen or while a password is asked for, and there is no
+sound. After you unlock the screen, critical notices from meanwhile are shown, and the others are
+under the bell.
+
+The text is shown as it is: markup does nothing, and no address is opened or fetched. Texts are cut
+to a length, a picture is made small and one from a file is read in a sandbox, and a program that
+sends very many is refused for a while. An app from Flatpak is known by its id and shown by the name
+in its .desktop file. Any other program can call itself what it likes, so a name and a picture are no
+proof of who sent a notice. Do not type a password because a notice asks for it.
+
+The program behind this is `mgem-keep-notices`, from the package `mgem-helpers`, which `mgem-shell`
+starts. It is written in Go with Go's own library alone. It answers for the D-Bus name
+`org.freedesktop.Notifications`. When another program has that, MGEM leaves the notices to it and has
+no bell, and takes over when the other ends.
 
 ## Firewall, SSH and users
 

@@ -8,6 +8,7 @@ import Mgem.Drives
 import Mgem.Files
 import Mgem.Hyprland
 import Mgem.Menus
+import Mgem.Notices
 import Mgem.Settings
 import Mgem.Toolkit
 
@@ -27,6 +28,8 @@ PanelWindow {
     required property var keysOf
     /*! The programs that run in the background. */
     required property BackgroundPrograms background
+    /*! What programs have to tell. */
+    required property NoticeKeeper notices
     /*! The drives, as Drives has them. */
     property var drives: []
     /*! What the desktop is doing with files, or empty. */
@@ -55,7 +58,8 @@ PanelWindow {
     /*! The menus are to be closed, those of the other screens' bars too. */
     signal closeRequested
 
-    readonly property bool menuOpen: !quiet && (bar.open >= 0 || volumePopup.visible || backgroundMenu.visible)
+    readonly property bool menuOpen: !quiet && (bar.open >= 0 || volumePopup.visible || backgroundMenu.visible
+        || noticeMenu.visible)
     /*! Whether the pointer is in the bar. */
     readonly property alias hovered: pointer.hovered
     readonly property var program: programs.program
@@ -95,6 +99,7 @@ PanelWindow {
             popup.close();
         volumePopup.close();
         backgroundMenu.close();
+        noticeMenu.close();
         // Nor does one open that a program was asked for.
         activatedAt = 0;
     }
@@ -150,14 +155,19 @@ PanelWindow {
         focus: true
         Keys.forwardTo: open >= 0 ? [win.popups[open].keyTarget]
             : volumePopup.visible ? [volumePopup.keyTarget]
-            : backgroundMenu.visible ? [backgroundMenu.keyTarget] : []
+            : backgroundMenu.visible ? [backgroundMenu.keyTarget]
+            : noticeMenu.visible ? [noticeMenu.keyTarget] : []
         pixels: win.pixels
         menus: JSON.parse(win.titles)
         open: win.popups.findIndex(popup => popup.visible)
-        openCell: volumePopup.visible ? "volume" : ""
+        openCell: volumePopup.visible ? "volume" : noticeMenu.visible ? "notices" : ""
         background: win.background.programs
         openBackground: backgroundMenu.visible ? backgroundMenu.from : null
         workspaces: Look.hides(win.settings.values, "workspaces") ? [] : workspaces.list
+        leading: !win.notices.serving || Look.hides(win.settings.values, "notices") ? [] : [{
+            id: "notices", text: "", icon: win.notices.unread > 0 ? "mgem-bell-unread-symbolic" : "mgem-bell-symbolic",
+            spoken: win.notices.unread > 0 ? qsTr("Notices, %1 unread").arg(win.notices.unread) : qsTr("Notices")
+        }]
         cells: [
             { id: "doing", text: win.doing },
             { id: "awake", text: win.awake ? qsTr("Awake") : "" },
@@ -193,6 +203,10 @@ PanelWindow {
         onCellClicked: (id, item) => {
             if (id === "volume") {
                 win.hang(volumePopup.visible, () => volumePopup.openUnder(item));
+                return;
+            }
+            if (id === "notices") {
+                win.hang(noticeMenu.visible, () => noticeMenu.openMenu(item));
                 return;
             }
             win.closeRequested();
@@ -238,6 +252,12 @@ PanelWindow {
         background: win.background
         onActivated: program => win.activate(program, anchor.item)
         most: Math.floor((win.screen.height - win.height - 40) / (Theme.barFontSize + 13))
+    }
+
+    NoticeMenu {
+        id: noticeMenu
+        keeper: win.notices
+        settings: win.settings
     }
 
     component BarMenu: MenuPopup {

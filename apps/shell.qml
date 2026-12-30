@@ -11,6 +11,7 @@ import Mgem.Hyprland
 import Mgem.Keys
 import Mgem.Launcher
 import Mgem.Layout
+import Mgem.Notices
 import Mgem.Power
 import Mgem.Programs
 import Mgem.Settings
@@ -100,8 +101,32 @@ ShellRoot {
     readonly property bool quiet: passwords.asking || idle.locking
     onQuietChanged: if (quiet) launcher.show(false)
 
+    NoticeKeeper { id: noticeKeeper; values: config.values }
+
+    NoticePopups {
+        id: popups
+        // Set from outside mgem-shell too, as a key can lock the screen without it.
+        property bool lockSeen: lockFile.text() !== ""
+        keeper: noticeKeeper
+        locked: lockSeen || idle.locking
+        hidden: passwords.asking || idle.black
+        onOpened: notice => Quickshell.execDetached(["mgem-notices", String(notice.id)])
+        onAsked: comingForward.allow()
+    }
+
+    // The lock screen writes it, and mgem-shell may start while that is there.
+    FileView {
+        id: lockFile
+        path: Quickshell.env("XDG_RUNTIME_DIR") + "/mgem-locked"
+        blockAllReads: true
+        printErrors: false
+    }
+
+    ComingForward { id: comingForward }
+
     MenuBars {
         id: menuBars
+        notices: noticeKeeper
         settings: config
         modes: workspaceModes
         strips: stripWidths
@@ -337,12 +362,39 @@ ShellRoot {
         function locks(): string {
             launcher.show(false);
             menuBars.closeMenus();
+            popups.lockSeen = true;
+            return "ok";
+        }
+
+        // The screen could not be locked after that.
+        function failed(): string {
+            popups.lockSeen = false;
             return "ok";
         }
 
         function unlocked(): string {
             locks();
+            popups.lockSeen = false;
             idle.unlocked();
+            return "ok";
+        }
+    }
+
+    // For the Notices window.
+    IpcHandler {
+        target: "notices"
+
+        function serving(): string {
+            return noticeKeeper.serving ? "yes" : "no";
+        }
+
+        function ask(text: string): string {
+            const wish = NoticeRules.wish(text);
+            if (!wish)
+                return "That cannot be asked for.";
+            if (wish.do === "act")
+                comingForward.allow();
+            noticeKeeper.ask(wish.do, wish, wish.action);
             return "ok";
         }
     }
