@@ -291,8 +291,16 @@ def name_of(uid):
 
 
 def is_locked():
-    """Whether the lock screen hides the session, or is about to. While it holds its guard, only an empty
-    file says that it was opened: without one it starts, perhaps again after a crash."""
+    """Whether the lock screen hides the session, or is about to, or the black does so until then. While the
+    lock screen holds its guard, only an empty file says that it was opened: without one it starts, perhaps
+    again after a crash."""
+    try:
+        # Idle.qml writes the session there that is black.
+        with open(f"{RUNTIME}/mgem-hiding") as hiding:
+            if hiding.read() == (os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") or "none"):
+                return True
+    except OSError:
+        pass
     try:
         with open(f"{RUNTIME}/mgem-lock.guard") as guard:
             fcntl.flock(guard, fcntl.LOCK_SH | fcntl.LOCK_NB)

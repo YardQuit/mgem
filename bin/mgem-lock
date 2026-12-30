@@ -80,7 +80,8 @@ finish() {
     hyprctl eval 'hl.config({ misc = { lockdead_screen_delay = 1000 } })' > /dev/null 2>&1
     # The next lock need not wait for this.
     exec 9>&-
-    [ "$1" = 0 ] && tell unlocked
+    # A mgem-shell that is not there to be told would lock again when it is back.
+    [ "$1" = 0 ] && rm -f "$XDG_RUNTIME_DIR/mgem-hiding" && tell unlocked
     exit "$1"
 }
 tell locks &

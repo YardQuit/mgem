@@ -645,6 +645,10 @@ Super+Escape, the Desk menu, `mgem-lock` and `loginctl lock-session` lock the sc
 also locked before the computer sleeps and after 15 minutes without use; Power in the
 Control Panel changes both. Your password opens it, checked by the system through `/etc/pam.d/mgem-lock`.
 
+When it locks by itself the screen is black until the lock screen is there, also if you are back
+before that. If the lock fails it stays black, says so and tries again. It says too how to get in
+from a text console, Ctrl+Alt+F3.
+
 With a fingerprint reader, the Control Panel has Fingers under Security: click a finger to add it. A
 stored finger then opens the screen too, if the system's sign-in takes fingers; the page says
 when it does not. The password always works.

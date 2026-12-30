@@ -107,9 +107,9 @@ function keys.start(saved)
         if own.keys ~= "" then bind("own", own.keys, run(own.command)) end
     end
     -- These stay as they are. What the power key does is set in the Control Panel. Without that
-    -- logind sees to it, and this does nothing.
+    -- logind sees to it, and this does nothing. It is this computer's also while a program has all other keys.
     bind("power", "XF86PowerOff", run("quickshell ipc --path /usr/share/mgem/apps/shell.qml call power key"),
-        { locked = true })
+        { locked = true, dont_inhibit = true })
     bind("drag", "SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true })
     bind("stretch", "SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
 end

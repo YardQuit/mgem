@@ -16,6 +16,9 @@ Scope {
     /*! Whether a password is being asked for. */
     readonly property bool asking: requests.current !== null
 
+    /*! Whether it is out of sight for now. What is asked waits, and is shown afterwards. */
+    property bool hidden: false
+
     /*! Whether the screens are off. */
     property alias dark: requests.dark
 
@@ -24,7 +27,7 @@ Scope {
     // Hyprland gives the keyboard to a window that wants it when the pointer gets to it, such as
     // that of an applet on another screen. Under these it does not get there.
     Variants {
-        model: prompt.asking ? Quickshell.screens.filter(screen => screen !== question.item?.screen) : []
+        model: question.active ? Quickshell.screens.filter(screen => screen !== question.item?.screen) : []
 
         PanelWindow {
             required property ShellScreen modelData
@@ -40,7 +43,7 @@ Scope {
 
     LazyLoader {
         id: question
-        active: prompt.asking
+        active: prompt.asking && !prompt.hidden
 
         PanelWindow {
             id: win

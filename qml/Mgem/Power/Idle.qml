@@ -27,12 +27,25 @@ Scope {
     onAwakeChanged: awakeFile.setText(awake ? login : "")
 
     /*! Whether the screens are to be dark, as a sign that they go off soon. */
-    readonly property bool dimmed: dim.isIdle || off.isIdle
-    /*! Whether they are to be black, before they go off. */
-    readonly property alias black: off.isIdle
+    readonly property bool dimmed: dim.isIdle || black
+    /*! Whether they are to be black: before they go off, and until the lock hides the session. */
+    readonly property bool black: off.isIdle || hiding
+    /*!
+        Whether the screen is to be locked while nobody is there, and Hyprland does not hide the session yet.
+        Whoever comes back meanwhile is not to see it, nor to type into it. Only a lock that holds and an unlock
+        end this: a mgem-shell that starts anew goes on with it.
+    */
+    property bool hiding: hidingFile.text() === login
+    onHidingChanged: {
+        hidingFile.setText(hiding ? login : "");
+        again.tried = false;
+    }
+    Component.onCompleted: if (hiding) lock()
+    /*! Whether that lock has failed. It is tried again until it holds. */
+    readonly property bool stuck: hiding && again.tried
 
     /*! Whether the screen is being locked, or the computer is on its way to sleep. */
-    readonly property bool locking: locker.running || lockFirst.running || rest.running || sleeping
+    readonly property bool locking: hiding || locker.running || lockFirst.running || rest.running || sleeping
     /*! Whether logind is listened to, and all that is to be held is held. */
     readonly property bool watching: listening && [beforeSleep, lidSwitch, powerButton].every(hold => !hold.wanted || hold.taken)
 
@@ -49,13 +62,15 @@ Scope {
     readonly property string login: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "none"
     property bool listening: false
 
-    FileView {
-        id: awakeFile
-        path: Quickshell.env("XDG_RUNTIME_DIR") + "/mgem-awake"
+    component KeptFile: FileView {
         blockAllReads: true
         blockWrites: true
         printErrors: false
     }
+
+    KeptFile { id: awakeFile; path: Quickshell.env("XDG_RUNTIME_DIR") + "/mgem-awake" }
+    // bin/mgem-lock takes it away at an unlock, which can come while there is no mgem-shell.
+    KeptFile { id: hidingFile; path: Quickshell.env("XDG_RUNTIME_DIR") + "/mgem-hiding" }
 
     /*! Lets the times begin again. */
     function restart() {
@@ -63,16 +78,22 @@ Scope {
         Qt.callLater(() => counting = true);
     }
 
-    /*!
-        The screen was unlocked, perhaps by a finger, which Hyprland takes for no sign of life:
-        without this the screens would stay off and nothing would lock again.
-    */
+    // Lights the screens and lets the times begin again, for what Hyprland takes for no sign of life.
     function wake() {
         restart();
         screensAsked(true);
+    }
+
+    /*!
+        The screen was unlocked, perhaps by a finger: without this the screens would stay off and
+        nothing would lock again.
+    */
+    function unlocked() {
+        hiding = false;
+        wake();
         // A finger on the power button can have opened it on the way to sleep.
         if (sleeping && values.sleepLocks)
-            lock();
+            hide();
     }
 
     /*! The power button was pressed. */
@@ -87,6 +108,45 @@ Scope {
         locker.running = true;
     }
 
+    // Locks the screen while nobody is there, all black until that is done.
+    function hide() {
+        hiding = true;
+        lock();
+    }
+
+    // Locks the screen and ends as soon as the session is hidden. The lock screen itself goes on without mgem-shell.
+    component Locker: Process {
+        id: attempt
+        // Stays so when it cannot even be started, which is told of only by \l running.
+        property int code: 1
+        /*! Whether the session is hidden now. */
+        signal over(held: bool)
+        onExited: code => attempt.code = code
+        onRunningChanged: {
+            if (running)
+                return;
+            const held = code === 0;
+            code = 1;
+            if (held)
+                idle.hiding = false;
+            else if (!idle.stuck)
+                idle.lockFailed();
+            over(held);
+        }
+    }
+
+    // Waits after each lock that did not hold.
+    Timer {
+        id: again
+        property bool tried: false
+        interval: 3000
+        running: idle.hiding && !locker.running && !lockFirst.running
+        onTriggered: {
+            tried = true;
+            idle.lock();
+        }
+    }
+
     // Asks logind for sleep, once the screen is locked. With \a mild, what forbids sleep is heard.
     function sleepNow(mild: bool) {
         rest.mild = mild;
@@ -95,7 +155,10 @@ Scope {
             return;
         }
         locker.sleepAfter = true;
-        lock();
+        if (mild)
+            hide();
+        else
+            lock();
     }
 
     component Wait: IdleMonitor {
@@ -124,11 +187,11 @@ Scope {
 
     Wait {
         minutes: idle.values.lockAfter
-        onIsIdleChanged: if (isIdle) idle.lock()
+        onIsIdleChanged: if (isIdle) idle.hide()
     }
 
-    // The black is drawn before the screens go off.
-    Timer { id: blacken; interval: 300; onTriggered: idle.screensAsked(false) }
+    // The black is drawn before the screens go off. A busy virtual machine has been seen to take 250 ms for it.
+    Timer { id: blacken; interval: 1000; onTriggered: idle.screensAsked(false) }
 
     // Looks again each minute while a program, such as an update, forbids it.
     Timer {
@@ -154,18 +217,15 @@ Scope {
         stderr: StdioCollector { onStreamFinished: if (text !== "") console.info("Not asleep: " + text.trim()) }
     }
 
-    // Ends as soon as the session is hidden. The lock screen itself goes on without mgem-shell.
-    Process {
+    Locker {
         id: locker
         property bool sleepAfter: false
         command: ["mgem-lock", "wait", "10"]
-        onExited: code => {
+        onOver: held => {
             const next = sleepAfter;
             sleepAfter = false;
-            if (code !== 0)
-                idle.lockFailed();
             // Someone may have come back meanwhile.
-            else if (next && (!rest.mild || sleep.isIdle))
+            if (held && next && (!rest.mild || sleep.isIdle))
                 rest.running = true;
         }
     }
@@ -179,14 +239,10 @@ Scope {
     property bool leaving: false
 
     // The same before a sleep that others asked for, as the lid does. logind waits 5 seconds.
-    Process {
+    Locker {
         id: lockFirst
         command: ["mgem-lock", "wait", "4"]
-        onExited: code => {
-            idle.leaving = idle.sleeping;
-            if (code !== 0)
-                idle.lockFailed();
-        }
+        onOver: idle.leaving = idle.sleeping
     }
 
     Kept {
@@ -205,7 +261,11 @@ Scope {
                     idle.lock();
                 if (line.includes(".PrepareForSleep (true")) {
                     idle.sleeping = true;
-                    lockFirst.running = idle.values.sleepLocks;
+                    // Without it a lock that is under way goes on.
+                    if (idle.values.sleepLocks) {
+                        idle.hiding = true;
+                        lockFirst.running = true;
+                    }
                 }
                 if (!line.includes(".PrepareForSleep (false"))
                     return;
@@ -216,7 +276,7 @@ Scope {
                 idle.wake();
                 // The one before the sleep may have come too late.
                 if (idle.values.sleepLocks)
-                    idle.lock();
+                    idle.hide();
             }
         }
     }

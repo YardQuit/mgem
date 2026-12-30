@@ -24,6 +24,11 @@ Scope {
     property bool awake: false
     /*! Whether something else needs the keyboard alone. No menu opens then, and one that is open closes. */
     property bool quiet: false
+    /*!
+        Whether the bars are taken off the screen. What applets have hung from them goes with them, as
+        Hyprland draws that over every other window.
+    */
+    property bool hidden: false
 
     /*! "About MGEM" was chosen. */
     signal aboutRequested
@@ -63,6 +68,7 @@ Scope {
         BarWindow {
             required property ShellScreen modelData
             screen: modelData
+            visible: !root.hidden
             settings: root.settings
             modes: root.modes
             keysOf: root.keysOf
@@ -82,6 +88,20 @@ Scope {
             background: backgroundPrograms
             drives: root.drives
             onEjectRequested: drives => root.ejectRequested(drives)
+        }
+    }
+
+    // Keeps the room of the bars while they are hidden, so that no window changes its size.
+    Variants {
+        model: root.hidden ? Quickshell.screens : []
+
+        PanelWindow {
+            required property ShellScreen modelData
+            screen: modelData
+            anchors { top: true; left: true; right: true }
+            implicitHeight: bars.instances.find(bar => bar.screen === modelData)?.implicitHeight ?? 0
+            color: "transparent"
+            WlrLayershell.namespace: "mgem-bar-room"
         }
     }
 

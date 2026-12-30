@@ -35,7 +35,8 @@ while true; do
     code=$?
     ended="$(date +%s)"
     [ "$asked" = no ] && [ ! -e "$leaves" ] || afresh
-    case "$code" in 0 | 143) exit 0 ;; esac
+    # Someone who stops it from a text console is to see the session, also when no lock would hold.
+    case "$code" in 0 | 143) rm -f "${XDG_RUNTIME_DIR:-/nowhere}/mgem-hiding"; exit 0 ;; esac
     logger -t mgem-shell "mgem-shell has ended with $code"
     # An applet of another package, or the picture of a program in the background, must not keep the lock and the
     # password prompt away. Three ends within five minutes are too many; one now and then is not.

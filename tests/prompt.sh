@@ -9,6 +9,7 @@
 #   prompt.sh finger   a finger or the password, whichever comes first
 #   prompt.sh taken    a reader that is taken, wrong fingers, an agent that hangs
 #   prompt.sh locked   the screen is locked while something is asked
+#   prompt.sh black    it is black, since the screen is to be locked and is not yet
 #   prompt.sh screens  an applet on another screen that wants the keyboard
 set -uo pipefail
 failed=0
@@ -21,6 +22,14 @@ me="$(id -un)"
 shown() { hyprctl -j layers | grep -c '"namespace": "mgem-password"'; }
 ask() { echo "$1" > "$state/ask"; sleep 1.2; }
 
+if [ "${1:-}" = black ]; then
+    export MGEM_MINUTE=1 PATH="/tmp/black:$PATH"
+    mkdir /tmp/black
+    # A lock that fails while there is this file.
+    printf '#!/bin/sh\n[ ! -e /tmp/black/fails ] || exit 1\nexec /mgem/bin/mgem-lock "$@"\n' > /tmp/black/mgem-lock
+    chmod +x /tmp/black/mgem-lock
+    touch /tmp/black/fails
+fi
 [ "${1:-}" != screens ] || export MGEM_APPLETS=/mgem/tests/applets
 . /mgem/tests/made_up_system.sh
 check "it reports to polkit" "$(told registered)" registered
@@ -104,6 +113,25 @@ if [ "${1:-}" = locked ]; then
     check "but after it is unlocked" "$(hyprctl -j locked | jq -r .locked) $(shown)" "false 1"
     touch_reader right
     check "and can be answered" "$(told done | sed 's/.*finger/finger/')" "finger,done Read a disk"
+    exit "$failed"
+fi
+
+if [ "${1:-}" = black ]; then
+    set_to() { echo "{ \"mainsDim\": 0, \"mainsOff\": 0, \"lockAfter\": $1 }" > ~/.config/mgem/settings.json; }
+    covers() { hyprctl -j layers | grep -c '"namespace": "mgem-dim"'; }
+    ask "Set the clock"
+    set_to 1; sleep 2.5
+    check "what was asked is refused when it gets black" "$(told refused | sed 's/.*,//') $(covers)" "refused Set the clock 1"
+    set_to 0
+    ask "Read a disk"
+    check "what comes then is not shown over the black" "$(shown) $(covers)" "0 1"
+    type "open sesame" -k Return
+    check "nor answered" "$([ -e "$state/told" ] && cat "$state/told")" ""
+    rm /tmp/black/fails; sleep 5
+    type "open sesame" -k Return; sleep 2.5
+    check "but shown after the unlock" "$(hyprctl -j locked | jq -r .locked) $(covers) $(shown)" "false 0 1"
+    type "open sesame" -k Return
+    check "and answered" "$(told done | sed 's/.*,right/right/')" "right,done Read a disk"
     exit "$failed"
 fi
 

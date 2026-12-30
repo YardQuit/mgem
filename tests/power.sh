@@ -3,6 +3,9 @@
 #
 # Checks in a real MGEM session what happens when nobody uses the computer: "power.sh idle"
 # the times, "power.sh keys" the power button and the lid, "power.sh lock" when the screen is locked,
+# "power.sh back" that nobody who is back before the lock sees the session, "power.sh unlocked" the same when it fails,
+# "power.sh through" that nothing gets through the black, "power.sh underway" what else can happen before the lock,
+# "power.sh anew" a mgem-shell that starts again then, "power.sh broken" a lock that cannot even be started,
 # "power.sh awake" the switch to stay awake, "power.sh reload" that nothing is missed while mgem-shell
 # starts again, "power.sh lost" the same when it does not, "power.sh asleep" that it is locked before the computer sleeps by itself. A minute lasts
 # a second here, and systemctl, busctl, gdbus and systemd-inhibit are stand-ins: nothing goes to sleep. Runs
@@ -66,9 +69,13 @@ shell() {
     sleep 0.5
 }
 
+[ "$1" != through ] || export MGEM_APPLETS=/mgem/tests/applets
+start() {
+    hyprctl eval "hl.exec_cmd('env XDG_SESSION_ID=22 PATH=$POWER/bin:$PATH POWER=$POWER MGEM_APPLETS=${MGEM_APPLETS:-} MGEM_MINUTE=1 mgem-shell > /tmp/shell.log 2>&1')" > /dev/null
+}
 shell -TERM
 set_to '{ "mainsDim": 0, "mainsOff": 0, "lockAfter": 0, "sleepLocks": false }'
-hyprctl eval "hl.exec_cmd('env XDG_SESSION_ID=22 PATH=$POWER/bin:$PATH POWER=$POWER MGEM_MINUTE=1 mgem-shell > /tmp/shell.log 2>&1')" > /dev/null
+start
 sleep 2
 
 if [ "$1" = keys ]; then
@@ -113,6 +120,187 @@ fi
 
 is_locked() { hyprctl -j locked | jq -r .locked; }
 unlock() { type "open sesame" -k Return; sleep 1.5; }
+case "$1" in back | unlocked | through | underway | anew | broken)
+    # A lock that takes its time, or fails while there is this file.
+    cat > "$POWER/bin/mgem-lock" <<'SH'
+#!/bin/sh
+sleep "$(cat "$POWER/slow" 2> /dev/null || echo 1.5)"
+[ ! -e "$POWER/fails" ] || exit 1
+exec /mgem/bin/mgem-lock "$@"
+SH
+    # A window that notes what is typed.
+    cat > "$POWER/bin/notes" <<'SH'
+#!/bin/sh
+# It is told of clicks too.
+printf '\033[?1000h\033[?1006h'
+while read -r line; do echo "$line" >> "$POWER/typed"; done
+SH
+    chmod +x "$POWER"/bin/*
+    typed() { cat "$POWER/typed" 2> /dev/null | xargs; }
+    # Whether the screen is black, below Hyprland's own notes at the top, and whether it is locked.
+    seen() { echo "$([ "$(grim -g "0,100 1280x620" -t ppm - | tail -c +17 | tr -d '\0' | wc -c)" = 0 ] && echo black || echo lit) $(is_locked)"; }
+    back() { point $((600 + RANDOM % 80)) 300; }
+    login() { echo "/org/freedesktop/login1: org.freedesktop.login1.Manager.PrepareForSleep ($1,)" >> "$POWER/login"; }
+    now() { echo "$(dim) $(is_locked)"; }
+    # Nobody uses the computer until it is black, once.
+    leave() {
+        set_to "{ \"mainsDim\": 0, \"mainsOff\": 0, \"lockAfter\": 1, \"sleepLocks\": false ${1:-} }"
+        soon "without use it is black" 1 dim
+        set_to "{ \"mainsDim\": 0, \"mainsOff\": 0, \"lockAfter\": 0, \"sleepLocks\": false ${1:-} }"
+    }
+    ;;
+esac
+if [ "$1" = back ]; then
+    # Long enough for what is typed before it.
+    echo 3 > "$POWER/slow"
+    hyprctl eval "hl.exec_cmd('env POWER=$POWER kitty $POWER/bin/notes')" > /dev/null
+    sleep 2
+    type one -k Return
+    soon "the window takes what is typed" one typed
+    click; type -k Return
+    check "and clicks" "$([ "$(typed)" != one ] && echo yes)" yes
+    echo one > "$POWER/typed"
+    set_to '{ "mainsDim": 0, "mainsOff": 1, "lockAfter": 1, "sleepLocks": false }'
+    soon "without use it gets black" 1 dim
+    back
+    check "who is back before the lock sees nothing but black" "$(seen)" "black false"
+    click
+    type two -k Return
+    soon "then it is locked" true is_locked
+    set_to '{ "mainsDim": 0, "mainsOff": 0, "lockAfter": 0 }'
+    # A lock that was asked for while it is locked has to be over.
+    sleep 3
+    unlock
+    check "the password opens it" "$(is_locked)" false
+    set_to '{ "mainsDim": 0, "mainsOff": 0, "lockAfter": 1, "sleepLocks": false }'
+    soon "it is black also when the screens stay on" 1 dim
+    back
+    check "until it is locked" "$(seen)" "black false"
+    set_to '{ "mainsDim": 0, "mainsOff": 0, "lockAfter": 0 }'
+    soon "which comes again" true is_locked
+    soon "and takes the black away" 0 dim
+    unlock
+    type three -k Return
+    soon "what was typed in the dark went nowhere" "one three" typed
+    exit "$failed"
+fi
+if [ "$1" = unlocked ]; then
+    touch "$POWER/fails"
+    set_to '{ "mainsDim": 0, "mainsOff": 0, "lockAfter": 0 }'
+    login true
+    soon "on the way to sleep it is black" 1 dim
+    sleep 2; login false; sleep 2.5; back
+    check "and stays so when the lock fails" "$(dim) $(is_locked)" "1 false"
+    grim /mgem/dist/power-unlocked.png
+    soon "with a few words on it" "lit false" seen
+    rm "$POWER/fails"
+    soon "it is tried again until it holds" true is_locked
+    soon "and the black is gone" 0 dim
+    unlock
+    check "then the password opens it" "$(is_locked)" false
+    exit "$failed"
+fi
+
+bars() { hyprctl -j layers | grep -c '"namespace": "mgem-bar"'; }
+if [ "$1" = through ]; then
+    hyprctl eval 'hl.config({ input = { resolve_binds_by_sym = true } })' > /dev/null
+    printf '#!/bin/bash\ntrap "stty size >> $POWER/sizes" WINCH\nwhile :; do sleep 0.05; done\n' > "$POWER/bin/sizes"; chmod +x "$POWER/bin/sizes"
+    super() { type -M logo -k "$1" -m logo; sleep 0.7; }
+    layers() { hyprctl -j layers | grep -c "\"namespace\": \"$1\""; }
+    windows() { hyprctl -j clients | jq -c '[.[] | select(.class == "kitty") | .size]'; }
+    red() { grim -g "350,150 1x1" -t ppm - | tail -c 3 | od -An -tu1 | xargs; }
+    mgem mode strip
+    hyprctl eval "hl.exec_cmd('env POWER=$POWER kitty $POWER/bin/sizes')" > /dev/null; sleep 1.5
+    before="$(windows)"
+    touch "$POWER/fails"
+    read -r x _ < <(/mgem/tests/applets/where.sh 600 680)
+    point "$x" 14; click middle
+    check "the panel of an applet is open" "$(red)" "255 0 0"
+    leave ', "powerKey": "sleep"'
+    back
+    check "it is not over the black" "$(seen)" "black false"
+    super space
+    check "the launcher does not open there by its key" "$(layers mgem-launcher)" 0
+    mgem launch > /dev/null; sleep 0.3
+    check "nor when it is asked for" "$(layers mgem-launcher)" 0
+    super Return; super q
+    check "no program starts or ends, and the windows are as they were" "$(windows)" "$before"
+    super Escape
+    check "nor is it locked by the key, as MGEM does that itself" "$(now)" "1 false"
+    type -k XF86PowerOff; sleep 0.5
+    check "the power button works" "$(sleeps)" 1
+    rm "$POWER/fails"
+    soon "it is locked" true is_locked
+    soon "and the bar is there again" 1 bars
+    changes() { cat "$POWER/sizes" 2> /dev/null | wc -l; }
+    check "no window has changed its size, not even for a moment" "$(changes)" 0
+    unlock
+    super space
+    check "then the keys work" "$(layers mgem-launcher)" 1
+    type -k Escape; mgem titles; sleep 0.5
+    check "and a change of its size would have been seen" "$([ "$(changes)" -gt 0 ] && echo yes)" yes
+    exit "$failed"
+fi
+if [ "$1" = underway ]; then
+    echo 3 > "$POWER/slow"
+    leave
+    login true; sleep 0.4
+    check "a sleep that does not lock leaves the black" "$(now)" "1 false"
+    login false; sleep 0.4
+    check "and so does its end" "$(now)" "1 false"
+    soon "until it is locked" "0 true" now
+    unlock
+    touch "$POWER/fails"
+    leave
+    /mgem/bin/mgem-lock wait
+    unlock
+    check "an unlock ends the black of a lock that fails" "$(now)" "0 false"
+    sleep 4
+    check "and nothing locks again" "$(now)" "0 false"
+    exit "$failed"
+fi
+if [ "$1" = anew ]; then
+    # Nothing starts this shell again.
+    gone() { kill -KILL $(grep -lx mgem-shell /proc/[0-9]*/comm | cut -d/ -f3); shell -KILL; }
+    export XDG_CURRENT_DESKTOP=MGEM:Hyprland
+    touch "$POWER/fails"
+    leave
+    check "it does not reload while it is black" "$(quickshell ipc --path /usr/share/mgem/apps/shell.qml call shell leave | grep -c 'being locked')" 1
+    shell -KILL; sleep 0.5
+    soon "after a crash it is black again" "1 false" now
+    rm "$POWER/fails"
+    soon "and is locked" "0 true" now
+    unlock; sleep 2
+    check "once" "$(now)" "0 false"
+
+    touch "$POWER/fails"
+    leave
+    /mgem/bin/mgem-lock wait
+    rm "$POWER/fails"
+    gone
+    unlock
+    start; sleep 5
+    check "a shell that comes after the unlock does not lock again" "$(now) $(bars)" "0 false 1"
+    exit "$failed"
+fi
+if [ "$1" = broken ]; then
+    cp "$POWER/bin/mgem-lock" "$POWER/right"
+    printf '#!/nowhere\n' > "$POWER/bin/mgem-lock"
+    leave
+    soon "a lock that cannot be started is told of" "lit false" seen
+    cp "$POWER/right" "$POWER/bin/mgem-lock"
+    soon "and is tried again" "0 true" now
+    unlock
+    check "the password opens it" "$(now)" "0 false"
+    shell -TERM
+    touch "$POWER/fails"
+    start; sleep 2
+    leave
+    shell -TERM
+    check "a shell that is stopped shows the session" "$(now) $([ -e "$XDG_RUNTIME_DIR/mgem-hiding" ] && echo left)" "0 false "
+    exit "$failed"
+fi
+
 if [ "$1" = asleep ]; then
     : > "$POWER/calls"
     set_to '{ "mainsDim": 0, "mainsOff": 0, "lockAfter": 0, "mainsSleep": 2 }'
@@ -169,7 +357,6 @@ if [ "$1" = lock ]; then
     exit "$failed"
 fi
 
-bars() { hyprctl -j layers | grep -c '"namespace": "mgem-bar"'; }
 if [ "$1" = reload ] || [ "$1" = lost ]; then
     export XDG_CURRENT_DESKTOP=MGEM:Hyprland PATH="$POWER/bin:$PATH"
     hyprctl eval "hl.env('PATH', '$PATH'); hl.env('POWER', '$POWER'); hl.env('XDG_SESSION_ID', '22')" > /dev/null

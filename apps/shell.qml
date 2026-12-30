@@ -17,6 +17,8 @@ import Mgem.Shell
 import Mgem.Toolkit
 
 ShellRoot {
+    id: root
+
     Settings { id: config }
 
     HyprlandLook {
@@ -82,8 +84,16 @@ ShellRoot {
             required property ShellScreen modelData
             screen: modelData
             black: idle.black
+            hides: idle.hiding
+            text: idle.stuck ? qsTr("The screen could not be locked, so it stays black. MGEM keeps trying. "
+                + "To get in, press Ctrl+Alt+F3 and log in there: journalctl -t mgem-lock says why, "
+                + "and pkill -f apps/shell.qml shows the session again.") : ""
         }
     }
+
+    // Whether something else needs the keyboard alone: a password or the lock. Nothing opens over the windows then.
+    readonly property bool quiet: passwords.asking || idle.locking
+    onQuietChanged: if (quiet) launcher.show(false)
 
     MenuBars {
         id: menuBars
@@ -97,7 +107,8 @@ ShellRoot {
         doing: desktop?.doing ?? ""
         onDoingClicked: stopping.visible = desktop?.copying ?? false
         awake: idle.awake
-        quiet: passwords.asking || idle.locking
+        quiet: root.quiet
+        hidden: idle.hiding
         onAwakeRequested: on => idle.awake = on
         drives: desktop?.drives ?? []
         onEjectRequested: drives => desktop?.eject(drives)
@@ -122,8 +133,7 @@ ShellRoot {
     PasswordPrompt {
         id: passwords
         dark: idle.black
-        // Nothing else is to want the keyboard then.
-        onAskingChanged: launcher.show(false)
+        hidden: idle.hiding
     }
 
     ProgramList { id: programs }
@@ -132,7 +142,7 @@ ShellRoot {
         id: launcher
         programs: programs.items
         function show(on: bool) {
-            shown = on && !passwords.asking;
+            shown = on && !root.quiet;
         }
         onStarted: id => programs.start(id)
     }
@@ -302,7 +312,7 @@ ShellRoot {
 
         function unlocked(): string {
             locks();
-            idle.wake();
+            idle.unlocked();
             return "ok";
         }
     }
