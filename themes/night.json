@@ -1,5 +1,6 @@
 {
     "name": "Night",
+    "turn": { "strength": 0.82 },
     "light": {
         "paper": "#f4f7f9",
         "ink": "#14171c",

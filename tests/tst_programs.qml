@@ -12,10 +12,10 @@ TestCase {
     readonly property var day: Look.theme("{}", false).values
 
     function test_colours() {
-        compare(Colours.mix("#000000", "#ff8000", 0.5), "#804000");
+        compare(Contrast.mix("#000000", "#ff8000", 0.5), "#804000");
         compare(Contrast.contrast("#ffffff", "#000000"), 21);
-        verify(Colours.isDark(night));
-        verify(!Colours.isDark(day));
+        verify(Contrast.isDark(night));
+        verify(!Contrast.isDark(day));
     }
 
     function test_terminal_colours_can_be_read_data() {
@@ -28,7 +28,7 @@ TestCase {
     }
 
     function test_terminal_colours_can_be_read(row) {
-        const found = Colours.terminal(row.colours);
+        const found = Palette.terminal(row.colours);
         compare(found.length, 16);
         found.forEach((colour, i) => {
             verify(/^#[0-9a-f]{6}$/.test(colour), colour);

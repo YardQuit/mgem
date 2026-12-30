@@ -238,7 +238,7 @@ TestCase {
         const usual = Look.dressed(Look.theme("{}", false).values, Look.settings("{}").values);
         compare(filled(Gtk.css(4, values, usual)), " background: #35a152; border: none; ");
         verify(Icons.files({ sheets: 2 }, colours).some(file => file.text.includes("#fff3a0")));
-        verify(Kitty.config(values, colours, "/own").includes("url_color " + Colours.readable("#fff3a0", colours, 4.5)));
+        verify(Kitty.config(values, colours, "/own").includes("url_color " + Contrast.readable("#fff3a0", colours, 4.5)));
         const hyprland = Config.look(values, colours, computer);
         verify(hyprland.includes('"fff3a0 000000 ink: line 0 0, line 12 0"'), hyprland);
     }

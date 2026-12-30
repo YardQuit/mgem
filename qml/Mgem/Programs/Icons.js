@@ -3,7 +3,6 @@
 // drawn there comes from GNOME's icons or KDE's.
 .pragma library
 .import Mgem.Toolkit 1.0 as Toolkit
-.import "Colours.js" as Colours
 
 // Drawn for each of these sizes, so that outlines are whole pixels; the last one also
 // serves for everything larger.
@@ -30,6 +29,6 @@ function index(colours) {
     const folder = size => `[${size}]\nSize=${size}\nContext=Places\n`
         + (size === 96 ? "Type=Scalable\nMinSize=64\nMaxSize=1024\n" : "Type=Threshold\nThreshold=2\n");
     return "[Icon Theme]\nName=MGEM\nComment=Made by MGEM from its settings\nInherits=Adwaita,"
-        + (Colours.isDark(colours) ? "breeze-dark" : "breeze") + ",hicolor\nDirectories=" + sizes.join(",") + "\n\n"
+        + (Toolkit.Contrast.isDark(colours) ? "breeze-dark" : "breeze") + ",hicolor\nDirectories=" + sizes.join(",") + "\n\n"
         + sizes.map(folder).join("\n");
 }

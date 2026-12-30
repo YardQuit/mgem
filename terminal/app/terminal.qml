@@ -4,8 +4,8 @@ import QtQuick
 import Quickshell
 import Mgem.Hyprland
 import Mgem.Menus
-import Mgem.Programs
 import Mgem.Settings
+import Mgem.Toolkit
 import Mgem.Terminal
 
 ShellRoot {
@@ -23,7 +23,7 @@ ShellRoot {
         hold: Quickshell.env("MGEM_TERMINAL_HOLD") === "1"
         fontFamily: settings.values.terminalFont || settings.values.font
         fontSize: settings.values.terminalFontSize || settings.values.fontSize
-        colours: Colours.terminal(settings.colours)
+        colours: Palette.terminal(settings.colours)
         onAnotherAsked: Quickshell.execDetached(["mgem-terminal"])
         onFinished: Qt.quit()
         // As Quickshell itself ends when it cannot start. "mgem terminal" takes another terminal if nothing was run.

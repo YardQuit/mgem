@@ -162,6 +162,14 @@ const settingRules = {
     weekStart: { value: "", form: /^(|monday|saturday|sunday)$/ }
 };
 
+// How a theme turns the usual palette its way: how strong its colours are, and how far their hues are pulled
+// towards one of its own, in degrees.
+const turnRules = {
+    strength: { value: 1, from: 0, to: 1.5, fraction: true },
+    pull: { value: 0, from: 0, to: 1, fraction: true },
+    towards: { value: 0, from: 0, to: 360, fraction: true }
+};
+
 // The colours of a theme by day and by night.
 const colourRules = {
     light: {
@@ -183,6 +191,11 @@ const colourRules = {
         frame: { value: "#ff7a45", form: colour }
     }
 };
+
+// A theme can give any colour of the palette in place of the one that would be worked out. Empty says it does not.
+for (const rules of [colourRules.light, colourRules.dark])
+    for (const name of Toolkit.Palette.keys())
+        rules[name] = { value: "", form: colour };
 
 // Returns the JSON object in `text`, or null.
 function objectIn(text) {
@@ -244,7 +257,9 @@ function check(found, rules) {
         }
         const limited = "from" in rule && !(rule.off && given === 0);
         if (fits(rule, given))
-            values[key] = limited ? Math.round(Math.max(rule.from, Math.min(rule.to, given))) : given;
+            values[key] = limited ? Math.max(rule.from, Math.min(rule.to, given)) : given;
+        if (limited && !rule.fraction)
+            values[key] = Math.round(values[key]);
         if (values[key] !== given)
             problems.push(wrong(key, given, values[key]));
     }
@@ -263,7 +278,8 @@ function settings(text) {
 /**
  * Returns the name and colours in the text of a theme file, in the same form as
  * `settings`. A theme has colours for `light`, for `dark` or for both; one that has
- * not what is asked for with `dark` gives what it has.
+ * not what is asked for with `dark` gives what it has. `turn` says how it turns the palette, and each colour of
+ * the palette is empty unless the theme gives it.
  */
 function theme(text, dark) {
     const found = objectIn(text), wanted = dark ? "dark" : "light", other = dark ? "light" : "dark";
@@ -271,9 +287,10 @@ function theme(text, dark) {
     const mode = !isSet(wanted) && isSet(other) ? other : wanted;
     const colours = check(isSet(mode) ? found[mode] : null, colourRules[mode]);
     const title = check(found, { name: { value: "Theme", form: plain } });
+    const turn = check(found?.turn, turnRules);
     return {
-        values: Object.assign(title.values, colours.values),
-        problems: title.problems.concat(colours.problems),
+        values: Object.assign(title.values, colours.values, { turn: turn.values }),
+        problems: title.problems.concat(colours.problems, turn.problems.map(problem => `In "turn", ${problem}`)),
         broken: colours.broken
     };
 }

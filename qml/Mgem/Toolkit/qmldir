@@ -23,6 +23,7 @@ TextBox 1.0 TextBox.qml
 TitleBand 1.0 TitleBand.qml
 Titles 1.0 Titles.js
 Contrast 1.0 Contrast.js
+Palette 1.0 Palette.js
 Frame 1.0 Frame.qml
 FrameWindow 1.0 FrameWindow.qml
 internal ActiveLook ActiveLook.qml

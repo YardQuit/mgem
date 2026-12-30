@@ -1,5 +1,6 @@
 {
     "name": "Clay",
+    "turn": { "strength": 0.85, "pull": 0.22, "towards": 55 },
     "light": {
         "paper": "#fbf3e4",
         "ink": "#2b1d16",

@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtTest
+import Mgem.Settings
+import Mgem.Toolkit
+
+TestCase {
+    name: "Palette"
+
+    readonly property var hues: ["red", "orange", "yellow", "green", "cyan", "sky", "blue", "crystal", "purple",
+        "violet", "brown", "grey"]
+
+    function colours(theme, dark) {
+        const request = new XMLHttpRequest();
+        request.open("GET", Qt.resolvedUrl(`../themes/${theme}.json`), false);
+        request.send();
+        const found = Look.theme(request.responseText, dark);
+        compare(found.problems, [], theme);
+        compare(found.values.name.toLowerCase(), theme, "the file was read");
+        return found.values;
+    }
+
+    function themes() {
+        const rows = [];
+        for (const theme of ["green", "night", "clay", "mono"])
+            rows.push({ tag: theme + " light", theme: theme, dark: false },
+                { tag: theme + " dark", theme: theme, dark: true });
+        return rows;
+    }
+
+    // What a theme has been given out with stays.
+    function test_green_data() {
+        return [
+            { tag: "light", dark: false, tones: {
+                "": "#c5210f #a85f00 #946c00 #1f7a35 #0b7285 #0a7ab3 #0a66c2 #0a4fa8 #7d2ae8 #7533bd #906c48 #6a7282",
+                "-middle": "#e59b93 #d8b78c #cfbd8c #9ac3a4 #91c0c8 #91c3dd #91bae4 #91b0d8 #c59ff5 #c1a3e1 #cdbdad "
+                    + "#bcc0c7",
+                "-faint": "#f5d7d4 #efe2d1 #ece5d1 #d7e7db #d3e6e9 #d3e7f1 #d3e3f4 #d3dfef #e8d9fb #e6daf3 #ebe5de "
+                    + "#e4e6e9"
+            }, terminal: "#000000 #c5210f #1f7a35 #946c00 #0a66c2 #7d2ae8 #0b7285 #737373 #4d4d4d #9e1a0c #19622a "
+                + "#765600 #08529b #6422ba #095b6a #737373" },
+            { tag: "dark", dark: true, tones: {
+                "": "#fa7970 #ff9000 #ffba00 #5fc97a #53c2c9 #45b1e8 #6eb0ff #99c7ff #d2a8ff #a870e8 #b8946e #838a97",
+                "-middle": "#753e3e #77480c #775b0c #2f6242 #2a5e66 #235774 #36567e #49617e #63537e #503a74 #574a3d "
+                    + "#3f4550",
+                "-faint": "#342025 #342511 #342c11 #182f27 #162e35 #132b3b #1a2a3f #222e3f #2c293f #251f3b #282525 "
+                    + "#1e242c"
+            }, terminal: "#40454a #fa7970 #5fc97a #ffba00 #6eb0ff #d2a8ff #53c2c9 #a3a8a8 #828789 #fb948d #7fd495 "
+                + "#ffc833 #8bc0ff #dbb9ff #75ced4 #d0d5d2" }
+        ];
+    }
+
+    function test_green(row) {
+        const green = colours("green", row.dark), found = Palette.palette(green);
+        for (const tone of Object.keys(row.tones))
+            compare(hues.map(hue => found[hue + tone]).join(" "), row.tones[tone], tone);
+        compare(Palette.terminal(green).join(" "), row.terminal);
+    }
+
+    function test_every_theme_can_be_read_data() {
+        return themes();
+    }
+
+    function test_every_theme_can_be_read(row) {
+        const theme = colours(row.theme, row.dark), found = Palette.palette(theme);
+        compare(Object.keys(found), Palette.keys());
+        for (const hue of hues)
+            verify(Contrast.contrast(found[hue], theme.paper) >= 4.5, `${hue} ${found[hue]}`);
+    }
+
+    // How far apart two colours look: the distance between them in OKLab, where about 0.02 is just seen.
+    function apart(first, second) {
+        const lab = colour => {
+            const [r, g, b] = [1, 3, 5].map(at => parseInt(colour.slice(at, at + 2), 16) / 255)
+                .map(value => value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4));
+            const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+            const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+            const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+            return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+                1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+                0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+        };
+        const a = lab(first), b = lab(second);
+        return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    }
+
+    function test_neighbours_can_be_told_apart_data() {
+        return themes();
+    }
+
+    // Brown and grey are not on the circle of hues, and have no neighbours.
+    function test_neighbours_can_be_told_apart(row) {
+        const found = Palette.palette(colours(row.theme, row.dark));
+        for (let i = 1; i < 10; i++) {
+            const step = apart(found[hues[i - 1]], found[hues[i]]);
+            verify(step >= 0.025, `${hues[i - 1]} and ${hues[i]}: ${step.toFixed(3)}`);
+        }
+    }
+
+    function test_a_theme_turns_and_gives_colours() {
+        const plain = Palette.palette(Look.theme("{}", false).values);
+        const turned = Look.theme('{"turn": {"strength": 0.5, "pull": 0.3, "towards": 55}}', false).values;
+        compare(turned.turn, { strength: 0.5, pull: 0.3, towards: 55 });
+        verify(Palette.palette(turned).blue !== plain.blue);
+        const given = Look.theme('{"light": {"red": "#123456", "blue-faint": "#eeeeff"}}', false).values;
+        const found = Palette.palette(given);
+        compare([found.red, found["blue-faint"], found.blue], ["#123456", "#eeeeff", plain.blue]);
+        compare(found["red-faint"], Contrast.mix("#ffffff", "#123456", 0.18), "its tones follow it");
+        compare(Palette.terminal(given)[1], "#123456");
+    }
+
+    function test_odd_values_in_a_theme_data() {
+        return [
+            { tag: "a name of a colour", text: '{"light": {"red": "red"}}' },
+            { tag: "more than a colour", text: '{"light": {"red": "#123456;\\nshell x"}}' },
+            { tag: "a number", text: '{"light": {"red-middle": 4}}' },
+            { tag: "text for a turn", text: '{"turn": {"strength": "1"}}' },
+            { tag: "a turn that is none", text: '{"turn": {"pull": null, "towards": []}}' }
+        ];
+    }
+
+    function test_odd_values_in_a_theme(row) {
+        const found = Look.theme(row.text, false);
+        verify(found.problems.length > 0, "it is said");
+        compare(Palette.palette(found.values), Palette.palette(Look.theme("{}", false).values));
+    }
+
+    function test_a_turn_beyond_its_limits() {
+        const found = Look.theme('{"turn": {"strength": 99, "pull": -3, "towards": 900}}', false);
+        compare(JSON.stringify(found.values.turn), JSON.stringify({ strength: 1.5, pull: 0, towards: 360 }));
+        compare(found.problems.length, 3);
+    }
+}

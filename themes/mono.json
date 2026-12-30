@@ -1,5 +1,6 @@
 {
     "name": "Mono",
+    "turn": { "strength": 0.6 },
     "light": {
         "paper": "#ffffff",
         "ink": "#000000",

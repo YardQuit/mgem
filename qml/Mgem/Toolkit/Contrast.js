@@ -26,3 +26,25 @@ function faint(colour, beside) {
 function readableOn(colour, colours) {
     return contrast(colours.ink, colour) >= contrast(colours.paper, colour) ? colours.ink : colours.paper;
 }
+
+/** Returns the colour that lies between two others, at 0 the first and at 1 the second. */
+function mix(first, second, share) {
+    const parts = colour => [1, 3, 5].map(at => parseInt(colour.slice(at, at + 2), 16));
+    const a = parts(first), b = parts(second);
+    return "#" + a.map((value, i) => Math.round(value + (b[i] - value) * share).toString(16).padStart(2, "0")).join("");
+}
+
+/** Whether these are the colours of a dark theme. */
+function isDark(colours) {
+    return lightness(colours.paper) < lightness(colours.ink);
+}
+
+/** Returns the colour, moved towards the ink as far as text on the paper needs. */
+function readable(colour, colours, wanted) {
+    for (let share = 0; share < 1; share += 0.05) {
+        const found = mix(colour, colours.ink, share);
+        if (contrast(found, colours.paper) >= wanted)
+            return found;
+    }
+    return colours.ink;
+}

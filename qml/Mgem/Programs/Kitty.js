@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Settings for the terminal, kitty.
 .pragma library
-.import "Colours.js" as Colours
+.import Mgem.Toolkit as Toolkit
 
 /**
  * Returns a kitty.conf with the look. Takes the settings and the theme's colours, as
@@ -17,12 +17,12 @@ function config(values, colours, own) {
         ["foreground", colours.ink], ["background", colours.paper],
         ["cursor", colours.ink], ["cursor_text_color", colours.paper],
         ["selection_foreground", colours.paper], ["selection_background", colours.ink],
-        ["url_color", Colours.readable(colours.accent, colours, 4.5)],
+        ["url_color", Toolkit.Contrast.readable(colours.accent, colours, 4.5)],
         ["active_border_color", colours.ink], ["inactive_border_color", colours.dim],
         ["active_tab_foreground", colours.paper], ["active_tab_background", colours.ink],
         ["inactive_tab_foreground", colours.ink], ["inactive_tab_background", colours.paper],
         ["tab_bar_background", colours.paper],
-        ...Colours.terminal(colours).map((colour, i) => ["color" + i, colour])
+        ...Toolkit.Palette.terminal(colours).map((colour, i) => ["color" + i, colour])
     ];
     return "# Made by MGEM from its settings. Changes made here are lost; yours go in\n"
         + `# ${own}, which is read after this.\n`

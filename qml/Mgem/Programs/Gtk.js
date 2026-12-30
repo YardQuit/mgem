@@ -3,7 +3,6 @@
 // colours from the GTK 3 one.
 .pragma library
 .import Mgem.Toolkit as Toolkit
-.import "Colours.js" as Colours
 
 const sources = {
     3: { light: "/org/gtk/libgtk/theme/Adwaita/gtk-contained.css",
@@ -22,8 +21,8 @@ function weighty(rules) {
 /** Returns the style sheet for GTK `version`, 3 or 4. Takes what Settings.qml has. */
 function css(version, values, colours) {
     const { paper, ink, accent, accentInk, dim } = colours;
-    const line = `1px solid ${ink}`, thin = `1px solid ${Colours.mix(paper, ink, 0.25)}`;
-    const radius = Math.min(6, values.corners), trough = Colours.mix(paper, ink, 0.25);
+    const line = `1px solid ${ink}`, thin = `1px solid ${Toolkit.Contrast.mix(paper, ink, 0.25)}`;
+    const radius = Math.min(6, values.corners), trough = Toolkit.Contrast.mix(paper, ink, 0.25);
     // Without a line, how far a bar is filled could not be seen with an accent close to what is around it.
     // GTK's own theme puts the filled part over the trough's border, where the trough would cut the line off.
     const edged = Toolkit.Contrast.faint(accent, paper) || Toolkit.Contrast.faint(accent, trough);
@@ -36,11 +35,11 @@ function css(version, values, colours) {
         insensitive_fg_color: dim, insensitive_base_color: paper, theme_unfocused_bg_color: paper,
         theme_unfocused_fg_color: ink, theme_unfocused_base_color: paper, theme_unfocused_text_color: ink,
         theme_unfocused_selected_bg_color: ink, theme_unfocused_selected_fg_color: paper, borders: ink,
-        unfocused_borders: ink, accent_color: Colours.readable(accent, colours, 4.5), accent_bg_color: accent,
+        unfocused_borders: ink, accent_color: Toolkit.Contrast.readable(accent, colours, 4.5), accent_bg_color: accent,
         accent_fg_color: accentInk
     };
     return `/* Made by MGEM from its settings. Changes made here are lost. */
-@import url("resource://${sources[version][Colours.isDark(colours) ? "dark" : "light"]}");
+@import url("resource://${sources[version][Toolkit.Contrast.isDark(colours) ? "dark" : "light"]}");
 ${Object.keys(names).map(name => `@define-color ${name} ${names[name]};`).join("\n")}
 ${weighty(`
 * { text-shadow: none; -gtk-icon-shadow: none; }
@@ -53,7 +52,7 @@ listview, columnview, calendar, tooltip.background, infobar {
 }
 label { color: inherit; }
 label:disabled, .dim-label { color: ${dim}; opacity: 1; }
-link, button.link, button.link label { color: ${Colours.readable(accent, colours, 4.5)}; }
+link, button.link, button.link label { color: ${Toolkit.Contrast.readable(accent, colours, 4.5)}; }
 
 headerbar, .titlebar, menubar, notebook > header {
     background: ${paper};
@@ -71,7 +70,7 @@ button, spinbutton, entry, combobox button {
     border-radius: ${radius}px;
     box-shadow: none;
 }
-button:hover { background: ${Colours.mix(paper, ink, 0.08)}; }
+button:hover { background: ${Toolkit.Contrast.mix(paper, ink, 0.08)}; }
 button:active, button:checked { background: ${ink}; color: ${paper}; }
 button:disabled, entry:disabled { background: ${paper}; color: ${dim}; border-color: ${dim}; }
 button.suggested-action { background: ${accent}; color: ${accentInk}; }
@@ -80,7 +79,7 @@ button.flat, button.titlebutton, spinbutton button, headerbar button.flat, model
     background: transparent;
     border-color: transparent;
 }
-button.flat:hover, button.titlebutton:hover, spinbutton button:hover { background: ${Colours.mix(paper, ink, 0.08)}; }
+button.flat:hover, button.titlebutton:hover, spinbutton button:hover { background: ${Toolkit.Contrast.mix(paper, ink, 0.08)}; }
 button.flat:active, button.flat:checked { background: ${ink}; color: ${paper}; }
 entry:focus, entry:focus-within, button:focus { outline: 1px dashed ${dim}; outline-offset: -4px; }
 
@@ -117,8 +116,8 @@ scrollbar { background: ${paper}; border: none; }
 scrollbar slider { background: ${ink}; border-radius: 8px; }
 notebook > header tab { color: ${dim}; }
 notebook > header tab:checked { color: ${ink}; box-shadow: inset 0 -3px ${ink}; }
-frame > border, separator { border-color: ${Colours.mix(paper, ink, 0.25)}; }
-separator { background: ${Colours.mix(paper, ink, 0.25)}; }
+frame > border, separator { border-color: ${Toolkit.Contrast.mix(paper, ink, 0.25)}; }
+separator { background: ${Toolkit.Contrast.mix(paper, ink, 0.25)}; }
 tooltip, tooltip.background { border: ${thin}; border-radius: ${radius}px; }
 tooltip * { color: ${ink}; }
 `)}`;
