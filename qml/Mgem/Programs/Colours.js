@@ -51,8 +51,9 @@ function readable(colour, colours, wanted) {
  * text as well as for backgrounds, so both can be told from the paper.
  */
 function terminal(colours) {
-    const hues = isDark(colours) ? ["#f0716a", "#5fc97a", "#e0b04c", "#6ea3f5", "#d58ae0", "#53c2c9"]
-        : ["#b3261e", "#1f7a35", "#8a6100", "#1f55c4", "#9136a6", "#0b7285"];
+    // Red, yellow, blue and magenta are those of the Ao theme, as Tuatara has them.
+    const hues = isDark(colours) ? ["#fa7970", "#5fc97a", "#ffba00", "#6eb0ff", "#d2a8ff", "#53c2c9"]
+        : ["#c5210f", "#1f7a35", "#946c00", "#0a66c2", "#7d2ae8", "#0b7285"];
     const bright = hues.map(hue => mix(hue, isDark(colours) ? "#ffffff" : "#000000", 0.2));
     const grey = [0.25, 0.7, 0.55, 0.9].map(share => mix(colours.paper, colours.ink, share));
     const [black, white, brightBlack, brightWhite] = isDark(colours) ? grey : [colours.ink, grey[2], grey[1], grey[2]];
