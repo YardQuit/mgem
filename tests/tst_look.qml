@@ -122,7 +122,7 @@ TestCase {
         compare(found.values.paper, "#ABCDEF");
         compare(found.values.ink, "#000000");
         compare(found.values.desk, "#4fc36b");
-        compare(found.values.dim, "#767676");
+        compare(found.values.dim, "#737373");
         compare(found.problems.length, 3);
     }
 
@@ -160,7 +160,7 @@ TestCase {
         const text = Config.look(Look.settings('{"gap": 3}').values, Look.theme('{"light": {"desk": "#23303a"}}', false).values, computer);
         verify(text.includes('    desk = "23303a",\n'));
         verify(text.includes("    gap = 3,\n"));
-        verify(text.includes('    paper = "ffffff",\n'));
+        verify(text.includes('    paper = "fafafa",\n'));
         verify(text.includes('    font = "Cascadia Mono NF",\n    font_size = 14,\n'));
         verify(text.includes("    strip_titles = true,\n"));
         verify(text.includes("    strip_windows = 2,\n    strip_screens = {  },\n"));
@@ -272,11 +272,11 @@ TestCase {
     function test_what_is_read_on_a_colour_data() {
         return [
             { tag: "white", colour: "#ffffff", usual: "#000000", dark: "#080d15" },
-            { tag: "black", colour: "#000000", usual: "#ffffff", dark: "#e6ebe7" },
+            { tag: "black", colour: "#000000", usual: "#fafafa", dark: "#e6ebe7" },
             { tag: "a middle grey", colour: "#808080", usual: "#000000", dark: "#080d15" },
-            { tag: "a darker grey", colour: "#707070", usual: "#ffffff", dark: "#e6ebe7" },
+            { tag: "a darker grey", colour: "#707070", usual: "#fafafa", dark: "#e6ebe7" },
             { tag: "yellow", colour: "#f2b705", usual: "#000000", dark: "#080d15" },
-            { tag: "navy", colour: "#102060", usual: "#ffffff", dark: "#e6ebe7" }
+            { tag: "navy", colour: "#102060", usual: "#fafafa", dark: "#e6ebe7" }
         ];
     }
 

@@ -97,7 +97,7 @@ paper() { grep -oh 'theme_bg_color [^;]*' "$data/themes/$1/gtk-3.0/gtk.css" | cu
 told() {
     echo "$(chosen color-scheme) $(paper "$(chosen gtk-theme)") $(grep -c "$1" "$data/icons/$(chosen icon-theme)/48/text-x-generic.svg")"
 }
-light='prefer-light #ffffff 1' night='prefer-dark #080d15 1'
+light='prefer-light #fafafa 1' night='prefer-dark #080d15 1'
 
 switch() {
     until_ready
@@ -108,7 +108,7 @@ switch() {
     mgem light-or-dark; sleep 0.4
     check "programs are told of the dark mode" "$(told '#080d15')" "$night"
     sleep 1.5; mgem light-or-dark; sleep 0.4
-    check "and of the light one" "$(told '#ffffff')" "$light"
+    check "and of the light one" "$(told '#fafafa')" "$light"
     sleep 1.5
     check "a switch writes no files" "$(listed)" "$before"
     for _ in $(seq 31); do hyprctl eval 'hl.dispatch(hl.dsp.global("mgem:dark"))' > /dev/null; sleep "0.0$((RANDOM % 9))"; done

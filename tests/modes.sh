@@ -80,16 +80,16 @@ colours() {
     set_look() { echo "{ \"gridTitles\": false, $1 }" > ~/.config/mgem/settings.json; sleep 1.5; }
     set_look '"frameColour": "#d6336c"'
     go 3; run kitty; run kitty
-    check "the active frame has its colour, the other is grey" "$(seen d6336c) $(seen 767676) $(seen 2f6bff)" "some some none"
+    check "the active frame has its colour, the other is grey" "$(seen d6336c) $(seen 737373) $(seen 2f6bff)" "some some none"
     set_look '"frameColour": "#d6336c", "otherFrames": "#2f6bff"'
-    check "the other gets one of its own" "$(seen d6336c) $(seen 767676) $(seen 2f6bff)" "some none some"
+    check "the other gets one of its own" "$(seen d6336c) $(seen 737373) $(seen 2f6bff)" "some none some"
     place="$(hyprctl -j clients | jq -c '[.[] | [.address, .at, .size]] | sort')"
     before="$(grim - | md5sum)"
     hyprctl dispatch 'hl.dsp.window.cycle_next()' > /dev/null; sleep 0.7
     check "they change places with the focus" "$([ "$(grim - | md5sum)" != "$before" ] && seen 2f6bff)" some
     check "and nothing moves" "$(hyprctl -j clients | jq -c '[.[] | [.address, .at, .size]] | sort')" "$place"
     set_look '"frameColour": "#d6336c", "otherFrames": "none"'
-    check "the other can have none" "$(seen d6336c) $(seen 767676) $(seen 2f6bff)" "some none none"
+    check "the other can have none" "$(seen d6336c) $(seen 737373) $(seen 2f6bff)" "some none none"
     check "which moves nothing either" "$(hyprctl -j clients | jq -c '[.[] | [.address, .at, .size]] | sort')" "$place"
     check "nothing is wrong in what Hyprland reads" "$(grep -c 'other_frames = "00000000"' "$state/hyprland-look.lua")" 1
 }

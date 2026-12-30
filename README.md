@@ -275,7 +275,7 @@ their hues are pulled towards one of its own, from 0 to 1, and that hue in degre
 and by night, one on each line as mode, name and value:
 
 ```
-light paper #ffffff
+light paper #fafafa
 dark red-faint #342025
 ```
 

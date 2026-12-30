@@ -23,10 +23,10 @@ gone() { ! grep -q '^State:[^Z]*$' "/proc/$1/status" 2> /dev/null; }
 window() { hyprctl -j clients | jq -r '.[] | select(.class == "mgem-terminal") | '"$1"; }
 # Types a command line into the shell.
 enter() { type "$1"; type -k Return; }
-# Counts the pixels that are not white in the first two lines, but for the first letter, where the cursor may be.
+# Counts the pixels that are not paper in the first two lines, but for the first letter, where the cursor may be.
 ink() {
     grim -g "$((x + 20)),$((y + 37)) 600x34" -t ppm - | tail -c $((600 * 34 * 3)) |
-        od -An -v -tx1 -w3 | grep -vc 'ff ff ff'
+        od -An -v -tx1 -w3 | grep -vc 'fa fa fa'
 }
 # Counts the pixels of a colour, given as three numbers, on the screen.
 pixels() {

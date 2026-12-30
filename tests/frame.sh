@@ -109,7 +109,7 @@ modes() {
     put Terminal 300 200
     check "a desktop has the full frame" "$(title Terminal)" 28
     grim "$shot"
-    check "with paper in the title" "$(colour 330 175)" ffffff
+    check "with paper in the title" "$(colour 330 175)" fafafa
     mgem mode grid; sleep 0.6
     check "a grid has a title" "$(of Terminal '.at[1]')" 67
     grim "$shot"
@@ -136,7 +136,7 @@ modes() {
     read -r x y w h < <(of Ask '"\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"' | tr -d '"')
     check "and no edge with a sizer" "$(colour $((x + w / 2)) $((y + h)))" 000000
     read -r x y w h < <(of Main '"\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"' | tr -d '"')
-    check "its window has one" "$(colour $((x + w / 2)) $((y + h + 8)))" ffffff
+    check "its window has one" "$(colour $((x + w / 2)) $((y + h + 8)))" fafafa
 
     run mgem-files 1.5
     read -r x y w < <(of Home/ '"\(.at[0]) \(.at[1]) \(.size[0])"' | tr -d '"')
@@ -221,7 +221,7 @@ covered() {
     terminal Open
     put Open 300 200
     grim "$shot"
-    check "a name covers the lines" "$(colour 525 179)" ffffff
+    check "a name covers the lines" "$(colour 525 179)" fafafa
     act "hl.dispatch(hl.dsp.window.close({ window = 'title:^Open' }))"
     act "hl.window_rule({ match = { initial_title = '^Secret' }, no_screen_share = true })"
     terminal Secret
@@ -313,20 +313,20 @@ tiled() {
     read -r other _ < <(of Two '"\(.at[0]) \(.at[1])"' | tr -d '"')
     grim "$shot"
     check "a grid has its own style" "$(colour $((x + 20)) $((y - 14)))" 35a152
-    check "and the window not in use has none" "$(colour $((other + 20)) $((y - 14)))" ffffff
+    check "and the window not in use has none" "$(colour $((other + 20)) $((y - 14)))" fafafa
     # The same for both: what is kept for the one is not to be used for the other.
     act 'hl.config({ plugin = { mgem_frame = { title = "paper ink ink: rise, \\0", tiled_title = "paper ink ink: rise, \\0" } } })'
     focus Two; focus One; grim "$shot"
     check "one that cannot be read is the usual one" "$(colour $((x + 20)) $((y - 14)))" 000000
     mgem mode desktop; sleep 0.6
     put One 300 200; focus One; grim "$shot"
-    check "also on a desktop, where it is another" "$(colour 330 175) $(colour 330 179)" "ffffff 000000"
+    check "also on a desktop, where it is another" "$(colour 330 175) $(colour 330 179)" "fafafa 000000"
     # The boxes on a title filled with ink: the full box, and the paper beside its mark, let go and held.
     echo '{"shadow": 0, "titleStyle": "ink"}' > "$settings"; sleep 1.2
     grim "$shot"
-    check "the full box can be seen on a filled title" "$(colour 786 181) $(colour 778 190)" "ffffff 000000"
+    check "the full box can be seen on a filled title" "$(colour 786 181) $(colour 778 190)" "fafafa 000000"
     point 786 186; outer_hold 0 0 900 & sleep 0.6; grim "$shot"; wait $!
-    check "and is turned round while it is held" "$(colour 786 181) $(colour 778 190)" "000000 ffffff"
+    check "and is turned round while it is held" "$(colour 786 181) $(colour 778 190)" "000000 fafafa"
     mgem mode grid; sleep 0.6; focus One
     # A look from before there were styles, as after an update until mgem-shell has written it.
     sed -i '/title_style/d' ~/.local/state/mgem/hyprland-look.lua
@@ -334,7 +334,7 @@ tiled() {
     check "and so it is without any" "$(colour $((x + 20)) $((y - 14)))" 000000
     mgem mode desktop; sleep 0.6
     put One 300 200; focus One; grim "$shot"
-    check "a desktop has the usual one of its own" "$(colour 330 175) $(colour 330 179)" "ffffff 000000"
+    check "a desktop has the usual one of its own" "$(colour 330 175) $(colour 330 179)" "fafafa 000000"
 }
 
 reload() {
@@ -395,15 +395,15 @@ stack() {
     check "in the place of the first" "$(of Third '[.at, .size]')" "[[300,200],[500,300]]"
     grim "$shot"
     check "a line parts them" "$(colours 456,176 614,176 771,176)" "000000 000000 000000"
-    check "only the one in front has the pattern" "$(colours 330,179 487,179 645,179)" "ffffff ffffff 000000"
+    check "only the one in front has the pattern" "$(colours 330,179 487,179 645,179)" "fafafa fafafa 000000"
 
     point 380 186; click
     check "a press on a part brings its window to the front" "$(front)" First
     grim "$shot"
-    check "and the pattern goes there" "$(colours 330,179 487,179 645,179)" "000000 ffffff ffffff"
+    check "and the pattern goes there" "$(colours 330,179 487,179 645,179)" "000000 fafafa fafafa"
     focus Other
     grim "$shot"
-    check "without the focus none has it" "$(colours 330,179 487,179 645,179)" "ffffff ffffff ffffff"
+    check "without the focus none has it" "$(colours 330,179 487,179 645,179)" "fafafa fafafa fafafa"
     point 540 186; click
     check "one press goes to a window behind in another stack" "$(front)" Second
 
@@ -432,7 +432,7 @@ stack() {
     point 314 186; click; sleep 0.5
     check "the last is a window again" "$(of Third '[.grouped, .at, .size]')" "[[],[300,200],[500,300]]"
     grim "$shot"
-    check "with its own title" "$(title Third) $(colour 456 176)" "28 ffffff"
+    check "with its own title" "$(title Third) $(colour 456 176)" "28 fafafa"
 }
 
 stacks() {
@@ -475,11 +475,11 @@ ruler() {
     check "without titles a low strip is left" "$(of Third '[.at, .size]')" "[[13,55],[1254,652]]"
     grim "$shot"
     check "with a line for each window" "$(colours 200,48 600,48 1000,48)" "000000 000000 000000"
-    check "thick for the one in front" "$(colours 200,46 600,46 1000,46)" "ffffff ffffff 000000"
+    check "thick for the one in front" "$(colours 200,46 600,46 1000,46)" "fafafa fafafa 000000"
     point 600 48; click
     check "a press on it brings the window to the front" "$(front)" Second
     grim "$shot"
-    check "and it has the thick line" "$(colours 200,46 600,46 1000,46)" "ffffff 000000 ffffff"
+    check "and it has the thick line" "$(colours 200,46 600,46 1000,46)" "fafafa 000000 fafafa"
     act "hl.dispatch(hl.dsp.window.fullscreen({ mode = 'fullscreen' }))"
     check "a full screen has none" "$(of Second '[.at, .size]')" "[[0,0],[1280,720]]"
     act "hl.dispatch(hl.dsp.window.fullscreen({ mode = 'fullscreen' }))"
@@ -504,14 +504,14 @@ guests() {
         "$(of Home/ '[.at[0] - 1, .at[1] - 29, .size[0] + 2, .size[1] + 47]')" "$(jq -c flatten <<< "$before")"
     grim "$shot"
     read -r x y < <(of Home/ '"\(.at[0]) \(.at[1])"' | tr -d '"')
-    check "and has the shared title and no other" "$(title Home/) $(colour $((x + 100)) $((y + 26)))" "28 ffffff"
+    check "and has the shared title and no other" "$(title Home/) $(colour $((x + 100)) $((y + 26)))" "28 fafafa"
     act "mgem.stacks.toggle()"; sleep 0.5
     check "and is itself again after" "$(of Home/ '[.at, .size]') $(title Home/)" "$before 0"
     stacked Terminal Header Home/
     sleep 0.5; grim "$shot"
     cp "$shot" "$here/../.project/tools/check/tmp/stack-guests.png" 2> /dev/null
     check "all three have one title" "$(title Home/) $(of Home/ .at)" "28 [300,200]"
-    check "and MGEM's own draws none under it" "$(colours 330,{205..227} | tr ' ' '\n' | sort -u)" ffffff
+    check "and MGEM's own draws none under it" "$(colours 330,{205..227} | tr ' ' '\n' | sort -u)" fafafa
     focus Header
     check "one with a header bar has it above that" "$(title Header) $(of Header '[.at, .size]')" "28 [[300,200],[500,300]]"
     act "mgem.stacks.move('up')"
@@ -570,25 +570,25 @@ own_colours() {
     stacked First Second Third
     local usual look
     usual="$(title_picture)"
-    check "the usual look has paper and the pattern" "$(fills) $(colour 648 179)" "ffffff ffffff ffffff 000000"
+    check "the usual look has paper and the pattern" "$(fills) $(colour 648 179)" "fafafa fafafa fafafa 000000"
 
     set_look ', "stackActive": "#102060", "stackOther": "#f2b705"'
     check "each part has its colour at once" "$(fills)" "f2b705 f2b705 102060"
-    check "paper is read on the dark one" "$(names ffffff) / $(marks ffffff)" "no no yes / no no yes"
+    check "paper is read on the dark one" "$(names fafafa) / $(marks fafafa)" "no no yes / no no yes"
     check "and ink on the light ones" "$(names 000000) / $(marks 000000)" "yes yes no / yes yes no"
-    check "the pattern is drawn as the name" "$(colour 648 179) $(colour 648 181)" "ffffff 102060"
+    check "the pattern is drawn as the name" "$(colour 648 179) $(colour 648 181)" "fafafa 102060"
     point 380 186; click
     check "the colour goes with the window in front" "$(fills)" "102060 f2b705 f2b705"
     focus Third; focus Other
     check "out of use the colours stay" "$(fills)" "f2b705 f2b705 102060"
     check "without the pattern" "$(colour 648 179)" 102060
-    check "and only the name in front is not faded" "$(names 000000) / $(names ffffff)" "no no no / no no yes"
+    check "and only the name in front is not faded" "$(names 000000) / $(names fafafa)" "no no no / no no yes"
 
     focus Third
     set_look ', "stackActive": "#102060"'
-    check "one can have a colour alone" "$(fills)" "ffffff ffffff 102060"
+    check "one can have a colour alone" "$(fills)" "fafafa fafafa 102060"
     set_look ', "stackOther": "#f2b705"'
-    check "and the other" "$(fills) $(colour 648 179)" "f2b705 f2b705 ffffff 000000"
+    check "and the other" "$(fills) $(colour 648 179)" "f2b705 f2b705 fafafa 000000"
     set_look ', "stackActive": "theme", "stackOther": "theme"'
     check "the theme's is the usual look again" "$(title_picture)" "$usual"
 
@@ -613,9 +613,9 @@ own_colours() {
     }
     lines Third
     check "a line has the colour of its window" "$(colours $one,48 $two,48 $three,48)" "2f6bff 2f6bff d6336c"
-    check "thick for the one in front" "$(colours $one,46 $two,46 $three,46)" "ffffff ffffff d6336c"
+    check "thick for the one in front" "$(colours $one,46 $two,46 $three,46)" "fafafa fafafa d6336c"
     lines Other
-    check "out of use the others are faded" "$(colours $one,48 $two,48 $three,48)" "6390ff 6390ff d6336c"
+    check "out of use the others are faded" "$(colours $one,48 $two,48 $three,48)" "628ffe 628ffe d6336c"
 }
 
 restless() {

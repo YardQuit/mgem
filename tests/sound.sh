@@ -147,7 +147,7 @@ wpctl set-volume "$(id speakers)" 0.2 2> /dev/null
 wpctl set-mute "$(id speakers)" 0 2> /dev/null
 sleep 0.4
 check "a change from elsewhere moves the slider" \
-    "$(grim -t ppm -g "680,135 1x1" - | tail -c 3 | od -An -tx1)" " ff ff ff"
+    "$(grim -t ppm -g "680,135 1x1" - | tail -c 3 | od -An -tx1)" " fa fa fa"
 
 point 800 95; click; sleep 0.5
 check "the list keeps the microphone closed" "$(listeners)" 0

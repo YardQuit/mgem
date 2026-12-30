@@ -49,7 +49,7 @@ count() { icons "$@" | wc -w; }
 # Tells whether a menu hangs from the bar at the middle $1.
 open_at() {
     sleep 0.4
-    grim -t ppm -g "$1,60 1x1" - | tail -c 3 | od -An -tu1 | { read -r r g b; [ "$r$g$b" = 255255255 ] && echo open || echo closed; }
+    grim -t ppm -g "$1,60 1x1" - | tail -c 3 | od -An -tu1 | { read -r r g b; [ "$r$g$b" = 250250250 ] && echo open || echo closed; }
 }
 # Prints the numbers of the processes whose command has this in it.
 running() {
@@ -234,7 +234,7 @@ hostile)
     made good picture=plane title=Good; sleep 1.5; picture themed
     # Near its upper edge a disc is black, and the frame around a letter is empty.
     edges="$(for x in $(icons); do grim -t ppm -g "$x,8 1x1" - | tail -c 1 | od -An -tu1 | tr -d ' '; done | paste -sd' ')"
-    check "a picture is drawn after that, and the others have a letter" "$edges" "0 255 255"
+    check "a picture is drawn after that, and the others have a letter" "$edges" "0 250 250"
     check "what was seen is kept within its limit" "$(jq 'length <= 64' ~/.local/state/mgem/background.json)" true ;;
 asked)
     mkdir /tmp/slow && printf '#!/bin/sh\nsleep 3\n' > /tmp/slow/mgem-lock && chmod +x /tmp/slow/mgem-lock

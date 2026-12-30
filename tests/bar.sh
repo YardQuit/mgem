@@ -76,7 +76,7 @@ applets() {
     check "a menu is open" "$(lit)" Desk
     point "${x% *}" 14; click; sleep 0.5
     check "a click on the applet closes it" "$(lit)" ""
-    check "the applet has the look and the window" "$(cat /tmp/probe)" "#ffffff #000000 Cascadia Mono NF 28 true"
+    check "the applet has the look and the window" "$(cat /tmp/probe)" "#fafafa #000000 Cascadia Mono NF 28 true"
     # One that is lower than the bar, beside one that fills it.
     end_shell
     mkdir -p /tmp/uneven/low

@@ -10,8 +10,8 @@
 -- mgem-shell keeps the look in this file, made from MGEM's settings. These are the
 -- usual values, for a first start.
 local look = {
-    paper = "ffffff", ink = "000000", desk = "4fc36b", dim = "767676", frame = "ff5a1f",
-    other_frames = "767676",
+    paper = "fafafa", ink = "000000", desk = "4fc36b", dim = "737373", frame = "ff5a1f",
+    other_frames = "737373",
     stack_active = "00000000", stack_active_ink = "00000000", stack_other = "00000000", stack_other_ink = "00000000",
     font = "Cascadia Mono NF", font_size = 14,
     corners = 9, gap = 10, shadow = 22,

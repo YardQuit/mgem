@@ -1,12 +1,12 @@
 {
     "name": "Green",
     "light": {
-        "paper": "#ffffff",
+        "paper": "#fafafa",
         "ink": "#000000",
         "desk": "#4fc36b",
         "accent": "#35a152",
         "accentInk": "#000000",
-        "dim": "#767676",
+        "dim": "#737373",
         "frame": "#ff5a1f"
     },
     "dark": {

@@ -156,7 +156,7 @@ wheel_part() {
     title() { hyprctl -j clients | jq -r '.[0].title'; }
     colour() { grim -t ppm -g "$1,$2 1x1" - | tail -c 3 | od -An -tu1 | xargs; }
     export XDG_CURRENT_DESKTOP=MGEM:Hyprland
-    local x y w h i green="0 200 0" paper="255 255 255"
+    local x y w h i green="0 200 0" paper="250 250 250"
     # Green above and red below, so that it shows when the picture moves.
     mkdir -p ~/Pictures/some
     python3 -c 'import struct, sys, zlib
@@ -236,12 +236,12 @@ window_part() {
     [ -n "$(title)" ] || { cat /tmp/pictures.log; exit 1; }
     # Wider than high, so there is paper above and below it.
     local x y w h; read -r x y w h < <(hyprctl -j clients | jq -r '.[0] | "\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"')
-    check "the whole of it" "$(colour $((x + w / 2)) $((y + 60)))" "255 255 255"
+    check "the whole of it" "$(colour $((x + w / 2)) $((y + 60)))" "250 250 250"
     grim /mgem/.project/tools/check/tmp-picture.png 2> /dev/null
     type r; type -M ctrl -k l -m ctrl; sleep 0.3
-    check "it turns" "$(colour $((x + 40)) $((y + h / 2))) $(colour $((x + w / 2)) $((y + 70)))" "255 255 255 0 200 0"
+    check "it turns" "$(colour $((x + 40)) $((y + h / 2))) $(colour $((x + w / 2)) $((y + 70)))" "250 250 250 0 200 0"
     type -M ctrl -k h -m ctrl; sleep 0.3
-    check "and back" "$(colour $((x + 40)) $((y + h / 2))) $(colour $((x + w / 2)) $((y + 70)))" "0 200 0 255 255 255"
+    check "and back" "$(colour $((x + 40)) $((y + h / 2))) $(colour $((x + w / 2)) $((y + 70)))" "0 200 0 250 250 250"
     type -k 1; sleep 1.5
     check "it can be shown at its own size" "$(colour $((x + 40)) $((y + 70)))" "0 200 0"
     check "and is then read whole" "$(file -b "$XDG_RUNTIME_DIR"/mgem-pictures.*/*.png | grep -c '5000 x 2500')" 1
@@ -252,7 +252,7 @@ window_part() {
     type -k Left; sleep 0.3
     check "there is none before the first" "$(title)" 1.png
     type -k Right -k Right; sleep 1
-    check "a damaged one shows nothing old" "$(title) $(colour 640 200)" "3.png 255 255 255"
+    check "a damaged one shows nothing old" "$(title) $(colour 640 200)" "3.png 250 250 250"
     grim /mgem/.project/tools/check/tmp-picture-damaged.png 2> /dev/null
     type -k Right; wait_for "0 0 200" colour 640 380
     check "numbers count as such, and text is left out" "$(title) $(colour 640 380)" "10.png 0 0 200"

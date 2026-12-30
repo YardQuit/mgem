@@ -39,7 +39,7 @@ check "a picture is shown in its own colours" "$(near 400 '104 104 105') $(near 
 mgem wallpaper-colours theme; sleep 1.2
 check "dark is the theme's ink" "$(near 6 '0 0 0')" yes
 check "the middle is the desk colour" "$(near 640 '79 195 107')" yes
-check "light is the theme's paper" "$(near 1275 '255 255 255')" yes
+check "light is the theme's paper" "$(near 1275 '250 250 250')" yes
 grim /tmp/toned.png
 mgem dark; sleep 1.2
 check "it follows the theme" "$(near 640 '31 74 44')" yes

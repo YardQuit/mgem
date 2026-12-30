@@ -61,7 +61,7 @@ Item {
 
         function cleanup() {
             Theme.fontSize = 14;
-            Theme.paper = "#ffffff";
+            Theme.paper = "#fafafa";
         }
 
         function test_outline() {

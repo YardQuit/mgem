@@ -64,7 +64,7 @@ check "the file is gone from the desktop" "$(changes 4 "$note")" yes
 point 63 585; double; sleep 1.5
 check "Trash opens" "$(titles)" Trash/
 # Its first icon: something other than paper.
-check "and shows the file" "$([ "$(grim -g "330,205 48x44" -t ppm - | tail -c +16 | tr -d '\377' | wc -c)" -gt 100 ] \
+check "and shows the file" "$([ "$(grim -g "330,205 48x44" -t ppm - | tail -c +16 | tr -d '\372' | wc -c)" -gt 100 ] \
     && echo yes)" yes
 grim /tmp/trash.png
 close

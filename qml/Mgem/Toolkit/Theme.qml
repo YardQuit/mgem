@@ -8,7 +8,7 @@ import QtQuick
 */
 QtObject {
     /*! Background of windows, menus and dialogs. */
-    property color paper: "#ffffff"
+    property color paper: "#fafafa"
     /*! Lines, text and marks. Changes places with paper for a highlight. */
     property color ink: "#000000"
     /*! Whether the paper is dark, as it is in dark mode. */
@@ -20,7 +20,7 @@ QtObject {
     /*! Whether the accent can hardly be told from the paper, so that what it fills needs a line. */
     property bool accentFaint: false
     /*! Text of less weight, such as the title of a window without focus. */
-    property color dim: "#767676"
+    property color dim: "#737373"
     /*! Colour of the active window's frame where there are no title bars, and of coloured lines in its title. */
     property color frame: "#ff5a1f"
     /*! Text that says why something could not be done: the red of the theme's palette. */

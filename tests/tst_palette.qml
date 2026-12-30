@@ -41,12 +41,12 @@ TestCase {
         return [
             { tag: "light", dark: false, tones: {
                 "": "#c5210f #a85f00 #946c00 #1f7a35 #0b7285 #0a7ab3 #0a66c2 #0a4fa8 #7d2ae8 #7533bd #906c48 #6a7282",
-                "-middle": "#e59b93 #d8b78c #cfbd8c #9ac3a4 #91c0c8 #91c3dd #91bae4 #91b0d8 #c59ff5 #c1a3e1 #cdbdad "
-                    + "#bcc0c7",
-                "-faint": "#f5d7d4 #efe2d1 #ece5d1 #d7e7db #d3e6e9 #d3e7f1 #d3e3f4 #d3dfef #e8d9fb #e6daf3 #ebe5de "
-                    + "#e4e6e9"
-            }, terminal: "#000000 #c5210f #1f7a35 #946c00 #0a66c2 #7d2ae8 #0b7285 #737373 #4d4d4d #9e1a0c #19622a "
-                + "#765600 #08529b #6422ba #095b6a #737373" },
+                "-middle": "#e29890 #d5b48a #ccba8a #97c0a1 #8ebdc5 #8ec0da #8eb7e1 #8eadd5 #c29cf2 #bea0df #cabaaa "
+                    + "#b9bdc4",
+                "-faint": "#f0d3d0 #ebdecd #e8e0cd #d3e3d7 #cfe2e5 #cfe3ed #cfdff0 #cfdbeb #e4d5f7 #e2d6ef #e7e0da "
+                    + "#e0e2e4"
+            }, terminal: "#000000 #c5210f #1f7a35 #946c00 #0a66c2 #7d2ae8 #0b7285 #717171 #4b4b4b #9e1a0c #19622a "
+                + "#765600 #08529b #6422ba #095b6a #717171" },
             { tag: "dark", dark: true, tones: {
                 "": "#fa7970 #ff9000 #ffba00 #5fc97a #53c2c9 #45b1e8 #6eb0ff #99c7ff #d2a8ff #a870e8 #b8946e #838a97",
                 "-middle": "#753e3e #77480c #775b0c #2f6242 #2a5e66 #235774 #36567e #49617e #63537e #503a74 #574a3d "
@@ -72,8 +72,13 @@ TestCase {
     function test_every_theme_can_be_read(row) {
         const theme = colours(row.theme, row.dark), found = Palette.palette(theme);
         compare(Object.keys(found), Palette.keys());
-        for (const hue of hues)
-            verify(Contrast.contrast(found[hue], theme.paper) >= 4.5, `${hue} ${found[hue]}`);
+        const texts = hues.map(hue => [hue, found[hue]]).concat([["ink", theme.ink], ["dim", theme.dim]]);
+        for (const [name, colour] of texts) {
+            // Clay's dim by day has 3.95 to 1 on its paper.
+            if (row.tag === "clay light" && name === "dim")
+                expectFail("", "the theme's dim is too light");
+            verify(Contrast.contrast(colour, theme.paper) >= 4.5, `${name} ${colour}`);
+        }
     }
 
     // How far apart two colours look: the distance between them in OKLab, where about 0.02 is just seen.
@@ -113,7 +118,7 @@ TestCase {
         const given = Look.theme('{"light": {"red": "#123456", "blue-faint": "#eeeeff"}}', false).values;
         const found = Palette.palette(given);
         compare([found.red, found["blue-faint"], found.blue], ["#123456", "#eeeeff", plain.blue]);
-        compare(found["red-faint"], Contrast.mix("#ffffff", "#123456", 0.18), "its tones follow it");
+        compare(found["red-faint"], Contrast.mix("#fafafa", "#123456", 0.18), "its tones follow it");
         compare(Palette.terminal(given)[1], "#123456");
     }
 

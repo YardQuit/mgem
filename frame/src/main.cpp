@@ -84,9 +84,9 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     g_state->alwaysRule = Desktop::Rule::windowEffects()->registerEffect("mgem_frame:always");
 
     using namespace Config::Values;
-    g_state->paper    = makeShared<CColorValue>("plugin:mgem_frame:paper", "Background of the frame", 0xffffffff);
+    g_state->paper    = makeShared<CColorValue>("plugin:mgem_frame:paper", "Background of the frame", 0xfffafafa);
     g_state->ink      = makeShared<CColorValue>("plugin:mgem_frame:ink", "Lines, marks and the name", 0xff000000);
-    g_state->dim      = makeShared<CColorValue>("plugin:mgem_frame:dim", "The name of a window that is not in use", 0xff767676);
+    g_state->dim      = makeShared<CColorValue>("plugin:mgem_frame:dim", "The name of a window that is not in use", 0xff737373);
     const auto FILL = [](const char* name, const char* inkName, const char* description) {
         return Fill{makeShared<CColorValue>(name, description, 0x00000000),
                     makeShared<CColorValue>(inkName, "What is drawn on it", 0x00000000)};
