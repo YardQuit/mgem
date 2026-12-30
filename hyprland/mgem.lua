@@ -208,6 +208,19 @@ hl.window_rule({ name = "shell-floats", match = { class = "^mgem-shell$" }, floa
 mgem = dofile("/usr/share/mgem/hypr/modes.lua")
 mgem.start(state .. "/modes.json", look)
 mgem.fit = fit
+
+-- Lets a program come to the front for two seconds. Otherwise its window is only marked when it wants that.
+local letting, usual = 0, nil
+function mgem.let_forward()
+    if letting == 0 then usual = hl.get_config("misc.focus_on_activate") end
+    letting = letting + 1
+    hl.config({ misc = { focus_on_activate = true } })
+    hl.timer(function()
+        letting = letting - 1
+        if letting == 0 then hl.config({ misc = { focus_on_activate = usual } }) end
+    end, { timeout = 2000, type = "oneshot" })
+end
+
 mgem.stacks = dofile("/usr/share/mgem/hypr/stacks.lua")
 mgem.stacks.start(look, mgem.follow)
 

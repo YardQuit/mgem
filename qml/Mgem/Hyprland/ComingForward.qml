@@ -7,20 +7,11 @@ import Quickshell.Io
     windows. Otherwise Hyprland only marks a window that wants that.
 */
 Process {
-    id: forward
-
-    /*! Allows it for two seconds. */
+    /*! Allows it for two seconds. Hyprland counts them itself, so that it ends also when we do. */
     function allow() {
-        over.restart();
-        set(true);
-    }
-
-    function set(on: bool) {
-        exec(["hyprctl", "eval", `hl.config({ misc = { focus_on_activate = ${on} } })`]);
+        exec(["hyprctl", "eval", "mgem.let_forward()"]);
     }
 
     // The answer is of no use to anyone.
     stdout: StdioCollector {}
-
-    readonly property Timer over: Timer { interval: 2000; onTriggered: forward.set(false) }
 }
