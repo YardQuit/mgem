@@ -178,6 +178,12 @@ def usual(helper):
     check("one can tell of its icon by another connection of its own", bool(helper.shown("Apart")), True)
     end("Apart")
     check("and both go", helper.until(lambda: helper.programs == []), True)
+    make("Shy", "hides=1500")
+    helper.shown("Shy")
+    check("one that hides as it starts is known later", helper.until(
+        lambda: [one["key"] for one in helper.programs] == ["python shy"]), True)
+    end("Shy")
+    helper.until(lambda: helper.programs == [])
     make("chrome_status_icon_1", "title=Chat (1 unread)")
     check("a number is no part of what a choice is kept under", helper.shown("Chat")["key"], "python chrome_status_icon")
 

@@ -110,6 +110,10 @@ Item {
             compare(BackgroundRules.seen(again)[63], { key: "p36", name: "New" }, "one that runs now is the last to leave");
             compare(BackgroundRules.seen('[{"key": {"toString": 1}, "name": "x"}, {"key": "b", "name": {"toString": 1}}]'),
                 [{ key: "b", name: "" }]);
+            const twice = [{ key: "Safe_icon", name: "Safe" }, { key: "safe Safe_icon", name: "Safe" }];
+            compare(BackgroundRules.seen(JSON.stringify(twice)), [twice[1]], "one is seen once");
+            const two = [{ key: "icon", name: "One" }, { key: "two icon", name: "Two" }];
+            compare(BackgroundRules.seen(JSON.stringify(two)), two, "of another program");
             compare(BackgroundRules.seen("{"), []);
             compare(BackgroundRules.seen('{"length": 3}'), []);
             compare(BackgroundRules.seen('[null, 3, {"key": ""}, {"key": "a"}, {"key": "a"}]'), [{ key: "a", name: "" }]);

@@ -69,6 +69,7 @@ PATIENCE, PAUSE, PICTURE_PAUSE, BYTE_PAUSE = 5, 0.5, 2, 1 / 4_000_000
 MOST_CHANGES, DEAF = 200, 10
 # How often one that does not answer is asked, and a file that is not there is looked for, each time after twice as long.
 MOST_TRIES = 5
+MOST_LOOKS = 5
 # Pictures that are read at a time, and names of those that were sent that are remembered.
 AT_ONCE, MOST_KNOWN = 3, 300
 # Pictures in FOLDER of one program, and in all.
@@ -187,6 +188,8 @@ class Item(Follower):
         self.items, self.number, self.process = items, number, process
         self.program, self.facts, self.tries = program_of(process), None, 0
         self.id, self.key, self.menu = "", "", ""
+        # How often it was looked for again which program it is.
+        self.looks = 0
         # Whether the program has nothing but its menu, as it did not know what the left button asks for.
         self.idle = False
         # What the picture is made of, whether that is to be read though it is the same, and how often it failed.
@@ -214,10 +217,16 @@ class Item(Follower):
             return
         self.tries, told = 0, outside.properties(answer.get_child_value(0))
         state = outside.start(told("Status"), 20)
+        # Which file it runs cannot always be seen while a program starts. 1Password was found so.
+        if not self.program and self.process:
+            self.program, self.key = program_of(self.process), ""
+            if not self.program and self.looks < MOST_LOOKS:
+                self.looks += 1
+                self.soon(self.looks)
         given, name = outside.names(told, self.program)
         # Both stay as they were at first.
         self.id = self.id or given
-        self.key = self.key or outside.key(self.program, given) or name
+        self.key = self.key or outside.key(self.program, self.id) or name
         icon, files, pixels = outside.icon(told, state == "NeedsAttention")
         self.menu = outside.start(told("Menu"), outside.MOST_PATH)
         if self.menu in ("/", "/NO_DBUSMENU") or not GLib.Variant.is_object_path(self.menu):

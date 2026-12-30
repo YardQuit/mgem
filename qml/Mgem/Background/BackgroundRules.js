@@ -135,7 +135,10 @@ function page(entries, start, most) {
     return { lines: left.filter((entry, place) => !needless(entry, place)), next: next };
 }
 
-/** Returns the programs in the text of the file of those that were seen, each with its `key` and `name`. */
+/**
+ * Returns the programs in the text of the file of those that were seen, each with its `key` and `name`. One that was
+ * written down before it was known which program it is, by its id alone, is left out when it is there with both.
+ */
 function seen(given) {
     let found = [];
     try {
@@ -146,7 +149,8 @@ function seen(given) {
     const programs = (Array.isArray(found) ? found : []).slice(-mostSeen)
         .map(one => ({ key: text(one?.key, longestKey), name: text(one?.name, longestName) }));
     return programs.filter((one, place) => one.key !== ""
-        && programs.findIndex(other => other.key === one.key) === place);
+        && programs.findIndex(other => other.key === one.key) === place
+        && !programs.some(other => other.name === one.name && other.key.endsWith(" " + one.key)));
 }
 
 /** Returns the text of that file with `programs`, which run now, at the end. The oldest of the others leave it. */

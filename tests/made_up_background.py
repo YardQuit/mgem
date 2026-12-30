@@ -23,9 +23,11 @@
     apart=yes                it tells of its icon by another connection than the one that has it, as programs of KDE do
     claims=yes               it tells of icons of whoever comes to the bus, which these do not have
     icons=N                  so many icons on its connection
+    hides=N                  others cannot see which program it is for the first N milliseconds
     changes=N                its title, picture and menu change every N milliseconds
     watcher=yes              it is the desktop's service for such icons itself, and tells only of its own
     flood=N                  N more programs come and go, and the title changes all the time"""
+import ctypes
 import math
 import os
 import re
@@ -296,6 +298,11 @@ def main(name, log, *given):
     if "draw" in options:
         draw(options["picture"], 64).write_to_png(options["draw"])
         return
+    if "hides" in options:
+        # What is not to be dumped cannot be looked into by others either.
+        control, dumpable = ctypes.CDLL(None).prctl, 4
+        control(dumpable, 0, 0, 0, 0)
+        GLib.timeout_add(int(options["hides"]), lambda: bool(control(dumpable, 1, 0, 0, 0)))
     programs = [Program(name, log, options)]
     if "watcher" in options:
         watch(programs[0])
