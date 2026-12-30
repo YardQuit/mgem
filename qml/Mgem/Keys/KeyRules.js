@@ -94,7 +94,7 @@ function detail(key, now, date) {
     if (isPressing(key, now) || daysLeft(key, now) < 0)
         return ending(key, now, date);
     return key.own ? qsTr("Yours") : isUnsaid(key) ? qsTr("Not said to be yours")
-        : key.trusted ? qsTr("Trusted") : qsTr("Not compared");
+        : key.trusted ? qsTr("Trusted") : qsTr("Public part, not verified");
 }
 
 const uses = { sign: qsTr("signing"), encrypt: qsTr("encrypting"), login: qsTr("logging in"),
@@ -108,7 +108,7 @@ const secrets = {
 function otherNames(key) {
     const most = 3, others = key.others ?? [], more = Math.max(0, others.length - most) + (key.unnamed ?? 0);
     const names = others.slice(0, most).map(other => key.trusted && !other.trusted
-        ? fill(qsTr("%1 (not compared)"), brief(other.name)) : brief(other.name)).join(", ");
+        ? fill(qsTr("%1 (not verified)"), brief(other.name)) : brief(other.name)).join(", ");
     return names === "" ? "" : more > 0 ? fill(qsTr("Also: %1 and %2 more."), names, more)
         : fill(qsTr("Also: %1."), names);
 }
@@ -162,6 +162,7 @@ function facts(key, now, date) {
     const served = (key.uses ?? []).filter(use => use !== "certify" || key.uses.length === 1)
         .map(use => uses[use] ?? "");
     const found = "known" in key;
+    const unverified = !found && key.state === "good" && key.secret === "none" && !key.trusted;
     return [
         brief(key.address),
         [served.length ? qsTr("For %1.").arg(served.join(qsTr(" and "))) : "",
@@ -173,6 +174,8 @@ function facts(key, now, date) {
         shown(key.fingerprint),
         found ? news(key, date) : key.comparable || key.own ? ""
             : qsTr("It has more or longer names than can be compared, so it cannot be trusted here."),
+        unverified ? qsTr("Not verified: its fingerprint has not been compared with its owner. If it is your own, " +
+            "take in a backup that has the secret part, then choose \"This key is mine\".") : "",
         otherNames(key)
     ].filter(line => line !== "").join("\n");
 }

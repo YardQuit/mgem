@@ -68,7 +68,7 @@ TestCase {
         compare(said({ secret: "none" }), "Trusted");
         compare(said({ own: false }), "Not said to be yours", "a secret part does not say it");
         compare(said({ own: false, secret: "part", trusted: false }), "Not said to be yours");
-        compare(said({ secret: "none", trusted: false }), "Not compared");
+        compare(said({ secret: "none", trusted: false }), "Public part, not verified");
         compare(said({ secret: "none", ends: now - 1 }), "Ended day 20833");
         compare(said({ state: "revoked", ends: now - 1 }), "Taken back");
         compare(said({ state: "unusable" }), "Cannot be used");
@@ -93,7 +93,16 @@ TestCase {
             date).split("\n");
         compare(told, ["a@b.c", "For signing and encrypting. Ed25519. Does not end.", "The secret part is here.",
             "0123 4567 89AB CDEF 0123 4567 89AB CDEF 0123 4567",
-            "Also: One, Two (not compared) and 3 more."]);
+            "Also: One, Two (not verified) and 3 more."]);
+        const told_of = more => KeyRules.facts(key("a", more), now, date).split("\n")
+            .filter(line => line.startsWith("Not verified:"));
+        compare(told_of({ secret: "none", trusted: false, own: false }), ["Not verified: its fingerprint has not been "
+            + "compared with its owner. If it is your own, take in a backup that has the secret part, then choose "
+            + "\"This key is mine\"."]);
+        compare(told_of({ secret: "none", own: false }), [], "one that is trusted");
+        compare(told_of({ own: false, trusted: false }), [], "a secret part is here already");
+        compare(told_of({ secret: "none", trusted: false, own: false, known: false }), [], "one that is not taken in");
+        compare(told_of({ secret: "none", trusted: false, own: false, state: "revoked" }), []);
         const unsaid = KeyRules.facts(key("Anna", { own: false }), now, date);
         verify(unsaid.includes("you have not said that the key is yours"), unsaid);
         verify(KeyRules.facts(key("a", { secret: "none", comparable: false }), now, date).includes("cannot be trusted"));

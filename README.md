@@ -639,6 +639,8 @@ For GPG keys:
   then the key is most likely somebody else's. In gpg's words, a key of yours has ultimate trust.
 - Trust is for others' keys. Compare the fingerprint with its owner, by telephone or face to face. It holds
   for the names that the key has then, on this computer only. A key with more than 20 names cannot be trusted here.
+  Until then the key is listed as "Public part, not verified". If it is your own, only its public part is
+  here: take in a backup that has the secret part, then "This key is mine".
 - Deleting asks for the name of the key or the last eight digits of its fingerprint, and offers a backup first.
   A secret part that another key, SSH or a mail certificate also uses stays, and the question names what does. A key
   of somebody else can hold a part of yours too: delete that key first, and nothing of yours stays.
