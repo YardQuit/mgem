@@ -90,12 +90,19 @@ function windows.take_place(window)
     end
 end
 
+-- Returns the width and height of a monitor as they are seen. Hyprland has those from before it was turned.
+local function seen_size(monitor)
+    local width, height = monitor.width / monitor.scale, monitor.height / monitor.scale
+    if monitor.transform % 2 == 1 then return height, width end
+    return width, height
+end
+
 --- Returns a place for a window that was laid out from the start and has only its
 --- tile's: smaller than the screen, a step away from the one before.
 local steps = 0
 function windows.new_place(window)
     local monitor = window.monitor
-    local width, height = monitor.width / monitor.scale, monitor.height / monitor.scale
+    local width, height = seen_size(monitor)
     local step = (steps % 6) * 32
     steps = steps + 1
     return {
@@ -110,8 +117,9 @@ end
 function windows.area(window)
     local monitor = window.monitor
     local taken = monitor.reserved
+    local width, height = seen_size(monitor)
     return monitor.x + taken.left, monitor.y + taken.top,
-        monitor.x + monitor.width / monitor.scale - taken.right, monitor.y + monitor.height / monitor.scale - taken.bottom
+        monitor.x + width - taken.right, monitor.y + height - taken.bottom
 end
 
 --- Returns the place nearest to one that is all in the room of the window's screen, smaller where it has to be.
@@ -122,13 +130,16 @@ function windows.fit(window, place)
         y = math.max(top, math.min(place.y, bottom - height)), width = width, height = height }
 end
 
---- Brings a floating window back into its screen, unless the middle of its title is there to be dragged.
+-- How much of a title is to be on the screen for a window to be dragged by it.
+local HOLD = 48
+
+--- Brings a floating window back into its screen, unless enough of its title is there to be dragged.
 function windows.bring_back(window)
     if not window.floating or not window.monitor or (window.fullscreen or 0) > 0 then return end
     local left, top, right, bottom = windows.area(window)
     local place = windows.place(window)
-    local middle = place.x + place.width / 2
-    if middle < left or middle > right or place.y < top or place.y > bottom - look.font_size - 14 then
+    local held = math.min(place.x + place.width, right) - math.max(place.x, left)
+    if held < HOLD or place.y < top or place.y > bottom - look.font_size - 14 then
         windows.put(window, windows.fit(window, place))
     end
 end

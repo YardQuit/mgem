@@ -282,8 +282,18 @@ earlier() {
     check "four in a stack" "$(row $at)" "o+t+R+s"
     ends ot
     check "two that close at once" "$(row $at), $(used)" "R+s, r"
+    # A dialog, say, that opens in the same moment.
+    act "exec_cmd('kitty $kind --title z')" 0.8
+    to r
+    lua "local once = true
+        hl.on('window.active', function(window)
+            if once and window and window.title == 's' then
+                once = false
+                hl.dispatch(hl.dsp.focus({ window = 'title:^z\$' }))
+            end
+        end)" 0.1
     ends r
-    check "and the one in use" "$(row $at), $(used)" "s, s"
+    check "and the one in use, which leaves the keyboard to what has it by then" "$(row $at | tr ' ' '\n' | grep -i s), $(used)" "s, z"
 }
 
 order() {
@@ -370,10 +380,17 @@ screens() {
     echo "hl.monitor({ output = '', mode = 'preferred', position = 'auto', scale = 1.6 })" >> ~/.config/mgem/hyprland.lua
     hyprctl reload > /dev/null; sleep 1.2
     check "and stay on a screen that gets smaller" "$(hyprctl -j monitors | jq .[0].scale), $(inside 800 450)" "1.6, [true]"
-    act 'window.move({ x = 500, y = 100 })'
+    act 'window.move({ x = 650, y = 100 })'
     before="$(places 4)"
     hyprctl reload > /dev/null; sleep 1.2
     check "one that is only partly outside stays" "$(places 4)" "$before"
+    echo 'hl.monitor({ output = "SECOND", mode = "1280x720@60", position = "1280x0", scale = 1, transform = 1 })' >> ~/.config/mgem/hyprland.lua
+    hyprctl reload > /dev/null; sleep 0.5
+    second
+    act 'window.move({ x = 1400, y = 900 })'
+    before="$(places 4)"
+    hyprctl reload > /dev/null; sleep 1.2
+    check "so does one far down on a screen on its side" "$(places 4)" "$before"
 }
 
 case "${1:-}" in

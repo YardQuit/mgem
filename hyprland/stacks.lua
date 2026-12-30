@@ -255,7 +255,12 @@ local function close(window)
                     hl.dispatch(hl.dsp.group.active({ index = index, window = one }))
                 end
             end
-            if used then focus(rest) end
+            -- A dialog or another window may have the keyboard by now, and keeps it.
+            local now = hl.get_active_window()
+            for _, one in ipairs(members) do
+                if one == now then now = nil end
+            end
+            if used and not now then focus(rest) end
             dissolve(rest)
         end
         changed()
