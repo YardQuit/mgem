@@ -62,6 +62,13 @@ Item {
                 compare(ProgramRules.ranked(named(["Barcode", name]), "code").map(item => item.name), [name, "Barcode"]);
         }
 
+        function test_told_pictures() {
+            const name = "0123456789abcdef".repeat(4) + "-96x48.png";
+            compare(ProgramRules.pictureIn("12 " + name), [12, name]);
+            for (const line of ["", name, "12", "x " + name, "12 ../" + name, "12 " + name + "\n", "12 " + name.replace("0", "/"), "12 " + name + " more"])
+                compare(ProgramRules.pictureIn(line), [], line);
+        }
+
         function test_ranked() {
             compare(names("fi"), "Files, Firefox, Profiler", "the beginning first, then within");
             compare(names("web"), "Web Mail, Firefox", "a name before what is said about it");

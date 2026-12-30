@@ -3,7 +3,6 @@
 #
 # Says what Quickshell does not look at in .desktop files, a line for each thing:
 #   hide ID     it asks not to be shown on this desktop, or its program is not there
-#   icon PATH   an icon named by its path that is a file. Opening something else could take for ever.
 #   terminal ID it is a terminal that can be the usual one
 set -uo pipefail
 export LC_ALL=C
@@ -42,12 +41,11 @@ for folder in "${folders[@]}"; do
             "["*) main=""; continue ;;
             OnlyShowIn=*) ! listed "$value" ;;
             NotShowIn=*) listed "$value" ;;
-            Icon=/*) [ -z "$main" ] || [ ! -f "$value" ] || echo "icon $value"; false ;;
             Categories=*)
                 [ -z "$main" ] || [[ ";$value;" != *";TerminalEmulator;"* || "$aside" == *" $id "* || ! "$id" =~ $taken ]] \
                     || echo "terminal $id"
                 false ;;
             TryExec=*) ! command -v -- "$value" > /dev/null ;;
         esac && [ -n "$main" ] && echo "hide $id"
-    done < <(find -L "$folder" -name '?*.desktop' ! -name $'*\n*' -type f -exec grep -ZHE '^(\[|OnlyShowIn=|NotShowIn=|TryExec=|Categories=|Icon=/)' {} + 2> /dev/null)
+    done < <(find -L "$folder" -name '?*.desktop' ! -name $'*\n*' -type f -exec grep -ZHE '^(\[|OnlyShowIn=|NotShowIn=|TryExec=|Categories=)' {} + 2> /dev/null)
 done | sort -u

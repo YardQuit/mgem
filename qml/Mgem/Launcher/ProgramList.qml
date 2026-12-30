@@ -13,11 +13,14 @@ Scope {
     /*!
         The programs by name, in the form that FileGrid and PickList have their items. The \c value
         is the id of the .desktop file, \c takes and \c single are what ProgramRules says of it, and
-        \c emulator is whether it is a terminal that can be the usual one.
+        \c emulator is whether it is a terminal that can be the usual one. The \c picture of one comes when it has been
+        read, and a binding that uses it follows.
     */
     property var items: []
     /*! Whether the programs have been read. */
     property bool loaded: false
+    /*! Whether the pictures are read too. */
+    property bool pictured: true
 
     /*!
         Starts the program with this id, in the usual terminal if it needs one, with the files \a uris if there are any.
@@ -41,20 +44,36 @@ Scope {
         return Listing.pathOf(Qt.resolvedUrl(name).toString());
     }
 
-    // An icon given by its path is shown only if that is one of \a files.
-    function item(entry: var, files: var, terminals: var): var {
-        const drawn = Drawings.has(entry.icon), path = entry.icon.startsWith("/");
+    function item(entry: var, terminals: var): var {
+        const icon = entry.icon, drawn = Drawings.has(icon);
         return {
             uri: "program:" + entry.id, value: entry.id, name: Listing.shown(entry.name), key: entry.name.toLowerCase(), detail: Listing.shown(entry.genericName || entry.comment),
             words: [entry.comment, ...entry.keywords].join(" "), folder: false, emblem: "",
             takes: ProgramRules.takes(entry.execString), single: ProgramRules.single(entry.execString), emulator: terminals.has(entry.id),
-            icon: drawn ? entry.icon : "application-x-executable",
-            picture: drawn || !entry.icon || path && !files.has(entry.icon) ? "" : path ? Listing.uriOf(entry.icon) : Quickshell.iconPath(entry.icon, true)
+            icon: drawn ? icon : "application-x-executable",
+            get picture() { return drawn ? "" : pictures.found.get(icon) ?? ""; }
         };
     }
 
+    // Those that can be started, by name, so that the pictures of those at the top come first.
+    function entries(): var {
+        return DesktopEntries.applications.values.filter(entry => entry.name && ProgramRules.words(entry.execString).length > 0)
+            .sort((one, other) => one.name.toLowerCase().localeCompare(other.name.toLowerCase()) || (one.id < other.id ? -1 : 1));
+    }
+
+    ProgramPictures { id: pictures }
+
     // Many change at once when a package is installed.
-    Timer { id: soon; interval: 300; running: true; onTriggered: reader.running = true }
+    Timer {
+        id: soon
+        interval: 300
+        running: true
+        onTriggered: {
+            reader.running = true;
+            if (list.pictured)
+                pictures.wanted = [...new Set(list.entries().map(entry => entry.icon).filter(icon => icon && !Drawings.has(icon)))];
+        }
+    }
     Connections {
         target: DesktopEntries
         function onApplicationsChanged() {
@@ -69,10 +88,8 @@ Scope {
             onStreamFinished: {
                 const lines = text.split("\n");
                 const told = word => new Set(lines.filter(line => line.startsWith(word + " ")).map(line => line.slice(word.length + 1)));
-                const hidden = told("hide"), files = told("icon"), terminals = told("terminal");
-                list.items = Listing.sorted(DesktopEntries.applications.values
-                    .filter(entry => entry.name && ProgramRules.words(entry.execString).length > 0 && !hidden.has(entry.id))
-                    .map(entry => list.item(entry, files, terminals)), "name");
+                const hidden = told("hide"), terminals = told("terminal");
+                list.items = list.entries().filter(entry => !hidden.has(entry.id)).map(entry => list.item(entry, terminals));
                 list.loaded = true;
             }
         }

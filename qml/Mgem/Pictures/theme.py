@@ -3,6 +3,7 @@
 Folders in the home folder come first, and anybody can have put anything there: this only looks which files there are, and reads
 none but the index of a theme."""
 import contextlib
+import functools
 import os
 import sys
 
@@ -69,13 +70,22 @@ def distance(found, folder, side):
     return most * scale < side, max(0, least * scale - side, side - most * scale)
 
 
-def files(name, side):
-    """Returns the paths of the icon with this name, the best first for a picture that is "side" points wide."""
+@functools.cache
+def folders(side):
+    """Returns the folders that are there to look in, the best first for a picture that is "side" points wide."""
     found = []
     for theme, told in themes():
-        folders = sorted(listed(told, "Directories")[:MOST_FOLDERS], key=lambda folder: distance(told, folder, side))
         there = [base for base in bases() if os.path.isdir(os.path.join(base, theme))]
-        found += [path for folder in folders for base in there for ending in ENDINGS
-                  if os.path.exists(path := os.path.join(base, theme, folder, name + ending))]
-    return found + [path for base in (*bases(), "/usr/share/pixmaps") for ending in ENDINGS
-                    if os.path.exists(path := os.path.join(base, name + ending))]
+        found += [path for folder in sorted(listed(told, "Directories")[:MOST_FOLDERS],
+                                            key=lambda folder: distance(told, folder, side))
+                  for base in there if os.path.isdir(path := os.path.join(base, theme, folder))]
+    return [*found, *bases(), "/usr/share/pixmaps"]
+
+
+def files(name, side):
+    """Yields the paths of the icon with this name, the best first for a picture that is "side" points wide. Which themes
+    and folders there are is looked up once."""
+    for folder in folders(side):
+        for ending in ENDINGS:
+            if os.path.exists(path := os.path.join(folder, name + ending)):
+                yield path

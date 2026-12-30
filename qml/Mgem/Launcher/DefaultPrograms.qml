@@ -30,6 +30,6 @@ Scope {
 
     onWholeChanged: read()
 
-    ProgramList { id: list; onItemsChanged: root.read() }
+    ProgramList { id: list; pictured: false; onItemsChanged: root.read() }
     Kinds { id: kinds; onRefused: reason => root.trouble = reason }
 }

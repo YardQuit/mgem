@@ -29,8 +29,8 @@ Each is answered at once by a line with "heard", the id. The other lines are:
 
 A program can say anything, as often as it likes. outside.py cuts what it says. Here is how often it is asked, how many
 icons there can be, and that nobody waits for one that does not answer. This never opens a file that a program names:
-picture.py does, in a process of its own. A message that is too large for the memory allowed here ends this, and the
-menu bar starts it again."""
+icons.py in ../Pictures does, in a process of its own. A message that is too large for the memory allowed here ends
+this, and the menu bar starts it again."""
 import contextlib
 import hashlib
 import json
@@ -373,7 +373,7 @@ class Pictures:
             item.drawn(wanted, name, icon)
             self.begin()
         process = Gio.Subprocess.new(
-            ["/usr/bin/python3", "-I", os.path.join(HERE, "picture.py"), self.folder, kind, *map(str, given)],
+            ["/usr/bin/python3", "-I", os.path.join(HERE, "../Pictures/icons.py"), self.folder, kind, *map(str, given)],
             Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
         process.communicate_async(GLib.Bytes.new(data or b""), None, done)
 

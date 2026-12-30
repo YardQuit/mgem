@@ -211,7 +211,7 @@ ListWindow {
     title: step === "program" || step === "command" ? qsTr("Shortcuts/Add/") : qsTr("Shortcuts")
 
     ShortcutList { id: list }
-    ProgramList { id: programs }
+    ProgramList { id: programs; pictured: false }
 
     // Hyprland keeps its shortcuts to itself meanwhile, so that they can be pressed here.
     ShortcutInhibitor {

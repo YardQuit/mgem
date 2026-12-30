@@ -12,11 +12,13 @@ alone: old files in it are taken away.
 
 It ends with 1 when the file cannot be read, 3 when glycin is missing and 4 when the picture is
 too large. There is no reading without the sandbox."""
+import contextlib
 import hashlib
 import os
 import re
 import resource
 import signal
+import stat
 import struct
 import sys
 import zlib
@@ -39,6 +41,9 @@ MOST_SHOWN = 60_000_000
 # What FOLDER may hold, in bytes; the newest few stay in any case.
 MOST_KEPT = 300_000_000
 ALWAYS_KEPT = 2
+# The names of the files in FOLDER, and how a PNG begins and ends.
+KEPT = re.compile(r"[0-9a-f]{64}-\d+x\d+\.png")
+BEGINS, ENDS = b"\x89PNG\r\n\x1a\n", b"\0\0\0\0IEND\xaeB`\x82"
 DRAWINGS = ("image/svg+xml", "image/svg+xml-compressed")
 
 
@@ -52,46 +57,22 @@ def scaled(size, scale):
     return tuple(max(1, int(side * scale + 0.5)) for side in size)
 
 
-def write_png(file, pixels):
-    """Writes the pixels without packing them, which would take longer than all the rest."""
+def write_png(file, pixels, packing=0):
+    """Writes the pixels. Without packing them, as large ones are, since that would take longer than all the rest."""
     def part(name, data):
         file.write(struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(data, zlib.crc32(name))))
 
     width, height, stride = pixels.get_width(), pixels.get_height(), pixels.get_rowstride()
     length = width * pixels.get_n_channels()
     data = memoryview(pixels.read_pixel_bytes().get_data())
-    file.write(b"\x89PNG\r\n\x1a\n")
+    file.write(BEGINS)
     part(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6 if pixels.get_has_alpha() else 2, 0, 0, 0))
-    packer = zlib.compressobj(0)
+    packer = zlib.compressobj(packing)
     for top in range(0, height, 256):
         rows = b"".join(b"\0" + data[y * stride:y * stride + length] for y in range(top, min(top + 256, height)))
         part(b"IDAT", packer.compress(rows))
     part(b"IDAT", packer.flush())
     part(b"IEND", b"")
-
-
-def tidy(folder):
-    """Takes away the oldest files, and what a reader that was stopped has left. Others may do so too."""
-    found = []
-    for name in os.listdir(folder):
-        path = os.path.join(folder, name)
-        writer = re.fullmatch(r"(\d+)\.part", name)
-        try:
-            if writer and not os.path.exists(f"/proc/{writer[1]}"):
-                os.unlink(path)
-            elif re.fullmatch(r"[0-9a-f]{64}-\d+x\d+\.png", name):
-                facts = os.lstat(path)
-                found.append((facts.st_mtime, facts.st_size, path))
-        except FileNotFoundError:
-            pass
-    total = 0
-    for place, (_, size, path) in enumerate(sorted(found, reverse=True)):
-        total += size
-        if place >= ALWAYS_KEPT and total > MOST_KEPT:
-            try:
-                os.unlink(path)
-            except FileNotFoundError:
-                pass
 
 
 def read(loader, box, cover, most=MOST_READ):
@@ -125,32 +106,67 @@ def read(loader, box, cover, most=MOST_READ):
     return pixels, size
 
 
-def kept(folder, name, make):
-    """Returns the path of the PNG in a folder that goes by a name of 64 hexadecimal digits. When there is none, it is
-    written from what "make" returns, which is what read() does."""
-    os.makedirs(folder, mode=0o700, exist_ok=True)
-    for known in os.listdir(folder):
-        if re.fullmatch(name + r"-\d+x\d+\.png", known):
-            path = os.path.join(folder, known)
-            try:
-                os.utime(path)
-            except FileNotFoundError:
-                break
-            return path
-    pixels, size = make()
-    tidy(folder)
-    # Named after its writer, so that one that was killed is known by it.
-    part = os.path.join(folder, f"{os.getpid()}.part")
-    try:
-        with open(part, "xb") as file:
-            write_png(file, pixels)
-        path = os.path.join(folder, f"{name}-{size[0]}x{size[1]}.png")
-        os.replace(part, path)
-    except BaseException:
-        os.unlink(part)
-        raise
-    tidy(folder)
-    return path
+def whole(path):
+    """Returns whether a PNG is there to its end. One that was written as the computer went down can be empty."""
+    # Not waiting for a pipe, as who shows it would.
+    with open(os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NONBLOCK | os.O_NOFOLLOW), "rb") as file:
+        if not stat.S_ISREG(os.fstat(file.fileno()).st_mode) or file.read(len(BEGINS)) != BEGINS:
+            return False
+        file.seek(-len(ENDS), os.SEEK_END)
+        return file.read() == ENDS
+
+
+class Folder:
+    """A folder for the PNGs of pictures and nothing else, each by a name of 64 hexadecimal digits. Which there are is
+    looked up once, when this is made. Others may use the folder too."""
+
+    def __init__(self, path):
+        os.makedirs(path, mode=0o700, exist_ok=True)
+        self.path = path
+        self.names = {name[:64]: name for name in os.listdir(path) if KEPT.fullmatch(name)}
+
+    def find(self, key):
+        """Returns the path of a PNG, or None when there is none or it is damaged."""
+        if key in self.names:
+            path = os.path.join(self.path, self.names[key])
+            with contextlib.suppress(OSError):
+                if whole(path):
+                    os.utime(path)
+                    return path
+        return None
+
+    def make(self, key, pixels, size, packing=0):
+        """Writes the pixels of a picture, which has this size itself, and returns the path."""
+        # Named after its writer, so that one that was killed is known by it.
+        part = os.path.join(self.path, f"{os.getpid()}.part")
+        try:
+            with open(part, "xb") as file:
+                write_png(file, pixels, packing)
+            path = os.path.join(self.path, f"{key}-{size[0]}x{size[1]}.png")
+            os.replace(part, path)
+        except BaseException:
+            os.unlink(part)
+            raise
+        return path
+
+    def tidy(self):
+        """Takes away the oldest files, and what a reader that was stopped has left."""
+        found = []
+        for name in os.listdir(self.path):
+            path = os.path.join(self.path, name)
+            writer = re.fullmatch(r"(\d+)\.part", name)
+            with contextlib.suppress(FileNotFoundError):
+                if writer and not os.path.exists(f"/proc/{writer[1]}"):
+                    os.unlink(path)
+                elif KEPT.fullmatch(name):
+                    facts = os.lstat(path)
+                    found.append((facts.st_mtime, facts.st_size, path))
+        total = 0
+        for place, (_, size, path) in enumerate(sorted(found, reverse=True)):
+            total += size
+            if place >= ALWAYS_KEPT and total > MOST_KEPT:
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(path)
 
 
 def main(uri, folder, width, height, way):
@@ -164,7 +180,12 @@ def main(uri, folder, width, height, way):
     asked = [uri, width, height, way, *(facts.get_attribute_as_string(name) for name in
              ("standard::size", "time::modified", "time::modified-usec", "unix::inode"))]
     name = hashlib.sha256("\0".join(map(str, asked)).encode()).hexdigest()
-    print(kept(folder, name, lambda: read(Gly.Loader.new(source), (int(width), int(height)), way == "cover")))
+    kept = Folder(folder)
+    path = kept.find(name)
+    if not path:
+        path = kept.make(name, *read(Gly.Loader.new(source), (int(width), int(height)), way == "cover"))
+        kept.tidy()
+    print(path)
 
 
 if __name__ == "__main__":

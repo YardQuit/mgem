@@ -7,3 +7,4 @@ ProgramRules 1.0 ProgramRules.js
 ProgramsWindow 1.0 ProgramsWindow.qml
 internal Kinds Kinds.qml
 internal ProgramFinder ProgramFinder.qml
+internal ProgramPictures ProgramPictures.qml

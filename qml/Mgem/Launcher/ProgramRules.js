@@ -108,6 +108,12 @@ function commands(exec, uris, name, icon) {
         .map(given => [].concat(...all.map(word => expand(word, given))));
 }
 
+/** Returns the place and the name of a picture from a line that icons.py told, or nothing for any other line. */
+function pictureIn(line) {
+    const [, place, name] = /^(\d{1,9}) ([0-9a-f]{64}-\d{1,9}x\d{1,9}\.png)$/.exec(line) ?? [];
+    return name ? [Number(place), name] : [];
+}
+
 /**
  * Returns what `count` files are, by what Listing.facts read of them: their `type`, or "" when one is gone or no file
  * or they are not of one, whether they are `mixed`, whether one is `away`, without a path, and whether one may be a

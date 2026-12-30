@@ -69,6 +69,15 @@ TestCase {
             verify(markup(program.icon, 48, 2, "").includes("#000003"), command);
     }
 
+    function test_a_picture_that_cannot_be_read() {
+        ignoreWarning(/Cannot open/);
+        const icon = shown({ name: "folder", picture: Qt.resolvedUrl("no-such-picture.png").toString() });
+        tryVerify(() => icon.source.toString().startsWith("data:"));
+        icon.picture = Qt.resolvedUrl("icon.svg").toString();
+        compare(icon.source.toString(), icon.picture);
+        tryCompare(icon, "status", Image.Ready);
+    }
+
     // The square cuts off what goes beyond it.
     function test_nothing_is_cut_off() {
         for (const name of Drawings.names()) {

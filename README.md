@@ -157,6 +157,10 @@ drawn for MGEM, in the colours of the theme; other programs keep their own. Typi
 with the icons opens the same kind of box as in a file window, and finds the programs as the box of
 Super+Space does.
 
+A `.desktop` file can name any picture, so each is read in a sandbox, as [pictures](#pictures) are, and
+only once. The pictures of new programs come within some seconds. Until then, and when one cannot be
+read, there is an icon of MGEM's own. What was read is in `~/.cache/mgem/programs`, which can be deleted.
+
 Icons open with two clicks. "Open with" in the Control Panel, under Pointer, changes that to
 one, for files, the desktop and the programs. Ctrl, Shift and a frame then still select.
 
