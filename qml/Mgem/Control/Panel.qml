@@ -285,6 +285,10 @@ Item {
     }
 
     onCurrentChanged: {
+        // What was searched for is left behind with its section.
+        if (sought)
+            sought.lit = false;
+        sought = null;
         pane.contentY = 0;
         Qt.callLater(showCurrent);
     }

@@ -472,6 +472,15 @@ Item {
             panel.time = {};
         }
 
+        function test_what_was_found_is_left_with_its_section() {
+            searched("week begins");
+            keyClick(Qt.Key_Return);
+            panel.current = 4;
+            waitForPolish(panel.Window.window);
+            wait(50);
+            compare(panel.view.contentY, 0);
+        }
+
         function test_choices_have_room_data() {
             return [10, 11, 14, 20].map(size => ({ tag: size, size: size }));
         }
