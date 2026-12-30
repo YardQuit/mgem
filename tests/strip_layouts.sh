@@ -397,6 +397,11 @@ sizes() {
     grim /mgem/.project/tools/check/tmp-layout-small-end.png
     type -M ctrl a -m ctrl; type 8 -k Return; sleep 0.8
     check "every number can be reached" "$(saved '.stripLayouts[0].widths[-1]')" 8
+    # Where the last number stands once it has been scrolled to.
+    at 60 50
+    at 319 293
+    type -M ctrl a -m ctrl; type 7 -k Return; sleep 0.8
+    check "and the one that Tab goes to comes into view" "$(saved '.stripLayouts[0].widths[-1]')" 7
 }
 
 keep() {

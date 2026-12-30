@@ -19,7 +19,18 @@ option() { hyprctl -j getoption "$1" | jq -r 'del(.option, .set) | to_entries[0]
 active() { hyprctl -j activewindow | jq -r .title; }
 # Hyprland looks for the window under the pointer at the movement after a jump.
 hover() { point "$1" "$2"; outer pointer move 2 0; outer pointer move 2 0; sleep 0.3; }
-settings() { echo "$1" > ~/.config/mgem/settings.json; sleep 1; }
+save() { echo "$1" > ~/.config/mgem/settings.json; }
+settings() { save "$1"; sleep 1; }
+# As check, with what a command prints as soon as it is that: "comes NAME WANTED COMMAND...".
+comes() {
+    local got
+    for _ in $(seq 100); do
+        got=$("${@:3}")
+        [ "$got" = "$2" ] && break
+        sleep 0.1
+    done
+    check "$1" "$got" "$2"
+}
 
 chosen() { gsettings get org.gnome.desktop.interface "$1-font-name"; }
 choose() { gsettings set org.gnome.desktop.interface "$1-font-name" "$2"; }
@@ -31,20 +42,23 @@ fonts() {
     # As a session that was begun before the font for documents was saved has it.
     choose document 'Cantarell 13'
     echo "gtk-theme 'Adwaita'" > "$before"
-    settings "$own"
-    check "the bar follows its own size" "$(hyprctl -j monitors | jq -c '.[0].reserved')" "[0,34,0,0]"
-    check "the terminal too" "$(grep ^font_size ~/.local/state/mgem/kitty/kitty.conf)" "font_size 12"
-    check "programs get their fonts" "$(chosen monospace), $(chosen document)" \
-        "'Cascadia Mono NF 9', 'Cantarell 10.5'"
-    settings '{}'
-    check "the computer's own font for documents comes back" "$(chosen document), $(chosen monospace)" \
-        "'Cantarell 13', 'Cascadia Mono NF 10.5'"
+    bar() { hyprctl -j monitors | jq -c '.[0].reserved'; }
+    terminal() { grep ^font_size ~/.local/state/mgem/kitty/kitty.conf; }
+    programs() { echo "$(chosen monospace), $(chosen document)"; }
+    own_back() { echo "$(chosen document), $(chosen monospace)"; }
+    save "$own"
+    comes "the bar follows its own size" "[0,34,0,0]" bar
+    comes "the terminal too" "font_size 12" terminal
+    comes "programs get their fonts" "'Cascadia Mono NF 9', 'Cantarell 10.5'" programs
+    save '{}'
+    comes "the computer's own font for documents comes back" "'Cantarell 13', 'Cascadia Mono NF 10.5'" own_back
     check "also at logout" "$(grep ^document "$before")" "document-font-name 'Cantarell 13'"
     # As mgem-session has saved it, which is not GNOME's usual one.
     echo "document-font-name 'Noto Sans 13'" > "$before"
-    settings "$own"
-    settings '{}'
-    check "what was saved is what is put back" "$(chosen document)" "'Noto Sans 13'"
+    save "$own"
+    comes "the font that is chosen holds again" "'Cantarell 10.5'" chosen document
+    save '{}'
+    comes "what was saved is what is put back" "'Noto Sans 13'" chosen document
 }
 
 # Chooses on the Fonts page, in the line that is searched for, a font: what is typed or pressed finds it in the list.
