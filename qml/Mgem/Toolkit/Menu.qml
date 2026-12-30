@@ -176,7 +176,7 @@ Item {
             readonly property MenuItem item: menu.items[index]
             visible: item.present
             readonly property bool lit: menu.current === index
-            readonly property color ink: !item.enabled ? Theme.dim : lit ? Theme.paper : Theme.ink
+            readonly property color ink: !item.enabled ? Theme.dim : lit ? Theme.accentInk : Theme.ink
 
             objectName: "row" + index
             x: menu.edge + menu.padding
@@ -200,11 +200,11 @@ Item {
                 opacity: 0.25
             }
 
-            Rectangle {
+            SelectionFill {
                 anchors.fill: parent
                 visible: row.lit
                 radius: 5
-                color: Theme.ink
+                pixels: menu.pixels
             }
 
             Label {

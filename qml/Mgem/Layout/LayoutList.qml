@@ -52,11 +52,17 @@ ListView {
         objectName: "layout" + index
         width: list.width
         height: list.pixels.snap(Theme.fontSize * 2 + 24)
-        color: lit ? Theme.ink : Theme.paper
+        color: Theme.paper
 
         Accessible.role: Accessible.ListItem
         Accessible.name: layout.name + ", " + widths.text
         Accessible.selected: lit
+
+        SelectionFill {
+            anchors.fill: parent
+            visible: row.lit
+            pixels: list.pixels
+        }
 
         // A screen with its windows. The lines are too close for the frame that real ones have.
         Rectangle {
@@ -94,7 +100,7 @@ ListView {
             width: parent.width - x - 14
             text: Listing.shown(row.layout.name)
             elide: Text.ElideMiddle
-            color: row.lit ? Theme.paper : Theme.ink
+            color: row.lit ? Theme.accentInk : Theme.ink
         }
         Label {
             id: widths
@@ -104,7 +110,7 @@ ListView {
             text: row.layout.widths.join("/") + "%"
             elide: Text.ElideRight
             font.pixelSize: Theme.smallFontSize
-            color: row.lit ? Theme.paper : Theme.dim
+            color: row.lit ? Theme.accentInk : Theme.dim
         }
         MouseArea {
             anchors.fill: parent

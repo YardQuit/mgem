@@ -3,7 +3,7 @@ import QtQuick
 import Mgem.Toolkit
 
 /*! What lies behind the name of a setting that was searched for. */
-Rectangle {
+SelectionFill {
     /*! The name. */
     required property Label label
     property bool on: false
@@ -11,5 +11,4 @@ Rectangle {
     visible: on
     width: Math.min(label.implicitWidth, label.width) + 8
     height: label.height + 4
-    color: Theme.ink
 }

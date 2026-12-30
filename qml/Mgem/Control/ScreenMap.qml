@@ -52,12 +52,20 @@ Rectangle {
             height: map.pixels.snap(size.height * map.ratio)
             visible: wanted.on === true || lit
             opacity: wanted.on ? 1 : 0.4
-            color: lit ? Theme.ink : Theme.paper
+            color: Theme.paper
             border.width: map.pixels.line
             border.color: Theme.ink
 
             Accessible.role: Accessible.Button
             Accessible.name: map.screens[index]?.title ?? ""
+
+            SelectionFill {
+                anchors.fill: parent
+                visible: box.lit
+                pixels: map.pixels
+                // Every screen has a line, so the chosen one's is thicker where the accent alone would not tell it.
+                border.width: (Theme.accentFaint ? 3 : 1) * map.pixels.line
+            }
 
             Label {
                 anchors.centerIn: parent
@@ -66,7 +74,7 @@ Rectangle {
                 text: name === map.main ? qsTr("%1\nMain").arg(name) : name
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
-                color: box.lit ? Theme.paper : Theme.ink
+                color: box.lit ? Theme.accentInk : Theme.ink
             }
 
             MouseArea {

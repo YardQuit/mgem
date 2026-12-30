@@ -127,16 +127,22 @@ ListView {
         required property int index
         readonly property var item: list.items[index] ?? { name: "", value: "" }
         readonly property bool lit: ListView.isCurrentItem
-        readonly property color ink: lit ? Theme.paper : Theme.ink
+        readonly property color ink: lit ? Theme.accentInk : Theme.ink
 
         objectName: "item" + index
         width: list.width
         height: list.rowHeight
-        color: lit ? Theme.ink : Theme.paper
+        color: Theme.paper
 
         Accessible.role: Accessible.ListItem
         Accessible.name: Search.called(item)
         Accessible.selected: lit
+
+        SelectionFill {
+            anchors.fill: parent
+            visible: row.lit
+            pixels: list.pixels
+        }
 
         Loader {
             active: row.item.icon !== undefined
@@ -148,7 +154,7 @@ ListView {
                 picture: row.item.picture ?? ""
                 ratio: list.pixels.ratio
                 ink: row.ink
-                paper: row.color
+                paper: row.lit ? Theme.accent : Theme.paper
             }
         }
 

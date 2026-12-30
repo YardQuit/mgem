@@ -193,10 +193,13 @@ you choose a font for them. For the terminal and the fixed width only fonts with
 offered. Fixed width and documents are GNOME's settings of those names, which GNOME's programs and
 others made with GTK can follow; Qt programs do not take them. A font set in your own `kitty.conf` still has the last word.
 
-"Accent colour", under the themes, takes the place of the theme's one: some are ready, and Own...
-takes any. Icons, the title of that name, links, switches and bars in other programs have it. Names on
-it are in the theme's ink or paper, whichever is easier to read, and what it fills gets a thin line
-where it is too close to the paper or the ink to be seen. It stays when you change the theme.
+"Accent colour", under the themes, takes the place of the theme's one: some are
+ready, and Own... takes any. What is selected in a list, a menu or among files
+is filled with it, and so it is in the menus and lists of GTK programs. Icons,
+the title of that name, links, switches and bars in other programs have it.
+Names on it are in the theme's ink or paper, whichever is easier to read, and
+what it fills gets a thin line where it is too close to the paper or the ink to
+be seen. It stays when you change the theme.
 
 The desk, the frame of the active window and those of the others can have a colour of your own: press
 Own... beside them, and set it with the sliders or type a code such as `#2f6bff`. It stays when you change

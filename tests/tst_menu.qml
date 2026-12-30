@@ -151,7 +151,7 @@ Item {
             compare(scene.log.join(), "more,more");
             mouseClick(row, 20, 5);
             compare(scene.log.join(), "more,more,Own", "it stays open");
-            verify(findChild(row, "picture").ink === Theme.paper, "its picture goes with the text");
+            verify(findChild(row, "picture").ink === Theme.accentInk, "its picture goes with the text");
             menu.current = 0;
             menu.items = before;
             compare(menu.current, -1, "another item is in that place");

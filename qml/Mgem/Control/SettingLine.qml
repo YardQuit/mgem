@@ -22,7 +22,7 @@ Item {
     property var source: page
     /*! Whether the line is of use on this computer now. */
     property bool offered: true
-    /*! Whether the name is shown dark, for a moment, as what was searched for. */
+    /*! Whether the name is shown as selected, for a moment, as what was searched for. */
     property bool lit: false
     property alias spacing: row.spacing
     default property alias content: row.data
@@ -41,7 +41,7 @@ Item {
         y: line.page.pixels.snap((line.page.lineHeight - height / lineCount) / 2)
         width: line.page.labelWidth - 4
         text: line.label
-        color: line.lit ? Theme.paper : Theme.ink
+        color: line.lit ? Theme.accentInk : Theme.ink
         wrapMode: Text.Wrap
     }
 

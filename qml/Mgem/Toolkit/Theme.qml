@@ -9,11 +9,11 @@ import QtQuick
 QtObject {
     /*! Background of windows, menus and dialogs. */
     property color paper: "#fafafa"
-    /*! Lines, text and marks. Changes places with paper for a highlight. */
+    /*! Lines, text and marks. Changes places with paper in what is on or held down. */
     property color ink: "#000000"
     /*! Whether the paper is dark, as it is in dark mode. */
     readonly property bool dark: paper.hslLightness < 0.5
-    /*! The one colour a theme adds. */
+    /*! The one colour a theme adds. It fills what is selected, see SelectionFill. */
     property color accent: "#35a152"
     /*! Text on the accent. */
     property color accentInk: "#000000"

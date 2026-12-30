@@ -13,7 +13,7 @@ Column {
     property bool named: true
     /*! Other words to find it by. */
     property string words
-    /*! Whether the name is shown dark, for a moment, as what was searched for. */
+    /*! Whether the name is shown as selected, for a moment, as what was searched for. */
     property bool lit: false
     /*! Whether there is anything on the page for this computer. */
     property bool offered: true
@@ -35,7 +35,7 @@ Column {
         id: name
         visible: page.named
         text: page.title
-        color: page.lit ? Theme.paper : Theme.ink
+        color: page.lit ? Theme.accentInk : Theme.ink
         Lit { z: -1; on: page.lit; label: name; x: -4; y: -2 }
         font.bold: true
         Accessible.role: Accessible.Heading

@@ -446,13 +446,13 @@ GridView {
         Accessible.name: Listing.shown(item?.name ?? "")
         Accessible.selected: lit
 
-        Rectangle {
-            x: grid.inRows ? 0 : icon.x
-            width: grid.inRows ? cell.width : icon.width
-            height: grid.inRows ? Math.max(cell.height, name.y + name.height + 4) : icon.height
-            visible: cell.lit
+        // In a list the whole line is filled, else the name alone.
+        SelectionFill {
+            width: cell.width
+            height: Math.max(cell.height, name.y + name.height + 4)
+            visible: cell.lit && grid.inRows
             radius: 6
-            color: Theme.ink
+            pixels: grid.pixels
         }
 
         Icon {
@@ -464,8 +464,10 @@ GridView {
             emblem: cell.item?.emblem ?? ""
             picture: cell.item?.picture ?? ""
             ratio: grid.pixels.ratio
-            ink: cell.lit ? Theme.paper : Theme.ink
-            paper: cell.lit ? Theme.ink : Theme.paper
+            // On a filled line it is drawn in the line's two colours.
+            readonly property bool filled: cell.lit && grid.inRows
+            ink: filled ? Theme.accentInk : Theme.ink
+            paper: filled ? Theme.accent : Theme.paper
         }
 
         Rectangle {
@@ -473,9 +475,19 @@ GridView {
             y: name.y
             width: name.width + 6
             height: name.height
-            visible: !grid.inRows && (cell.lit || grid.backed)
+            visible: !grid.inRows && grid.backed && !cell.lit
             radius: 5
-            color: cell.lit ? Theme.ink : Theme.paper
+            color: Theme.paper
+        }
+
+        SelectionFill {
+            x: name.x - 3
+            y: name.y
+            width: name.width + 6
+            height: name.height
+            visible: !grid.inRows && cell.lit
+            radius: 5
+            pixels: grid.pixels
         }
 
         Label {
@@ -493,7 +505,7 @@ GridView {
             elide: whole ? Text.ElideNone : Text.ElideMiddle
             wrapMode: whole ? Text.Wrap : Text.NoWrap
             font.pixelSize: Theme.smallFontSize
-            color: cell.lit ? Theme.paper : Theme.ink
+            color: cell.lit ? Theme.accentInk : Theme.ink
         }
 
         Loader {

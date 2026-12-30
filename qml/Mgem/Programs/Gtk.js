@@ -38,6 +38,9 @@ function css(version, values, colours) {
         unfocused_borders: ink, accent_color: Toolkit.Contrast.readable(accent, colours, 4.5), accent_bg_color: accent,
         accent_fg_color: accentInk
     };
+    // What is selected in a list or a menu, as in MGEM's own. Selected text stays in ink.
+    const selected = `background-color: ${accent}; color: ${accentInk};`
+        + (Toolkit.Contrast.faint(accent, paper) ? ` box-shadow: inset 0 0 0 1px ${ink};` : "");
     return `/* Made by MGEM from its settings. Changes made here are lost. */
 @import url("resource://${sources[version][Toolkit.Contrast.isDark(colours) ? "dark" : "light"]}");
 ${Object.keys(names).map(name => `@define-color ${name} ${names[name]};`).join("\n")}
@@ -91,15 +94,16 @@ ${popups} {
     box-shadow: none;
 }
 ${items} { color: ${ink}; }
-${items}:hover, ${items}:selected, menubar > menuitem:hover { background: ${ink}; color: ${paper}; }
+${items}:hover, ${items}:selected { ${selected} }
+menubar > menuitem:hover, menubar > menuitem:selected, menubar > item:selected { background: ${ink}; color: ${paper}; }
 ${items}:disabled { color: ${dim}; }
 
-selection, *:selected, row:selected, treeview.view:selected, textview text selection, entry selection,
-iconview:selected {
+*:selected, row:selected, treeview.view:selected, iconview:selected { ${selected} }
+selection, selection:selected, textview text selection:selected, entry selection:selected {
     background-color: ${ink};
     color: ${paper};
 }
-row:selected label { color: ${paper}; }
+row:selected label { color: ${accentInk}; }
 
 check, radio { background: ${paper}; color: ${ink}; border: ${line}; box-shadow: none; }
 check:checked, radio:checked, check:indeterminate { background: ${ink}; color: ${paper}; }
