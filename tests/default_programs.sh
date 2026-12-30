@@ -145,7 +145,7 @@ close)
     printf '#!/bin/sh\nsleep 1\nexec /usr/bin/awk "$@"\n' > ~/slow/awk; chmod +x ~/slow/*; export PATH="$HOME/slow:$PATH"
     panel() { mgem-control > /tmp/control.log 2>&1 & sleep 2.5; choose "$1"; }
     panel "for pictures"; type "paint" -k Return -k Escape -k Escape
-    check "the panel is closed before all is written" "$(classes) $(($(grep -c =Paint ~/.config/mimeapps.list) < 7))" " 1"
+    check "the panel is closed before all is written" "$(classes) $(($(cat ~/.config/mimeapps.list 2> /dev/null | grep -c =Paint) < 7))" " 1"
     written() { sed '/^\[Added/,$d' ~/.config/mimeapps.list | grep -c =Paint; }
     soon "a choice for several kinds is made whole" 7 written
     panel "default terminal"; type "ater" -k Return -k Escape -k Escape
