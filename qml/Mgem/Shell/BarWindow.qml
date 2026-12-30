@@ -451,6 +451,7 @@ PanelWindow {
     ]
     readonly property MenuItem darkItem: MenuItem {
         text: qsTr("Dark mode")
+        keys: win.keysOf.dark ?? ""
         checked: win.settings.values.dark
         onTriggered: win.settings.save({ dark: !checked })
     }

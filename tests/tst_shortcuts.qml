@@ -94,18 +94,24 @@ TestCase {
 
     function test_keys_of_one_that_is_gone_are_free() {
         const saved = Rules.read('{"keys": {"demo": "SUPER + F9"}}');
-        const taken = Rules.assigned(saved, "files", ["SUPER + D"]);
-        compare(taken.keys, { files: ["SUPER + D"] }, "nothing else has Super+D");
+        const taken = Rules.assigned(saved, "files", ["SUPER + Y"]);
+        compare(taken.keys, { files: ["SUPER + Y"] }, "nothing else has Super+Y");
         compare(JSON.parse(Rules.written(taken)).keys.demo, "SUPER + F9", "what the file says of it stays");
-        const bind = { description: "mgem: demo", modmask: 64, key: "D", keycode: 0, submap: "" };
-        compare(Rules.holder(Rules.all(saved, JSON.stringify([bind])), "SUPER + D", ""), null, "a session that still has it");
+        const bind = { description: "mgem: demo", modmask: 64, key: "Y", keycode: 0, submap: "" };
+        compare(Rules.holder(Rules.all(saved, JSON.stringify([bind])), "SUPER + Y", ""), null, "a session that still has it");
     }
 
-    function test_the_key_for_the_same_width() {
-        compare(Rules.usual.share, ["SUPER + W"]);
-        compare(Object.keys(Rules.usual).filter(name => Rules.usual[name].includes("SUPER + W")), ["share"]);
-        compare(Rules.read('{"own": [{"keys": "SUPER + W", "command": "mine"}]}').keys, { share: [] },
+    function test_keys_that_came_later_data() {
+        return [{ tag: "share", keys: "SUPER + W" }, { tag: "dark", keys: "SUPER + D" }];
+    }
+
+    function test_keys_that_came_later(row) {
+        compare(Rules.usual[row.tag], [row.keys]);
+        compare(Object.keys(Rules.usual).filter(name => Rules.usual[name].includes(row.keys)), [row.tag]);
+        compare(Rules.read(JSON.stringify({ own: [{ keys: row.keys, command: "mine" }] })).keys, { [row.tag]: [] },
             "one's own keys stay");
+        compare(Rules.read(JSON.stringify({ keys: { files: row.keys } })).keys, { files: [row.keys], [row.tag]: [] },
+            "also when another of MGEM's has them");
     }
 
     function test_no_code_gets_into_the_lua() {

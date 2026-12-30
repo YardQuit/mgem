@@ -49,6 +49,7 @@ ListWindow {
         files: qsTr("New file window"), control: qsTr("Control Panel"),
         close: qsTr("Close the window"), mode: qsTr("Next mode: desktop, strip, grid"), titles: qsTr("Show or hide title bars"),
         share: qsTr("Same width in Strip, or those of the layout"),
+        dark: qsTr("Light or dark mode"),
         stack: qsTr("Make a stack or take it apart"),
         stack_previous: qsTr("Window before in the stack"), stack_next: qsTr("Next window in the stack"),
         lock: qsTr("Lock the screen"), leave: qsTr("Leave the session at once"),

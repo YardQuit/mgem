@@ -9,6 +9,7 @@
 #   shortcuts.sh letters   the letters beside the arrows
 #   shortcuts.sh several   a second key for a shortcut, and one deleted, then and after a new start
 #   shortcuts.sh older     files from before a shortcut had a list of keys
+#   shortcuts.sh dark      the one for light and dark mode, held down and beside an open Control Panel
 #   shortcuts.sh files     what is written in the files by hand
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click" and "type".
@@ -149,6 +150,22 @@ LUA
     check "and what it says nothing of is usual" "$(bound focus_right)" "64 L,64 right"
     open; choose "usual keys for all"; main; sleep 0.8
     check "all get their usual keys again" "$(jq -c .keys $saved) $(bound focus_up)" '{} 64 K,64 up' ;;
+dark)
+    settings=~/.config/mgem/settings.json
+    mode() { jq .dark "$settings"; }
+    hold_down() { type -M logo -P d -s 1500 -p d -m logo; sleep 0.8; }
+    check "Super+D is bound" "$(bound dark)" "64 D"
+    super d; check "it makes the mode dark" "$(mode)" true
+    super d; check "and light again" "$(mode)" false
+    hold_down; check "held down it turns over once" "$(mode)" true
+    point 140 14; click; sleep 0.4; picture shortcuts-dark-menu; type -k Escape
+    super c; sleep 1.5; super d
+    check "it turns over beside an open Control Panel" "$(windows) $(mode)" "mgem-control false"
+    picture shortcuts-dark-panel
+    type -k Escape; type -k Escape; sleep 0.8
+    check "whose Cancel leaves that" "$(windows) $(mode)" " false"
+    echo '{ "own": [{ "keys": "SUPER + D", "command": "touch /tmp/mine" }] }' > $saved; sleep 1
+    super d; check "a Super+D of one's own stays that" "$(ls /tmp/mine) $(mode) $(bound dark)" "/tmp/mine false " ;;
 files)
     check "both lists of the usual keys are the same" "$(hyprctl eval "
         local usual, made = dofile('/usr/share/mgem/hypr/keys.lua').usual, dofile('$HOME/.local/state/mgem/hyprland-keys.lua').lists

@@ -382,6 +382,10 @@ ShellRoot {
             return config.save({ dark: dark }) || "ok";
         }
 
+        function toggleDark(): string {
+            return config.save(values => ({ dark: !values.dark })) || "ok";
+        }
+
         // An empty path stands for no wallpaper.
         function setWallpaper(path: string): string {
             return config.save({ wallpaper: path }) || "ok";

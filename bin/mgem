@@ -6,6 +6,7 @@
 #   mgem theme NAME     use a theme
 #   mgem light          light windows, in other programs too
 #   mgem dark           dark ones
+#   mgem light-or-dark  the other of the two
 #   mgem colours        print the colours of the theme in use, by day and by night, one a line: mode, name, value
 #   mgem colours THEME  those of this theme
 #   mgem wallpaper FILE show a picture behind the icons, or "none"
@@ -31,7 +32,7 @@ own="${XDG_DATA_HOME:-$HOME/.local/share}/mgem/themes"
 shipped=/usr/share/mgem/themes
 
 usage() {
-    sed -n '4,26s/^# //p' "$0" >&2
+    sed -n '4,27s/^# //p' "$0" >&2
     exit 2
 }
 
@@ -112,6 +113,7 @@ case "$1:$#" in
     colours:2) known_theme "$2"; colours "$2" ;;
     light:1) tell settings setDark false ;;
     dark:1) tell settings setDark true ;;
+    light-or-dark:1) tell settings toggleDark ;;
     wallpaper:2)
         if [ "$2" = none ]; then
             tell settings setWallpaper ""

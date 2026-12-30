@@ -102,6 +102,7 @@ end
 | Super+S             | Make a stack, or take it apart  |
 | Super+Alt+arrows    | Stack the window with the next  |
 | Alt+H, Alt+L        | Previous, next in the stack     |
+| Super+D             | Light or dark mode              |
 | Super+Space         | Start a program by its name     |
 | Super+A             | Show all programs in a window   |
 | Super+Escape        | Lock the screen                 |
@@ -177,7 +178,8 @@ and in other desktops too; a new profile gets it at the next login. "Browsers' t
 back their own. "Own buttons" takes the close button out of the title bars that programs draw
 themselves, such as VSCodium's under MGEM's title. They have none to minimize or enlarge. Super+Q
 closes such a window. In a terminal, `mgem theme` lists the themes, `mgem theme clay` changes to
-one, and `mgem dark` and `mgem light` switch the mode.
+one, and `mgem dark` and `mgem light` switch the mode. Super+D, or `mgem light-or-dark`, turns it
+over.
 
 "Fonts", under Appearance, has the system's font and size, and can give others to the menu bar with
 its menus and applets, to the terminal, to programs that want a fixed width, and to documents. Each
