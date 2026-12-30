@@ -9,6 +9,20 @@ import Mgem.Users
 TestCase {
     name: "System"
 
+    function test_a_helper_that_ends() {
+        let ends = [], now = 1e12;
+        const end = after => {
+            now += after;
+            ends = HelperRules.remembered(ends, now);
+            return HelperRules.pauseAfter(ends);
+        };
+        compare([1, 2, 3, 4, 5].map(() => end(2000)), [1000, 1000, 1000, 1000, 1000]);
+        const long = end(2000);
+        verify(long > 300000 && long <= 3600000, "it is tried again, and not at once");
+        compare([1, 2, 3, 4, 5].map((_, i) => end(i === 0 ? long : 2000)), [1000, 1000, 1000, 1000, 1000]);
+        compare(HelperRules.remembered([now + 5000], now), [now], "a clock that was put back");
+    }
+
     function test_zone() {
         const active = { home: { interfaces: ["wlan0"] }, lab: { interfaces: ["eth0"] }, trusted: { sources: ["10.0.0.0/8"] } };
         compare(FirewallRules.zoneOf("home", active), "home");

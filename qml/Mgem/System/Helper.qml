@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import Quickshell.Io
+import "HelperRules.js" as Rules
 
 /*!
-    A process that is asked for things and tells of them in lines of JSON. When it ends it is started again, but at
-    most five times in ten minutes. One that says more than \l most letters in a second is ended.
+    A process that is asked for things and tells of them in lines of JSON. When it ends it is started again. After more
+    than five ends in ten minutes that takes ten minutes. One that says more than \l most letters in a second is ended.
 */
 Process {
     id: helper
@@ -63,13 +64,12 @@ Process {
     onExited: {
         rest = "";
         ended();
-        const now = Date.now();
-        ends = ends.filter(end => now - end < 600000).concat(now);
-        if (ends.length <= 5)
-            pause.start();
-        else
-            console.warn(`The helper for ${purpose} stays away until the next login`);
+        ends = Rules.remembered(ends, Date.now());
+        pause.interval = Rules.pauseAfter(ends);
+        pause.start();
+        if (pause.interval > 1000)
+            console.warn(`The helper for ${purpose} stays away for ten minutes`);
     }
 
-    readonly property Timer pause: Timer { interval: 1000; onTriggered: helper.running = true }
+    readonly property Timer pause: Timer { onTriggered: helper.running = true }
 }
