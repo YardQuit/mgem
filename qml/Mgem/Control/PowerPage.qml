@@ -35,9 +35,9 @@ Page {
         page: page
         label: qsTr("Battery")
         words: qsTr("charge laptop")
-        Label {
+        LineText {
             objectName: "battery"
-            y: page.pixels.snap((parent.height - height) / 2)
+            page: page
             text: {
                 const cell = page.battery;
                 if (!cell)
@@ -67,9 +67,9 @@ Page {
                 onClicked: page.profileAsked(modelData.value)
             }
         }
-        Label {
+        LineText {
             visible: page.profiles.length === 0
-            y: page.pixels.snap((parent.height - height) / 2)
+            page: page
             text: qsTr("This computer has none.")
         }
     }

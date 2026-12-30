@@ -36,8 +36,9 @@ Page {
     offered: fingers.present ?? false
     onVisibleChanged: chosen = ""
 
-    component Hand: Row {
+    component Hand: Flow {
         id: hand
+        width: page.width
         property string side
         property string label
         property var order

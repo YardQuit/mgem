@@ -92,11 +92,10 @@ Page {
         page: page
         label: qsTr("Screen")
         words: qsTr("monitor")
-        Label {
+        LineText {
             width: parent.width
-            y: page.pixels.snap((parent.height - height) / 2)
+            page: page
             text: page.screen?.title ?? qsTr("None found")
-            elide: Text.ElideRight
         }
     }
 

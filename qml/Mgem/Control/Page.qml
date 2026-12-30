@@ -21,6 +21,8 @@ Column {
     property var values: Look.settings("{}").values
     property PixelGrid pixels: PixelGrid {}
     readonly property real labelWidth: pixels.snap(Theme.fontSize * 10)
+    /*! The height of one line of what is put in a SettingLine. */
+    readonly property real lineHeight: pixels.snap(Theme.fontSize + 14)
 
     /*! Some settings, by name, were asked for. */
     signal changed(changes: var)

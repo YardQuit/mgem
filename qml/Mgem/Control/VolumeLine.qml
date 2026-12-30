@@ -22,7 +22,7 @@ SettingLine {
     Slider {
         objectName: line.name + "Volume"
         width: parent.width - line.amountWidth - mute.width - 2 * line.spacing - 4
-        height: parent.height
+        height: line.page.lineHeight
         label: line.label
         // Some programs make it louder than 100 percent.
         value: Math.min(to, line.volume)
@@ -30,9 +30,9 @@ SettingLine {
         onMoved: value => line.asked({ volume: value })
     }
 
-    Label {
+    LineText {
         width: line.amountWidth
-        y: line.page.pixels.snap((parent.height - height) / 2)
+        page: line.page
         horizontalAlignment: Text.AlignRight
         text: line.entry ? line.volume + "%" : ""
     }

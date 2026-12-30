@@ -21,6 +21,7 @@ FrameWindow {
     implicitWidth: Theme.fontSize * 36
     implicitHeight: Theme.fontSize * 38
     minimumSize: Qt.size(implicitWidth, implicitHeight)
+    flickable: inside
     onCloseRequested: finished()
     onClosed: finished()
 

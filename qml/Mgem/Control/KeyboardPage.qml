@@ -36,12 +36,11 @@ Page {
             label: index === 0 ? qsTr("Layouts") : ""
             words: qsTr("language input typing")
 
-            Label {
+            LineText {
                 objectName: "layout" + line.index
                 width: parent.width - buttons.width - 10
-                y: page.pixels.snap((parent.height - height) / 2)
+                page: page
                 text: page.known.find(item => item.value === line.layout)?.name ?? line.layout
-                elide: Text.ElideRight
             }
 
             Row {

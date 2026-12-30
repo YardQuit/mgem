@@ -32,7 +32,7 @@ Page {
 
         page: page
         offered: found.choices.length > 0
-        height: others.visible ? page.pixels.snap(others.y + others.height + 2) : usual
+        height: others.visible ? page.pixels.snap(others.y + others.height + 2) : page.lineHeight
 
         Button {
             objectName: "program-" + line.purpose
@@ -50,7 +50,7 @@ Page {
             // Below the button and not beside it.
             parent: line
             x: line.page.labelWidth
-            y: line.usual + 2
+            y: page.lineHeight + 2
             width: line.width - x
             visible: text !== ""
             text: line.found.others

@@ -73,6 +73,48 @@ Item {
             panel.current = 0;
         }
 
+        // As in a strip of three windows, or a grid of four, on a small screen.
+        function test_narrow() {
+            const width = panel.implicitWidth, height = panel.implicitHeight;
+            for (const narrow of [600, 400]) {
+                panel.width = narrow;
+                panel.height = 300;
+                compare(panel.implicitWidth, width, "the size on a desktop stays");
+                compare(panel.narrow, narrow === 400);
+                panel.screens = twoScreens;
+                for (let section = 0; section < panel.sections.length; section++) {
+                    panel.current = section;
+                    tryVerify(() => outside(panel).length === 0, 1000, `section ${section} at ${narrow}`);
+                }
+            }
+            panel.current = 0;
+            mouseClick(findChild(panel, "turn"));
+            const list = findChild(panel, "contents");
+            verify(list.visible);
+            compare(panel.view, list);
+            verify(panel.stopFinding(), "the way back is Escape");
+            verify(!list.visible);
+            mouseClick(findChild(panel, "turn"));
+            list.chosen("2");
+            compare(panel.current, 2);
+            verify(!list.visible);
+            verify(!panel.stopFinding());
+            panel.width = Qt.binding(() => panel.implicitWidth);
+            panel.height = Qt.binding(() => panel.implicitHeight);
+            compare(panel.height, height);
+        }
+
+        // Returns the names of the buttons and sliders that are seen and reach over the sides.
+        function outside(item: Item): var {
+            return [].concat(...Array.from(item.children, part => {
+                if (!part.visible)
+                    return [];
+                const x = part.mapToItem(panel, 0, 0).x;
+                const out = part.activeFocusOnTab && (x < 0 || x + part.width > panel.width);
+                return (out ? [part.objectName] : []).concat(outside(part));
+            }));
+        }
+
         function test_slider_keys() {
             slider.forceActiveFocus();
             keyClick(Qt.Key_Right);

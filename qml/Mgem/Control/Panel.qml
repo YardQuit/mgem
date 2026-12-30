@@ -80,9 +80,17 @@ Item {
     /*! The number of the section that is shown. */
     property int current: 0
     /*! What is scrolled. */
-    readonly property Flickable view: finding ? results : pane
+    readonly property Flickable view: finding ? results : turning ? contents : pane
     /*! Whether what a search found is shown in place of the section. */
     readonly property bool finding: finder.text.trim() !== ""
+    /*!
+        Whether there is no room for the list of the sections beside the one that is shown. A button with the name of
+        that one then opens the list in its place.
+    */
+    readonly property bool narrow: width < Theme.fontSize * 38
+    onNarrowChanged: turning = false
+    /*! Whether that list is shown. */
+    property bool turning: false
 
     /*! Some settings, by name, were asked for. */
     signal changed(changes: var)
@@ -152,9 +160,12 @@ Item {
         finder.select(finder.text.length);
     }
 
-    /*! Shows the section again in place of what was found. */
-    function stopFinding() {
+    /*! Shows the section again in place of what was found, or of the list of them. Returns whether one was there. */
+    function stopFinding(): bool {
+        const was = finding || turning;
         finder.text = "";
+        turning = false;
+        return was;
     }
 
     /*! The sections, each with its pages and the programs, by name, that have a window of their own. */
@@ -313,7 +324,11 @@ Item {
     // Room at the right of the lines, where the scroll bar is.
     readonly property int margin: 18
 
-    implicitWidth: Math.max(Theme.fontSize * 50, Math.ceil(pane.x + widest + margin + 6))
+    // Where a section begins beside the list of them.
+    readonly property real beside: list.x + sideWidth + 20
+    readonly property real sideWidth: pixels.snap(Theme.fontSize * 12)
+
+    implicitWidth: Math.max(Theme.fontSize * 50, Math.ceil(beside + widest + margin + 6))
     // All sections have room in the list where the screen lets the window be as high as that.
     implicitHeight: pixels.snap(Math.max(Theme.fontSize * 36, list.y + finder.height + list.spacing
         + sections.length * (Theme.fontSize + 14) + (sections.length - 1) * buttons.spacing + 10 + save.height + 4 + 14))
@@ -322,7 +337,7 @@ Item {
         id: list
         x: 18
         y: 18
-        width: panel.pixels.snap(Theme.fontSize * 12)
+        width: panel.narrow ? panel.pixels.snap((panel.width - 36 - 10) / 2) : panel.sideWidth
         spacing: 8
 
         TextBox {
@@ -340,6 +355,7 @@ Item {
         Flickable {
             id: names
             objectName: "sections"
+            visible: !panel.narrow
             width: parent.width
             height: Math.max(0, Math.min(contentHeight, pane.height - list.y - finder.height - list.spacing))
             contentWidth: width
@@ -380,7 +396,28 @@ Item {
         }
     }
 
+    Button {
+        id: turn
+        objectName: "turn"
+        x: panel.pixels.snap(panel.width - 18 - width)
+        y: panel.pixels.snap(list.y + (finder.height - height) / 2)
+        width: list.width
+        visible: panel.narrow
+        text: panel.sections[panel.current].title
+        checked: panel.turning && !panel.finding
+        pixels: panel.pixels
+        Accessible.name: qsTr("Section: %1").arg(text)
+        onClicked: {
+            const shown = panel.turning && !panel.finding;
+            panel.stopFinding();
+            panel.turning = !shown;
+            if (panel.turning)
+                contents.showCurrent();
+        }
+    }
+
     ScrollBar {
+        visible: !panel.narrow && most > 0
         x: list.x + list.width + 4
         y: list.y + names.y
         height: names.height
@@ -391,10 +428,11 @@ Item {
 
     Flickable {
         id: pane
-        visible: !panel.finding
-        x: list.x + list.width + 20
+        visible: !panel.finding && !panel.turning
+        x: panel.narrow ? list.x : panel.beside
+        y: panel.narrow ? panel.pixels.snap(list.y + finder.height + 12) : 0
         width: panel.width - x
-        height: panel.pixels.snap(foot.y - 10)
+        height: panel.pixels.snap(foot.y - 10) - y
         contentWidth: width
         contentHeight: place.height + 36
         acceptedButtons: Qt.NoButton
@@ -597,9 +635,9 @@ Item {
         id: results
         objectName: "results"
         x: pane.x
-        y: list.y
+        y: Math.max(pane.y, list.y)
         width: pane.width
-        height: pane.height - y
+        height: pane.y + pane.height - y
         visible: panel.finding
         clip: true
         first: true
@@ -609,16 +647,36 @@ Item {
         onChosen: value => panel.go(panel.spots.find(spot => spot.value === value))
     }
 
+    PickList {
+        id: contents
+        objectName: "contents"
+        x: 0
+        y: pane.y
+        width: panel.width
+        height: pane.height
+        visible: panel.turning && !panel.finding
+        clip: true
+        items: panel.sections.map((section, index) => ({ section: section, name: section.title, value: String(index) }))
+            .filter(item => panel.hasParts(item.section))
+        current: String(panel.current)
+        pixels: panel.pixels
+        onChosen: value => {
+            panel.turning = false;
+            panel.current = Number(value);
+            pane.forceActiveFocus();
+        }
+    }
+
     Label {
         objectName: "nothing"
         x: pane.x
-        y: list.y + 8
+        y: results.y + 8
         visible: panel.finding && results.items.length === 0
         text: qsTr("No setting is called that.")
     }
 
     Rectangle {
-        y: pane.height
+        y: pane.y + pane.height
         width: panel.width
         height: panel.pixels.line
         color: Theme.ink

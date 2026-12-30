@@ -128,9 +128,13 @@ FrameWindow {
             trying = null;
     }
 
+    // Whether the list stands above the chosen layout, for want of room beside it.
+    readonly property bool narrow: page.width < Theme.fontSize * 48
+
     title: qsTr("Layouts")
     form: Frame.Accessory
     resizable: true
+    flickable: page
     implicitWidth: Math.min(Theme.fontSize * 64, room.width)
     implicitHeight: Math.min(Theme.fontSize * 41, room.height)
     minimumSize: Qt.size(Math.min(implicitWidth, Theme.fontSize * 56), Math.min(implicitHeight, Theme.fontSize * 36))
@@ -247,233 +251,247 @@ FrameWindow {
         onClicked: item.triggered()
     }
 
-    LayoutList {
-        id: list
-        objectName: "list"
-        width: win.pixels.snap(Theme.fontSize * 19.5)
-        height: foot.y
-        focus: true
-        layouts: win.layouts
-        chosen: win.chosen
-        desk: win.settings.colours.desk
-        pixels: win.pixels
-        onPicked: name => win.choose(name)
+    LeastHeight {
+        id: page
+        anchors.fill: parent
+        least: (win.narrow ? listHeight : 0) + Theme.fontSize * 33.5
+        // Of the list with its buttons, where it stands above.
+        readonly property real listHeight: win.pixels.snap(Theme.fontSize * 18)
 
-        Label {
-            x: 18
-            y: 14
-            visible: win.layouts.length === 0
-            text: qsTr("No layouts yet.")
-        }
-    }
-    ScrollBar {
-        x: list.width - width - 5
-        y: 5
-        height: list.height - 10
-        overlay: true
-        flickable: list
-        pixels: win.pixels
-    }
-
-    Item {
-        id: foot
-        y: win.pixels.snap(parent.height - height)
-        width: list.width
-        height: 2 * open.height + 14 + 8 + 14
-        Rectangle { width: parent.width; height: win.pixels.line; color: Theme.ink }
-        PushFor { id: open; objectName: "open"; x: 14; y: 14; width: parent.width - 28; item: win.openItem }
-        Row {
-            x: 14
-            y: open.y + open.height + 8
-            spacing: 8
-            readonly property real part: win.pixels.snap((parent.width - 28 - 2 * spacing) / 3)
-            PushFor { objectName: "new"; width: parent.part; item: win.newItem }
-            PushFor { objectName: "copy"; width: parent.part; item: win.copyItem }
-            PushFor { objectName: "delete"; width: parent.part; text: qsTr("Delete"); item: win.deleteItem }
-        }
-    }
-    Rectangle { id: divider; x: list.width; width: win.pixels.line; height: parent.height; color: Theme.ink }
-
-    Item {
-        id: side
-        x: divider.x + divider.width
-        width: parent.width - x
-        height: parent.height
-        visible: win.layout !== null
-
-        Label {
-            x: 20
-            y: win.pixels.snap(rename.y + (rename.height - height) / 2)
-            width: rename.x - x - 14
-            text: Listing.shown(win.chosen)
-            elide: Text.ElideMiddle
-            font.bold: true
-            font.pixelSize: Math.round(Theme.fontSize * 1.2)
-        }
-        PushFor {
-            id: rename
-            objectName: "rename"
-            x: win.pixels.snap(parent.width - width - 18)
-            y: 14
-            item: win.renameItem
-        }
-
-        WidthsEditor {
-            id: editor
-            objectName: "editor"
-            x: 20
-            y: win.pixels.snap(rename.y + rename.height + 14)
-            width: win.pixels.snap(parent.width - 40)
-            height: win.pixels.snap(scroll.y - 14 - y)
-            widths: win.trying ?? win.layout?.widths ?? []
+        LayoutList {
+            id: list
+            objectName: "list"
+            width: win.narrow ? parent.width : win.pixels.snap(Theme.fontSize * 19.5)
+            height: foot.y
+            focus: true
+            layouts: win.layouts
+            chosen: win.chosen
             desk: win.settings.colours.desk
             pixels: win.pixels
-            onTried: widths => win.trying = widths
-            onWanted: widths => win.setWidths(widths)
-        }
-        // Many places have more rows of numbers than a small window has room for under the picture.
-        Flickable {
-            id: scroll
-            x: 20
-            y: win.pixels.snap(words.y - 12 - height)
-            width: parent.width - 40
-            height: Math.min(numbers.height, words.y - 12 - (rename.y + rename.height + 14 + 80 + 14))
-            contentWidth: width
-            contentHeight: numbers.height
-            acceptedButtons: Qt.NoButton
-            boundsBehavior: Flickable.StopAtBounds
-            clip: true
-            onContentHeightChanged: returnToBounds()
+            onPicked: name => win.choose(name)
 
-            // What Tab goes to comes into view.
-            readonly property Item focused: Window.activeFocusItem
-            onFocusedChanged: Qt.callLater(follow)
-            function follow() {
-                if (Places.within(focused, numbers))
-                    contentY = Places.shownAt(focused, scroll, 6);
+            Label {
+                x: 18
+                y: 14
+                visible: win.layouts.length === 0
+                text: qsTr("No layouts yet.")
+            }
+        }
+        ScrollBar {
+            x: list.width - width - 5 - (win.narrow ? page.barRoom : 0)
+            y: 5
+            height: list.height - 10
+            overlay: true
+            flickable: list
+            pixels: win.pixels
+        }
+
+        Item {
+            id: foot
+            y: win.pixels.snap((win.narrow ? page.listHeight : parent.height) - height)
+            width: list.width
+            height: 2 * open.height + 14 + 8 + 14
+            Rectangle { width: parent.width; height: win.pixels.line; color: Theme.ink }
+            PushFor { id: open; objectName: "open"; x: 14; y: 14; width: parent.width - 28; item: win.openItem }
+            Row {
+                x: 14
+                y: open.y + open.height + 8
+                spacing: 8
+                readonly property real part: win.pixels.snap((parent.width - 28 - 2 * spacing) / 3)
+                PushFor { objectName: "new"; width: parent.part; item: win.newItem }
+                PushFor { objectName: "copy"; width: parent.part; item: win.copyItem }
+                PushFor { objectName: "delete"; width: parent.part; text: qsTr("Delete"); item: win.deleteItem }
+            }
+        }
+        Rectangle {
+            id: divider
+            x: win.narrow ? 0 : list.width
+            y: win.narrow ? page.listHeight : 0
+            width: win.narrow ? parent.width : win.pixels.line
+            height: win.narrow ? win.pixels.line : parent.height
+            color: Theme.ink
+        }
+
+        Item {
+            id: side
+            x: win.narrow ? 0 : divider.x + divider.width
+            y: win.narrow ? divider.y + divider.height : 0
+            width: parent.width - x
+            height: parent.height - y
+            visible: win.layout !== null
+
+            Label {
+                x: 20
+                y: win.pixels.snap(rename.y + (rename.height - height) / 2)
+                width: rename.x - x - 14
+                text: Listing.shown(win.chosen)
+                elide: Text.ElideMiddle
+                font.bold: true
+                font.pixelSize: Math.round(Theme.fontSize * 1.2)
+            }
+            PushFor {
+                id: rename
+                objectName: "rename"
+                x: win.pixels.snap(parent.width - width - 18)
+                y: 14
+                item: win.renameItem
             }
 
-            WidthsRow {
-                id: numbers
-                objectName: "numbers"
-                width: parent.width - 16 // for the scroll bar
-                saved: win.layout?.widths ?? []
-                widths: win.trying ?? saved
+            WidthsEditor {
+                id: editor
+                objectName: "editor"
+                x: 20
+                y: win.pixels.snap(rename.y + rename.height + 14)
+                width: win.pixels.snap(parent.width - 40)
+                height: win.pixels.snap(scroll.y - 14 - y)
+                widths: win.trying ?? win.layout?.widths ?? []
+                desk: win.settings.colours.desk
                 pixels: win.pixels
                 onTried: widths => win.trying = widths
                 onWanted: widths => win.setWidths(widths)
             }
-        }
-        ScrollBar {
-            x: scroll.x + scroll.width - width
-            y: scroll.y
-            height: scroll.height
-            overlay: true
-            flickable: scroll
-            pixels: win.pixels
-        }
-        Label {
-            id: words
-            objectName: "words"
-            x: 20
-            y: win.pixels.snap(keyLine.y - 8 - height)
-            width: parent.width - 40
-            height: Theme.fontSize * 2.8
-            verticalAlignment: Text.AlignVCenter
-            wrapMode: Text.Wrap
-            maximumLineCount: 2
-            elide: Text.ElideRight
-            text: win.note || (numbers.typing >= 0
-                ? qsTr("From %1 to %2. Return keeps it, Escape puts %3 back.").arg(StripLayouts.least)
-                    .arg(StripLayouts.largest(numbers.saved)).arg(numbers.saved[numbers.typing] ?? "")
-                : win.lacking || qsTr("Fewer windows share the screen by these widths. More begin again with place 1, "
-                    + "and the strip scrolls."))
-            color: win.lacking !== "" && (win.note === win.lacking || !win.note && numbers.typing < 0) ? Theme.warning
-                : Theme.ink
-        }
-        Row {
-            id: keyLine
-            x: 20
-            y: win.pixels.snap(edge.y - 14 - height)
-            spacing: 10
-            Label {
-                height: keys.height
-                verticalAlignment: Text.AlignVCenter
-                text: qsTr("Key")
-            }
-            Label {
-                objectName: "key"
-                height: keys.height
-                verticalAlignment: Text.AlignVCenter
-                font.bold: win.keysOf.length > 0
-                text: win.keysOf.map(one => ShortcutRules.spoken(one)).join("   ") || qsTr("None")
-            }
-            Button {
-                id: keys
-                objectName: "keys"
-                text: qsTr("Shortcuts...")
-                pixels: win.pixels
-                onClicked: Quickshell.execDetached(["mgem-shortcuts"])
-            }
-        }
-        Rectangle {
-            id: edge
-            y: win.pixels.snap(parent.height - uses.height - 2 * 14)
-            width: parent.width
-            height: win.pixels.line
-            color: Theme.ink
-        }
-        Flow {
-            id: uses
-            x: 20
-            width: parent.width - 40
-            y: win.pixels.snap(edge.y + 14)
-            spacing: 6
-            Label {
-                height: keys.height
-                verticalAlignment: Text.AlignVCenter
-                rightPadding: 4
-                text: qsTr("Use on workspace")
-            }
-            Repeater {
-                model: 9
-                Button {
-                    required property int index
-                    readonly property string workspace: String(index + 1)
-                    objectName: "use" + workspace
-                    text: workspace
-                    checked: win.users.includes(workspace)
+            // Many places have more rows of numbers than a small window has room for under the picture.
+            Flickable {
+                id: scroll
+                x: 20
+                y: win.pixels.snap(words.y - 12 - height)
+                width: parent.width - 40
+                height: Math.min(numbers.height, words.y - 12 - (rename.y + rename.height + 14 + 80 + 14))
+                contentWidth: width
+                contentHeight: numbers.height
+                acceptedButtons: Qt.NoButton
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+                onContentHeightChanged: returnToBounds()
+
+                // What Tab goes to comes into view.
+                readonly property Item focused: Window.activeFocusItem
+                onFocusedChanged: Qt.callLater(follow)
+                function follow() {
+                    if (Places.within(focused, numbers))
+                        contentY = Places.shownAt(focused, scroll, 6);
+                }
+
+                WidthsRow {
+                    id: numbers
+                    objectName: "numbers"
+                    width: parent.width - 16 // for the scroll bar
+                    saved: win.layout?.widths ?? []
+                    widths: win.trying ?? saved
                     pixels: win.pixels
-                    Accessible.name: qsTr("Use on workspace %1").arg(workspace)
-                    onClicked: win.use(workspace)
+                    onTried: widths => win.trying = widths
+                    onWanted: widths => win.setWidths(widths)
+                }
+            }
+            ScrollBar {
+                x: scroll.x + scroll.width - width - (page.barRoom > 0 ? 4 : 0)
+                y: scroll.y
+                height: scroll.height
+                overlay: true
+                flickable: scroll
+                pixels: win.pixels
+            }
+            Label {
+                id: words
+                objectName: "words"
+                x: 20
+                y: win.pixels.snap(keyLine.y - 8 - height)
+                width: parent.width - 40
+                height: Math.max(Theme.fontSize * 2.8, implicitHeight)
+                verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.Wrap
+                text: win.note || (numbers.typing >= 0
+                    ? qsTr("From %1 to %2. Return keeps it, Escape puts %3 back.").arg(StripLayouts.least)
+                        .arg(StripLayouts.largest(numbers.saved)).arg(numbers.saved[numbers.typing] ?? "")
+                    : win.lacking || qsTr("Fewer windows share the screen by these widths. More begin again with place 1, "
+                        + "and the strip scrolls."))
+                color: win.lacking !== "" && (win.note === win.lacking || !win.note && numbers.typing < 0) ? Theme.warning
+                    : Theme.ink
+            }
+            Row {
+                id: keyLine
+                x: 20
+                y: win.pixels.snap(edge.y - 14 - height)
+                spacing: 10
+                Label {
+                    height: keys.height
+                    verticalAlignment: Text.AlignVCenter
+                    text: qsTr("Key")
+                }
+                Label {
+                    objectName: "key"
+                    height: keys.height
+                    verticalAlignment: Text.AlignVCenter
+                    font.bold: win.keysOf.length > 0
+                    text: win.keysOf.map(one => ShortcutRules.spoken(one)).join("   ") || qsTr("None")
+                }
+                Button {
+                    id: keys
+                    objectName: "keys"
+                    text: qsTr("Shortcuts...")
+                    pixels: win.pixels
+                    onClicked: Quickshell.execDetached(["mgem-shortcuts"])
+                }
+            }
+            Rectangle {
+                id: edge
+                y: win.pixels.snap(parent.height - uses.height - 2 * 14)
+                width: parent.width
+                height: win.pixels.line
+                color: Theme.ink
+            }
+            Flow {
+                id: uses
+                x: 20
+                width: parent.width - 40
+                y: win.pixels.snap(edge.y + 14)
+                spacing: 6
+                Label {
+                    height: keys.height
+                    verticalAlignment: Text.AlignVCenter
+                    rightPadding: 4
+                    text: qsTr("Use on workspace")
+                }
+                Repeater {
+                    model: 9
+                    Button {
+                        required property int index
+                        readonly property string workspace: String(index + 1)
+                        objectName: "use" + workspace
+                        text: workspace
+                        checked: win.users.includes(workspace)
+                        pixels: win.pixels
+                        Accessible.name: qsTr("Use on workspace %1").arg(workspace)
+                        onClicked: win.use(workspace)
+                    }
                 }
             }
         }
-    }
 
-    Column {
-        visible: win.layout === null
-        x: side.x + 40
-        y: win.pixels.snap(parent.height * 0.25)
-        width: parent.width - x - 40
-        spacing: 16
-        Label {
-            width: parent.width
-            wrapMode: Text.Wrap
-            font.bold: true
-            text: qsTr("A layout is a name and the widths of windows in Strip.")
-        }
-        Label {
-            objectName: "beginning"
-            width: parent.width
-            wrapMode: Text.Wrap
-            text: win.note || qsTr("Give the windows of a strip the widths you like, then take them over from there. "
-                + "Or begin with a new one; no window has to be open.")
-        }
-        Row {
-            spacing: 14
-            PushFor { primary: true; item: win.openItem }
-            PushFor { text: qsTr("New layout"); item: win.newItem }
+        Column {
+            visible: win.layout === null
+            x: side.x + 40
+            y: win.pixels.snap(side.y + side.height * 0.25)
+            width: parent.width - x - 40
+            spacing: 16
+            Label {
+                width: parent.width
+                wrapMode: Text.Wrap
+                font.bold: true
+                text: qsTr("A layout is a name and the widths of windows in Strip.")
+            }
+            Label {
+                objectName: "beginning"
+                width: parent.width
+                wrapMode: Text.Wrap
+                text: win.note || qsTr("Give the windows of a strip the widths you like, then take them over from there. "
+                    + "Or begin with a new one; no window has to be open.")
+            }
+            Row {
+                spacing: 14
+                PushFor { primary: true; item: win.openItem }
+                PushFor { text: qsTr("New layout"); item: win.newItem }
+            }
         }
     }
 }

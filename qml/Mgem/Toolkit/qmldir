@@ -11,6 +11,7 @@ Label 1.0 Label.qml
 Menu 1.0 Menu.qml
 MenuItem 1.0 MenuItem.qml
 MenuPopup 1.0 MenuPopup.qml
+LeastHeight 1.0 LeastHeight.qml
 ListPanel 1.0 ListPanel.qml
 ListWindow 1.0 ListWindow.qml
 PickList 1.0 PickList.qml

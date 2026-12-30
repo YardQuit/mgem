@@ -371,14 +371,58 @@ TestCase {
         compare(KeyRules.refusal("something new"), KeyRules.refusal("failed"));
     }
 
-    Component { id: panels; ListPanel { width: 600; height: 500; asked: "Name"; words: "one\ntwo\nthree\nfour\nfive" } }
+    Component { id: panels; ListPanel { width: 600; height: 500; asked: "Name" } }
 
     function test_room_for_words() {
         const usual = createTemporaryObject(panels, test), more = createTemporaryObject(panels, test, { wordLines: 4 });
-        compare(findChild(usual, "words").lineCount, 2);
-        compare(findChild(more, "words").lineCount, 4);
-        compare(findChild(more, "words").height - findChild(usual, "words").height, Theme.fontSize * 2.8);
-        for (const panel of [usual, more])
-            verify(findChild(panel, "entry").y >= findChild(panel, "words").y + findChild(panel, "words").height);
+        fuzzyCompare(findChild(more, "words").height - findChild(usual, "words").height, Theme.fontSize * 2.8, 0.01);
+        for (const panel of [usual, more]) {
+            panel.words = "one\ntwo\nthree\nfour\nfive";
+            const words = findChild(panel, "words");
+            compare(words.lineCount, 5);
+            verify(words.height >= words.implicitHeight, "none is cut");
+            verify(findChild(panel, "entry").y >= words.y + words.height);
+        }
+    }
+
+    // As in a grid of four windows on a small screen.
+    Component {
+        id: tile
+        ListPanel {
+            width: 412
+            height: 300
+            label: "Reminder"
+            searchable: true
+            wordLines: 11
+            choices: ["Super+Return", "Super+Shift+Return", "Ctrl+Alt+Return"]
+            choiceLines: 2
+            items: ["a", "b", "c", "d", "e"].map(name => ({ name: name.repeat(60), value: name }))
+            chosen: "a"
+            words: "What can be done with this one. ".repeat(12)
+            actions: ["Delete...", "Settings...", "Back", "Another key", "Do it"].map((name, at) => ({ id: "a" + at, name: name }))
+        }
+    }
+
+    function test_low_and_narrow() {
+        const panel = createTemporaryObject(tile, test);
+        verify(panel.low);
+        verify(findChild(panel, "list").height >= 4 * findChild(panel, "list").rowHeight, "the list keeps some rows");
+        const parts = ["heading", "words", "choice0", "choice2", "act-a0", "act-a4"].map(name => findChild(panel, name));
+        for (const part of parts) {
+            const place = part.mapToItem(panel.contentItem, 0, 0);
+            verify(place.x >= 0 && place.x + part.width <= panel.width, part.objectName + " is within the sides");
+            verify(place.y >= 0 && place.y + part.height <= panel.contentHeight, part.objectName + " can be scrolled to");
+        }
+        verify(findChild(panel, "heading").lineCount > 1, "a long name is seen whole");
+        verify(findChild(panel, "words").height >= findChild(panel, "words").implicitHeight);
+        panel.follow();
+        findChild(panel, "act-a4").forceActiveFocus();
+        tryVerify(() => {
+            const button = findChild(panel, "act-a4");
+            return Places.topIn(button, panel.contentItem) + button.height <= panel.contentY + panel.height;
+        }, 1000, "what has the keyboard comes into view");
+        panel.height = 900;
+        verify(!panel.low);
+        compare(panel.contentY, 0);
     }
 }

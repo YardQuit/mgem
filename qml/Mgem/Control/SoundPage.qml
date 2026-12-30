@@ -74,19 +74,23 @@ Page {
         label: qsTr("Level")
         fullName: qsTr("Microphone level")
         words: qsTr("microphone meter")
-        Rectangle {
+        Item {
             width: parent.width - 4
-            height: page.pixels.snap(10)
-            y: page.pixels.snap((parent.height - height) / 2)
-            color: Theme.paper
-            border.width: page.pixels.line
-            border.color: Theme.ink
+            height: page.lineHeight
             Rectangle {
-                id: level
-                objectName: "level"
-                width: page.pixels.snap(parent.width * (page.sound.level ?? 0))
-                height: parent.height
-                color: Theme.ink
+                width: parent.width
+                height: page.pixels.snap(10)
+                y: page.pixels.snap((parent.height - height) / 2)
+                color: Theme.paper
+                border.width: page.pixels.line
+                border.color: Theme.ink
+                Rectangle {
+                    id: level
+                    objectName: "level"
+                    width: page.pixels.snap(parent.width * (page.sound.level ?? 0))
+                    height: parent.height
+                    color: Theme.ink
+                }
             }
         }
     }

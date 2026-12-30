@@ -7,7 +7,7 @@ import QtQuick
     networks: a switch at the top, the list, and below it what can be done with the chosen
     one. It says what was asked for; whoever uses it does it.
 */
-Item {
+LeastHeight {
     id: panel
 
     /*! What is switched on and off, or empty for no switch. */
@@ -41,7 +41,7 @@ Item {
     property string words
     /*! Whether the words say why something could not be done. */
     property bool wrong: false
-    /*! For how many lines of \l words there is room. */
+    /*! For how many lines of \l words there always is room. More take it from the list, and a low window keeps none. */
     property int wordLines: 2
     /*!
         Short texts that belong to the chosen one, shown as buttons under its name, of which one is marked.
@@ -63,6 +63,9 @@ Item {
     /*! The buttons, each with its \c name, its \c id, and whether it is \c primary or \c off. */
     property var actions: []
     property PixelGrid pixels: PixelGrid {}
+
+    // The list keeps a few rows.
+    least: edge.y + edge.height + 4 * list.rowHeight + foot.height
 
     /*! It is to be switched on or off. */
     signal switched(on: bool)
@@ -193,7 +196,7 @@ Item {
                 Label {
                     width: head.width - panel.pixels.snap(Theme.fontSize * 10) - 10
                     text: line.modelData.detail
-                    elide: Text.ElideRight
+                    wrapMode: Text.Wrap
                 }
             }
         }
@@ -268,7 +271,7 @@ Item {
     }
 
     ScrollBar {
-        x: parent.width - width - 5
+        x: parent.width - width - 5 - panel.barRoom
         y: list.y + 5
         height: Math.max(0, list.height - 10)
         overlay: true
@@ -276,28 +279,36 @@ Item {
         pixels: panel.pixels
     }
 
-    // Its height does not depend on what is chosen, so that the list does not jump.
+    // Its height does not depend on what is chosen, so that the list does not jump, unless that needs more room. In a
+    // low window it has only what is needed.
     Item {
         id: foot
         y: panel.pixels.snap(parent.height - height)
         width: parent.width
-        height: panel.pixels.snap(Theme.fontSize * (6.8 + 1.4 * panel.wordLines) + 46) + choiceRoom
-        readonly property real choiceRoom: panel.choiceLines * panel.pixels.snap(Theme.fontSize + 22)
+        height: panel.pixels.snap(Theme.fontSize * 6.8 + 46 + further + words.height + buttons.height - buttons.line
+            - (tight && !box.visible ? box.height + 6 : 0))
+        readonly property bool tight: panel.height < Theme.fontSize * 30
+        readonly property real choiceRoom: Math.max(choices.height > 0 ? choices.height + 8 : 0,
+            tight ? 0 : panel.choiceLines * panel.pixels.snap(Theme.fontSize + 22))
+        // How much lower things stand than with a name of one line and no choices.
+        readonly property real further: choiceRoom + panel.pixels.snap(heading.height - heading.height / heading.lineCount)
 
         Rectangle { width: parent.width; height: panel.pixels.line; color: Theme.ink }
 
         Label {
+            id: heading
             objectName: "heading"
             x: 18
             y: 12
             width: parent.width - 36
             text: panel.heading
-            elide: Text.ElideRight
+            wrapMode: Text.Wrap
             font.bold: true
         }
         Flow {
+            id: choices
             x: 18
-            y: panel.pixels.snap(Theme.fontSize * 1.4 + 18)
+            y: panel.pixels.snap(Theme.fontSize * 1.4 + 18) + foot.further - foot.choiceRoom
             width: parent.width - 36
             spacing: 8
             Repeater {
@@ -314,22 +325,21 @@ Item {
             }
         }
         Label {
+            id: words
             objectName: "words"
             x: 18
-            y: panel.pixels.snap(Theme.fontSize * 1.4 + 12) + foot.choiceRoom
+            y: panel.pixels.snap(Theme.fontSize * 1.4 + 12) + foot.further
             width: parent.width - 36
-            height: Theme.fontSize * 1.4 * panel.wordLines
+            height: Math.max(foot.tight ? 0 : Theme.fontSize * 1.4 * panel.wordLines, implicitHeight)
             text: panel.words
             color: panel.wrong ? Theme.error : Theme.ink
             wrapMode: Text.Wrap
-            elide: Text.ElideRight
-            maximumLineCount: panel.wordLines
         }
         TextBox {
             id: box
             objectName: "entry"
             x: 18
-            y: panel.pixels.snap(Theme.fontSize * 1.4 * (panel.wordLines + 1) + 18) + foot.choiceRoom
+            y: panel.pixels.snap(words.y + words.height + 6)
             width: parent.width - 36
             visible: panel.asked !== ""
             label: panel.asked
@@ -338,10 +348,16 @@ Item {
             pixels: panel.pixels
             onAccepted: panel.answer()
         }
-        Row {
-            anchors.right: parent.right
-            anchors.rightMargin: 21
-            y: panel.pixels.snap(parent.height - Theme.fontSize - 14 - 16)
+        // In one line at the right, or in more from the left where they do not fit in one.
+        Flow {
+            id: buttons
+            readonly property real line: panel.pixels.snap(Theme.fontSize + 14)
+            readonly property real whole: Array.from(children).reduce((sum, item) => sum + (item.width > 0 ? item.width + spacing : 0),
+                -spacing)
+            x: panel.pixels.snap(parent.width - 21 - width)
+            y: panel.pixels.snap(parent.height - 16 - height)
+            width: Math.min(Math.ceil(whole) + 1, parent.width - 39)
+            height: Math.max(line, childrenRect.height)
             spacing: 14
             Repeater {
                 model: panel.actions

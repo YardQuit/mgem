@@ -167,9 +167,7 @@ FrameWindow {
     function back() {
         if (choosing !== "")
             choosing = "";
-        else if (panel.finding)
-            panel.stopFinding();
-        else
+        else if (!panel.stopFinding())
             finish(false);
     }
 
@@ -187,7 +185,7 @@ FrameWindow {
         : choosing === "input" ? qsTr("Control Panel/Input/") : qsTr("Control Panel")
     form: Frame.Accessory
     resizable: true
-    flickable: choosing === "colour" ? null : choosing !== "" ? picker : panel.view
+    flickable: choosing === "colour" ? colourPage : choosing !== "" ? picker : panel.view
     implicitWidth: Math.min(panel.implicitWidth, room.width)
     implicitHeight: Math.min(panel.implicitHeight + Theme.fontSize + 16, room.height)
     // The size it opens with is the smallest, unless the screen itself has no room for it.
@@ -306,15 +304,21 @@ FrameWindow {
         onChosen: value => win.pick(value)
     }
 
-    ColourPicker {
-        id: colours
-        readonly property string value: panel.values[win.colouring]
+    LeastHeight {
+        id: colourPage
         anchors.fill: parent
         visible: win.choosing === "colour"
-        colour: Look.colourOf(win.colouring, value === "none" ? "theme" : value, win.settings.colours)
-        pixels: win.pixels
-        onChosen: colour => win.change({ [win.colouring]: colour })
-        onFinished: win.choosing = ""
+        least: colours.implicitHeight
+
+        ColourPicker {
+            id: colours
+            readonly property string value: panel.values[win.colouring]
+            anchors.fill: parent
+            colour: Look.colourOf(win.colouring, value === "none" ? "theme" : value, win.settings.colours)
+            pixels: win.pixels
+            onChosen: colour => win.change({ [win.colouring]: colour })
+            onFinished: win.choosing = ""
+        }
     }
 
     ComputerKeyboard { id: computer }

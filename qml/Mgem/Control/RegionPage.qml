@@ -55,12 +55,11 @@ Page {
         page: page
         label: qsTr("Looks like")
         words: qsTr("example format")
-        Label {
+        LineText {
             objectName: "example"
             width: parent.width
-            y: page.pixels.snap((parent.height - height) / 2)
+            page: page
             text: [Format.moment(page.example), Format.day(page.example, "dddd"), Format.money(1234.5)].join("   ")
-            elide: Text.ElideRight
         }
     }
 

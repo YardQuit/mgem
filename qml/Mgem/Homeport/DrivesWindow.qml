@@ -94,7 +94,7 @@ FrameWindow {
                     readonly property real gap: isTitle && index > 0 ? win.pixels.snap(12) : 0
 
                     width: column.width
-                    height: gap + win.pixels.snap(Math.max(isDrive ? 32 : 0, names.height))
+                    height: gap + win.pixels.snap(Math.max(isDrive ? 32 : 0, names.height, state.height))
 
                     Accessible.role: Accessible.ListItem
                     Accessible.name: [modelData.name, modelData.detail, modelData.state].filter(part => part).join(", ")
@@ -115,14 +115,14 @@ FrameWindow {
                         Label {
                             width: parent.width
                             text: row.modelData.name
-                            elide: Text.ElideRight
+                            wrapMode: Text.Wrap
                             font.bold: row.isTitle
                         }
                         Label {
                             width: parent.width
                             visible: text !== ""
                             text: row.modelData.detail ?? ""
-                            elide: Text.ElideRight
+                            wrapMode: Text.Wrap
                             color: Theme.dim
                         }
                     }
@@ -133,7 +133,8 @@ FrameWindow {
                         y: row.gap
                         width: Math.min(implicitWidth, parent.width * 0.45)
                         text: row.modelData.state ?? ""
-                        elide: Text.ElideMiddle
+                        horizontalAlignment: Text.AlignRight
+                        wrapMode: Text.Wrap
                     }
                 }
             }

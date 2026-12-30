@@ -25,7 +25,7 @@ SettingLine {
     Slider {
         objectName: line.setting
         width: parent.width - line.amountWidth - 18
-        height: parent.height
+        height: line.page.lineHeight
         label: line.label
         value: line.limits.off && line.value === 0 ? line.lowest : line.value
         from: line.lowest
@@ -35,9 +35,9 @@ SettingLine {
         onMoved: value => line.source.changed({ [line.setting]: value < line.limits.from ? 0 : value })
     }
 
-    Label {
+    LineText {
         width: line.amountWidth
-        y: line.page.pixels.snap((parent.height - height) / 2)
+        page: line.page
         horizontalAlignment: Text.AlignRight
         text: line.value === 0 && line.zero !== "" ? line.zero : (line.value + " " + line.unit).trim()
     }

@@ -22,7 +22,7 @@ SettingLine {
         id: pictures
         // Under the name and not beside it, where the pictures would be too narrow for a pattern.
         parent: line
-        y: line.usual
+        y: line.page.lineHeight
         width: line.width
         columns: 3
         columnSpacing: line.page.pixels.snap(6)
