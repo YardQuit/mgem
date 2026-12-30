@@ -159,7 +159,7 @@ Item {
 
     /*! The sections, each with its pages and the programs, by name, that have a window of their own. */
     readonly property var sections: [
-        { title: qsTr("Appearance"), pages: [look, fonts, menuBar, windows], programs: [] },
+        { title: qsTr("Appearance"), pages: [look, fonts, menuBar, windows], programs: ["mgem-layout"] },
         { title: qsTr("Keyboard and mouse"), pages: [keyboard, pointer], programs: ["mgem-shortcuts"] },
         { title: qsTr("Devices"), pages: [displays, sounds, powers], programs: [] },
         { title: qsTr("Connections"), pages: [], programs: ["mgem-network", "mgem-vpn", "mgem-bluetooth", "mgem-drives", "gliff"] },
@@ -259,11 +259,7 @@ Item {
 
     /*! Scrolls until \a item, a part of the section that is shown, is in section. */
     function reveal(item: Item) {
-        const top = Places.topIn(item, pane.contentItem), room = 12;
-        if (top - room < pane.contentY)
-            pane.contentY = Math.max(0, top - room);
-        else if (top + item.height + room > pane.contentY + pane.height)
-            pane.contentY = Math.max(0, Math.min(top + item.height + room, pane.contentHeight) - pane.height);
+        pane.contentY = Places.shownAt(item, pane, 12);
     }
 
     // What Tab goes to comes into view. A click is on something that is in view, and nothing is to move under it.
@@ -271,10 +267,7 @@ Item {
     onFocusedChanged: Qt.callLater(follow)
     // Scrolls to what has the keyboard.
     function follow() {
-        let item = focused;
-        while (item && item !== place)
-            item = item.parent;
-        if (item && !press.active)
+        if (Places.within(focused, place) && !press.active)
             reveal(focused);
     }
 

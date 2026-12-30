@@ -26,6 +26,9 @@ FloatingWindow {
     property alias corner: frame.corner
     /*! The pixels of the screen the window is on. */
     readonly property alias pixels: frame.pixels
+    /*! How large a window can be and still be seen whole, with its frame, on the screen under the menu bar. */
+    readonly property size room: Qt.size((screen?.width ?? 1280) - 20,
+        (screen?.height ?? 720) - 2 * Theme.fontSize - 20)
 
     /*! The close box was clicked, with Shift when the window is to go \a entirely and not only back. */
     signal closeRequested(entirely: bool)

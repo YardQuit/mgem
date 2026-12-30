@@ -30,7 +30,8 @@ Requires:       mgem-hyprland%{?_isa} = %{hyprland}
 
 %description
 Puts the title, the close and full boxes and the sizer of MGEM on the windows of
-other programs that leave their frame to the desktop.
+other programs that leave their frame to the desktop, and gives the windows in
+a strip their widths.
 
 %prep
 %autosetup -c

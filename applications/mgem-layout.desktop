@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Layouts
+Comment=Saves the widths of windows in Strip and uses them again
+Keywords=strip;columns;widths;arrange;windows;
+Icon=mgem-layout
+Exec=mgem-layout
+TryExec=hyprctl
+OnlyShowIn=MGEM;
+Categories=Settings;

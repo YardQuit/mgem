@@ -48,6 +48,10 @@ Scope {
             about: Catalogue.programs["mgem-users"].sentence
         },
         {
+            name: qsTr("Layouts"), program: "mgem-layout", needs: "hyprctl",
+            about: Catalogue.programs["mgem-layout"].sentence
+        },
+        {
             name: qsTr("Shortcuts"), program: "mgem-shortcuts", needs: "hyprctl",
             about: Catalogue.programs["mgem-shortcuts"].sentence
         }

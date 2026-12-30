@@ -11,3 +11,19 @@ function topIn(item, outer) {
         top += item.y;
     return top;
 }
+
+/** Whether an item is in another one, at any depth, or is that one. */
+function within(item, outer) {
+    while (item && item !== outer)
+        item = item.parent;
+    return Boolean(item);
+}
+
+/** Returns how far a Flickable is to be scrolled to show an item in it with some `room` above and below. */
+function shownAt(item, pane, room) {
+    const top = topIn(item, pane.contentItem), bottom = top + item.height + room;
+    if (top - room < pane.contentY)
+        return Math.max(0, top - room);
+    return bottom > pane.contentY + pane.height
+        ? Math.max(0, Math.min(bottom, pane.contentHeight) - pane.height) : pane.contentY;
+}

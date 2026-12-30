@@ -302,6 +302,24 @@ function removed(saved, value) {
     return Object.assign({}, saved, { own: saved.own.filter((_, place) => "own:" + place !== value) });
 }
 
+/** Returns the keys of the shortcuts of one's own for a `command`. */
+function keysOf(saved, command) {
+    return joined(saved.own.filter(one => one.command === command).map(one => one.keys));
+}
+
+/**
+ * Returns what `read` returned with the shortcuts for one command doing another, or without them when that is empty.
+ * Returns null when there are none.
+ */
+function recommanded(saved, command, next) {
+    if (!saved.own.some(one => one.command === command))
+        return null;
+    const own = saved.own.filter(one => next !== "" || one.command !== command);
+    return Object.assign({}, saved, {
+        own: own.map(one => one.command === command ? Object.assign({}, one, { command: next }) : one)
+    });
+}
+
 // Names for the keys that Qt tells by a number of its own.
 const named = {
     0x01000000: "Escape", 0x01000001: "Tab", 0x01000002: "Tab", 0x01000003: "BackSpace", 0x01000004: "Return",

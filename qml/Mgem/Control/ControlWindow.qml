@@ -188,9 +188,8 @@ FrameWindow {
     form: Frame.Accessory
     resizable: true
     flickable: choosing === "colour" ? null : choosing !== "" ? picker : panel.view
-    implicitWidth: Math.min(panel.implicitWidth, (screen?.width ?? 1280) - 20)
-    implicitHeight: Math.min(panel.implicitHeight + Theme.fontSize + 16,
-        (screen?.height ?? 720) - 2 * Theme.fontSize - 20)
+    implicitWidth: Math.min(panel.implicitWidth, room.width)
+    implicitHeight: Math.min(panel.implicitHeight + Theme.fontSize + 16, room.height)
     // The size it opens with is the smallest, unless the screen itself has no room for it.
     minimumSize: Qt.size(implicitWidth, implicitHeight)
     onCloseRequested: entirely => entirely ? finish(false) : back()

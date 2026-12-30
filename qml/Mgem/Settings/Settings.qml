@@ -19,11 +19,15 @@ Scope {
     /*! The name and colours of the theme, as Look.dressed returns them. */
     property var colours: Look.theme("{}", false).values
 
-    /*! Changes some settings, by name, and saves them. Returns why it cannot, or an empty text. */
+    /*!
+        Changes some settings, by name, and saves them. What depends on the settings themselves, such as one more in a
+        list, is a function that returns the \a changes from the values it is given: another program can have saved
+        some a moment ago. Returns why it cannot, or an empty text.
+    */
     function save(changes: var): string {
-        // It may have been edited a moment ago.
         file.reload();
-        const text = Look.changed(file.text(), changes);
+        const text = Look.changed(file.text(), typeof changes !== "function" ? changes
+            : changes(Look.settings(file.text() || "{}").values));
         if (text === null)
             return file.path + " has a mistake in it and is left as it is.";
         file.setText(text);

@@ -11,6 +11,8 @@
 #                       show it in its own colours or in the theme's
 #   mgem mode           print the mode of the workspace in use
 #   mgem mode NAME      change it to desktop, strip or grid
+#   mgem layout         print the name of the layout that the strip in use has
+#   mgem layout NAME    give its windows the widths of this layout, or with --none the same width
 #   mgem titles         show or hide title bars in this mode
 #   mgem launch         open the box to start a program, or close it
 #   mgem launch ID      start the program with this .desktop file, named without its ending
@@ -27,7 +29,7 @@ own="${XDG_DATA_HOME:-$HOME/.local/share}/mgem/themes"
 shipped=/usr/share/mgem/themes
 
 usage() {
-    sed -n '4,22s/^# //p' "$0" >&2
+    sed -n '4,24s/^# //p' "$0" >&2
     exit 2
 }
 
@@ -106,6 +108,13 @@ case "$1:$#" in
         esac ;;
     mode:1) ask mode get ;;
     mode:2) tell mode set "$2" ;;
+    layout:1) ask layout get ;;
+    layout:2)
+        case "$2" in
+            --none) tell layout clear ;;
+            "" | -*) usage ;;
+            *) tell layout use "$2" ;;
+        esac ;;
     titles:1) tell mode toggleTitles ;;
     launch:1) tell launcher toggle ;;
     launch:2) tell launcher start "$2" ;;

@@ -4,6 +4,7 @@
 // nothing passes on unchecked.
 .pragma library
 .import Mgem.Toolkit as Toolkit
+.import "StripLayouts.js" as StripLayouts
 
 const colour = /^#[0-9a-fA-F]{6}$/;
 const frameColour = /^(theme|ink|#[0-9a-fA-F]{6})$/;
@@ -43,6 +44,16 @@ const screenRules = {
     name: { value: "", form: /^[A-Za-z0-9_.-]{1,64}$/ },
     windows: stripWindows
 };
+// Widths that do not fill the screen are made to, by their proportions.
+const layoutRules = {
+    name: { value: "", form: { test: StripLayouts.isName } },
+    widths: { value: StripLayouts.equal(2), made: StripLayouts.checked }
+};
+// A workspace is known by its number, which is its name in Hyprland.
+const useRules = {
+    name: { value: "", form: /^[1-9]$/ },
+    layout: { value: "", form: { test: StripLayouts.isName } }
+};
 
 const settingRules = {
     theme: { value: "st-green", form: themeId },
@@ -78,6 +89,9 @@ const settingRules = {
     stripWindows: stripWindows,
     // The screens whose number is not the one above, by name.
     stripScreens: { value: [], each: screenRules, most: 16 },
+    // The saved layouts, and the workspaces that use one in place of that number.
+    stripLayouts: { value: [], each: layoutRules, most: StripLayouts.most },
+    stripUses: { value: [], each: useRules, most: 9 },
     // The title of the active window: in Desktop, also of dialogs and accessories, and in Strip and Grid.
     titleStyle: { value: "lines", form: titleStyle },
     tiledTitleStyle: { value: "ink", form: titleStyle },
@@ -204,6 +218,10 @@ function checkEach(key, given, rule) {
     return { values: values, problems: problems };
 }
 
+function wrong(key, given, value) {
+    return `"${key}" cannot be ${JSON.stringify(given)}, so it is ${JSON.stringify(value)}`;
+}
+
 function check(found, rules) {
     const values = {}, problems = [];
     for (const key of Object.keys(rules)) {
@@ -217,11 +235,17 @@ function check(found, rules) {
             problems.push(...list.problems);
             continue;
         }
+        if (rule.made) {
+            values[key] = rule.made(given) ?? rule.value;
+            if (JSON.stringify(values[key]) !== JSON.stringify(given))
+                problems.push(wrong(key, given, values[key]));
+            continue;
+        }
         const limited = "from" in rule && !(rule.off && given === 0);
         if (fits(rule, given))
             values[key] = limited ? Math.round(Math.max(rule.from, Math.min(rule.to, given))) : given;
         if (values[key] !== given)
-            problems.push(`"${key}" cannot be ${JSON.stringify(given)}, so it is ${JSON.stringify(values[key])}`);
+            problems.push(wrong(key, given, values[key]));
     }
     return { values: values, problems: problems, broken: !found };
 }

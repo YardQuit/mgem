@@ -14,6 +14,7 @@ Scope {
 
     required property Settings settings
     required property Modes modes
+    required property StripWidths strips
     /*! The keys of the shortcuts, as Shortcuts has them \c spoken. */
     required property var keysOf
     /*! The drives, as Drives has them. */
@@ -34,6 +35,8 @@ Scope {
     signal aboutRequested
     /*! "Start a program" was chosen. */
     signal launcherRequested
+    /*! The widths in the strip on a \a workspace are to be saved as a layout. */
+    signal layoutSaveRequested(workspace: string)
     /*! "Lock screen" was chosen. */
     signal lockRequested
     /*! "Log out" was chosen. */
@@ -71,6 +74,8 @@ Scope {
             visible: !root.hidden
             settings: root.settings
             modes: root.modes
+            strips: root.strips
+            onLayoutSaveRequested: workspace => root.layoutSaveRequested(workspace)
             keysOf: root.keysOf
             programs: listener
             status: computer

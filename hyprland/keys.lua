@@ -62,7 +62,7 @@ for side, step in pairs(steps) do
     keys.usual["focus_" .. side] = beside("SUPER + ")
     actions["focus_" .. side] = { hl.dsp.focus({ direction = side }) }
     keys.usual["move_" .. side] = beside("SUPER + SHIFT + ")
-    actions["move_" .. side] = { hl.dsp.window.move({ direction = side }) }
+    actions["move_" .. side] = { function() mgem.move(side) end }
     keys.usual["stack_" .. side] = beside("SUPER + ALT + ")
     actions["stack_" .. side] = { function() mgem.stacks.move(side) end }
     keys.usual["size_" .. side] = beside("SUPER + CTRL + ")

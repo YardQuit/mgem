@@ -4,6 +4,7 @@ import Quickshell.Wayland
 import Mgem.Files
 import Mgem.Hyprland
 import Mgem.Launcher
+import Mgem.Settings
 import Mgem.Toolkit
 
 /*!
@@ -13,6 +14,9 @@ import Mgem.Toolkit
 */
 ListWindow {
     id: win
+
+    /*! The saved layouts of Strip, as the settings have them, to give one a key. */
+    property var layouts: []
 
     readonly property string fresh: "+"
     readonly property string typed: "+command"
@@ -44,7 +48,7 @@ ListWindow {
         terminal: qsTr("New terminal"), launch: qsTr("Start a program by its name"), programs: qsTr("All programs"),
         files: qsTr("New file window"), control: qsTr("Control Panel"),
         close: qsTr("Close the window"), mode: qsTr("Next mode: desktop, strip, grid"), titles: qsTr("Show or hide title bars"),
-        share: qsTr("Same width for the windows in Strip"),
+        share: qsTr("Same width in Strip, or those of the layout"),
         stack: qsTr("Make a stack or take it apart"),
         stack_previous: qsTr("Window before in the stack"), stack_next: qsTr("Next window in the stack"),
         lock: qsTr("Lock the screen"), leave: qsTr("Leave the session at once"),
@@ -70,10 +74,17 @@ ListWindow {
         return titles[one.name] ?? (family === "go" ? qsTr("Go to workspace %1") : qsTr("Send the window to workspace %1")).arg(number);
     }
 
-    // A program is told by its name, any other command as it is.
+    // A program and a layout are told by their names, any other command as it is.
     function nameOf(command: string): string {
+        const layout = layouts.find(one => StripLayouts.command(one.name) === command);
+        if (layout)
+            return layoutName(layout);
         const id = /^mgem launch ([\w.-]+)$/.exec(command)?.[1];
         return programs.items.find(item => item.value === id)?.name ?? Listing.shown(command);
+    }
+
+    function layoutName(layout: var): string {
+        return qsTr("Layout %1").arg(Listing.shown(layout.name));
     }
 
     function spokenAll(keys: var): string {
@@ -242,6 +253,8 @@ ListWindow {
         items: step === "program" ? [{ name: qsTr("A command..."), value: typed, marked: false }]
                 .concat(programs.items.filter(item => /^[\w.-]+$/.test(item.value))
                     .map(item => ({ name: item.name, value: item.value, words: item.words, detail: item.detail, marked: false })))
+                .concat(layouts.map(one => ({ name: layoutName(one), value: StripLayouts.command(one.name),
+                    detail: one.widths.join("/") + "%", words: qsTr("strip widths"), marked: false })))
             : list.items.map(one => ({ name: titleOf(one), value: one.value, detail: spokenAll(one.keys) || qsTr("None"),
                     words: one.command ?? "", marked: one.changed ?? false, bold: false }))
         deeds: step === "program" ? [] : [{ name: qsTr("Add a shortcut..."), value: fresh, marked: false },
@@ -286,7 +299,8 @@ ListWindow {
                 if (value === typed) {
                     step = "command";
                 } else {
-                    command = "mgem launch " + value;
+                    command = layouts.some(one => StripLayouts.command(one.name) === value) ? value
+                        : "mgem launch " + value;
                     press("");
                 }
             } else {

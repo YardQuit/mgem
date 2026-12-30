@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Wayland
 import Mgem.Background
 import Mgem.Drives
+import Mgem.Files
 import Mgem.Hyprland
 import Mgem.Menus
 import Mgem.Settings
@@ -16,6 +17,8 @@ PanelWindow {
 
     required property Settings settings
     required property Modes modes
+    /*! What puts the layouts of Strip to use. */
+    required property StripWidths strips
     required property Status status
     required property Layouts layouts
     /*! The menus of the programs. */
@@ -37,6 +40,8 @@ PanelWindow {
     signal aboutRequested
     /*! "Start a program" was chosen. */
     signal launcherRequested
+    /*! The widths in the strip on a \a workspace are to be saved as a layout. */
+    signal layoutSaveRequested(workspace: string)
     /*! "Lock screen" was chosen. */
     signal lockRequested
     /*! "Log out" was chosen. */
@@ -237,6 +242,7 @@ PanelWindow {
 
     component BarMenu: MenuPopup {
         id: menu
+        onVisibleChanged: if (!visible) win.layoutsShown = false
         readonly property int place: win.popups.indexOf(menu)
         grabs: false
         fontFamily: Theme.barFontFamily
@@ -359,13 +365,77 @@ PanelWindow {
             onTriggered: win.settings.save({ [win.titleSetting]: !checked })
         },
         MenuItem {
-            text: qsTr("Same width")
+            text: win.layoutUsed ? qsTr("Widths of the layout") : qsTr("Same width")
             keys: win.keysOf.share
             enabled: win.mode === "strip"
-            onTriggered: win.modes.share()
+            onTriggered: win.modes.share(workspaces.active)
+        },
+        MenuItem {
+            text: qsTr("Layouts")
+            more: true
+            stays: true
+            enabled: win.mode === "strip"
+            onTriggered: win.showLayouts(true)
+            onMoreRequested: win.showLayouts(true)
         },
         MenuItem { line: true }
     ]
+
+    // The layouts take the place of what is in the menu, with a line at the end that leads back.
+    readonly property var layoutUsed: StripLayouts.usedOn(settings.values, workspaces.active)
+    property bool layoutsShown: false
+    property var layoutItems: []
+
+    // Of more layouts than the screen has room for, the others are chosen in the window for them.
+    readonly property int layoutRoom: Math.floor((screen.height - height - 40) / (Theme.barFontSize + 13)) - 7
+
+    function showLayouts(on: bool) {
+        layoutsShown = on;
+        settling.restart();
+        for (const popup of popups)
+            if (popup.visible)
+                popup.keyTarget.current = on ? 1 : popup.keyTarget.items.findIndex(item => item.more);
+    }
+
+    // A second click must not go to the line that has just come under the pointer.
+    Timer { id: settling; interval: 250 }
+
+    Instantiator {
+        model: Math.min(win.settings.values.stripLayouts.length, win.layoutRoom)
+
+        function collect() {
+            win.layoutItems = Array.from({ length: count }, (_, place) => objectAt(place)).filter(item => item);
+        }
+        onObjectAdded: collect()
+        onObjectRemoved: Qt.callLater(collect)
+
+        delegate: MenuItem {
+            required property int index
+            readonly property string name: win.settings.values.stripLayouts[index]?.name ?? ""
+            text: Listing.shown(name)
+            keys: win.keysOf[StripLayouts.command(name)] ?? ""
+            checked: win.layoutUsed?.name === name
+            onTriggered: if (!settling.running) win.strips.use(name, workspaces.active)
+        }
+    }
+    readonly property MenuItem layoutHeading: MenuItem { heading: true; text: qsTr("Layouts") }
+    readonly property list<MenuItem> layoutEnd: [
+        MenuItem {
+            text: qsTr("None")
+            checked: win.layoutUsed === null
+            onTriggered: if (!settling.running) win.strips.use("", workspaces.active)
+        },
+        MenuItem { line: true },
+        MenuItem {
+            text: qsTr("Save this layout...")
+            enabled: workspaces.hasWindow
+            onTriggered: win.layoutSaveRequested(workspaces.active)
+        },
+        MenuItem { text: qsTr("Edit layouts..."); onTriggered: win.start("mgem-layout") },
+        MenuItem { line: true },
+        MenuItem { text: qsTr("< Back"); stays: true; onTriggered: win.showLayouts(false) }
+    ]
+    readonly property var layoutMenu: [layoutHeading].concat(layoutItems, Array.from(layoutEnd))
     readonly property list<MenuItem> fileItems: [
         MenuItem { heading: true; text: qsTr("Show files as") },
         FileViewItem { text: qsTr("Icons"); fileView: "icons" },
@@ -387,7 +457,8 @@ PanelWindow {
 
     BarMenu {
         id: viewMenu
-        items: [].concat(Array.from(win.workspaceItems), Array.from(win.fileItems), win.darkItem)
+        items: win.layoutsShown ? win.layoutMenu
+            : [].concat(Array.from(win.workspaceItems), Array.from(win.fileItems), win.darkItem)
     }
 
     // The menus of the program in use. They are made anew only when their number changes.
@@ -406,7 +477,7 @@ PanelWindow {
             required property int index
             readonly property var told: win.program?.menus[index] ?? null
             property var own: []
-            items: told?.role !== "view" ? own
+            items: told?.role !== "view" ? own : win.layoutsShown ? win.layoutMenu
                 : own.concat(win.line, Array.from(win.workspaceItems), win.programHasFile ? [] : Array.from(win.fileItems),
                     win.darkItem)
 

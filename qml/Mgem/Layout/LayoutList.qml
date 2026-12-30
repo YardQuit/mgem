@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
+import QtQuick
+import Mgem.Files
+import Mgem.Toolkit
+
+/*! The saved layouts below each other, each with a small picture of its widths. The arrows choose another. */
+ListView {
+    id: list
+
+    /*! The layouts, as the settings have them. */
+    property var layouts: []
+    /*! The name of the chosen one. */
+    property string chosen
+    /*! The colour of the desk in the pictures. */
+    property color desk
+    property PixelGrid pixels: PixelGrid {}
+
+    /*! Another one was chosen, by its name. */
+    signal picked(name: string)
+
+    function pick(index: int) {
+        if (index >= 0 && index < layouts.length)
+            picked(layouts[index].name);
+    }
+
+    model: layouts.length
+    currentIndex: layouts.findIndex(one => one.name === chosen)
+    acceptedButtons: Qt.NoButton
+    boundsBehavior: Flickable.StopAtBounds
+    highlightMoveDuration: 0
+    keyNavigationEnabled: false
+    activeFocusOnTab: true
+    clip: true
+
+    Accessible.role: Accessible.List
+
+    Keys.onUpPressed: pick(currentIndex - 1)
+    Keys.onDownPressed: pick(currentIndex + 1)
+    Keys.onPressed: event => {
+        event.accepted = event.key === Qt.Key_Home || event.key === Qt.Key_End;
+        if (event.accepted)
+            pick(event.key === Qt.Key_Home ? 0 : layouts.length - 1);
+    }
+
+    delegate: Rectangle {
+        id: row
+        required property int index
+        readonly property var layout: list.layouts[index] ?? { name: "", widths: [] }
+        readonly property bool lit: ListView.isCurrentItem
+
+        objectName: "layout" + index
+        width: list.width
+        height: list.pixels.snap(Theme.fontSize * 2 + 24)
+        color: lit ? Theme.ink : Theme.paper
+
+        Accessible.role: Accessible.ListItem
+        Accessible.name: layout.name + ", " + widths.text
+        Accessible.selected: lit
+
+        // A screen with its windows. The lines are too close for the frame that real ones have.
+        Rectangle {
+            id: picture
+            x: 14
+            y: list.pixels.snap((row.height - height) / 2)
+            width: list.pixels.snap(Theme.fontSize * 4)
+            height: list.pixels.snap(Theme.fontSize * 2.3)
+            color: list.desk
+            border.width: list.pixels.line
+            border.color: Theme.ink
+
+            Repeater {
+                model: row.layout.widths.length
+                Rectangle {
+                    required property int index
+                    readonly property real from: row.layout.widths.slice(0, index)
+                        .reduce((all, one) => all + one, 0) / 100
+                    readonly property real room: picture.width - 2 * list.pixels.snap(2)
+                    readonly property real gap: list.pixels.snap(row.layout.widths.length > 8 ? 0 : 1)
+                    x: list.pixels.snap(2 + room * from) + gap
+                    y: list.pixels.snap(3)
+                    width: list.pixels.snap(2 + room * (from + row.layout.widths[index] / 100)) - x - gap
+                    height: picture.height - 2 * y
+                    radius: 2
+                    color: Theme.paper
+                    border.width: list.pixels.line
+                    border.color: Theme.ink
+                }
+            }
+        }
+        Label {
+            x: picture.x + picture.width + 16
+            y: list.pixels.snap(row.height / 2 - height)
+            width: parent.width - x - 14
+            text: Listing.shown(row.layout.name)
+            elide: Text.ElideMiddle
+            color: row.lit ? Theme.paper : Theme.ink
+        }
+        Label {
+            id: widths
+            x: picture.x + picture.width + 16
+            y: list.pixels.snap(row.height / 2 + 2)
+            width: parent.width - x - 14
+            text: row.layout.widths.join("/") + "%"
+            elide: Text.ElideRight
+            font.pixelSize: Theme.smallFontSize
+            color: row.lit ? Theme.paper : Theme.dim
+        }
+        MouseArea {
+            anchors.fill: parent
+            onClicked: {
+                list.forceActiveFocus();
+                list.pick(row.index);
+            }
+        }
+    }
+}

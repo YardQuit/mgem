@@ -32,10 +32,10 @@ Scope {
             Hyprland.dispatch(`function() mgem.set("${mode}", "${name}") end`);
     }
 
-    /*! Gives the windows on the strip in use the same width again. */
-    function share() {
-        if (running)
-            Hyprland.dispatch("function() mgem.share() end");
+    /*! Gives the windows in the strip on a workspace, by its name, the widths of its layout, or the same width. */
+    function share(name: string) {
+        if (running && /^\d+$/.test(name))
+            Hyprland.dispatch(`function() mgem.share("${name}") end`);
     }
 
     /*! Ends the session. */

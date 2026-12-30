@@ -8,10 +8,13 @@
 // The windows of a stack, a group of Hyprland's, share one title whoever draws their own. With the
 // form none it is a low strip with a line for each.
 //
+// It also gives the windows of a strip their widths, for modes.lua.
+//
 // Began as hyprbars, whose licence is in LICENSE.hyprbars.
 #include "Drawing.hpp"
 #include "Frame.hpp"
 #include "Mouse.hpp"
+#include "Strip.hpp"
 
 static void addFrame(const PHLWINDOW& window) {
     if (!validMapped(window) || frameOf(window))
@@ -108,6 +111,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 
     listen();
     Mouse::start();
+    Strip::start();
     for (const auto& window : Desktop::windowState()->windows())
         addFrame(window);
     return {"mgem-frame", "MGEM's window frame on other programs", "MGEM", "0.1"};

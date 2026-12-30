@@ -21,6 +21,10 @@ function look(values, colours, computer) {
     const pointers = values.pointers.map(own => `{ name = ${quoted(own.name)}, speed = ${own.pointerSpeed}, `
         + `acceleration = ${own.pointerAcceleration}, left_handed = ${own.leftHanded}, natural = ${own.natural} }`);
     const screens = values.stripScreens.map(own => `[${quoted(own.name)}] = ${own.windows}`);
+    // Hyprland is told only the widths. A name without a layout stands for none.
+    const layoutsUsed = values.stripUses.map(use => [use.name, Settings.StripLayouts.named(values, use.layout)])
+        .filter(([, layout]) => layout)
+        .map(([workspace, layout]) => `["${workspace}"] = { ${layout.widths.join(", ")} }`);
     const frame = Settings.Look.colourOf("frameColour", values.frameColour, colours);
     const title = style => `"${Toolkit.Titles.described(style, Object.assign({}, colours, { frame: frame }))}"`;
     // A colour of one's own for parts of a stack's title, and what is read on it. The theme's look is clear.
@@ -38,6 +42,7 @@ function look(values, colours, computer) {
         ["corners", values.corners], ["gap", values.gap], ["shadow", values.shadow],
         ["strip_titles", values.stripTitles], ["grid_titles", values.gridTitles],
         ["strip_windows", values.stripWindows], ["strip_screens", `{ ${screens.join(", ")} }`],
+        ["strip_layouts", `{ ${layoutsUsed.join(", ")} }`],
         ["title_style", title(values.titleStyle)], ["tiled_title_style", title(values.tiledTitleStyle)],
         ["active_frame", values.activeFrame], ["frame_width", values.frameWidth],
         ["click_focus", values.clickFocus], ["dim_others", values.dimOthers],

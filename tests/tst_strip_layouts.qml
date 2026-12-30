@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtTest
+import Mgem.Hyprland
+import Mgem.Settings
+
+TestCase {
+    name: "StripLayouts"
+
+    function settings(text) {
+        return Look.settings(text);
+    }
+
+    function sum(widths) {
+        return widths.reduce((all, one) => all + one, 0);
+    }
+
+    function test_widths_are_shared_data() {
+        return [
+            { tag: "as they are", parts: [40, 25, 35], widths: [40, 25, 35] },
+            { tag: "a third each", parts: [1, 1, 1], widths: [34, 33, 33] },
+            { tag: "too much together", parts: [70, 30, 30], widths: [54, 23, 23] },
+            { tag: "too little", parts: [20, 20], widths: [50, 50] },
+            { tag: "one", parts: [7], widths: [100] },
+            { tag: "one that is too narrow", parts: [98, 1, 1], widths: [90, 5, 5] },
+            { tag: "one that becomes too narrow by another", parts: [89, 6, 5.2, 1], widths: [84, 6, 5, 5] }
+        ];
+    }
+
+    function test_widths_are_shared(row) {
+        compare(StripLayouts.shared(row.parts), row.widths);
+    }
+
+    function test_any_widths_fill_the_screen() {
+        let seed = 7;
+        const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+        for (let round = 0; round < 3000; round++) {
+            const parts = Array.from({ length: 1 + Math.floor(random() * StripLayouts.places) },
+                () => 0.01 + Math.pow(random(), 4) * 1000);
+            const widths = StripLayouts.checked(parts);
+            if (sum(widths) !== 100 || widths.some(one => one < StripLayouts.least || one !== Math.floor(one)))
+                fail(JSON.stringify([parts, widths]));
+            compare(StripLayouts.checked(widths), widths);
+        }
+    }
+
+    function test_what_is_no_widths() {
+        for (const given of [null, 40, "40", {}, [], [0, 100], [-20, 120], ["40", 60], [null], [[50], 50],
+            [Infinity, 1], [1e300, 1],
+                Array.from({ length: 21 }, () => 5)])
+            compare(StripLayouts.checked(given), null, JSON.stringify(given));
+    }
+
+    function test_a_border_is_dragged() {
+        compare(StripLayouts.dragged([40, 25, 35], 0, 5), [45, 20, 35]);
+        compare(StripLayouts.dragged([40, 25, 35], 1, -5), [40, 20, 40]);
+        compare(StripLayouts.dragged([40, 25, 35], 0, 90), [60, 5, 35], "it stops at the next border");
+        compare(StripLayouts.dragged([40, 25, 35], 0, -90), [5, 60, 35]);
+    }
+
+    function test_a_width_is_typed() {
+        compare(StripLayouts.resized([40, 25, 35], 0, 50), [50, 15, 35]);
+        compare(StripLayouts.resized([40, 25, 35], 0, 30), [30, 35, 35]);
+        compare(StripLayouts.resized([40, 25, 35], 0, 70), [70, 5, 25], "the one beyond gives the rest");
+        compare(StripLayouts.resized([40, 25, 35], 0, 300), [90, 5, 5]);
+        compare(StripLayouts.resized([40, 25, 35], 1, 60), [35, 60, 5], "then those before it");
+        compare(StripLayouts.resized([40, 25, 35], 2, 30), [40, 30, 30], "the last one takes from the one before");
+        compare(StripLayouts.resized([40, 25, 35], 2, 0), [40, 55, 5]);
+        compare(StripLayouts.resized([100], 0, 50), [100]);
+    }
+
+    function test_places_come_and_go() {
+        compare(StripLayouts.widened([100]), [50, 50]);
+        compare(StripLayouts.widened([50, 50]), [34, 33, 33]);
+        compare(StripLayouts.narrowed([50, 25, 25]), [67, 33]);
+        compare(StripLayouts.narrowed([40, 60]), [100]);
+        let widths = [100];
+        while (widths.length < StripLayouts.places)
+            widths = StripLayouts.widened(widths);
+        compare(widths, StripLayouts.equal(20));
+        compare(sum(widths), 100);
+    }
+
+    function test_names() {
+        for (const name of ["Code", "a", "It's 40/25/35", "Räksmörgås \"två\"", "x".repeat(60), "\ud83d\ude80",
+            "\u6587\u5b57"])
+            verify(StripLayouts.isName(name), name);
+        for (const name of ["", " ", " a", "a ", "-a", "a\nb", "a\u0007", "x".repeat(61),
+            "\u200b", "\u200b\u200d\u2060", "\u00a0", "\u3164", "\u2800\u2800", "\ufeff", "\u202e"])
+            verify(!StripLayouts.isName(name), JSON.stringify(name));
+    }
+
+    function test_settings_are_read() {
+        const found = settings('{"stripLayouts": [{"name": "Code", "widths": [40, 25, 35]}], '
+            + '"stripUses": [{"name": "2", "layout": "Code"}]}');
+        compare(found.problems, []);
+        compare(StripLayouts.usedOn(found.values, "2").widths, [40, 25, 35]);
+        compare(StripLayouts.usedOn(found.values, "3"), null);
+    }
+
+    function test_odd_settings() {
+        const found = settings(JSON.stringify({
+            stripLayouts: [{ name: "Wide", widths: [70, 30, 30] }, { name: "Odd", widths: "none" },
+                { name: "Wide", widths: [100] }, { name: "-x", widths: [100] }, { widths: [100] }, 7, { name: "Without" }],
+            stripUses: [{ name: "2", layout: "Gone" }, { name: "12", layout: "Wide" }, { name: "3", layout: "Wide" }]
+        }));
+        compare(found.values.stripLayouts, [{ name: "Wide", widths: [54, 23, 23] }, { name: "Odd", widths: [50, 50] },
+            { name: "Without", widths: [50, 50] }]);
+        compare(StripLayouts.usedOn(found.values, "2"), null);
+        verify(found.problems.length >= 5);
+        const lua = Config.look(found.values, Look.theme("{}", false).values, Keyboard.computer("", ""));
+        verify(lua.includes('strip_layouts = { ["3"] = { 54, 23, 23 } },'), lua);
+        compare(settings('{"stripLayouts": {"name": "One", "widths": [1]}}').values.stripLayouts,
+            [{ name: "One", widths: [100] }]);
+        const many = Array.from({ length: 60 }, (_, place) => ({ name: "L" + place, widths: [100] }));
+        compare(settings(JSON.stringify({ stripLayouts: many })).values.stripLayouts.length, StripLayouts.most);
+    }
+
+    function test_layouts_change() {
+        let values = settings("{}").values;
+        const put = changes => values = settings(Look.changed(JSON.stringify(values), changes)).values;
+        put(StripLayouts.added(values, "Code", [40, 25, 35]));
+        put(StripLayouts.added(values, "Halves", [50, 50]));
+        put(StripLayouts.using(values, "2", "Code"));
+        put(StripLayouts.using(values, "4", "Code"));
+        compare(StripLayouts.workspacesOf(values, "Code"), ["2", "4"]);
+        put(StripLayouts.using(values, "4", "Halves"));
+        put(StripLayouts.edited(values, "Code", [30, 30, 40]));
+        put(StripLayouts.renamed(values, "Code", "Programs"));
+        compare(StripLayouts.usedOn(values, "2"), { name: "Programs", widths: [30, 30, 40] });
+        compare(StripLayouts.freeName(values, "Halves", 2), "Halves 2");
+        compare(StripLayouts.freeName({ stripLayouts: [{ name: "Halves 2" }] }, "Halves 2", 2), "Halves 3");
+        put(StripLayouts.using(values, "4", ""));
+        compare(StripLayouts.usedOn(values, "4"), null);
+        put(StripLayouts.removed(values, "Programs"));
+        compare(values.stripLayouts.map(one => one.name), ["Halves"]);
+        compare(values.stripUses, []);
+    }
+
+    function test_the_command_takes_any_name() {
+        compare(StripLayouts.command("Code"), "mgem layout 'Code'");
+        compare(StripLayouts.command("It's $(x)"), "mgem layout 'It'\\''s $(x)'");
+        verify(ShortcutRules.isCommand(StripLayouts.command("'".repeat(60))));
+    }
+
+    // Windows on a screen of 1280, each with its gap of 10 around it and a line of 1.
+    function told(edges, more) {
+        const clients = edges.slice(1).map((edge, place) => ({
+            at: [edges[place] + 6, 38], size: [edge - edges[place] - 12, 670], monitor: 0, floating: false,
+                workspace: { name: "2" }
+        }));
+        const monitor = Object.assign({ id: 0, x: 0, y: 0, width: 1280, height: 720, scale: 1, transform: 0,
+            reserved: [0, 28, 0, 0] }, more);
+        return JSON.stringify([[monitor], clients.concat({ at: [100, 100], size: [300, 300], monitor: 0,
+            floating: true, workspace: { name: "2" } })]);
+    }
+
+    function test_widths_on_the_screen() {
+        compare(StripRules.onScreen(told([5, 513, 830, 1275]), "2"), [40, 25, 35]);
+        compare(StripRules.onScreen(told([5, 1275]), "2"), [100]);
+        compare(StripRules.onScreen(told([-630, 5, 640, 1275, 1910]), "2"), [50, 50],
+            "what is not seen does not count");
+        compare(StripRules.onScreen(told([-300, 960, 2000]), "2"), [75, 25], "and one that is cut with what is seen");
+        compare(StripRules.onScreen(told([5, 1275]), "3"), null);
+        compare(StripRules.onScreen(told([5]), "2"), null, "a floating one alone");
+        compare(StripRules.onScreen("[", "2"), null);
+        compare(StripRules.onScreen(told([5, 365, 715], { transform: 1 }), "2"), [51, 49], "a turned screen");
+        compare(StripRules.onScreen(told([5, 429, 849], { width: 1280, scale: 1.5 }), "2"), [50, 50],
+            "and a scaled one");
+    }
+}

@@ -48,6 +48,36 @@ three a third, also when one closes. With more, as many as the number are seen w
 number holds at once for the windows that are open. Super+W, or "Same width" in the View menu, does the same
 on the strip in use, also for windows whose size was changed by hand.
 
+### Layouts
+
+A layout is a name and the widths of windows side by side in Strip, such as 40, 25 and 35
+percent of the screen. View, Layouts lists those that are saved: choosing one gives the windows on
+the workspace its widths from left to right, now and as more are opened. The workspace keeps it,
+also for the next session, until another is chosen, or None. While it has one, the number of
+windows side by side in the Control Panel does not count there. Fewer windows than the layout has
+places share the screen by its first widths; more begin again with the first, and the strip scrolls.
+A window that moves past another takes the width of its new place, and a stack counts as one.
+A window whose width was changed by hand keeps it until its place changes; Super+W, or "Widths of
+the layout" in the View menu, undoes that.
+
+"Save this layout..." makes a layout of what is seen of the strip and asks for its name. "Edit
+layouts...", `mgem-layout` or the Control Panel under Appearance opens a window with all of them,
+where one can be made without any window open. Drag a border in the picture, or type a number: what
+one side gets, the other gives. + and - make one place more or less, from 1 to 20, and none is
+narrower than 5 percent. Changes are saved at once, and the windows that use the layout follow. The
+row of numbers at the bottom puts it to use on a workspace, or takes it away again. Up and Down go
+through the list, Tab to the borders, which Left and Right move, and to the numbers; Ctrl+N makes a
+layout, Ctrl+D copies one, F2 gives it another name and Ctrl+Delete deletes it, after asking.
+
+In a terminal, `mgem layout Code` uses the layout Code, `mgem layout --none` none, and `mgem layout`
+tells which one is in use. A key for a layout is made in the Shortcuts window with "Add a
+shortcut...", which has the layouts after the programs. They are kept in
+`~/.config/mgem/settings.json`, as `stripLayouts` and `stripUses`.
+
+The widths of a layout are set by `mgem-frame`, the plugin described below. Without it, and after an
+update that brings it anew until the next login, windows in Strip have the same width, and a strip
+that is not in view follows a change once it is.
+
 Other programs get the same title, close and full boxes and sizer from `mgem-frame`, a
 plugin for Hyprland with a package of its own. A program that can only draw its own title
 bar, as GNOME's do, keeps it. Gliff gets MGEM's title over its own bar, which has neither a name
@@ -68,7 +98,7 @@ end
 | Super+Shift+arrows  | Move the window                 |
 | Super+Ctrl+arrows   | Change its size                 |
 | Super+Q             | Close it                        |
-| Super+W             | Same width in Strip             |
+| Super+W             | Same width, or the layout's     |
 | Super+S             | Make a stack, or take it apart  |
 | Super+Alt+arrows    | Stack the window with the next  |
 | Alt+H, Alt+L        | Previous, next in the stack     |

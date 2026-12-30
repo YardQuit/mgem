@@ -1,0 +1,7 @@
+module Mgem.Layout
+LayoutWindow 1.0 LayoutWindow.qml
+SaveLayout 1.0 SaveLayout.qml
+LayoutList 1.0 LayoutList.qml
+internal NameQuestion NameQuestion.qml
+WidthsEditor 1.0 WidthsEditor.qml
+WidthsRow 1.0 WidthsRow.qml

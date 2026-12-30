@@ -207,6 +207,20 @@ TestCase {
         compare(Rules.pressed(Qt.Key_PowerOff, 0, 124), "XF86PowerOff");
     }
 
+    function test_the_keys_of_a_command_follow_its_name() {
+        const code = "mgem layout 'Code'", work = "mgem layout 'Work'";
+        const saved = { changed: {}, own: [{ keys: ["SUPER + ALT + 1", "F5"], command: code },
+            { keys: ["SUPER + ALT + 2"], command: "mgem files" }, { keys: ["SUPER + ALT + 3"], command: code }] };
+        compare(Rules.keysOf(saved, code), ["SUPER + ALT + 1", "F5", "SUPER + ALT + 3"]);
+        compare(Rules.keysOf(saved, work), []);
+        const next = Rules.recommanded(saved, code, work);
+        compare(next.own.map(one => one.command), [work, "mgem files", work]);
+        compare(Rules.keysOf(next, work), Rules.keysOf(saved, code));
+        compare(Rules.recommanded(saved, code, "").own, [saved.own[1]]);
+        compare(Rules.recommanded(saved, work, ""), null);
+        compare(saved.own[0].command, code, "what was given stays as it was");
+    }
+
     function test_what_is_needed_for_typing() {
         for (const keys of ["E", "SHIFT + E", "Return", "SHIFT + left", "BackSpace"])
             verify(Rules.isTyping(keys), keys);

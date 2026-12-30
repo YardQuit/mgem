@@ -10,6 +10,7 @@
 #   strip.sh full      a window that fills the screen meanwhile
 #   strip.sh screens   a number of its own for a second screen, which exists only in memory
 #   strip.sh moved     windows and workspaces that go to a screen with another number
+#   strip.sh bare      what is left of it without mgem-frame: started with NO_FRAME=1
 set -uo pipefail
 failed=0
 [ -e /run/.containerenv ] || { echo "This changes settings, so it runs only in the container." >&2; exit 2; }
@@ -198,6 +199,20 @@ screens() {
         "306 305 306 305, 2, g"
 }
 
+# Hyprland by itself lays out only the strip in view, and any other when it comes into view.
+bare() {
+    look '{"stripWindows": 2}'
+    act 'focus({ workspace = 2 })'
+    open one two three
+    check "in view the number holds" "$(seen 2), $(widths 2)" "2 whole, 0 cut, 623 623 623"
+    look '{"stripWindows": 3}'
+    check "and a new one" "$(widths 2)" "411 412 411"
+    act 'focus({ workspace = 1 })'
+    look '{"stripWindows": 2}'
+    act 'focus({ workspace = 2 })' 0.8
+    check "one that was not in view follows when it is" "$(widths 2)" "623 623 623"
+}
+
 moved() {
     second
     open a b c
@@ -217,7 +232,7 @@ moved() {
 
 case "${1:-}" in
     widths) widths_of_one_two_three ;;
-    key | few | full | screens | moved) "$1" ;;
+    key | few | full | screens | moved | bare) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 check "Hyprland has nothing to complain of" "$(hyprctl configerrors | tr -d '\n')" ""

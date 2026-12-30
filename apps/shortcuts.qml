@@ -9,9 +9,12 @@ import Mgem.Shortcuts
 
 ShellRoot {
     // Dresses the window as the settings say.
-    Settings {}
+    Settings { id: settings }
 
-    ShortcutsWindow { onFinished: Qt.quit() }
+    ShortcutsWindow {
+        layouts: settings.values.stripLayouts
+        onFinished: Qt.quit()
+    }
 
     ProgramMenus { program: "mgem-shortcuts" }
 }

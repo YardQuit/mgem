@@ -16,7 +16,7 @@ local look = {
     font = "Cascadia Mono NF", font_size = 14,
     corners = 9, gap = 10, shadow = 22,
     strip_titles = true, grid_titles = true, active_frame = true, frame_width = 3,
-    strip_windows = 2, strip_screens = {},
+    strip_windows = 2, strip_screens = {}, strip_layouts = {}, -- the widths of a layout, by the name of the workspace
     click_focus = true, dim_others = 0,
     pointer_speed = 0, pointer_acceleration = true, left_handed = false,
     hide_pointer = 0, hide_pointer_typing = false, mouse_natural = false,
@@ -203,7 +203,7 @@ hl.window_rule({ name = "own-line", match = { class = "^mgem-.*" }, border_size 
 hl.window_rule({ name = "own-front", match = { class = "^mgem-.*" }, focus_on_activate = true })
 
 -- Accessories float in every mode, as dialogs do, and do not open in the stack in use.
-hl.window_rule({ name = "accessories", match = { class = "^mgem-(bluetooth|control|drives|firewall|network|shell|shortcuts|ssh|users|vpn)$" }, float = true, tag = "+mgem-small",
+hl.window_rule({ name = "accessories", match = { class = "^mgem-(bluetooth|control|drives|firewall|layout|network|shell|shortcuts|ssh|users|vpn)$" }, float = true, tag = "+mgem-small",
     group = "barred" })
 
 mgem = dofile("/usr/share/mgem/hypr/modes.lua")

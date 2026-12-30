@@ -117,6 +117,7 @@ printf '%%s\n' '# Written by packaging/mgem.spec.' 'version=%{release_version}' 
 %{_bindir}/mgem-files
 %{_bindir}/mgem-firewall
 %{_bindir}/mgem-keys
+%{_bindir}/mgem-layout
 %{_bindir}/mgem-lock
 %{_bindir}/mgem-network
 %{_bindir}/mgem-open-terminal

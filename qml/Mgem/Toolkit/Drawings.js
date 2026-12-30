@@ -81,6 +81,7 @@ const drawings = new Map(Object.entries({
     "preferences-system": '<rect x="2.5" y="3.5" width="19" height="17" rx="1.5"/><path d="M5.5 7.5h13M5.5 12h13M5.5 16.5h13" fill="none"/>'
         + '<path d="M13.5 6h2.5v3h-2.5zM7.5 10.5H10v3H7.5zM11.5 15H14v3h-2.5z" fill="@accent"/>',
     "preferences-system-bluetooth": '<rect x="5" y="2.5" width="14" height="19" rx="7" fill="@accent"/><path d="M8.6 8.8l6.4 6.4-3 3V5.8l3 3-6.4 6.4" fill="none"/>',
+    "preferences-system-windows": '<rect x="2.5" y="4.5" width="19" height="15" rx="1.5"/><path d="M10 4.5h5v15h-5z" fill="@accent"/><path d="M2.5 8.5h19" fill="none"/>',
     "preferences-system-login": '<path d="M14 16.5v4M9.5 20.5h9" fill="none"/><rect x="6.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M15.5 13h3.5" fill="none"/>'
         + '<path d="M2 8.3h6V5.5l5.2 4.5L8 14.5v-2.8H2z" fill="@accent"/>',
     "preferences-system-users": '<circle cx="16" cy="7.7" r="3.2"/><path d="M12 19.5h9.5v-2q0-5-5.5-5-4 0-4 3z"/>'
@@ -108,6 +109,7 @@ const aliases = new Map(Object.entries({
     "folder-remote": "network-workgroup", "network-server": "network-workgroup",
     "bluetooth": "preferences-system-bluetooth", "preferences-bluetooth": "preferences-system-bluetooth",
     "mgem-bluetooth": "preferences-system-bluetooth", "mgem-firewall": "preferences-security-firewall",
+    "mgem-layout": "preferences-system-windows",
     "mgem-ssh": "preferences-system-login", "mgem-users": "preferences-system-users",
     "preferences-desktop": "preferences-system", "preferences-desktop-cryptography": "dialog-password",
     "preferences-desktop-keyboard-shortcut": "preferences-desktop-keyboard-shortcuts",

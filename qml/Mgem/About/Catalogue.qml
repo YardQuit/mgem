@@ -41,6 +41,10 @@ QtObject {
             name: qsTr("Keys"), icon: "dialog-password", restsOn: "GnuPG and OpenSSH",
             sentence: qsTr("Your GPG and SSH keys: when they end, renewing them, backups, and the keys of others.")
         },
+        "mgem-layout": {
+            name: qsTr("Layouts"), icon: "mgem-layout",
+            sentence: qsTr("Saves the widths of windows in Strip and uses them again.")
+        },
         "mgem-network": {
             name: qsTr("Network"), icon: "network-workgroup", restsOn: "NetworkManager",
             sentence: qsTr("Wi-Fi and cables: what is connected, and what is near.")

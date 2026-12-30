@@ -10,6 +10,7 @@ import Mgem.Drives
 import Mgem.Hyprland
 import Mgem.Keys
 import Mgem.Launcher
+import Mgem.Layout
 import Mgem.Power
 import Mgem.Programs
 import Mgem.Settings
@@ -37,6 +38,13 @@ ShellRoot {
     }
 
     Modes { id: workspaceModes }
+    StripWidths { id: stripWidths; settings: config; modes: workspaceModes }
+    SaveLayout {
+        id: saveLayout
+        settings: config
+        strips: stripWidths
+        onFailed: problem => message.say(qsTr("Layouts"), problem, "layout")
+    }
     Screens {
         id: screenSetup
         needed: mainScreen.held ? mainScreen.name : ""
@@ -99,6 +107,8 @@ ShellRoot {
         id: menuBars
         settings: config
         modes: workspaceModes
+        strips: stripWidths
+        onLayoutSaveRequested: workspace => saveLayout.ask(workspace)
         keysOf: shortcuts.spoken
         onAboutRequested: about.visible = true
         onLauncherRequested: launcher.show(true)
@@ -238,6 +248,29 @@ ShellRoot {
             if (setting === "")
                 return "Windows on a desktop always have title bars.";
             return config.save({ [setting]: !config.values[setting] }) || "ok";
+        }
+    }
+
+    IpcHandler {
+        target: "layout"
+
+        function get(): string {
+            return StripLayouts.usedOn(config.values, workspaceModes.workspace)?.name ?? "";
+        }
+
+        function use(name: string): string {
+            if (!StripLayouts.named(config.values, name))
+                return `There is no layout "${name}".`;
+            return change(name);
+        }
+
+        function clear(): string {
+            return change("");
+        }
+
+        function change(name: string): string {
+            return workspaceModes.current === "strip" ? stripWidths.use(name, workspaceModes.workspace) || "ok"
+                : "Layouts are for a workspace in Strip.";
         }
     }
 

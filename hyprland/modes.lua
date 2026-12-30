@@ -65,91 +65,121 @@ local function count_for(screen)
     return look.strip_screens[screen] or look.strip_windows
 end
 
--- A tiled window in a strip is tagged with how many its width was made for, so that a change of
--- the number, the screen or the windows is seen also after a reload. A stack has it on all its windows.
-local function mark(window, count)
-    local wanted = "mgem-share_" .. count
+-- What mgem-frame lays out a strip with, without a word to any window: see Strip.hpp. It is nil where the plugin is not
+-- there, or older than this file.
+local function lay_strip()
+    return hl.plugin and hl.plugin.mgem_frame and hl.plugin.mgem_frame.lay_strip
+end
+
+-- What decides how wide the windows of a strip are. Returns the width of each of `count` columns, as a `part` of a
+-- `whole`. The places are those of the workspace's layout, or as many equal ones as its screen is set to show. Fewer
+-- columns than places share the screen, by the parts of the first ones. More begin again with the first place, so
+-- that as many as there are places fill the screen wherever the strip stands.
+local function widths_for(name, screen, count)
+    local places = lay_strip() and look.strip_layouts[name]
+    if not places then
+        places = {}
+        for place = 1, count_for(screen) do places[place] = 1 end
+    end
+    local shown, whole, widths = math.min(count, #places), 0, {}
+    for place = 1, shown do whole = whole + places[place] end
+    for column = 1, count do widths[column] = { part = places[(column - 1) % shown + 1], whole = whole } end
+    return widths
+end
+
+local function mark_of(width)
+    return string.format("mgem-share_%d_%d", width.part, width.whole)
+end
+
+-- A window in a strip is tagged with the width that its column was given, so that a change of the layout, the number,
+-- the screen, the windows or their order is seen also after a reload, and one that was made by hand stays. A stack has
+-- the tag on all its windows. Without a width the tag goes.
+local function mark(window, width)
+    local wanted = width and mark_of(width)
     for _, one in ipairs(window.group and window.group.members or { window }) do
         for _, found in ipairs(one.tags or {}) do
             if found:match("^mgem%-share_") and found ~= wanted then windows.untag(one, found) end
         end
-        tag(one, wanted)
+        if wanted then tag(one, wanted) end
     end
 end
 
--- Returns the windows that stand in the strip of a workspace, if it is one: of a stack the one in front.
-local function strip_of(name)
-    local found = {}
-    if chosen[name] ~= "strip" then return found end
+-- Returns the columns of the strip on a workspace, from left to right, each a list of its windows: of a stack the one
+-- in front. There are none where there is no strip.
+local function columns_of(name)
+    local columns = {}
+    if chosen[name] ~= "strip" then return columns end
     for _, window in ipairs(hl.get_workspace_windows(name)) do
         if not window.floating and window.layout and window.layout.column and windows.in_front(window) then
-            found[#found + 1] = window
+            local index = window.layout.column.index + 1
+            columns[index] = columns[index] or {}
+            table.insert(columns[index], window)
         end
     end
-    return found
+    return columns
 end
 
--- Runs layout messages on the strip that a window is in. Hyprland takes them only for the
--- workspace and window in use, so the keyboard goes there and back before anything is drawn.
-local function tell_strip(window, messages)
-    local used, monitor = hl.get_active_window(), hl.get_active_monitor()
-    local workspace = window.workspace
-    local shown = workspace.monitor.active_workspace
-    hl.dispatch(hl.dsp.focus({ window = window }))
-    for _, message in ipairs(messages) do hl.dispatch(hl.dsp.layout(message)) end
-    if shown and shown.id ~= workspace.id then hl.dispatch(hl.dsp.focus({ workspace = shown.id })) end
-    if monitor and monitor.name ~= workspace.monitor.name then
-        hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
+-- Hyprland by itself can only make all columns alike without giving the keyboard to each, and only in the strip in use.
+-- Any other waits until it comes into view.
+local function lay_alike(columns, count)
+    local used = hl.get_active_window()
+    if not used or used.workspace.id ~= columns[1][1].workspace.id or not (used.layout and used.layout.column) then
+        return false
     end
-    if used then hl.dispatch(hl.dsp.focus({ window = used })) end
-end
-
--- The width of one column of `count`, as a layout message takes it.
-local function part(count)
-    return string.format("colresize %.6f", 1 / count)
-end
-
--- How many columns the windows of a strip make, and how many of them are to be seen whole: all of
--- them, or the screen's number when there are more.
-local function columns_of(strip)
-    local columns, count = {}, 0
-    for _, window in ipairs(strip) do
-        local index = window.layout.column.index
-        if not columns[index] then columns[index], count = true, count + 1 end
-    end
-    return count, math.min(count, count_for(strip[1].monitor.name))
-end
-
--- Gives the windows of a strip the same width, so that as many as are to be seen whole fill the screen.
-local function equalize(name)
-    local strip = strip_of(name)
-    if #strip == 0 then return end
-    local count, shown = columns_of(strip)
-    local seen = strip[1].workspace.last_window
-    if not seen or seen.floating then seen = strip[1] end
     -- "fit all" shows the strip from its start. From there a fit of one column leaves none cut.
-    local messages = { "fit all" }
-    if count > shown then
-        local width = part(shown)
-        messages = { "fit all", (width:gsub("colresize", "colresize all")), width }
+    for _, message in ipairs({ "fit all", "colresize all %.6f", "colresize %.6f" }) do
+        hl.dispatch(hl.dsp.layout(message:format(1 / count)))
     end
-    tell_strip(seen, messages)
-    for _, window in ipairs(strip) do mark(window, shown) end
+    return true
 end
 
---- Gives new widths to every strip where as many windows are no longer to be seen as its widths were made for.
-function modes.follow()
-    for workspace = 1, last do
-        local name = tostring(workspace)
-        local strip = strip_of(name)
-        local shown = #strip > 0 and select(2, columns_of(strip))
-        for _, window in ipairs(strip) do
-            if not has_tag(window, "mgem-share_" .. shown) then
-                equalize(name)
-                break
-            end
+-- Gives the columns of a strip their widths, `again` also those that were made by hand since. The strip then shows
+-- the window that has `come` to it, or the one that was used last there.
+local function lay(name, again, come)
+    local columns = columns_of(name)
+    local workspace = columns[1] and columns[1][1].workspace
+    -- A window that fills the screen would lose it to the others. They follow when it goes back.
+    if not workspace or workspace.has_fullscreen then return end
+    local widths, wrong, new = widths_for(name, workspace.monitor.name, #columns), {}, {}
+    for index, column in ipairs(columns) do
+        for _, window in ipairs(column) do
+            if again or not has_tag(window, mark_of(widths[index])) then wrong[index] = true end
         end
+        if wrong[index] then new[column[1].address] = widths[index].part / widths[index].whole end
     end
+    if not next(wrong) then return end
+
+    local seen = come or workspace.last_window
+    if not seen or seen.floating or not seen.layout or not seen.layout.column then seen = columns[1][1] end
+    local place, done = seen.layout.column.index + 1, nil
+    if lay_strip() then
+        -- When only the one that has come gets a width, the strip stays where it is as far as it can. Else it is shown
+        -- from its start, which leaves none cut.
+        local alone = come and wrong[place] and next(wrong) == place and not next(wrong, place)
+        done = lay_strip()(new, seen.address, alone or false)
+    else
+        done = lay_alike(columns, widths[1].whole)
+    end
+    if not done then return end
+    for index in pairs(wrong) do
+        for _, window in ipairs(columns[index]) do mark(window, widths[index]) end
+    end
+end
+
+--- Gives new widths to the windows in strips that are to have others than they were given.
+function modes.follow()
+    for workspace = 1, last do lay(tostring(workspace)) end
+end
+
+-- Hyprland has given a window its place, or taken it out, right after it tells of it.
+local waiting = false
+local function soon()
+    if waiting then return end
+    waiting = true
+    hl.timer(function()
+        waiting = false
+        modes.follow()
+    end, { timeout = 1, type = "oneshot" })
 end
 
 -- Gives Hyprland its rules for a workspace. A rule with the same name is replaced.
@@ -256,14 +286,25 @@ function modes.set(mode, workspace)
     save()
     set_rules(name)
     hl.dispatch(hl.dsp.event("mgem-modes")) -- for Modes.qml, which reads the file again
-    for _, window in ipairs(hl.get_workspace_windows(name)) do settle(window) end
-    -- Hyprland lays them out with the widths that they had when they opened.
-    equalize(name)
+    for _, window in ipairs(hl.get_workspace_windows(name)) do
+        settle(window)
+        -- Hyprland lays them out a moment later, with the widths that they had when they opened.
+        mark(window, nil)
+    end
+    soon()
 end
 
---- Gives the windows on the strip in use the same width again.
-function modes.share()
-    equalize(hl.get_active_workspace().name)
+--- Gives the windows in the strip on a workspace, by default the one in use, the widths of its layout again, or
+--- without a layout the same width.
+function modes.share(workspace)
+    lay(tostring(workspace or hl.get_active_workspace().name), true)
+end
+
+--- Moves the window in use to a side, "left", "right", "up" or "down". Hyprland does not tell of that, and in a
+--- layout the window gets the width of its new place.
+function modes.move(side)
+    hl.dispatch(hl.dsp.window.move({ direction = side }))
+    soon()
 end
 
 --- Goes from Desktop to Strip, to Grid and back to Desktop.
@@ -281,7 +322,8 @@ function modes.start(file, values)
 
     for workspace = 1, last do set_rules(tostring(workspace)) end
     if windows.framed then
-        hl.window_rule({ name = "frame-own", match = { class = "^mgem-.*", group = false }, ["mgem_frame:form"] = "none" })
+        hl.window_rule({ name = "frame-own", match = { class = "^mgem-.*", group = false },
+            ["mgem_frame:form"] = "none" })
     end
 
     -- A workspace that is moved by hand stays where it was put.
@@ -302,17 +344,19 @@ function modes.start(file, values)
         hl.window_rule({ name = "strip-" .. screen, match = { workspace = "m[" .. screen .. "]" },
             scrolling_width = 1 / count })
     end
-    -- While there are no more windows than the number, they share the screen, so each that comes or goes counts.
-    -- Hyprland has given a window its place, or taken it out, right after the event.
-    local function soon() hl.timer(modes.follow, { timeout = 1, type = "oneshot" }) end
     hl.on("window.open", function(window)
         if window.workspace and chosen[window.workspace.name] == "strip" and not window.floating then
-            mark(window, count_for(window.monitor.name))
+            -- The width that it opens with.
+            mark(window, { part = 1, whole = count_for(window.monitor.name) })
         end
         soon()
     end)
     hl.on("window.close", soon)
-    -- The number may have changed with the reload that runs this, and a screen that comes or goes takes
+    -- One was floated or laid out again, by a key or by dragging it to another place.
+    hl.on("window.update_state", soon)
+    -- Without the plugin a strip can have waited for this.
+    hl.on("workspace.active", function() if not lay_strip() then soon() end end)
+    -- The number or the layout may have changed with the reload that runs this, and a screen that comes or goes takes
     -- workspaces with it. Hyprland has done with either a moment later.
     local function later()
         hl.timer(function()
@@ -327,6 +371,7 @@ function modes.start(file, values)
     hl.on("window.fullscreen", function(window)
         hl.timer(function() if window.mapped and window.group then windows.bring_back(window) end end,
             { timeout = 1, type = "oneshot" })
+        soon()
     end)
     -- "Hyprland --verify-config" says this too and crashes on a timer. It has no windows.
     hl.on("config.reloaded", function() if #hl.get_windows() > 0 then later() end end)
@@ -338,13 +383,9 @@ function modes.start(file, values)
     hl.on("window.move_to_workspace", function(window)
         hl.timer(function()
             settle(window)
-            -- In a strip it has the width that it opened with, which may be another screen's.
-            local workspace = window.workspace
-            if workspace and chosen[workspace.name] == "strip" and not window.floating and windows.in_front(window) then
-                local count = count_for(window.monitor.name)
-                tell_strip(window, { part(count) })
-                mark(window, count)
-            end
+            -- It has the width that it opened with, which may be another screen's.
+            mark(window, nil)
+            if window.workspace and windows.in_front(window) then lay(window.workspace.name, false, window) end
             modes.follow()
         end, { timeout = 1, type = "oneshot" })
     end)

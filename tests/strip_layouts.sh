@@ -1,0 +1,481 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Checks the saved layouts of Strip in a real MGEM session. Runs inside a session on a screen of 1280 x 720 at
+# scale 1, started by "dev session", which gives it "point", "click", "drag" and "type". The parts do not depend on each
+# other and can run in sessions side by side:
+#   strip_layouts.sh use       a layout for the windows that are open, another one and none, by command and by key
+#   strip_layouts.sh more      more windows than the layout has places
+#   strip_layouts.sh fewer     fewer of them, as they close, float and come back
+#   strip_layouts.sh hand      widths made by hand, windows that change places, one that fills the screen
+#   strip_layouts.sh edit      the window: a border, a number, places, a new name, a copy, deleting
+#   strip_layouts.sh keyboard  the window without the mouse
+#   strip_layouts.sh delete    a layout goes, with its key
+#   strip_layouts.sh save      what is on the screen as a new layout, from the menu and from the window
+#   strip_layouts.sh view      the View menu
+#   strip_layouts.sh none      no layout, the window and other modes from there
+#   strip_layouts.sh gone      the chosen layout is taken away by another program
+#   strip_layouts.sh sizes     the window with large letters, and as small as it can be
+#   strip_layouts.sh quiet     no window gets the keyboard for its width
+#   strip_layouts.sh busy      widths while the launcher or the lock has the keyboard
+#   strip_layouts.sh keep      a new start of mgem-shell, a reload and another mode
+#   strip_layouts.sh screens   a second screen, which exists only in memory, a turned one and a narrow window
+#   strip_layouts.sh stacks    a stack is one place
+set -uo pipefail
+failed=0
+[ -e /run/.containerenv ] || { echo "This changes settings, so it runs only in the container." >&2; exit 2; }
+
+check() {
+    if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi
+}
+# The keyboard of "type" has its keys in other places than a real one.
+echo 'hl.config({ input = { resolve_binds_by_sym = true } })' >> ~/.config/mgem/hyprland.lua
+hyprctl reload > /dev/null; sleep 0.5
+export XDG_CURRENT_DESKTOP=MGEM:Hyprland LC_ALL=C.UTF-8
+settings=~/.config/mgem/settings.json
+lua() { hyprctl eval "$1" > /dev/null; sleep "${2:-0.5}"; }
+act() { lua "hl.dispatch(hl.dsp.$1)" "${2:-0.5}"; }
+# Waits for each window, which takes the focus when it comes.
+open() {
+    local title
+    for title in "$@"; do
+        act "exec_cmd('kitty --title $title')" 0
+        for _ in $(seq 100); do
+            hyprctl -j activewindow | jq -e --arg title "$title" '.title == $title' > /dev/null && break
+            sleep 0.1
+        done
+        sleep 0.4
+    done
+}
+to() { act "focus({ window = 'title:^$1\$' })" 0.3; }
+look() { echo "$1" > "$settings"; sleep 1.3; }
+layouts='"stripLayouts": [{"name": "Code", "widths": [40, 25, 35]}, {"name": "Halves", "widths": [50, 50]},
+    {"name": "It'"'"'s \"one\" $x", "widths": [70, 30]}]'
+# Uses a layout on workspace 2, or only has them saved.
+begin() {
+    look "{$layouts, \"stripUses\": [${1:+{\"name\": \"2\", \"layout\": \"$1\"\}}]}"
+    act 'focus({ workspace = 2 })'
+}
+saved() { jq -c "$1" "$settings"; }
+# Prints the windows of a workspace from left to right, each with where it is: "name left+width".
+row() {
+    hyprctl -j clients | jq -r --arg name "$1" '[.[] | select(.workspace.name == $name and (.floating | not)
+        and (.grouped == [] or .visible))]
+        | sort_by(.at) | map("\(.title) \(.at[0])+\(.size[0])") | join(", ")'
+}
+widths() { row "$1" | grep -o '+[0-9]*' | tr -d + | paste -sd' '; }
+# Starts mgem-layout and finds its window.
+window() {
+    mgem-layout >> /tmp/layout.log 2>&1 &
+    for _ in $(seq 60); do
+        read -r x y < <(hyprctl -j clients | jq -r '.[]
+            | select(.class == "mgem-layout" and .title == "Layouts") | .at | join(" ")')
+        [ -n "${x:-}" ] && break
+        sleep 0.1
+    done
+    sleep 1
+}
+at() { point $((x + $1)) $((y + $2)); click; sleep "${3:-0.3}"; }
+titles() {
+    hyprctl -j clients | jq -r '[.[] | select(.class | test("mgem-(layout|shell)")).title] | sort | join(", ")'
+}
+
+use() {
+    echo '{"own": [{"keys": ["SUPER + ALT + 2"], "command": "mgem layout '"'Halves'"'"}]}' \
+        > ~/.config/mgem/shortcuts.json
+    begin
+    open a b c
+    check "without a layout two share the screen" "$(widths 2)" "623 623 623"
+    check "there is none" "$(mgem layout)" ""
+    mgem layout Code; sleep 1.2
+    check "the windows that are open take the widths, which fill the screen" "$(row 2)" "a 11+496, b 519+306, c 837+432"
+    check "it is told" "$(mgem layout)" Code
+    mgem layout "It's \"one\" \$x"; sleep 1.2
+    check "another one, with a name of odd letters" "$(widths 2)" "877 369 877"
+    check "which leaves no window cut" "$(row 2)" "a -878+877, b 11+369, c 392+877"
+    type -M logo -M alt -k 2 -m alt -m logo; sleep 1.2
+    check "a key uses one" "$(widths 2), $(mgem layout)" "623 623 623, Halves"
+    mgem layout Code; sleep 1.2
+    mgem layout --none; sleep 1.2
+    check "and none is as before" "$(widths 2), $(mgem layout)" "623 623 623, "
+    check "a name without a layout" "$(mgem layout Gone 2>&1)" 'mgem: There is no layout "Gone".'
+    act 'focus({ workspace = 1 })'
+    check "nor does a desktop take one" "$(mgem layout Code 2>&1)" "mgem: Layouts are for a workspace in Strip."
+}
+
+more() {
+    begin Code
+    open a b c
+    check "windows that open take the places" "$(row 2)" "a 11+496, b 519+306, c 837+432"
+    open d
+    check "a fourth has the first width, and three are whole" "$(row 2)" "a -497+496, b 11+306, c 329+432, d 773+496"
+    open e
+    check "a fifth the second" "$(row 2)" "a -815+497, b -307+306, c 11+432, d 455+497, e 964+305"
+    to a
+    check "from the start as well" "$(row 2)" "a 11+496, b 519+306, c 837+432, d 1281+496, e 1789+306"
+    open f
+    check "one that opens between others takes the place there" "$(row 2)" \
+        "a 11+496, f 519+306, b 837+432, c 1281+496, d 1789+306, e 2107+432"
+}
+
+fewer() {
+    begin Code
+    open a
+    check "one fills the screen" "$(row 2)" "a 11+1258"
+    open b
+    check "two share it by the first two widths" "$(row 2)" "a 11+770, b 793+476"
+    open c
+    act 'window.close()'
+    check "also when a third goes" "$(row 2)" "a 11+770, b 793+476"
+    open c
+    to a; act 'window.close()' 0.8
+    check "the others move up when the first goes" "$(row 2)" "b 11+770, c 793+476"
+    open d
+    to c
+    act 'window.float({ action = "toggle" })' 0.8
+    check "and when one floats" "$(row 2 | tr -d 'bd ' | tr '+' ' ')" "11 770,793 476"
+    act 'window.float({ action = "toggle" })' 0.8
+    check "it comes back to a place" "$(widths 2)" "496 306 432"
+    act 'window.move({ workspace = 3, follow = false })' 0.8
+    check "one goes to another workspace" "$(widths 2)" "770 476"
+    act 'focus({ workspace = 3 })'; act 'window.move({ workspace = 2, follow = false })' 0.8
+    check "and comes back" "$(widths 2)" "496 306 432"
+}
+
+hand() {
+    begin Code
+    open a b c
+    to a
+    act 'window.resize({ x = 100, y = 0, relative = true })'
+    check "one is made wider by hand" "$(widths 2)" "596 305 433"
+    hyprctl reload config-only > /dev/null; sleep 1
+    check "which holds when the settings are read again" "$(widths 2)" "596 305 433"
+    check "and leaves the layout alone" "$(saved '.stripLayouts[0].widths')" "[40,25,35]"
+    type -M logo -k w -m logo; sleep 0.6
+    check "Super+W gives the widths of the layout" "$(row 2)" "a 11+496, b 519+306, c 837+432"
+    act 'window.resize({ x = 100, y = 0, relative = true })'
+    mgem layout Code; sleep 0.8
+    check "and so does choosing it again" "$(row 2)" "a 11+496, b 519+306, c 837+432"
+    # Hyprland puts a window under its neighbour, then under the next, and at the end by itself.
+    type -M logo -M shift -k l -m shift -m logo; sleep 0.6
+    check "two above each other are one place" "$(row 2)" "b 11+770, a 11+770, c 793+476"
+    type -M logo -M shift -k l -m shift -m logo; sleep 0.6
+    type -M logo -M shift -k l -m shift -m logo; sleep 0.6
+    check "a window that goes past others takes the width there" "$(row 2)" "b 11+496, c 519+306, a 837+432"
+    # With Super held, the last one goes to the left edge of the first.
+    type -M logo -s 2500 -m logo &
+    sleep 0.6
+    drag 1050 400 40 400; wait $!; sleep 0.6
+    check "one that is dragged elsewhere changes the places too" "$(row 2)" "a 11+496, b 519+306, c 837+432"
+    act 'window.fullscreen({ mode = "fullscreen" })' 0.8
+    mgem layout Halves; sleep 1.2
+    check "one that fills the screen goes on" "$(hyprctl -j activewindow | jq -r '"\(.title) \(.fullscreen)"')" "a 2"
+    act 'window.fullscreen({ mode = "fullscreen" })' 1
+    check "and all have the new widths after it" "$(widths 2)" "623 623 623"
+}
+
+edit() {
+    begin Code
+    open a b c
+    window
+    check "the one in use is chosen" "$(mgem layout), $(titles)" "Code, Layouts"
+    grim /mgem/.project/tools/check/tmp-layout-window.png
+    # The border between the first two is at 40 of the 580 units of the picture.
+    drag $((x + 294 + 232)) $((y + 235)) $((x + 294 + 290)) $((y + 235)); sleep 1.2
+    check "a border gives to one side what it takes from the other" "$(saved '.stripLayouts[0].widths')" "[50,15,35]"
+    check "and the windows follow" "$(row 2)" "a 11+623, b 646+179, c 837+432"
+    at 310 399; type -M ctrl a -m ctrl; type 30; sleep 0.3
+    check "a number is not taken while it is typed" "$(saved '.stripLayouts[0].widths')" "[50,15,35]"
+    type -k Escape
+    check "Escape puts it back and leaves the window" \
+        "$(saved '.stripLayouts[0].widths'), $(titles)" "[50,15,35], Layouts"
+    at 310 399; type -M ctrl a -m ctrl; type 30 -k Return; sleep 1.2
+    check "Return takes it" "$(saved '.stripLayouts[0].widths'), $(widths 2)" "[30,35,35], 369 433 432"
+    at 537 401 1.2
+    check "one place more" "$(saved '.stripLayouts[0].widths'), $(widths 2)" "[23,26,26,25], 377 429 428"
+    at 659 401 1
+    check "one less" "$(saved '.stripLayouts[0].widths')" "[31,35,34]"
+    at 677 401 1
+    check "equal parts" "$(saved '.stripLayouts[0].widths')" "[34,33,33]"
+    at 617 545 1.2
+    check "it is used on another workspace too, which is told" \
+        "$(saved '.stripUses')" '[{"name":"2","layout":"Code"},{"name":"5","layout":"Code"}]'
+    grim /mgem/.project/tools/check/tmp-layout-note.png
+    at 617 545 1.2
+    check "and no longer" "$(saved '.stripUses')" '[{"name":"2","layout":"Code"}]'
+}
+
+keyboard() {
+    begin Code
+    echo '{"own": [{"keys": ["SUPER + ALT + 1"], "command": "mgem layout '"'Code'"'"}]}' > ~/.config/mgem/shortcuts.json
+    window
+    type -k F2; sleep 0.8; type -M ctrl a -m ctrl; type Halves -k Return; sleep 1.5
+    check "a name that another has is asked for again" "$(titles)" "Layouts, Rename"
+    type -M ctrl a -m ctrl; type "My code" -k Return; sleep 1.2
+    check "a new name holds for the workspace" \
+        "$(saved '[.stripLayouts[0].name, .stripUses[0].layout]')" '["My code","My code"]'
+    check "and for the key" \
+        "$(jq -c .own ~/.config/mgem/shortcuts.json)" \
+        "[{\"keys\":[\"SUPER + ALT + 1\"],\"command\":\"mgem layout 'My code'\"}]"
+    type -M ctrl d -m ctrl; sleep 0.8
+    check "a copy" "$(saved '.stripLayouts[-1]')" '{"name":"My code 2","widths":[40,25,35]}'
+    type -k Up; sleep 0.3; type -M ctrl d -m ctrl; sleep 0.8
+    check "the arrows go through the list" "$(saved '.stripLayouts[-1].widths')" "[70,30]"
+    type -M ctrl n -m ctrl; sleep 0.8
+    check "a new one" "$(saved '.stripLayouts[-1]')" '{"name":"Layout 1","widths":[50,50]}'
+    # From the list over the four buttons under it and Rename to the border.
+    type -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab -k Right -k Right -k Right; sleep 0.6
+    check "a border moves with the arrows" "$(saved '.stripLayouts[-1].widths')" "[53,47]"
+    type -k Tab; type -M ctrl a -m ctrl; type 60 -k Tab; sleep 0.6
+    check "Tab takes a number that was typed" "$(saved '.stripLayouts[-1].widths')" "[60,40]"
+    type -k Escape; sleep 0.8
+    check "Escape closes the window" "$(titles)" ""
+}
+
+delete() {
+    begin Code
+    echo '{"own": [{"keys": ["SUPER + ALT + 1"], "command": "mgem layout '"'Code'"'"}]}' > ~/.config/mgem/shortcuts.json
+    window
+    type -k End -M ctrl -k Delete -m ctrl; sleep 0.8
+    check "deleting asks" "$(titles), $(saved '.stripLayouts | length')" "Delete, Layouts, 3"
+    type -k Return; sleep 0.8
+    check "and does it" "$(titles), $(saved '.stripLayouts | length')" "Layouts, 2"
+    type -k Home; sleep 0.2; type -M ctrl -k Delete -m ctrl; sleep 0.8
+    grim /mgem/.project/tools/check/tmp-layout-delete.png
+    type -k Return; sleep 1
+    check "with what used it and its key" "$(saved .stripUses) $(jq -c .own ~/.config/mgem/shortcuts.json)" "[] []"
+}
+
+save() {
+    look '{}'
+    act 'focus({ workspace = 2 })'
+    open a b c
+    lua 'mgem.share()'
+    to a; act 'window.resize({ x = 127, y = 0, relative = true })'
+    check "by hand the second is cut at the edge" "$(row 2)" "a 11+750, b 773+623, c 1408+623"
+    point 140 14; click; type -k l -k Return; sleep 0.3; type -k s -k Return; sleep 1.2
+    check "the menu asks for a name" "$(titles)" "Save this layout"
+    grim /mgem/.project/tools/check/tmp-layout-save.png
+    type -M ctrl a -m ctrl; type Mine -k Return; sleep 1.5
+    check "what is seen is saved and used" "$(saved '[.stripLayouts, .stripUses]')" \
+        '[[{"name":"Mine","widths":[60,40]}],[{"name":"2","layout":"Mine"}]]'
+    check "and so the windows have it" "$(widths 2)" "750 496 750"
+    window
+    at 137 509 1.5
+    check "the window does the same" \
+        "$(saved '.stripLayouts[1]') $(mgem layout)" '{"name":"Layout 1","widths":[60,40]} Layout 1'
+    type -k Escape; sleep 0.5
+    act 'focus({ workspace = 4 })'
+    window
+    at 137 509 1
+    check "nothing comes of a workspace without a strip" "$(saved '.stripLayouts | length')" 2
+}
+
+view() {
+    begin
+    open a b c
+    point 140 14; click; type -k l -k Return; sleep 0.4
+    grim /mgem/.project/tools/check/tmp-layout-menu.png
+    type -k c -k Return; sleep 1.2
+    check "a layout is chosen in the menu" "$(mgem layout), $(widths 2)" "Code, 496 306 432"
+    act 'window.resize({ x = 100, y = 0, relative = true })'
+    # With the mouse: "Widths of the layout", then "Layouts".
+    point 140 14; click; point 170 189; click; sleep 0.8
+    check "its widths are given again" "$(widths 2)" "496 306 432"
+    point 140 14; click; point 170 215; click; sleep 0.5; point 170 97; click; sleep 1.2
+    check "with the mouse as well" "$(mgem layout)" Halves
+    point 140 14; click; type -k l -k Return; sleep 0.3; type -k End -k Return; sleep 0.4
+    type -k Up -k Up -k Up -k Return; sleep 0.8
+    check "Back leads to the menu that was there" "$(mgem mode)" grid
+}
+
+none() {
+    begin Code
+    open a b c
+    point 140 14; click; type -k l -k Return; sleep 0.3; type -k n -k Return; sleep 1.2
+    check "None takes it away" "$(mgem layout), $(widths 2)" ", 623 623 623"
+    point 140 14; click; type -k l -k Return; sleep 0.3; type -k e -k Return; sleep 2.5
+    check "the window opens from there" "$(titles)" Layouts
+    act 'focus({ workspace = 3 })'
+    point 140 14; click; type -k l -k Return; sleep 0.4; type -k Escape; sleep 0.3
+    check "in a grid there is nothing to choose" "$(mgem mode)" grid
+}
+
+# Notes from here on which windows get the keyboard and which workspaces come into view. It stands in the file of
+# one's own, so that it holds when the settings are read again.
+listen() {
+    cat >> ~/.config/mgem/hyprland.lua << 'END'
+local function note(kind, name)
+    local file = io.open("/tmp/events", "a")
+    file:write(kind, " ", name or "", "\n")
+    file:close()
+end
+hl.on("window.active", function(window) note("window", window and window.title) end)
+hl.on("workspace.active", function(workspace) note("workspace", workspace.name) end)
+END
+    hyprctl reload > /dev/null; sleep 1; rm -f /tmp/events
+}
+noted() { cat /tmp/events 2> /dev/null | paste -sd,; rm -f /tmp/events; }
+# Prints the windows from the one used last to the one used first.
+order() { hyprctl -j clients | jq -r 'sort_by(.focusHistoryID) | map(.title) | join(" ")'; }
+
+quiet() {
+    begin Code
+    open a b c
+    to a; to c; to b
+    listen
+    look "{$layouts, \"stripUses\": [{\"name\": \"2\", \"layout\": \"Halves\"}]}"
+    check "windows get other widths" "$(widths 2)" "623 623 623"
+    check "without a word to any of them" "$(noted)" ""
+    check "and the order of last use stays" "$(order)" "b c a"
+    act 'focus({ workspace = 1 })'; noted > /dev/null
+    look "{$layouts, \"stripUses\": [{\"name\": \"2\", \"layout\": \"Code\"}]}"
+    check "also those that are not in view" "$(widths 2), $(noted)" "496 306 432, "
+    act 'focus({ workspace = 2 })'
+    open d
+    check "one that opens is before the others" "$(order)" "d b c a"
+}
+
+busy() {
+    begin Code
+    open a b c
+    listen
+    # While the launcher has the keyboard no window can have it.
+    mgem launch; sleep 0.6
+    act 'window.resize({ x = 100, y = 0, relative = true })'; noted > /dev/null
+    type -M logo -k w -m logo; sleep 0.6
+    check "the key gives the widths again with the launcher open" "$(widths 2)" "496 306 432"
+    mgem mode grid; sleep 0.6; mgem mode strip; sleep 0.8
+    check "and a change of mode" "$(widths 2)" "496 306 432"
+    act 'focus({ workspace = 1 })'; noted > /dev/null
+    kill "$(hyprctl -j clients | jq '.[] | select(.title == "a").pid')"; sleep 3
+    check "one that goes elsewhere leaves the workspace in view" "$(widths 2), $(noted | grep -o workspace)" "770 476, "
+    type -k Escape; sleep 0.5
+    mgem-lock wait; sleep 0.5; noted > /dev/null
+    kill "$(hyprctl -j clients | jq '.[] | select(.title == "b").pid')"; sleep 4
+    check "nor does it when the screen is locked" "$(widths 2), $(noted | grep -o workspace)" "1258, "
+}
+
+gone() {
+    look '{"stripLayouts": [{"name": "Code", "widths": [40, 60]}, {"name": "Code 2", "widths": [30, 70]}]}'
+    window
+    type -k End; sleep 0.4
+    look '{"stripLayouts": [{"name": "Code", "widths": [40, 60]}]}'
+    type -k F2; sleep 0.8
+    check "when the chosen one is gone another is chosen" "$(titles)" "Layouts, Rename"
+    type -k Escape; sleep 0.5
+    look '{}'
+    type -M ctrl n -m ctrl; sleep 0.8
+    check "with none left a new one can be made" "$(saved .stripLayouts)" '[{"name":"Layout 1","widths":[50,50]}]'
+}
+
+sizes() {
+    local many; many="[$(printf '5,%.0s' $(seq 18))10]"
+    look "{\"fontSize\": 20, \"stripLayouts\": [{\"name\": \"Many\", \"widths\": $many}]}"
+    window
+    grim /mgem/.project/tools/check/tmp-layout-large.png
+    check "with large letters the window is whole on the screen" "$(hyprctl -j clients | jq -c '.[]
+        | select(.class == "mgem-layout") | .at[1] >= 36 and .at[1] + .size[1] <= 720
+        and .at[0] + .size[0] <= 1280')" true
+    type -k Escape; sleep 0.5
+    look "{\"stripLayouts\": [{\"name\": \"Many\", \"widths\": $many}]}"
+    window
+    act 'window.resize({ x = -500, y = -500, relative = true })'
+    read -r x y < <(hyprctl -j clients | jq -r '.[] | select(.class == "mgem-layout") | .at | join(" ")')
+    grim /mgem/.project/tools/check/tmp-layout-small.png
+    check "it is no smaller than what is in it" \
+        "$(hyprctl -j clients | jq -c '.[] | select(.class == "mgem-layout") | .size')" "[784,504]"
+    at 312 474 1
+    check "the last workspace has its button" "$(saved .stripUses)" '[{"name":"9","layout":"Many"}]'
+    drag $((x + 716)) $((y + 137)) $((x + 736)) $((y + 137)); sleep 1
+    check "and no number is over a border" "$(saved '.stripLayouts[0].widths[-2:]')" "[9,6]"
+    at 60 50
+    # The last number is behind the edge until Tab goes to it.
+    # Before it are four buttons under the list, Rename, 18 borders and 18 numbers.
+    for _ in $(seq 6); do type -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab; done; sleep 0.4
+    grim /mgem/.project/tools/check/tmp-layout-small-end.png
+    type -M ctrl a -m ctrl; type 8 -k Return; sleep 0.8
+    check "every number can be reached" "$(saved '.stripLayouts[0].widths[-1]')" 8
+}
+
+keep() {
+    begin Code
+    open a b c
+    for process in /proc/[0-9]*; do
+        if tr '\0' ' ' < "$process/cmdline" 2> /dev/null | grep -q '^quickshell.*apps/shell.qml'; then
+            kill "${process#/proc/}"
+        fi
+    done
+    sleep 1
+    lua 'hl.exec_cmd("mgem-shell")' 4
+    check "a new start of mgem-shell" "$(mgem layout), $(row 2)" "Code, a 11+496, b 519+306, c 837+432"
+    hyprctl reload > /dev/null; sleep 1
+    check "a reload" "$(widths 2)" "496 306 432"
+    lua 'mgem.set("grid")' 0.8
+    check "a grid has no use for it" "$(widths 2 | grep -c '496 306 432')" 0
+    lua 'mgem.set("desktop")' 0.8
+    lua 'mgem.set("strip")' 0.8
+    check "but it waits there" "$(mgem layout), $(widths 2)" "Code, 496 306 432"
+    act 'focus({ workspace = 1 })'
+    look "{$layouts, \"stripUses\": [{\"name\": \"2\", \"layout\": \"Halves\"}]}"
+    check "a change reaches a workspace that is not in view" \
+        "$(widths 2), $(hyprctl -j activeworkspace | jq .id)" "623 623 623, 1"
+    look "{\"stripLayouts\": [{\"name\": \"Halves\", \"widths\": [90, 90, 1e9]}, 5],
+        \"stripUses\": [{\"name\": \"2\", \"layout\": \"None\"}, 4]}"
+    check "one that is not there is none" "$(mgem layout), $(widths 2)" ", 623 623 623"
+}
+
+screens() {
+    echo 'hl.monitor({ output = "SECOND", mode = "1920x1080@60", position = "1280x0", scale = 1 })' \
+        >> ~/.config/mgem/hyprland.lua
+    hyprctl reload > /dev/null; sleep 0.5
+    hyprctl output create headless SECOND > /dev/null; sleep 1
+    look "{$layouts, \"stripScreens\": [{\"name\": \"SECOND\", \"windows\": 3}],
+        \"stripUses\": [{\"name\": \"2\", \"layout\": \"Code\"}]}"
+    act 'focus({ workspace = 2 })'
+    open a b c
+    act 'workspace.move({ workspace = 2, monitor = "SECOND" })' 1
+    check "on a wider screen the widths are the same parts" "$(row 2)" "a 1291+752, b 2055+466, c 2533+656"
+    lua 'hl.monitor({ output = "SECOND", mode = "1920x1080@60", position = "1280x0", scale = 1, transform = 1 })' 1.2
+    check "and on a turned one" "$(row 2)" "a 1291+416, b 1719+256, c 1987+362"
+    hyprctl output remove SECOND > /dev/null; sleep 1.2
+    check "and when it is pulled out" "$(row 2)" "a 11+496, b 519+306, c 837+432"
+    # MGEM's text window asks for at least 200, and the narrowest place has 64 with its gap.
+    look '{"stripLayouts": [{"name": "Narrow", "widths": [5, 95]}], "stripUses": [{"name": "4", "layout": "Narrow"}]}'
+    lua 'mgem.set("strip", "4")'
+    act 'focus({ workspace = 4 })'
+    act 'exec_cmd("mgem-text")' 2.5
+    open z
+    check "a program that asks for more gets the width of its place" "$(widths 4)" "54 1194"
+}
+
+stacks() {
+    begin Code
+    open a b c
+    stack() { type -M logo -M alt -k "$1" -m alt -m logo; sleep 0.7; }
+    stack Left
+    check "two in a stack are one place" "$(row 2)" "a 11+770, c 793+476"
+    open d
+    check "a window comes into the stack that is in use" "$(widths 2)" "770 476"
+    to a
+    open e
+    check "others stand beside it" "$(row 2)" "a 11+496, e 519+306, d 837+432"
+    to d
+    stack Right
+    check "one that leaves takes a place of its own" "$(widths 2)" "496 306 432 496"
+    look "{$layouts, \"stripUses\": [{\"name\": \"2\", \"layout\": \"Halves\"}]}"
+    check "a stack takes a new width as one" \
+        "$(hyprctl -j clients | jq -c '[.[] | select(.workspace.name == "2") | .size[0]] | unique')" "[623]"
+}
+
+case "${1:-}" in
+    use | more | fewer | hand | edit | keyboard | delete | save | view | none | gone | sizes | quiet | busy | keep | \
+        screens | stacks) "$1" ;;
+    *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
+esac
+touch /tmp/layout.log
+# Quickshell can hear of the window before it knows the workspaces.
+check "mgem-layout has nothing to complain of" \
+    "$(grep -E 'WARN|ERROR' /tmp/layout.log | grep -vE 'locale|textinput|portal|previously tracked')" ""
+check "nor has Hyprland" "$(hyprctl configerrors | tr -d '\n')" ""
+exit "$failed"

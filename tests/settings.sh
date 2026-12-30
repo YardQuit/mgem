@@ -7,6 +7,7 @@
 #   settings.sh           windows, pointer and keyboard
 #   settings.sh fonts     what follows the fonts, and what is given back
 #   settings.sh chooser   choosing fonts on their page
+#   settings.sh together  two programs that save at the same moment
 set -uo pipefail
 failed=0
 [ -e /run/.containerenv ] || { echo "This changes settings, so it runs only in the container." >&2; exit 2; }
@@ -79,10 +80,40 @@ END
     check "Cancel puts the fonts back" "$(jq -c . ~/.config/mgem/settings.json)" "{}"
 }
 
+# Each of two programs saves before it has heard of what the other did.
+together() {
+    echo '{"gap": 4}' > ~/.config/mgem/settings.json
+    cat > /tmp/together.qml << 'END'
+import QtQuick
+import Quickshell
+import Mgem.Settings
+
+ShellRoot {
+    Settings { id: one }
+    Settings { id: other }
+    Timer { interval: 1; running: true; onTriggered: {
+        const before = other.snapshot();
+        one.save(values => StripLayouts.added(values, "One", [40, 60]));
+        other.save(values => StripLayouts.added(values, "Other", [30, 70]));
+        console.info("saved", other.values.stripLayouts.map(layout => layout.name).join());
+        other.save({ gap: 9 });
+        one.save({ corners: 3 });
+        other.restore(before, ["gap"]);
+        one.save({});
+        console.info("back", one.values.gap, one.values.corners, one.values.stripLayouts.length);
+        Qt.quit();
+    } }
+}
+END
+    QML_IMPORT_PATH=/usr/share/mgem/qml timeout 10 quickshell --path /tmp/together.qml > /tmp/together.log 2>&1
+    check "both have their layout" "$(grep -o 'saved.*' /tmp/together.log)" "saved One,Other"
+    check "going back leaves what the other one saved" "$(grep -o 'back.*' /tmp/together.log)" "back 4 3 2"
+}
+
 if [ -n "${1:-}" ]; then
     settings '{}'
     case "$1" in
-        fonts | chooser) "$1" ;;
+        fonts | chooser | together) "$1" ;;
         *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
     esac
     exit "$failed"
