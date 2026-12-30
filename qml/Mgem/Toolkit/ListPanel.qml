@@ -39,6 +39,8 @@ Item {
     readonly property string heading: items.find(item => item.value === chosen)?.name ?? ""
     /*! What is to be said about the chosen one, or of what came of the last wish. */
     property string words
+    /*! Whether the words say why something could not be done. */
+    property bool wrong: false
     /*! For how many lines of \l words there is room. */
     property int wordLines: 2
     /*!
@@ -260,6 +262,7 @@ Item {
             width: parent.width - 36
             visible: list.count === 0
             text: panel.items.length > 0 ? qsTr("Nothing found.") : panel.empty
+            color: panel.wrong && panel.items.length === 0 ? Theme.error : Theme.ink
             wrapMode: Text.Wrap
         }
     }
@@ -317,6 +320,7 @@ Item {
             width: parent.width - 36
             height: Theme.fontSize * 1.4 * panel.wordLines
             text: panel.words
+            color: panel.wrong ? Theme.error : Theme.ink
             wrapMode: Text.Wrap
             elide: Text.ElideRight
             maximumLineCount: panel.wordLines

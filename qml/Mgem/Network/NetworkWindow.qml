@@ -28,6 +28,7 @@ ListWindow {
         empty: !networks.present ? qsTr("NetworkManager does not answer.")
             : !networks.hasWifi ? qsTr("This computer has no Wi-Fi.")
             : panel.on ? qsTr("Looking for networks...") : qsTr("Wi-Fi is off.")
+        wrong: win.trouble !== "" && win.trouble !== "password"
         words: [win.trouble !== "password" ? win.trouble : "", win.offer.words].filter(text => text !== "").join(" ")
         asked: win.offer.asked
         secret: true

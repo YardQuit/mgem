@@ -425,6 +425,7 @@ ListWindow {
             : keys.map(key => keyItem(key, Rules.detail(key, now, date)))
         deeds: view === "keys" ? free.map(action => ({ name: Actions.free[action].name, value: action, marked: false })) : []
         empty: known ? "" : trouble || qsTr("Reading...")
+        wrong: !busy && trouble !== ""
         words: busy ? (known ? qsTr("Working... If a password is needed, a window asks for it.") : "")
             : trouble || note || (questions[step]?.words
                 ?? (chosenAction ? Actions.sentence(panel.chosen, subject, serverName, keys)

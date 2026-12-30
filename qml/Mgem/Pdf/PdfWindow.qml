@@ -1427,6 +1427,7 @@ FrameWindow {
         anchors.centerIn: parent
         width: Math.min(implicitWidth, parent.width - 36)
         text: win.problem
+        color: Theme.error
         wrapMode: Text.Wrap
     }
 

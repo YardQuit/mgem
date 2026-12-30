@@ -2,13 +2,21 @@
 import QtQuick
 import QtTest
 import Mgem.Settings
+import Mgem.Text
 import Mgem.Toolkit
 
 TestCase {
+    id: test
     name: "Palette"
+    when: windowShown
+    width: 400
+    height: 500
+    visible: true
 
     readonly property var hues: ["red", "orange", "yellow", "green", "cyan", "sky", "blue", "crystal", "purple",
         "violet", "brown", "grey"]
+
+    ListPanel { id: panel; width: 400; height: 500; words: "Words."; empty: "Nothing." }
 
     function colours(theme, dark) {
         const request = new XMLHttpRequest();
@@ -129,5 +137,24 @@ TestCase {
         const found = Look.theme('{"turn": {"strength": 99, "pull": -3, "towards": 900}}', false);
         compare(JSON.stringify(found.values.turn), JSON.stringify({ strength: 1.5, pull: 0, towards: 360 }));
         compare(found.problems.length, 3);
+    }
+
+    function test_code() {
+        const theme = colours("clay", true), found = Palette.palette(theme);
+        const written = JSON.parse(CodeTheme.file("MGEM dark", theme));
+        compare(written.metadata.name, "MGEM dark");
+        const colour = kind => written["text-styles"][kind]["text-color"];
+        compare([colour("Keyword"), colour("String"), colour("Comment"), colour("Error"), colour("Normal")],
+            [found.purple, found.green, found.grey, found.red, theme.ink]);
+        compare(Object.keys(written["text-styles"]).length, 31, "every kind that the library has");
+    }
+
+    function test_words_that_say_what_went_wrong() {
+        const words = findChild(panel, "words");
+        verify(Qt.colorEqual(words.color, Theme.ink));
+        panel.wrong = true;
+        verify(Qt.colorEqual(words.color, Theme.error));
+        verify(!Qt.colorEqual(Theme.error, Theme.ink));
+        panel.wrong = false;
     }
 }

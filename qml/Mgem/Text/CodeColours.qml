@@ -9,5 +9,7 @@ SyntaxHighlighter {
     property bool dark: false
 
     definition: Repository.definitionForFileName(name)
-    theme: Repository.defaultTheme(dark ? Repository.DarkTheme : Repository.LightTheme)
+    // Without MGEM's own, which bin/mgem-text lets the library find, it is one of the library's.
+    readonly property var own: Repository.theme(dark ? "MGEM dark" : "MGEM light")
+    theme: own.name ? own : Repository.defaultTheme(dark ? Repository.DarkTheme : Repository.LightTheme)
 }

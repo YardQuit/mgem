@@ -23,6 +23,10 @@ QtObject {
     property color dim: "#767676"
     /*! Colour of the active window's frame where there are no title bars, and of coloured lines in its title. */
     property color frame: "#ff5a1f"
+    /*! Text that says why something could not be done: the red of the theme's palette. */
+    property color error: "#c5210f"
+    /*! Text that says what will not work as one might expect: its orange. */
+    property color warning: "#a85f00"
 
     /*! Font of menus, titles and text. */
     property string fontFamily: "Cascadia Mono NF"

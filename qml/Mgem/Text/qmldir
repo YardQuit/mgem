@@ -4,3 +4,4 @@ Editor 1.0 Editor.qml
 internal ReplaceBar ReplaceBar.qml
 internal TextFile TextFile.qml
 internal CodeColours CodeColours.qml
+CodeTheme 1.0 CodeTheme.js

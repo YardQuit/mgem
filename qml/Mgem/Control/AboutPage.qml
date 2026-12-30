@@ -83,6 +83,7 @@ Page {
         width: page.width
         visible: text !== "" && !misnamed.visible
         text: page.naming.trouble ?? ""
+        color: Theme.error
         wrapMode: Text.Wrap
     }
 

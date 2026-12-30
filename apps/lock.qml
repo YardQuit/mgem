@@ -135,6 +135,7 @@ ShellRoot {
                 name: person.name
                 layout: layouts.text
                 message: auth.message || finger.message
+                wrong: auth.message ? auth.failed : finger.wrong || finger.given
                 typed: root.typed
                 secret: !auth.answerVisible
                 ready: lock.secure && !root.unlocking && (!auth.busy || auth.asking)

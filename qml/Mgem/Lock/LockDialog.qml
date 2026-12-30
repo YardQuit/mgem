@@ -14,6 +14,8 @@ Item {
     property string layout
     /*! What is to be said, such as that the password was wrong. */
     property string message
+    /*! Whether the message says that something went wrong. */
+    property bool wrong: false
     /*! What is typed. The dialogs of several screens share it. */
     property string typed
     /*! Whether dots are shown in place of what is typed. */
@@ -120,6 +122,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 text: dialog.message
+                color: dialog.wrong ? Theme.error : Theme.ink
                 wrapMode: Text.Wrap
                 elide: Text.ElideRight
                 maximumLineCount: 2

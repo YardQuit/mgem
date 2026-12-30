@@ -12,6 +12,25 @@ ShellRoot {
     Settings { id: settings }
     WindowMode { id: mode; values: settings.values }
 
+    // The colours of code, by day and by night, in the form that KDE's library reads them in. It does so once, so a
+    // window keeps the hues of the theme that was in use when it was opened.
+    component Code: GeneratedFile {
+        required property bool night
+        name: `code/org.kde.syntax-highlighting/themes/mgem-${night ? "dark" : "light"}.theme`
+        // Not a binding: reading a theme changes what it reads by.
+        text: ""
+        function make() {
+            text = CodeTheme.file(night ? "MGEM dark" : "MGEM light", settings.themeColours(night, ""));
+        }
+        Component.onCompleted: make()
+        property Connections follow: Connections {
+            target: settings
+            function onColoursChanged() { make(); }
+        }
+    }
+    Code { night: false }
+    Code { night: true }
+
     TextWindow {
         id: window
         form: mode.form

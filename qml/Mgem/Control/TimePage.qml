@@ -125,6 +125,7 @@ Page {
         width: page.width
         visible: text !== ""
         text: page.time.trouble ?? ""
+        color: Theme.error
         wrapMode: Text.Wrap
     }
 }

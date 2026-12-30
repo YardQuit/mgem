@@ -388,6 +388,8 @@ FrameWindow {
                     .arg(StripLayouts.largest(numbers.saved)).arg(numbers.saved[numbers.typing] ?? "")
                 : win.lacking || qsTr("Fewer windows share the screen by these widths. More begin again with place 1, "
                     + "and the strip scrolls."))
+            color: win.lacking !== "" && (win.note === win.lacking || !win.note && numbers.typing < 0) ? Theme.warning
+                : Theme.ink
         }
         Row {
             id: keyLine

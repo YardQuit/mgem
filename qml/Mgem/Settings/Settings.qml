@@ -35,6 +35,14 @@ Scope {
         return "";
     }
 
+    /*!
+        Returns the colours of a theme by day, or with \a dark by night, as \l colours has them: of the theme in use
+        with what the settings put in their place, or with an \a id those of that theme as it is.
+    */
+    function themeColours(dark: bool, id: string): var {
+        return Look.dressed(themes.read(id || values.theme, dark).values, id ? Look.settings("{}").values : values);
+    }
+
     /*! Returns the settings file as it is, to put back later. */
     function snapshot(): string {
         return file.text();
@@ -81,6 +89,9 @@ Scope {
         for (const colour of ["paper", "ink", "accent", "accentInk", "accentFaint", "dim"])
             Theme[colour] = colours[colour];
         Theme.frame = Look.colourOf("frameColour", values.frameColour, colours);
+        const palette = Palette.palette(colours);
+        Theme.error = palette.red;
+        Theme.warning = palette.orange;
         Theme.titleStyle = values.titleStyle;
         Theme.tiledTitleStyle = values.tiledTitleStyle;
         Theme.fontFamily = values.font;

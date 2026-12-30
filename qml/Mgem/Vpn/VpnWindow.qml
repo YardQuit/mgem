@@ -319,6 +319,7 @@ ListWindow {
                 { name: qsTr("New for WireGuard..."), value: "+wireguard", marked: false }].concat(vpns.hasOpenvpn
                     ? { name: qsTr("New for OpenVPN..."), value: "+openvpn", marked: false } : [])
         empty: vpns.known ? qsTr("NetworkManager does not answer.") : qsTr("Reading...")
+        wrong: trouble !== ""
         words: trouble || note || (question ? (asking?.keep ? qsTr("%1: NetworkManager keeps it from now on.")
                 : qsTr("%1: it is used for this once, and kept nowhere.")).arg(Rules.secretOf(question.secret))
             : naming ? qsTr("The name that you have at the server. It is kept with the VPN.")

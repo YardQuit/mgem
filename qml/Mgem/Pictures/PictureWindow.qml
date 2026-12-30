@@ -287,6 +287,7 @@ FrameWindow {
         width: Math.min(implicitWidth, parent.width - 36)
         visible: text !== "" && !win.overview
         text: win.result?.problem ?? ""
+        color: Theme.error
         wrapMode: Text.Wrap
     }
 

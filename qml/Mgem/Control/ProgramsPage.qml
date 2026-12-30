@@ -119,6 +119,7 @@ Page {
         width: page.width
         visible: text !== ""
         text: page.programs.trouble ?? ""
+        color: Theme.error
         wrapMode: Text.Wrap
     }
 

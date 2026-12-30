@@ -54,6 +54,7 @@ ListWindow {
             detail: Rules.detail(device), marked: device.connected && device.paired })) : []
         empty: !pairs.present ? qsTr("This computer has no Bluetooth.")
             : pairs.on ? qsTr("Looking for devices...") : qsTr("Bluetooth is off.")
+        wrong: pairs.trouble !== ""
         words: [pairs.trouble, win.offer.words].filter(text => text !== "").join(" ")
         asked: win.offer.asked ?? ""
         actions: win.offer.actions

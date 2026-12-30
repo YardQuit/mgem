@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import Mgem.Programs
 import Mgem.Settings
 import Mgem.Toolkit
 
@@ -34,8 +33,8 @@ Row {
         readonly property color surface: applets.colours.paper
         readonly property color foreground: applets.colours.ink
         readonly property color muted: applets.colours.dim
-        readonly property color accent: Colours.readable(applets.colours.accent, applets.colours, 4.5)
-        readonly property color urgent: Colours.readable(applets.colours.frame, applets.colours, 4.5)
+        readonly property color accent: Contrast.readable(applets.colours.accent, applets.colours, 4.5)
+        readonly property color urgent: Palette.palette(applets.colours).red
         readonly property color line: applets.colours.ink
         readonly property string font: Theme.fontFamily
         readonly property int fontSize: Theme.fontSize

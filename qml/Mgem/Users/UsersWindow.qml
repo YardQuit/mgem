@@ -141,6 +141,7 @@ ListWindow {
         deeds: win.step !== "groups" && accounts.own !== "" && accounts.known
             ? [{ name: qsTr("New account..."), value: win.fresh, marked: false }] : []
         empty: win.step === "groups" ? qsTr("There are no other groups.") : accounts.trouble || qsTr("Reading...")
+        wrong: (accounts.trouble || !win.note && panel.entry !== "" && win.wrong || "") !== ""
         words: accounts.trouble || win.note || (panel.entry !== "" && win.wrong) || (win.questions[win.step]?.words ?? "")
         asked: win.questions[win.step]?.asked ?? ""
         secret: win.step === "password" || win.step === "again"

@@ -94,6 +94,7 @@ ListWindow {
                 words: one.print + " " + Listing.shown(one.options), marked: false })))
         deeds: keys.known ? [{ name: qsTr("Add a key..."), value: win.fresh, marked: false }] : []
         empty: (keys.trouble || qsTr("Reading..."))
+        wrong: (daemon.trouble || keys.trouble) !== ""
         words: daemon.trouble || keys.trouble
             || (win.adding ? qsTr("Paste the line of the other computer's file that ends with .pub.")
                 : win.rule !== "" ? win.ruleWords()

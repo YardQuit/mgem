@@ -210,6 +210,7 @@ Page {
     Label {
         width: page.width
         text: page.problem || qsTr("Apply asks whether to keep the change. Without an answer the screens go back.")
+        color: page.problem ? Theme.error : Theme.ink
         wrapMode: Text.Wrap
     }
 }

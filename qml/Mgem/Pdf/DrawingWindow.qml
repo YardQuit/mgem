@@ -117,6 +117,7 @@ FrameWindow {
         wrapMode: Text.Wrap
         text: win.trouble || qsTr("Draw your signature here with the mouse, a pen or a finger. It is a drawing, and "
             + "proves nothing about who made it. A certificate does.")
+        color: win.trouble ? Theme.error : Theme.ink
     }
 
     Rectangle {

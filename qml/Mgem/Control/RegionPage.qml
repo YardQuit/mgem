@@ -76,6 +76,7 @@ Page {
         width: page.width
         visible: text !== ""
         text: page.computer.trouble ?? ""
+        color: Theme.error
         wrapMode: Text.Wrap
     }
 }

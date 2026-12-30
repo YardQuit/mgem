@@ -443,7 +443,8 @@ kind. It shows the numbers of the lines, and a star in the title while something
 is not saved; it asks before that is lost. Ctrl+F finds and Ctrl+R replaces; a
 capital letter in what you look for counts, small ones find both. Ctrl+L goes to
 a line. Ctrl+N starts another text and Ctrl+O opens one. Code
-has colours where KDE's `kf6-syntax-highlighting` is installed.
+has the palette's colours where KDE's `kf6-syntax-highlighting` is installed; a window that is open
+keeps the hues of the theme it was opened in.
 
 When another program has changed the file in the meantime, saving asks first.
 Texts are in UTF-8 and at most 2 MB. One that could not be written back exactly

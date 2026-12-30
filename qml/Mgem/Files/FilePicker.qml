@@ -143,6 +143,7 @@ FrameWindow {
         horizontalAlignment: Text.AlignRight
         elide: Text.ElideLeft
         text: reader.error ? qsTr("Cannot be read: %1.").arg(reader.error) : Listing.titleOf(win.folder, places.home)
+        color: reader.error ? Theme.error : Theme.ink
     }
 
     Rectangle { y: grid.y - height; width: parent.width; height: win.pixels.line; color: Theme.ink }

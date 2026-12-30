@@ -76,6 +76,7 @@ FrameWindow {
                 visible: text !== ""
                 text: win.problem || (win.lines.length > 0 ? "" : homeport.running ? qsTr("Reading...")
                     : qsTr("No drives were found."))
+                color: win.problem ? Theme.error : Theme.ink
                 wrapMode: Text.Wrap
             }
 

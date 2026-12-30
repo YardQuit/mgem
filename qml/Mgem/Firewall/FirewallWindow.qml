@@ -95,6 +95,7 @@ ListWindow {
         empty: !firewall.known || firewall.busy ? qsTr("Reading...")
             : !firewall.present ? qsTr("firewalld is not installed.")
             : !firewall.on ? qsTr("The firewall is off.") : ""
+        wrong: firewall.trouble !== ""
         words: firewall.trouble || (win.zoning ? win.glance?.words ?? (win.zone === "" ? qsTr("A network keeps the zone it is given. The usual zone is for those that have none of their own.") : "") : !win.chosen
             ? (firewall.on ? (firewall.laterKnown ? qsTr("Other computers can reach what is allowed.")
                 : qsTr("Other computers can reach what is allowed. This is how it is now; after a restart it can be another way.")) : "") : win.about)
