@@ -268,6 +268,17 @@ blue, crystal, purple, violet, brown and grey, each also in a weaker tone, `red-
 their hues are pulled towards one of its own, from 0 to 1, and that hue in degrees. Under `light` and
 `dark` it can give any of them itself, such as `"red": "#b02020"`.
 
+`mgem colours` prints the colours of the theme in use, and `mgem colours clay` those of another, by day
+and by night, one on each line as mode, name and value:
+
+```
+light paper #ffffff
+dark red-faint #342025
+```
+
+The names are `paper`, `ink`, `desk`, `accent`, `accentInk`, `dim`, `frame` and those of the palette.
+It works outside an MGEM session too.
+
 ## Files
 
 The View menu shows files as icons, as a list, or as a detailed list with their size and the

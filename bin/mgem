@@ -6,6 +6,8 @@
 #   mgem theme NAME     use a theme
 #   mgem light          light windows, in other programs too
 #   mgem dark           dark ones
+#   mgem colours        print the colours of the theme in use, by day and by night, one a line: mode, name, value
+#   mgem colours THEME  those of this theme
 #   mgem wallpaper FILE show a picture behind the icons, or "none"
 #   mgem wallpaper-colours own|theme
 #                       show it in its own colours or in the theme's
@@ -29,7 +31,7 @@ own="${XDG_DATA_HOME:-$HOME/.local/share}/mgem/themes"
 shipped=/usr/share/mgem/themes
 
 usage() {
-    sed -n '4,24s/^# //p' "$0" >&2
+    sed -n '4,26s/^# //p' "$0" >&2
     exit 2
 }
 
@@ -63,6 +65,28 @@ list_themes() {
     done | sort -u
 }
 
+# Fails unless there is a theme of this name.
+known_theme() {
+    case "$1" in
+        "" | *[!a-z0-9_-]*) fail "a theme's name has only small letters, digits, - and _" ;;
+    esac
+    [ -f "$own/$1.json" ] || [ -f "$shipped/$1.json" ] || fail "there is no theme \"$1\""
+}
+
+# The program that knows them runs without a screen, so that this works outside a session too. Quickshell
+# needs a folder to run in, which there is none of outside a login.
+colours() {
+    made=""
+    [ -n "${XDG_RUNTIME_DIR:-}" ] || { made=$(mktemp -d) && export XDG_RUNTIME_DIR="$made"; } || exit 1
+    found=$(MGEM_THEME=$1 QT_QPA_PLATFORM=offscreen LC_ALL=C.UTF-8 \
+        QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" \
+        timeout -k 1 10 quickshell --no-color --path /usr/share/mgem/apps/colours.qml 2>&1 |
+        sed -n 's/^ *INFO qml: colour //p')
+    [ -z "$made" ] || rm -rf -- "$made"
+    [ -n "$found" ] || fail "the colours could not be read"
+    printf '%s\n' "$found"
+}
+
 # Asks mgem-shell for something and prints the answer. Quickshell's own messages come
 # first; the last line is the answer.
 ask() {
@@ -82,11 +106,10 @@ case "$1:$#" in
     --version:2) version "$2" ;;
     theme:1) list_themes ;;
     theme:2)
-        case "$2" in
-            "" | *[!a-z0-9_-]*) fail "a theme's name has only small letters, digits, - and _" ;;
-        esac
-        [ -f "$own/$2.json" ] || [ -f "$shipped/$2.json" ] || fail "there is no theme \"$2\""
+        known_theme "$2"
         tell settings setTheme "$2" ;;
+    colours:1) colours "" ;;
+    colours:2) known_theme "$2"; colours "$2" ;;
     light:1) tell settings setDark false ;;
     dark:1) tell settings setDark true ;;
     wallpaper:2)

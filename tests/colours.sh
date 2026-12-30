@@ -3,7 +3,7 @@
 #
 # Checks colours of one's own, for the desk and the active frame, in a real MGEM session. Runs
 # inside a session on a screen of 1280 x 720 at scale 1, started by "dev session", which gives
-# it "point", "click" and "type".
+# it "point", "click" and "type". "colours.sh printed" checks what "mgem colours" prints.
 set -uo pipefail
 failed=0
 
@@ -14,6 +14,21 @@ colour() { grim -t ppm -g "$1,$2 1x1" - | tail -c 3 | od -An -tu1 | xargs; }
 setting() { jq -r ".$1" ~/.config/mgem/settings.json; }
 # Types a code into the chooser: from its sliders, Tab goes on to the box.
 code() { type -k Tab -k Tab -k Tab; type -M ctrl a -m ctrl; type "$1"; sleep 0.6; }
+
+if [ "${1:-}" = printed ]; then
+    echo '{ "accentColour": "#fff3a0" }' > ~/.config/mgem/settings.json
+    # As text, which also works where there is no session.
+    printed() {
+        env -u WAYLAND_DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u DBUS_SESSION_BUS_ADDRESS -u XDG_RUNTIME_DIR mgem colours "$@"
+    }
+    found="$(printed)"
+    check "the colours are printed by day and by night" "$(grep -cE '^(light|dark) [a-zA-Z-]+ #[0-9a-f]{6}$' <<< "$found")" 86
+    check "those of the theme in use, with one's own accent" \
+        "$(grep -E '^(light accent|dark red) ' <<< "$found" | paste -sd' ')" "light accent #fff3a0 dark red #fa7970"
+    check "another theme's as they are" "$(printed clay | grep '^light accent ')" "light accent #e79a70"
+    check "there is none for a theme that is not there" "$(printed gone 2>&1)" 'mgem: there is no theme "gone"'
+    exit "$failed"
+fi
 
 mgem-control > /tmp/control.log 2>&1 & sleep 2
 read -r x y < <(hyprctl -j clients | jq -r '.[0].at | "\(.[0]) \(.[1])"')
@@ -52,8 +67,6 @@ usual="$(grep "^url_color " ~/.local/state/mgem/kitty/kitty.conf)"
 echo '{ "accentColour": "#fff3a0", "tiledTitleStyle": "accent" }' > ~/.config/mgem/settings.json; sleep 4
 check "an accent of one's own reaches the other programs" "$(given)" "1 1 yes 1"
 grim /mgem/.project/tools/check/tmp-look-accent.png 2> /dev/null
-echo '{}' > ~/.config/mgem/settings.json; sleep 0.5
-
 mgem-control > /tmp/control2.log 2>&1 & sleep 1.8
 point $((x + 423)) $((y + 300)); outer pointer scroll 900; sleep 0.8
 grim /mgem/.project/tools/check/tmp-windows.png 2> /dev/null
