@@ -21,7 +21,7 @@ import Mgem.Toolkit
     screens, the sound, the power profile, the region and the name of the computer, the time, the usual programs and
     the fingers are not among the settings and stay as they were made.
 */
-FrameWindow {
+SmallWindow {
     id: win
 
     required property Settings settings
@@ -183,13 +183,9 @@ FrameWindow {
         : choosing === "computerRegion" ? qsTr("Control Panel/Region of the computer/")
         : choosing === "zone" ? qsTr("Control Panel/Time zone/")
         : choosing === "input" ? qsTr("Control Panel/Input/") : qsTr("Control Panel")
-    form: Frame.Accessory
-    resizable: true
     flickable: choosing === "colour" ? colourPage : choosing !== "" ? picker : panel.view
     implicitWidth: Math.min(panel.implicitWidth, room.width)
     implicitHeight: Math.min(panel.implicitHeight + Theme.fontSize + 16, room.height)
-    // The size it opens with is the smallest, unless the screen itself has no room for it.
-    minimumSize: Qt.size(implicitWidth, implicitHeight)
     onCloseRequested: entirely => entirely ? finish(false) : back()
     onClosed: finish(false)
 
@@ -201,6 +197,7 @@ FrameWindow {
     // A slider asks for more changes than need saving.
     Timer { id: pace; interval: 80; onTriggered: win.write() }
 
+    Shortcut { sequences: [StandardKey.Close]; onActivated: win.finish(false) }
     Shortcut { sequences: [StandardKey.Cancel]; onActivated: win.back() }
     Shortcut { sequences: [StandardKey.Find]; enabled: win.choosing === ""; onActivated: panel.find() }
 

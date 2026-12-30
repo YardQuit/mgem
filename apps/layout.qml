@@ -15,6 +15,7 @@ ShellRoot {
 
     LayoutWindow {
         id: window
+        mode: WindowMode { values: config.values }
         settings: config
         strips: stripWidths
         modes: workspaceModes

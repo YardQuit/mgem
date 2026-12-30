@@ -97,20 +97,40 @@ local function seen_size(monitor)
     return width, height
 end
 
---- Returns a place for a window that was laid out from the start and has only its
---- tile's: smaller than the screen, a step away from the one before.
+-- The size that a window has by itself, kept in a tag as its place is.
+local size_form = "^mgem%-size_(%d+)_(%d+)$"
+
+--- Remembers the size that a window has by itself, in place of what it was before.
+function windows.keep_size(window, width, height)
+    local wanted = string.format("mgem-size_%d_%d", width, height)
+    for _, found in ipairs(window.tags or {}) do
+        if found:match(size_form) and found ~= wanted then windows.untag(window, found) end
+    end
+    windows.tag(window, wanted)
+end
+
+--- Returns a place for a window that was laid out from the start: a step away from the one before, and of
+--- the size that was kept for it. Without one it has only its tile's, and gets one smaller than the screen.
 local steps = 0
 function windows.new_place(window)
     local monitor = window.monitor
     local width, height = seen_size(monitor)
     local step = (steps % 6) * 32
     steps = steps + 1
-    return {
+    local place = {
         x = math.floor(monitor.x + width * 0.1 + step),
         y = math.floor(monitor.y + height * 0.1 + step),
         width = math.floor(math.min(window.size.x, width * 0.6)),
         height = math.floor(math.min(window.size.y, height * 0.65)),
     }
+    for _, found in ipairs(window.tags or {}) do
+        local own_width, own_height = found:match(size_form)
+        if own_width then
+            place.width, place.height = tonumber(own_width), tonumber(own_height)
+            return windows.fit(window, place)
+        end
+    end
+    return place
 end
 
 --- Returns the left, top, right and bottom of the room that a floating window has on its screen.

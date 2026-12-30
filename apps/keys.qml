@@ -3,6 +3,7 @@
 // The Keys window as a program. bin/mgem-keys starts it.
 import QtQuick
 import Quickshell
+import Mgem.Hyprland
 import Mgem.Keys
 import Mgem.Menus
 import Mgem.Settings
@@ -13,6 +14,7 @@ ShellRoot {
 
     KeysWindow {
         id: keys
+        mode: WindowMode { values: config.values }
         settings: config
         // Quitting at once would kill what is being done, and leave what that has half done.
         onFinished: keys.leave()

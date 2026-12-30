@@ -13,7 +13,7 @@ local STEP = 32
 
 local gap, follow = 0, nil
 
--- Dialogs, accessories and pinned windows stay by themselves.
+-- Dialogs and pinned windows stay by themselves.
 local function can_stack(window)
     return window and window.mapped and not window.pinned and not windows.has_tag(window, "mgem-small")
 end

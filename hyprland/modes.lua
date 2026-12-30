@@ -1,8 +1,7 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 --
 -- The mode of each workspace: "desktop", where windows float, "strip", where they
--- stand in a row, and "grid", where they share the screen. Small windows, such as
--- dialogs and accessories, float in every mode.
+-- stand in a row, and "grid", where they share the screen. Dialogs float in every mode.
 --
 -- The modes are kept in a file, so that they outlast a reload and a session, and so
 -- that MGEM's programs can follow them.
@@ -241,7 +240,7 @@ local function set_rules(workspace)
             match = { class = "negative:^mgem-.*", workspace = workspace, float = mode == "desktop" },
             ["mgem_frame:form"] = clean and "none" or forms[mode],
         })
-        -- In a strip or a grid only small windows float, and the plugin gives them this form.
+        -- In a strip or a grid only dialogs float, and the plugin gives them this form.
         hl.window_rule({
             name = "frame-small-" .. workspace,
             match = { class = "negative:^mgem-.*", workspace = workspace, float = true, tag = "mgem-small" },
@@ -312,6 +311,13 @@ end
 function modes.move(side)
     hl.dispatch(hl.dsp.window.move({ direction = side }))
     soon()
+end
+
+--- Remembers the size that a window has by itself, for when it has no place on a desktop yet. MGEM's own
+--- programs tell it. The window is named as Hyprland's selectors do.
+function modes.keep_size(selector, width, height)
+    local window = hl.get_window(selector)
+    if window then windows.keep_size(window, width, height) end
 end
 
 --- Goes from Desktop to Strip, to Grid and back to Desktop.

@@ -2,7 +2,7 @@
 import QtQuick
 
 /*! A window with a ListPanel in it, for the programs that look after the computer. */
-FrameWindow {
+SmallWindow {
     id: win
 
     /*! The panel, to be filled. */
@@ -16,11 +16,8 @@ FrameWindow {
         return inside.endSearch();
     }
 
-    form: Frame.Accessory
-    resizable: true
     implicitWidth: Theme.fontSize * 36
     implicitHeight: Theme.fontSize * 38
-    minimumSize: Qt.size(implicitWidth, implicitHeight)
     flickable: inside
     onCloseRequested: finished()
     onClosed: finished()

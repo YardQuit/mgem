@@ -14,6 +14,8 @@ Scope {
 
     /*! The settings, as Look.settings returns them. */
     required property var values
+    /*! The size that the window has by itself. It gets it on a desktop when it was opened where windows are laid out. */
+    property size usual
 
     /*! "desktop", "strip" or "grid". */
     readonly property string mode: modes.of(own?.workspace?.name ?? modes.workspace)
@@ -34,6 +36,9 @@ Scope {
         return ours.find(window => !(window.lastIpcObject.tags ?? []).some(tag => /^mgem-small\*?$/.test(tag))) ?? ours[0] ?? null;
     }
 
+    readonly property string kept: own && usual.width > 0
+        ? `"address:0x${own.address}", ${Math.round(usual.width)}, ${Math.round(usual.height)}` : ""
+    onKeptChanged: if (kept !== "") Hyprland.dispatch(`function() mgem.keep_size(${kept}) end`)
 
     Modes { id: modes }
 

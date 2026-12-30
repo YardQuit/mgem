@@ -4,12 +4,16 @@
 import QtQuick
 import Quickshell
 import Mgem.Control
+import Mgem.Hyprland
 import Mgem.Menus
 import Mgem.Settings
 
 ShellRoot {
+    Settings { id: config }
+
     ControlWindow {
-        settings: Settings {}
+        settings: config
+        mode: WindowMode { values: config.values }
         onFinished: Qt.quit()
     }
 

@@ -202,9 +202,8 @@ hl.window_rule({ name = "own-line", match = { class = "^mgem-.*" }, border_size 
 -- One that is open already comes to the front when it is asked for again.
 hl.window_rule({ name = "own-front", match = { class = "^mgem-.*" }, focus_on_activate = true })
 
--- Accessories float in every mode, as dialogs do, and do not open in the stack in use.
-hl.window_rule({ name = "accessories", match = { class = "^mgem-(bluetooth|control|drives|firewall|layout|network|shell|shortcuts|ssh|users|vpn)$" }, float = true, tag = "+mgem-small",
-    group = "barred" })
+-- What mgem-shell shows floats in every mode, as dialogs do, and does not open in the stack in use.
+hl.window_rule({ name = "shell-floats", match = { class = "^mgem-shell$" }, float = true, tag = "+mgem-small", group = "barred" })
 
 mgem = dofile("/usr/share/mgem/hypr/modes.lua")
 mgem.start(state .. "/modes.json", look)

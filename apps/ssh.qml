@@ -3,15 +3,19 @@
 // The SSH window as a program. bin/mgem-ssh starts it.
 import QtQuick
 import Quickshell
+import Mgem.Hyprland
 import Mgem.Menus
 import Mgem.Settings
 import Mgem.Ssh
 
 ShellRoot {
     // Dresses the window as the settings say.
-    Settings {}
+    Settings { id: config }
 
-    SshWindow { onFinished: Qt.quit() }
+    SshWindow {
+        mode: WindowMode { values: config.values }
+        onFinished: Qt.quit()
+    }
 
     ProgramMenus { program: "mgem-ssh" }
 }

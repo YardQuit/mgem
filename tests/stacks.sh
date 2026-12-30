@@ -159,14 +159,16 @@ desktop() {
     check "the three together" "$(row 1)" "b+c+A"
     super s
     check "taken apart, all titles are seen" "$(hyprctl -j clients | jq '[.[].at] | unique | length'), $(used)" "3, a"
-    run_shell="hl.dispatch(hl.dsp.exec_cmd('mgem-control'))"
+    look '{"stripLayouts": [{"name": "Wide", "widths": [70, 30]}]}'
     to a; stack Left
-    lua "$run_shell" 2
-    check "a window of the desktop's own stays out of the stack" \
-        "$(hyprctl -j clients | jq -c '[.[] | select(.class == "mgem-control").grouped]')" "[[]]"
-    before="$(row 1)"
-    act 'focus({ window = "class:mgem-control" })'; stack Left; super s
-    check "also with the keys" "$(row 1)" "$before"
+    act "exec_cmd('mgem-layout')" 2
+    # Whether a window floats and how many it is stacked with.
+    stands() { hyprctl -j clients | jq -c --arg title "$1" '.[] | select(.title == $title) | [.floating, (.grouped | length)]'; }
+    check "one of MGEM's small programs comes to the stack in use" "$(stands Layouts), $(used)" "[true,3], Layouts"
+    type -k F2; sleep 0.4
+    check "what it asks does not" "$(stands Rename), $(used)" "[true,0], Rename"
+    stack Left; super s
+    check "nor with the keys" "$(stands Rename), $(stands Layouts)" "[true,0], [true,3]"
 }
 
 keys() {

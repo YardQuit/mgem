@@ -9,7 +9,7 @@ import "Report.js" as Report
     The drives of the computer and where they are mounted, as Homeport reports them. It
     only shows them; Homeport does not change anything yet.
 */
-FrameWindow {
+SmallWindow {
     id: win
 
     /*! The window is done with. */
@@ -25,12 +25,9 @@ FrameWindow {
     }
 
     title: qsTr("Drives")
-    form: Frame.Accessory
-    resizable: true
     flickable: page
     implicitWidth: Theme.fontSize * 46
     implicitHeight: Theme.fontSize * 34
-    minimumSize: Qt.size(implicitWidth, implicitHeight)
     onCloseRequested: finished()
     onClosed: finished()
 

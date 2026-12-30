@@ -3,16 +3,18 @@
 // The Users window as a program. bin/mgem-users starts it.
 import QtQuick
 import Quickshell
+import Mgem.Hyprland
 import Mgem.Menus
 import Mgem.Settings
 import Mgem.Users
 
 ShellRoot {
     // Dresses the window as the settings say.
-    Settings {}
+    Settings { id: config }
 
     UsersWindow {
         id: window
+        mode: WindowMode { values: config.values }
         // An account is made to its end without the window, which comes back if something went wrong.
         property bool leaving: false
         function endIfDone() {

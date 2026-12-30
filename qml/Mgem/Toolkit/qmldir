@@ -14,6 +14,7 @@ MenuPopup 1.0 MenuPopup.qml
 LeastHeight 1.0 LeastHeight.qml
 ListPanel 1.0 ListPanel.qml
 ListWindow 1.0 ListWindow.qml
+SmallWindow 1.0 SmallWindow.qml
 PickList 1.0 PickList.qml
 PixelGrid 1.0 PixelGrid.qml
 Question 1.0 Question.qml

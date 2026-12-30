@@ -65,8 +65,9 @@ row() {
         | sort_by(.at) | map("\(.title) \(.at[0])+\(.size[0])") | join(", ")'
 }
 widths() { row "$1" | grep -o '+[0-9]*' | tr -d + | paste -sd' '; }
-# Starts mgem-layout and finds its window.
+# Starts mgem-layout and finds its window, which floats at its usual size beside what it changes.
 window() {
+    x=""
     mgem-layout >> /tmp/layout.log 2>&1 &
     for _ in $(seq 60); do
         read -r x y < <(hyprctl -j clients | jq -r '.[]
@@ -75,6 +76,13 @@ window() {
         sleep 0.1
     done
     sleep 1
+    if [ "$(hyprctl -j clients | jq '.[] | select(.class == "mgem-layout") | .floating')" = false ]; then
+        lua "local window = hl.get_window('class:mgem-layout')
+            hl.dispatch(hl.dsp.window.float({ action = 'enable', window = window }))
+            hl.dispatch(hl.dsp.window.resize({ x = 896, y = 574, window = window }))
+            hl.dispatch(hl.dsp.window.move({ x = 192, y = 90, window = window }))" 1
+        x=192 y=90
+    fi
 }
 at() { point $((x + $1)) $((y + $2)); click; sleep "${3:-0.3}"; }
 titles() {

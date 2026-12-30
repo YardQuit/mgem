@@ -12,7 +12,7 @@ import Mgem.Toolkit
     The saved layouts of Strip: a list, and the chosen one drawn large, with borders to drag and numbers to type. A
     change is saved at once, and the windows of the workspaces that use the layout follow.
 */
-FrameWindow {
+SmallWindow {
     id: win
 
     required property Settings settings
@@ -132,12 +132,10 @@ FrameWindow {
     readonly property bool narrow: page.width < Theme.fontSize * 48
 
     title: qsTr("Layouts")
-    form: Frame.Accessory
-    resizable: true
     flickable: page
     implicitWidth: Math.min(Theme.fontSize * 64, room.width)
     implicitHeight: Math.min(Theme.fontSize * 41, room.height)
-    minimumSize: Qt.size(Math.min(implicitWidth, Theme.fontSize * 56), Math.min(implicitHeight, Theme.fontSize * 36))
+    least: Qt.size(Math.min(implicitWidth, Theme.fontSize * 56), Math.min(implicitHeight, Theme.fontSize * 36))
     onCloseRequested: finished()
     onClosed: finished()
 

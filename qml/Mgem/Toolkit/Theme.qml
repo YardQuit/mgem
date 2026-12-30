@@ -39,7 +39,7 @@ QtObject {
     /*! Size of the text there. */
     property int barFontSize: fontSize
 
-    /*! Style of the active window's title in Desktop, and of dialogs and accessories: one of Titles.names(). */
+    /*! Style of the active window's title in Desktop, and of dialogs everywhere: one of Titles.names(). */
     property string titleStyle: "lines"
     /*! The same in Strip and Grid. */
     property string tiledTitleStyle: "ink"

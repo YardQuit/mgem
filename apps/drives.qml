@@ -4,14 +4,18 @@
 import QtQuick
 import Quickshell
 import Mgem.Homeport
+import Mgem.Hyprland
 import Mgem.Menus
 import Mgem.Settings
 
 ShellRoot {
     // Dresses the window as the settings say.
-    Settings {}
+    Settings { id: config }
 
-    DrivesWindow { onFinished: Qt.quit() }
+    DrivesWindow {
+        mode: WindowMode { values: config.values }
+        onFinished: Qt.quit()
+    }
 
     ProgramMenus { program: "mgem-drives" }
 }

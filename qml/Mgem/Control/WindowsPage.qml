@@ -155,7 +155,7 @@ Page {
         }
     }
 
-    // In Desktop, and of dialogs and accessories everywhere.
+    // In Desktop, and of dialogs everywhere.
     SettingTitle {
         page: page
         label: qsTr("Active title")

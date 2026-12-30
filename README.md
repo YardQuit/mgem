@@ -36,6 +36,10 @@ Each workspace has a mode, which is kept for the next session:
 - Strip: windows stand in a row that scrolls, two side by side on the screen.
 - Grid: windows share the screen.
 
+MGEM's small programs, such as the Control Panel, Keys and Network, have a small frame of their own on a
+desktop. In a strip or a grid they take their place and look like any other window. In a narrow one the
+Control Panel has a button with the name of the section, which lists the others. Dialogs float in every mode.
+
 Workspace 1 starts as a desktop, 2 as a strip, 3 as a grid and the others, up to 9,
 as desktops. The View menu changes the mode, and so do Super+M and, in a terminal,
 `mgem mode grid`. Super+B or `mgem titles` hides the title bars in a strip or a grid; the
@@ -119,7 +123,7 @@ others; past the end it leaves the stack and stands beside it, and Super+Alt+Up 
 it out at once. A stack with one window left is a window again. Super+S takes a stack apart,
 or makes a stack of one window, which others can come to; Super+S or Super+Alt and an arrow
 make that one a window again. A window that is opened while a stack is in use comes to that
-stack, but not a dialog or an accessory.
+stack, but not a dialog.
 
 The windows of a stack share one title, drawn by `mgem-frame`, with a part for each. A click
 on a part brings its window to the front, and the close mark in it closes that window alone.
@@ -201,7 +205,7 @@ room for it stays, so that no window moves or changes its size when you go to an
 
 The title of the active window has one of twelve styles, chosen by their pictures under Windows:
 lines, fine lines, bars, two lines, slanted, crossed, dots, bricks, coloured lines, filled with ink or
-with the accent colour, and plain. "Active title" is for Desktop, dialogs and accessories, and "Strip
+with the accent colour, and plain. "Active title" is for Desktop and dialogs, and "Strip
 and Grid" for the other two. Coloured lines have the colour of the active frame, also where that frame
 is off; with ink as its colour they look like lines. Other programs' titles follow with `mgem-frame`.
 

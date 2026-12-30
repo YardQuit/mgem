@@ -523,7 +523,8 @@ guests() {
     focus Home/; act "mgem.stacks.toggle()"; sleep 0.5
     check "in a grid too" "$(of Home/ '[.at[1], .size[1]] | add')" 709
     run mgem-control 2
-    check "an accessory opens beside the stack" "$(of "Control Panel" .grouped)" "[]"
+    check "a small program of MGEM's comes to the stack" "$(of "Control Panel" '.grouped | length')" 2
+    check "and has the shared title and no other" "$(title "Control Panel")" 28
 }
 
 names() {

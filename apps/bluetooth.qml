@@ -4,14 +4,18 @@
 import QtQuick
 import Quickshell
 import Mgem.Bluetooth
+import Mgem.Hyprland
 import Mgem.Menus
 import Mgem.Settings
 
 ShellRoot {
     // Dresses the window as the settings say.
-    Settings {}
+    Settings { id: config }
 
-    BluetoothWindow { onFinished: Qt.quit() }
+    BluetoothWindow {
+        mode: WindowMode { values: config.values }
+        onFinished: Qt.quit()
+    }
 
     ProgramMenus { program: "mgem-bluetooth" }
 }

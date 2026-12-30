@@ -21,7 +21,7 @@ Item {
         Thin,
         /*! Strip and Grid without title bars: contents only. */
         Clean,
-        /*! Calculator, clock and other small windows: title with a close box. */
+        /*! Dialogs everywhere and small programs on a desktop: title with a close box. */
         Accessory
     }
 
