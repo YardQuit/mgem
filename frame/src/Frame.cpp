@@ -103,6 +103,13 @@ CHyprColor colour(const Titles::Colour& of) {
     return colour(of.kind == Titles::Colour::Kind::Ink ? g_state->ink : g_state->paper);
 }
 
+/// Returns a colour faded into the one behind it, for a part of a coloured stack that is not in use.
+CHyprColor faded(const CHyprColor& of, const CHyprColor& behind) {
+    static constexpr double SHARE = 0.25;
+    const auto              MIX   = [](double from, double to) { return static_cast<float>(from + (to - from) * SHARE); };
+    return CHyprColor{MIX(of.r, behind.r), MIX(of.g, behind.g), MIX(of.b, behind.b), static_cast<float>(of.a)};
+}
+
 /// Returns the picture of a window if it is all there is to see in it: not cropped, not smaller
 /// than the window, and with no other surface on top. Otherwise nullptr.
 SP<Render::ITexture> wholePicture(const PHLWINDOW& window) {
@@ -346,21 +353,32 @@ void Frame::drawTabs(Brush& brush, const Stack& stack, const Box& outer, const B
     for (size_t index = 0; index < PARTS.tabs.size(); ++index) {
         const auto& TAB      = PARTS.tabs[index];
         const bool  IN_FRONT = static_cast<int>(index) == stack.front;
+        const Fill& FILL = IN_FRONT ? g_state->stackActive : g_state->stackOther;
+        const bool  OWN  = colour(FILL.back).a > 0;
         if (m_form == Form::Ruler) {
-            brush.box(TAB.middle, focused ? INK : DIM);
+            const auto LINE_COLOUR = !OWN ? (focused ? INK : DIM) : focused || IN_FRONT ? colour(FILL.back) : faded(colour(FILL.back), PAPER);
+            brush.box(TAB.middle, LINE_COLOUR);
             continue;
         }
-        auto back = PAPER, front = INK;
-        if (IN_FRONT && focused) {
+        const bool STYLED = IN_FRONT && focused;
+        auto       back = PAPER, front = INK;
+        if (OWN) {
+            back  = colour(FILL.back);
+            front = colour(FILL.ink);
+        } else if (STYLED) {
             back  = colour(titleStyle().style().back);
             front = colour(titleStyle().style().front);
-            // The first has the round corner of the window.
-            brush.box(outer, back, round, power, TAB.box);
-            drawPattern(brush, TAB.middle, scale);
         }
+        // The first has the round corner of the window.
+        if (OWN || STYLED)
+            brush.box(outer, back, round, power, TAB.box);
+        // On a colour of one's own the pattern is drawn as the name is, so that it is seen.
+        if (STYLED)
+            drawPattern(brush, TAB.middle, OWN ? front : colour(titleStyle().style().pen), scale);
+        const auto NAME = focused || IN_FRONT ? front : OWN ? faded(front, back) : DIM;
         // A window that is just opening has no frame yet.
         if (const auto FRAME = frameOf(stack.windows[index]))
-            FRAME->drawName(brush, TAB.middle, focused || IN_FRONT ? front : DIM, back, IN_FRONT, IN_FRONT ? TAB.pad : 0, scale);
+            FRAME->drawName(brush, TAB.middle, NAME, back, IN_FRONT, IN_FRONT ? TAB.pad : 0, scale);
         drawMark(brush, TAB.closeBox, {Part::Close, stack.windows[index]}, Drawing::Mark::Close, front, back, scale);
         brush.box({TAB.box.x + TAB.box.w, TAB.box.y, LINE, TAB.box.h}, INK);
     }
@@ -371,13 +389,12 @@ TitleStyle& Frame::titleStyle() const {
     return *(Measures::floats(m_form) ? g_state->title : g_state->tiledTitle);
 }
 
-void Frame::drawPattern(Brush& brush, const Box& middle, double scale) const {
+void Frame::drawPattern(Brush& brush, const Box& middle, const CHyprColor& pen, double scale) const {
     const auto& STYLE   = titleStyle().style();
-    const auto  PEN     = colour(STYLE.pen);
-    const auto& PATTERN = Drawing::pattern(titleStyle().text(), STYLE, PEN, scale);
+    const auto& PATTERN = Drawing::pattern(titleStyle().text(), STYLE, pen, scale);
     brush.repeated(PATTERN.tile, middle);
     for (const auto& line : PATTERN.lines)
-        brush.box({middle.x, middle.y + line.y, middle.w, line.h}, PEN);
+        brush.box({middle.x, middle.y + line.y, middle.w, line.h}, pen);
 }
 
 void Frame::render(Render::CRenderContext& ctx, float alpha, const Render::SWindowRenderPresentation& presentation) {
@@ -426,7 +443,7 @@ void Frame::render(Render::CRenderContext& ctx, float alpha, const Render::SWind
 
     if (STACK.windows.empty()) {
         if (FOCUSED)
-            drawPattern(brush, PARTS.middle, SCALE);
+            drawPattern(brush, PARTS.middle, colour(STYLE.pen), SCALE);
         drawName(brush, PARTS.middle, FOCUSED ? FRONT : DIM, BACK, FOCUSED, Measures::NAME_PAD, SCALE);
         drawMark(brush, PARTS.closeBox, {Part::Close, WINDOW}, Drawing::Mark::Close, FRONT, BACK, SCALE);
         drawMark(brush, PARTS.fullBox, {Part::Full, WINDOW}, Drawing::Mark::Full, FRONT, BACK, SCALE);

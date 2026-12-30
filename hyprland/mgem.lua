@@ -12,6 +12,7 @@
 local look = {
     paper = "ffffff", ink = "000000", desk = "4fc36b", dim = "767676", frame = "ff5a1f",
     other_frames = "767676",
+    stack_active = "00000000", stack_active_ink = "00000000", stack_other = "00000000", stack_other_ink = "00000000",
     font = "Cascadia Mono NF", font_size = 14,
     corners = 9, gap = 10, shadow = 22,
     strip_titles = true, grid_titles = true, active_frame = true, frame_width = 3,
@@ -178,6 +179,13 @@ if hl.get_config("plugin.mgem_frame.ink") then
     -- One that is older than this file has no styles, and draws the usual titles.
     if look.title_style and hl.get_config("plugin.mgem_frame.title") then
         hl.config({ plugin = { mgem_frame = { title = look.title_style, tiled_title = look.tiled_title_style } } })
+    end
+    -- Nor has an older one colours for the title of a stack.
+    if hl.get_config("plugin.mgem_frame.stack_active") then
+        hl.config({ plugin = { mgem_frame = {
+            stack_active = "rgba(" .. look.stack_active .. ")", stack_active_ink = "rgba(" .. look.stack_active_ink .. ")",
+            stack_other = "rgba(" .. look.stack_other .. ")", stack_other_ink = "rgba(" .. look.stack_other_ink .. ")",
+        } } })
     end
     -- Gliff draws its own header, but with no title and no close box in it.
     hl.window_rule({ name = "frame-gliff", match = { class = "^gliff$" }, ["mgem_frame:always"] = true })

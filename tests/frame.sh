@@ -17,6 +17,7 @@
 #   frame.sh stack      the title that the windows of a stack share, and what a press on it does
 #   frame.sh stacks SCALE   its parts at another scale, and many windows in it
 #   frame.sh ruler      a stack without title bars
+#   frame.sh colours    colours of one's own for the title of a stack and its lines
 #   frame.sh guests     windows with a title of their own in a stack
 #   frame.sh names      a name that changes behind the window in front, and one that is kept out of pictures
 #   frame.sh restless   windows that close, move and change their name while a stack is drawn and pressed
@@ -545,6 +546,78 @@ print(len(set(data)))")" 1
     check "and the others stay" "$(part 487)" "$second"
 }
 
+# Whether some pixel of a part of the screen, "X,Y WxH", is close to a colour.
+holds() {
+    grim -g "$1" -t ppm - | python3 -c '
+import sys
+data, colour = sys.stdin.buffer.read(), bytes.fromhex(sys.argv[1])
+width, height = map(int, data.split(maxsplit=3)[1:3])
+points = data[-width * height * 3:]
+close = any(all(abs(a - b) < 40 for a, b in zip(points[at:at + 3], colour)) for at in range(0, len(points), 3))
+print("yes" if close else "no")' "$2"
+}
+
+own_colours() {
+    set_look() { echo "{ \"shadow\": 0$1 }" > "$settings"; sleep 1.2; }
+    # The picture of the whole title.
+    title_picture() { grim -g "300,172 500x28" - | md5sum; }
+    # A place in each part, between its close box and its name, and the names and close marks.
+    fills() { grim "$shot"; colours 333,175 490,175 648,175; }
+    names() { echo "$(holds "372,178 40x16" "$1") $(holds "529,178 40x16" "$1") $(holds "687,178 40x16" "$1")"; }
+    marks() { echo "$(holds "307,179 14x14" "$1") $(holds "464,179 14x14" "$1") $(holds "622,179 14x14" "$1")"; }
+    terminal First; terminal Second; terminal Third; terminal Other
+    put First 300 200; put Other 850 450
+    stacked First Second Third
+    local usual look
+    usual="$(title_picture)"
+    check "the usual look has paper and the pattern" "$(fills) $(colour 648 179)" "ffffff ffffff ffffff 000000"
+
+    set_look ', "stackActive": "#102060", "stackOther": "#f2b705"'
+    check "each part has its colour at once" "$(fills)" "f2b705 f2b705 102060"
+    check "paper is read on the dark one" "$(names ffffff) / $(marks ffffff)" "no no yes / no no yes"
+    check "and ink on the light ones" "$(names 000000) / $(marks 000000)" "yes yes no / yes yes no"
+    check "the pattern is drawn as the name" "$(colour 648 179) $(colour 648 181)" "ffffff 102060"
+    point 380 186; click
+    check "the colour goes with the window in front" "$(fills)" "102060 f2b705 f2b705"
+    focus Third; focus Other
+    check "out of use the colours stay" "$(fills)" "f2b705 f2b705 102060"
+    check "without the pattern" "$(colour 648 179)" 102060
+    check "and only the name in front is not faded" "$(names 000000) / $(names ffffff)" "no no no / no no yes"
+
+    focus Third
+    set_look ', "stackActive": "#102060"'
+    check "one can have a colour alone" "$(fills)" "ffffff ffffff 102060"
+    set_look ', "stackOther": "#f2b705"'
+    check "and the other" "$(fills) $(colour 648 179)" "f2b705 f2b705 ffffff 000000"
+    set_look ', "stackActive": "theme", "stackOther": "theme"'
+    check "the theme's is the usual look again" "$(title_picture)" "$usual"
+
+    set_look ', "dark": true, "stackActive": "ink", "stackOther": "#808080"'
+    check "in dark mode ink is light" "$(fills)" "808080 808080 e6ebe7"
+    check "and the dark paper is read on both" "$(names 080d15)" "yes yes yes"
+    check "not the light ink on grey" "$(holds "372,178 40x16" e6ebe7)" no
+
+    # As a settings file of an older version of MGEM leaves it.
+    look=~/.local/state/mgem/hyprland-look.lua
+    sed -i '/stack_/d' "$look"; hyprctl reload > /dev/null; sleep 1.2
+    check "a look without the colours is the theme's" "$(fills) $(hyprctl configerrors | tr -d '\n')" "080d15 080d15 080d15 "
+
+    # Without title bars the lines have the colours.
+    set_look ', "stripTitles": false, "stackActive": "#d6336c", "stackOther": "#2f6bff"'
+    mgem mode strip; sleep 1
+    local x w one two three
+    lines() {
+        focus "$1"; grim "$shot"
+        read -r x w < <(of Third '"\(.at[0]) \(.size[0])"' | tr -d '"')
+        one=$((x + w / 6)) two=$((x + w / 2)) three=$((x + w * 5 / 6))
+    }
+    lines Third
+    check "a line has the colour of its window" "$(colours $one,48 $two,48 $three,48)" "2f6bff 2f6bff d6336c"
+    check "thick for the one in front" "$(colours $one,46 $two,46 $three,46)" "ffffff ffffff d6336c"
+    lines Other
+    check "out of use the others are faded" "$(colours $one,48 $two,48 $three,48)" "6390ff 6390ff d6336c"
+}
+
 restless() {
     # Each has another name fifty times a second.
     busy() { run "kitty --class busy -o confirm_os_window_close=0 -o initial_window_width=500 -o initial_window_height=300 -o remember_window_size=no sh -c 'while :; do printf \"\\033]2;$1 \$((n += 1))\\007\"; sleep 0.02; done'" 0.6; }
@@ -586,6 +659,7 @@ restless() {
 }
 
 case "${1:-}" in
+    colours) own_colours ;;
     stack | stacks | ruler | guests | names | restless | mouse | modes | tall | programs | gliff | x11 | covered | alike | titles | tiled | reload) "$@" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac

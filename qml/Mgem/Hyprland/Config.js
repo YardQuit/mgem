@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Writes what Hyprland needs to know, in the form its config has.
 .pragma library
+.import Mgem.Programs as Programs
 .import Mgem.Settings as Settings
 .import Mgem.Toolkit as Toolkit
 
@@ -22,9 +23,16 @@ function look(values, colours, computer) {
     const screens = values.stripScreens.map(own => `[${quoted(own.name)}] = ${own.windows}`);
     const frame = Settings.Look.colourOf("frameColour", values.frameColour, colours);
     const title = style => `"${Toolkit.Titles.described(style, Object.assign({}, colours, { frame: frame }))}"`;
+    // A colour of one's own for parts of a stack's title, and what is read on it. The theme's look is clear.
+    const fill = (name, setting) => {
+        const own = values[setting] === "theme" ? null : Settings.Look.colourOf(setting, values[setting], colours);
+        const given = value => own ? `"${value.slice(1)}ff"` : `"00000000"`;
+        return [[name, given(own)], [`${name}_ink`, given(own && Programs.Colours.readableOn(own, colours))]];
+    };
     const rows = [
         ["paper", colour(colours.paper)], ["ink", colour(colours.ink)], ["desk", colour(colours.desk)], ["dim", colour(colours.dim)],
         ["frame", colour(frame)],
+        ...fill("stack_active", "stackActive"), ...fill("stack_other", "stackOther"),
         ["other_frames", colour(Settings.Look.colourOf("otherFrames", values.otherFrames, colours))],
         ["font", `"${values.font}"`], ["font_size", values.fontSize],
         ["corners", values.corners], ["gap", values.gap], ["shadow", values.shadow],

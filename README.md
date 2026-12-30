@@ -95,6 +95,12 @@ a desktop, and the full box at the right makes it fill the screen. Without title
 has a low strip with a line for each window, thick for the one in front, to be clicked as well.
 Programs that draw their own title bar, as GNOME's do, keep it under the shared title.
 
+In the Control Panel, under Appearance and Windows, "Stacks: window in front" and "Stacks: other
+windows" give the parts of the title, and the lines, colours of their own: ink, one of those
+offered or any other. Names and marks on a colour are in the theme's ink or paper, whichever is
+easier to read. The part in front keeps the pattern of the active title while the stack is in
+use. When it is not, the pattern goes and the names of the other windows fade.
+
 The other keys take a stack for one window: Super+arrows go from stack to stack,
 Super+Shift+arrows move all of it, and in Strip it counts as one for the number of windows
 side by side. Alt+H and Alt+L are the program's own wherever there is no stack of two or more.

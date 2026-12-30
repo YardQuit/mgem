@@ -2,6 +2,7 @@
 import QtQuick
 import QtTest
 import Mgem.Hyprland
+import Mgem.Programs
 import Mgem.Settings
 
 TestCase {
@@ -12,7 +13,7 @@ TestCase {
         const found = Look.settings("{}");
         compare(found.values, { theme: "st-green", dark: false, font: "Cascadia Mono NF", fontSize: 14, barFont: "", barFontSize: 0, terminalFont: "",
             terminalFontSize: 0, fixedFont: "", fixedFontSize: 0, documentFont: "", documentFontSize: 0, barHidden: "", background: [], corners: 9, shadow: 22,
-            iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, stripWindows: 2, stripScreens: [], titleStyle: "lines", tiledTitleStyle: "ink", activeFrame: true, frameColour: "theme", otherFrames: "theme", deskColour: "theme", textWrap: true, textNumbers: true,
+            iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, stripWindows: 2, stripScreens: [], titleStyle: "lines", tiledTitleStyle: "ink", activeFrame: true, frameColour: "theme", otherFrames: "theme", stackActive: "theme", stackOther: "theme", deskColour: "theme", textWrap: true, textNumbers: true,
             frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", fileOrder: "name", oneClick: false, clickFocus: true, browserTitle: true, ownClose: true, dimOthers: 0, volumeStep: 2, pointerSpeed: 0,
             pointerAcceleration: true, leftHanded: false, pointers: [], hidePointer: 0, hidePointerTyping: false, mouseNatural: false,
             padNatural: true, padTap: true, padDrag: true, padDragLock: false, padOffTyping: true, repeatDelay: 600,
@@ -157,7 +158,7 @@ TestCase {
         const text = Config.look(Look.settings(JSON.stringify({ gap: bad, corners: bad, layouts: bad, capsLock: bad })).values,
             Look.theme(JSON.stringify({ light: { ink: bad, desk: "#00000\n" } }), false).values, computer);
         verify(!text.includes("execute"));
-        compare(text.split("\n").length, 42);
+        compare(text.split("\n").length, 46);
     }
 
     function test_windows_side_by_side_on_a_screen() {
@@ -198,6 +199,32 @@ TestCase {
         compare(frame("theme"), data.usual);
         compare(frame("ink"), "654321");
         compare(frame("#abcdef"), "abcdef");
+    }
+
+    function test_stack_colours_for_hyprland() {
+        const colours = Look.theme('{"light": {"paper": "#fefefe", "ink": "#010101"}}', false).values;
+        const rows = given => Config.look(Look.settings(JSON.stringify(given)).values, colours, computer)
+            .match(/stack_\w+ = "\w+"/g).map(row => row.split('"')[1]);
+        compare(rows({}), ["00000000", "00000000", "00000000", "00000000"]);
+        compare(rows({ stackActive: "#102060", stackOther: "#f2b705" }), ["102060ff", "fefefeff", "f2b705ff", "010101ff"]);
+        compare(rows({ stackActive: "ink" }), ["010101ff", "fefefeff", "00000000", "00000000"]);
+        compare(rows({ stackOther: "theme", stackActive: "none" }), ["00000000", "00000000", "00000000", "00000000"]);
+    }
+
+    function test_what_is_read_on_a_colour_data() {
+        return [
+            { tag: "white", colour: "#ffffff", usual: "#000000", dark: "#080d15" },
+            { tag: "black", colour: "#000000", usual: "#ffffff", dark: "#e6ebe7" },
+            { tag: "a middle grey", colour: "#808080", usual: "#000000", dark: "#080d15" },
+            { tag: "a darker grey", colour: "#707070", usual: "#ffffff", dark: "#e6ebe7" },
+            { tag: "yellow", colour: "#f2b705", usual: "#000000", dark: "#080d15" },
+            { tag: "navy", colour: "#102060", usual: "#ffffff", dark: "#e6ebe7" }
+        ];
+    }
+
+    function test_what_is_read_on_a_colour(data) {
+        compare(Colours.readableOn(data.colour, Look.theme("{}", false).values), data.usual);
+        compare(Colours.readableOn(data.colour, Look.theme("{}", true).values), data.dark);
     }
 
     function test_title_styles_for_hyprland() {

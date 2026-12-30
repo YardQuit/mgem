@@ -807,8 +807,24 @@ Item {
             verify(!findChild(panel, "frameColour-none"), "the active one always has a colour");
         }
 
+        function test_stack_colours() {
+            panel.current = 0;
+            for (const [setting, name] of [["stackActive", "Stacks: window in front"], ["stackOther", "Stacks: other windows"]]) {
+                verify(findChild(panel, setting + "-theme").chosen);
+                compare(findChild(panel, setting + "-ink").Accessible.name, name + ": Ink");
+                for (const value of ["ink", "#2f6bff", "theme"]) {
+                    press(setting + "-" + value);
+                    compare(scene.asked, { [setting]: value });
+                    verify(findChild(panel, setting + "-" + value).chosen);
+                    compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0, value);
+                }
+                verify(!findChild(panel, setting + "-none"), "a part always has a colour");
+            }
+        }
+
         function test_own_colours() {
-            for (const [page, setting] of [[0, "deskColour"], [0, "frameColour"], [0, "otherFrames"]]) {
+            for (const [page, setting] of [[0, "deskColour"], [0, "frameColour"], [0, "otherFrames"], [0, "stackActive"],
+                    [0, "stackOther"]]) {
                 panel.current = page;
                 colourAsks.clear();
                 press(setting + "-own");

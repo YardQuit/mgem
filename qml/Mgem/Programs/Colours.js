@@ -25,6 +25,11 @@ function contrast(first, second) {
     return Math.max(a, b) / Math.min(a, b);
 }
 
+/** Returns the ink or the paper of a theme, whichever is easier to read on a colour. */
+function readableOn(colour, colours) {
+    return contrast(colours.ink, colour) >= contrast(colours.paper, colour) ? colours.ink : colours.paper;
+}
+
 /** Whether these are the colours of a dark theme. */
 function isDark(colours) {
     return lightness(colours.paper) < lightness(colours.ink);

@@ -84,6 +84,14 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     g_state->paper    = makeShared<CColorValue>("plugin:mgem_frame:paper", "Background of the frame", 0xffffffff);
     g_state->ink      = makeShared<CColorValue>("plugin:mgem_frame:ink", "Lines, marks and the name", 0xff000000);
     g_state->dim      = makeShared<CColorValue>("plugin:mgem_frame:dim", "The name of a window that is not in use", 0xff767676);
+    const auto FILL = [](const char* name, const char* inkName, const char* description) {
+        return Fill{makeShared<CColorValue>(name, description, 0x00000000),
+                    makeShared<CColorValue>(inkName, "What is drawn on it", 0x00000000)};
+    };
+    g_state->stackActive = FILL("plugin:mgem_frame:stack_active", "plugin:mgem_frame:stack_active_ink",
+                                "Title of a stack, the part of the window in front; clear for the usual look");
+    g_state->stackOther  = FILL("plugin:mgem_frame:stack_other", "plugin:mgem_frame:stack_other_ink",
+                                "The same, the parts of the other windows");
     g_state->font     = makeShared<CStringValue>("plugin:mgem_frame:font", "Font of the name", "Cascadia Mono NF");
     g_state->fontSize = makeShared<CIntValue>("plugin:mgem_frame:font_size", "Size of the name", 14, SIntValueOptions{.min = 6, .max = 64});
     // The usual ones are "lines" and "ink" of qml/Mgem/Toolkit/Titles.js, which says what the text means.
@@ -94,6 +102,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
                                                  "ink paper ink:");
     for (const SP<IValue>& value : std::initializer_list<SP<IValue>>{
              g_state->paper, g_state->ink, g_state->dim, g_state->font, g_state->fontSize,
+             g_state->stackActive.back, g_state->stackActive.ink, g_state->stackOther.back, g_state->stackOther.ink,
              g_state->title->setting(), g_state->tiledTitle->setting()})
         HyprlandAPI::addConfigValueV2(handle, value);
 

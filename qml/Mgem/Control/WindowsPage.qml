@@ -222,4 +222,21 @@ Page {
         choices: page.frameColours("otherFrames", qsTr("The theme's grey"))
             .concat({ name: qsTr("None"), value: "none", colour: "transparent" })
     }
+
+    // The title that the windows of a stack share.
+    SettingColour {
+        page: page
+        label: qsTr("Stacks: window in front")
+        words: qsTr("tabs group title colour active")
+        setting: "stackActive"
+        choices: page.frameColours("stackActive", qsTr("The theme's colour"))
+    }
+
+    SettingColour {
+        page: page
+        label: qsTr("Stacks: other windows")
+        words: qsTr("tabs group title colour inactive")
+        setting: "stackOther"
+        choices: page.frameColours("stackOther", qsTr("The theme's colour"))
+    }
 }

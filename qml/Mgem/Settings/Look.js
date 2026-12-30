@@ -84,6 +84,9 @@ const settingRules = {
     activeFrame: { value: true },
     frameColour: { value: "theme", form: frameColour },
     otherFrames: { value: "theme", form: otherFrames },
+    // The title of a stack: the part of the window in front, and those of the others.
+    stackActive: { value: "theme", form: frameColour },
+    stackOther: { value: "theme", form: frameColour },
     frameWidth: { value: 3, from: 1, to: 8 },
     wallpaper: { value: "", form: path },
     wallpaperToned: { value: false },
@@ -252,10 +255,10 @@ function theme(text, dark) {
 
 /**
  * Returns the colour that `choice` stands for in a theme, as a value of `setting`: deskColour,
- * frameColour or otherFrames. For "none" it is one that lets everything through.
+ * frameColour, otherFrames, stackActive or stackOther. For "none" it is one that lets everything through.
  */
 function colourOf(setting, choice, colours) {
-    const usual = { deskColour: "desk", frameColour: "frame", otherFrames: "dim" }[setting];
+    const usual = { deskColour: "desk", frameColour: "frame", otherFrames: "dim", stackActive: "paper", stackOther: "paper" }[setting];
     return { theme: colours[usual], ink: colours.ink, none: "#00000000" }[choice] ?? choice;
 }
 

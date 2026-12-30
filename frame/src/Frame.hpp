@@ -96,7 +96,7 @@ class Frame : public IHyprWindowDecoration {
                              float power, bool focused, double scale);
     void            drawMark(Brush& brush, const Measures::Box& box, const Spot& spot, Drawing::Mark mark, const CHyprColor& ink,
                              const CHyprColor& paper, double scale) const;
-    void            drawPattern(Brush& brush, const Measures::Box& middle, double scale) const;
+    void            drawPattern(Brush& brush, const Measures::Box& middle, const CHyprColor& pen, double scale) const;
     TitleStyle&     titleStyle() const;
 
     Measures::Form            m_form     = Measures::Form::None;
@@ -127,12 +127,19 @@ class TitleStyle {
     Titles::Style                    m_style;
 };
 
+/// A colour of one's own for parts of the title of a stack, and that of what is drawn on it. Both are
+/// clear where the theme's look stays.
+struct Fill {
+    SP<Config::Values::CColorValue> back, ink;
+};
+
 /// What all frames share.
 struct Shared {
     HANDLE                                  handle = nullptr;
     Desktop::Rule::CWindowRuleEffectContainer::storageType formRule = 0, alwaysRule = 0;
     std::vector<WP<Frame>>                  frames;
     SP<Config::Values::CColorValue>         paper, ink, dim;
+    Fill                                    stackActive, stackOther; ///< Of the window in front, and of the others.
     SP<Config::Values::CStringValue>        font;
     SP<Config::Values::CIntValue>           fontSize;
     UP<TitleStyle>                          title, tiledTitle; ///< Of windows that float, and of the others.
