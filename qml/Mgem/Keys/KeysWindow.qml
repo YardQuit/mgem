@@ -267,7 +267,7 @@ ListWindow {
     })
 
     function keyItem(key: var, detail: string): var {
-        return { name: Rules.nameOf(key), value: key.id, detail: detail, marked: false,
+        return { name: Rules.nameOf(key), value: key.id, detail: detail, marked: false, bold: true,
             words: [Rules.allNames(key), key.id, key.fingerprint, Rules.shown(key.file)].join(" ") };
     }
 

@@ -903,6 +903,16 @@ Item {
             compare([saves.count, cancels.count, fontAsks.count], [1, 1, 1]);
         }
 
+        function test_only_bold_names_are_bold() {
+            const before = list.items;
+            list.items = [{ name: "Alpha", value: "A", bold: true }, { name: "Beta", value: "B" }];
+            const isBold = index => Array.from(findChild(list, "item" + index).children)
+                .find(child => String(child.text ?? "").trim() !== "" && child.visible).font.bold;
+            tryVerify(() => list.count === 2);
+            compare([isBold(0), isBold(1)], [true, false]);
+            list.items = before;
+        }
+
         function test_list() {
             list.showCurrent();
             compare(list.currentIndex, 1);
