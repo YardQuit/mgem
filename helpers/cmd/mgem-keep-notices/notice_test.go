@@ -195,3 +195,45 @@ func TestTidy(t *testing.T) {
 		t.Error("the one in use is gone, or others can read it")
 	}
 }
+
+func TestPicturesThatWait(t *testing.T) {
+	p := making(t, `echo x >> "$0.runs"; while [ ! -e "$0.go" ]; do sleep 0.01; done`)
+	for id := range 50 {
+		p.want(&notice{ID: uint32(id), Name: "Slow"}, drawing{sources: []string{"/slow"}})
+	}
+	if len(p.jobs) > maxWaitingOne {
+		t.Errorf("one program has %d waiting", len(p.jobs))
+	}
+	p.want(&notice{ID: 99, Name: "Mail"}, drawing{sources: []string{"/face"}})
+	p.lock.Lock()
+	if p.of["Mail"] != 1 {
+		t.Error("there is no room for another program")
+	}
+	p.lock.Unlock()
+	os.WriteFile(p.reader[0]+".go", nil, 0o600)
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		p.lock.Lock()
+		left := len(p.of)
+		p.lock.Unlock()
+		if left == 0 {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("what is done still counts")
+		}
+	}
+	if runs, _ := os.ReadFile(p.reader[0] + ".runs"); strings.Count(string(runs), "x") != maxWaitingOne+1 {
+		t.Errorf("read %d times", strings.Count(string(runs), "x"))
+	}
+}
+
+func TestDrop(t *testing.T) {
+	p := making(t, "")
+	name, err := p.write((&points{width: 1, height: 1, stride: 4, channels: 4, data: []byte("rgba")}).smaller())
+	os.WriteFile(filepath.Join(p.folder, "letter.txt"), nil, 0o600)
+	p.drop(name)
+	p.drop("letter.txt")
+	if left, _ := os.ReadDir(p.folder); err != nil || len(left) != 1 || left[0].Name() != "letter.txt" {
+		t.Errorf("%v, %v", left, err)
+	}
+}

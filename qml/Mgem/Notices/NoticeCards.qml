@@ -93,9 +93,11 @@ Item {
         property var notice: null
         readonly property var now: cards.stack.entries.find(entry => entry.notice.id === number)?.notice ?? null
         property double since: Date.now()
+        // The same for the place alone. A program can change its notice all the time.
+        property double placed: Date.now()
 
-        function when(act: var) {
-            if (Date.now() - since >= cards.settling)
+        function when(start: double, act: var) {
+            if (Date.now() - start >= cards.settling)
                 act();
         }
 
@@ -106,10 +108,19 @@ Item {
                 since = Date.now();
             notice = now;
         }
-        onYChanged: since = Date.now()
+        onYChanged: since = placed = Date.now()
+
+        // Under the pointer it only grows, or the cards below would go up and down with each change.
+        readonly property real needed: card.item?.height ?? 0
+        property real kept: 0
+        onNeededChanged: kept = cards.touched ? Math.max(kept, needed) : needed
+        Connections {
+            target: cards
+            function onTouchedChanged() { place.kept = place.needed; }
+        }
 
         width: cards.width
-        height: card.item?.height ?? 0
+        height: Math.max(kept, needed)
 
         Loader {
             id: card
@@ -130,9 +141,10 @@ Item {
                     objectName: "notice" + place.index
                     notice: place.notice
                     pixels: cards.pixels
-                    onActed: action => place.when(() => cards.acted(notice, action))
-                    onClicked: place.when(() => cards.clicked(notice))
-                    onClosed: place.when(() => cards.closed(notice))
+                    onActed: action => place.when(place.since, () => cards.acted(notice, action))
+                    onClicked: place.when(place.since, () => cards.clicked(notice))
+                    // Whatever it says by now, it can be put away.
+                    onClosed: place.when(place.placed, () => cards.closed(notice))
                 }
             }
         }

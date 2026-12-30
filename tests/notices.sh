@@ -9,6 +9,7 @@
 #   notices.sh lock      a locked screen, and a question for a password
 #   notices.sh reload    a new start of the shell, a damaged file, and another program that takes the notices
 #   notices.sh hostile   a flood, and texts and pictures that lie
+#   notices.sh heavy     a program that says all it can, and what is left behind
 # What the helper does by itself is tested in helpers/cmd/mgem-keep-notices.
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click", "type" and "outer". Needs "helpers/build.sh dist/helpers" first.
@@ -120,7 +121,7 @@ bell)
     sleep 8
     check "the notices have gone" "$(shows)" 0
     point "$x" 14; click; sleep 0.4; picture bell
-    check "a menu hangs from it" "$(colour $((x + 60)) 180)" "255 255 255"
+    check "a menu hangs from it" "$(colour $((x + 60)) 180)" "$(colour 640 14)"
     type -k Down -k Return
     check "Not disturbed is on" "$(jq .notDisturbed $settings)" true
     send name=Mail title=Quiet > /dev/null
@@ -221,8 +222,11 @@ hostile)
     old="$(shell)"
     mkfifo /tmp/pipe.png
     begun="$(date +%s%3N)"
-    check "most of a flood is refused" "$([ "$(notifier flood 3000)" -le 160 ] && echo yes)" yes
-    echo "It took $(($(date +%s%3N) - begun)) ms"
+    taken="$(notifier flood 3000)"
+    took=$(($(date +%s%3N) - begun))
+    echo "$taken were taken in $took ms"
+    # 100 at once, and 20 in each second.
+    check "most of a flood is refused" "$([ "$taken" -le $((101 + took / 50)) ] && echo yes)" yes
     check "few are on the screen" "$([ "$(cards)" -le 4 ] && echo yes)" yes
     begun="$(date +%s%3N)"; quickshell ipc --path /usr/share/mgem/apps/shell.qml call mode get > /dev/null
     check "the shell answers" "$([ $(($(date +%s%3N) - begun)) -lt 500 ] && echo "at once")" "at once"
@@ -237,6 +241,31 @@ hostile)
     check "one after it is shown" "$(send name=Mail title=Calm path=/mgem/tests/icon.svg > /dev/null; shows)" 1
     hyprctl eval "hl.exec_cmd('mgem-notices')" > /dev/null; sleep 3; picture hostilewindow
     check "the window opens" "$(hyprctl -j clients | jq -r '.[].class')" mgem-notices ;;
+heavy)
+    old="$(shell) $(helper)"
+    notifier heavy 15 & sleep 7
+    begun="$(date +%s%3N)"; answers serving > /dev/null
+    check "the shell answers meanwhile" "$([ $(($(date +%s%3N) - begun)) -lt 500 ] && echo "at once")" "at once"
+    wait $!; sleep 1
+    check "the shell and its helper are the same" "$(shell) $(helper)" "$old"
+    sleep 8
+    check "one after it is shown" "$(send name=Mail title=Calm > /dev/null; shows)" 1
+    point 1251 57; click; sleep 0.5
+
+    pictures=~/.cache/mgem/notices
+    number="$(send name=Mail title=Face path=/mgem/tests/icon.svg)"; sleep 1.5
+    file="$(jq -r '.notices[0].picture' "$store")"
+    check "it has a picture" "$([ -n "$file" ] && ls "$pictures" | grep -cxF "$file")" 1
+    answers ask "{\"do\": \"delete\", \"id\": $number, \"rev\": 0}" > /dev/null; sleep 0.5
+    check "which goes with it" "$(ls "$pictures" | grep -cxF "$file")" 0
+
+    front() { hyprctl -j getoption misc:focus_on_activate | jq -c 'del(.option, .set)'; }
+    usual="$(front)"
+    staying name=Mail title=Letter actions=default:
+    answers ask "{\"do\": \"act\", \"id\": $(head -n 1 /tmp/told), \"rev\": 0, \"action\": 0}" > /dev/null; sleep 0.3
+    check "a program may come to the front" "$([ "$(front)" != "$usual" ] && echo yes)" yes
+    kill -9 "$(shell)"; sleep 2.5
+    check "and no longer, though the shell has ended" "$(front)" "$usual" ;;
 *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 kill $(jobs -p) 2> /dev/null

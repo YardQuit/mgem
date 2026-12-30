@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -23,6 +24,8 @@ const (
 	side = 96
 	// How many pictures wait, and how many names of icons are remembered.
 	maxWaiting, maxNames = 16, 200
+	// maxWaitingOne is how many of these can be of one program, with the one that is being made.
+	maxWaitingOne = 2
 	// After so many new files, those that no notice has any more are looked for.
 	tidyAfter = 100
 	// Seconds that reading one file may take. icons.py ends by itself before that.
@@ -42,6 +45,7 @@ type drawn struct {
 
 type job struct {
 	id, rev uint32
+	program string
 	look    drawing
 }
 
@@ -55,16 +59,22 @@ type pictures struct {
 	done   chan drawn
 	// names has the PNG for each name in the icon theme that was read. Only the worker uses it.
 	names map[string]string
+
+	lock sync.Mutex
+	// of has how many each program has waiting.
+	of map[string]int
 }
 
 func newPictures(folder, script string) *pictures {
 	p := &pictures{
 		folder: folder, reader: []string{"/usr/bin/python3", "-I", "-X", "utf8", script, folder, "files"},
 		jobs: make(chan job, maxWaiting), done: make(chan drawn, maxWaiting), names: map[string]string{},
+		of: map[string]int{},
 	}
 	go func() {
 		for one := range p.jobs {
 			picture, themed := p.make(one.look)
+			p.count(one.program, -1)
 			if picture != "" {
 				p.done <- drawn{one.id, one.rev, picture, themed}
 			}
@@ -73,15 +83,39 @@ func newPictures(folder, script string) *pictures {
 	return p
 }
 
-// want has the picture of a notice made. When too many wait it goes without.
+// count adds to what a program has waiting, and returns whether that is within its share.
+func (p *pictures) count(program string, more int) bool {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	p.of[program] += more
+	fits := p.of[program] <= maxWaitingOne
+	if p.of[program] == 0 {
+		delete(p.of, program)
+	}
+	return fits
+}
+
+// drop deletes one of the PNGs.
+func (p *pictures) drop(name string) {
+	if pictureName.MatchString(name) {
+		os.Remove(filepath.Join(p.folder, name))
+	}
+}
+
+// want has the picture of a notice made. When too many wait, of all or of its program, it goes without.
 func (p *pictures) want(n *notice, look drawing) {
 	if look.points == nil && len(look.sources) == 0 {
 		return
 	}
-	select {
-	case p.jobs <- job{n.ID, n.Rev, look}:
-	default:
+	program := n.program()
+	if p.count(program, 1) {
+		select {
+		case p.jobs <- job{n.ID, n.Rev, program, look}:
+			return
+		default:
+		}
 	}
+	p.count(program, -1)
 }
 
 func (p *pictures) make(look drawing) (picture string, themed bool) {

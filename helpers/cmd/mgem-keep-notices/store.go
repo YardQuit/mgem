@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
@@ -11,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -110,23 +110,22 @@ func (s *store) save(bus string) error {
 			found.Notices = append(found.Notices, n)
 		}
 	}
-	var data bytes.Buffer
-	form := json.NewEncoder(&data)
-	form.SetEscapeHTML(false)
-	if err := form.Encode(found); err != nil {
+	data, err := form(found)
+	if err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return err
 	}
-	return replace(s.path, data.Bytes())
+	return replace(s.path, data)
 }
 
 // replace puts a file with mode 600 in the place of the one at path, once all of it is on the
 // disk.
 func replace(path string, data []byte) error {
 	// It is made anew with that mode, under a name that nobody else has.
-	file, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*.part")
+	before, after := partOf(path)
+	file, err := os.CreateTemp(filepath.Dir(path), before+"*"+after)
 	if err != nil {
 		return err
 	}
@@ -144,6 +143,21 @@ func replace(path string, data []byte) error {
 		os.Remove(file.Name())
 	}
 	return err
+}
+
+// partOf returns how the name of a file that is to take the place of the one at path begins and ends.
+func partOf(path string) (string, string) { return "." + filepath.Base(path) + "-", ".part" }
+
+// clearParts deletes what replace has left beside the file at path when it was cut off. Nobody else
+// may be writing the file.
+func clearParts(path string) {
+	before, after := partOf(path)
+	entries, _ := os.ReadDir(filepath.Dir(path))
+	for _, entry := range entries {
+		if name := entry.Name(); strings.HasPrefix(name, before) && strings.HasSuffix(name, after) {
+			os.Remove(filepath.Join(filepath.Dir(path), name))
+		}
+	}
 }
 
 // find returns the notice with this number, or nil.

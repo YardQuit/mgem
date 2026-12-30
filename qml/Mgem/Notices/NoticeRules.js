@@ -73,8 +73,8 @@ function told(line) {
         return { serving: found.serving };
     if (isNumber(found.unread))
         return { unread: found.unread, latest: notices(found.latest, 5) };
-    if (isNumber(found.gone))
-        return { gone: found.gone };
+    if (Array.isArray(found.gone))
+        return { gone: found.gone.filter(isNumber) };
     const shown = notice(found.show);
     return shown ? { show: shown, comes: found.comes === true, passing: found.passing === true } : {};
 }

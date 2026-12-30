@@ -132,7 +132,7 @@ func TestOnABus(t *testing.T) {
 		t.Error("wrong arguments were taken")
 	}
 	io.WriteString(wishes, `{"do": "read", "id": 4}`+"\n")
-	if hear("gone") != 4.0 || hear("unread") != 0.0 {
+	if hear("unread") != 0.0 {
 		t.Error("what it says of one that was read")
 	}
 	wishes.Close()

@@ -44,11 +44,18 @@ Scope {
         }
     }
 
+    // Whether a critical one has come since there was none at all. It does not change back before that, or a notice
+    // that is critical by turns would have the window made anew all the time, and no click would count.
+    property bool over: false
+    readonly property bool none: shown.entries.length === 0
+    readonly property bool critical: shown.entries.some(entry => entry.notice.critical)
+    onCriticalChanged: if (critical) over = true
+    onNoneChanged: if (none) over = false
+
     // Made each time, so that it comes on the screen in use. It is made anew for a critical one too: a window that is
     // under one that fills the screen is not drawn, and could not change its layer.
     Variants {
-        model: shown.entries.length === 0 || shown.hidden || shown.locked ? []
-            : [shown.entries.some(entry => entry.notice.critical)]
+        model: none || shown.hidden || shown.locked ? [] : [over]
 
         PanelWindow {
             id: win

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"time"
 
 	"mgem/helpers/internal/dbus"
@@ -32,6 +33,10 @@ const (
 	maxLatest, maxBack  = 5, 4
 	maxHeld, maxHeldOne = 16, 4
 )
+
+// putAway is how long a notice that was put away stays off the screen when the program replaces it. It
+// begins anew with each, so one that goes on without an end does not come back.
+const putAway = 10 * time.Second
 
 // introspection is what a program is told that asks what can be called here.
 const introspection = `<node><interface name="org.freedesktop.Notifications">
@@ -91,6 +96,7 @@ type keeper struct {
 	store    store
 	pictures interface {
 		want(*notice, drawing)
+		drop(string)
 		tidy(map[string]bool, time.Time)
 	}
 	proc string
@@ -109,23 +115,33 @@ type keeper struct {
 	each, all, shown *meter
 	drawn            int
 
-	// untold is whether the shell does not know yet how things are, and unsaved whether the file
-	// does not.
-	untold, unsaved bool
+	screen screen
+	// away has when each notice was put away, or replaced after that.
+	away map[mark]time.Time
+
+	// recount is whether the shell does not know yet how many are unread, and unsaved whether the
+	// file does not have all.
+	recount, unsaved bool
+}
+
+// mark is the number of a notice of one program.
+type mark struct {
+	program string
+	id      uint32
 }
 
 func newKeeper(bus connection, busID string, out io.Writer, path string) *keeper {
 	return &keeper{
 		bus: bus, busID: busID, out: out, store: store{path: path}, proc: "/proc", now: time.Now,
 		senders: map[string]*sender{}, answers: map[uint32]func(*dbus.Message){},
+		screen: newScreen(), away: map[mark]time.Time{},
 		each: newMeter(30, 5), all: newMeter(100, 20), shown: newMeter(6, 0.5),
 	}
 }
 
 func (k *keeper) say(what any) {
-	line, err := json.Marshal(what)
-	if err == nil {
-		k.out.Write(append(line, '\n'))
+	if line, err := form(what); err == nil {
+		k.out.Write(line)
 	}
 }
 
@@ -183,6 +199,7 @@ func (k *keeper) begin() {
 		return
 	}
 	k.serving = true
+	clearParts(k.store.path)
 	if err := k.store.load(k.busID, k.now()); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 	}
@@ -191,9 +208,9 @@ func (k *keeper) begin() {
 	back := 0
 	asked := map[string]bool{}
 	for _, n := range k.store.list {
-		if n.Critical && n.Unread && n.Open && k.rules.of(n.program()) == "" && back < maxBack {
+		if n.Critical && n.Unread && n.Open && k.shows(n) && back < maxBack {
 			back++
-			k.show(n, true)
+			k.screen.show(n.ID, true)
 		}
 		if name := n.Sender; name != "" && !asked[name] {
 			asked[name] = true
@@ -214,25 +231,47 @@ func (k *keeper) end() {
 		return
 	}
 	k.save()
-	k.serving, k.store.list = false, nil
+	k.serving, k.store.list, k.screen = false, nil, newScreen()
 	k.say(map[string]bool{"serving": false})
 }
 
-// changed has the shell told and the file written, by settle.
-func (k *keeper) changed() { k.untold, k.unsaved = true, true }
+// changed has the shell told and the file written, by the loop in main.go.
+func (k *keeper) changed() { k.recount, k.unsaved = true, true }
 
-// tell says how many are unread, and which came last.
+// untold is whether there is something that the shell does not know yet.
+func (k *keeper) untold() bool {
+	return k.recount || len(k.screen.waiting) > 0 || len(k.screen.gone) > 0
+}
+
+// tell says what has changed for the shell, or the first part of it: which notices are off the
+// screen and on it, how many are unread, and which of these came last. Whatever programs do, a call
+// says no more than some tens of thousands of letters. So how often it is called is the limit for all
+// that the shell has to read.
 func (k *keeper) tell() {
-	k.untold = false
 	if !k.serving {
+		k.recount = false
 		return
 	}
-	count, latest := 0, []*notice{}
+	if len(k.screen.gone) > 0 {
+		k.say(map[string]any{"gone": k.screen.gone})
+		k.screen.gone = nil
+	}
+	ids, comes := k.screen.next()
+	for i, id := range ids {
+		if n := k.store.find(id); n != nil {
+			k.say(map[string]any{"show": n.seen(), "comes": comes[i], "passing": n.passing})
+		}
+	}
+	if !k.recount {
+		return
+	}
+	k.recount = false
+	count, latest := 0, []brief{}
 	for _, n := range k.store.list {
 		if n.Unread && !n.passing {
 			count++
 			if len(latest) < maxLatest {
-				latest = append(latest, n)
+				latest = append(latest, n.brief())
 			}
 		}
 	}
@@ -256,6 +295,11 @@ func (k *keeper) tidy() {
 	if gone := k.store.shorten(k.now()); len(gone) > 0 {
 		k.closeAll(gone)
 		k.changed()
+	}
+	for one, when := range k.away {
+		if k.now().Sub(when) > putAway {
+			delete(k.away, one)
+		}
 	}
 	used := map[string]bool{}
 	for _, n := range k.store.list {
@@ -358,14 +402,14 @@ func (k *keeper) do(m *dbus.Message, from *sender) {
 		k.notify(m, from)
 		return
 	}
-	// It is no error for a program to close what is closed.
-	if n := k.store.find(m.Body[0].(uint32)); n != nil &&
+	// It is no error for a program to close what is closed, and nothing comes of it.
+	if n := k.store.find(m.Body[0].(uint32)); n != nil && n.Open &&
 		(n.Sender == m.Sender || from.found && n.App == from.app) {
 		k.close(n, withdrawn)
 		if n.passing {
-			k.store.remove(n)
+			k.remove(n)
 		}
-		k.gone(n)
+		k.screen.drop(n.ID)
 		k.changed()
 	}
 	k.answer(m.Reply())
@@ -391,9 +435,9 @@ func (k *keeper) notify(m *dbus.Message, from *sender) {
 		// Some scripts choose a number themselves and always use that.
 		case before == nil:
 			n.ID = replaced
-		case before.Sender == m.Sender, before.App == n.App && before.Name == n.Name && n.Name != "":
+		case before.Sender == m.Sender, before.App == n.App && before.program() == n.program() && n.program() != "":
 			n.ID, n.Rev = replaced, before.Rev+1
-			k.store.remove(before)
+			k.remove(before)
 			if before.Sender != "" && before.Sender != m.Sender {
 				k.close(before, dismissed)
 			}
@@ -403,10 +447,15 @@ func (k *keeper) notify(m *dbus.Message, from *sender) {
 		n.ID = k.store.free()
 	}
 	k.answer(m.Reply(n.ID))
-	onScreen := choice != "keep" && (n.Critical || !k.rules.Quiet)
+	onScreen := k.shows(n) && (n.Critical || !k.rules.Quiet)
+	this := mark{n.program(), n.ID}
+	if when, is := k.away[this]; is && k.now().Sub(when) < putAway {
+		k.away[this] = k.now()
+		onScreen = false
+	}
 	if choice == "never" || n.passing && !onScreen {
 		k.close(n, expired)
-		k.gone(n)
+		k.screen.drop(n.ID)
 		k.changed()
 		return
 	}
@@ -414,20 +463,34 @@ func (k *keeper) notify(m *dbus.Message, from *sender) {
 	k.changed()
 	if onScreen {
 		// Of one that changes all the time, or a program that says much, not all come.
-		k.show(n, k.shown.passes(n.program(), k.now()))
+		k.screen.show(n.ID, k.shown.passes(n.program(), k.now()))
 	} else {
-		k.gone(n)
+		k.screen.drop(n.ID)
 	}
 	k.pictures.want(n, look)
 }
 
-// show has a notice on the screen. One that is not to come there is changed if it is there.
-func (k *keeper) show(n *notice, comes bool) {
-	k.say(map[string]any{"show": n, "comes": comes, "passing": n.passing})
+// shows is whether notices of a program come on the screen at all. Those of one that could not be
+// found do not, critical or not: it could be one that the person has refused, and there is no name
+// to refuse it by.
+func (k *keeper) shows(n *notice) bool {
+	choice := k.rules.of(n.program())
+	return n.program() != "" && choice != "keep" && choice != "never"
 }
 
-// gone has a notice taken off the screen.
-func (k *keeper) gone(n *notice) { k.say(map[string]any{"gone": n.ID}) }
+// remove takes a notice out of the list, with its picture.
+func (k *keeper) remove(n *notice) {
+	k.store.remove(n)
+	k.dropPicture(n.Picture, n.Themed)
+}
+
+// dropPicture deletes a picture that no notice has any more. That of an icon is of nobody, and stays
+// for the next notice until all is tidied.
+func (k *keeper) dropPicture(name string, themed bool) {
+	if name != "" && !themed && !slices.ContainsFunc(k.store.list, func(n *notice) bool { return n.Picture == name }) {
+		k.pictures.drop(name)
+	}
+}
 
 // close tells the program that nothing will come of a notice any more.
 func (k *keeper) close(n *notice, why uint32) {
@@ -441,7 +504,8 @@ func (k *keeper) close(n *notice, why uint32) {
 func (k *keeper) closeAll(gone []*notice) {
 	for _, n := range gone {
 		k.close(n, expired)
-		k.gone(n)
+		k.screen.drop(n.ID)
+		k.dropPicture(n.Picture, n.Themed)
 	}
 }
 
@@ -460,10 +524,11 @@ func (k *keeper) picture(found drawn) {
 	}
 	n := k.store.find(found.id)
 	if n == nil || n.Rev != found.rev {
+		k.dropPicture(found.picture, found.themed)
 		return
 	}
 	n.Picture, n.Themed = found.picture, found.themed
-	k.show(n, false)
+	k.screen.show(n.ID, false)
 	k.changed()
 }
 
@@ -503,15 +568,20 @@ func (k *keeper) asked(line string) {
 		for _, n := range k.store.list {
 			if n.Unread && !n.passing {
 				n.Unread = false
-				k.gone(n)
+				k.screen.drop(n.ID)
 			}
 		}
 		k.changed()
 		return
 	}
 	n := k.store.find(w.ID)
-	// Another text may have taken its place since it was seen.
-	if n == nil || n.Rev != w.Rev {
+	if n == nil && w.ID != 0 {
+		// Whoever asks still has it.
+		k.screen.gone = append(k.screen.gone, w.ID)
+		return
+	}
+	// Another text may have taken its place since it was seen. Putting that away does no harm.
+	if n == nil || n.Rev != w.Rev && w.Do != "away" {
 		return
 	}
 	switch w.Do {
@@ -526,6 +596,7 @@ func (k *keeper) asked(line string) {
 		}
 	case "away":
 		n.Unread = false
+		k.away[mark{n.program(), n.ID}] = k.now()
 		k.close(n, dismissed)
 	case "over":
 		if !n.passing {
@@ -535,14 +606,19 @@ func (k *keeper) asked(line string) {
 	case "read":
 		n.Unread = false
 	case "delete":
+		k.away[mark{n.program(), n.ID}] = k.now()
 		k.close(n, dismissed)
-		k.store.remove(n)
+		k.remove(n)
 	default:
 		return
 	}
-	if n.passing && n.Sender == "" {
-		k.store.remove(n)
+	k.screen.drop(n.ID)
+	if n.passing {
+		// It is not in the file, nor among the unread ones.
+		if !n.Open {
+			k.remove(n)
+		}
+		return
 	}
-	k.gone(n)
 	k.changed()
 }

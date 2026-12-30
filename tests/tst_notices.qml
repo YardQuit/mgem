@@ -23,10 +23,10 @@ Item {
 
         function test_what_the_helper_says() {
             compare(NoticeRules.told('{"serving": true}').serving, true);
-            compare(NoticeRules.told('{"gone": 4294967295}').gone, 4294967295);
+            compare(NoticeRules.told('{"gone": [4294967295, -1, "2"]}').gone, [4294967295]);
             const told = NoticeRules.told('{"unread": 2, "latest": [{"id": 1, "rev": 0, "time": 5}, null, {"id": 0}, 7]}');
             compare([told.unread, told.latest.length], [2, 1]);
-            for (const line of ["", "x", "[]", "null", "5", '{"show": {"id": 1}}', '{"gone": -1}', '{"unread": "2"}'])
+            for (const line of ["", "x", "[]", "null", "5", '{"show": {"id": 1}}', '{"gone": 1}', '{"unread": "2"}'])
                 compare(NoticeRules.told(line), {}, line);
         }
 
@@ -154,6 +154,28 @@ Item {
             stack.take(scene.notice(1, { rev: 1 }), true, false);
             mouseClick(card(0), 100, 5);
             compare(scene.log, [], "nor another text in its place");
+        }
+
+        function test_putting_away_one_that_changes_all_the_time() {
+            stack.take(scene.notice(1, { name: "Power", critical: true }), true, false);
+            stack.take(scene.notice(2, {}), true, false);
+            // The pointer is on the lower one, the one above has another height each time, and both are replaced.
+            mouseMove(card(1), 50, 20);
+            mouseMove(card(1), 60, 20);
+            for (let rev = 1; rev <= 12; rev++) {
+                stack.take(scene.notice(1, { rev: rev, critical: true, text: rev % 2 ? "a\nb\nc" : "" }), true, false);
+                stack.take(scene.notice(2, { rev: rev, text: rev % 2 ? "" : "a\nb" }), true, false);
+                wait(100);
+            }
+            mouseClick(card(1), 60, 5);
+            compare(scene.log, [], "a click on what has just changed does nothing");
+            mouseClick(findChild(card(1), "close"));
+            compare(scene.log, ["close 1"]);
+            mouseClick(findChild(card(0), "close"));
+            compare(scene.log, ["close 1", "close 2"]);
+            mouseMove(scene, 10, 10);
+            stack.take(scene.notice(1, { rev: 20, critical: true }), true, false);
+            tryVerify(() => card(1).parent.parent.y < card(0).height + 20, 1000, "no gap is left");
         }
 
         function test_time() {
@@ -380,6 +402,7 @@ Item {
             view.choose(8);
             const page = findChild(view, "page");
             tryVerify(() => page.low);
+            waitForPolish(view.Window.window);
             const words = findChild(view, "wholeText");
             verify(words.parent.height >= words.height, "the text scrolls with the rest");
             for (const name of ["action0", "action3", "delete", "show-never"]) {

@@ -27,6 +27,9 @@ type made struct {
 	clock   time.Time
 	wanted  []drawing
 	tidied  map[string]bool
+	dropped []string
+	// unread is how many the shell was told of last.
+	unread  any
 	process map[string]uint32
 }
 
@@ -39,6 +42,7 @@ func (b *made) Call(m *dbus.Message) (uint32, error) {
 func (b *made) Send(m *dbus.Message) error { b.sent = append(b.sent, m); return nil }
 
 func (b *made) want(_ *notice, look drawing)           { b.wanted = append(b.wanted, look) }
+func (b *made) drop(name string)                       { b.dropped = append(b.dropped, name) }
 func (b *made) tidy(used map[string]bool, _ time.Time) { b.tidied = used }
 
 // The programs on the made-up bus: two outside a sandbox and an app in one. ":1.9" has gone.
@@ -131,8 +135,11 @@ func (b *made) signals() []string {
 	return found
 }
 
-// lines returns what the shell was told since the last time.
+// lines returns what the shell is told of what has happened since the last time.
 func (b *made) lines() []map[string]any {
+	for range 100 {
+		b.tell()
+	}
 	var found []map[string]any
 	for line := range strings.Lines(b.told.String()) {
 		var one map[string]any
@@ -140,6 +147,9 @@ func (b *made) lines() []map[string]any {
 			b.t.Fatal(err)
 		}
 		found = append(found, one)
+		if count, is := one["unread"]; is {
+			b.unread = count
+		}
 	}
 	b.told.Reset()
 	return found
@@ -151,6 +161,21 @@ func (b *made) comes() []string {
 	for _, line := range b.lines() {
 		if line["comes"] == true {
 			found = append(found, line["show"].(map[string]any)["title"].(string))
+		}
+	}
+	return found
+}
+
+// gone returns the numbers of those that were taken off the screen since the last time.
+func (b *made) gone() []uint32 {
+	found := []uint32{}
+	for _, line := range b.lines() {
+		ids, _ := line["gone"].([]any)
+		if one, is := line["gone"].(float64); is {
+			ids = []any{one}
+		}
+		for _, id := range ids {
+			found = append(found, uint32(id.(float64)))
 		}
 	}
 	return found
@@ -190,8 +215,7 @@ func TestANotice(t *testing.T) {
 	b.same("its time", n.Wait, 5)
 	b.same("its icon", n.Icon, "org.mail")
 	b.same("its actions", n.Actions, []action{{"default", ""}, {"read", "Mark as read"}})
-	b.tell()
-	b.same("the bell", b.lines()[0]["unread"], 1)
+	b.same("the bell", b.unread, 1)
 
 	b.sent = nil
 	b.ask(`{"do": "act", "id": %d, "rev": 1, "action": 1}`, id)
@@ -248,7 +272,7 @@ func TestWithdrawn(t *testing.T) {
 	b.keeper.left(mail)
 	b.lines()
 	b.request(&dbus.Message{Member: "CloseNotification", Signature: "u", Sender: script, Body: []any{short}})
-	b.same("by another program outside a sandbox", len(b.lines()), 1)
+	b.same("by another program outside a sandbox", b.gone(), []uint32{short})
 	b.store.remove(b.store.find(short))
 	b.same("it can still be read", fmt.Sprint(b.titles(), b.store.find(id).Unread, len(b.store.find(id).Actions)),
 		"[Another A letter] true 0")
@@ -299,8 +323,7 @@ func TestTransient(t *testing.T) {
 	b.lines()
 	id := b.notify(mail, "Player", 0, "a song", "", nil, hints{"transient": byte(1)}, -1)
 	b.same("it comes on the screen", b.comes(), []string{"a song"})
-	b.tell()
-	b.same("and not in the bell", b.lines()[0]["unread"], 0)
+	b.same("and not in the bell", b.unread, 0)
 	b.save()
 	data, _ := os.ReadFile(b.store.path)
 	if bytes.Contains(data, []byte("a song")) {
@@ -333,9 +356,8 @@ func TestReadAndDelete(t *testing.T) {
 	b.same("and so does deleting", fmt.Sprint(b.signals(), b.titles()), "[:1.2 NotificationClosed 3 2] [1]")
 	b.simple(mail, "Mail", "4")
 	b.asked(`{"do": "readAll"}`)
-	b.tell()
-	lines := b.lines()
-	b.same("all are read", lines[len(lines)-1]["unread"], 0)
+	b.lines()
+	b.same("all are read", b.unread, 0)
 	for _, line := range []string{"", "x", "[]", "{}", `{"do": "delete"}`, `{"do": 5}`, `{"do": "format", "id": 1}`} {
 		b.asked(line)
 	}
@@ -545,9 +567,143 @@ func TestPicturesOfNotices(t *testing.T) {
 	b.picture(drawn{id: id, rev: 1, picture: name})
 	b.same("not for another text", b.store.find(id).Picture, "")
 	b.picture(drawn{id: id, picture: name, themed: true})
-	lines := b.lines()
-	b.same("it is told of and does not come anew", fmt.Sprint(b.store.find(id).Picture == name, len(lines), lines[0]["comes"]),
-		"true 1 false")
+	b.same("it is told of and does not come anew", fmt.Sprint(b.store.find(id).Picture == name, b.lines()[0]["comes"]),
+		"true false")
 	b.keeper.tidy()
 	b.same("it is in use", b.tidied[name], true)
+}
+
+// What the shell is told in a second stays far below what makes it end the helper.
+func TestTheShellIsToldOnlySoMuch(t *testing.T) {
+	b := makeKeeper(t)
+	b.lines()
+	heavy := strings.Repeat(`"`, maxText)
+	keys := []string{}
+	for range maxActions {
+		keys = append(keys, strings.Repeat("\x01", maxKey), strings.Repeat(`"`, maxAction))
+	}
+	most := 0
+	for i := range 40 {
+		b.clock = b.clock.Add(tellPause)
+		for one := range 30 {
+			id := b.notify(script, fmt.Sprint("Name", i, one), 0, heavy, heavy+"<", keys, hints{"urgency": byte(2)}, -1)
+			b.picture(drawn{id: id, picture: strings.Repeat("a", 64) + "-96x96.png"})
+			b.request(&dbus.Message{Member: "CloseNotification", Signature: "u", Sender: script, Body: []any{id}})
+			b.notify(script, fmt.Sprint("Name", i, one), id, heavy, heavy, keys, nil, -1)
+		}
+		b.tell()
+		most = max(most, b.told.Len())
+		b.told.Reset()
+	}
+	// Helper.qml has this number.
+	if second := most * int(time.Second/tellPause); most == 0 || second > 2000000/4 {
+		t.Errorf("%d letters in a second", second)
+	}
+}
+
+func TestClosedOnce(t *testing.T) {
+	b := makeKeeper(t)
+	id := b.simple(mail, "Mail", "a letter")
+	b.lines()
+	for range 1000 {
+		b.request(&dbus.Message{Member: "CloseNotification", Signature: "u", Sender: mail, Body: []any{id}})
+	}
+	b.same("the shell hears of it once", b.gone(), []uint32{id})
+	b.unsaved = false
+	b.request(&dbus.Message{Member: "CloseNotification", Signature: "u", Sender: mail, Body: []any{id}})
+	b.same("and nothing is written again", b.unsaved, false)
+}
+
+func TestPutAway(t *testing.T) {
+	b := makeKeeper(t)
+	critical := hints{"urgency": byte(2)}
+	id := b.notify(boxed, "", 0, "1", "", nil, critical, -1)
+	b.notify(boxed, "", id, "2", "", nil, critical, -1)
+	b.lines()
+	b.ask(`{"do": "away", "id": %d, "rev": 0}`, id)
+	b.same("also when another text came meanwhile", b.gone(), []uint32{id})
+	for i := range 100 {
+		b.clock = b.clock.Add(putAway / 2)
+		b.same("it is taken", b.notify(boxed, fmt.Sprint("Name", i), id, fmt.Sprint(i), "", nil, critical, -1), id)
+	}
+	b.same("one that goes on does not come back", b.comes(), []string{})
+	b.same("but is in the bell", b.unread, 1)
+	b.request(&dbus.Message{Member: "CloseNotification", Signature: "u", Sender: boxed, Body: []any{id}})
+	b.notify(boxed, "", id, "closed before", "", nil, critical, -1)
+	b.same("nor when the program closes it itself", b.comes(), []string{})
+	b.ask(`{"do": "delete", "id": %d, "rev": 0}`, id)
+	b.simple(boxed, "", "another")
+	b.same("others come", b.comes(), []string{"another"})
+	b.clock = b.clock.Add(putAway + time.Second)
+	b.notify(boxed, "", id, "later", "", nil, critical, -1)
+	b.same("and later that one", b.comes(), []string{"later"})
+	b.clock = b.clock.Add(putAway + time.Second)
+	b.keeper.tidy()
+	b.same("none is remembered", len(b.away), 0)
+}
+
+func TestOneThatCannotBeFoundIsNotShown(t *testing.T) {
+	b := makeKeeper(t)
+	b.lines()
+	b.notify(away, "Mail", 0, "urgent", "", nil, hints{"urgency": byte(2)}, -1)
+	b.same("it is kept", b.titles(), []string{"urgent"})
+	b.same("and not shown", b.comes(), []string{})
+	b.again("one")
+	b.same("nor after a new start", b.comes(), []string{})
+	// As notify-send does: it waits for the answer, and ends.
+	b.simple(mail, "Mail", "a letter")
+	b.keeper.left(mail)
+	b.same("one that has gone after the answer is", b.comes(), []string{"a letter"})
+}
+
+func TestWhatTheShellHasAndWeHaveNot(t *testing.T) {
+	b := makeKeeper(t)
+	b.lines()
+	b.asked(`{"do": "away", "id": 99, "rev": 3}`)
+	b.same("it is taken off the screen", b.gone(), []uint32{99})
+	b.asked(`{"do": "away"}`)
+	b.same("no number is nothing", b.gone(), []uint32{})
+}
+
+func TestPicturesGoWithTheirNotice(t *testing.T) {
+	b := makeKeeper(t)
+	face, icon := strings.Repeat("a", 64)+"-48x48.png", strings.Repeat("b", 64)+"-48x48.png"
+	one, two := b.simple(mail, "Mail", "1"), b.simple(mail, "Mail", "2")
+	b.picture(drawn{id: one, picture: face})
+	b.picture(drawn{id: two, picture: face})
+	b.ask(`{"do": "delete", "id": %d}`, one)
+	b.same("not as long as another has it", b.dropped, []string{})
+	b.notify(mail, "Mail", two, "2", "", nil, nil, -1)
+	b.same("with the last", b.dropped, []string{face})
+	b.picture(drawn{id: two, picture: face})
+	b.same("nor is one kept that comes too late", b.dropped, []string{face, face})
+	three := b.simple(mail, "Mail", "3")
+	b.picture(drawn{id: three, picture: icon, themed: true})
+	b.ask(`{"do": "delete", "id": %d}`, three)
+	b.same("an icon is of nobody", b.dropped, []string{face, face})
+}
+
+func TestWhatWasLeftHalfWritten(t *testing.T) {
+	b := makeKeeper(t)
+	b.simple(mail, "Mail", "a letter")
+	b.save()
+	folder := filepath.Dir(b.store.path)
+	b.write(filepath.Join(folder, ".notices.json-123.part"), "a letter")
+	b.write(filepath.Join(folder, ".other.json-123.part"), "x")
+	b.again("one")
+	left, _ := os.ReadDir(folder)
+	b.same("only that of others is there", fmt.Sprint(len(left), left[0].Name()), "2.other.json-123.part")
+}
+
+// The desktop portal of GTK sends for apps in a sandbox: it gives no name, and the id of the app as
+// its desktop entry.
+func TestThePortal(t *testing.T) {
+	b := makeKeeper(t)
+	app := "org.example." + strings.Repeat("a", 60)
+	b.ask(`{"do": "rules", "programs": [{"name": "%s", "show": "never"}]}`, app)
+	b.lines()
+	b.notify(mail, "", 0, "refused", "", nil, hints{"desktop-entry": app, "urgency": byte(2)}, -1)
+	b.same("a choice for the app counts", fmt.Sprint(b.comes(), b.titles()), "[] []")
+	b.notify(mail, "", 0, "of another", "", nil, hints{"desktop-entry": "org.b"}, -1)
+	b.same("and not for others", b.comes(), []string{"of another"})
 }

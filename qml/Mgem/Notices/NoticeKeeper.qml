@@ -48,7 +48,7 @@ Scope {
         } else if (told.show)
             shown(told.show, told.comes, told.passing);
         else if (told.gone !== undefined)
-            gone(told.gone);
+            told.gone.forEach(id => gone(id));
     }
 
     AppNames {}

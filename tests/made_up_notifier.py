@@ -6,12 +6,14 @@
     made_up_notifier.py close NUMBER             withdraws one
     made_up_notifier.py flood COUNT              sends so many and prints how many were taken
     made_up_notifier.py hostile                  sends what no program should
+    made_up_notifier.py heavy SECONDS            sends and withdraws as much and as fast as it can
     made_up_notifier.py name SECONDS             takes the service itself and prints how many notices came
 
 NAME is one of name, title, text, icon, replaces, wait, urgency, transient, resident, path, entry and actions, whose
 value is "key:text,key:text".
 """
 import sys
+import time
 
 from gi.repository import Gio, GLib
 
@@ -102,6 +104,28 @@ def hostile():
             print(Gio.DBusError.get_remote_error(error))
 
 
+def heavy(seconds):
+    """Says as much as it can to whoever shows notices, and waits for no answer."""
+    actions = [text for i in range(4) for text in ("\x01" * 190 + str(i), '"' * 40)]
+    given = GLib.Variant("(susssasa{sv}i)", ("Heavy", 0, "", "<" * 200, "<" * 2000, actions, {}, -1))
+    end = time.monotonic() + float(seconds)
+    after = 0
+    while time.monotonic() < end:
+        if time.monotonic() > after:
+            after = time.monotonic() + 0.03
+            cast("Notify", given)
+        for _ in range(200):
+            cast("CloseNotification", GLib.Variant("(u)", (1,)))
+        bus.flush_sync()
+
+
+def cast(method, values):
+    message = Gio.DBusMessage.new_method_call(SERVICE, PATH, SERVICE, method)
+    message.set_body(values)
+    message.set_flags(Gio.DBusMessageFlags.NO_REPLY_EXPECTED)
+    bus.send_message(message, Gio.DBusSendMessageFlags.NONE)
+
+
 def name(seconds):
     interface = Gio.DBusNodeInfo.new_for_xml(f"""<node><interface name='{SERVICE}'><method name='Notify'>
         <arg type='s' direction='in'/><arg type='u' direction='in'/>
@@ -120,5 +144,5 @@ def name(seconds):
     print(len(came))
 
 
-{"send": send, "flood": flood, "hostile": hostile, "name": name,
+{"send": send, "flood": flood, "hostile": hostile, "heavy": heavy, "name": name,
  "close": lambda number: call("CloseNotification", GLib.Variant("(u)", (int(number),)))}[sys.argv[1]](*sys.argv[2:])

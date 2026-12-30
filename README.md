@@ -668,9 +668,13 @@ under the bell.
 
 The text is shown as it is: markup does nothing, and no address is opened or fetched. Texts are cut
 to a length, a picture is made small and one from a file is read in a sandbox, and a program that
-sends very many is refused for a while. An app from Flatpak is known by its id and shown by the name
-in its .desktop file. Any other program can call itself what it likes, so a name and a picture are no
-proof of who sent a notice. Do not type a password because a notice asks for it.
+sends very many is refused for a while. A notice that you put away stays off the screen while its
+program goes on changing it, and what it says is under the bell.
+
+An app from Flatpak is known by its id, also when it sends through the desktop portal, and shown by the
+name in its .desktop file. "Never" holds for both ways. A program that has ended before MGEM could see
+what it was is kept as "Unknown program" and not shown. Any other program can call itself what it likes,
+so a name and a picture are no proof of who sent a notice. Do not type a password because a notice asks for it.
 
 The program behind this is `mgem-keep-notices`, from the package `mgem-helpers`, which `mgem-shell`
 starts. It is written in Go with Go's own library alone. It answers for the D-Bus name

@@ -118,7 +118,9 @@ func read(call *dbus.Message, from identity, now time.Time) (*notice, drawing) {
 		Critical: number(hints["urgency"]) == 2, Resident: number(hints["resident"]) == 1,
 		Actions: actions(call.Body[5].([]string)), passing: number(hints["transient"]) == 1,
 	}
-	for _, name := range []string{clean(entry, maxName, 1), from.file} {
+	// The desktop portal gives no name, and has the id of the app here. A choice for that app is kept under
+	// the same id, so it has to be whole.
+	for _, name := range []string{clean(entry, maxApp, 1), from.file} {
 		if n.Name == "" {
 			n.Name = name
 		}

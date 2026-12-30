@@ -18,12 +18,11 @@ QtObject {
 
     /*!
         Returns the name of the program. An app in a sandbox has that of its .desktop file, whatever it calls itself.
-        Any other says itself what it is called.
+        Any other says itself what it is called, or gives an id with such a file, as the portal does for an app.
     */
     function nameOf(notice: var): string {
-        if (notice.app === "")
-            return notice.name || qsTr("Unknown program");
-        return Rules.cut(Listing.shown(appName(notice.app) || notice.app), 40);
+        const id = Rules.programOf(notice);
+        return id === "" ? qsTr("Unknown program") : Rules.cut(Listing.shown(appName(id) || id), 40);
     }
 
     /*! Returns the name of our own drawing for it, which stands in for a picture that cannot be read too. */
