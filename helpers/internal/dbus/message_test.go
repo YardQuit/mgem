@@ -31,8 +31,9 @@ func TestRoundTrip(t *testing.T) {
 		sample(),
 		{Type: MethodReturn, Serial: 1, replySerial: 9},
 		{Type: Error, Serial: 2, replySerial: 9, ErrorName: "a.b.C", Body: []any{"no, räksmörgås"}},
+		{Type: MethodReturn, Serial: 3, Body: []any{"before", []string{"a", "", "bcdef"}, uint32(1)}},
 	} {
-		got, err := readMessage(bytes.NewReader(marshalled(t, m)))
+		got, err := readMessage(bytes.NewReader(marshalled(t, m)), maxBody, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -59,7 +60,7 @@ func TestBytesOfHello(t *testing.T) {
 func TestBigEndian(t *testing.T) {
 	data := "B\x02\x00\x01\x00\x00\x00\x04\x00\x00\x00\x01\x00\x00\x00\x0f" +
 		"\x05\x01u\x00\x00\x00\x00\x05" + "\x08\x01g\x00\x01u\x00\x00" + "\x00\x00\x00\x2a"
-	m, err := readMessage(strings.NewReader(data))
+	m, err := readMessage(strings.NewReader(data), maxBody, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +107,7 @@ func after(data []byte) (*Message, error) {
 	if err != nil {
 		return nil, err
 	}
-	return readMessage(bytes.NewReader(append(bytes.Clone(data), next...)))
+	return readMessage(bytes.NewReader(append(bytes.Clone(data), next...)), maxBody, nil)
 }
 
 var (
@@ -257,12 +258,12 @@ func TestStreamCannotBeFollowed(t *testing.T) {
 		"both lengths at most": long(4, 0xffffffff),
 	} {
 		stream := &counted{start: start}
-		if _, err := readMessage(stream); err != errStream || stream.read != 16 {
+		if _, err := readMessage(stream, maxBody, nil); err != errStream || stream.read != 16 {
 			t.Errorf("%s: %v after %d bytes", name, err, stream.read)
 		}
 	}
 	for _, data := range [][]byte{nil, good[:len(good)-1], raw(make([]byte, maxBody+1))[:1000]} {
-		if m, err := readMessage(bytes.NewReader(data)); err == nil {
+		if m, err := readMessage(bytes.NewReader(data), maxBody, nil); err == nil {
 			t.Errorf("cut off, and yet %+v", m)
 		}
 	}
@@ -270,9 +271,9 @@ func TestStreamCannotBeFollowed(t *testing.T) {
 
 func TestOtherTypesAreNotDecoded(t *testing.T) {
 	data := marshalled(t, &Message{Type: Signal, Serial: 1, Body: []any{uint32(1)}})
-	data = bytes.Replace(data, []byte("\x01u\x00"), []byte("\x01i\x00"), 1)
-	m, err := readMessage(bytes.NewReader(data))
-	if err != nil || m.Body != nil || m.Signature != "i" {
+	data = bytes.Replace(data, []byte("\x01u\x00"), []byte("\x01h\x00"), 1)
+	m, err := readMessage(bytes.NewReader(data), maxBody, nil)
+	if err != nil || m.Body != nil || m.Signature != "h" {
 		t.Errorf("got %+v, %v", m, err)
 	}
 }
@@ -303,7 +304,7 @@ func FuzzReadMessage(f *testing.F) {
 	f.Add(raw(nil, path, member, field{11, "(ya{sv})", func(e *encoder) { e.WriteByte(1) }}))
 	f.Add(marshalled(f, &Message{Type: Error, Serial: 1, replySerial: 2, ErrorName: "a.b", Body: []any{"text"}}))
 	f.Fuzz(func(t *testing.T, data []byte) {
-		m, err := readMessage(bytes.NewReader(data))
+		m, err := readMessage(bytes.NewReader(data), maxBody, nil)
 		if err != nil || m.Body == nil {
 			return
 		}
@@ -312,9 +313,78 @@ func FuzzReadMessage(f *testing.F) {
 		if err != nil {
 			t.Fatalf("%+v: %v", m, err)
 		}
-		back, err := readMessage(bytes.NewReader(again))
+		back, err := readMessage(bytes.NewReader(again), maxBody, nil)
 		if len(again) <= maxBody && (err != nil || !reflect.DeepEqual(back.Body, m.Body) || back.Path != m.Path || back.Sender != m.Sender) {
 			t.Fatalf("%+v became %+v, %v", m, back, err)
 		}
 	})
+}
+
+// A call as programs make it to show a notice, put together by the specification.
+func TestTypesOfANotice(t *testing.T) {
+	var body, hints encoder
+	entry := func(name, kind string, value func()) {
+		hints.align(8)
+		hints.string(name)
+		hints.signature(kind)
+		value()
+	}
+	entry("urgency", "y", func() { hints.WriteByte(2) })
+	entry("resident", "b", func() { hints.uint32(1) })
+	entry("deep", "a{sv}", func() { hints.uint32(0); hints.align(8) })
+	entry("far", "x", func() { hints.align(8); hints.Write(make([]byte, 8)) })
+	entry("image-data", "(iiibiiay)", func() {
+		hints.align(8)
+		for _, one := range []uint32{1, 1, 4, 1, 8, 4, 4} {
+			hints.uint32(one)
+		}
+		hints.WriteString("rgba")
+	})
+	body.uint32(0xffffffff)
+	if _, err := body.value([]string{"default", "Open"}); err != nil {
+		t.Fatal(err)
+	}
+	body.uint32(uint32(hints.Len()))
+	body.align(8)
+	// The entries were aligned from a start at a multiple of 8.
+	body.Write(hints.Bytes())
+	m, err := readMessage(bytes.NewReader(raw(body.Bytes(), path, field{fieldSignature, "g",
+		func(e *encoder) { e.signature("iasa{sv}") }})), maxBody, nil)
+	want := []any{int32(-1), []string{"default", "Open"}, Dict{
+		"urgency": byte(2), "resident": true, "deep": nil, "far": nil,
+		"image-data": []any{int32(1), int32(1), int32(4), true, int32(8), int32(4), []byte("rgba")},
+	}}
+	if err != nil || !reflect.DeepEqual(m.Body, want) {
+		t.Errorf("got %#v, %v", m, err)
+	}
+}
+
+func TestArraysThatLie(t *testing.T) {
+	array := func(kind string, length uint32, data string) []byte {
+		var body encoder
+		body.uint32(length)
+		body.WriteString(data)
+		return raw(body.Bytes(), path, field{fieldSignature, "g", func(e *encoder) { e.signature(kind) }})
+	}
+	for name, data := range map[string][]byte{
+		"longer than the message": array("as", 1000, "\x01\x00\x00\x00a\x00"),
+		"longer than any":         array("ay", 0xffffffff, "a"),
+		"ends within a string":    array("as", 5, "\x01\x00\x00\x00a\x00"),
+		"too many items":          array("as", 8*(maxItems+1), strings.Repeat("\x00\x00\x00\x00\x00\x00\x00\x00", maxItems+1)),
+		"a truth that is 2":       array("b", 2, ""),
+	} {
+		if m, err := after(data); err != nil || m.Member != "Next" {
+			t.Errorf("%s: got %+v, %v", name, m, err)
+		}
+	}
+}
+
+// Who made a call that is too large is told, and the next message is read.
+func TestTooLargeIsRefused(t *testing.T) {
+	var refused []*Message
+	data := append(raw(make([]byte, 100), path, member, text(fieldSender, "s", ":1.7")), marshalled(t, sample())...)
+	m, err := readMessage(bytes.NewReader(data), 99, func(m *Message) { refused = append(refused, m) })
+	if err != nil || m.Member != "DisplayPasskey" || len(refused) != 1 || refused[0].Sender != ":1.7" || refused[0].Body != nil {
+		t.Errorf("got %+v, %v, refused %+v", m, err, refused)
+	}
 }

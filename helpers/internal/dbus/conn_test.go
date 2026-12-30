@@ -116,7 +116,7 @@ func answering(t *testing.T) *Conn {
 		io.WriteString(socket, "OK 0123\r\n")
 		in.ReadString('\n') // BEGIN
 		for {
-			call, err := readMessage(in)
+			call, err := readMessage(in, maxBody, nil)
 			if err != nil {
 				return
 			}
@@ -175,4 +175,20 @@ func TestBusThatDoesNotSayWhoHasAName(t *testing.T) {
 	c, bus := piped(t)
 	go io.Copy(io.Discard, bus)
 	within(t, func() error { _, err := c.Owner("org.bluez"); return err })
+}
+
+// A call that is too large is answered, so that its caller does not wait for nothing.
+func TestTheCallerOfALargeCallIsTold(t *testing.T) {
+	c, bus := piped(t)
+	c.MaxBody = 10
+	go func() {
+		large := &Message{Type: MethodCall, Serial: 5, Sender: ":1.7", Path: "/a", Member: "One", Body: []any{"longer than that"}}
+		data, _ := large.marshal()
+		bus.Write(data)
+	}()
+	go c.Read()
+	m, err := readMessage(bus, maxBody, nil)
+	if err != nil || m.Type != Error || m.Destination != ":1.7" || m.replySerial != 5 {
+		t.Errorf("got %+v, %v", m, err)
+	}
 }

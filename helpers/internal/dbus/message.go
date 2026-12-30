@@ -47,10 +47,16 @@ type Message struct {
 	Sender      string
 	// Signature gives the types of the arguments as they arrived.
 	Signature string
-	// Body holds the arguments as string, ObjectPath, uint32 and uint16. It is nil when one of
-	// them is of another type, so look at Signature before taking one.
+	// Body holds the arguments as string, ObjectPath, uint32, uint16, int32, bool, byte, []byte,
+	// []string and Dict. It is nil when one of them is of another type, so look at Signature
+	// before taking one.
 	Body []any
 }
+
+// Dict is a dictionary of variants, as many calls take one for what more there is to say. A
+// value has one of the types of Body but this, or is a []any for a struct of them. One of
+// another type is nil.
+type Dict map[string]any
 
 // Err returns what an error says, or nil for a message that is none.
 func (m *Message) Err() error {
@@ -99,12 +105,17 @@ var fieldTypes = [...]string{
 	fieldDestination: "s", fieldSender: "s", fieldSignature: "g", fieldUnixFDs: "u",
 }
 
-// What is kept of one message. A larger one is read past: any program on the computer may
-// send one to a helper, and must not end it by that.
+// What is kept of one message, unless a Conn is given another size for the body. A larger one
+// is read past: any program on the computer may send one to a helper, and must not end it by
+// that.
 const (
 	maxHeader = 64 << 10
 	maxBody   = 1 << 20
 )
+
+// maxItems is how many strings or entries are taken of one array. Empty ones take up far more
+// room here than on the bus.
+const maxItems = 10000
 
 // What the specification allows the fields of the header, and a whole message, to take up.
 const (
@@ -118,6 +129,8 @@ const maxDepth = 64
 var (
 	// errMalformed is a message whose end is known, so that the next one can still be read.
 	errMalformed = errors.New("malformed message from the bus")
+	// errTooLarge is one with more in it than is kept. Its header has been read.
+	errTooLarge = fmt.Errorf("%w: it is too large", errMalformed)
 	// errStream is a start that does not say where the next message begins.
 	errStream = errors.New("the stream from the bus cannot be followed")
 )
@@ -170,6 +183,17 @@ func (e *encoder) value(v any) (string, error) {
 		e.align(2)
 		e.Write(binary.LittleEndian.AppendUint16(nil, v))
 		return "q", nil
+	case []string:
+		// Its length comes first and is not known yet. Strings are aligned as it is.
+		var list encoder
+		for _, one := range v {
+			if _, err := list.value(one); err != nil {
+				return "", err
+			}
+		}
+		e.uint32(uint32(list.Len()))
+		e.Write(list.Bytes())
+		return "as", nil
 	}
 	return "", fmt.Errorf("no way to send a %T", v)
 }
@@ -369,11 +393,15 @@ func (d *decoder) skip(signature string, depth int) {
 	}
 }
 
-// readMessage reads the next message that is well formed and no larger than is kept. After an
-// error the stream cannot be followed, and the connection must be given up.
-func readMessage(r io.Reader) (*Message, error) {
+// readMessage reads the next message that is well formed and has a body no larger than limit.
+// One with a larger body is handed to tooLarge without it, if that is not nil, and read past.
+// After an error the stream cannot be followed, and the connection must be given up.
+func readMessage(r io.Reader, limit int, tooLarge func(*Message)) (*Message, error) {
 	for {
-		m, err := readOne(r)
+		m, err := readOne(r, limit)
+		if err == errTooLarge && m != nil && tooLarge != nil {
+			tooLarge(m)
+		}
 		if !errors.Is(err, errMalformed) {
 			return m, err
 		}
@@ -381,8 +409,9 @@ func readMessage(r io.Reader) (*Message, error) {
 }
 
 // readOne reads one message from the stream. It returns errMalformed for one that is to be
-// left aside, with all of it read.
-func readOne(r io.Reader) (*Message, error) {
+// left aside, with all of it read, and errTooLarge with the message for one that has only too
+// large a body.
+func readOne(r io.Reader, limit int) (*Message, error) {
 	fixed := make([]byte, 16)
 	if _, err := io.ReadFull(r, fixed); err != nil {
 		return nil, err
@@ -401,19 +430,29 @@ func readOne(r io.Reader) (*Message, error) {
 	if fixed[3] != 1 || m.Serial == 0 || fieldsLength > specFields || 16+padded+bodyLength > specMessage {
 		return nil, errStream
 	}
-	if fieldsLength > maxHeader || bodyLength > maxBody {
+	if fieldsLength > maxHeader {
 		if _, err := io.CopyN(io.Discard, r, int64(padded+bodyLength)); err != nil {
 			return nil, err
 		}
 		return nil, errMalformed
 	}
-	rest := make([]byte, padded+bodyLength)
+	kept := bodyLength
+	if bodyLength > uint64(limit) {
+		kept = 0
+	}
+	rest := make([]byte, padded+kept)
 	if _, err := io.ReadFull(r, rest); err != nil {
+		return nil, err
+	}
+	if _, err := io.CopyN(io.Discard, r, int64(bodyLength-kept)); err != nil {
 		return nil, err
 	}
 	header := &decoder{data: append(fixed, rest[:padded]...), at: 16, order: order}
 	if err := m.decodeFields(header, 16+int(fieldsLength)); err != nil {
 		return nil, err
+	}
+	if kept < bodyLength {
+		return m, errTooLarge
 	}
 	if err := m.decodeBody(rest[padded:], order); err != nil {
 		return nil, err
@@ -467,31 +506,129 @@ func (m *Message) decodeFields(header *decoder, end int) error {
 
 // decodeBody fills in Body when every argument is of a type that is known here.
 func (m *Message) decodeBody(data []byte, order binary.ByteOrder) error {
-	if strings.Trim(m.Signature, "souq") != "" {
-		return nil
-	}
 	d := &decoder{data: data, order: order}
-	for _, kind := range m.Signature {
-		var v any
-		switch kind {
-		case 's':
-			v = d.string()
-		case 'o':
-			v = d.path()
-		case 'u':
-			v = d.uint32()
-		case 'q':
-			d.align(2)
-			if b := d.take(2); b != nil {
-				v = order.Uint16(b)
-			}
+	var body []any
+	for rest := m.Signature; rest != ""; {
+		end := typeEnd(rest)
+		if !isKnown(rest[:end]) {
+			return nil
 		}
-		m.Body = append(m.Body, v)
+		body = append(body, d.value(rest[:end]))
+		rest = rest[end:]
 	}
 	if d.err != nil || d.at != len(d.data) {
 		return errMalformed
 	}
+	m.Body = body
 	return nil
+}
+
+// isPlain reports whether value can read a type and that is no dictionary.
+func isPlain(signature string) bool {
+	switch signature {
+	case "s", "o", "u", "q", "i", "b", "y", "ay", "as":
+		return true
+	}
+	return false
+}
+
+// isKnown reports whether value can read a type.
+func isKnown(signature string) bool { return isPlain(signature) || signature == "a{sv}" }
+
+// value reads one value of a type that isKnown.
+func (d *decoder) value(signature string) any {
+	switch signature {
+	case "s":
+		return d.string()
+	case "o":
+		return d.path()
+	case "u":
+		return d.uint32()
+	case "i":
+		return int32(d.uint32())
+	case "b":
+		v := d.uint32()
+		if v > 1 {
+			d.err = errMalformed
+		}
+		return v == 1
+	case "q":
+		d.align(2)
+		if b := d.take(2); b != nil {
+			return d.order.Uint16(b)
+		}
+		return uint16(0)
+	case "y":
+		return d.byte()
+	case "ay":
+		return d.take(int(d.uint32()))
+	case "as":
+		var list []string
+		d.items(4, func() { list = append(list, d.string()) })
+		return list
+	}
+	dict := Dict{}
+	d.items(8, func() {
+		d.align(8)
+		name := d.string()
+		dict[name] = d.variant()
+	})
+	return dict
+}
+
+// items calls one for each item of an array, whose items begin at multiples of align.
+func (d *decoder) items(align int, one func()) {
+	length := int(d.uint32())
+	d.align(align)
+	end := d.at + length
+	for count := 0; d.err == nil && d.at < end; count++ {
+		if count == maxItems {
+			d.err = errMalformed
+			return
+		}
+		one()
+	}
+	if d.at != end {
+		d.err = errMalformed
+	}
+}
+
+// variant reads a value that says its type itself, or passes over it and returns nil when that
+// is not known here. Of a struct, all parts have to be known. Dictionaries are not followed into
+// each other, however deep they stand.
+func (d *decoder) variant() any {
+	signature := d.signature()
+	if isPlain(signature) {
+		return d.value(signature)
+	}
+	parts := structParts(signature)
+	if parts == nil {
+		d.skip(signature, 1)
+		return nil
+	}
+	d.align(8)
+	var fields []any
+	for _, part := range parts {
+		fields = append(fields, d.value(part))
+	}
+	return fields
+}
+
+// structParts returns the types in a struct, or nil when it is none or has one that is not known.
+func structParts(signature string) []string {
+	if typeEnd(signature) != len(signature) || !strings.HasPrefix(signature, "(") {
+		return nil
+	}
+	var parts []string
+	for rest := signature[1 : len(signature)-1]; rest != ""; {
+		end := typeEnd(rest)
+		if !isPlain(rest[:end]) {
+			return nil
+		}
+		parts = append(parts, rest[:end])
+		rest = rest[end:]
+	}
+	return parts
 }
 
 func validString(s string) bool { return utf8.ValidString(s) && strings.IndexByte(s, 0) < 0 }

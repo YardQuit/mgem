@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Package dbus is as much of D-Bus as MGEM's helpers need: a connection to the system bus,
-// and messages whose arguments are strings, object paths and unsigned numbers. It reads
+// Package dbus is as much of D-Bus as MGEM's helpers need: a connection to one of the two
+// buses, and messages whose arguments are of the types that Message.Body names. It reads
 // strictly and starts no goroutines.
 //
 // A program calls with Conn.Call and reads with Conn.Read in one loop, which gives it both
-// the calls made to it and the answers to its own. Conn.Owner reads for itself and drops
-// what else arrives, so it cannot be used once a goroutine reads: ask for the names that are
+// the calls made to it and the answers to its own. Conn.Ask and Conn.Owner read for themselves
+// and drop what else arrives, so they cannot be used once a goroutine reads: ask for what is
 // needed first. Read has taken the arguments of a call apart before the program sees it, so
 // look at its Sender, Path, Interface and Member, and then at its Signature, before its Body.
 package dbus
@@ -34,11 +34,15 @@ var startTime = 5 * time.Second
 
 // Conn is a connection to a bus. One goroutine may read while another one calls and sends.
 type Conn struct {
+	// MaxBody is how large the body of a message may be, in bytes. A larger one is read past,
+	// and a call that was is refused. It is set before the first Read.
+	MaxBody int
+
 	socket net.Conn
 	in     *bufio.Reader
-	serial uint32
 
-	mutex sync.Mutex
+	mutex  sync.Mutex
+	serial uint32
 	// pending has, for each call that waits for its answer, who was called.
 	pending map[uint32]string
 }
@@ -51,6 +55,20 @@ func System() (*Conn, error) {
 	if address == "" {
 		address = "unix:path=/run/dbus/system_bus_socket"
 	}
+	return dial("the system bus", address)
+}
+
+// Session connects to the bus of the person's session, by DBUS_SESSION_BUS_ADDRESS or, without
+// that, where systemd has it.
+func Session() (*Conn, error) {
+	address := os.Getenv("DBUS_SESSION_BUS_ADDRESS")
+	if address == "" {
+		address = "unix:path=" + os.Getenv("XDG_RUNTIME_DIR") + "/bus"
+	}
+	return dial("the session bus", address)
+}
+
+func dial(name, address string) (*Conn, error) {
 	path, err := socketPath(address)
 	if err != nil {
 		return nil, err
@@ -62,7 +80,7 @@ func System() (*Conn, error) {
 	c, err := open(socket)
 	if err != nil {
 		socket.Close()
-		return nil, fmt.Errorf("the system bus: %w", err)
+		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	return c, nil
 }
@@ -87,7 +105,7 @@ func socketPath(address string) (string, error) {
 }
 
 func newConn(socket net.Conn) *Conn {
-	return &Conn{socket: socket, in: bufio.NewReader(socket), pending: map[uint32]string{}}
+	return &Conn{MaxBody: maxBody, socket: socket, in: bufio.NewReader(socket), pending: map[uint32]string{}}
 }
 
 // open logs in on a new connection and takes a name on the bus.
@@ -112,14 +130,27 @@ func open(socket net.Conn) (*Conn, error) {
 	if _, err := io.WriteString(socket, "BEGIN\r\n"); err != nil {
 		return nil, err
 	}
-	reply, err := c.ask("Hello")
-	if err != nil {
-		return nil, err
-	}
-	if err := reply.Err(); err != nil {
+	if _, err := c.ask("Hello"); err != nil {
 		return nil, err
 	}
 	return c, socket.SetDeadline(time.Time{})
+}
+
+// Ask calls a method of the bus itself and returns the one string that it answers with. It is
+// for the start of a program, before any goroutine calls Read: whatever else arrives meanwhile
+// is dropped.
+func (c *Conn) Ask(member string, arguments ...any) (string, error) {
+	if err := c.socket.SetReadDeadline(time.Now().Add(startTime)); err != nil {
+		return "", err
+	}
+	reply, err := c.ask(member, arguments...)
+	if err != nil {
+		return "", err
+	}
+	if reply.Signature != "s" {
+		return "", errors.New("the bus did not answer " + member + " with a string")
+	}
+	return reply.Body[0].(string), c.socket.SetReadDeadline(time.Time{})
 }
 
 // ask calls the bus itself and waits for the answer. Whatever else arrives meanwhile is
@@ -131,35 +162,27 @@ func (c *Conn) ask(member string, arguments ...any) (*Message, error) {
 	}
 	for {
 		m, err := c.Read()
-		if err != nil || m.Answers == call {
-			return m, err
+		if err != nil {
+			return nil, err
+		}
+		if m.Answers == call {
+			return m, m.Err()
 		}
 	}
 }
 
 // Owner returns the unique name of the program that has a name, after starting it where the
 // bus knows how. Calls go to that name, so that only that program can answer them. It is for
-// the start of a program, before any goroutine calls Read: whatever else arrives meanwhile is
-// dropped.
+// the start of a program, as Ask is.
 func (c *Conn) Owner(name string) (string, error) {
 	if err := c.socket.SetReadDeadline(time.Now().Add(startTime)); err != nil {
 		return "", err
 	}
-	// Where the bus cannot start it, it may be running all the same, so the answer is not looked at.
-	if _, err := c.ask("StartServiceByName", name, uint32(0)); err != nil {
+	// Where the bus cannot start it, it may be running all the same, so its refusal does not count.
+	if reply, err := c.ask("StartServiceByName", name, uint32(0)); err != nil && reply == nil {
 		return "", err
 	}
-	reply, err := c.ask("GetNameOwner", name)
-	if err != nil {
-		return "", err
-	}
-	if err := reply.Err(); err != nil {
-		return "", err
-	}
-	if reply.Signature != "s" {
-		return "", errors.New("the bus did not say who has " + name)
-	}
-	return reply.Body[0].(string), c.socket.SetReadDeadline(time.Time{})
+	return c.Ask("GetNameOwner", name)
 }
 
 // Call sends a method call to m.Destination, which is the Bus or a unique name as Owner
@@ -171,18 +194,21 @@ func (c *Conn) Call(m *Message) (uint32, error) {
 		return 0, fmt.Errorf("a call to %q, which others could answer for", m.Destination)
 	}
 	m.Type = MethodCall
-	// It is noted before it is sent: the answer can be read before Write returns.
-	serial := c.serial + 1
-	c.mutex.Lock()
-	c.pending[serial] = m.Destination
-	c.mutex.Unlock()
-	return serial, c.Send(m)
+	err := c.Send(m)
+	return m.Serial, err
 }
 
-// Send sends the answer to a call that was read. A call of one's own is made with Call.
+// Send sends the answer to a call that was read, or a signal. A call of one's own is made with
+// Call.
 func (c *Conn) Send(m *Message) error {
+	c.mutex.Lock()
 	c.serial++
 	m.Serial = c.serial
+	if m.Type == MethodCall {
+		// It is noted before it is sent: the answer can be read before Write returns.
+		c.pending[m.Serial] = m.Destination
+	}
+	c.mutex.Unlock()
 	data, err := m.marshal()
 	if err != nil {
 		return err
@@ -196,7 +222,7 @@ func (c *Conn) Send(m *Message) error {
 // no more use.
 func (c *Conn) Read() (*Message, error) {
 	for {
-		m, err := readMessage(c.in)
+		m, err := readMessage(c.in, c.MaxBody, c.refuseLarge)
 		if err != nil {
 			return nil, err
 		}
@@ -207,6 +233,16 @@ func (c *Conn) Read() (*Message, error) {
 			if c.answers(m) {
 				return m, nil
 			}
+		}
+	}
+}
+
+// refuseLarge tells the caller of a call that was too large, who would wait for an answer.
+func (c *Conn) refuseLarge(m *Message) {
+	if m.Type == MethodCall {
+		if reply := m.Refuse("org.freedesktop.DBus.Error.LimitsExceeded", "The message is too large"); reply != nil {
+			// That the connection is gone is seen by the next Read.
+			c.Send(reply)
 		}
 	}
 }
