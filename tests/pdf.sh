@@ -1365,7 +1365,7 @@ links() {
     wtype 1; sleep 0.8; check "a key changes the size" "$([ "$(info)" != "$before" ] && echo yes)" yes
     reset="$(info)"; wtype 0; sleep 0.8; check "and fits it again" "$(info)" "$before"
     wtype -M ctrl 0; sleep 0.8; check "Ctrl+0 resets it" "$(info)" "$reset"
-    wtype 2; sleep 0.8; check "a whole page fits in the window" "$(seen pdf-whole 640 700)" ffffff
+    wtype 2; sleep 0.8; check "a whole page fits, with the window below it" "$(seen pdf-whole 640 700)" fafafa
     whole="$(info)"; wtype l; sleep 0.5; wtype 0; sleep 0.6; second="$(number)"; wtype 2; sleep 0.6
     check "and it is the present one" "$(number) $([ "$(info)" != "$whole" ] && echo another)" "$second another"
     wtype -k Home; wtype 0; sleep 0.8; check "the width again" "$(info)" "$before"
