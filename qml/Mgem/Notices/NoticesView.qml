@@ -7,8 +7,8 @@ import Mgem.Toolkit
 import "NoticeRules.js" as Rules
 
 /*!
-    The inside of the Notices window: a list by day, and the chosen notice beside it. It says what was asked for;
-    NoticesWindow does it.
+    The inside of the Notices window: a list by day, and the chosen notice beside it, or in its place where the window
+    is narrow. It says what was asked for; NoticesWindow does it.
 */
 Item {
     id: view
@@ -24,6 +24,10 @@ Item {
     /*! The \c id of the chosen one, or 0. */
     property real chosen: 0
     property PixelGrid pixels: PixelGrid {}
+    /*! Whether there is no room for the list beside a notice, which is then shown in its place, with a way back. */
+    readonly property bool narrow: width < Theme.fontSize * 44
+    /*! Whether a notice is shown in place of the list. */
+    readonly property bool turned: narrow && opened && notice !== null
 
     /*! The \a notice, or for "readAll" none, is to be changed as NoticeRules.wishes has it. */
     signal asked(what: string, notice: var, action: int)
@@ -32,11 +36,16 @@ Item {
 
     /*! Goes to the box to search with. */
     function find() {
+        opened = false;
         finder.takeFocus();
     }
 
-    /*! Ends a search. Returns whether there was one. */
-    function endSearch(): bool {
+    /*! Goes back to the list where a notice is in its place, or ends a search. Returns whether either was so. */
+    function goBack(): bool {
+        if (turned) {
+            opened = false;
+            return true;
+        }
         if (finder.text === "")
             return false;
         finder.clear();
@@ -48,9 +57,15 @@ Item {
     function choose(id: real) {
         const found = notices.find(notice => notice.id === id) ?? null;
         chosen = found ? id : 0;
+        opened = found !== null;
         if (found?.unread)
             asked("read", found, 0);
     }
+
+    // Whether the chosen one was opened, and not only lit in a narrow list.
+    property bool opened: false
+    onNarrowChanged: if (!narrow && notice) choose(chosen)
+    onTurnedChanged: (turned ? page : list).forceActiveFocus()
 
     // Those that were read since the window was opened stay among the unread ones, so that the list does not jump.
     property var seen: []
@@ -81,7 +96,11 @@ Item {
     function move(id: real) {
         if (id === 0)
             return;
-        choose(id);
+        // A notice that is not seen is not read.
+        if (narrow && !turned)
+            chosen = id;
+        else
+            choose(id);
         const place = lines.findIndex(line => line.notice?.id === id);
         list.positionViewAtIndex(lines[place - 1]?.day ? place - 1 : place, ListView.Contain);
         list.positionViewAtIndex(place, ListView.Contain);
@@ -93,15 +112,40 @@ Item {
         const place = lines.findIndex(line => line.notice?.id === chosen);
         const other = next(place + 1, 1) || next(place - 1, -1);
         asked("delete", notice, 0);
-        chosen = 0;
+        if (other === 0)
+            chosen = 0;
         move(other);
     }
 
     // What Return does.
     function answer() {
+        if (narrow && !turned) {
+            choose(chosen);
+            return;
+        }
         const place = notice && trouble === "" ? Rules.defaultOf(notice) : -1;
         if (place >= 0)
             asked("act", notice, place);
+    }
+
+    // The keys that go through the notices, from the list and from the one that is shown.
+    function steer(event: var) {
+        const place = view.lines.findIndex(line => line.notice && line.notice.id === view.chosen);
+        event.accepted = true;
+        if (event.key === Qt.Key_Down)
+            view.move(view.next(place + 1, 1));
+        else if (event.key === Qt.Key_Up)
+            view.move(view.next(place - 1, -1));
+        else if (event.key === Qt.Key_Home)
+            view.move(view.next(0, 1));
+        else if (event.key === Qt.Key_End)
+            view.move(view.next(view.lines.length - 1, -1));
+        else if (event.key === Qt.Key_Delete)
+            view.remove();
+        else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+            view.answer();
+        else
+            event.accepted = false;
     }
 
     QtObject {
@@ -110,6 +154,9 @@ Item {
         readonly property date today: { view.notices; return new Date(); }
     }
 
+    // How far things keep from the edge of the window.
+    readonly property int edge: narrow ? 12 : 18
+
     component Line: Rectangle {
         color: Theme.ink
     }
@@ -117,9 +164,10 @@ Item {
     TextBox {
         id: finder
         objectName: "search"
-        x: 18
+        x: view.edge
         y: view.pixels.snap(16)
-        width: side.x - 36
+        width: (view.narrow ? view.width : side.x) - 2 * x
+        visible: !view.turned
         label: qsTr("Search")
         hint: qsTr("Search")
         pixels: view.pixels
@@ -128,8 +176,10 @@ Item {
     }
 
     Row {
-        x: view.pixels.snap(side.x + 16)
-        y: finder.y
+        id: kinds
+        x: view.narrow ? view.edge : view.pixels.snap(side.x + 16)
+        y: view.narrow ? view.pixels.snap(finder.y + finder.height + 8) : finder.y
+        visible: !view.turned
         spacing: 8
         Button {
             objectName: "unread"
@@ -148,24 +198,41 @@ Item {
     }
 
     Button {
+        id: readAll
         objectName: "readAll"
-        x: view.pixels.snap(parent.width - width - 18)
-        y: finder.y
+        // Below the two where there is no room beside them.
+        readonly property bool below: parent.width - width - view.edge < kinds.x + kinds.width + 8
+        x: below ? kinds.x : view.pixels.snap(parent.width - width - view.edge)
+        y: below ? view.pixels.snap(kinds.y + kinds.height + 8) : kinds.y
+        visible: !view.turned
         text: qsTr("Mark all read")
         enabled: view.unread > 0 && view.trouble === ""
         pixels: view.pixels
         onClicked: view.asked("readAll", null, 0)
     }
 
+    Button {
+        id: back
+        objectName: "back"
+        x: view.edge
+        y: finder.y
+        visible: view.turned
+        text: qsTr("All notices")
+        pixels: view.pixels
+        onClicked: view.goBack()
+    }
+
     Line {
         id: top
-        y: view.pixels.snap(finder.y + finder.height + 14)
+        y: view.pixels.snap((view.turned ? back.y + back.height
+            : Math.max(finder.y + finder.height, readAll.y + readAll.height)) + 14)
         width: parent.width
         height: view.pixels.line
     }
     Line {
         id: side
-        x: view.pixels.snap(parent.width * 0.475)
+        x: view.narrow ? 0 : view.pixels.snap(parent.width * 0.475)
+        visible: !view.narrow
         y: top.y
         width: view.pixels.line
         height: parent.height - y
@@ -182,8 +249,9 @@ Item {
         }
 
         y: top.y + top.height
-        width: side.x
-        height: parent.height - y
+        width: view.narrow ? view.width : side.x
+        height: (why.inList ? why.y - 10 : parent.height) - y
+        visible: !view.turned
         clip: true
         focus: true
         activeFocusOnTab: true
@@ -195,24 +263,7 @@ Item {
 
         Accessible.role: Accessible.List
 
-        Keys.onPressed: event => {
-            const place = view.lines.findIndex(line => line.notice && line.notice.id === view.chosen);
-            event.accepted = true;
-            if (event.key === Qt.Key_Down)
-                view.move(view.next(place + 1, 1));
-            else if (event.key === Qt.Key_Up)
-                view.move(view.next(place - 1, -1));
-            else if (event.key === Qt.Key_Home)
-                view.move(view.next(0, 1));
-            else if (event.key === Qt.Key_End)
-                view.move(view.next(view.lines.length - 1, -1));
-            else if (event.key === Qt.Key_Delete)
-                view.remove();
-            else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
-                view.answer();
-            else
-                event.accepted = false;
-        }
+        Keys.onPressed: event => view.steer(event)
 
         delegate: Item {
             id: row
@@ -234,7 +285,7 @@ Item {
             Label {
                 id: day
                 objectName: "day"
-                x: 18
+                x: view.edge
                 y: view.pixels.snap(parent.height - height - 4)
                 visible: row.notice === null
                 text: row.line?.day ? NoticeLook.dayOf(row.line.day, row.line.ago) : ""
@@ -242,18 +293,16 @@ Item {
                 font.pixelSize: Theme.smallFontSize
             }
 
-            Rectangle {
+            SelectionFill {
                 objectName: "lit"
                 anchors.fill: parent
                 visible: row.lit
-                color: Theme.accent
-                border.width: Theme.accentFaint ? view.pixels.line : 0
-                border.color: Theme.ink
+                pixels: view.pixels
             }
             Label {
                 id: name
                 objectName: "name"
-                x: 18
+                x: view.edge
                 y: view.pixels.snap((parent.height - height) / 2)
                 width: Math.min(implicitWidth, row.width * 0.4)
                 visible: row.notice !== null
@@ -277,7 +326,7 @@ Item {
             }
             Label {
                 id: time
-                x: row.width - width - 18
+                x: row.width - width - view.edge
                 y: name.y
                 visible: name.visible
                 text: row.notice ? Format.time(row.notice.time) : ""
@@ -295,9 +344,9 @@ Item {
 
         Label {
             objectName: "empty"
-            x: 18
+            x: view.edge
             y: 14
-            width: parent.width - 36
+            width: parent.width - 2 * x
             visible: view.lines.length === 0
             text: finder.text !== "" ? qsTr("Nothing found.") : view.all ? qsTr("No notices.") : qsTr("Nothing unread.")
             wrapMode: Text.Wrap
@@ -305,7 +354,8 @@ Item {
     }
 
     ScrollBar {
-        x: side.x - width - 5
+        x: list.width - width - 5
+        visible: list.visible
         y: list.y + 5
         height: list.height - 10
         overlay: true
@@ -313,172 +363,196 @@ Item {
         pixels: view.pixels
     }
 
-    // The chosen one.
-    Item {
-        id: whole
-        x: side.x + side.width
-        y: list.y
+    // The chosen one, and what becomes of others from its program.
+    LeastHeight {
+        id: page
+        objectName: "page"
+        x: view.narrow ? 0 : side.x + side.width
+        y: top.y + top.height
         width: parent.width - x
-        height: foot.y - y
-        visible: view.notice !== null
-        readonly property real margin: view.pixels.snap(22)
+        height: parent.height - y
+        visible: view.notice !== null && (view.turned || !view.narrow)
+        least: whole.needed + foot.height
+        Keys.onPressed: event => view.steer(event)
 
-        Icon {
-            id: icon
-            x: whole.margin
-            y: whole.margin
-            size: 48
-            ratio: view.pixels.ratio
-            name: view.notice ? NoticeLook.drawingOf(view.notice) : "mgem-notices"
-            picture: view.notice ? NoticeLook.pictureOf(view.notice) : ""
-        }
-        Column {
-            id: head
-            x: view.pixels.snap(icon.x + icon.width + 16)
-            y: whole.margin
-            width: parent.width - x - whole.margin
-            spacing: view.pixels.snap(5)
-            Label {
-                objectName: "wholeTitle"
-                width: parent.width
-                visible: text !== ""
-                text: view.notice?.title ?? ""
-                wrapMode: Text.Wrap
-                maximumLineCount: 3
-                elide: Text.ElideRight
-                font.bold: true
-                font.pixelSize: Theme.fontSize + 4
+        Item {
+            id: whole
+            width: parent.width
+            height: foot.y
+            readonly property real margin: view.narrow ? view.edge : view.pixels.snap(22)
+            // A few lines of the text are always seen. In a narrow window all of it scrolls with the rest.
+            readonly property real needed: words.y + deeds.height + 2 * margin
+                + (view.narrow ? words.contentHeight : Math.min(words.contentHeight, Theme.fontSize * 4))
+
+            Icon {
+                id: icon
+                x: whole.margin
+                y: whole.margin
+                size: view.narrow ? 32 : 48
+                ratio: view.pixels.ratio
+                name: view.notice ? NoticeLook.drawingOf(view.notice) : "mgem-notices"
+                picture: view.notice ? NoticeLook.pictureOf(view.notice) : ""
             }
-            Label {
-                objectName: "from"
-                width: parent.width
-                text: view.notice ? qsTr("%1, %2 at %3").arg(NoticeLook.nameOf(view.notice))
-                    .arg(dayName(NoticeLook.dayOf(view.notice.time, Rules.daysAgo(view.notice.time, clock.today))))
-                    .arg(Format.time(view.notice.time)) : ""
-                wrapMode: Text.Wrap
-                color: Theme.dim
-                font.pixelSize: Theme.smallFontSize
+            Column {
+                id: head
+                x: view.pixels.snap(icon.x + icon.width + 16)
+                y: whole.margin
+                width: parent.width - x - whole.margin
+                spacing: view.pixels.snap(5)
+                Label {
+                    objectName: "wholeTitle"
+                    width: parent.width
+                    visible: text !== ""
+                    text: view.notice?.title ?? ""
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 3
+                    elide: Text.ElideRight
+                    font.bold: true
+                    font.pixelSize: Theme.fontSize + 4
+                }
+                Label {
+                    objectName: "from"
+                    width: parent.width
+                    text: view.notice ? qsTr("%1, %2 at %3").arg(NoticeLook.nameOf(view.notice))
+                        .arg(dayName(NoticeLook.dayOf(view.notice.time, Rules.daysAgo(view.notice.time, clock.today))))
+                        .arg(Format.time(view.notice.time)) : ""
+                    wrapMode: Text.Wrap
+                    color: Theme.dim
+                    font.pixelSize: Theme.smallFontSize
 
-                // Within a sentence.
-                function dayName(name: string): string {
-                    return name.charAt(0).toLowerCase() + name.slice(1);
+                    // Within a sentence.
+                    function dayName(name: string): string {
+                        return name.charAt(0).toLowerCase() + name.slice(1);
+                    }
                 }
             }
-        }
 
-        Flickable {
-            id: words
-            x: whole.margin
-            y: view.pixels.snap(Math.max(icon.y + icon.height, head.y + head.height) + 18)
-            width: parent.width - 2 * x
-            // The buttons follow the text, and stay in view when it is long.
-            height: Math.max(0, Math.min(contentHeight, whole.height - y - deeds.height - 2 * whole.margin))
-            contentHeight: said.text === "" ? 0 : said.height
-            clip: true
-            acceptedButtons: Qt.NoButton
-            boundsBehavior: Flickable.StopAtBounds
-            Label {
-                id: said
-                objectName: "wholeText"
-                width: words.width
-                text: view.notice?.text ?? ""
-                wrapMode: Text.Wrap
+            Flickable {
+                id: words
+                x: whole.margin
+                y: view.pixels.snap(Math.max(icon.y + icon.height, head.y + head.height) + 18)
+                width: parent.width - 2 * x
+                // The buttons follow the text, and stay in view when it is long.
+                height: Math.max(0, Math.min(contentHeight, whole.height - y - deeds.height - 2 * whole.margin))
+                contentHeight: said.text === "" ? 0 : said.height
+                clip: true
+                acceptedButtons: Qt.NoButton
+                boundsBehavior: Flickable.StopAtBounds
+                Label {
+                    id: said
+                    objectName: "wholeText"
+                    width: words.width
+                    text: view.notice?.text ?? ""
+                    wrapMode: Text.Wrap
+                }
             }
-        }
-        ScrollBar {
-            x: parent.width - width - 5
-            y: words.y
-            height: words.height
-            visible: words.contentHeight > words.height
-            overlay: true
-            flickable: words
-            pixels: view.pixels
-        }
+            ScrollBar {
+                x: parent.width - width - 5
+                y: words.y
+                height: words.height
+                visible: words.contentHeight > words.height
+                overlay: true
+                flickable: words
+                pixels: view.pixels
+            }
 
-        Flow {
-            id: deeds
-            readonly property var names: view.notice?.actions.map(action => action.text) ?? []
-            x: whole.margin
-            y: view.pixels.snap(words.y + words.height + (words.height > 0 ? whole.margin : 0))
-            width: parent.width - 2 * x
-            spacing: 10
-            Repeater {
-                model: view.notice?.actions ?? []
+            Flow {
+                id: deeds
+                readonly property var names: view.notice?.actions.map(action => action.text) ?? []
+                x: whole.margin
+                y: view.pixels.snap(words.y + words.height + (words.height > 0 ? whole.margin : 0))
+                width: parent.width - 2 * x
+                spacing: 10
+                Repeater {
+                    model: view.notice?.actions ?? []
+                    Button {
+                        required property int index
+                        required property var modelData
+                        objectName: "action" + index
+                        width: Math.min(implicitWidth, deeds.width)
+                        text: modelData.text || qsTr("Open")
+                        // What a click does has no name with many programs, and is there with one as well.
+                        readonly property bool twice: modelData.text === "" && deeds.names.includes(text)
+                        visible: !twice
+                        primary: modelData.key === Rules.defaultKey
+                        enabled: view.trouble === ""
+                        pixels: view.pixels
+                        onClicked: view.asked("act", view.notice, index)
+                    }
+                }
                 Button {
-                    required property int index
-                    required property var modelData
-                    objectName: "action" + index
-                    width: Math.min(implicitWidth, deeds.width)
-                    text: modelData.text || qsTr("Open")
-                    // What a click does has no name with many programs, and is there with one as well.
-                    readonly property bool twice: modelData.text === "" && deeds.names.includes(text)
-                    visible: !twice
-                    primary: modelData.key === Rules.defaultKey
+                    objectName: "delete"
+                    text: qsTr("Delete")
                     enabled: view.trouble === ""
                     pixels: view.pixels
-                    onClicked: view.asked("act", view.notice, index)
+                    onClicked: view.remove()
                 }
             }
-            Button {
-                objectName: "delete"
-                text: qsTr("Delete")
-                enabled: view.trouble === ""
-                pixels: view.pixels
-                onClicked: view.remove()
+        }
+
+        Item {
+            id: foot
+            y: view.pixels.snap(parent.height - height)
+            width: parent.width
+            height: visible ? view.pixels.snap(choices.y + choices.height + 20) : 0
+            visible: view.program !== ""
+
+            Line {
+                width: parent.width
+                height: view.pixels.line
+                opacity: 0.25
+            }
+            Label {
+                id: from
+                objectName: "program"
+                x: whole.margin
+                y: view.pixels.snap(16)
+                width: parent.width - 2 * x
+                text: view.notice ? qsTr("From %1").arg(NoticeLook.nameOf(view.notice)) : ""
+                elide: Text.ElideRight
+            }
+            Row {
+                id: choices
+                x: whole.margin
+                y: view.pixels.snap(from.y + from.height + 10)
+                spacing: 8
+                Repeater {
+                    model: [{ name: qsTr("Show"), show: "yes" }, { name: qsTr("Only keep"), show: "keep" },
+                        { name: qsTr("Never"), show: "never" }]
+                    Button {
+                        required property var modelData
+                        objectName: "show-" + modelData.show
+                        text: modelData.name
+                        checked: Look.noticesOf(view.values, view.program) === modelData.show
+                        pixels: view.pixels
+                        onClicked: view.choiceAsked(view.program, modelData.show)
+                    }
+                }
             }
         }
+    }
+
+    ScrollBar {
+        x: parent.width - width - 4
+        y: page.y + 5
+        height: page.height - 10
+        visible: page.visible && page.low
+        overlay: true
+        flickable: page
+        pixels: view.pixels
     }
 
     Label {
+        id: why
         objectName: "trouble"
-        x: whole.x + whole.margin
-        y: whole.y + whole.margin
-        width: whole.width - 2 * whole.margin
-        visible: view.trouble !== "" && !whole.visible
+        // Under the list where that has the whole window.
+        readonly property bool inList: visible && view.narrow
+        x: page.x + whole.margin
+        y: view.pixels.snap(view.narrow ? parent.height - height - 10 : page.y + whole.margin)
+        width: page.width - 2 * whole.margin
+        visible: view.trouble !== "" && !page.visible
         text: view.trouble
         color: Theme.error
         wrapMode: Text.Wrap
-    }
-
-    Item {
-        id: foot
-        x: whole.x
-        y: view.pixels.snap(parent.height - height)
-        width: whole.width
-        height: visible ? view.pixels.snap(choices.y + choices.height + 20) : 0
-        visible: view.program !== ""
-
-        Line {
-            width: parent.width
-            height: view.pixels.line
-            opacity: 0.25
-        }
-        Label {
-            id: from
-            objectName: "program"
-            x: whole.margin
-            y: view.pixels.snap(16)
-            width: parent.width - 2 * x
-            text: view.notice ? qsTr("From %1").arg(NoticeLook.nameOf(view.notice)) : ""
-            elide: Text.ElideRight
-        }
-        Row {
-            id: choices
-            x: whole.margin
-            y: view.pixels.snap(from.y + from.height + 10)
-            spacing: 8
-            Repeater {
-                model: [{ name: qsTr("Show"), show: "yes" }, { name: qsTr("Only keep"), show: "keep" },
-                    { name: qsTr("Never"), show: "never" }]
-                Button {
-                    required property var modelData
-                    objectName: "show-" + modelData.show
-                    text: modelData.name
-                    checked: Look.noticesOf(view.values, view.program) === modelData.show
-                    pixels: view.pixels
-                    onClicked: view.choiceAsked(view.program, modelData.show)
-                }
-            }
-        }
     }
 }

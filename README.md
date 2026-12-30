@@ -38,7 +38,8 @@ Each workspace has a mode, which is kept for the next session:
 
 MGEM's small programs, such as the Control Panel, Keys and Network, have a small frame of their own on a
 desktop. In a strip or a grid they take their place and look like any other window. In a narrow one the
-Control Panel has a button with the name of the section, which lists the others. Dialogs float in every mode.
+Control Panel has a button with the name of the section, which lists the others, and Notices shows the list
+or one notice. Dialogs float in every mode.
 
 Workspace 1 starts as a desktop, 2 as a strip, 3 as a grid and the others, up to 9,
 as desktops. The View menu changes the mode, and so do Super+M and, in a terminal,
@@ -651,7 +652,8 @@ The bell can be left out under "Menu bar" in the Control Panel. Notices come all
 `mgem-notices` shows those that are kept, by day, with the unread ones in bold. `mgem-notices NUMBER`
 opens with one of them. "Unread" and "All" choose what is listed, and Ctrl+F searches in the name of
 the program, the title and the text. The arrows go through the list, Return does what a click on the
-notice would, and Delete deletes it. The program's buttons are there as long as it still answers for
+notice would, and Delete deletes it. In a narrow window Return or a click opens a notice in place of the
+list, and Escape or "All notices" goes back. The program's buttons are there as long as it still answers for
 them. At the bottom is what becomes of all notices of that program: "Show", "Only keep", which never
 comes on the screen, or "Never", which is not kept either. The settings file has the last two as
 `notices`, a list of `{"name": "Discord", "show": "keep"}` or `"never"`.

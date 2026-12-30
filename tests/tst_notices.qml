@@ -246,6 +246,9 @@ Item {
         function init() {
             const day = 86400000, now = Date.now();
             view.visible = true;
+            view.width = 800;
+            view.height = 560;
+            view.opened = false;
             view.all = false;
             view.trouble = "";
             view.chosen = 0;
@@ -327,8 +330,8 @@ Item {
             compare(rows(), "- 5");
             keyClick(Qt.Key_Down);
             compare(view.chosen, 5);
-            verify(view.endSearch());
-            verify(!view.endSearch());
+            verify(view.goBack());
+            verify(!view.goBack());
             compare(rows(), "- 5 4 - 3 - 2");
         }
 
@@ -339,6 +342,69 @@ Item {
             compare(scene.log.pop(), "org.box.App never");
             view.values = Look.settings('{"notices": [{"name": "org.box.App", "show": "keep"}]}').values;
             verify(findChild(view, "show-keep").checked);
+        }
+
+        function test_narrow() {
+            view.width = 305;
+            view.height = 330;
+            verify(list.visible && !findChild(view, "page").visible);
+            for (const name of ["search", "unread", "all", "readAll"]) {
+                const button = findChild(view, name), end = button.mapToItem(view, button.width, button.height);
+                verify(end.x <= view.width && end.y < list.y, name);
+            }
+            list.forceActiveFocus();
+            keyClick(Qt.Key_Down);
+            compare([view.chosen, scene.log.length], [5, 0], "it is lit, and not read before it is seen");
+            keyClick(Qt.Key_Return);
+            compare(scene.log, ["read 5 0"]);
+            verify(!list.visible && findChild(view, "page").visible);
+            keyClick(Qt.Key_Return);
+            compare(scene.log, ["read 5 0", "act 5 1"]);
+            keyClick(Qt.Key_Down);
+            compare(view.chosen, 3, "the next one, without the list");
+            mouseClick(findChild(view, "back"));
+            verify(list.visible && list.activeFocus);
+            compare(view.chosen, 3, "the list is where it was");
+            mouseClick(findChild(list, "line1"));
+            verify(view.goBack());
+            verify(!view.goBack());
+            view.width = 800;
+            verify(list.visible && findChild(view, "page").visible);
+        }
+
+        function test_narrow_and_long() {
+            view.width = 305;
+            view.height = 330;
+            view.notices = [scene.notice(8, { time: Date.now(), app: "org.box.App", text: "A line\n".repeat(29),
+                actions: ["One", "Another", "The third of them", "Last"].map(text => ({ key: text, text: text })) })];
+            view.choose(8);
+            const page = findChild(view, "page");
+            tryVerify(() => page.low);
+            const words = findChild(view, "wholeText");
+            verify(words.parent.height >= words.height, "the text scrolls with the rest");
+            for (const name of ["action0", "action3", "delete", "show-never"]) {
+                findChild(view, name).forceActiveFocus();
+                tryVerify(() => {
+                    const button = findChild(view, name), start = button.mapToItem(page, 0, 0);
+                    return start.y >= 0 && start.y + button.height <= page.height + 1
+                        && start.x >= 0 && start.x + button.width <= page.width;
+                }, 1000, name);
+            }
+        }
+
+        function test_narrow_and_deleting() {
+            view.width = 305;
+            list.enter();
+            keyClick(Qt.Key_Delete);
+            compare([rows(), view.chosen, view.turned], ["- 3 - 2", 3, false]);
+            keyClick(Qt.Key_Return);
+            keyClick(Qt.Key_Delete);
+            compare([rows(), view.chosen, view.turned], ["- 2", 2, true]);
+            keyClick(Qt.Key_Delete);
+            verify(list.visible);
+            view.trouble = "Nothing can be changed.";
+            verify(findChild(view, "trouble").visible);
+            verify(list.y + list.height <= findChild(view, "trouble").y);
         }
 
         function test_without_the_shell() {

@@ -10,7 +10,7 @@ import "NoticeRules.js" as Rules
     A window with the notices of programs that are kept. It reads the file of mgem-keep-notices and has mgem-shell
     change it.
 */
-FrameWindow {
+SmallWindow {
     id: win
 
     required property Settings settings
@@ -36,16 +36,14 @@ FrameWindow {
     }
 
     title: qsTr("Notices")
-    form: Frame.Accessory
-    resizable: true
     implicitWidth: Math.min(Theme.fontSize * 57, room.width)
     implicitHeight: Math.min(Theme.fontSize * 40, room.height)
-    minimumSize: Qt.size(Math.min(Theme.fontSize * 46, room.width), Math.min(Theme.fontSize * 26, room.height))
+    least: Qt.size(Math.min(Theme.fontSize * 46, room.width), Math.min(Theme.fontSize * 26, room.height))
     onCloseRequested: finished()
     onClosed: finished()
 
     Shortcut { sequences: [StandardKey.Close]; onActivated: win.finished() }
-    Shortcut { sequences: [StandardKey.Cancel]; onActivated: if (!inside.endSearch()) win.finished() }
+    Shortcut { sequences: [StandardKey.Cancel]; onActivated: if (!inside.goBack()) win.finished() }
     Shortcut { sequences: [StandardKey.Find]; onActivated: inside.find() }
 
     NoticesView {

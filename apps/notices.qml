@@ -4,15 +4,18 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Mgem.Hyprland
 import Mgem.Menus
 import Mgem.Notices
 import Mgem.Settings
 
 ShellRoot {
+    // Dresses the window as the settings say.
     Settings { id: config }
 
     NoticesWindow {
         id: window
+        mode: WindowMode { values: config.values }
         settings: config
         onFinished: Qt.quit()
         Component.onCompleted: show(Number(Quickshell.env("MGEM_NOTICE")) || 0)
