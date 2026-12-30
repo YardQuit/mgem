@@ -22,7 +22,7 @@ BuildRequires:  dbus-daemon
 
 %description
 The programs that MGEM's windows start to speak with the system. mgem-pair pairs with a
-Bluetooth device.
+Bluetooth device, and mgem-keep-notices takes the notices of programs.
 
 %prep
 %autosetup -c
@@ -39,4 +39,5 @@ install -Dpm 0755 -t %{buildroot}%{_libexecdir} built/mgem-*
 
 %files
 %license LICENSE
+%{_libexecdir}/mgem-keep-notices
 %{_libexecdir}/mgem-pair
