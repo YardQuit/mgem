@@ -22,6 +22,8 @@ local usual = { ["1"] = "desktop", ["2"] = "strip", ["3"] = "grid" }
 local layouts = { desktop = "scrolling", strip = "scrolling", grid = "dwindle" }
 
 local chosen, path, look = {}, nil, nil
+-- Whether the windows of a strip can be given widths one by one, as the file last said.
+local widths_set = true
 
 -- How much of the frame mgem-frame draws in each mode, as WindowMode.qml has it for MGEM's
 -- own windows.
@@ -34,7 +36,9 @@ local function load()
     end
     local file = io.open(path, "r")
     if not file then return end
-    for name, mode in file:read("a"):gmatch('"(%d+)"%s*:%s*"(%a+)"') do
+    local text = file:read("a")
+    widths_set = not text:find('"widths"%s*:%s*false')
+    for name, mode in text:gmatch('"(%d+)"%s*:%s*"(%a+)"') do
         if chosen[name] and layouts[mode] then chosen[name] = mode end
     end
     file:close()
@@ -49,13 +53,15 @@ end
 -- The modes, and whether the windows of a strip can be given widths one by one, which MGEM's programs say when they
 -- cannot. Written beside the file and moved over it, so that nobody reads half of it.
 local function save()
+    -- "Hyprland --verify-config" runs this as well, without screens or plugins, and is to leave what was found.
+    if #hl.get_monitors() > 0 then widths_set = lay_strip() ~= nil end
     local rows = {}
     for workspace = 1, last do
         rows[workspace] = string.format('    "%d": "%s"', workspace, chosen[tostring(workspace)])
     end
     local file = io.open(path .. ".new", "w")
     if not file then return end
-    file:write("{\n", table.concat(rows, ",\n"), string.format(',\n    "widths": %s\n}\n', lay_strip() ~= nil))
+    file:write("{\n", table.concat(rows, ",\n"), string.format(',\n    "widths": %s\n}\n', widths_set))
     file:close()
     os.rename(path .. ".new", path)
 end
@@ -332,6 +338,8 @@ function modes.start(file, values)
         for workspace in pairs(usual) do set_rules(workspace) end
     end
     hl.on("hyprland.start", stay)
+    -- The first reading can come before there is a screen.
+    hl.on("hyprland.start", save)
     hl.on("workspace.move_to_monitor", function() hl.timer(stay, { timeout = 1, type = "oneshot" }) end)
 
     hl.on("window.open_early", function(window)

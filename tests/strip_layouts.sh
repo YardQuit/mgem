@@ -491,6 +491,9 @@ frame() {
     check "what does not fit is passed over" "$(row 2)" "$before"
     check "the session says that widths can be set" \
         "$(jq .widths "${XDG_STATE_HOME:-$HOME/.local/state}/mgem/modes.json")" true
+    env -u WAYLAND_DISPLAY Hyprland --verify-config --config /usr/share/mgem/hypr/mgem.lua > /tmp/verify.log 2>&1
+    check "nor does a check of the configuration take that back" \
+        "$(jq .widths "${XDG_STATE_HOME:-$HOME/.local/state}/mgem/modes.json")" true
     # As with a mgem-frame that is older than this: the next change of a mode writes it down. Saving a setting
     # loads Hyprland's configuration anew, which brings the function back, so it is taken away before each.
     lacking() { sleep 1; lua 'hl.plugin.mgem_frame.lay_strip = nil'; lua "mgem.set('$1', '8')"; }
