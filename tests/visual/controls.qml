@@ -67,6 +67,6 @@ ShellRoot {
         }
 
         Panel { x: 20; hanging: true }
-        Panel { x: 290; current: 4 }
+        Panel { x: 290; current: 6 }
     }
 }

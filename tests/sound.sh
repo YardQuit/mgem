@@ -122,38 +122,34 @@ place_panel() {
     hyprctl dispatch 'hl.dsp.window.move({ x = 290, y = 34, relative = false })' > /dev/null; sleep 0.5
 }
 # How many dots of the level are black.
-level() { grim -t ppm -g "639,628 324x1" - | tail -c 972 | od -An -v -tx1 -w3 | grep -c "00 00 00"; }
+level() { grim -t ppm -g "639,308 324x1" - | tail -c 972 | od -An -v -tx1 -w3 | grep -c "00 00 00"; }
 
 mgem-control > /tmp/control.log 2>&1 &
 sleep 2
 read -r x y < <(hyprctl -j clients | jq -r '.[0].at | "\(.[0]) \(.[1])"')
-point $((x + 90)) $((y + 168)); click; sleep 1
-check "nor while its level is out of view" "$(listeners)" 0
-point $((x + 90)) $((y + 96)); click; sleep 0.3
+check "nor before its section is shown" "$(listeners)" 0
 place_panel
 check "the microphone is not opened for the other pages" "$(listeners)" 0
-point 380 202; click; sleep 0.7
+point 380 205; click; sleep 0.7
 check "the page for the sound opens it" "$(listeners)" 1
 check "its level is shown" "$([ "$(level)" -gt 50 ] && echo yes)" yes
-point 937 588; click; sleep 0.5
+point 937 268; click; sleep 0.5
 check "the input is muted" "$(volume microphone)" "Volume: 1.00 [MUTED]"
 check "and its level is nothing" "$(level)" 0
 
-point 741 455; click; sleep 0.3
+point 741 135; click; sleep 0.3
 check "the slider sets the output" "$(volume speakers)" "Volume: 0.50"
-point 937 455; click; sleep 0.3
+point 937 135; click; sleep 0.3
 check "Mute mutes it" "$(volume speakers)" "Volume: 0.50 [MUTED]"
-outer pointer scroll 900; sleep 0.8; grim /mgem/.project/tools/check/tmp-sound-end.png 2> /dev/null
-point 741 274; click; sleep 0.3
+point 741 390; click; sleep 0.3
 check "a program has its own volume" "$(volume player)" "Volume: 0.50"
-outer pointer scroll -900; sleep 0.8
 wpctl set-volume "$(id speakers)" 0.2 2> /dev/null
 wpctl set-mute "$(id speakers)" 0 2> /dev/null
 sleep 0.4
 check "a change from elsewhere moves the slider" \
-    "$(grim -t ppm -g "680,455 1x1" - | tail -c 3 | od -An -tx1)" " ff ff ff"
+    "$(grim -t ppm -g "680,135 1x1" - | tail -c 3 | od -An -tx1)" " ff ff ff"
 
-point 800 415; click; sleep 0.5
+point 800 95; click; sleep 0.5
 check "the list keeps the microphone closed" "$(listeners)" 0
 point 420 108; click; sleep 0.5
 check "another output is used" "$(default SINK)" phones

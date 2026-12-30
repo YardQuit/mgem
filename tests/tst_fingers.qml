@@ -44,7 +44,7 @@ Item {
         function init() {
             scene.log = [];
             show({});
-            panel.current = 4;
+            panel.current = 6;
         }
 
         function test_report() {

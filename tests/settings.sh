@@ -161,10 +161,10 @@ hyprctl dispatch 'hl.dsp.window.close()' > /dev/null; sleep 0.4
 hyprctl dispatch 'hl.dsp.window.close()' > /dev/null; sleep 0.4
 mgem-control > /dev/null 2>&1 & sleep 1.5
 read -r x y < <(hyprctl -j clients | jq -r '.[0].at | "\(.[0]) \(.[1])"')
-for page in 0 1 2 3 4; do
+for page in 0 1 2 3 4 5 6 7 8; do
     point $((x + 70)) $((y + 96 + page * 36)); click; sleep 0.4; grim /tmp/page$page.png
 done
-point $((x + 70)) $((y + 96 + 36)); click; sleep 0.3
+point $((x + 70)) $((y + 96 + 4 * 36)); click; sleep 0.3
 point $((x + 385)) $((y + 130)); click; sleep 0.6; grim /tmp/layouts.png
 type swedish; type -k Return; sleep 1
 check "a layout is added from the list" "$(jq -r .layouts ~/.config/mgem/settings.json)" "us,se"

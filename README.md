@@ -136,7 +136,7 @@ The other keys take a stack for one window: Super+arrows go from stack to stack,
 Super+Shift+arrows move all of it, and in Strip it counts as one for the number of windows
 side by side. Alt+H and Alt+L are the program's own wherever there is no stack of two or more.
 
-The Shortcuts window, `mgem-shortcuts` or in the Control Panel under Keyboard and mouse,
+The Shortcuts window, `mgem-shortcuts` or in the Control Panel under Devices,
 has a line for each, with all of its keys, up to six. Choose a line and mark one of its keys,
 with a click or with Left and Right: Change... and then the new keys puts another in its
 place, and Delete key or the Delete key takes it away. "Add a key..." gives the line one
@@ -166,18 +166,18 @@ one, for files, the desktop and the programs. Ctrl, Shift and a frame then still
 
 ## Settings
 
-The Control Panel, Super+C or `mgem-control`, has eight sections: Appearance, Keyboard and
-mouse, Devices, Connections, Security, Programs, Region and time, and About. A section shows all its
-settings and is scrolled. What is a window of its own, such as Network, is opened from its
-section. Type a word, such as "focus" or "hover", to find a setting; Return goes to it, and
-Ctrl+F begins another search. The panel sets the theme, light or dark mode, the fonts, the size of
-icons, corners, shadow, gap, title bars and the frame of the active window. The terminal and
-most GTK and Qt programs take on the same look. Firefox and Ladybird have MGEM's title bar, from
-their next start and in other desktops too; a new profile gets it at the next login. "Browsers'
-title" gives them back their own. "Own buttons" takes the close button out of the title bars
-that programs draw themselves, such as VSCodium's under MGEM's title. They have none to minimize
-or enlarge. Super+Q closes such a window. In a terminal, `mgem theme` lists the themes, `mgem
-theme clay` changes to one, and `mgem dark` and `mgem light` switch the mode.
+The Control Panel, Super+C or `mgem-control`, has ten sections: Appearance, Displays, Sound, Power,
+Devices, Connections, Security, Programs, Region and time, and About. A section shows all its
+settings and is scrolled. What is a window of its own, such as Network, is opened from its section.
+Type a word, such as "focus" or "hover", to find a setting; Return goes to it, and Ctrl+F begins
+another search. The panel sets the theme, light or dark mode, the fonts, the size of icons, corners,
+shadow, gap, title bars and the frame of the active window. The terminal and most GTK and Qt
+programs take on the same look. Firefox and Ladybird have MGEM's title bar, from their next start
+and in other desktops too; a new profile gets it at the next login. "Browsers' title" gives them
+back their own. "Own buttons" takes the close button out of the title bars that programs draw
+themselves, such as VSCodium's under MGEM's title. They have none to minimize or enlarge. Super+Q
+closes such a window. In a terminal, `mgem theme` lists the themes, `mgem theme clay` changes to
+one, and `mgem dark` and `mgem light` switch the mode.
 
 "Fonts", under Appearance, has the system's font and size, and can give others to the menu bar with
 its menus and applets, to the terminal, to programs that want a fixed width, and to documents. Each
@@ -459,10 +459,10 @@ desktop there is no bar at the top, and so no About.
 ## Network and Bluetooth
 
 `mgem-network` and `mgem-bluetooth`, also in the Desk menu and in the Control Panel under
-Connections, show what is connected and what is near. Choose a network and type its password; it is kept by
-NetworkManager. Put a Bluetooth device in pairing mode, choose it and press Pair. When both
-show a number, compare them before you press Yes. A network that wants a name as well as a
-password is set up with `nmtui`. The windows need NetworkManager and BlueZ.
+Connections and Devices, show what is connected and what is near. Choose a network and type its
+password; it is kept by NetworkManager. Put a Bluetooth device in pairing mode, choose it and press
+Pair. When both show a number, compare them before you press Yes. A network that wants a name as
+well as a password is set up with `nmtui`. The windows need NetworkManager and BlueZ.
 
 Pairing is done by `mgem-pair`, from the package `mgem-helpers`. It is written in Go with Go's own
 library and nothing else. `packaging/build-helpers-rpm.sh` builds the package on Fedora 45 without

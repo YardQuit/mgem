@@ -9,6 +9,8 @@ Column {
 
     /*! What the page is called, which stands above it. */
     property string title
+    /*! Whether the name stands there. Where the section is called the same, it does not. */
+    property bool named: true
     /*! Other words to find it by. */
     property string words
     /*! Whether the name is shown dark, for a moment, as what was searched for. */
@@ -29,6 +31,7 @@ Column {
 
     Label {
         id: name
+        visible: page.named
         text: page.title
         color: page.lit ? Theme.paper : Theme.ink
         Lit { z: -1; on: page.lit; label: name; x: -4; y: -2 }

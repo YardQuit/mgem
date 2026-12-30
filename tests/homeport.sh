@@ -33,25 +33,20 @@ check() {
 }
 titles() { hyprctl -j clients | jq -r '[.[].title] | sort | join(" ")'; }
 
-# Opens the Control Panel at the fourth section, which is Connections when there is something for it.
-panel() {
-    "$@" mgem-control > /dev/null 2>&1 & sleep 2
-    read -r x y < <(hyprctl -j clients | jq -r '.[] | select(.class == "mgem-control") | "\(.at[0]) \(.at[1])"')
-    point $((x + 90)) $((y + 204)); click; sleep 0.5
-}
-open_tool() { point $((x + 636)) $((y + $1)); click; sleep 1.5; }
+# Opens the Control Panel and goes to a program's line by typing for it, then presses its button.
+panel() { "$@" mgem-control > /dev/null 2>&1 & sleep 2; }
+open_tool() { type -M ctrl f -m ctrl; type "$1"; type -k Return; sleep 0.3; type -k space; sleep 1.5; }
 
-panel env; open_tool 93
+panel env; open_tool Drives
 check "without Homeport the Control Panel has no Drives" "$(titles | grep -c Drives)" 0
-type -k Escape; sleep 0.5
 hyprctl dispatch 'hl.dsp.window.close({ window = "class:^mgem-control$" })' > /dev/null; sleep 0.5
-panel env "PATH=$BIN:$PATH"; grim /mgem/.project/tools/check/tmp-connections.png 2> /dev/null; open_tool 93
+panel env "PATH=$BIN:$PATH"; open_tool Drives; grim /mgem/.project/tools/check/tmp-connections.png 2> /dev/null
 check "with it, the window opens" "$(titles)" "Control Panel Drives"
 check "and floats" "$(hyprctl -j clients | jq '.[] | select(.title == "Drives").floating')" true
 grim /tmp/drives-window.png
 type -k Escape; sleep 0.5
 check "Escape closes it" "$(titles)" "Control Panel"
-open_tool 184
+open_tool Remote
 check "Remote starts Gliff" "$(ls /tmp/gliff-started)" /tmp/gliff-started
 type -k Escape; sleep 0.5
 

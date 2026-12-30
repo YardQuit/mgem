@@ -160,14 +160,23 @@ Item {
     /*! The sections, each with its pages and the programs, by name, that have a window of their own. */
     readonly property var sections: [
         { title: qsTr("Appearance"), pages: [look, fonts, menuBar, windows], programs: ["mgem-layout"] },
-        { title: qsTr("Keyboard and mouse"), pages: [keyboard, pointer], programs: ["mgem-shortcuts"] },
-        { title: qsTr("Devices"), pages: [displays, sounds, powers], programs: [] },
-        { title: qsTr("Connections"), pages: [], programs: ["mgem-network", "mgem-vpn", "mgem-bluetooth", "mgem-drives", "gliff"] },
+        { title: qsTr("Displays"), pages: [displays], programs: [] },
+        { title: qsTr("Sound"), pages: [sounds], programs: [] },
+        { title: qsTr("Power"), pages: [powers], programs: [] },
+        { title: qsTr("Devices"), pages: [keyboard, pointer], programs: ["mgem-shortcuts", "mgem-bluetooth", "mgem-drives"] },
+        { title: qsTr("Connections"), pages: [], programs: ["mgem-network", "mgem-vpn", "gliff"] },
         { title: qsTr("Security"), pages: [prints], programs: ["mgem-firewall", "mgem-ssh", "mgem-keys", "mgem-users"] },
         { title: qsTr("Programs"), pages: [usuals], programs: [] },
         { title: qsTr("Region and time"), pages: [places, times, clocks], programs: [] },
         { title: qsTr("About"), pages: [about], programs: [] }
     ]
+
+    // A page that is called what its section is does not say it a second time.
+    Component.onCompleted: {
+        for (const section of sections)
+            for (const page of section.pages)
+                page.named = page.title !== section.title;
+    }
 
     // Those of the tools that are in a section.
     function toolsOf(section: var): var {
@@ -184,10 +193,12 @@ Item {
     function spotsIn(section: var, index: int): var {
         const spots = [];
         for (const page of section.pages.filter(page => page.offered)) {
-            spots.push({ name: page.title, detail: section.title, words: page.words, section: index, item: page });
+            const where = page.named ? `${section.title}, ${page.title}` : section.title;
+            spots.push({ name: page.title, detail: page.named ? section.title : "", words: page.words,
+                section: index, item: page });
             for (const line of page.children) {
                 if (line instanceof SettingLine && line.offered && line.label !== "")
-                    spots.push({ name: line.fullName, detail: section.title + ", " + page.title, words: line.words,
+                    spots.push({ name: line.fullName, detail: where, words: line.words,
                         section: index, item: line });
             }
         }
@@ -265,13 +276,24 @@ Item {
     // What Tab goes to comes into view. A click is on something that is in view, and nothing is to move under it.
     readonly property Item focused: Window.activeFocusItem
     onFocusedChanged: Qt.callLater(follow)
-    // Scrolls to what has the keyboard.
+    // Scrolls to what has the keyboard, in the section or in the list of them.
     function follow() {
         if (Places.within(focused, place) && !press.active)
             reveal(focused);
+        else if (Places.within(focused, buttons))
+            names.contentY = Places.shownAt(focused, names, 0);
     }
 
-    onCurrentChanged: pane.contentY = 0
+    onCurrentChanged: {
+        pane.contentY = 0;
+        Qt.callLater(showCurrent);
+    }
+    // The button of the section that is shown is in view, however it was gone to.
+    function showCurrent() {
+        const button = sectionButtons.itemAt(current);
+        if (button)
+            names.contentY = Places.shownAt(button, names, 0);
+    }
 
     // How wide the widest line of choices is, in all sections, so that the window keeps its size.
     readonly property real widest: {
@@ -288,7 +310,9 @@ Item {
     readonly property int margin: 18
 
     implicitWidth: Math.max(Theme.fontSize * 50, Math.ceil(pane.x + widest + margin + 6))
-    implicitHeight: pixels.snap(Theme.fontSize * 36)
+    // All sections have room in the list where the screen lets the window be as high as that.
+    implicitHeight: pixels.snap(Math.max(Theme.fontSize * 36, list.y + finder.height + list.spacing
+        + sections.length * (Theme.fontSize + 14) + (sections.length - 1) * buttons.spacing + 10 + save.height + 4 + 14))
 
     Column {
         id: list
@@ -308,23 +332,57 @@ Item {
             Keys.onDownPressed: if (panel.finding) results.enter()
         }
 
-        Repeater {
-            model: panel.sections.length
-            Button {
-                required property int index
-                readonly property var section: panel.sections[index]
-                objectName: "section" + index
-                visible: panel.hasParts(section)
-                width: list.width
-                text: section.title
-                checked: !panel.finding && panel.current === index
-                pixels: panel.pixels
-                onClicked: {
-                    panel.stopFinding();
-                    panel.current = index;
+        // The sections are scrolled where the window cannot be high enough for all.
+        Flickable {
+            id: names
+            objectName: "sections"
+            width: parent.width
+            height: Math.max(0, Math.min(contentHeight, pane.height - list.y - finder.height - list.spacing))
+            contentWidth: width
+            contentHeight: buttons.height
+            acceptedButtons: Qt.NoButton
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+            onContentHeightChanged: returnToBounds()
+            onHeightChanged: {
+                returnToBounds();
+                Qt.callLater(panel.showCurrent);
+            }
+
+            Column {
+                id: buttons
+                width: names.width
+                spacing: 8
+
+                Repeater {
+                    id: sectionButtons
+                    model: panel.sections.length
+                    Button {
+                        required property int index
+                        readonly property var section: panel.sections[index]
+                        objectName: "section" + index
+                        visible: panel.hasParts(section)
+                        width: buttons.width
+                        text: section.title
+                        checked: !panel.finding && panel.current === index
+                        pixels: panel.pixels
+                        onClicked: {
+                            panel.stopFinding();
+                            panel.current = index;
+                        }
+                    }
                 }
             }
         }
+    }
+
+    ScrollBar {
+        x: list.x + list.width + 4
+        y: list.y + names.y
+        height: names.height
+        overlay: true
+        flickable: names
+        pixels: panel.pixels
     }
 
     Flickable {
