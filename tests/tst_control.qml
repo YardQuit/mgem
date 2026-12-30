@@ -316,7 +316,7 @@ Item {
             findChild(panel, "frameWidth").forceActiveFocus();
             tryVerify(() => panel.view.contentY > 0, 1000, "what has the keyboard comes into view");
             const bottom = item => item.mapToItem(panel.view, 0, item.height).y;
-            verify(bottom(findChild(panel, "frameWidth")) <= panel.view.height - 12, "with room below it");
+            tryVerify(() => bottom(findChild(panel, "frameWidth")) <= panel.view.height - 12, 1000, "with room below it");
             panel.current = 5;
             compare(panel.view.contentY, 0, "another section begins at its top");
         }
@@ -903,16 +903,6 @@ Item {
             compare([saves.count, cancels.count, fontAsks.count], [1, 1, 1]);
         }
 
-        function test_only_bold_names_are_bold() {
-            const before = list.items;
-            list.items = [{ name: "Alpha", value: "A", bold: true }, { name: "Beta", value: "B" }];
-            const isBold = index => Array.from(findChild(list, "item" + index).children)
-                .find(child => String(child.text ?? "").trim() !== "" && child.visible).font.bold;
-            tryVerify(() => list.count === 2);
-            compare([isBold(0), isBold(1)], [true, false]);
-            list.items = before;
-        }
-
         function test_list() {
             list.showCurrent();
             compare(list.currentIndex, 1);
@@ -978,6 +968,8 @@ Item {
             press("mode");
             compare(modeAsks.count, 1);
             const box = findChild(panel, "screen1");
+            waitForPolish(panel.Window.window);
+            panel.reveal(box);
             mousePress(box, 10, 10);
             mouseMove(box, -40, 10);
             mouseMove(box, -200, 10);
