@@ -65,6 +65,24 @@ TestCase {
         compare(Palette.terminal(green).join(" "), row.terminal);
     }
 
+    function test_every_accent_can_be_read_on_data() {
+        return themes();
+    }
+
+    // Any colour can be picked: all of 216 that are spread evenly, and those the Control Panel offers.
+    function test_every_accent_can_be_read_on(row) {
+        const theme = colours(row.theme, row.dark), steps = ["00", "33", "66", "99", "cc", "ff"];
+        const accents = ["#2f6bff", "#8e5cd9", "#d6336c", "#e8730c", "#f2b705"];
+        for (const red of steps)
+            for (const green of steps)
+                for (const blue of steps)
+                    accents.push(`#${red}${green}${blue}`);
+        for (const accent of ["theme", ...accents]) {
+            const found = Look.dressed(theme, Look.settings(JSON.stringify({ accentColour: accent })).values);
+            verify(Contrast.contrast(found.accentInk, found.accent) >= 4.5, `${found.accentInk} on ${found.accent}`);
+        }
+    }
+
     function test_every_theme_can_be_read_data() {
         return themes();
     }

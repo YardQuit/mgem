@@ -274,7 +274,7 @@ TestCase {
             { tag: "white", colour: "#ffffff", usual: "#000000", dark: "#080d15" },
             { tag: "black", colour: "#000000", usual: "#fafafa", dark: "#dadada" },
             { tag: "a middle grey", colour: "#808080", usual: "#000000", dark: "#080d15" },
-            { tag: "a darker grey", colour: "#707070", usual: "#fafafa", dark: "#080d15" },
+            { tag: "a darker grey", colour: "#707070", usual: "#fafafa", dark: "#ffffff" },
             { tag: "yellow", colour: "#f2b705", usual: "#000000", dark: "#080d15" },
             { tag: "navy", colour: "#102060", usual: "#fafafa", dark: "#dadada" }
         ];

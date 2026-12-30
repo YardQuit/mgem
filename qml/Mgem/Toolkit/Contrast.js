@@ -22,9 +22,14 @@ function faint(colour, beside) {
     return contrast(colour, beside) < 1.3;
 }
 
-/** Returns the ink or the paper of a theme, whichever is easier to read on a colour. */
+/**
+ * Returns the ink or the paper of a theme, whichever is easier to read on a colour, or black or white where
+ * neither has the 4.5 to 1 that text needs.
+ */
 function readableOn(colour, colours) {
-    return contrast(colours.ink, colour) >= contrast(colours.paper, colour) ? colours.ink : colours.paper;
+    const better = (one, other) => contrast(one, colour) >= contrast(other, colour) ? one : other;
+    const own = better(colours.ink, colours.paper);
+    return contrast(own, colour) >= 4.5 ? own : better("#000000", "#ffffff");
 }
 
 /** Returns the colour that lies between two others, at 0 the first and at 1 the second. */
