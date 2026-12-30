@@ -73,12 +73,8 @@ TestCase {
         const theme = colours(row.theme, row.dark), found = Palette.palette(theme);
         compare(Object.keys(found), Palette.keys());
         const texts = hues.map(hue => [hue, found[hue]]).concat([["ink", theme.ink], ["dim", theme.dim]]);
-        for (const [name, colour] of texts) {
-            // Clay's dim by day has 3.95 to 1 on its paper.
-            if (row.tag === "clay light" && name === "dim")
-                expectFail("", "the theme's dim is too light");
+        for (const [name, colour] of texts)
             verify(Contrast.contrast(colour, theme.paper) >= 4.5, `${name} ${colour}`);
-        }
     }
 
     // How far apart two colours look: the distance between them in OKLab, where about 0.02 is just seen.
