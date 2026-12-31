@@ -4,7 +4,8 @@ import QtQuick
 
 /*!
     A list of choices. An item is chosen with a click, or with the arrows and
-    Return, or by the first letters of its text and Return. Escape closes.
+    Return, or by the first letters of its text and Return. Escape closes. One
+    that is given less height than it asks for can be scrolled.
 
     The menu only says that it wants to be closed. MenuPopup shows one in a
     window of its own.
@@ -36,7 +37,7 @@ Item {
     readonly property real signSize: pixels.snap(fontSize + 4)
     readonly property real indent: 9 + (items.some(item => item.sign) ? signSize + 8 : textWidth("* ", metrics))
     readonly property list<real> tops: {
-        const found = [(hanging ? 0 : edge) + padding];
+        const found = [padding];
         for (const item of items)
             found.push(found[found.length - 1] + heightOf(item));
         return found;
@@ -51,7 +52,7 @@ Item {
                     + (item.keys || item.more ? textWidth("  " + (item.more ? ">" : item.keys), metrics) : 0));
         return pixels.snap(Math.max(minimumWidth, Math.ceil(widest + indent) + 9 + 2 * (padding + edge)));
     }
-    implicitHeight: tops[items.length] + padding + edge
+    implicitHeight: view.contentHeight + (hanging ? 1 : 2) * edge
     focus: true
 
     Accessible.role: Accessible.PopupMenu
@@ -92,6 +93,20 @@ Item {
         return usable(index) ? index : -1;
     }
 
+    /*! Forgets the highlighted item and goes back to the top, for when the menu is opened. */
+    function reset() {
+        current = -1;
+        view.contentY = 0;
+    }
+
+    /*! Scrolls as little as shows the item at \a index and the one beyond it. */
+    function show(index: int) {
+        const least = tops[Math.min(index + 2, items.length)] + padding - view.height;
+        const most = tops[Math.max(index - 1, 0)] - padding;
+        view.contentY = pixels.snap(Math.max(0, Math.min(Math.max(view.contentY, least), most,
+            view.contentHeight - view.height)));
+    }
+
     /*! Highlights the next item that \a wanted accepts, from \a start on and around. */
     function seek(start: int, by: int, wanted: var) {
         const count = items.length;
@@ -99,6 +114,7 @@ Item {
             const index = ((start + i * by) % count + count) % count;
             if (usable(index) && (!wanted || wanted(items[index]))) {
                 current = index;
+                show(index);
                 return;
             }
         }
@@ -159,103 +175,126 @@ Item {
         border.color: Theme.ink
     }
 
-    MouseArea {
-        id: pointer
+    Flickable {
+        id: view
+        objectName: "view"
         anchors.fill: parent
-        hoverEnabled: true
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onPositionChanged: mouse => menu.current = menu.indexAt(mouse.y)
-        onPressed: mouse => menu.current = menu.indexAt(mouse.y)
-        onExited: menu.current = -1
-        onReleased: mouse => {
-            if (containsMouse && mouse.button === Qt.RightButton)
-                menu.askMore(menu.indexAt(mouse.y));
-            else if (containsMouse)
-                menu.choose(menu.indexAt(mouse.y));
+        anchors.topMargin: menu.hanging ? 0 : menu.edge
+        anchors.bottomMargin: menu.edge
+        contentHeight: menu.tops[menu.items.length] + menu.padding
+        interactive: contentHeight > height
+        clip: interactive
+        boundsBehavior: Flickable.StopAtBounds
+        pixelAligned: true
+
+        MouseArea {
+            id: pointer
+            width: view.width
+            height: view.contentHeight
+            hoverEnabled: true
+            // A press goes on to other items, and does not pull the menu along.
+            preventStealing: true
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onPositionChanged: mouse => menu.current = menu.indexAt(mouse.y)
+            onPressed: mouse => menu.current = menu.indexAt(mouse.y)
+            onExited: menu.current = -1
+            onReleased: mouse => {
+                if (containsMouse && mouse.button === Qt.RightButton)
+                    menu.askMore(menu.indexAt(mouse.y));
+                else if (containsMouse)
+                    menu.choose(menu.indexAt(mouse.y));
+            }
+        }
+
+        Repeater {
+            model: menu.items.length
+
+            Item {
+                id: row
+                required property int index
+                readonly property MenuItem item: menu.items[index]
+                visible: item.present
+                readonly property bool lit: menu.current === index
+                readonly property color ink: !item.enabled ? Theme.dim : lit ? Theme.accentInk : Theme.ink
+
+                objectName: "row" + index
+                x: menu.edge + menu.padding
+                // Without a place for a moment when the menu has got fewer items.
+                y: menu.tops[index] ?? 0
+                width: menu.width - 2 * x
+                height: menu.heightOf(item)
+
+                Accessible.role: item.line ? Accessible.Separator : item.heading ? Accessible.Heading : Accessible.MenuItem
+                Accessible.name: item.text
+                Accessible.checked: item.checked
+                Accessible.description: item.more ? qsTr("Has a menu of its own") : ""
+
+                Rectangle {
+                    x: 9
+                    y: menu.pixels.snap(5)
+                    width: parent.width - 18
+                    height: menu.pixels.line
+                    visible: row.item.line
+                    color: Theme.ink
+                    opacity: 0.25
+                }
+
+                SelectionFill {
+                    anchors.fill: parent
+                    visible: row.lit
+                    radius: 5
+                    pixels: menu.pixels
+                }
+
+                Label {
+                    x: 9
+                    y: menu.pixels.snap((parent.height - height) / 2)
+                    visible: !row.item.line && row.item.checked
+                    text: "*"
+                    color: row.ink
+                    font.family: menu.fontFamily
+                    font.pixelSize: menu.fontSize
+                }
+
+                Loader {
+                    x: 9
+                    y: menu.pixels.snap((parent.height - menu.signSize) / 2)
+                    sourceComponent: row.item.sign
+                    onLoaded: {
+                        item.size = Qt.binding(() => menu.signSize);
+                        item.pixels = Qt.binding(() => menu.pixels);
+                        item.ink = Qt.binding(() => row.ink);
+                    }
+                }
+
+                Label {
+                    x: row.item.heading ? 9 : menu.indent
+                    y: menu.pixels.snap((parent.height - height) / 2)
+                    visible: !row.item.line
+                    text: row.item.text
+                    font.bold: row.item.heading || row.lit && row.item.enabled
+                    color: row.ink
+                    font.family: menu.fontFamily
+                    font.pixelSize: menu.fontSize
+                }
+
+                Label {
+                    x: parent.width - width - 9
+                    y: menu.pixels.snap((parent.height - height) / 2)
+                    visible: !row.item.line
+                    text: row.item.more ? ">" : row.item.keys
+                    color: row.ink
+                    font.family: menu.fontFamily
+                    font.pixelSize: menu.fontSize
+                }
+            }
         }
     }
 
-    Repeater {
-        model: menu.items.length
-
-        Item {
-            id: row
-            required property int index
-            readonly property MenuItem item: menu.items[index]
-            visible: item.present
-            readonly property bool lit: menu.current === index
-            readonly property color ink: !item.enabled ? Theme.dim : lit ? Theme.accentInk : Theme.ink
-
-            objectName: "row" + index
-            x: menu.edge + menu.padding
-            // Without a place for a moment when the menu has got fewer items.
-            y: menu.tops[index] ?? 0
-            width: menu.width - 2 * x
-            height: menu.heightOf(item)
-
-            Accessible.role: item.line ? Accessible.Separator : item.heading ? Accessible.Heading : Accessible.MenuItem
-            Accessible.name: item.text
-            Accessible.checked: item.checked
-            Accessible.description: item.more ? qsTr("Has a menu of its own") : ""
-
-            Rectangle {
-                x: 9
-                y: menu.pixels.snap(5)
-                width: parent.width - 18
-                height: menu.pixels.line
-                visible: row.item.line
-                color: Theme.ink
-                opacity: 0.25
-            }
-
-            SelectionFill {
-                anchors.fill: parent
-                visible: row.lit
-                radius: 5
-                pixels: menu.pixels
-            }
-
-            Label {
-                x: 9
-                y: menu.pixels.snap((parent.height - height) / 2)
-                visible: !row.item.line && row.item.checked
-                text: "*"
-                color: row.ink
-                font.family: menu.fontFamily
-                font.pixelSize: menu.fontSize
-            }
-
-            Loader {
-                x: 9
-                y: menu.pixels.snap((parent.height - menu.signSize) / 2)
-                sourceComponent: row.item.sign
-                onLoaded: {
-                    item.size = Qt.binding(() => menu.signSize);
-                    item.pixels = Qt.binding(() => menu.pixels);
-                    item.ink = Qt.binding(() => row.ink);
-                }
-            }
-
-            Label {
-                x: row.item.heading ? 9 : menu.indent
-                y: menu.pixels.snap((parent.height - height) / 2)
-                visible: !row.item.line
-                text: row.item.text
-                font.bold: row.item.heading || row.lit && row.item.enabled
-                color: row.ink
-                font.family: menu.fontFamily
-                font.pixelSize: menu.fontSize
-            }
-
-            Label {
-                x: parent.width - width - 9
-                y: menu.pixels.snap((parent.height - height) / 2)
-                visible: !row.item.line
-                text: row.item.more ? ">" : row.item.keys
-                color: row.ink
-                font.family: menu.fontFamily
-                font.pixelSize: menu.fontSize
-            }
-        }
+    ScrollBar {
+        anchors { top: view.top; bottom: view.bottom; right: view.right }
+        flickable: view
+        overlay: true
+        pixels: menu.pixels
     }
 }

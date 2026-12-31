@@ -10,6 +10,7 @@
 #   bar.sh hidden      leaving parts out of the bar
 #   bar.sh zones       the parts at the left, in the centre and at the right, and what hangs from them
 #   bar.sh choices     what can be chosen, and logging out
+#   bar.sh low         a menu that is longer than the screen is high
 set -uo pipefail
 failed=0
 
@@ -226,8 +227,35 @@ choices() {
     check "and then ends the session" "$(hyprctl activeworkspace 2>&1 | grep -c '^workspace ID')" 0
 }
 
+low() {
+    hyprctl eval 'hl.exec_cmd("mgem-files")' > /dev/null; sleep 1.5
+    # That makes 800 x 450 of it. In a file, as Hyprland reads all again below.
+    mkdir -p ~/.config/mgem
+    echo "hl.monitor({ output = '', mode = '1280x720', position = '0x0', scale = 1.6 })" >> ~/.config/mgem/hyprland.lua
+    hyprctl reload > /dev/null; sleep 2
+    # The mouse moves by pixels, and where it is is known again once it has moved.
+    outer pointer move 1 1; sleep 0.3
+    point() {
+        local x y
+        IFS=', ' read -r x y < <(hyprctl cursorpos)
+        outer pointer move $((($1 - x) * 8 / 5)) $((($2 - y) * 8 / 5))
+    }
+    point 131 14; click; sleep 0.5; picture low
+    grim -g "120,30 200x410" /tmp/low.png
+    type -k End; sleep 0.5; picture low-end
+    grim -g "120,30 200x410" /tmp/end.png
+    check "the keys bring the lines that were left out" "$(cmp -s /tmp/low.png /tmp/end.png && echo same || echo others)" others
+    type -k Escape; sleep 0.3
+    point 131 14; click; sleep 0.5; point 170 136; click; sleep 0.8
+    check "opened again it begins with the first" "$(mgem mode)" strip
+    point 131 14; click; sleep 0.5; type -k End; sleep 0.5
+    # The last one is at the lower edge of the screen now.
+    point 170 430; click; sleep 1
+    check "and the last can be clicked" "$(jq .dark ~/.config/mgem/settings.json)" true
+}
+
 case "${1:-}" in
-    menus | applets | hidden | zones | choices) "$1" ;;
+    menus | applets | hidden | zones | choices | low) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"

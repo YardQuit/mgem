@@ -27,6 +27,12 @@ PopupWindow {
     /*! The same at the left, where a menu may hang close to the edge of the screen. */
     property real leftRoom: room
 
+    /*! What there is on the screen for the menu. A longer one is scrolled. */
+    readonly property real most: (anchor.item?.QsWindow.window?.screen?.height ?? Infinity)
+        - (menu.hanging ? under + 4 : 2 * room)
+    /*! Where a hanging menu begins on the screen. */
+    property real under: 0
+
     /*! The menu beside this one in a menu bar was asked for. */
     signal sideRequested(by: int)
 
@@ -40,6 +46,7 @@ PopupWindow {
     /*! Opens the menu hanging from the lower edge of \a item. */
     function openUnder(item: Item) {
         menu.hanging = true;
+        under = item.mapToItem(null, 0, item.height).y;
         leftRoom = Math.min(room, Math.round(item.mapToItem(null, 0, 0).x));
         show(item, 0, item.height);
     }
@@ -50,7 +57,7 @@ PopupWindow {
 
     function show(item: Item, x: real, y: real) {
         close();
-        menu.current = -1;
+        menu.reset();
         anchor.item = item;
         anchor.rect.x = Math.round(x) - leftRoom;
         anchor.rect.y = Math.round(y) - (menu.hanging ? 0 : room);
@@ -91,7 +98,7 @@ PopupWindow {
         x: popup.leftRoom
         y: hanging ? 0 : popup.room
         width: implicitWidth
-        height: implicitHeight
+        height: Math.min(implicitHeight, pixels.snap(popup.most))
         pixels: PixelGrid { ratio: popup.devicePixelRatio }
         onCloseRequested: popup.close()
         onSideRequested: by => popup.sideRequested(by)

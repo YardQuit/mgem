@@ -190,6 +190,34 @@ Item {
             compare(scene.log.join(), "close,Sort by date");
         }
 
+        // One that has less height than it asks for, as on a low screen.
+        function test_scrolls() {
+            const view = findChild(menu, "view"), whole = menu.implicitHeight, last = menu.items.length - 1;
+            const rowTop = index => findChild(menu, "row" + index).mapToItem(menu, 0, 0).y;
+            const inView = index => rowTop(index) >= 0 && rowTop(index) + findChild(menu, "row" + index).height <= menu.height;
+            verify(!view.interactive, "not while all of it is seen");
+            menu.height = 75;
+            verify(!inView(last));
+            keyClick(Qt.Key_End);
+            verify(inView(last), "the keys bring the last one");
+            keyClick(Qt.Key_Home);
+            verify(inView(0), "and the first");
+            for (let i = 0; i < 3; i++) {
+                keyClick(Qt.Key_Down);
+                verify(inView(menu.current), "each that is reached");
+            }
+            menu.reset();
+            compare(view.contentY, 0);
+            compare(menu.current, -1);
+            mouseWheel(menu, 50, 30, 0, -1200);
+            tryVerify(() => view.atYEnd && !view.moving, 3000, "the wheel goes to the end");
+            mouseClick(menu, 50, rowTop(last) + 5);
+            compare(scene.log.join(), "close,Sort by date", "a click finds what is seen there");
+            compare(menu.implicitHeight, whole, "it asks for the same all along");
+            menu.height = Qt.binding(() => menu.implicitHeight);
+            compare(view.contentY, 0, "with room for all of it none is left out");
+        }
+
         function test_up_starts_at_the_end() {
             keyClick(Qt.Key_Up);
             compare(menu.current, 4);

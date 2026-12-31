@@ -732,7 +732,8 @@ The left button does what the program does, such as opening its window, and the 
 menu. The middle button and the wheel are passed on to the program. A menu in a menu, marked `>`, takes
 its place, and the line at the top leads back; the Right and Left keys do the same. The left button also
 opens the menu where a program knows nothing else to do. A menu that changes while the pointer is in it
-stays as it was until the pointer leaves, and a click goes to the line that you see or to none. An icon
+stays as it was until the pointer leaves, and a click goes to the line that you see or to none. One that is
+longer than the screen is scrolled with the wheel, its bar at the right or the arrow keys. An icon
 that would be only a spot in one colour is replaced by the first letter of the program's name.
 
 "Menu bar", under Appearance in the Control Panel, switches them off altogether. For each program that
