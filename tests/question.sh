@@ -24,6 +24,14 @@ ShellRoot {
         onOthered: console.info("other")
         onVisibleChanged: if (!visible) console.info("closed")
     }
+    NameQuestion {
+        id: naming
+        title: "Asking"
+        words: "A name:"
+        refuses: name => name === "taken" ? "Another has it." : ""
+        onNamed: name => console.info("answered", name)
+        onVisibleChanged: if (!visible) console.info("closed")
+    }
     IpcHandler {
         target: "asking"
         function ask(lines: int, typing: bool): void {
@@ -34,6 +42,7 @@ ShellRoot {
             else
                 question.visible = true;
         }
+        function name(): void { naming.ask(""); }
     }
 }
 QML
@@ -89,6 +98,11 @@ before="$(grim -t ppm - | sha256sum)"; type -k Next; sleep 0.5; picture page
 check "and is scrolled by the keys" "$([ "$before" != "$(grim -t ppm - | sha256sum)" ] && echo moved)" moved
 type -k Return; sleep 0.3
 check "the answer is given as in a short one" "$(said)" "closed,answered"
+: > "$folder/log"; qs -p "$folder/asking.qml" ipc call asking name > /dev/null; shown; sleep 0.6
+type taken -k Return; sleep 0.3
+check "it stays open for a name that cannot be" "$(said)" ""
+type free -k Return; sleep 0.3
+check "and takes the next one in its place" "$(said)" "closed,answered free"
 grep -i "warn\|error" "$folder/log"
 kill %1; rm -r "$folder"
 exit "$failed"

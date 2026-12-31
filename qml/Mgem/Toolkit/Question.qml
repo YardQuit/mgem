@@ -29,6 +29,9 @@ FrameWindow {
     /*! Whether dots are shown in place of what is typed. */
     property alias secret: box.secret
 
+    /*! Returns whether an answer can be taken as it is. The window stays open while it cannot. */
+    property var takes: () => true
+
     signal answered
     /*! The \l other answer was given. */
     signal othered
@@ -41,9 +44,11 @@ FrameWindow {
         box.select(selected);
     }
 
-    function give() {
+    function give(answer: var) {
+        if (!takes())
+            return;
         visible = false;
-        answered();
+        answer();
     }
 
     // Whether it has not had the keyboard since it was shown. Until then it may not be on the screen yet.
@@ -79,7 +84,7 @@ FrameWindow {
         sequences: ["Return", "Enter"]
         autoRepeat: false
         enabled: question.visible && question.returnAnswers && ok.enabled && !cancel.activeFocus && !another.activeFocus
-        onActivated: question.give()
+        onActivated: question.give(question.answered)
     }
 
     Shortcut { sequence: "Up"; onActivated: bar.step(-1) }
@@ -152,10 +157,7 @@ FrameWindow {
         text: question.other
         enabled: !pause.running
         pixels: question.pixels
-        onClicked: {
-            question.visible = false;
-            question.othered();
-        }
+        onClicked: question.give(question.othered)
     }
 
     Button {
@@ -166,6 +168,6 @@ FrameWindow {
         primary: question.returnAnswers
         enabled: !pause.running && (!question.typing || question.entry.trim() !== "")
         pixels: question.pixels
-        onClicked: question.give()
+        onClicked: question.give(question.answered)
     }
 }

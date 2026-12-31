@@ -31,15 +31,14 @@ Question {
 
     typing: true
     text: (problem ? problem + "\n\n" : "") + words
-    onAnswered: take(false)
-    onOthered: take(true)
-
-    function take(other: bool) {
+    // Closed and shown again at once, the window now and then gets no keys. So it stays as long as a name cannot be.
+    takes: () => {
         const name = entry.trim();
         problem = refuses(name);
-        if (problem === "")
-            named(name, other);
-        else
-            again(name, problem);
+        if (problem !== "")
+            askFor(name, name.length);
+        return problem === "";
     }
+    onAnswered: named(entry.trim(), false)
+    onOthered: named(entry.trim(), true)
 }
