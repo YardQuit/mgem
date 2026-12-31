@@ -1,0 +1,2 @@
+# The home of greetd's user, where the login screen keeps who was chosen last. An image starts without it.
+d /var/lib/greetd 0750 greetd greetd -

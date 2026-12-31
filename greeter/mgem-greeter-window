@@ -1,0 +1,33 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Shows the window of the login screen in the Hyprland that mgem-greeter has started, and a new one when it has crashed
+# or lost the keyboard. Hyprland shows nothing else meanwhile, and ends when somebody has been logged in.
+set -u
+# Its own process group, so that mgem-greeter can end all of it.
+[ "${1:-}" = shown ] || exec setsid "$0" shown
+echo "$$" > "${MGEM_GREETER_WINDOW:?}"
+export QML_IMPORT_PATH=/usr/share/mgem/qml QT_QPA_PLATFORM=wayland
+# A window with a crash report could not be seen, and an update must not reload this one.
+export QS_DISABLE_CRASH_HANDLER=1 QS_DISABLE_FILE_WATCHER=1
+export MGEM_GREETER_STATE=/var/lib/greetd
+unset QT_QPA_PLATFORMTHEME
+
+crashes=0
+while [ "$crashes" -lt 5 ]; do
+    quickshell --no-detailed-logs --path /usr/share/mgem/apps/greeter.qml 2>&1 | logger -t mgem-greeter
+    code=${PIPESTATUS[0]}
+    case "$code" in
+        10) : > "${MGEM_GREETER_CHOSEN:?}"; break ;;
+        # It has lost the keyboard, as on the way to a text console. A new one gets it.
+        20) crashes=0 ;;
+        *)
+            logger -t mgem-greeter "The window has ended with $code"
+            crashes=$((crashes + 1))
+            sleep 0.3 ;;
+    esac
+done
+hyprctl dispatch 'hl.dsp.exit()' > /dev/null 2>&1
+# One that does not answer is ended by its parent's number, which is Hyprland's.
+sleep 3
+kill -KILL "$(pidof -s Hyprland)" 2> /dev/null

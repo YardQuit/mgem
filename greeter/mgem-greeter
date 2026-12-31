@@ -1,0 +1,37 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The login screen. greetd starts it as its greeter, by greetd.toml, and begins the session that was chosen when it
+# ends. If the screen cannot be shown, there is a text login in its place.
+set -u
+export PATH=/usr/lib64/mgem/hyprland/bin:/usr/bin
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=MGEM:Hyprland
+# No service of D-Bus's starts by itself here, such as those that the toolkits ask for.
+export DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent GIO_USE_VFS=local
+# greetd gives nothing of the system's language.
+while IFS== read -r name value; do
+    [[ $name =~ ^(LANG|LC_[A-Z]+)$ ]] && value="${value//[\"\']/}" \
+        && [[ $value =~ ^[A-Za-z0-9_.@-]+$ ]] && export "$name=$value"
+done 2> /dev/null < /etc/locale.conf
+# What a crash leaves on the disk could have a password in it.
+ulimit -c 0
+
+run="${XDG_RUNTIME_DIR:?}"
+export MGEM_GREETER_CHOSEN="$run/mgem-greeter-chosen" MGEM_GREETER_WINDOW="$run/mgem-greeter-window"
+rm -f "$MGEM_GREETER_CHOSEN"
+
+# The second try has none of the computer's settings, which may be what is wrong.
+for plain in "" 1; do
+    rm -f "$MGEM_GREETER_WINDOW"
+    MGEM_GREETER_PLAIN=$plain Hyprland --config /usr/share/mgem/greeter/greeter.lua 2>&1 \
+        | logger -t mgem-greeter-hyprland
+    code=${PIPESTATUS[0]}
+    # The window goes on for a while when Hyprland has crashed, and could still speak with greetd.
+    window="$(cat "$MGEM_GREETER_WINDOW" 2> /dev/null)"
+    [[ $window =~ ^[0-9]+$ ]] && kill -KILL -- "-$window" 2> /dev/null
+    [ ! -e "$MGEM_GREETER_CHOSEN" ] || exit 0
+    logger -t mgem-greeter "Hyprland has ended with $code and nobody was logged in"
+done
+
+printf '\n%s\n\n' "The login screen could not be shown. Log in here; what you type for the password is not seen."
+exec agreety --cmd "/usr/bin/bash -l"
