@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The colours that are kept, in palettes: a list of { name, colours }, each colour { colour, name } with "#rrggbb" and a name
-// or an empty text. The first palette is there always and has what was picked, the newest first.
+// The colours that are kept, in palettes: a list of { name, colours }, each colour { colour, name } with "#rrggbb" and
+// a name or an empty text. The first palette is there always and has what was picked, the newest first.
 .pragma library
 
 /** How many palettes there can be, how many colours in each, and how many letters a name can have. */
@@ -48,7 +48,7 @@ function written(palettes) {
 const changed = (palettes, at, change) => palettes.map((palette, i) =>
     i === at ? Object.assign({}, palette, change(palette)) : palette);
 
-/** Returns the palettes with a colour at the beginning of one. One that is there already comes to the front with its name. */
+/** Returns the palettes with a colour at the beginning of one. One that is there already keeps its name. */
 function withColour(palettes, at, colour, name) {
     return changed(palettes, at, ({ colours }) => {
         const before = colours.find(one => one.colour === colour);

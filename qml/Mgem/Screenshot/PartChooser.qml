@@ -162,7 +162,8 @@ Item {
                 return;
             const drawn = chooser.drawing;
             chooser.from = null;
-            const window = drawn ? null : Parts.windowAt(chooser.windows, chooser.screenName, { x: event.x, y: event.y });
+            const place = { x: event.x, y: event.y };
+            const window = drawn ? null : Parts.windowAt(chooser.windows, chooser.screenName, place);
             if (window)
                 chooser.part = chooser.partOf(window);
             // A click beside all windows chooses nothing.

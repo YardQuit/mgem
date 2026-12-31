@@ -9,7 +9,8 @@ const parts = colour => [1, 3, 5].map(at => parseInt(colour.slice(at, at + 2), 1
 function wheel(colour) {
     const [red, green, blue] = parts(colour).map(value => value / 255);
     const most = Math.max(red, green, blue), least = Math.min(red, green, blue), between = most - least;
-    const sixth = between === 0 ? 0 : most === red ? (green - blue) / between : most === green ? (blue - red) / between + 2
+    const sixth = between === 0 ? 0 : most === red ? (green - blue) / between
+        : most === green ? (blue - red) / between + 2
         : (red - green) / between + 4;
     return [(sixth * 60 + 360) % 360, most, least];
 }

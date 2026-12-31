@@ -46,7 +46,8 @@ Item {
             Ink {
                 anchors.fill: parent
                 visible: one.modelData.kind === "line"
-                strokes: visible ? one.modelData.lines.map(line => line.map(([x, y]) => [x / marked.size[0], y / marked.size[1]])) : []
+                strokes: visible ? one.modelData.lines.map(line =>
+                    line.map(([x, y]) => [x / marked.size[0], y / marked.size[1]])) : []
                 colour: one.modelData.colour ?? "black"
                 pen: (one.modelData.width ?? 1) * marked.enlarged
             }

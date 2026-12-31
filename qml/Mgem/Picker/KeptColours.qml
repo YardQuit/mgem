@@ -11,8 +11,8 @@ Item {
     property var palettes: Palettes.read(file.text()).palettes
 
     /*!
-        Changes the palettes and saves them: \a change returns the new ones from those it is given, as another program can
-        have saved some a moment ago. Returns why it cannot, or an empty text.
+        Changes the palettes and saves them: \a change returns the new ones from those it is given, as another program
+        can have saved some a moment ago. Returns why it cannot, or an empty text.
     */
     function save(change: var): string {
         file.reload();

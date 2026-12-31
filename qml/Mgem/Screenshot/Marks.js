@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What is put on a picture, in the order in which it was done. All places are in pixels of the picture, [x, y], and a part
-// is [left, top, width, height] in whole ones. A mark is one of
+// What is put on a picture, in the order in which it was done. All places are in pixels of the picture, [x, y], and a
+// part is [left, top, width, height] in whole ones. A mark is one of
 //     { kind: "line", lines, colour, width }     drawn by hand, or an arrow
 //     { kind: "text", place, text, colour, size }
 //     { kind: "cover", part }                    solid

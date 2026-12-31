@@ -197,7 +197,8 @@ Item {
                 text: qsTr("Kept")
             }
             Repeater {
-                model: picker.kept.slice(0, Math.max(1, Math.floor((row.width - picker.labelWidth) / (Theme.fontSize * 2.2))))
+                model: picker.kept.slice(0,
+                    Math.max(1, Math.floor((row.width - picker.labelWidth) / (Theme.fontSize * 2.2))))
                 Rectangle {
                     id: swatch
                     required property string modelData

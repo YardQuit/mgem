@@ -1,8 +1,8 @@
 //@ pragma AppId mgem-screenshot
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The windows of the program for pictures of the screen. bin/mgem-screenshot starts it: with a picture, as a URI in
-// MGEM_PICTURE, it is changed here, and without one a small window asks what is to be a picture. The answer to that is in
-// the file "wanted" in the folder MGEM_WORK, as "part 3" for one of a part after three seconds.
+// MGEM_PICTURE, it is changed here, and without one a small window asks what is to be a picture. The answer to that is
+// in the file "wanted" in the folder MGEM_WORK, as "part 3" for one of a part after three seconds.
 import QtQuick
 import Quickshell
 import Quickshell.Io
