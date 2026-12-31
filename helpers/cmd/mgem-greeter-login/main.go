@@ -10,12 +10,14 @@
 //	person    the id of who logged in last, or 0
 //	session   the id of the desktop that was chosen last, or of the one to begin with
 //	checking  whether a password is being checked
-//	trouble   why the last one led to nothing: "refused", "greetd" when that does not answer, "session" when
-//	          the desktop could not be started, or empty
+//	waiting   whether a check was given up that has not ended yet. No other can begin before
+//	trouble   why the last one led to nothing: "refused", "slow" when it took too long, "greetd" when that does not
+//	          answer, "session" when the desktop could not be started, or empty
 //	started   whether the session begins as soon as the login screen has ended
 //
 // Each line of its input is an object with an "answer", which is the password, the "session", and either
-// "person" with an id or "login" with a login name that was typed. It ends with its input.
+// "person" with an id or "login" with a login name that was typed. One with "stop" true gives up the check that is
+// under way. The program ends with its input, but not before greetd has answered what it was asked.
 //
 // Nobody is to find out here which accounts there are. Login names are never printed, not even to the window, and
 // every login that is refused is told in the same way and after the same time, whatever the reason was.
@@ -24,12 +26,16 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"sync"
+	"syscall"
 	"time"
 
 	"mgem/helpers/internal/lines"
@@ -37,11 +43,17 @@ import (
 	"mgem/helpers/internal/whole"
 )
 
-// maxLine is how long a line of the input may be. A letter takes up to six bytes in JSON.
-const maxLine = 16 << 10
-
-// maxKept is how large the file with the last choice may be.
-const maxKept = 4 << 10
+const (
+	// maxLine is how long a line of the input may be. A letter takes up to six bytes in JSON.
+	maxLine = 16 << 10
+	// maxKept is how large the file with the last choice may be.
+	maxKept = 4 << 10
+	// refusalStep is when a refusal is told: so long after Return, or a multiple of it. PAM's own pause after a wrong
+	// password is anything from one to three seconds, and shorter where it has stopped looking at the password.
+	refusalStep = 4 * time.Second
+	// checkTime is how long one check may take. A server for accounts can be slow, but one that hangs is not waited for.
+	checkTime = 30 * time.Second
+)
 
 func main() {
 	if len(os.Args) != 2 {
@@ -55,6 +67,8 @@ func main() {
 }
 
 func run(in io.Reader, out io.Writer, folder string) error {
+	// A window that has crashed takes nothing any longer, and a check still has to be seen to its end.
+	signal.Ignore(syscall.SIGPIPE)
 	if err := typed.CloseMemory(); err != nil {
 		return err
 	}
@@ -66,6 +80,10 @@ func run(in io.Reader, out io.Writer, folder string) error {
 	if err != nil {
 		return err
 	}
+	answer, err := typed.NewRoom(maxLine)
+	if err != nil {
+		return err
+	}
 	people, err := system().people()
 	if err != nil {
 		// Everyone can still type a login name.
@@ -73,15 +91,12 @@ func run(in io.Reader, out io.Writer, folder string) error {
 	}
 	d := desk{people: people, sessions: sessions(sessionFolders), kept: filepath.Join(folder, "last.json"),
 		greetd: greetd{path: os.Getenv("GREETD_SOCK"), message: message, step: refusalStep},
-		out:    json.NewEncoder(lines.Unblocked(out))}
+		answer: answer, patience: checkTime, out: json.NewEncoder(lines.Unblocked(out))}
 	d.begin()
 	typed.Listen(in, line, d.told)
+	d.end()
 	return nil
 }
-
-// refusalStep is when a refusal is told: so long after Return, or a multiple of it. PAM's own pause after a wrong
-// password is anything from one to three seconds, and shorter where it has stopped looking at the password.
-const refusalStep = 4 * time.Second
 
 // desk is what the window shows, and what it can ask for.
 type desk struct {
@@ -90,6 +105,16 @@ type desk struct {
 	// kept is the file with who and what was chosen last.
 	kept   string
 	greetd greetd
+	// answer is the room for the password of the check that is under way, and patience how long that may take.
+	answer   []byte
+	patience time.Duration
+	checks   sync.WaitGroup
+
+	// turn is held by whoever reads or changes what follows.
+	turn sync.Mutex
+	// giveUp ends the check that is under way, and is nil when there is none. gone says that the window is.
+	giveUp context.CancelFunc
+	gone   bool
 	out    *json.Encoder
 	state  state
 }
@@ -105,6 +130,7 @@ type state struct {
 	Person   int      `json:"person"`
 	Session  string   `json:"session"`
 	Checking bool     `json:"checking"`
+	Waiting  bool     `json:"waiting"`
 	Trouble  string   `json:"trouble"`
 	Started  bool     `json:"started"`
 }
@@ -143,31 +169,77 @@ func (d *desk) begin() {
 	d.show()
 }
 
-func (d *desk) show() { d.out.Encode(d.state) }
+func (d *desk) show() {
+	if !d.gone {
+		d.out.Encode(d.state)
+	}
+}
 
-// told takes a line of the window. It is wiped when this returns, and the next is read only then.
+// told takes a line of the window, which is wiped when this returns.
 func (d *desk) told(line []byte) {
 	said, ok := typed.Fields(line)
-	if !ok || d.state.Started {
+	if !ok {
+		return
+	}
+	d.turn.Lock()
+	defer d.turn.Unlock()
+	if d.giveUp != nil {
+		if said["stop"] == true {
+			d.giveUp()
+		}
 		return
 	}
 	answer, given := said["answer"].([]byte)
 	name, person := d.asked(said)
-	desktop, there := d.session(said["session"])
-	if !given || name == nil {
+	if !given || name == "" || d.state.Started {
 		return
 	}
+	desktop, there := d.session(said["session"])
+	if !there {
+		d.state.Trouble = ""
+		d.show()
+		d.state.Trouble = "session"
+		d.show()
+		return
+	}
+	typed.Move(d.answer, answer)
+	ctx, giveUp := context.WithTimeout(context.Background(), d.patience)
+	d.giveUp = giveUp
 	d.state.Checking, d.state.Trouble = true, ""
 	d.show()
-	d.state.Checking = false
-	err := errNoSession
-	if there {
-		err = d.greetd.login(name, answer, desktop)
+	d.checks.Go(func() { d.check(ctx, name, d.answer[:len(answer)], desktop, last{person, desktop.id}) })
+}
+
+// check sees one login to its end, and tells the window how it goes.
+func (d *desk) check(ctx context.Context, name string, answer []byte, desktop session, chosen last) {
+	ended := make(chan error, 1)
+	go func() { ended <- d.greetd.login(ctx, name, answer, desktop) }()
+	select {
+	case err := <-ended:
+		d.settle(err, chosen)
+	case <-ctx.Done():
+		d.turn.Lock()
+		d.state.Checking, d.state.Waiting = false, true
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			d.state.Trouble = "slow"
+		}
+		d.show()
+		d.turn.Unlock()
+		d.settle(<-ended, chosen)
 	}
+}
+
+// settle says what came of a check that has ended. What greetd says to one that was given up is no news.
+func (d *desk) settle(err error, chosen last) {
+	d.turn.Lock()
+	defer d.turn.Unlock()
+	d.giveUp()
+	d.giveUp = nil
 	switch {
 	case err == nil:
-		d.state.Started = true
-		d.keep(last{person, desktop.id})
+		d.state.Started, d.state.Trouble = true, ""
+		d.keep(chosen)
+	case d.state.Waiting:
 	case errors.Is(err, errRefused):
 		d.state.Trouble = "refused"
 	case errors.Is(err, errNoSession):
@@ -177,19 +249,31 @@ func (d *desk) told(line []byte) {
 		fmt.Fprintln(os.Stderr, err)
 		d.state.Trouble = "greetd"
 	}
+	d.state.Checking, d.state.Waiting = false, false
 	d.show()
 }
 
+// end gives up what is under way, as there is no window any longer, and waits until greetd has nothing more of it.
+func (d *desk) end() {
+	d.turn.Lock()
+	d.gone = true
+	if d.giveUp != nil {
+		d.giveUp()
+	}
+	d.turn.Unlock()
+	d.checks.Wait()
+}
+
 // asked returns the login name that a line is about, and the number of the account if it was chosen from the
-// people. It returns nil for a line about nobody.
-func (d *desk) asked(said map[string]any) ([]byte, uint32) {
+// people. The name is empty for a line about nobody.
+func (d *desk) asked(said map[string]any) (string, uint32) {
 	if name, ok := said["login"].([]byte); ok {
-		return name, 0
+		return string(name), 0
 	}
 	if at, ok := said["person"].(int); ok && at >= 1 && at <= len(d.people) {
-		return []byte(d.people[at-1].name), d.people[at-1].uid
+		return d.people[at-1].name, d.people[at-1].uid
 	}
-	return nil, 0
+	return "", 0
 }
 
 func (d *desk) session(id any) (session, bool) {

@@ -35,6 +35,8 @@ ShellRoot {
     readonly property bool trial: Quickshell.env("MGEM_GREETER_TRY") === "1"
     readonly property string onlyTrial: qsTr("This is a trial. Nothing is done here.")
 
+    readonly property string unended: qsTr("The last check has not ended yet. Ctrl+Alt+F3 has a text login.")
+
     function ask(next: string) {
         typed = "";
         message = "";
@@ -59,6 +61,11 @@ ShellRoot {
         // Return alone would count as a wrong password.
         if (text === "")
             return;
+        // What is typed waits in the box.
+        if (step === "password" && login.waiting) {
+            message = unended;
+            return;
+        }
         typed = "";
         message = "";
         if (step === "password" && trial) {
@@ -87,12 +94,14 @@ ShellRoot {
             // The same words for all who are refused, or they would tell which accounts there are.
             const said = ({
                 refused: qsTr("Not the password, or this account cannot log in now."),
+                slow: qsTr("Could not check the password. Ctrl+Alt+F3 has a text login."),
                 session: qsTr("The session could not be started. Choose another."),
                 greetd: qsTr("Nobody can be logged in now. Press Ctrl+Alt+F3 for a text login.")
             })[trouble];
             if (said)
                 root.message = said;
         }
+        onWaitingChanged: if (!waiting && root.message === root.unended) root.message = ""
         onStartedChanged: if (started) Qt.exit(10)
     }
 
@@ -150,8 +159,8 @@ ShellRoot {
                 session: root.session
                 can: computer.can
                 wanted: root.wanted
-                message: root.ending || (login.checking ? qsTr("Checking...") : root.message)
-                wrong: !root.ending && !login.checking && root.message !== ""
+                message: root.ending || (login.checking ? qsTr("Checking...") : root.message || (login.waiting ? root.unended : ""))
+                wrong: !root.ending && !login.checking && root.message !== "" && root.message !== root.unended
                 typed: root.typed
                 ready: lock.secure && login.known && !login.checking && !login.started && !root.ending
                 onEdited: text => root.typed = text

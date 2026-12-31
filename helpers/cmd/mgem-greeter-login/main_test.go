@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -26,6 +27,10 @@ type served struct {
 	path  string
 	asked chan map[string]any
 }
+
+// slowly before an answer has greetd take its time with it, as PAM does. If the other end has hung up by then, that counts
+// as something it was asked.
+const slowly, slowTime = "slowly ", 5 * step / 2
 
 // serve has greetd answer with these lines. After "hang up" it closes the connection.
 func serve(t *testing.T, answers ...string) served {
@@ -60,6 +65,15 @@ func serve(t *testing.T, answers ...string) served {
 				if answer == "hang up" {
 					break
 				}
+				if slow, found := strings.CutPrefix(answer, slowly); found {
+					answer = slow
+					time.Sleep(slowTime)
+					link.SetReadDeadline(time.Now().Add(time.Millisecond))
+					if _, err := link.Read(size[:1]); errors.Is(err, io.EOF) {
+						s.asked <- map[string]any{"type": "hung up"}
+					}
+					link.SetReadDeadline(time.Time{})
+				}
 				link.Write(append(binary.NativeEndian.AppendUint32(nil, uint32(len(answer))), answer...))
 			}
 			link.Close()
@@ -70,7 +84,7 @@ func serve(t *testing.T, answers ...string) served {
 
 func (s served) login(name, password string) error {
 	g := greetd{s.path, make([]byte, maxMessage), step}
-	return g.login([]byte(name), []byte(password), session{id: "mgem", command: []string{"'mgem-session'"}, desktops: "MGEM:Hyprland"})
+	return g.login(context.Background(), name, []byte(password), session{id: "mgem", command: []string{"'mgem-session'"}, desktops: "MGEM:Hyprland"})
 }
 
 const (
@@ -284,7 +298,7 @@ func testDesk(t *testing.T, answers ...string) (*desk, chan state, served) {
 	t.Cleanup(func() { out.Close() })
 	d := &desk{people: []account{{1000, "anna", "Anna Lindqvist"}, {1001, "erik", "Erik Lindqvist"}},
 		sessions: []session{{id: "mgem", name: "MGEM", command: []string{"'x'"}}}, kept: filepath.Join(t.TempDir(), "last.json"),
-		greetd: greetd{s.path, make([]byte, maxMessage), step}, out: json.NewEncoder(out)}
+		greetd: greetd{s.path, make([]byte, maxMessage), step}, answer: make([]byte, maxLine), patience: 20 * step, out: json.NewEncoder(out)}
 	return d, shown, s
 }
 
@@ -330,6 +344,86 @@ func TestDesk(t *testing.T) {
 	d.begin()
 	if got := <-shown; got.Person != 0 {
 		t.Errorf("after a damaged file: %+v", got)
+	}
+}
+
+// A check that is given up is seen to its end, and nobody is logged in by it. greetd crashes when it is left alone.
+func TestGivenUp(t *testing.T) {
+	const right = `{"person":1,"session":"mgem","answer":"right"}`
+	for name, c := range map[string]struct {
+		answers []string
+		slow    bool
+		// what greetd is asked in all, with the check that comes after.
+		asked []string
+	}{
+		"refused at last":   {[]string{success, asks, slowly + refuses}, false, []string{"cancel", "create", "post", "cancel"}},
+		"accepted at last":  {[]string{success, asks, slowly + success}, false, []string{"cancel", "create", "post", "cancel"}},
+		"before a question": {[]string{success, slowly + asks}, false, []string{"cancel", "create", "cancel"}},
+		"before anything":   {[]string{slowly + success}, false, []string{"cancel", "cancel"}},
+		"too slow":          {[]string{success, asks, slowly + refuses}, true, []string{"cancel", "create", "post", "cancel"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d, shown, s := testDesk(t, append(slices.Clone(c.answers), success, success, asks, success, success)...)
+			d.told([]byte(`{"stop":true}`))
+			if c.slow {
+				d.patience = step / 2
+			}
+			begun, trouble := time.Now(), ""
+			d.told([]byte(right))
+			if got := <-shown; !got.Checking || got.Waiting {
+				t.Errorf("%+v", got)
+			}
+			if c.slow {
+				trouble = "slow"
+			} else {
+				time.Sleep(step / 2)
+				d.told([]byte(`{"stop":true}`))
+			}
+			if got := <-shown; got.Checking || !got.Waiting || got.Trouble != trouble || time.Since(begun) > step {
+				t.Errorf("given up after %v: %+v", time.Since(begun), got)
+			}
+			d.told([]byte(right))
+			d.told([]byte(`{"stop":true}`))
+			if got := <-shown; got.Checking || got.Waiting || got.Started || got.Trouble != trouble {
+				t.Errorf("ended: %+v", got)
+			}
+			// Not when PAM was done, which could tell something.
+			if took := time.Since(begun); took < 3*step || took > 3*step+step/2 {
+				t.Error("it took", took)
+			}
+			for _, want := range c.asked {
+				if got := (<-s.asked)["type"].(string); !strings.HasPrefix(got, want) {
+					t.Errorf("%s, not %s", got, want)
+				}
+			}
+			d.patience = 20 * step
+			d.told([]byte(right))
+			if <-shown; !(<-shown).Started {
+				t.Error("the next one was not logged in")
+			}
+		})
+	}
+}
+
+// The program outlives its window until greetd has answered.
+func TestWindowGone(t *testing.T) {
+	d, shown, s := testDesk(t, success, asks, slowly+refuses)
+	d.told([]byte(`{"person":1,"session":"mgem","answer":"x"}`))
+	<-shown
+	begun := time.Now()
+	time.Sleep(step / 2)
+	d.end()
+	if took := time.Since(begun); took < slowTime {
+		t.Error("it ended after", took)
+	}
+	for _, want := range []string{"cancel_session", "create_session", "post_auth_message_response", "cancel_session"} {
+		if got := (<-s.asked)["type"]; got != want {
+			t.Errorf("%s, not %s", got, want)
+		}
+	}
+	if len(shown) != 0 {
+		t.Errorf("it told %+v", <-shown)
 	}
 }
 

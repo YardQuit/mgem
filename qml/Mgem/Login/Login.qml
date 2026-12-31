@@ -22,6 +22,8 @@ Scope {
     readonly property string session: said.session
     /*! Whether a password is being checked. */
     readonly property bool checking: said.checking
+    /*! Whether a check that was given up has not ended yet. No other can begin before. */
+    readonly property bool waiting: said.waiting
     /*! Why the last login led to nothing, as mgem-greeter-login has it, or empty. */
     readonly property string trouble: said.trouble
     /*! Whether the session begins as soon as this program ends. */
@@ -33,7 +35,8 @@ Scope {
     signal ready
 
     property var said: ({
-        people: [], sessions: [], person: 0, session: "", checking: false, trouble: "", started: false
+        people: [], sessions: [], person: 0, session: "", checking: false, waiting: false, trouble: "",
+        started: false
     })
 
     /*!
@@ -46,17 +49,16 @@ Scope {
         program.write(JSON.stringify(asked) + "\n");
     }
 
-    /*! Gives up the check that is under way. The program starts anew and drops what greetd still has of it. */
+    /*! Gives up the check that is under way. */
     function stop() {
-        given = checking;
-        program.running = false;
+        program.write(JSON.stringify({ stop: true }) + "\n");
     }
-    // Whether the end of the program is no trouble.
-    property bool given: false
 
     Process {
         id: program
-        command: ["/usr/libexec/mgem-greeter-login", login.folder]
+        // In a session of its own nothing ends it with this window: it stays until greetd has answered a check, or
+        // greetd would crash.
+        command: ["setsid", "--fork", "--wait", "/usr/libexec/mgem-greeter-login", login.folder]
         running: true
         stdinEnabled: true
         stdout: SplitParser {
@@ -70,9 +72,8 @@ Scope {
         }
         onExited: {
             login.known = false;
-            const trouble = login.said.checking && !login.given ? "greetd" : "";
-            login.given = false;
-            login.said = Object.assign({}, login.said, { checking: false, trouble: trouble });
+            const trouble = login.checking || login.waiting ? "greetd" : "";
+            login.said = Object.assign({}, login.said, { checking: false, waiting: false, trouble: trouble });
             if (!login.started)
                 again.start();
         }

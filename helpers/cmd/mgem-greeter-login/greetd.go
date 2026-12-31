@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -23,8 +24,6 @@ const (
 	maxReply = 64 << 10
 	// maxRounds is how often PAM may say something before it has an outcome.
 	maxRounds = 20
-	// patience is how long one check may take. A server for accounts can be slow, but one that hangs is not waited for.
-	patience = 30 * time.Second
 )
 
 var (
@@ -49,8 +48,12 @@ type reply struct {
 	Kind string `json:"auth_message_type"`
 }
 
-// login checks a password, and has greetd start the session as soon as the login screen has ended.
-func (g greetd) login(name, password []byte, wanted session) error {
+// login checks a password, which it wipes, and has greetd start the session as soon as the login screen has ended.
+//
+// When ctx is done the check is given up: nobody is logged in by it, but login returns only when greetd has answered,
+// which can take as long as PAM does. greetd ends with a crash when nobody is there any longer to hear a no.
+func (g greetd) login(ctx context.Context, name string, password []byte, wanted session) error {
+	defer clear(password)
 	defer clear(g.message)
 	link, err := net.Dial("unix", g.path)
 	if err != nil {
@@ -58,10 +61,9 @@ func (g greetd) login(name, password []byte, wanted session) error {
 	}
 	defer link.Close()
 	begun := time.Now()
-	link.SetDeadline(begun.Add(patience))
-	// One that was given up, or whose window has crashed, is still there and would have this one refused.
+	// One of a program that has crashed is still there and would have this one refused.
 	ask(link, map[string]any{"type": "cancel_session"})
-	if !g.accepted(link, name, password) {
+	if !g.accepted(ctx, link, name, password) {
 		// It would keep the account for itself otherwise, and take nobody else's. After a wrong password
 		// there is nothing to let go of, and it complains.
 		link.SetDeadline(time.Now().Add(g.step))
@@ -81,12 +83,15 @@ func (g greetd) login(name, password []byte, wanted session) error {
 // accepted reports whether PAM lets someone in with this password. It gets the password for its first question,
 // and one that asks for more is a no: the window has nothing for that, and the question would tell that there is
 // such an account. What PAM says besides is passed over, since it speaks of a locked account only where there is one.
-func (g greetd) accepted(link net.Conn, name, password []byte) bool {
-	said, err := ask(link, map[string]any{"type": "create_session", "username": string(name)})
+func (g greetd) accepted(ctx context.Context, link net.Conn, name string, password []byte) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	said, err := ask(link, map[string]any{"type": "create_session", "username": name})
 	given := false
 	for range maxRounds {
 		switch {
-		case err != nil:
+		case err != nil || ctx.Err() != nil:
 			return false
 		case said.Type == "success":
 			// Without a question nobody has shown who they are.
@@ -98,6 +103,7 @@ func (g greetd) accepted(link net.Conn, name, password []byte) bool {
 		case said.Kind == "secret" && !given:
 			given = true
 			message := g.answer(password)
+			clear(password)
 			if message == nil {
 				return false
 			}

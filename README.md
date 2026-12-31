@@ -1242,10 +1242,11 @@ name is a single word that looks like a login name on this computer, is not in t
 in here. Login names are never shown. Escape or the arrow beside the name goes back to the list.
 Below are the desktops that are installed for Wayland, and Suspend, Restart and Shut down.
 
-A password that is wrong, an account that is locked and one that does not exist are told in the same
-words after four seconds. A check that takes longer than six can be given up with Cancel. An expired
-password cannot be changed here; log in at a text console, Ctrl+Alt+F3, to do that. The keyboard is
-the one of the system, which `localectl` shows.
+A password that is wrong, an account that is locked and one that does not exist are told in the
+same words after four seconds. A check that takes longer than six can be given up with Cancel, and
+ends by itself after thirty. The next one can begin when the computer has done with it, which the
+window says. An expired password cannot be changed here; log in at a text console, Ctrl+Alt+F3, to
+do that. The keyboard is the one of the system, which `localectl` shows.
 
 If the window crashes, another comes. If the login screen cannot be shown at all, there is a text login
 in its place. `sudo mgem-greeter off` can be typed there, and `journalctl -b -t mgem-greeter` says
