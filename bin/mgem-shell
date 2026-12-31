@@ -14,6 +14,8 @@ esac
 export QS_DISABLE_CRASH_HANDLER=1
 # An update must not reload it in the middle of a question for a password.
 export QS_DISABLE_FILE_WATCHER=1
+# With this Hyprland opens the first window of the shell where the session began, and not where one is.
+unset HL_INITIAL_WORKSPACE_TOKEN
 # It asks for passwords, which must not end up in what a crash leaves on the disk.
 ulimit -S -c 0
 # Quickshell notices new programs only in folders that were there when it started.
