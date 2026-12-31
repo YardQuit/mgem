@@ -108,23 +108,15 @@ Page {
         text: qsTr("It is not connected. Its number is kept.")
         wrapMode: Text.Wrap
     }
-    SettingLine {
+    SettingOwn {
         page: page
         offered: page.apart
         label: qsTr("Its number")
         fullName: qsTr("Number of windows for one screen")
         words: qsTr("strip monitor side by side")
-        Repeater {
-            model: [{ name: qsTr("That for all"), value: false }, { name: qsTr("Its own"), value: true }]
-            Button {
-                required property var modelData
-                objectName: "stripOwn-" + modelData.value
-                text: modelData.name
-                checked: !!own.kept === modelData.value
-                pixels: page.pixels
-                onClicked: own.keep(modelData.value ? [own.values.stripWindows] : [])
-            }
-        }
+        name: "stripOwn"
+        own: !!own.kept
+        onAsked: wanted => own.keep(wanted ? [own.values.stripWindows] : [])
     }
     SettingSlider {
         objectName: "stripOwnLine"
