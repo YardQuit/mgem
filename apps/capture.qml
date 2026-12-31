@@ -5,7 +5,7 @@
 // MGEM_WORK: "pixels.ppm" has the whole screen, and "part" on a line each its size, which part of it is wanted and the
 // folder for that. A colour is in "colour": as #rrggbb, and on the next line in the form that is copied. With MGEM_KEEP
 // it is kept too. "problem" says why there is none, or why the colour could not be kept. When it was left, there is
-// nothing.
+// nothing. "alive" changes every second, by which the script knows that this does not hang.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -35,6 +35,16 @@ ShellRoot {
     Answer { id: chosen; path: root.work + "/part" }
     Answer { id: picked; path: root.work + "/colour" }
     Answer { id: problem; path: root.work + "/problem" }
+
+    Answer { id: alive; path: root.work + "/alive" }
+    Timer {
+        property int count: 0
+        interval: 1000
+        repeat: true
+        running: true
+        triggeredOnStart: true
+        onTriggered: alive.setText(++count + "\n")
+    }
 
     // Under the lock there is nobody to be told, and it says itself why there is no picture.
     function close(why: string) {

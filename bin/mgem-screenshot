@@ -3,11 +3,12 @@
 #
 # Takes a picture of the screen, saves it in Screenshots in the folder for pictures and copies it:
 #   mgem-screenshot                            a small window that asks for all of this
-#   mgem-screenshot part [--delay SECONDS]     a part that is drawn, or a window that is clicked, while the screen stands still
+#   mgem-screenshot part [--delay SECONDS]     a part that is drawn, or a window that is clicked
 #   mgem-screenshot window [--delay SECONDS]   the window in use
 #   mgem-screenshot screen [--delay SECONDS]   the whole screen in use
-#   mgem-screenshot colour                     prints the colour of a point that is clicked, as #rrggbb; mgem-picker has more
+#   mgem-screenshot colour                     prints the colour of a point that is clicked, as #rrggbb
 #   mgem-screenshot FILE                       a window to cut a picture, draw on it and cover parts of it
+# The screen stands still while something is chosen. To start it once more then ends that.
 [ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
 
 usage() {
@@ -18,14 +19,38 @@ usage() {
 work() {
     MGEM_WORK="$1"
     trap 'rm -rf "$MGEM_WORK"' EXIT
-    trap 'kill "$shown" 2> /dev/null; exit 1' HUP INT TERM
+    trap 'end "$shown"; exit 1' HUP INT TERM
     export MGEM_WORK
 }
-# Runs one of the programs in apps/ to its end. The shell acts on a signal only after a command, but at once in "wait".
-shown=
-run() {
-    quickshell --path "/usr/share/mgem/apps/$1" 9>&- >&2 & shown=$!
-    wait "$shown"
+# Whether the process with this number is one of the programs in apps/.
+shows() {
+    { tr '\0' ' ' < "/proc/${1:-none}/cmdline"; } 2> /dev/null | grep -q ' /usr/share/mgem/apps/'
+}
+# Ends one of them, also when it hangs and does not hear of it.
+end() {
+    tries=0
+    while shows "$1" && [ "$tries" -lt 20 ]; do
+        case $tries in 0) kill "$1" ;; 10) kill -KILL "$1" ;; esac
+        tries=$((tries + 1))
+        sleep 0.1
+    done
+}
+# Ends the capture when it hangs, or after five minutes: it lies over the whole screen and has the keyboard. Its sign of
+# life is a file that changes every second once the program has started.
+watch() {
+    seconds=0 still=0 last=
+    while sleep 1 && shows "$1"; do
+        if ! kill -0 $$ 2> /dev/null; then
+            # This script was killed, so nothing would come of what is chosen.
+            rm -rf "$MGEM_WORK"
+            end "$1"
+        fi
+        seconds=$((seconds + 1)) now=
+        { read -r now < "$MGEM_WORK/alive"; } 2> /dev/null
+        if [ "$now" = "$last" ]; then still=$((still + 1)); else still=0 last=$now; fi
+        [ -n "$now" ] && patience=4 || patience=15
+        if [ "$still" -ge "$patience" ] || [ "$seconds" -gt $((300 + MGEM_DELAY)) ]; then end "$1"; fi
+    done
 }
 
 export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
@@ -53,24 +78,53 @@ colour)
         [ -n "$MGEM_PICTURE" ] || exit 1
     fi
     export MGEM_PICTURE
+    # What was left by those that were killed. The lock of one lasts as long as the script or its window.
+    for lock in "$XDG_RUNTIME_DIR"/mgem-screenshot.*/lock; do
+        [ ! -e "$lock" ] || flock -n "$lock" rm -rf "${lock%/lock}"
+    done
     folder=$(mktemp -d "$XDG_RUNTIME_DIR/mgem-screenshot.XXXXXX") || exit 1
     work "$folder"
-    run screenshot.qml
+    exec 8> "$MGEM_WORK/lock"
+    flock 8
+    # The shell acts on a signal only after a command, but at once in "wait".
+    quickshell --path /usr/share/mgem/apps/screenshot.qml >&2 & shown=$!
+    wait "$shown"
     [ -s "$MGEM_WORK/wanted" ] || exit 0
     read -r wanted MGEM_DELAY < "$MGEM_WORK/wanted"
-    rm -rf "$MGEM_WORK" ;;
+    rm -rf "$MGEM_WORK"
+    exec 8>&- ;;
 esac
 
-# One at a time: a second press of the key does nothing.
-exec 9>> "$XDG_RUNTIME_DIR/mgem-capture.lock"
-flock -n 9 || exit 0
+# One at a time. A second press of the key ends the first, but not one that comes at once, as when a key bounces.
+lock="$XDG_RUNTIME_DIR/mgem-capture.lock"
+read -r now _ < /proc/uptime
+exec 9>> "$lock"
+if ! flock -n 9; then
+    read -r shown since < "$lock"
+    if [ -n "${since:-}" ] && [ $((${now%.*} - since)) -ge 2 ]; then
+        end "$shown"
+        # When its script was killed before, nobody else does this.
+        flock -w 2 9 && rm -rf "$XDG_RUNTIME_DIR/mgem-capture"
+    fi
+    exit 0
+fi
 work "$XDG_RUNTIME_DIR/mgem-capture"
 # What one that was killed has left goes first.
 rm -rf "$MGEM_WORK" && mkdir "$MGEM_WORK" || exit 1
 
 export MGEM_CAPTURE="$wanted" MGEM_DELAY MGEM_KEEP
-run capture.qml ||
-    [ -s "$MGEM_WORK/problem" ] || echo "The program for pictures of the screen has failed." > "$MGEM_WORK/problem"
+# It keeps the lock when this script is killed.
+quickshell --path /usr/share/mgem/apps/capture.qml >&2 & shown=$!
+echo "$shown ${now%.*}" > "$lock"
+watch "$shown" 9>&- > /dev/null 2>&1 & watching=$!
+wait "$shown"
+code=$?
+kill "$watching"
+case $code in
+0) ;;
+143) exit 0 ;; # A second press.
+*) [ -s "$MGEM_WORK/problem" ] || echo "The program for pictures of the screen has failed." > "$MGEM_WORK/problem" ;;
+esac
 if [ -s "$MGEM_WORK/colour" ]; then
     # As mgem-picker wants it: kept already, and to be copied as it is to be written.
     if [ -n "$MGEM_KEEP" ]; then
