@@ -14,6 +14,11 @@ import "Look.js" as Look
 Scope {
     id: settings
 
+    /*!
+        Whether only light or dark mode is taken from the file, and all else is as usual, the colours too. Such a program
+        can be seen and read whatever the settings and themes are.
+    */
+    property bool modeOnly: false
     /*! The settings, as Look.settings returns them. */
     property var values: Look.settings("{}").values
     /*! The name and colours of the theme, as Look.dressed returns them. */
@@ -90,7 +95,7 @@ Scope {
     }
 
     function take(text: string) {
-        const found = Look.settings(text || "{}");
+        const found = Look.settings(modeOnly ? Look.modeOnly(text) : text || "{}");
         if (found.broken) {
             console.warn(file.path + " is not valid JSON and is not used.");
             return;
@@ -104,7 +109,9 @@ Scope {
     }
 
     function readTheme(values: var) {
-        const id = values.theme, found = themes.read(id, values.dark);
+        // The colours that are known here need no file.
+        const id = values.theme;
+        const found = modeOnly ? Look.theme(Look.usualTheme, values.dark) : themes.read(id, values.dark);
         if (found.broken) {
             console.warn(`The theme "${id}" is not valid JSON.`);
             return;

@@ -3,7 +3,8 @@
 #
 # Opens the Control Panel:
 #   mgem-control            with all its sections
-#   mgem-control --usual    where the usual settings are put back. It looks as usual itself, whatever was chosen
+#   mgem-control --usual    where the usual settings are put back. It looks as usual itself, whatever was chosen, but for
+#                           light and dark mode
 [ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
 export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
 page=control

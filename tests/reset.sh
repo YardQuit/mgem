@@ -36,12 +36,18 @@ at() {
     outer pointer move $(((left + $1 + ($1 < 0 ? width : 0) - x) * scale)) $(((top + $2 + ($2 < 0 ? height : 0) - y) * scale))
     click; sleep "${3:-0.4}"
 }
+# The colour of the paper of that window, near its lower left corner.
+paper() {
+    grim -t ppm -g "$(hyprctl -j clients | jq -r '.[] | select(.class == "mgem-control") |
+        "\(.at[0] + 12),\(.at[1] + .size[1] - 12) 1x1"')" - | tail -c 3 | od -An -tx1 | tr -d ' '
+}
 way_back() { type -M logo -M ctrl -M shift -k BackSpace -m shift -m ctrl -m logo; sleep "${1:-2.5}"; }
 # Everything that can be made hard: no keys, a bar with nothing in it, colours that cannot be told apart, and a font
 # that is not there.
 mess() {
     mkdir -p ~/.local/share/mgem/themes
-    jq -n '{name: "Dark night", light: ([("paper", "ink", "accent", "accentInk", "dim", "desk") | {(.): "#000000"}] | add)}' \
+    jq -n '([("paper", "ink", "accent", "accentInk", "dim", "desk") | {(.): "#000000"}] | add)
+        | {name: "Dark night", light: ., dark: .}' \
         > ~/.local/share/mgem/themes/green.json
     jq -n '{font: "No such font", fontSize: 20, gap: 32, layouts: "ru",
         barHidden: "workspaces,vpn,layout,volume,battery,clock,awake,notices,background"}' > $config/settings.json
@@ -73,6 +79,9 @@ key)
     way_back; hyprctl reload > /dev/null; sleep 0.8; type -k Escape; sleep 0.5
     check "also after Hyprland's settings were read again" "$(hyprctl -j clients | jq -r '[.[].class] | join(" ")')" kitty
     kill $kitty; sleep 0.5; way_back
+    check "it has the usual colours" "$(paper)" fafafa
+    jq '.dark = true' $config/settings.json > /tmp/dark.json && cp /tmp/dark.json $config/settings.json; sleep 1
+    check "and those of dark mode where that was chosen" "$(paper)" 080d15
     picture window
     at 80 345; picture chosen
     at -60 -32 3; picture done

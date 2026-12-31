@@ -1122,7 +1122,8 @@ and a line at the top of the screen tells of it. So does `journalctl -t mgem-rel
 Super+Ctrl+Shift+Backspace puts back usual settings, whatever has become of the colours, the menu
 bar or the other keys. It opens a small window, which About in the Control Panel has too, under
 "Put back usual settings...". Choose the parts and press Put back. "Take that back" brings your own
-settings again.
+settings again. The window has MGEM's usual look, so that it can be read whatever yours has become. Only
+light or dark mode is as you have it.
 
 `mgem reset` does the same in a terminal. It needs no session, so it also works on a text console:
 press Ctrl+Alt+F3 and log in there.

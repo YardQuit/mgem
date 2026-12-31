@@ -19,7 +19,7 @@ Scope {
         const text = textIn(ownFolder, id) || textIn(shippedFolder, id);
         if (text === "")
             console.warn(`There is no theme "${id}".`);
-        return Look.theme(text || '{ "light": {}, "dark": {} }', dark);
+        return Look.theme(text || Look.usualTheme, dark);
     }
 
     function textIn(folder: string, id: string): string {

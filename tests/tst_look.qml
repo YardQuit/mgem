@@ -232,6 +232,12 @@ TestCase {
         }
     }
 
+    function test_only_the_mode_of_settings() {
+        compare(Look.modeOnly('{"dark": true, "font": "No such font", "theme": "gone"}'), '{"dark":true}');
+        for (const text of ["", "{", "[]", "null", '{"dark": "yes"}', '{"font": "No such font"}'])
+            compare(Look.modeOnly(text), '{"dark":false}', text);
+    }
+
     function test_theme_colours_are_checked() {
         const found = Look.theme(JSON.stringify({ name: "Sea",
             light: { paper: "#ABCDEF", ink: "red", desk: "#fff", dim: "#1234567" } }), false);

@@ -315,6 +315,14 @@ function settings(text) {
     return check(objectIn(text), settingRules);
 }
 
+/** The text of a theme file whose colours are all the usual ones. */
+const usualTheme = '{ "light": {}, "dark": {} }';
+
+/** Returns the text of a settings file that has only light or dark mode from another `text`, whatever is in that. */
+function modeOnly(text) {
+    return JSON.stringify({ dark: settings(text).values.dark });
+}
+
 /**
  * Returns the name and colours in the text of a theme file, in the same form as
  * `settings`. A theme has colours for `light`, for `dark` or for both; one that has
