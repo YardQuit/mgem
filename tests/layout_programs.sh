@@ -109,6 +109,14 @@ order() {
     layout slow middle quick
     watch
     check "it is said that it was done" "$(mgem layout Work; echo $?)" 0
+    check "each program is waited for a minute" "$(python3 - "$XDG_RUNTIME_DIR/mgem-places.lua" << 'EOF'
+import re, sys
+text = open(sys.argv[1]).read()
+born, till = ([float(one) for one in re.findall(rf'\["{key}"\] = ([0-9.]+)', text)] for key in ("born", "till"))
+print([round(end - start) for start, end in zip(born, till)])
+EOF
+    )" "[60, 60, 60]"
+    check "the workspace is in Strip" "$(mgem mode), $(mgem layout)" "strip, Work"
     await Quick; check "the quickest fills the screen" "$(row 2)" "Quick 1258"
     await Middle; check "the next stands before it" "$(row 2)" "Middle 517, Quick 729"
     await Slow; check "the slowest is first" "$(row 2)" "Slow 496, Middle 306, Quick 432"
