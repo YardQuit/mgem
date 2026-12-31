@@ -83,10 +83,10 @@ ListWindow {
         return Faces.icon(accounts.faces[account?.name], account?.real.trim() || account?.name || "");
     }
 
-    // The picture that an account has now, as FaceTiles has it.
+    // The picture that an account has now, as FaceTiles has it, or "other" for one that MGEM cannot show.
     function tileOf(account: var): string {
         const face = accounts.faces[account.name];
-        return !face ? "" : Faces.has(face.drawing) ? face.drawing : "file";
+        return !face ? "" : face.other ? "other" : Faces.has(face.drawing) ? face.drawing : "file";
     }
 
     function back(): bool {
@@ -186,7 +186,8 @@ ListWindow {
             break;
         }
         case "picture":
-            tile = tileOf(chosen);
+            // The letters stand for one that cannot be shown. They take it away.
+            tile = accounts.faces[chosen.name]?.other ? "" : tileOf(chosen);
             begin("picture");
             break;
         case "take":

@@ -250,7 +250,7 @@ groups)
     check "no more than twelve are changed at once" "$(all | wc -w)" 16 ;;
 face)
     top=45
-    their() { /usr/libexec/mgem-faces "$1" 2> /dev/null | jq -r ".$1 | if . then (if .drawing == \"\" then \"own\" else .drawing end) else \"none\" end"; }
+    their() { /usr/libexec/mgem-faces "$1" 2> /dev/null | jq -r ".$1 | if .other then \"other\" elif . then (if .drawing == \"\" then \"own\" else .drawing end) else \"none\" end"; }
     # The colours in a few places of a picture of one's own.
     colours() { /usr/libexec/mgem-faces "$1" | jq -r ".$1.picture" | cut -d, -f2 | base64 -d > /tmp/their.png; python3 -I -c 'import gi
 gi.require_version("GdkPixbuf", "2.0")
@@ -286,7 +286,14 @@ print(face.get_width(), *(face.get_pixels()[y * face.get_rowstride() + 60 * face
     # Another program writes to the file while the password is asked for.
     rm "$state/refuse" "$state/told"; touch "$state/swap"; type -k Return; sleep 0.4; type -k Right -k Right -k Return
     soon "what another account gets goes through mgem-service" "/usr/libexec/mgem-service user-picture child 1001" all
-    soon "and is there, whatever the file has by then" fox their child ;;
+    soon "and is there, whatever the file has by then" fox their child
+    # Another program gives the account a picture that MGEM does not show.
+    keep-face ~/broken.png child; sleep 1.2; type -k Escape; sleep 0.4; type -k Escape; sleep 0.8
+    PATH="$state/bin:$PATH" mgem-users > /dev/null 2>&1 & sleep 3
+    row 1; type -k Return -k Down; sleep 0.4; picture face-other; type -k Return; sleep 0.4; picture face-other-tiles
+    check "a picture that is not shown is there" "$(their child)" other
+    type -k Return
+    soon "and choosing the letters takes it away" none their child ;;
 silent)
     top=45
     row 1; type -k Return; for _ in {1..6}; do type -k Down; done; sleep 0.4

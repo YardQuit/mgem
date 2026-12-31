@@ -141,7 +141,7 @@ chmod 644 /tmp/owl.png /home/cy/owl.svg
 check "without one nothing is told" "$(faces cy anna none)" "{}"
 check "a picture is there for everybody" "$(icon /tmp/owl.png)$(setpriv --reuid 65534 --clear-groups bash -c "$(declare -f faces); faces cy anna")" \
     '{"cy":["owl",true]}'
-check "AccountsService takes any file, and it is left out" "$(icon /home/cy/owl.svg)$(faces cy)" "{}"
+check "AccountsService takes any file, and it is told but not shown" "$(icon /home/cy/owl.svg)$(faces cy)" '{"cy":["",false]}'
 icon /tmp/owl.png
 check "one is taken away" "$(icon "")$(faces cy)" "{}"
 

@@ -6,7 +6,8 @@ import Quickshell.Io
 Process {
     id: reader
 
-    /*! The pictures by username, as Faces.icon takes them. Who has none is not there. */
+    /*! The pictures by username, as Faces.icon takes them. Who has none is not there, and one with \c other has a
+        picture that MGEM does not show. */
     property var faces: ({})
 
     /*! Reads those of the accounts with these \a names. It ends a reading that is under way. */

@@ -225,8 +225,8 @@ TestCase {
         const user = { name: "bo", shell: "/bin/bash", password: 0, admin: false, locked: false, real: "", groups: [] };
         const detail = face => UserFacts.facts(user, { list: [user], own: "me", shells: [], active: [], faces: face ? { bo: face } : {} }, String)
             .find(one => one.value === "picture").detail;
-        compare([detail(null), detail({ drawing: "fox", picture: "x" }), detail({ drawing: "", picture: "x" }), detail({ drawing: "dragon", picture: "x" })],
-            ["Letters", "Fox", "Own picture", "Own picture"]);
+        compare([detail(null), detail({ drawing: "fox", picture: "x" }), detail({ drawing: "", picture: "x" }), detail({ drawing: "dragon", picture: "x" }),
+            detail({ drawing: "", picture: "", other: true })], ["Letters", "Fox", "Own picture", "Own picture", "One that MGEM cannot show"]);
     }
 
     function test_full_names() {

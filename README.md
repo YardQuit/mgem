@@ -1249,7 +1249,8 @@ What is on the page of an account:
   it, also on the lock screen and the login screen. A new, small picture is made of the square, so
   nothing else of the file goes along, such as where it was taken. Letters and drawings have the
   colours of whoever sees them. A login screen of another kind shows a drawing in the colours that you
-  had when you chose it.
+  had when you chose it. A picture from another program may be one that MGEM cannot show. The page says
+  so, and choosing the letters takes it away.
 - The groups say what each gives. A key stands before those that are as good as being an
   administrator. Groups that are not shown stay as they are.
 - The shell is one of those in `/etc/shells` that the account can run.

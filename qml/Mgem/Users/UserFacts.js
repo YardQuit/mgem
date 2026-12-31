@@ -71,7 +71,8 @@ function facts(account, known, moment) {
         action: action ? Object.assign({}, change, { id: value }, action) : null });
     return [
         fact("real", "Full name", account.real.trim() || "None", "It is shown on the login screen. " + mine, {}),
-        fact("picture", "Picture", !face ? Faces.title("") : Faces.has(face.drawing) ? Faces.title(face.drawing) : "Own picture",
+        fact("picture", "Picture", !face ? Faces.title("") : face.other ? "One that MGEM cannot show"
+            : Faces.has(face.drawing) ? Faces.title(face.drawing) : "Own picture",
             "It is shown on the lock screen and the login screen. " + mine, {}),
         fact("name", "Username", account.name, fixed),
         fact("number", "Number", String(account.id), fixed),
