@@ -44,6 +44,9 @@ FloatingWindow {
     Frame {
         id: frame
         anchors.fill: parent
+        // A window that is closed still gets the keys when no other takes the keyboard. A Shortcut hears them all the
+        // same, so one that does more than close the window has to ask whether it is visible.
+        enabled: win.visible
         title: win.title
         focused: look.active
         // The screen's own devicePixelRatio is rounded up at 1.25 and 1.5.

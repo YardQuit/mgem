@@ -71,7 +71,7 @@ FrameWindow {
     Shortcut {
         sequences: ["Return", "Enter"]
         autoRepeat: false
-        enabled: ok.enabled && !cancel.activeFocus && !another.activeFocus
+        enabled: question.visible && ok.enabled && !cancel.activeFocus && !another.activeFocus
         onActivated: question.give()
     }
 

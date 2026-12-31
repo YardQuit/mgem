@@ -115,7 +115,7 @@ Scope {
         Shortcut { sequences: [StandardKey.Cancel, StandardKey.Close]; onActivated: shown.visible = false }
         Shortcut {
             sequences: ["Return", "Enter"]
-            enabled: !cancel.activeFocus && !looks.children.some(button => button.activeFocus)
+            enabled: shown.visible && !cancel.activeFocus && !looks.children.some(button => button.activeFocus)
             onActivated: shown.give()
         }
 

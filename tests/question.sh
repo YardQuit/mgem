@@ -67,6 +67,15 @@ sleep 0.6; click; sleep 0.3
 check "one after it is" "$(said)" "closed,other"
 ask 2; shown; type -k Escape; sleep 0.3
 check "it is closed at once" "$(said)" "closed"
+# With no other window the keys still come to the one that is closed.
+sleep 0.6; wtype -k Return; sleep 0.3
+check "and a Return after that is no answer" "$(said)" "closed"
+ask 2; shown; sleep 0.6; wtype -k Tab -s 50 -k Tab -s 50 -k Escape; sleep 0.3; wtype -k Return -s 50 -k space; sleep 0.3
+check "nor with the keyboard on a button" "$(said)" "closed"
+ask 2; shown; sleep 0.6; wtype -k Tab -s 50 -k Escape; sleep 0.3; wtype -k Return -s 50 -k space; sleep 0.3
+check "whichever it was" "$(said)" "closed"
+ask 2; shown; sleep 0.6; wtype -k Tab -s 50 -k Tab -s 50 -k Tab -s 50 -k Escape; sleep 0.3; wtype -k Return -s 50 -k space; sleep 0.3
+check "of the three" "$(said)" "closed"
 ask 2 true; sleep 0.3; wtype "Bo" -k Return; sleep 0.3
 check "what is typed is not waited for" "$(said)" "closed,answered Bo"
 ask 100; sleep 1; read -r top height < <(place); picture top
