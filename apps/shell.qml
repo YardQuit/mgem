@@ -189,6 +189,8 @@ ShellRoot {
 
     SizeWindow { id: sizeWindow; settings: config; quiet: root.quiet }
 
+    WindowStepper { quiet: root.quiet || idle.hiding }
+
     Question {
         id: message
         cancellable: false

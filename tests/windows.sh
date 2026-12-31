@@ -8,6 +8,8 @@
 #   windows.sh titles    titles that are empty, long, markup or turned round, and that none is written down
 #   windows.sh many      more windows than the screen has room for in a menu
 #   windows.sh screens   windows on two screens
+#   windows.sh step      stepping through the windows with Super+Tab
+#   windows.sh keys      the same with other keys, with an mgem-shell that hangs, and on a locked screen
 set -uo pipefail
 failed=0
 . "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
@@ -170,6 +172,10 @@ many() {
     check "the last line of a long menu can be chosen" "$(typing | grep -c .)" 1
     sign; line 2
     check "and the first ones" "$(typing | grep -c .)" 1
+    tab -7 1500 & sleep 1.6
+    check "many are shown to step through" "$(stepper)" 1
+    picture many-step
+    wait $!
     # A menu of an X11 program is a window to Hyprland, and none in the list.
     cat > /tmp/menu.py <<'PY'
 import gi
@@ -206,6 +212,90 @@ screens() {
     outer pointer move 1 1; sleep 0.3
     sign; line 3
     check "its windows are in the list when it is gone" "$(used | cut -d' ' -f1) $(typing)" "b b"
+}
+
+# Holds Super, or the key $holder, and presses Tab so many times, with Shift for a number below 0. With a second argument
+# the key is held for so many milliseconds more, else it is let go at once.
+holder=Super_L modifier=logo
+tab() {
+    local presses=() times=${1#-}
+    [ "$1" -gt 0 ] || presses=(-M shift)
+    while [ "$times" -gt 0 ]; do presses+=(-k Tab -s 60); times=$((times - 1)); done
+    [ "$1" -gt 0 ] || presses+=(-m shift)
+    wtype -s 200 -P $holder -M $modifier -s 60 "${presses[@]}" -s "${2:-1}" -m $modifier -p $holder -s 200; sleep 0.4
+}
+# Whether the windows are shown to step through.
+stepper() { hyprctl -j layers | grep -c '"namespace": "mgem-stepper"'; }
+
+step() {
+    tab 1
+    check "without a window nothing happens" "$(used)" "null on null"
+    open a b
+    act 'focus({ workspace = 2 })'
+    open c d
+    # Used last: d, c, b, a.
+    tab 1
+    check "Super+Tab goes to the window used before" "$(used) $(typing)" "c on 2 c"
+    tab 1
+    check "and back" "$(used) $(typing)" "d on 2 d"
+    tab 2
+    check "twice goes one further, on another workspace" "$(used) $(typing)" "b on 1 b"
+    # b, d, c, a.
+    tab -1
+    check "with Shift it is the one used longest ago" "$(used) $(typing)" "a on 1 a"
+    tab 4
+    check "round to the first again" "$(used) $(typing)" "a on 1 a"
+    # a, b, d, c.
+    tab 3 1500 & sleep 1.4
+    check "what one steps through is shown" "$(stepper) $(used)" "1 a on 1"
+    picture step
+    wait %% 2> /dev/null; wait $!
+    check "and gone when the key is let go" "$(stepper) $(used)" "0 c on 2"
+    tab 1
+    check "the one passed on the way there does not count as used" "$(used) $(typing)" "a on 1 a"
+    tab 1
+    # c, a, b, d. One closes while one is at it.
+    tab 1 1500 & sleep 0.9
+    lua "hl.dispatch(hl.dsp.window.close({ window = 'title:^a\$' }))" 0.1
+    wait $!
+    check "one that closes meanwhile is not gone to" "$(used) $(typing)" "c on 2 c"
+    act 'focus({ workspace = 5 })'
+    tab 1
+    check "from an empty workspace the first is the one used last" "$(used) $(typing)" "c on 2 c"
+    act 'focus({ workspace = 1 })'
+    point 1200 650; click; sleep 0.3
+    check "the desktop has the keyboard" "$(typing)" ""
+    tab 1
+    check "from the desktop too" "$(used) $(typing)" "b on 1 b"
+    tab 1 900 & sleep 0.75
+    hyprctl reload > /dev/null; sleep 1.2
+    check "when Hyprland reads its files anew the box goes" "$(stepper)" 0
+    wait
+    tab 1; tab 1
+    check "and the keys work after it" "$(used) $(typing)" "b on 1 b"
+}
+
+keys() {
+    open a b c
+    echo '{ "keys": { "window_next": ["ALT + Tab", "F9"], "window_previous": [] } }' > ~/.config/mgem/shortcuts.json; sleep 1.5
+    tab 1
+    check "the keys can be changed" "$(used)" "c on 1"
+    holder=Alt_L modifier=alt; tab 2
+    check "Alt is held in the place of Super" "$(used) $(typing)" "a on 1 a"
+    type -k F9
+    check "a key alone goes to the one used before at once" "$(used) $(typing) $(stepper)" "c on 1 c 0"
+    rm ~/.config/mgem/shortcuts.json; sleep 1.5
+    holder=Super_L modifier=logo
+    local shell; shell="$(hyprctl -j layers | jq '[.. | objects | select(.namespace? == "mgem-bar").pid][0]')"
+    kill -STOP "$shell"; tab 1; kill -CONT "$shell"; sleep 0.5
+    check "while mgem-shell hangs they work too" "$(used) $(typing) $(stepper)" "a on 1 a 0"
+    hyprctl eval "hl.exec_cmd('mgem-lock')" > /dev/null; sleep 3
+    check "the screen is locked" "$(hyprctl -j locked | jq .locked)" true
+    tab 1 1200 & sleep 0.9
+    check "nothing is shown there" "$(stepper)" 0
+    wait
+    check "nor is a window gone to" "$(used)" "a on 1"
+    picture locked
 }
 
 "$1"

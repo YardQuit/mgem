@@ -51,25 +51,9 @@ MenuPopup {
         enabled: false
     }
 
-    readonly property Instantiator rows: Instantiator {
-        model: popup.lines.length
-
-        function collect() {
-            const found = Array.from({ length: count }, (_, place) => objectAt(place)).filter(item => item);
-            popup.items = found.length > 0 ? found : [popup.none];
-        }
-        Component.onCompleted: collect()
-        onObjectAdded: collect()
-        onObjectRemoved: Qt.callLater(collect)
-
-        delegate: MenuItem {
-            required property int index
-            readonly property var told: popup.lines[index] ?? null
-            text: told?.heading ?? (told?.name || qsTr("Window without a name"))
-            heading: told?.heading !== undefined
-            checked: told?.used ?? false
-            enabled: heading || popup.windows.has(told?.address ?? "")
-            onTriggered: popup.windows.go(told.address)
-        }
+    readonly property WindowLines rows: WindowLines {
+        windows: popup.windows
+        lines: popup.lines
     }
+    items: rows.items.length > 0 ? rows.items : [none]
 }

@@ -14,6 +14,8 @@ internal BarWindow BarWindow.qml
 internal PolkitRequests PolkitRequests.qml
 internal Status Status.qml
 internal VolumePopup VolumePopup.qml
+internal WindowLines WindowLines.qml
 internal WindowMenu WindowMenu.qml
+WindowStepper 1.0 WindowStepper.qml
 SizeWindow 1.0 SizeWindow.qml
 Wallpaper 1.0 Wallpaper.qml

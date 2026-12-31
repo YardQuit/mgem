@@ -169,6 +169,8 @@ end
 | Super+1 to 9        | Go to a workspace               |
 | Super+Shift+1 to 9  | Send the window there           |
 | Super+arrows        | Go to the window on that side   |
+| Super+Tab           | Go to the window used before    |
+| Super+Shift+Tab     | The same the other way round    |
 | Super+Shift+arrows  | Move the window                 |
 | Super+Ctrl+arrows   | Change its size                 |
 | Super+Q             | Close it                        |
@@ -845,6 +847,12 @@ use. Choose one, with the mouse or with the arrows and Return, and its workspace
 to the front, also of its stack, and has the keyboard. Long titles are cut short, and a window without a
 title has the name of its program. The list stays as it was when it was opened; a window that has closed
 since is grey.
+
+Super+Tab goes to the window that was used before, on any workspace, and once more back again. Hold Super
+and press Tab several times to go further back; Super+Shift+Tab goes the other way. A list shows where you
+are, with the workspace of each window, and the window comes when Super is let go. Nothing changes before
+that, so stepping on to the first line leaves all as it was. Other keys can be chosen in the Shortcuts
+window. A key without Super, Alt or Ctrl goes to the window used before at once.
 
 ## Programs in the background
 

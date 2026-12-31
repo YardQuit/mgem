@@ -14,6 +14,7 @@ for name, wanted in pairs({
     share = "SUPER + W",
     dark = "SUPER + D", float = "SUPER + G",
     whole_screen = "SUPER + F11", in_window = "SUPER + SHIFT + F11",
+    window_next = "SUPER + Tab", window_previous = "SUPER + SHIFT + Tab",
     stack = "SUPER + S", stack_previous = "ALT + H", stack_next = "ALT + L",
     picture_part = "Print", picture_window = "SHIFT + Print", picture_screen = "SUPER + Print",
     lock = "SUPER + Escape", leave = "SUPER + SHIFT + E",
@@ -45,6 +46,8 @@ local actions = {
     in_window = { function() mgem.fullscreen.within() end },
     -- Told to mgem-shell without a program between them, which would take longer than the change itself.
     dark = { hl.dsp.global("mgem:dark") },
+    window_next = { function() mgem.switching.step(true) end, { repeating = true } },
+    window_previous = { function() mgem.switching.step(false) end, { repeating = true } },
     stack = { function() mgem.stacks.toggle() end },
     stack_previous = { function() return mgem.stacks.turn(false) end },
     stack_next = { function() return mgem.stacks.turn(true) end },
