@@ -180,6 +180,11 @@ keys() {
         check "after which it is as at first" "$(all film)" "0 0 window $at"
     done
     check "nothing is left on the window" "$(of film '.tags | map(select(startswith("mgem-whole")))') $(hyprctl getprop 'title:^film$' sync_fullscreen)" "[] false"
+    # A pinned one cannot have the whole screen.
+    mode desktop; act 'window.pin()'
+    at="$(place film)"; whole
+    check "a pinned one stays as it is" "$(of film .pinned) $(all film)" "true 0 0 window $at"
+    check "and has nothing left on it" "$(of film '.tags | map(select(startswith("mgem-whole")))')" "[]"
 }
 
 moves() {

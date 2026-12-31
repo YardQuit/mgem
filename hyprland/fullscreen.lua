@@ -38,7 +38,8 @@ function fullscreen.whole()
         local before = windows.take_before_whole(window) or { internal = 0, client = 0 }
         windows.fill(window, before.internal, before.client)
         windows.bring_back(window)
-    else
+    elseif not window.pinned then
+        -- Hyprland does not give a pinned one the screen, but would tell its program so.
         windows.keep_before_whole(window)
         windows.fill(window, WHOLE, 2)
     end
