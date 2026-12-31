@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Calls methods on the system's bus for Bus.qml. Each line of its input is a JSON object with
 an "id", "service", "path", "interface", "method", the "signature" of the arguments and
-"arguments", a list. For each it prints a line with the id and the "result", a list, or an
+"arguments", a list, and the "limit" in seconds. For each it prints a line with the id and the "result", a list, or an
 "error" with its "name" and "message". polkit may ask the person for a password; it remembers
 that for this process for some minutes, so one of these serves a window as long as it is open."""
 import json
@@ -22,14 +22,15 @@ def call(asked):
             answer = source.call_finish(result)
             say({"id": asked["id"], "result": list(answer.unpack())})
         except GLib.Error as error:
-            name = Gio.DBusError.get_remote_error(error) or ""
+            late = error.matches(Gio.io_error_quark(), Gio.IOErrorEnum.TIMED_OUT)
+            name = Gio.DBusError.get_remote_error(error) or ("org.freedesktop.DBus.Error.NoReply" if late else "")
             # Without the name of the error, which GLib puts first. Gio's own strip_remote_error leaves it here.
             message = error.message.removeprefix(f"GDBus.Error:{name}: ")
             say({"id": asked["id"], "error": {"name": name, "message": message}})
 
     bus.call(asked["service"], asked["path"], asked["interface"], asked["method"],
              GLib.Variant(f"({asked['signature']})", tuple(asked["arguments"])), None,
-             Gio.DBusCallFlags.ALLOW_INTERACTIVE_AUTHORIZATION, 300000, None, done)
+             Gio.DBusCallFlags.ALLOW_INTERACTIVE_AUTHORIZATION, asked["limit"] * 1000, None, done)
 
 
 def heard(line):

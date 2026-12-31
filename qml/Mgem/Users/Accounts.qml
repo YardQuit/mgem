@@ -71,17 +71,20 @@ Scope {
             if (left === 0)
                 done();
             for (const one of paths)
-                bus.call(name, one, "org.freedesktop.DBus.Properties", "GetAll", "s", [name + ".User"], result => {
+                bus.call(name, one, "org.freedesktop.DBus.Properties", "GetAll", "s", [name + ".User"],
+                        (result, error) => {
                     if (result) {
                         const account = Rules.account(one, result[0]);
                         account.groups = groups.filter(group => group.members.includes(account.name))
                             .map(group => group.name);
                         found.push(account);
+                    } else if (/NoReply/.test(error.name)) {
+                        trouble = bus.reason(error);
                     }
                     if (--left === 0)
                         done();
-                });
-        });
+                }, 10);
+        }, 10);
     }
 
     /*!
@@ -165,7 +168,7 @@ Scope {
         ask(list.find(one => one.name === own).path, name + ".User", method, "s", [value], () => {
             then();
             read(null);
-        });
+        }, 60);
     }
 
     // Has mgem-service change an account as root, and calls "then" once "seen" says that it is so. AccountsService
@@ -201,7 +204,7 @@ Scope {
             () => changed(qsTr("The password is changed.")), password);
     }
 
-    function ask(path: string, iface: string, method: string, signature: string, given: var, then: var) {
+    function ask(path: string, iface: string, method: string, signature: string, given: var, then: var, limit: int) {
         trouble = "";
         bus.call(name, path, iface, method, signature, given, (result, error) => {
             if (!error)
@@ -209,7 +212,7 @@ Scope {
             else
                 trouble = /ServiceUnknown|NameHasNoOwner/.test(error.name) ? qsTr("accountsservice is not installed.")
                     : bus.reason(error);
-        });
+        }, limit);
     }
 
     Component.onCompleted: read(null)

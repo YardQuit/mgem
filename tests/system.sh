@@ -12,6 +12,7 @@
 #   system.sh groups      the Users window, the groups of an account
 #   system.sh password    the Users window, one's own password with the real passwd
 #   system.sh face        the Users window, the picture of an account
+#   system.sh silent      the Users window, while AccountsService does not answer
 #   system.sh shell       the Users window, the shell of an account and locking it
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click" and "type".
@@ -36,6 +37,7 @@ titles() { hyprctl -j clients | jq -r '.[].title' | sort | paste -sd,; }
 
 . /mgem/tests/made_up_system.sh
 /mgem/tests/made_up_services.py "$state" > "$state/services" 2>&1 &
+services=$!
 mkdir "$state/bin"
 echo active > "$state/unit"
 cat > "$state/bin/systemctl" <<SH
@@ -91,7 +93,7 @@ SH
 chmod +x "$state"/bin/*
 told registered > /dev/null; rm -f "$state/told"
 all() { paste -sd, "$state/told" 2> /dev/null; }
-program="$1"; case "$1" in leaving|names|shell|groups|password|face) program=users ;; zone) program=firewall ;; esac
+program="$1"; case "$1" in leaving|names|shell|groups|password|face|silent) program=users ;; zone) program=firewall ;; esac
 PATH="$state/bin:$PATH" "mgem-$program" > "$state/window" 2>&1 &
 sleep 2.3; picture "$1"
 read -r x y height < <(hyprctl -j clients | jq -r '.[] | select(.class | startswith("mgem-")) | .at + [.size[1]] | join(" ")')
@@ -285,6 +287,15 @@ print(face.get_width(), *(face.get_pixels()[y * face.get_rowstride() + 60 * face
     rm "$state/refuse" "$state/told"; touch "$state/swap"; type -k Return; sleep 0.4; type -k Right -k Right -k Return
     soon "what another account gets goes through mgem-service" "/usr/libexec/mgem-service user-picture child 1001" all
     soon "and is there, whatever the file has by then" fox their child ;;
+silent)
+    top=45
+    row 1; type -k Return; for _ in {1..6}; do type -k Down; done; sleep 0.4
+    kill -STOP "$services"; type -k Return; sleep 5; picture silent-waits
+    check "it is waited for a while" "$(red)" 0
+    sleep 7; picture silent
+    check "and then the window says so" "$(titles) $(red)" "Users 1"
+    kill -CONT "$services"; type -k Return; sleep 1; picture silent-again
+    check "after which it goes on" "$(titles)" "Users: groups of child" ;;
 password)
     top=45
     opens() { su dev -c 'echo opens' <<< "$1" 2> /dev/null; }
@@ -365,7 +376,7 @@ names)
     rm "$state/refuse"; touch "$state/in-use"; to_list; rename 0; type "Bo" -k Return; sleep 0.8; picture names-in-use
     check "what the service refuses is told" "$(all) $(red)" " 1"
     asked='{"id": 1, "service": "org.freedesktop.Accounts", "path": "/org/freedesktop/Accounts/User1000",
-        "interface": "org.freedesktop.Accounts.User", "method": "SetRealName", "signature": "s", "arguments": ["Bo"]}'
+        "interface": "org.freedesktop.Accounts.User", "method": "SetRealName", "signature": "s", "arguments": ["Bo"], "limit": 20}'
     check "in its own words, without the bus's" "$({ tr -d '\n' <<< "$asked"; echo; sleep 1; } |
         python3 -I /usr/share/mgem/qml/Mgem/System/bus.py | jq -r .error.message)" "running 'usermod' failed: the account is in use"
     rm "$state/in-use"; to_list; rename 0; type -k BackSpace -k Return

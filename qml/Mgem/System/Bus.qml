@@ -20,12 +20,15 @@ Scope {
     /*!
         Calls a method with a list of arguments of this D-Bus \a signature, and then
         \a then with a list of results and null, or with null and an error, which has a \c name
-        and a \c message.
+        and a \c message. The service has \a limit seconds to answer: five minutes, as a person may be looking for the
+        password, or less where nothing is asked.
     */
-    function call(service: string, path: string, iface: string, method: string, signature: string, given: var, then: var) {
+    function call(service: string, path: string, iface: string, method: string, signature: string, given: var,
+            then: var, limit = 300) {
         const id = ++count;
         waiting = Object.assign({}, waiting, { [id]: then });
-        const line = JSON.stringify({ id, service, path, interface: iface, method, signature, arguments: given }) + "\n";
+        const line = JSON.stringify({ id, service, path, interface: iface, method, signature, arguments: given, limit })
+            + "\n";
         if (helper.ready) {
             helper.write(line);
         } else {
@@ -37,7 +40,9 @@ Scope {
     /*! Returns what a person is told of an \a error, as \l call hands it on. */
     function reason(error: var): string {
         return /PermissionDenied|NotAuthorized|AccessDenied|InteractiveAuthorization/.test(error.name + error.message)
-            ? qsTr("Without the password this cannot be done.") : error.message.split("\n")[0].slice(0, 200);
+            ? qsTr("Without the password this cannot be done.")
+            : /NoReply/.test(error.name) ? qsTr("The service of the system for this does not answer.")
+            : error.message.split("\n")[0].slice(0, 200);
     }
 
     function answer(id: var, result: var, error: var) {
