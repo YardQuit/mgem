@@ -76,6 +76,11 @@ ask 2; shown; sleep 0.6; wtype -k Tab -s 50 -k Escape; sleep 0.3; wtype -k Retur
 check "whichever it was" "$(said)" "closed"
 ask 2; shown; sleep 0.6; wtype -k Tab -s 50 -k Tab -s 50 -k Tab -s 50 -k Escape; sleep 0.3; wtype -k Return -s 50 -k space; sleep 0.3
 check "of the three" "$(said)" "closed"
+for tabs in 2 1; do
+    ask 2; shown; sleep 0.6; for _ in $(seq $tabs); do wtype -k Tab; sleep 0.05; done; wtype -k space; sleep 0.3
+    ask 2; shown; sleep 0.6; wtype -k Return; sleep 0.3
+    check "asked again, Return gives the answer whichever button was used before, $tabs" "$(said)" "closed,answered"
+done
 ask 2 true; sleep 0.3; wtype "Bo" -k Return; sleep 0.3
 check "what is typed is not waited for" "$(said)" "closed,answered Bo"
 ask 100; sleep 1; read -r top height < <(place); picture top

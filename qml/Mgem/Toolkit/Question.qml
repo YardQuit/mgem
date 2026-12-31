@@ -49,8 +49,11 @@ FrameWindow {
     onVisibleChanged: {
         coming = visible;
         scroll.contentY = 0;
-        if (visible && !typing)
+        if (visible && !typing) {
             pause.restart();
+            // A button that was used the last time would take Return.
+            scroll.forceActiveFocus();
+        }
     }
 
     Timer { id: pause; interval: 500 }
