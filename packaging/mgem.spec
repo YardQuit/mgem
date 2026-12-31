@@ -31,6 +31,8 @@ Requires:       openssh-clients
 Requires:       openssl
 Requires:       pam
 Requires:       pango
+# Names the graphics card in About.
+Requires:       pciutils
 # Asks for the passwords of keys in a window. That of pinentry-gnome3 is shown by GNOME Shell alone.
 Requires:       pinentry-qt
 Requires:       polkit
@@ -64,7 +66,11 @@ Recommends:     firewalld
 Recommends:     (fprintd and fprintd-pam)
 Recommends:     NetworkManager
 Recommends:     NetworkManager-openvpn
+# Languages and formats other than English in the Control Panel.
+Recommends:     glibc-all-langpacks
 Recommends:     gliff
+# Unlocks the store for passwords at login.
+Recommends:     (gnome-keyring-pam if gnome-keyring)
 Recommends:     homeport
 Recommends:     mgem-frame
 # Pairs with Bluetooth devices, and takes the notices of programs.
@@ -72,16 +78,24 @@ Recommends:     mgem-helpers
 Recommends:     mgem-terminal
 Recommends:     kf6-syntax-highlighting
 Recommends:     openssh-server
+# Sound for the programs that speak to PulseAudio.
+Recommends:     pipewire-pulseaudio
+# The clipboard and the size of the screen in a virtual machine.
+Recommends:     spice-vdagent
 Recommends:     (tuned-ppd or power-profiles-daemon)
 Recommends:     tailscale
 Recommends:     tailscale-applet
 Recommends:     upower
 Recommends:     wireplumber
+# Programs that know X11 only.
+Recommends:     xorg-x11-server-Xwayland
 
 %description
 MGEM (Modern Graphics Environment Manager) is a desktop for Hyprland that takes
-its character from GEM, the desktop of the Atari ST. This is an early version
-with a file window and themes.
+its character from GEM, the desktop of the Atari ST. Windows float, stand in a
+strip or share the screen. It has a menu bar, a desktop with icons, a file
+window, a Control Panel, and small programs for text, pictures, PDF files, keys,
+users, drives and networks.
 
 %prep
 %autosetup -c
