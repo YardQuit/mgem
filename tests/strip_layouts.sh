@@ -10,6 +10,9 @@
 #   strip_layouts.sh hand      widths made by hand, windows that change places, one that fills the screen
 #   strip_layouts.sh edit      the window: a border, a number, places, a new name, a copy, deleting
 #   strip_layouts.sh keyboard  the window without the mouse
+#   strip_layouts.sh unsaved   changes that are not saved, and what asks about them
+#   strip_layouts.sh closed    the same when the window is closed, and after a reload of MGEM
+#   strip_layouts.sh elsewhere the same when another program changes or deletes the layout
 #   strip_layouts.sh key       the button that leads to the key of a layout
 #   strip_layouts.sh delete    a layout goes, with its key
 #   strip_layouts.sh save      what is on the screen as a new layout, from the menu and from the window
@@ -66,6 +69,17 @@ row() {
         | sort_by(.at) | map("\(.title) \(.at[0])+\(.size[0])") | join(", ")'
 }
 widths() { row "$1" | grep -o '+[0-9]*' | tr -d + | paste -sd' '; }
+# Takes the window out of a strip, to the place and the size that it has elsewhere.
+afloat() {
+    if [ "$(hyprctl -j clients | jq '.[] | select(.class == "mgem-layout") | .floating')" = false ]; then
+        lua "local window = hl.get_window('class:mgem-layout')
+            hl.dispatch(hl.dsp.window.float({ action = 'enable', window = window }))
+            hl.dispatch(hl.dsp.window.resize({ x = 896, y = 574, window = window }))
+            hl.dispatch(hl.dsp.window.move({ x = 192, y = 90, window = window }))" 1
+        x=192 y=90
+    fi
+}
+
 # Starts mgem-layout and finds its window, which floats at its usual size beside what it changes.
 window() {
     x=""
@@ -77,13 +91,7 @@ window() {
         sleep 0.1
     done
     sleep 1
-    if [ "$(hyprctl -j clients | jq '.[] | select(.class == "mgem-layout") | .floating')" = false ]; then
-        lua "local window = hl.get_window('class:mgem-layout')
-            hl.dispatch(hl.dsp.window.float({ action = 'enable', window = window }))
-            hl.dispatch(hl.dsp.window.resize({ x = 896, y = 574, window = window }))
-            hl.dispatch(hl.dsp.window.move({ x = 192, y = 90, window = window }))" 1
-        x=192 y=90
-    fi
+    afloat
 }
 at() { point $((x + $1)) $((y + $2)); click; sleep "${3:-0.3}"; }
 titles() {
@@ -184,28 +192,40 @@ hand() {
     check "and all have the new widths after it" "$(widths 2)" "623 623 623"
 }
 
+# Saves what was changed in the window.
+store() { type -M ctrl s -m ctrl; sleep 1; }
+# Moves the first border from a percent, by default 40, of the 580 units of the picture 10 percent to the right.
+wider() { local at=$((x + 294 + ${1:-40} * 58 / 10)); drag $at $((y + 235)) $((at + 58)) $((y + 235)); }
+
 edit() {
     begin Code
     open a b c
     window
     check "the one in use is chosen" "$(mgem layout), $(titles)" "Code, Layouts"
     grim /mgem/.project/tools/check/tmp-layout-window.png
-    # The border between the first two is at 40 of the 580 units of the picture.
-    drag $((x + 294 + 232)) $((y + 235)) $((x + 294 + 290)) $((y + 235)); sleep 1.2
-    check "a border gives to one side what it takes from the other" "$(saved '.stripLayouts[0].widths')" "[50,15,35]"
+    wider; sleep 0.8
+    grim /mgem/.project/tools/check/tmp-layout-unsaved.png
+    check "a border that is moved is only tried in the picture" "$(saved '.stripLayouts[0].widths'), $(row 2)" \
+        "[40,25,35], a 11+496, b 519+306, c 837+432"
+    store
+    check "saved, it gives to one side what it takes from the other" "$(saved '.stripLayouts[0].widths')" "[50,15,35]"
     check "and the windows follow" "$(row 2)" "a 11+623, b 646+179, c 837+432"
     at 310 399; type -M ctrl a -m ctrl; type 30; sleep 0.3
-    check "a number is not taken while it is typed" "$(saved '.stripLayouts[0].widths')" "[50,15,35]"
-    type -k Escape
-    check "Escape puts it back and leaves the window" \
+    type -k Escape; store
+    check "Escape puts a number back and leaves the window" \
         "$(saved '.stripLayouts[0].widths'), $(titles)" "[50,15,35], Layouts"
-    at 310 399; type -M ctrl a -m ctrl; type 30 -k Return; sleep 1.2
+    at 310 399; type -M ctrl a -m ctrl; type 30 -k Return; store
     check "Return takes it" "$(saved '.stripLayouts[0].widths'), $(widths 2)" "[30,35,35], 369 433 432"
-    at 537 401 1.2
+    at 310 399; type -M ctrl a -m ctrl; type 40; store
+    check "and so does saving" "$(saved '.stripLayouts[0].widths')" "[40,25,35]"
+    at 310 399; type -M ctrl a -m ctrl; type 30 -k Return; store
+    at 537 401; store
     check "one place more" "$(saved '.stripLayouts[0].widths'), $(widths 2)" "[23,26,26,25], 377 429 428"
-    at 659 401 1
+    at 659 401; store
     check "one less" "$(saved '.stripLayouts[0].widths')" "[31,35,34]"
-    at 677 401 1
+    at 677 401
+    # The button Save.
+    at 846 56 1.2
     check "equal parts" "$(saved '.stripLayouts[0].widths')" "[34,33,33]"
     at 617 545 1.2
     check "it is used on another workspace too, which is told" \
@@ -233,11 +253,11 @@ keyboard() {
     check "the arrows go through the list" "$(saved '.stripLayouts[-1].widths')" "[70,30]"
     type -M ctrl n -m ctrl; sleep 0.8
     check "a new one" "$(saved '.stripLayouts[-1]')" '{"name":"Layout 1","widths":[50,50]}'
-    # From the list over the four buttons under it and Rename to the border.
-    type -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab -k Right -k Right -k Right; sleep 0.6
+    # From the list over the five buttons under it to the border.
+    type -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab -k Right -k Right -k Right; store
     check "a border moves with the arrows" "$(saved '.stripLayouts[-1].widths')" "[53,47]"
     # Over the windows and the three buttons that can be used for the first place.
-    type -k Tab -k Tab -k Tab -k Tab -k Tab; type -M ctrl a -m ctrl; type 60 -k Tab; sleep 0.6
+    type -k Tab -k Tab -k Tab -k Tab -k Tab; type -M ctrl a -m ctrl; type 60 -k Tab; store
     check "Tab takes a number that was typed" "$(saved '.stripLayouts[-1].widths')" "[60,40]"
     type -k Escape; sleep 0.8
     check "Escape closes the window" "$(titles)" ""
@@ -296,6 +316,111 @@ delete() {
     check "with what used it and its key" "$(saved .stripUses) $(jq -c .own ~/.config/mgem/shortcuts.json)" "[] []"
 }
 
+# What the window that asks about changes is answered. Return is Save, and Escape is Cancel.
+dont() { type -k Tab -k Tab -k space; sleep 1; }
+
+unsaved() {
+    begin Code
+    open a b c
+    window
+    # Widths, how many layouts there are, and the windows that are open.
+    now() { echo "$(saved '.stripLayouts[0].widths') $(saved '.stripLayouts | length') $(titles)"; }
+    wider; type -k Escape; sleep 0.8
+    check "Escape asks when something is not saved" "$(now)" "[40,25,35] 3 Layouts, Not saved"
+    grim /mgem/.project/tools/check/tmp-layout-question.png
+    type -k Escape; sleep 0.5
+    check "Cancel goes on" "$(now)" "[40,25,35] 3 Layouts"
+    at 740 56; type -M ctrl w -m ctrl; sleep 0.8
+    check "after \"Undo changes\" there is nothing to ask" "$(now)" "[40,25,35] 3 "
+    window; wider; type -M ctrl n -m ctrl; sleep 0.8
+    check "a new layout asks first" "$(now)" "[40,25,35] 3 Layouts, Not saved"
+    dont
+    check "and is made without the changes" "$(now) $(saved '.stripLayouts[-1]')" \
+        '[40,25,35] 4 Layouts {"name":"Layout 1","widths":[50,50]}'
+    type -k Home; sleep 0.4; wider; type -M ctrl d -m ctrl; sleep 0.8; type -k Return; sleep 1.2
+    check "a copy after Save has the changes too" "$(now) $(saved '.stripLayouts[-1]')" \
+        '[50,15,35] 5 Layouts {"name":"Code 2","widths":[50,15,35]}'
+    check "and the windows follow" "$(widths 2)" "623 179 432"
+    # The copy is chosen. One further up in the list:
+    wider 50; at 100 50 0.8
+    check "another layout asks" "$(now)" "[50,15,35] 5 Layouts, Not saved"
+    type -k Return; sleep 1
+    check "and Save saves the one that was left" "$(saved '.stripLayouts[-1].widths')" "[60,5,35]"
+    at 677 401; type -k F2; sleep 0.8; type -M ctrl a -m ctrl; type First -k Return; sleep 1.2
+    check "which is then chosen" "$(saved '[.stripLayouts[].name]')" \
+        "[\"First\",\"Halves\",\"It's \\\"one\\\" \$x\",\"Layout 1\",\"Code 2\"]"
+    check "a new name does not wait for Save, and the changes do" "$(now)" "[50,15,35] 5 Layouts"
+    at 617 545 1.2
+    check "nor does a workspace" "$(saved '.stripUses')" '[{"name":"2","layout":"First"},{"name":"5","layout":"First"}]'
+    grim /mgem/.project/tools/check/tmp-layout-used-unsaved.png
+    store
+    check "and they are saved under the new name" "$(saved '.stripLayouts[0]')" '{"name":"First","widths":[34,33,33]}'
+    wider 34; store
+    at 677 401; at 137 473 1.2
+    check "taking over the open windows asks" "$(now)" "[44,23,33] 5 Layouts, Not saved"
+    dont
+    check "and takes them" "$(now) $(saved '.stripLayouts[-1]')" \
+        '[44,23,33] 6 Layouts {"name":"Layout 2","widths":[44,23,33]}'
+    at 677 401; type -M ctrl -k Delete -m ctrl; sleep 0.8
+    grim /mgem/.project/tools/check/tmp-layout-delete-changed.png
+    type -k Return; sleep 1
+    check "deleting asks once and takes the changes along" "$(now)" "[44,23,33] 5 Layouts"
+}
+
+closed() {
+    begin Code
+    window
+    wider; act "window.close({ window = 'class:^mgem-layout$' })" 1
+    check "closed from outside the window comes back to ask" "$(titles)" "Layouts, Not saved"
+    type -k Escape; sleep 0.5; mgem reload > /dev/null 2>&1; sleep 4
+    # The window hears that mgem-shell went, as it should.
+    sed -i '/PeerClosedError/d' /tmp/layout.log
+    act "focus({ window = 'class:^mgem-layout$' })"; store
+    check "Cancel keeps the changes, and so does reloading MGEM" "$(saved '.stripLayouts[0].widths')" "[50,15,35]"
+    afloat
+    at 310 399; type -M ctrl a -m ctrl; type 30 -M ctrl w -m ctrl; sleep 0.8
+    check "a number that is being typed is asked about too" "$(titles)" "Layouts, Not saved"
+    dont
+    check "\"Don't save\" closes without it" "$(titles) $(saved '.stripLayouts[0].widths')" " [50,15,35]"
+    window; wider 50; type -M ctrl w -m ctrl; sleep 0.8; type -k Return; sleep 1.2
+    check "Save saves and closes" "$(titles) $(saved '.stripLayouts[0].widths')" " [60,5,35]"
+    window; type -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab -k Left
+    act "window.close({ window = 'class:^mgem-layout$' })" 1; type -k Return; sleep 1.2
+    check "also when it was closed from outside" "$(titles) $(saved '.stripLayouts[0].widths')" " [59,6,35]"
+}
+
+elsewhere() {
+    local one='{"name": "One", "widths": [40, 25, 35]}' two='{"name": "Two", "widths": [30, 70]}'
+    look "{\"stripLayouts\": [$one, $two]}"
+    window
+    wider; look "{\"stripLayouts\": [{\"name\": \"One\", \"widths\": [20, 80]}, $two]}"
+    grim /mgem/.project/tools/check/tmp-layout-changed-elsewhere.png
+    store
+    check "Save puts the changes in place of those from elsewhere" "$(saved '.stripLayouts[0].widths')" "[50,15,35]"
+    at 677 401; look "{\"stripLayouts\": [$one, $two]}"
+    at 740 56; wider; store
+    check "\"Undo changes\" goes on from those" "$(saved '.stripLayouts[0].widths')" "[50,15,35]"
+    at 677 401; look "{\"stripLayouts\": [$two], \"fontSize\": 14}"
+    grim /mgem/.project/tools/check/tmp-layout-deleted-elsewhere.png
+    check "a layout with changes that is deleted elsewhere does not come back by itself" \
+        "$(saved '[.stripLayouts[].name]')" '["Two"]'
+    store
+    check "but by Save" "$(saved '.stripLayouts | map([.name, .widths])')" '[["Two",[30,70]],["One",[34,33,33]]]'
+    wider 34; look "{\"stripLayouts\": [$two]}"
+    at 740 56; type -k F2; sleep 0.8; type -M ctrl a -m ctrl; type Other -k Return; sleep 1.2
+    check "without it another one is chosen" "$(saved '[.stripLayouts[].name]')" '["Other"]'
+    local many
+    many=$(jq -nc '[range(40) | {name: "Many \(.)", widths: [50, 50]}]')
+    look "{\"stripLayouts\": [$one]}"
+    type -k Home; wider; look "{\"stripLayouts\": $many}"
+    type -M ctrl w -m ctrl; sleep 0.8; type -k Return; sleep 1.2
+    grim /mgem/.project/tools/check/tmp-layout-no-room.png
+    check "with no room for it nothing is lost and the window stays" \
+        "$(saved '.stripLayouts | length') $(titles)" "40 Layouts"
+    look "{\"stripLayouts\": [$two]}"; store
+    check "and it can be saved once there is" "$(saved '[.stripLayouts[].name]')" '["Two","One"]'
+}
+
 save() {
     look '{}'
     act 'focus({ workspace = 2 })'
@@ -311,7 +436,7 @@ save() {
         '[[{"name":"Mine","widths":[60,40]}],[{"name":"2","layout":"Mine"}]]'
     check "and so the windows have it" "$(widths 2)" "750 496 750"
     window
-    at 137 509 1.5
+    at 137 473 1.5
     check "the window does the same" \
         "$(saved '.stripLayouts[1]') $(mgem layout)" '{"name":"Layout 1","widths":[60,40]} Layout 1'
     type -k Escape; sleep 0.5
@@ -319,12 +444,12 @@ save() {
     check "in the strip the window has a place too" "$(row 2 | sed -E 's/ [-0-9]+[+][0-9]+//g')" "a, Layouts, b, c"
     read -r x y < <(hyprctl -j clients | jq -r '.[] | select(.title == "Layouts") | .at | join(" ")')
     # The list stands above the rest there.
-    at 137 217 1.5
+    at 137 181 1.5
     check "which is left out of what is seen" "$(saved '.stripLayouts[2].widths')" "[60,40]"
     type -k Escape; sleep 0.5
     act 'focus({ workspace = 4 })'
     window
-    at 137 509 1
+    at 137 473 1
     check "nothing comes of a workspace without a strip" "$(saved '.stripLayouts | length')" 3
 }
 
@@ -444,20 +569,20 @@ sizes() {
         "$(hyprctl -j clients | jq -c '.[] | select(.class == "mgem-layout") | .size')" "[784,504]"
     at 312 474 1
     check "the last workspace has its button" "$(saved .stripUses)" '[{"name":"9","layout":"Many"}]'
-    drag $((x + 716)) $((y + 137)) $((x + 736)) $((y + 137)); sleep 1
+    drag $((x + 716)) $((y + 137)) $((x + 736)) $((y + 137)); store
     check "and no number is over a border" "$(saved '.stripLayouts[0].widths[-2:]')" "[9,6]"
     at 60 50
     # The last number is behind the edge until Tab goes to it.
-    # Before it are four buttons under the list, Rename, 18 borders, the windows with three buttons and 18 numbers.
+    # Before it are five buttons under the list, 18 borders, the windows with three buttons and 18 numbers.
     type -k Tab -k Tab -k Tab -k Tab
     for _ in $(seq 6); do type -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab; done; sleep 0.4
     grim /mgem/.project/tools/check/tmp-layout-small-end.png
-    type -M ctrl a -m ctrl; type 8 -k Return; sleep 0.8
+    type -M ctrl a -m ctrl; type 8 -k Return; store
     check "every number can be reached" "$(saved '.stripLayouts[0].widths[-1]')" 8
     # Where the last number stands once it has been scrolled to.
     at 60 50
     at 319 293
-    type -M ctrl a -m ctrl; type 7 -k Return; sleep 0.8
+    type -M ctrl a -m ctrl; type 7 -k Return; store
     check "and the one that Tab goes to comes into view" "$(saved '.stripLayouts[0].widths[-1]')" 7
 }
 
@@ -566,8 +691,8 @@ frame() {
 }
 
 case "${1:-}" in
-    use | more | fewer | hand | edit | keyboard | key | delete | save | view | none | gone | sizes | quiet | busy | \
-        keep | screens | stacks | frame) "$1" ;;
+    use | more | fewer | hand | edit | keyboard | unsaved | closed | elsewhere | key | delete | save | view | none | \
+        gone | sizes | quiet | busy | keep | screens | stacks | frame) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 touch /tmp/layout.log

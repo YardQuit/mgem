@@ -30,6 +30,11 @@ Flow {
         return was >= 0;
     }
 
+    /*! Takes the number that is being typed, if there is one. */
+    function settle() {
+        numbers.itemAt(typing)?.take();
+    }
+
     // The widths with a number that was typed, or null.
     function read(place: int, text: string): var {
         return /^\s*\d{1,3}\s*%?\s*$/.test(text) ? StripLayouts.resized(saved, place, parseInt(text)) : null;

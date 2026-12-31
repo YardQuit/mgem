@@ -3,6 +3,7 @@ LayoutUse 1.0 LayoutUse.qml
 LayoutWindow 1.0 LayoutWindow.qml
 SaveLayout 1.0 SaveLayout.qml
 LayoutList 1.0 LayoutList.qml
+LayoutDraft 1.0 LayoutDraft.qml
 internal LayoutName LayoutName.qml
 internal ProgramChoice ProgramChoice.qml
 internal ProgramRow ProgramRow.qml

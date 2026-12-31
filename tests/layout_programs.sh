@@ -553,17 +553,20 @@ window() {
         sleep 0.1
     done
     sleep 1.5; picture window
-    # From the list past the four buttons and "Rename..." to the borders, and on to the windows.
+    keep() { sleep 0.8; type -M ctrl s -m ctrl; sleep 0.8; }
+    # From the list past the five buttons to the borders, and on to the windows.
     type -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab
     type -k Right -k Return; sleep 0.8; type "bana"; picture choice; type -k Return; sleep 0.8
+    check "a program is not saved at once" "$(saved)" '[[40,25,35],["","","gone"]]'
+    keep
     check "by keys the second place gets a program" "$(saved)" '[[40,25,35],["","banana","gone"]]'
-    type -k Left -k Return; sleep 0.8; type "the app" -k Return; sleep 0.8
+    type -k Left -k Return; sleep 0.8; type "the app" -k Return; keep
     check "and the first" "$(saved)" '[[40,25,35],["apple","banana","gone"]]'
     picture window-programs
-    type -k Tab -k Tab -k space; sleep 0.8
+    type -k Tab -k Tab -k space; keep
     check "a place moves with its program" "$(saved)" '[[25,40,35],["banana","apple","gone"]]'
     # Both arrows can be used in the middle.
-    type -M shift -k Tab -k Tab -k Tab -m shift; type -k Right -k Return; sleep 0.8; type -k Return; sleep 0.8
+    type -M shift -k Tab -k Tab -k Tab -m shift; type -k Right -k Return; sleep 0.8; type -k Return; keep
     check "\"No program\" takes one away" "$(saved)" '[[25,40,35],["banana","apple",""]]'
     act "focus({ window = 'class:mgem-layout' })"
     mgem layout Work; await Apple

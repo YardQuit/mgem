@@ -11,8 +11,7 @@ FrameWindow {
 
     /*! The programs, as ProgramList has them. */
     property var programs: []
-    /*! What it was asked for: the name of the layout, the number of the place from 0, and the program there now. */
-    property string of
+    /*! What it was asked for: the number of the place from 0, and the program there now. */
     property int place
     property string current
 
@@ -21,7 +20,6 @@ FrameWindow {
 
     /*! Asks for the program of a \a place of a \a layout, which stays the one that is asked for until it is chosen. */
     function ask(layout: var, place: int) {
-        choice.of = layout.name;
         choice.place = place;
         current = StripLayouts.programsOf(layout)[place] ?? "";
         finder.text = "";

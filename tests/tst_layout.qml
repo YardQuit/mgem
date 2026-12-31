@@ -53,7 +53,11 @@ TestCase {
         onPicked: name => chosen = name
     }
 
+    LayoutDraft { id: draft }
+
     function init() {
+        draft.drop();
+        draft.stored = { name: "One", widths: [50, 50] };
         saved = [40, 25, 35];
         trying = null;
         asked = [];
@@ -68,6 +72,37 @@ TestCase {
             keyClick(letter);
     }
 
+    function test_changes_are_a_draft() {
+        verify(!draft.changed);
+        draft.change(StripLayouts.edited(draft.layout, [60, 40]));
+        verify(draft.changed);
+        compare(draft.layout.widths, [60, 40]);
+        compare(draft.stored.widths, [50, 50]);
+        compare(draft.elsewhere, "");
+        draft.change(StripLayouts.edited(draft.layout, [50, 50]));
+        verify(!draft.changed, "what is made as it was is no change");
+        draft.change(StripLayouts.given(draft.layout, 0, "a"));
+        draft.drop();
+        compare(draft.layout, { name: "One", widths: [50, 50] });
+    }
+
+    function test_a_layout_with_changes_is_changed_elsewhere() {
+        draft.stored = { name: "One", widths: [30, 70] };
+        compare(draft.layout.widths, [30, 70], "without changes it follows");
+        draft.change(StripLayouts.edited(draft.layout, [60, 40]));
+        draft.stored = { name: "One", widths: [20, 80] };
+        compare(draft.layout.widths, [60, 40], "the changes stay");
+        verify(/changed elsewhere/.test(draft.elsewhere));
+        draft.change(StripLayouts.edited(draft.layout, [65, 35]));
+        verify(/changed elsewhere/.test(draft.elsewhere), "also after another change");
+        draft.stored = null;
+        verify(/deleted elsewhere/.test(draft.elsewhere));
+        compare(draft.layout.widths, [65, 35]);
+        draft.stored = { name: "One", widths: [65, 35] };
+        verify(!draft.changed, "the same was saved, here or there");
+        compare(draft.elsewhere, "");
+    }
+
     function test_a_border_is_saved_when_it_is_let_go() {
         const grip = findChild(editor, "grip0");
         mousePress(grip, 6, 20);
@@ -80,6 +115,17 @@ TestCase {
         compare(asked.length, 0);
         mouseRelease(grip, 6, 20);
         compare(asked, [[50, 15, 35]]);
+    }
+
+    function test_a_number_is_taken_on_demand() {
+        box(0).forceActiveFocus();
+        keyClick(Qt.Key_A, Qt.ControlModifier);
+        type("55");
+        compare(asked.length, 0);
+        row.settle();
+        compare(asked, [[55, 10, 35]]);
+        row.settle();
+        compare(asked.length, 1, "with nothing typed nothing is done");
     }
 
     function test_a_click_on_a_border_changes_nothing() {

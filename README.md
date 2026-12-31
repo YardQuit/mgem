@@ -138,10 +138,18 @@ the layout" in the View menu, undoes that.
 layouts...", `mgem-layout` or the Control Panel under Appearance opens a window with all of them,
 where one can be made without any window open. Drag a border in the picture, or type a number: what
 one side gets, the other gives. + and - make one place more or less, from 1 to 20, and none is
-narrower than 5 percent. Changes are saved at once, and the windows that use the layout follow. The
-row of numbers at the bottom puts it to use on a workspace, or takes it away again. Up and Down go
-through the list, Tab to the borders, which Left and Right move, and to the numbers; Ctrl+N makes a
-layout, Ctrl+D copies one, F2 gives it another name and Ctrl+Delete deletes it, after asking.
+narrower than 5 percent. The row of numbers at the bottom puts it to use on a workspace, or takes it
+away again. Up and Down go through the list, Tab to the borders, which Left and Right move, and to
+the numbers; Ctrl+N makes a layout, Ctrl+D copies one, F2 gives it another name and Ctrl+Delete
+deletes it, after asking.
+
+What you change in the picture, the numbers and the programs is tried there first, and the window
+says "Not saved". Save, or Ctrl+S, saves it, and the windows that use the layout follow; "Undo
+changes" goes back to what was saved. Closing the window, another layout, a new one and a copy ask
+first. A new name, a key and the workspaces do not wait for Save. When the layout is changed or
+deleted elsewhere meanwhile, your changes stay and the window says so: Save puts yours in its place,
+or the deleted one back. "Reload MGEM" leaves the changes as they are, but logging out does not ask,
+and they are lost.
 
 Each window of a layout can have a program: click it in the picture, or go there with Tab and choose
 it with Left and Right, and press "Program...", or Return. The row under the picture also moves the

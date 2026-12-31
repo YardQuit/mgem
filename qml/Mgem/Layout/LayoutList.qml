@@ -12,6 +12,8 @@ ListView {
     property var layouts: []
     /*! The name of the chosen one. */
     property string chosen
+    /*! Whether the chosen one has changes that are not saved. */
+    property bool changed: false
     /*! The colour of the desk in the pictures. */
     property color desk
     property PixelGrid pixels: PixelGrid {}
@@ -107,7 +109,7 @@ ListView {
             x: picture.x + picture.width + 16
             y: list.pixels.snap(row.height / 2 + 2)
             width: parent.width - x - 14
-            text: row.layout.widths.join("/") + "%"
+            text: row.lit && list.changed ? qsTr("Not saved") : row.layout.widths.join("/") + "%"
             elide: Text.ElideRight
             font.pixelSize: Theme.smallFontSize
             color: row.lit ? Theme.accentInk : Theme.dim

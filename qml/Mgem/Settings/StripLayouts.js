@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The saved layouts of Strip. A layout is a name and the widths of windows side by side, in whole percents of the
-// screen that make 100 together, and perhaps `programs`, the program for each. What changes something returns the
-// settings to save and leaves those it was given.
+// screen that make 100 together, and perhaps `programs`, the program for each. What changes something returns it anew,
+// a layout or the settings to save, and leaves what it was given.
 .pragma library
 .import "Names.js" as Names
 .import Mgem.Files as Files
@@ -158,34 +158,39 @@ function added(values, name, widths, programs) {
     return { stripLayouts: values.stripLayouts.concat(made(name, widths, programs)) };
 }
 
-// Returns the settings with a layout as `change` returns it.
-function changed(values, name, change) {
-    return { stripLayouts: values.stripLayouts.map(one => one.name === name ? change(one) : one) };
+/** Returns the settings with the places of a `layout` under a name, in place of those it had or as one layout more. */
+function stored(values, name, layout) {
+    if (!named(values, name))
+        return added(values, name, layout.widths, layout.programs);
+    const next = made(name, layout.widths, layout.programs);
+    return { stripLayouts: values.stripLayouts.map(one => one.name === name ? next : one) };
 }
 
-/** Returns the settings with other widths for a layout. The places at the left keep their programs. */
-function edited(values, name, widths) {
-    return changed(values, name, one => made(name, widths, one.programs));
+/** Whether two layouts have the same places. Their names do not count. */
+function alike(one, other) {
+    return JSON.stringify([one.widths, programsOf(one)]) === JSON.stringify([other.widths, programsOf(other)]);
 }
 
-/** Returns the settings with another program for one place of a layout, or none with an empty text. */
-function given(values, name, place, program) {
-    return changed(values, name, one => made(name, one.widths,
-        programsOf(one).map((old, at) => at === place ? program : old)));
+/** Returns a layout with other widths. The places at the left keep their programs. */
+function edited(layout, widths) {
+    return made(layout.name, widths, layout.programs);
+}
+
+/** Returns a layout with another program for one place, or none with an empty text. */
+function given(layout, place, program) {
+    return made(layout.name, layout.widths, programsOf(layout).map((old, at) => at === place ? program : old));
 }
 
 /**
- * Returns the settings with a place of a layout, by its number from 0, so many places further `by`, together with its
- * width and its program. With 0 the place goes, and the others share its width. The last one stays.
+ * Returns a layout with a place, by its number from 0, so many places further `by`, together with its width and its
+ * program. With 0 the place goes, and the others share its width. The last one stays.
  */
-function moved(values, name, place, by) {
-    return changed(values, name, one => {
-        const kept = one.widths.map((_, at) => at).filter(at => at !== place), programs = programsOf(one);
-        if (by !== 0 && place < one.widths.length)
-            kept.splice(Math.max(0, place + by), 0, place);
-        return kept.length === 0 ? one : made(name, shared(kept.map(place => one.widths[place])),
-            kept.map(place => programs[place]));
-    });
+function moved(layout, place, by) {
+    const kept = layout.widths.map((_, at) => at).filter(at => at !== place), programs = programsOf(layout);
+    if (by !== 0 && place < layout.widths.length)
+        kept.splice(Math.max(0, place + by), 0, place);
+    return kept.length === 0 ? layout : made(layout.name, shared(kept.map(place => layout.widths[place])),
+        kept.map(place => programs[place]));
 }
 
 /** Returns the settings with another name for a layout, which the workspaces go on to use. */

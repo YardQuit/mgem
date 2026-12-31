@@ -128,7 +128,7 @@ TestCase {
         put(StripLayouts.using(values, "4", "Code"));
         compare(StripLayouts.workspacesOf(values, "Code"), ["2", "4"]);
         put(StripLayouts.using(values, "4", "Halves"));
-        put(StripLayouts.edited(values, "Code", [30, 30, 40]));
+        put(StripLayouts.stored(values, "Code", { widths: [30, 30, 40] }));
         put(StripLayouts.renamed(values, "Code", "Programs"));
         compare(StripLayouts.usedOn(values, "2"), { name: "Programs", widths: [30, 30, 40] });
         compare(StripLayouts.freeName(values, "Halves", 2), "Halves 2");
@@ -138,6 +138,26 @@ TestCase {
         put(StripLayouts.removed(values, "Programs"));
         compare(values.stripLayouts.map(one => one.name), ["Halves"]);
         compare(values.stripUses, []);
+    }
+
+    function test_a_layout_is_stored_as_it_was_changed() {
+        const two = { name: "Two", widths: [30, 70] };
+        const values = settings(JSON.stringify({ stripLayouts: [{ name: "One", widths: [50, 50] }, two] })).values;
+        const one = StripLayouts.named(values, "One");
+        const changed = StripLayouts.given(StripLayouts.edited(one, [60, 40]), 1, "b");
+        compare(one, { name: "One", widths: [50, 50] }, "what it was given stays");
+        compare(StripLayouts.stored(values, "One", changed).stripLayouts,
+            [{ name: "One", widths: [60, 40], programs: ["", "b"] }, two]);
+        compare(StripLayouts.stored(values, "Three", changed).stripLayouts.map(one => one.name), ["One", "Two", "Three"],
+            "one that is gone comes back");
+    }
+
+    function test_layouts_are_alike() {
+        const one = { name: "One", widths: [50, 50] };
+        verify(StripLayouts.alike(one, { name: "Two", widths: [50, 50], programs: [] }), "none is no program");
+        verify(!StripLayouts.alike(one, { name: "One", widths: [50, 50], programs: ["", "b"] }));
+        verify(!StripLayouts.alike(one, { name: "One", widths: [40, 60] }));
+        verify(!StripLayouts.alike(one, { name: "One", widths: [100] }));
     }
 
     function test_programs_are_read() {
@@ -161,29 +181,31 @@ TestCase {
     function test_programs_go_with_their_places() {
         let values = settings("{}").values;
         const put = changes => values = settings(Look.changed(JSON.stringify(values), changes)).values;
-        const programs = () => StripLayouts.programsOf(StripLayouts.named(values, "Code"));
+        const code = () => StripLayouts.named(values, "Code");
+        const store = layout => put(StripLayouts.stored(values, "Code", layout));
+        const programs = () => StripLayouts.programsOf(code());
         put(StripLayouts.added(values, "Code", [40, 25, 35], ["a", "", "c"]));
-        put(StripLayouts.given(values, "Code", 1, "b"));
+        store(StripLayouts.given(code(), 1, "b"));
         compare(programs(), ["a", "b", "c"]);
-        put(StripLayouts.edited(values, "Code", [30, 30, 40]));
+        store(StripLayouts.edited(code(), [30, 30, 40]));
         compare(programs(), ["a", "b", "c"], "other widths keep them");
-        put(StripLayouts.moved(values, "Code", 2, -2));
+        store(StripLayouts.moved(code(), 2, -2));
         compare(StripLayouts.named(values, "Code"), { name: "Code", widths: [40, 30, 30], programs: ["c", "a", "b"] });
         put(StripLayouts.renamed(values, "Code", "Other"));
         put(StripLayouts.renamed(values, "Other", "Code"));
         compare(programs(), ["c", "a", "b"], "so does another name");
-        put(StripLayouts.moved(values, "Code", 1, 0));
+        store(StripLayouts.moved(code(), 1, 0));
         compare(StripLayouts.named(values, "Code"), { name: "Code", widths: [57, 43], programs: ["c", "b"] });
         for (const place of [1, 2]) {
-            put(StripLayouts.moved(values, "Code", place, 3));
+            store(StripLayouts.moved(code(), place, 3));
             compare(StripLayouts.named(values, "Code").widths, [57, 43], "one that is gone, or the last, goes no further");
         }
-        put(StripLayouts.edited(values, "Code", [100]));
-        put(StripLayouts.moved(values, "Code", 0, 0));
+        store(StripLayouts.edited(code(), [100]));
+        store(StripLayouts.moved(code(), 0, 0));
         compare(StripLayouts.named(values, "Code").widths, [100], "the only one stays");
-        put(StripLayouts.edited(values, "Code", [50, 50]));
+        store(StripLayouts.edited(code(), [50, 50]));
         compare(programs(), ["c", ""], "a place that went took its program along");
-        put(StripLayouts.given(values, "Code", 0, ""));
+        store(StripLayouts.given(code(), 0, ""));
         verify(!StripLayouts.starts(StripLayouts.named(values, "Code")), "the last one goes from the file too");
     }
 

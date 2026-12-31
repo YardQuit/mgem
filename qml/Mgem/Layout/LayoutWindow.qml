@@ -11,7 +11,8 @@ import Mgem.Toolkit
 
 /*!
     The saved layouts of Strip: a list, and the chosen one drawn large, with borders to drag, numbers to type and a
-    program for each window. A change is saved at once, and the windows of the workspaces that use the layout follow.
+    program for each window. Changes to it are tried in the picture until they are saved. Then the windows of the
+    workspaces that use the layout follow.
 */
 SmallWindow {
     id: win
@@ -27,7 +28,10 @@ SmallWindow {
     readonly property var layouts: values.stripLayouts
     /*! The name of the chosen layout. */
     property string chosen
-    readonly property var layout: StripLayouts.named(values, chosen)
+    /*! The chosen layout with its changes, or null. */
+    readonly property var layout: draft.layout
+    /*! Whether something is not saved, a number that is being typed too. */
+    readonly property bool unsaved: draft.changed || numbers.typing >= 0
     /*! The widths while a border is dragged or a number typed, or null. */
     property var trying: null
     /*! What came of the last wish. */
@@ -72,12 +76,14 @@ SmallWindow {
         begun = begun || here !== "";
     }
 
-    // Another program can have taken the chosen one away. What `layout` says of it can still be from before.
-    onLayoutsChanged: if (!StripLayouts.named(values, chosen)) choose(layouts[0]?.name ?? "")
+    // Another program can have taken the chosen one away. What `draft` says of it can still be from before.
+    onLayoutsChanged: if (!draft.changed && !StripLayouts.named(values, chosen)) choose(layouts[0]?.name ?? "")
 
     function choose(name: string) {
         numbers.undo();
         trying = null;
+        draft.drop();
+        programChoice.visible = false;
         note = "";
         place = 0;
         chosen = name;
@@ -95,18 +101,54 @@ SmallWindow {
         return note === "";
     }
 
-    function setWidths(widths: var) {
-        if (layout && String(widths) !== String(layout.widths))
-            save(values => StripLayouts.edited(values, chosen, widths));
-        trying = null;
+    // Saves the changes. Returns whether that is done.
+    function keep(): bool {
+        numbers.settle();
+        if (!draft.changed)
+            return true;
+        if (draft.stored === null && full) {
+            note = qsTr("There are %1 layouts, and no room for more. Delete one first.").arg(StripLayouts.most);
+            return false;
+        }
+        const next = layout;
+        return save(values => StripLayouts.stored(values, chosen, next));
     }
 
+    function undo() {
+        numbers.undo();
+        trying = null;
+        note = "";
+        draft.drop();
+        // Another program can have deleted it.
+        if (!layout)
+            choose(layouts[0]?.name ?? "");
+    }
+
+    // Does what the changes would be lost by, `next`, after asking what is to become of them.
+    property var next
+    function leave(next: var) {
+        numbers.settle();
+        if (!draft.changed) {
+            next();
+            return;
+        }
+        win.next = next;
+        // It was perhaps closed from outside.
+        visible = true;
+        leaving.visible = true;
+    }
+
+    function setWidths(widths: var) {
+        if (layout)
+            draft.change(StripLayouts.edited(layout, widths));
+        trying = null;
+    }
 
     // Moves the chosen place, with its width and its program, or takes it away with 0.
     function movePlace(by: int) {
         const from = place;
-        if (save(values => StripLayouts.moved(values, chosen, from, by)))
-            place = Math.max(0, Math.min(from + by, (layout?.widths.length ?? 1) - 1));
+        draft.change(StripLayouts.moved(layout, from, by));
+        place = Math.max(0, Math.min(from + by, layout.widths.length - 1));
     }
 
     // Makes a layout with a free name, as StripLayouts.freeName finds it.
@@ -122,11 +164,13 @@ SmallWindow {
     }
 
     function addNew() {
-        add(qsTr("Layout"), 1, StripLayouts.equal(2));
+        leave(() => add(qsTr("Layout"), 1, StripLayouts.equal(2)));
     }
 
     function copy() {
-        add(chosen, 2, layout.widths, layout.programs);
+        const name = chosen;
+        // Without its changes, one that was deleted elsewhere is gone.
+        leave(() => { if (chosen === name) add(name, 2, layout.widths, layout.programs); });
     }
 
     // Has the keys of a layout do so for its new name, or takes them away without one.
@@ -147,7 +191,7 @@ SmallWindow {
 
     function back() {
         if (trying === null && numbers.typing < 0)
-            finished();
+            leave(() => finished());
         else if (!numbers.undo())
             trying = null;
     }
@@ -160,12 +204,21 @@ SmallWindow {
     implicitWidth: Math.min(Theme.fontSize * 64, room.width)
     implicitHeight: Math.min(Theme.fontSize * 41, room.height)
     least: Qt.size(Math.min(implicitWidth, Theme.fontSize * 56), Math.min(implicitHeight, Theme.fontSize * 36))
-    onCloseRequested: finished()
-    onClosed: finished()
+    onCloseRequested: leave(() => finished())
+    // Closed from outside, such as by a key of the desktop. It comes back when it has to ask.
+    onClosed: {
+        visible = false;
+        Qt.callLater(leave, () => finished());
+    }
 
     // Fewer places can be left by another program too.
     onLayoutChanged: if (layout) place = Math.min(place, layout.widths.length - 1)
 
+    LayoutDraft {
+        id: draft
+        stored: StripLayouts.named(win.values, win.chosen)
+        onElsewhereChanged: if (elsewhere !== "") win.note = ""
+    }
     ShortcutList { id: shortcuts }
     ProgramList { id: installed }
 
@@ -179,6 +232,7 @@ SmallWindow {
         programs: installed
         ahead: true
         onDone: (problem, started, missing) => win.note = problem || (missing.length > 0 ? missingWords(missing)
+            : on && draft.changed ? qsTr("Workspace %1 has the layout as it was last saved.").arg(workspace)
             : on && !started && win.modes.of(workspace) !== "strip"
                 ? qsTr("Workspace %1 is not in Strip. It has the layout once it is.").arg(workspace) : "")
     }
@@ -187,7 +241,7 @@ SmallWindow {
         id: programChoice
         parentWindow: win
         programs: installed.items
-        onChosen: id => win.save(values => StripLayouts.given(values, of, place, id))
+        onChosen: id => draft.change(StripLayouts.given(win.layout, place, id))
     }
 
     Connections {
@@ -195,12 +249,16 @@ SmallWindow {
         function onTold(workspace: string, widths: var) {
             if (!widths)
                 win.note = qsTr("No windows stand in a strip on this workspace.");
-            else if (win.add(qsTr("Layout"), 1, widths))
-                win.note = win.strips.use(win.chosen, workspace);
+            else
+                win.leave(() => {
+                    if (win.add(qsTr("Layout"), 1, widths))
+                        win.note = win.strips.use(win.chosen, workspace);
+                });
         }
     }
 
-    Shortcut { sequences: [StandardKey.Close]; onActivated: win.finished() }
+    Shortcut { sequences: [StandardKey.Close]; onActivated: win.leave(() => win.finished()) }
+    Shortcut { sequences: [StandardKey.Save]; enabled: saveItem.enabled; onActivated: win.keep() }
     Shortcut { sequences: [StandardKey.Cancel]; onActivated: win.back() }
     Shortcut { sequences: [StandardKey.New]; enabled: newItem.enabled; onActivated: win.addNew() }
     Shortcut { sequence: "Ctrl+D"; enabled: copyItem.enabled; onActivated: win.copy() }
@@ -210,10 +268,28 @@ SmallWindow {
     AppMenu {
         id: layoutMenu
         title: qsTr("Layout")
-        items: [newItem, openItem, copyItem, line, renameItem, deleteItem, another, close]
+        items: [newItem, openItem, copyItem, line, saveItem, undoItem, other, renameItem, deleteItem, another, close]
         readonly property MenuItem line: MenuItem { line: true }
+        readonly property MenuItem other: MenuItem { line: true }
         readonly property MenuItem another: MenuItem { line: true }
-        readonly property MenuItem close: MenuItem { text: qsTr("Close"); keys: "^W"; onTriggered: win.finished() }
+        readonly property MenuItem close: MenuItem {
+            text: qsTr("Close")
+            keys: "^W"
+            onTriggered: win.leave(() => win.finished())
+        }
+    }
+    readonly property MenuItem saveItem: MenuItem {
+        id: saveItem
+        text: qsTr("Save")
+        keys: "^S"
+        enabled: win.unsaved
+        onTriggered: win.keep()
+    }
+    readonly property MenuItem undoItem: MenuItem {
+        id: undoItem
+        text: qsTr("Undo changes")
+        enabled: win.unsaved
+        onTriggered: win.undo()
     }
     readonly property MenuItem newItem: MenuItem {
         id: newItem
@@ -239,14 +315,14 @@ SmallWindow {
         id: renameItem
         text: qsTr("Rename...")
         keys: "F2"
-        enabled: win.layout !== null
+        enabled: draft.stored !== null
         onTriggered: renaming.ask(win.chosen)
     }
     readonly property MenuItem deleteItem: MenuItem {
         id: deleteItem
         text: qsTr("Delete...")
         keys: "^Delete"
-        enabled: win.layout !== null
+        enabled: draft.stored !== null
         onTriggered: deleting.visible = true
     }
 
@@ -271,13 +347,27 @@ SmallWindow {
     }
 
     Question {
+        id: leaving
+        title: qsTr("Not saved")
+        text: qsTr("Save the changes to \"%1\"?").arg(Listing.shown(win.chosen))
+        answer: qsTr("Save")
+        other: qsTr("Don't save")
+        onAnswered: if (win.keep()) win.next()
+        onOthered: {
+            win.undo();
+            win.next();
+        }
+    }
+
+    Question {
         id: deleting
         title: qsTr("Delete")
         text: [qsTr("Delete the layout \"%1\"?").arg(Listing.shown(win.chosen)),
             win.users.length === 0 ? "" : win.users.length === 1
                 ? qsTr("Workspace %1 uses it, and its windows get equal widths.").arg(win.users[0])
                 : qsTr("Workspaces %1 use it, and their windows get equal widths.").arg(win.users.join(", ")),
-            win.keysOf.length === 0 ? "" : qsTr("Its key %1 goes too.").arg(ShortcutRules.spoken(win.keysOf[0]))
+            win.keysOf.length === 0 ? "" : qsTr("Its key %1 goes too.").arg(ShortcutRules.spoken(win.keysOf[0])),
+            draft.changed ? qsTr("The changes that are not saved go too.") : ""
         ].filter(part => part !== "").join(" ")
         answer: qsTr("Delete")
         onAnswered: {
@@ -313,9 +403,10 @@ SmallWindow {
             focus: true
             layouts: win.layouts
             chosen: win.chosen
+            changed: win.unsaved
             desk: win.settings.colours.desk
             pixels: win.pixels
-            onPicked: name => win.choose(name)
+            onPicked: name => { if (name !== win.chosen) win.leave(() => win.choose(name)); }
 
             Label {
                 x: 18
@@ -337,16 +428,18 @@ SmallWindow {
             id: foot
             y: win.pixels.snap((win.narrow ? page.listHeight : parent.height) - height)
             width: list.width
-            height: 2 * open.height + 14 + 8 + 14
+            height: 3 * open.height + 14 + 2 * 8 + 14
             Rectangle { width: parent.width; height: win.pixels.line; color: Theme.ink }
             PushFor { id: open; objectName: "open"; x: 14; y: 14; width: parent.width - 28; item: win.openItem }
-            Row {
+            Grid {
                 x: 14
                 y: open.y + open.height + 8
+                columns: 2
                 spacing: 8
-                readonly property real part: win.pixels.snap((parent.width - 28 - 2 * spacing) / 3)
+                readonly property real part: win.pixels.snap((parent.width - 28 - spacing) / 2)
                 PushFor { objectName: "new"; width: parent.part; item: win.newItem }
                 PushFor { objectName: "copy"; width: parent.part; item: win.copyItem }
+                PushFor { objectName: "rename"; width: parent.part; item: win.renameItem }
                 PushFor { objectName: "delete"; width: parent.part; text: qsTr("Delete"); item: win.deleteItem }
             }
         }
@@ -368,27 +461,53 @@ SmallWindow {
             visible: win.layout !== null
 
             Label {
+                id: heading
                 x: 20
-                y: win.pixels.snap(rename.y + (rename.height - height) / 2)
-                width: rename.x - x - 14
+                y: win.pixels.snap(saving.y + (saving.height - height) / 2)
+                width: Math.min(implicitWidth, undoing.x - x - 14 - (mark.visible ? mark.width + 12 : 0))
                 text: Listing.shown(win.chosen)
                 elide: Text.ElideMiddle
                 font.bold: true
                 font.pixelSize: Math.round(Theme.fontSize * 1.2)
             }
+            SelectionFill {
+                id: mark
+                objectName: "mark"
+                visible: win.unsaved
+                x: win.pixels.snap(heading.x + heading.width + 12)
+                y: win.pixels.snap(saving.y + (saving.height - height) / 2)
+                width: win.pixels.snap(marked.implicitWidth + 12)
+                height: win.pixels.snap(Theme.fontSize + 8)
+                radius: Theme.corner / 2
+                pixels: win.pixels
+                Label {
+                    id: marked
+                    anchors.centerIn: parent
+                    text: qsTr("Not saved")
+                    color: Theme.accentInk
+                }
+            }
             PushFor {
-                id: rename
-                objectName: "rename"
-                x: win.pixels.snap(parent.width - width - 18)
+                id: undoing
+                objectName: "undo"
+                x: win.pixels.snap(saving.x - width - 14)
+                y: saving.y
+                item: win.undoItem
+            }
+            PushFor {
+                id: saving
+                objectName: "save"
+                x: win.pixels.snap(parent.width - width - 21)
                 y: 14
-                item: win.renameItem
+                primary: win.unsaved
+                item: win.saveItem
             }
 
             WidthsEditor {
                 id: editor
                 objectName: "editor"
                 x: 20
-                y: win.pixels.snap(rename.y + rename.height + 14)
+                y: win.pixels.snap(saving.y + saving.height + 14)
                 width: win.pixels.snap(parent.width - 40)
                 height: win.pixels.snap(programRow.y - 10 - y)
                 widths: win.trying ?? win.layout?.widths ?? []
@@ -423,7 +542,7 @@ SmallWindow {
                 y: win.pixels.snap(words.y - 12 - height)
                 width: parent.width - 40
                 height: Math.min(numbers.height,
-                    words.y - 12 - (rename.y + rename.height + 14 + 80 + 10 + programRow.height + 10))
+                    words.y - 12 - (saving.y + saving.height + 14 + 80 + 10 + programRow.height + 10))
                 contentWidth: width
                 contentHeight: numbers.height
                 acceptedButtons: Qt.NoButton
@@ -470,9 +589,11 @@ SmallWindow {
                 text: win.note || (numbers.typing >= 0
                     ? qsTr("From %1 to %2. Return keeps it, Escape puts %3 back.").arg(StripLayouts.least)
                         .arg(StripLayouts.largest(numbers.saved)).arg(numbers.saved[numbers.typing] ?? "")
-                    : win.lacking || qsTr("Fewer windows share the screen by these widths. More begin again with place 1, "
+                    : draft.elsewhere || win.lacking
+                    || qsTr("Fewer windows share the screen by these widths. More begin again with place 1, "
                         + "and the strip scrolls."))
-                color: win.lacking !== "" && (win.note === win.lacking || !win.note && numbers.typing < 0) ? Theme.warning
+                readonly property string warning: draft.elsewhere || win.lacking
+                color: warning !== "" && (win.note === warning || !win.note && numbers.typing < 0) ? Theme.warning
                     : Theme.ink
             }
             Row {
@@ -527,6 +648,7 @@ SmallWindow {
                         objectName: "use" + workspace
                         text: workspace
                         checked: win.users.includes(workspace)
+                        enabled: draft.stored !== null
                         pixels: win.pixels
                         Accessible.name: qsTr("Use on workspace %1").arg(workspace)
                         onClicked: win.use(workspace)
