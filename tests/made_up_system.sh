@@ -26,3 +26,8 @@ for process in /proc/[0-9]*; do
 done
 sleep 0.5
 mgem-shell > "$state/shell.log" 2>&1 &
+
+# MGEM keeps the question for a password out of pictures, with all that is under its layer. The tests look at both in
+# pictures. recording.sh and screenshot.sh check that it is kept out.
+hyprctl eval "hl.layer_rule({ name = 'password-unseen', match = { namespace = '^mgem-password$' },
+    no_screen_share = false })" > /dev/null

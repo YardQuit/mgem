@@ -107,8 +107,6 @@ prompt() {
     put "$(address kitty)" 370 480
     . /mgem/tests/made_up_system.sh
     told registered > /dev/null
-    # MGEM keeps the prompt out of pictures, with all that is under its layer, and this looks at a picture.
-    act "hl.layer_rule({ name = 'password-unseen', match = { namespace = '^mgem-password$' }, no_screen_share = false })"
     for window in "${windows[1]}" "$(address kitty)"; do
         focus "$window"; sleep 0.5
         echo "Set the clock" > "$state/ask"; sleep 1.2

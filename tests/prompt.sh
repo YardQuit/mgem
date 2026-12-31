@@ -59,7 +59,7 @@ probe() { # what the applet is to open, screen
 rest() { sleep 2.2; }
 unanswered() { echo "$([ -e "$state/told" ] && cat "$state/told") $(shown)"; }
 if [ "${1:-}" = typing ]; then
-    notice() { grim -g "430,370 420x60" - | md5sum; }
+    notice() { grim -g "430,408 420x40" - | md5sum; } # below the box, where the cursor blinks
     ask "Set the clock"
     plain="$(notice)"
     type "open ses"; probe over; sleep 0.2
