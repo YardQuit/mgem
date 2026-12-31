@@ -126,6 +126,8 @@ ShellRoot {
 
     ComingForward { id: comingForward }
 
+    FullScreenHint { key: shortcuts.spoken.whole_screen; quiet: root.quiet }
+
     MenuBars {
         id: menuBars
         notices: noticeKeeper

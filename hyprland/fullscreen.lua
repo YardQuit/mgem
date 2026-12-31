@@ -16,6 +16,10 @@ local WHOLE, WITHIN = 2, 0
 -- Has the menu bar look again.
 local function tell() hl.dispatch(hl.dsp.event("mgem-window")) end
 
+-- For FullScreenHint.qml: a window was given the whole screen by the key, and one does not have it any longer.
+local function tell_whole() hl.dispatch(hl.dsp.event("mgem-whole")) end
+local function tell_over() hl.dispatch(hl.dsp.event("mgem-whole-over")) end
+
 -- Returns what mgem-frame has for the wishes of programs, or nil where it is not there, or is from before that until
 -- the next login.
 local function requests()
@@ -42,6 +46,7 @@ function fullscreen.whole()
         -- Hyprland does not give a pinned one the screen, but would tell its program so.
         windows.keep_before_whole(window)
         windows.fill(window, WHOLE, 2)
+        tell_whole()
     end
     tell()
 end
@@ -123,6 +128,7 @@ local function follow(window)
     -- Whether it has full size, or had it before it got the whole screen.
     if internal == WHOLE then now.large = before.large or before.internal == 1 else now.large = internal == 1 end
     seen[address] = now
+    if before.internal == WHOLE and internal ~= WHOLE then tell_over() end
     tell()
 end
 
@@ -139,7 +145,10 @@ function fullscreen.start(look)
         -- Hyprland is in the middle of the change.
         hl.timer(function() if window.mapped then follow(window) end end, { timeout = 1, type = "oneshot" })
     end)
-    hl.on("window.close", function(window) seen[window.address] = nil end)
+    hl.on("window.close", function(window)
+        if (seen[window.address] or unseen).internal == WHOLE then tell_over() end
+        seen[window.address] = nil
+    end)
 end
 
 return fullscreen

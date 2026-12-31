@@ -7,6 +7,7 @@
 #   fullscreen.sh asks strip|grid    a program that asks for it by itself, where windows are laid out
 #   fullscreen.sh desktop            the same on a desktop, and the key for full screen in the window
 #   fullscreen.sh keys               both keys, one after the other, in every mode
+#   fullscreen.sh hint               the words that tell which key ends the full screen
 #   fullscreen.sh moves              a change of mode, of workspace, of place and size in the middle
 #   fullscreen.sh maximized          full size, by a program and by the box in the title
 #   fullscreen.sh stacks             a window in a stack
@@ -185,6 +186,30 @@ keys() {
     at="$(place film)"; whole
     check "a pinned one stays as it is" "$(of film .pinned) $(all film)" "true 0 0 window $at"
     check "and has nothing left on it" "$(of film '.tags | map(select(startswith("mgem-whole")))')" "[]"
+}
+
+hint() {
+    hinted() { hyprctl -j layers | grep -c '"namespace": "mgem-full-screen"'; }
+    play film; play other; to film
+    whole; picture hint
+    check "the key that ends it is told" "$(hinted) $(all film)" "1 2 2 full 0 0 1280 720"
+    point 640 40; click; press F11
+    check "a click and a key go through it to the program" "$(believes film)" window
+    check "and with the full screen it goes" "$(hinted)" 0
+    whole; whole
+    check "it goes when the key is pressed again" "$(hinted)" 0
+    whole; sleep 3
+    check "and after three seconds" "$(hinted) $(state film)" "0 2 2"
+    whole; whole; act "window.close()" 0.6
+    check "it goes with the window" "$(hinted) $(of film .title)" "0 null"
+    to other; within
+    check "it is not there for full screen in the window" "$(hinted) $(state other)" "0 0 2"
+    within; mode desktop; press F11
+    check "nor when a program went there by itself" "$(hinted) $(state other)" "0 2 2"
+    press F11
+    mkdir -p ~/.config/mgem; echo '{ "keys": { "whole_screen": [] } }' > ~/.config/mgem/shortcuts.json; sleep 1.2
+    lua "mgem.fullscreen.whole()"
+    check "without a key nothing is said" "$(hinted) $(state other)" "0 2 2"
 }
 
 moves() {
@@ -409,7 +434,7 @@ print(width, height, sum(points[at:at + 3] == b"\xff\x00\xff" for at in range(0,
 }
 
 case "${1:-}" in
-    asks | desktop | keys | moves | maximized | stacks | screens | games | menu | browser) "$@" ;;
+    asks | desktop | keys | hint | moves | maximized | stacks | screens | games | menu | browser) "$@" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 check "Hyprland has nothing to complain of" "$(hyprctl configerrors | tr -d '\n')" ""

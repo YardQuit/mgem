@@ -103,8 +103,8 @@ video with its button, stays in its place with its frame around it, and fills th
 names another screen. In Desktop it gets the whole screen. Two keys, also in the View menu, give
 either in every mode:
 
-- Super+F11 gives the window in use the whole screen. Pressed again it is as it was before. A
-  pinned window does not get it.
+- Super+F11 gives the window in use the whole screen. Pressed again it is as it was before, and
+  for three seconds the screen says so. A pinned window does not get it.
 - Super+Shift+F11 tells the program that it has the whole screen, while its window keeps its
   place, its size and its frame. It can be moved, resized and given an exact size meanwhile, so
   a browser can be recorded without its toolbars. The same key ends it, and so does the
