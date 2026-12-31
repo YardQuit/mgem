@@ -6,7 +6,8 @@
 #
 #   --working-directory FOLDER  start there, not in the folder this is called from
 #   --title TITLE               keep this title, whatever the program says
-#   --app-id NAME               the name by which the desktop knows the window (also --class)
+#   --app-id NAME               the name by which the desktop knows the window
+#   --class NAME                the same
 #   --hold                      leave the window open when the program has ended
 #   -e                          the same as --, for those who know it from xterm
 #   --version, --help

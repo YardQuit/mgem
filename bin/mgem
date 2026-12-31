@@ -3,34 +3,38 @@
 #
 # Changes MGEM from a terminal:
 #   mgem theme          list the themes
-#   mgem theme NAME     use a theme
+#   mgem theme THEME    use a theme
 #   mgem light          light windows, in other programs too
 #   mgem dark           dark ones
 #   mgem light-or-dark  the other of the two
 #   mgem colours        print the colours of the theme in use, by day and by night, one a line: mode, name, value
 #   mgem colours THEME  those of this theme
-#   mgem wallpaper FILE show a picture behind the icons, or "none"
+#   mgem wallpaper FILE|none
+#                       show a picture behind the icons, or none
 #   mgem wallpaper-colours own|theme
 #                       show it in its own colours or in the theme's
 #   mgem mode           print the mode of the workspace in use
-#   mgem mode NAME      change it to desktop, strip or grid
+#   mgem mode desktop|strip|grid
+#                       change it to this mode
 #   mgem layout         print the name of the layout that the strip in use has
-#   mgem layout NAME    give its windows the widths of this layout, or with --none the same width
+#   mgem layout LAYOUT|--none
+#                       give its windows the widths of this layout, or with --none the same width
 #   mgem titles         show or hide title bars in this mode
 #   mgem size           open the box that gives the window in use an exact size
-#   mgem size 1920x1080 [--frame]
-#                       give it this size in pixels, of its contents or with its frame, and print what it got; fails
-#                       when that is another
+#   mgem size SIZE [--frame]
+#                       give it this size in pixels, such as 1920x1080, of its contents or with its frame, and print
+#                       what it got; fails when that is another
 #   mgem launch         open the box to start a program, or close it
 #   mgem launch ID      start the program with this .desktop file, named without its ending
 #   mgem terminal [-- COMMAND...]
 #                       open the terminal that is chosen in the Control Panel, with a command to run in it
 #   mgem eject FOLDER   let the drive go that this folder is on, to take it out
-#   mgem reload [--now] start the menu bar and the desktop again, with MGEM's files as they are now; --now also
+#   mgem reload [--now]  start the menu bar and the desktop again, with MGEM's files as they are now; --now also
 #                       when they hang while they copy files
 #   mgem reset PART...  put back the usual settings of a part, or of "all"; it works without a session too
 #   mgem reset --undo   put back what the last reset has moved away
 #   mgem --version      print the version and the build
+
 # Before any variable is set, which the terminal would get in place of a person's own of that name.
 [ "${1:-}" != terminal ] || { shift; exec mgem-open-terminal "$@"; }
 
@@ -38,7 +42,7 @@ own="${XDG_DATA_HOME:-$HOME/.local/share}/mgem/themes"
 shipped=/usr/share/mgem/themes
 
 usage() {
-    sed -n '4,33s/^# //p' "$0" >&2
+    sed -n '4,/^$/s/^# //p' "$0" >&2
     exit 2
 }
 
@@ -68,7 +72,9 @@ version() {
 
 list_themes() {
     for file in "$own"/*.json "$shipped"/*.json; do
-        [ -f "$file" ] && basename "$file" .json
+        [ -f "$file" ] || continue
+        name=${file##*/}
+        printf '%s\n' "${name%.json}"
     done | sort -u
 }
 

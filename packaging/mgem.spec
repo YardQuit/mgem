@@ -119,6 +119,11 @@ install -Dpm 0644 session/mgem-portals.conf %{buildroot}%{_datadir}/xdg-desktop-
 install -Dpm 0644 -t %{buildroot}%{_datadir}/xdg-terminal-exec session/mgem-xdg-terminals.list
 install -Dpm 0644 -t %{buildroot}%{_prefix}/lib/systemd/user session/mgem-session.target session/mgem-login-programs.*
 install -Dpm 0755 -t %{buildroot}%{_bindir} bin/mgem bin/mgem-*
+# bash-completion loads the file that has the name of the command.
+install -Dpm 0644 -t %{buildroot}%{bash_completions_dir} completions/mgem
+for name in mgem-control mgem-lock mgem-open-terminal mgem-reload mgem-terminal; do
+    ln -s mgem %{buildroot}%{bash_completions_dir}/$name
+done
 install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/apps apps/*.qml
 install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/themes themes/*.json
 # What About and --version read.
@@ -156,6 +161,8 @@ printf '%%s\n' '# Written by packaging/mgem.spec.' 'version=%{release_version}' 
 %{_libexecdir}/mgem-login-programs
 %{_libexecdir}/mgem-service
 %{_datadir}/polkit-1/actions/org.mgem.service.policy
+%{bash_completions_dir}/mgem
+%{bash_completions_dir}/mgem-*
 %{_datadir}/applications/mgem-*.desktop
 %{_datadir}/applications/mgem-mimeapps.list
 %{_datadir}/icons/hicolor/scalable/apps/mgem-*.svg

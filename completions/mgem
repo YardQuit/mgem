@@ -1,0 +1,378 @@
+# shellcheck shell=bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Completion in Bash for mgem and for the other programs of MGEM that take options. bash-completion loads it by the
+# name of the program; without it, "source" this file.
+#
+# What can be typed is read from each program's own usage: what "mgem" and "mgem reset --help" print, and the comment
+# at the top of the other scripts. A word in capitals there, such as THEME, gets its names in _mgem_names.
+#
+# A Tab only reads. It has mgem print its usage, its themes and the parts that can be reset, and the launcher's
+# script for .desktop files print the programs. Nothing from the name of a file or from the line is ever run.
+
+# Sets "words" to the words of a line as far as the cursor, without their quotes, "current" to the last one, which
+# may be empty, and "quote" to the quote that is still open. Nothing is expanded.
+_mgem_split() {
+    local line=$1 sign word="" begun=""
+    local -i at
+    words=() quote=""
+    for ((at = 0; at < ${#line}; at++)); do
+        sign=${line:at:1}
+        if [[ $quote == "'" ]]; then
+            if [[ $sign == "'" ]]; then quote=""; else word+=$sign; fi
+        elif [[ $quote == '"' ]]; then
+            if [[ $sign == '"' ]]; then
+                quote=""
+            elif [[ $sign == '\' ]]; then
+                case ${line:at+1:1} in '\' | '"' | '$' | '`') at+=1 sign=${line:at:1} ;; esac
+                word+=$sign
+            else
+                word+=$sign
+            fi
+        else
+            case $sign in
+                " " | $'\t' | $'\n')
+                    [[ -z $begun ]] || words+=("$word")
+                    word="" begun="" ;;
+                "'" | '"') quote=$sign begun=yes ;;
+                '\') word+=${line:at+1:1} at+=1 begun=yes ;;
+                *) word+=$sign begun=yes ;;
+            esac
+        fi
+    done
+    current=$word
+}
+
+# Sets "escaped" to a text as it has to be typed to stand for itself, inside the quote that is open.
+_mgem_escape() {
+    local text=$1 sign
+    local -i at
+    # Most names need nothing, and looking at each sign takes long for hundreds of them.
+    if [[ $text =~ ^[[:alnum:]_./,:@%+-]*$ ]]; then
+        escaped=$text
+        return
+    fi
+    escaped=""
+    for ((at = 0; at < ${#text}; at++)); do
+        sign=${text:at:1}
+        case $quote in
+            "'") [[ $sign != "'" ]] || sign="'\\''" ;;
+            '"')
+                case $sign in
+                    '\' | '"' | '$' | '`') sign="\\$sign" ;;
+                    # A backslash would stay in the word, and without one the history would be put in its place.
+                    '!') sign="\"'!'\"" ;;
+                esac ;;
+            *)
+                case $sign in
+                    [[:space:]] | '\' | '"' | "'" | '$' | '`' | '!' | '#' | '&' | '(' | ')' | '*' | ';' | '<' | \
+                    '=' | '>' | '?' | '[' | ']' | '^' | '{' | '|' | '}' | '~') sign="\\$sign" ;;
+                esac ;;
+        esac
+        escaped+=$sign
+    done
+}
+
+# Offers those of the names that begin with what is typed. What is typed stays as it is, and the rest of a name is
+# put after it, so this goes for any quoting and for names that readline would cut into words.
+_mgem_offer() {
+    local name kept=$typed
+    # A backslash that waits for its letter.
+    if [[ $quote != "'" && $kept =~ (\\+)$ ]] && ((${#BASH_REMATCH[1]} % 2)); then
+        kept=${kept%\\}
+    fi
+    for name; do
+        [[ -n $name && $name == "$current"* && $name != *[[:cntrl:]]* ]] || continue
+        _mgem_escape "${name:${#current}}"
+        COMPREPLY+=("$kept$escaped")
+    done
+}
+
+# Prints the names that settings.json has in one of its lists, such as "stripLayouts", one a line.
+_mgem_settings() {
+    local file=${MGEM_USUAL:-${XDG_CONFIG_HOME:-${HOME:-}/.config}/mgem}/settings.json
+    local tokens=() token last="" before="" name sign
+    local -i at depth=0 inside=0
+    [[ -f $file && -r $file ]] || return 0
+    mapfile -t tokens <<< "$(command head -c 1048576 -- "$file" 2> /dev/null |
+        LC_ALL=C command grep -aoE '"([^"\\]|\\.)*"|[][{}:,]|[^][{}:,"[:space:]]+' | command tr -d '\0')"
+    for token in "${tokens[@]}"; do
+        case $token in
+            '{' | '[')
+                depth+=1
+                [[ $token == '[' && $depth == 2 && $last == : && $before == "\"$1\"" ]] && inside=1 ;;
+            '}' | ']')
+                depth+=-1
+                ((depth >= 2)) || inside=0 ;;
+            '"'*)
+                if ((inside && depth == 3)) && [[ $last == : && $before == '"name"' ]]; then
+                    token=${token:1:${#token}-2} name=""
+                    for ((at = 0; at < ${#token}; at++)); do
+                        sign=${token:at:1}
+                        if [[ $sign == '\' ]]; then
+                            at+=1
+                            sign=${token:at:1}
+                            # Others stand for control characters, which no name has.
+                            case $sign in '"' | '\' | /) ;; *) continue 2 ;; esac
+                        fi
+                        name+=$sign
+                    done
+                    printf '%s\n' "$name"
+                fi ;;
+        esac
+        before=$last last=$token
+    done
+}
+
+# Has files completed, or folders alone, which readline does. Only where the word given beside them may be meant are
+# the files of this folder offered with it, as readline has no way to add one, and only when they are so few that a
+# Tab stays quick.
+_mgem_files() { # "files" or "folders", and a word that can be typed too
+    local found=()
+    if [[ $1 == folders ]]; then
+        compopt -o dirnames 2> /dev/null
+        return
+    fi
+    if [[ -z ${2:-} || $2 != "$current"* ]]; then
+        compopt -o default 2> /dev/null
+        return
+    fi
+    mapfile -d '' found < <(
+        shopt -s nullglob
+        shopt -u failglob
+        set +f
+        for name in "$current"*; do
+            [[ ! -d $name ]] || name+=/
+            printf '%s\0' "$name"
+        done
+    )
+    if ((${#found[@]} > 150)) && [[ -z $current ]]; then
+        compopt -o default 2> /dev/null
+        return
+    fi
+    _mgem_offer "$2" "${found[@]}"
+    [[ ${#COMPREPLY[@]} != 1 || ${COMPREPLY[0]} != */ ]] || compopt -o nospace 2> /dev/null
+}
+
+# Offers the names that stand for a word in capitals in the usage. One without any here is typed by hand.
+_mgem_names() {
+    local names=() share qml
+    for share in "${program%/*}/../share/mgem" /usr/share/mgem; do
+        qml=$share/qml/Mgem
+        [[ ! -d $qml ]] || break
+    done
+    case $1 in
+        THEME) mapfile -t names < <("$program" theme < /dev/null 2> /dev/null | LC_ALL=C command grep -x '[a-z0-9_-]*') ;;
+        LAYOUT) mapfile -t names < <(_mgem_settings stripLayouts | command grep -v '^-') ;;
+        SIZE)
+            mapfile -t names < <(
+                command sed -n 's/^const usual = \[\(.*\)\];$/\1/p' "$qml/Settings/WindowSizes.js" 2> /dev/null |
+                    command grep -oE '[0-9]+x[0-9]+'
+                _mgem_settings windowSizes | command grep -xE '[0-9]+x[0-9]+'
+            ) ;;
+        ID) mapfile -t names <<< "$(bash "$qml/Launcher/entries.sh" ids < /dev/null 2> /dev/null)" ;;
+        PART) mapfile -t names < <(command sed -n '/^Parts:$/,/^$/s/^  \([a-z][a-z-]*\) .*/\1/p' <<< "$help") ;;
+        FILE | FOLDER)
+            # Readline does these alone when nothing else can stand there.
+            if [[ $1 == FILE ]]; then _mgem_files files "${2:-}"; else _mgem_files folders; fi
+            return ;;
+    esac
+    if [[ $1 == PART ]]; then
+        # A part is named once.
+        local name kept=()
+        for name in "${names[@]}"; do
+            [[ " ${arguments[*]} " == *" $name "* ]] || kept+=("$name")
+        done
+        names=("${kept[@]}")
+    fi
+    _mgem_offer "${names[@]}"
+}
+
+# Sets "ways" to what can be typed after the name of a program, a line for each way, from its usage, and "help" to
+# what "mgem reset --help" says, when the line is about that.
+_mgem_usage() {
+    local name=$1 lines line
+    ways=() help=""
+    if [[ $name == mgem ]]; then
+        lines=$("$program" < /dev/null 2>&1)
+        [[ ${arguments[0]:-} != reset ]] || help=$("$program" reset --help < /dev/null 2> /dev/null)
+        lines+=$'\n'$help
+    else
+        lines=$(command sed -n '1,/^[^#]/s/^# \{1,\}//p' "$program" 2> /dev/null)
+        ways=(--version)
+    fi
+    while IFS= read -r line; do
+        [[ $line =~ ^(Usage:)?\ *"$name"\ ([^\ ].*) ]] || continue
+        ways+=("${BASH_REMATCH[2]%%  *}")
+    done <<< "$lines"
+}
+
+# Offers what can follow the arguments that are typed, by one line of usage. Adds to "literals" the words that can be
+# typed as they are, and to "places" the words in capitals. Sets "command" when a command with its own arguments
+# follows.
+_mgem_follow() {
+    local line=$1 token given alternative after=""
+    local -a positions=() options=()
+    local -i at=0 number=0
+    if [[ $line == *"[-- COMMAND...]"* ]]; then
+        after=yes line=${line/"[-- COMMAND...]"/}
+    fi
+    local -a tokens
+    read -ra tokens <<< "$line"
+    for token in "${tokens[@]}"; do
+        if [[ $token == "["*"]" ]]; then
+            token=${token#[} && options+=("${token%]}")
+        else
+            positions+=("$token")
+        fi
+    done
+    for given in "${arguments[@]}"; do
+        number+=1
+        if [[ -n $after && $given == -- && $at == "${#positions[@]}" ]]; then
+            command=$number
+            return
+        fi
+        if ((at < ${#positions[@]})); then
+            token=${positions[at]}
+            local -a alternatives
+            IFS='|' read -ra alternatives <<< "${token%...}"
+            for alternative in "${alternatives[@]}"; do
+                [[ $given == "$alternative" || ($alternative == [A-Z]* && $given != -*) ]] || continue
+                [[ $token == *... ]] || at+=1
+                continue 2
+            done
+            [[ $token == *... && $number -gt 1 ]] || return 0
+            at+=1
+        fi
+        [[ " ${options[*]} " == *" $given "* ]] || return 0
+    done
+    if ((at < ${#positions[@]})); then
+        token=${positions[at]}
+        local -a alternatives
+        IFS='|' read -ra alternatives <<< "${token%...}"
+        for alternative in "${alternatives[@]}"; do
+            if [[ $alternative == [A-Z]* ]]; then places+=" $alternative"; else literals+=" $alternative"; fi
+        done
+        # What follows one that can be given again is offered once it has been given.
+        [[ $token == *... ]] && ((${#arguments[@]} > at)) || return 0
+    fi
+    for token in "${options[@]}"; do
+        [[ " ${arguments[*]} " == *" $token "* || $token != -* ]] || literals+=" $token"
+    done
+    [[ -z $after ]] || literals+=" --"
+}
+
+# Completes a command that is given to a program, from the word of the line that its name is.
+_mgem_command() {
+    local -i offset
+    for ((offset = 1; offset < COMP_CWORD; offset++)); do
+        [[ ${COMP_WORDS[offset]} != "$1" ]] || break
+    done
+    [[ $1 != -- && $1 != -e ]] || offset+=1
+    if declare -F _comp_command_offset > /dev/null; then
+        _comp_command_offset "$offset"
+    elif [[ -n $2 || $current == */* || $current == *['$`']* ]]; then
+        compopt -o default 2> /dev/null
+    else
+        local found
+        mapfile -t found < <(compgen -c -- "$current" 2> /dev/null | command sort -u)
+        _mgem_offer "${found[@]}"
+    fi
+}
+
+# Completes for mgem-terminal, whose usage lists its options one a line, with what each takes.
+_mgem_terminal() {
+    local options line given takes="" number
+    local -A value=()
+    options=$(command sed -n '1,/^[^#]/s/^#   \(-.*\)/\1/p' "$program" 2> /dev/null)
+    while IFS= read -r line; do
+        line=${line%%  *}
+        if [[ $line =~ ^(--[a-z-]+)\ [A-Z]+$ ]]; then
+            value[${BASH_REMATCH[1]}]=yes
+        else
+            line=${line//,/}
+        fi
+        for given in $line; do
+            [[ $given != -* || $given == -- || -n ${value[$given]:-} ]] || value[$given]=no
+        done
+    done <<< "$options"
+    for ((number = 0; number < ${#arguments[@]}; number++)); do
+        given=${arguments[number]}
+        if [[ -n $takes ]]; then
+            takes=""
+        elif [[ $given == -- || $given == -e ]]; then
+            _mgem_command "$given" "${arguments[*]:number+1}"
+            return
+        elif [[ $given != -* ]]; then
+            _mgem_command "$given" "${arguments[*]:number+1}"
+            return
+        elif [[ ${value[$given]:-} == yes ]]; then
+            takes=$given
+        fi
+    done
+    case $takes in
+        --working-directory) _mgem_files folders ;;
+        "")
+            if [[ $current == -* ]]; then
+                _mgem_offer "${!value[@]}" --
+            else
+                _mgem_command "$current" ""
+            fi ;;
+    esac
+}
+
+# The function that bash calls for a Tab. "set -f" keeps a word of the usage or of the line from matching files.
+_mgem_complete() {
+    local IFS=$' \t\n' program typed=$2 current quote words arguments=() name=${1##*/}
+    COMPREPLY=()
+    program=$(type -P "$name") || return 0
+    # One found by way of the folder that the shell stands in could be anybody's.
+    [[ $program == /* ]] || return 0
+    _mgem_split "${COMP_LINE:0:COMP_POINT}"
+    # What stands before the command, such as a variable for it, is not for it.
+    while ((${#words[@]})) && [[ ${words[0]##*/} != "$name" ]]; do words=("${words[@]:1}"); done
+    ((${#words[@]})) || return 0
+    arguments=("${words[@]:1}")
+    local -
+    set -f
+    if [[ $name == mgem-terminal ]]; then
+        _mgem_terminal
+        return 0
+    fi
+
+    local line literals="" places="" command="" word
+    local ways help
+    _mgem_usage "$name"
+    for line in "${ways[@]}"; do
+        _mgem_follow "$line"
+    done
+    if [[ -n $command ]]; then
+        # The word after "--".
+        if ((${#arguments[@]} > command)); then
+            _mgem_command -- "${arguments[*]:command}"
+        else
+            _mgem_command -- ""
+        fi
+        return 0
+    fi
+    local -A offered=()
+    local -a plain=()
+    for word in $literals; do
+        [[ -n ${offered[$word]:-} ]] || plain+=("$word")
+        offered[$word]=yes
+    done
+    local beside=""
+    for word in $places; do
+        [[ -z ${offered[$word]:-} ]] || continue
+        offered[$word]=yes
+        # A word that can stand where a file can, such as "none", is offered with the files.
+        if [[ $word == FILE ]]; then
+            beside=${plain[*]:-}
+            plain=()
+        fi
+        _mgem_names "$word" "$beside"
+    done
+    ((!${#plain[@]})) || _mgem_offer "${plain[@]}"
+}
+
+complete -F _mgem_complete mgem mgem-control mgem-reload mgem-lock mgem-open-terminal mgem-terminal

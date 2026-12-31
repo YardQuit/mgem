@@ -435,6 +435,9 @@ takes that line away. A file whose last line goes on, or that Bash cannot read t
 changed. It works in containers with Bash 5.1 or newer. A Distrobox with a home of its own has its
 own `~/.bashrc`, where the line has to be put by hand.
 
+In Bash, Tab completes `mgem`, with the names of themes, layouts and programs, and the options of
+MGEM's other commands. The package bash-completion loads it.
+
 ## Files
 
 The View menu shows files as icons, as a list, or as a detailed list with their size and the
