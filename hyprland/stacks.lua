@@ -9,6 +9,7 @@
 local windows = dofile("/usr/share/mgem/hypr/windows.lua")
 
 local floating = dofile("/usr/share/mgem/hypr/floating.lua")
+local files = dofile("/usr/share/mgem/hypr/kept.lua")
 
 local stacks = {}
 
@@ -231,8 +232,7 @@ end
 
 -- Takes what the file has of stacks. In one that is damaged that is only what is of the right kind.
 local function read()
-    local found, saved = pcall(dofile, path)
-    for name, tags in pairs(found and type(saved) == "table" and saved or {}) do
+    for name, tags in pairs(files.read(path) or {}) do
         local fine = type(name) == "string" and type(tags) == "table"
         for _, tag in pairs(fine and tags or {}) do fine = fine and type(tag) == "string" end
         if fine then remembered[name] = tags end
@@ -242,19 +242,7 @@ end
 -- Has a workspace remember a stack in place of the one before, or with nil as its tags none.
 local function remember(name, tags)
     remembered[name] = tags
-    -- Written beside the file and moved over it, so that it is never there by half.
-    local file = io.open(path .. ".new", "w")
-    if file then
-        file:write("return {\n")
-        for workspace, kept in pairs(remembered) do
-            file:write(string.format("    [%q] = { ", workspace))
-            for _, tag in ipairs(kept) do file:write(string.format("%q, ", tag)) end
-            file:write("},\n")
-        end
-        file:write("}\n")
-        file:close()
-        os.rename(path .. ".new", path)
-    end
+    files.write(path, remembered)
     stacks.tell()
 end
 
