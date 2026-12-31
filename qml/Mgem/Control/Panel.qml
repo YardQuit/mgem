@@ -72,6 +72,10 @@ Item {
     property var programs: ({})
     /*! Whether the page for the usual programs is shown. */
     readonly property bool programsShown: usuals.visible
+    /*! The prompt of the terminal, in the form of the properties of TerminalPrompt. */
+    property var prompt: ({})
+    /*! Whether the page for the prompt is shown. */
+    readonly property bool promptShown: prompts.visible
     /*! The programs that look after the computer, as Tools has them. */
     property var tools: []
     /*! Why something could not be saved, or empty. */
@@ -130,6 +134,8 @@ Item {
     signal nameAsked(name: string)
     /*! Another usual program for a \a purpose is to be chosen from the list. */
     signal programRequested(purpose: string)
+    /*! The prompt is to be loaded in toolboxes too, or no longer. */
+    signal toolboxesAsked(on: bool)
     /*! A finger is to be added, or, when it is empty, adding is to stop. */
     signal fingerAsked(finger: string)
     /*! A stored finger is to be removed. */
@@ -177,7 +183,7 @@ Item {
         { title: qsTr("Devices"), pages: [keyboard, pointer], programs: ["mgem-shortcuts", "mgem-bluetooth", "mgem-drives"] },
         { title: qsTr("Connections"), pages: [], programs: ["mgem-network", "mgem-vpn", "gliff"] },
         { title: qsTr("Security"), pages: [prints], programs: ["mgem-firewall", "mgem-ssh", "mgem-keys", "mgem-users"] },
-        { title: qsTr("Programs"), pages: [usuals], programs: [] },
+        { title: qsTr("Programs"), pages: [usuals, prompts], programs: [] },
         { title: qsTr("Region and time"), pages: [places, times, clocks], programs: [] },
         { title: qsTr("About"), pages: [about], programs: [] }
     ]
@@ -578,6 +584,18 @@ Item {
                 programs: panel.programs
                 pixels: panel.pixels
                 onProgramRequested: purpose => panel.programRequested(purpose)
+            }
+
+            PromptPage {
+                id: prompts
+                visible: panel.isShown(prompts)
+                width: place.width
+                values: panel.values
+                colours: panel.colours
+                prompt: panel.prompt
+                pixels: panel.pixels
+                onChanged: changes => panel.changed(changes)
+                onToolboxesAsked: on => panel.toolboxesAsked(on)
             }
 
             RegionPage {

@@ -18,8 +18,8 @@ import Mgem.Toolkit
 /*!
     The Control Panel. A change is saved at once, so that the whole desktop shows
     it. Save keeps it; Cancel and the close box put back what was there before. The
-    screens, the sound, the power profile, the region and the name of the computer, the time, the usual programs and
-    the fingers are not among the settings and stay as they were made.
+    screens, the sound, the power profile, the region and the name of the computer, the time, the usual programs, the
+    prompt in toolboxes and the fingers are not among the settings and stay as they were made.
 */
 SmallWindow {
     id: win
@@ -256,6 +256,8 @@ SmallWindow {
         onScreensApplied: text => trial.exec(["quickshell", "ipc", "--path", "/usr/share/mgem/apps/shell.qml",
             "call", "screens", "attempt", text])
         onPicturesRequested: Quickshell.execDetached(["mgem-pictures"])
+        prompt: terminalPrompt
+        onToolboxesAsked: on => terminalPrompt.setToolboxes(on)
         tools: tools.items
         onToolAsked: program => Quickshell.execDetached([program])
         onSaved: win.finish(true)
@@ -352,6 +354,7 @@ SmallWindow {
     Power { id: power; whole: panel.powerShown }
     // A search finds what there is to choose for too.
     DefaultPrograms { id: defaults; whole: panel.programsShown || panel.finding }
+    TerminalPrompt { id: terminalPrompt; whole: panel.promptShown || panel.finding; values: panel.values }
     Fingers { id: fingers; whole: win.visible }
 
     // Asks mgem-shell, which outlasts this window. Its answer is in the last line.

@@ -55,6 +55,7 @@ Item {
     SignalSpy { id: stripAsks; target: panel; signalName: "stripScreenRequested" }
     SignalSpy { id: pointerAsks; target: panel; signalName: "pointerRequested" }
     SignalSpy { id: programAsks; target: panel; signalName: "programRequested" }
+    SignalSpy { id: toolboxAsks; target: panel; signalName: "toolboxesAsked" }
     SignalSpy { id: toolAsks; target: panel; signalName: "toolAsked" }
     SignalSpy { id: fontAsks; target: panel; signalName: "fontRequested" }
 
@@ -729,6 +730,54 @@ Item {
             verify(!findChild(panel, "program-web").enabled);
             verify(findChild(panel, "programsTrouble").visible);
             panel.programs = {};
+        }
+
+        function test_terminal_prompt() {
+            panel.current = 7;
+            const without = findChild(panel, "promptWithout");
+            compare(without.text, "Reading...");
+            panel.prompt = { present: false, lines: null };
+            compare(without.text, "The prompt needs the package mgem-helpers.");
+            panel.prompt = { present: true, lines: [] };
+            compare(without.text, "The system's own prompt is shown.");
+            const part = (text, colour) => ({ text: text, colour: colour, bold: colour !== "" });
+            panel.prompt = { present: true, lines: [[], [part("sudo", "red"), part(" privileges", "")]] };
+            verify(!without.visible);
+            const found = text => findText(findChild(panel, "promptPicture"), text);
+            verify(!Qt.colorEqual(found("sudo").color, found(" privileges").color), "a colour of its own");
+            verify(!findChild(panel, "toolboxes-true").visible, "nothing is offered before it is known");
+            for (const name of ["prompt", "promptSudo", "promptRemote", "promptContainer", "promptGit", "promptCounts",
+                    "promptTime"]) {
+                press(name + "-false");
+                compare(scene.asked, { [name]: false });
+                compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0);
+            }
+            press("promptFolders-5");
+            compare(scene.asked, { promptFolders: 5 });
+            press("promptLines-1");
+            compare(scene.asked, { promptLines: 1 });
+            compare(Look.settings('{"promptFolders": 9, "promptLines": 0}').values.promptFolders, 5);
+            panel.prompt = { present: true, lines: [], toolboxes: { on: false, file: "~/dot/bashrc", line: "the line" } };
+            waitForPolish(panel.Window.window);
+            const said = findChild(panel, "toolboxesLine").text;
+            verify(said.includes("~/dot/bashrc") && said.includes("the line"), "what is written and where");
+            verify(findChild(panel, "toolboxes-false").checked);
+            press("toolboxes-true");
+            compare(toolboxAsks.signalArguments[0][0], true);
+            verify(searched("toolbox").includes("Prompt in toolboxes: Programs, Terminal prompt"));
+            panel.stopFinding();
+            panel.prompt = {};
+        }
+
+        function findText(item: Item, text: string): Item {
+            if (item.text === text)
+                return item;
+            for (const child of item.children) {
+                const found = findText(child, text);
+                if (found)
+                    return found;
+            }
+            return null;
         }
 
         function test_a_section_ends_the_search() {
