@@ -7,9 +7,11 @@
 #   recording.sh bar       the button in the menu bar, the pointer, the whole screen and pictures meanwhile
 #   recording.sh secret    the lock, a question for a password, and windows that are not to be seen
 #   recording.sh window    a window that moves, changes its size, is on another workspace or is closed
+#   recording.sh animated  a window that comes and goes by and by
 #   recording.sh unseen    mgem-shell is started again or hangs
 #   recording.sh alone     the recorder is killed, and mgem-shell is gone
-#   recording.sh folders   a full disk, a closed folder, and one without files that have no name
+#   recording.sh folders   a full disk and a closed folder
+#   recording.sh memory    no room for the pixels
 #   recording.sh screens   a screen with another scale, and one that gets another
 #   recording.sh turned    a screen that is turned, and unplugged
 #   recording.sh twice     two starts at once, a choice that is left, and keys
@@ -116,6 +118,10 @@ part)
     check "it is copied as a file" "$(wl-paste --no-newline --type text/uri-list | tr -d '\r\n')" "file://$(newest)"
     check "a notice says so" "$(told)" "Recording saved and copied $(basename "$(newest)") is in $folder."
     gone "then"
+    # The helper waits for a click on its notice for ten minutes, and has let go of the pixels.
+    waiting="$(cat "$XDG_RUNTIME_DIR/mgem-keep-picture.waits")"
+    check "nor of the pixels" "$(grep -c mgem-keep-picture "/proc/$waiting/maps" | sed 's/^[1-9].*/waits/') $(
+        grep -c mgem-screen "/proc/$waiting/maps")" "waits 0"
     point 1120 60; click; wait_for 1 windows mgem-screenshot; sleep 1.2
     check "a click on it plays it" "$(hyprctl -j activewindow | jq -r .title)" "$(basename "$(newest)")"
     for n in 1 2 3 4 5 6; do grim -t ppm - | md5sum; sleep 0.35; done > /tmp/sums
@@ -145,7 +151,26 @@ print(bytes(picture.get_data()).find(b"\x20\x20\xd0\xff") % picture.get_stride()
     gone
     echo '{"recordPointer": false}' > "$settings"; sleep 1; colour_of_one "#204060"; point 640 300
     begin screen; wait_for shown sign; sleep 0.6; end
-    check "or without it" "$("$frames" "$(newest)" save 0 /tmp/first.png; colour /tmp/first.png 640 300)" 204060 ;;
+    check "or without it" "$("$frames" "$(newest)" save 0 /tmp/first.png; colour /tmp/first.png 640 300)" 204060
+    begin screen; wait_for shown sign; sleep 0.5
+    # Another program that says it records, all the time.
+    python3 -I -c 'import os, socket, time
+bar = socket.socket(socket.AF_UNIX); bar.connect(os.environ["XDG_RUNTIME_DIR"] + "/mgem-recording-" + os.environ["WAYLAND_DISPLAY"])
+bar.setblocking(False); heard = b""
+for _ in range(20):
+    bar.send(b"saving 7\n"); time.sleep(0.1)
+    try: heard += bar.recv(100)
+    except BlockingIOError: pass
+print("heard", heard.decode().split())' > /tmp/heard & sleep 1; grim -o "$first" /tmp/during.png; wait $!
+    n="$(count)"; point "$x" 13; click; wait_for 0 recording; sleep 0.3
+    check "another program does not get the sign" "$(cat /tmp/heard)" "heard []"
+    check "and the button is for the one that records" "$(($(count) - n))" 1
+    echo '{"keys": {"record_screen": ["SUPER + CTRL + Print"]}}' > ~/.config/mgem/shortcuts.json; sleep 2
+    begin screen; wait_for shown sign; sleep 0.5; n="$(count)"
+    hyprctl eval 'hl.dispatch(hl.dsp.window.fullscreen({ window = "title:^one$" }))' > /dev/null; sleep 0.7
+    check "a window that fills the screen covers it" "$(sign) $(recording)" "none 1"
+    type -M logo -M ctrl -k Print -m ctrl -m logo; wait_for 0 recording; sleep 0.3
+    check "and its key ends it there" "$(($(count) - n))" 1 ;;
 secret)
     changing; point 1270 710
     begin_part
@@ -217,6 +242,39 @@ window)
     kill "$one"; wait_for 0 recording; sleep 0.3
     check "it ends with the window" "$(count) $(why)" "$((n + 1)) Recording saved and copied The window was closed"
     check "and has nothing of what was behind it" "$(seen has ff00ff)" 0
+    gone ;;
+animated)
+    hyprctl eval 'hl.config({ animations = { enabled = true } })' > /dev/null
+    hyprctl eval 'hl.dispatch(hl.dsp.focus({ workspace = 5 }))' > /dev/null; sleep 1
+    window other "#ff00ff" 0 26 1280 690; sleep 0.5
+    hyprctl eval 'hl.dispatch(hl.dsp.focus({ workspace = 1 }))' > /dev/null; sleep 1
+    window under "#ff00ff" 100 100 1100 600
+    changing; point 1270 710; sleep 1
+    check "windows move by and by" "$(hyprctl repl 'return mgem.pictures.seen()' |
+        grep -o '"animated": [a-z]*')" '"animated": true'
+    hyprctl eval 'hl.dispatch(hl.dsp.focus({ window = "title:^one$" }))' > /dev/null; sleep 0.5
+    begin window; wait_for shown sign; sleep 0.6
+    for _ in 1 2 3 4; do
+        hyprctl eval 'hl.dispatch(hl.dsp.focus({ workspace = 5 }))' > /dev/null; sleep 0.9
+        hyprctl eval 'hl.dispatch(hl.dsp.focus({ workspace = 1 }))' > /dev/null; sleep 1.4
+    done
+    for place in "x = 600, y = 300" "x = 300, y = 120" "x = 650, y = 330" "x = 200, y = 150"; do move_one "$place" 1.4; done
+    colour_of_one "#c04020" 1
+    end
+    check "nothing beside it is shown on its way" "$(seen has ff00ff)" 0
+    check "and it is recorded where it stands" "$(seen at 250 200)" "204060 c04020"
+    gone ;;
+memory)
+    changing; point 1270 710
+    # Programs find all but room there. A picture of this screen takes 3.7 MB.
+    mkdir /tmp/small
+    unshare --user --map-current-user --keep-caps --mount sh -c '
+        mount -t tmpfs -o size=2m none /tmp/small && ln -s "$XDG_RUNTIME_DIR"/* /tmp/small/ &&
+            XDG_RUNTIME_DIR=/tmp/small "$@"' sh mgem-screenshot record screen 2> /tmp/said
+    sleep 0.5
+    check "Hyprland is there still" "$(hyprctl -j locked | jq .locked)" false
+    check "it is told what is full" "$(grep -c '^there is no room left in /tmp/small, which is in memory$' /tmp/said)" 1
+    check "in a notice too" "$(told | grep -c "^No recording there is no room left in /tmp/small")" 1
     gone ;;
 unseen)
     changing; point 1270 710
@@ -347,7 +405,18 @@ start)
     check "the screen" "$(count) $(seen facts | cut -d' ' -f1)" "2 1280x720"
     check "without complaints" "$(complaints /tmp/start.log)" ""
     gone
-    mgem-screenshot play "$folder/none.gif" 2> /dev/null; check "nothing is played that is not there" "$?" 1 ;;
+    mgem-screenshot play "$folder/none.gif" 2> /dev/null; check "nothing is played that is not there" "$?" 1
+    echo '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><path fill="#ff00ff" d="M0 0h300v200H0z"/></svg>' \
+        > "$folder/svg.gif"
+    cp "$(ls "$folder"/recording_*.gif | head -1)" /tmp/elsewhere.gif
+    for file in "$folder/svg.gif" /tmp/elsewhere.gif "$(ls "$folder"/recording_*.gif | head -1)"; do
+        mgem-screenshot play "$file" 2> /dev/null & wait_for 1 windows mgem-screenshot; sleep 1.2
+        grim "/tmp/$(basename "$file").png"; type -k Escape; wait_for 0 windows mgem-screenshot
+    done
+    # In the middle of the window, where all but words are paper.
+    middle() { colour "/tmp/$(basename "$1").png" 640 330; }
+    check "nor what is no GIF, or from elsewhere" "$(middle svg.gif) $(middle elsewhere.gif)" "fafafa fafafa"
+    check "but what was recorded" "$([ "$(middle "$(ls "$folder"/recording_*.gif | head -1)")" != fafafa ] && echo so)" so ;;
 longest)
     ON=WAYLAND-1 quickshell --path /mgem/tests/moving.qml > /dev/null 2>&1 & sleep 2
     begin screen; sleep 3

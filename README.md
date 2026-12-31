@@ -615,12 +615,21 @@ A window is followed when it moves, and shows black where it is made smaller. Wh
 another screen the recording waits. It also waits while a password is asked for, and while the menu bar
 does not show it, such as when `mgem-shell` is started again. Ten seconds without the menu bar end it, as do
 the lock, screens that go off, a closed window and a screen that is unplugged or gets another size. What was
-recorded before that is saved. A program that fills the screen covers the menu bar, and the button with it.
+recorded before that is saved.
+
+A program that fills the screen covers the menu bar, and the button with it: nothing then shows that the screen is
+recorded, and it goes on. The key ends it there too, so give it one if you record such programs. Without a key,
+leave the full screen and click the button, or wait for the 60 seconds.
+
+With Hyprland's animations switched on, which MGEM leaves off, a window that is recorded has no new pictures until
+it has stood in one place for a second, since what is beside it could be in them. One that takes longer to
+get there may still show some of that. The black over a window that asks for a password lets single points of its edges
+through then, in the pictures and recordings of all programs.
 
 A GIF has 256 colours in each picture. Flat ones, such as those of windows, stay as they are, and
 photographs become a little coarse. Ten seconds of typing are a tenth of a megabyte, and ten of a text that
-scrolls or a film that fills the screen are five or six. What `play` is given is read without a sandbox, so
-it is for recordings made here and not for a GIF from elsewhere.
+scrolls or a film that fills the screen are five or six. `play` reads without a sandbox, so it takes only a GIF that
+lies in Screenshots, and none that a link there leads to elsewhere.
 
 ## Colours
 
