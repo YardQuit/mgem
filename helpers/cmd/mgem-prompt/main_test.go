@@ -177,6 +177,30 @@ func TestSudoIsAskedOnlyAfterSudo(t *testing.T) {
 	}
 }
 
+func TestAYesOfSudoHoldsForAMinute(t *testing.T) {
+	folder := t.TempDir()
+	os.WriteFile(filepath.Join(folder, "sudo"), []byte("#!/bin/sh\necho >> "+folder+"/asked\n"), 0o755)
+	t.Setenv("PATH", folder+":/usr/bin")
+	const now = 1_000_000
+	for _, c := range []struct {
+		history     string
+		asked, want int64
+		question    bool
+	}{
+		{"1  ls", 0, 0, false}, {"1  sudo ls", 0, now, true}, {"", now - 59, now - 59, false},
+		{"1  sudo ls", now - 59, now, true}, {"", now - 60, now, true}, {"1  sudo -k", now - 1, 0, false},
+		// The clock was set back.
+		{"", now + 5, now, true},
+	} {
+		os.Remove(folder + "/asked")
+		got := sudoOpen(c.history, c.asked, now)
+		_, err := os.Stat(folder + "/asked")
+		if got != c.want || (err == nil) != c.question {
+			t.Errorf("%+v: %d, asked %t", c, got, err == nil)
+		}
+	}
+}
+
 // A folder cannot bring a sudo or git of its own.
 func TestProgramsAreNotTakenFromTheFolder(t *testing.T) {
 	folder := t.TempDir()
@@ -187,7 +211,7 @@ func TestProgramsAreNotTakenFromTheFolder(t *testing.T) {
 	os.WriteFile(filepath.Join(folder, ".git/HEAD"), []byte("ref: refs/heads/main\n"), 0o600)
 	t.Chdir(folder)
 	t.Setenv("PATH", ".:")
-	askSudo("1 sudo ls", false)
+	askSudo()
 	readRepository(folder, true)
 	if _, err := os.Stat("ran"); err == nil {
 		t.Fatal("a program of the folder was run")

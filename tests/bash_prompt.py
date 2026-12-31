@@ -119,9 +119,11 @@ check("no sudo, no question", asked(), 0)
 check("after sudo", s.run("sudo ls")[-3:], ["sudo privileges", "~", "❯"])
 check("asked without running anything or making sudo remember longer", open(home + "/asked").read(),
       "ls\n-n -N -v\n")
-check("still there, and asked again", [s.run("true"), asked()], [["sudo privileges", "~", "❯"], 3])
+check("still there, and not asked again at once", [s.run("true"), asked()], [["sudo privileges", "~", "❯"], 2])
+# As if the answer were from long ago.
+check("asked again after a while", [s.run("_mgem_prompt_state=1"), asked()], [["sudo privileges", "~", "❯"], 3])
 os.remove(home + "/open")
-check("it goes when sudo forgets", [s.run(""), asked()], [["~", "❯"], 4])
+check("it goes when sudo forgets", [s.run("_mgem_prompt_state=1"), asked()], [["~", "❯"], 4])
 check("and then nothing is asked", [s.run("true"), s.run(""), asked()], [["~", "❯"], ["~", "❯"], 4])
 s.run("sudo ls")
 check("sudo -k ends it", s.run("sudo -k"), ["~", "❯"])

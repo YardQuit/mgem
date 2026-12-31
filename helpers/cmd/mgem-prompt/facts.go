@@ -30,7 +30,7 @@ type facts struct {
 
 // carried is what one prompt hands on to the next, through Bash.
 type carried struct {
-	sudo bool // whether the tag for it was shown
+	sudoAsked int64 // when sudo last said yes, in seconds since 1970, or 0 where the tag for it is not shown
 	// A folder that did not answer in time, and until when it is left alone, in seconds since 1970.
 	dead      string
 	deadUntil int64
@@ -39,8 +39,8 @@ type carried struct {
 // parseCarried reads what String wrote. Anything else says nothing.
 func parseCarried(text string) carried {
 	var s carried
-	sudo, rest, _ := strings.Cut(text, " ")
-	s.sudo = sudo == "1"
+	asked, rest, _ := strings.Cut(text, " ")
+	s.sudoAsked, _ = strconv.ParseInt(asked, 10, 64)
 	until, folder, _ := strings.Cut(rest, " ")
 	if named, err := strconv.Unquote(folder); err == nil {
 		s.dead = named
@@ -51,14 +51,11 @@ func parseCarried(text string) carried {
 
 // String writes it as one line.
 func (s carried) String() string {
-	sudo := "0"
-	if s.sudo {
-		sudo = "1"
-	}
+	asked := strconv.FormatInt(s.sudoAsked, 10)
 	if s.dead == "" {
-		return sudo
+		return asked
 	}
-	return sudo + " " + strconv.FormatInt(s.deadUntil, 10) + " " + strconv.Quote(s.dead)
+	return asked + " " + strconv.FormatInt(s.deadUntil, 10) + " " + strconv.Quote(s.dead)
 }
 
 // within returns what f finds, or false when it has not found it in time. f is then left to itself.
@@ -74,8 +71,12 @@ func within[T any](limit time.Duration, f func() T) (T, bool) {
 	}
 }
 
-// How long sudo may take to answer.
-const sudoTime = time.Second
+// How long sudo may take to answer, and for how long a yes is believed. Each question leaves a record in the
+// system's audit, so it is not put at every prompt.
+const (
+	sudoTime  = time.Second
+	sudoHolds = time.Minute
+)
 
 // How long the whole program may take, how long what is read from disks may, and for how long a folder that did
 // not answer is not looked into again.
@@ -98,17 +99,18 @@ func gather(s settings, history string, was *carried) facts {
 	}
 	// A container has sudo without a password, which says nothing there. Sudo is asked while the disk is looked at,
 	// so that neither takes the other's time.
-	answer := make(chan bool, 1)
+	answer := make(chan int64, 1)
 	if s.sudo && kind == "" {
-		shown := was.sudo
-		go func() { answer <- askSudo(history, shown) }()
+		asked := was.sudoAsked
+		go func() { answer <- sudoOpen(history, asked, time.Now().Unix()) }()
 	} else {
-		answer <- false
+		answer <- 0
 	}
 	lookAtFolder(&f, s, was)
-	f.sudo = <-answer
+	asked := <-answer
+	f.sudo = asked != 0
 	if s.sudo && kind == "" {
-		was.sudo = f.sudo
+		was.sudoAsked = asked
 	}
 	if s.remote && os.Getenv("SSH_CONNECTION")+os.Getenv("SSH_TTY") != "" {
 		f.remote = hostName()
@@ -223,16 +225,28 @@ var (
 	forgetSudo = regexp.MustCompile(`^\s*[0-9]*\*?\s*sudo\s+(-k|-K|--reset-timestamp|--remove-timestamp)\s*$`)
 )
 
-// askSudo tells whether sudo works without a password. It is asked after a new command with sudo in it, and then
-// for as long as it says yes, so that the tag goes when sudo forgets. Asking runs no command, asks for no password
-// and does not make sudo remember one for longer; only a no is written to sudo's log.
-func askSudo(history string, shown bool) bool {
+// sudoOpen returns when sudo last said that it works without a password, or 0 when it does not. It is asked after a
+// new command with sudo in it, and then once a minute for as long as it says yes, so that the tag goes when sudo
+// forgets. asked is what this returned for the prompt before, and now the time.
+func sudoOpen(history string, asked, now int64) int64 {
 	switch {
 	case forgetSudo.MatchString(history):
-		return false
-	case !shown && !withSudo.MatchString(history):
-		return false
+		return 0
+	case withSudo.MatchString(history):
+	case asked == 0:
+		return 0
+	case now >= asked && now-asked < int64(sudoHolds/time.Second):
+		return asked
 	}
+	if askSudo() {
+		return now
+	}
+	return 0
+}
+
+// askSudo tells whether sudo works without a password. Asking runs no command, asks for no password and does not
+// make sudo remember one for longer; only a no is written to sudo's log.
+func askSudo() bool {
 	ctx, cancel := context.WithTimeout(context.Background(), sudoTime)
 	defer cancel()
 	// A path that PATH has relative to the folder is not found, so a folder cannot bring its own sudo.
