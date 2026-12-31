@@ -205,7 +205,9 @@ private slots:
     void answersAreBounded() {
         // Asks without end and reads nothing.
         Running running("stty raw -echo; yes \"$(printf '\\033[c')\" | head -c 30000000; echo finished");
-        QVERIFY(QTest::qWaitFor([&] { return running.text().contains("finished"); }, 30000));
+        // Looked at once it has ended: each look reads all the lines, which would keep the terminal from reading.
+        QVERIFY(running.ended.wait(30000));
+        QVERIFY(running.text().contains("finished"));
     }
 
     void title() {
