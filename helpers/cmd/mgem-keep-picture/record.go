@@ -8,7 +8,6 @@ import (
 	"image"
 	"os"
 	"path/filepath"
-	"sync/atomic"
 	"time"
 
 	"mgem/helpers/internal/film"
@@ -225,21 +224,13 @@ func (r *recorder) save(file *whole.File, folder string, pressed <-chan struct{}
 	}
 	begun := time.Now()
 	line := fmt.Sprintf("saving %d", int(r.length.Seconds()))
-	// Whoever comes first decides: the file gets its name, or it does not.
-	var decided atomic.Bool
 	done := make(chan result, 1)
 	go func() {
 		defer file.Close()
 		err := r.film.Close(r.length)
 		path := ""
 		if err == nil {
-			paths := names(folder, named("recording", begun), ".gif")
-			path, err = file.Name(func(n int) string {
-				if n == 1 && decided.Swap(true) {
-					return ""
-				}
-				return paths(n)
-			}, private)
+			path, err = file.Name(names(folder, named("recording", begun), ".gif"), private)
 		}
 		done <- result{path, err}
 	}()
@@ -254,7 +245,7 @@ func (r *recorder) save(file *whole.File, folder string, pressed <-chan struct{}
 			}
 			return got.path, nil
 		case <-pressed:
-			if time.Since(begun) > certain && !decided.Swap(true) {
+			if time.Since(begun) > certain && file.Drop() {
 				return "", errBrokenOff
 			}
 		case <-again.C:

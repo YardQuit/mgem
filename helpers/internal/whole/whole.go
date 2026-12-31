@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"syscall"
 	"unsafe"
 )
@@ -51,7 +52,16 @@ type File struct {
 	// elsewhere is whether it is not in its folder yet, as the file system there has no files without a
 	// name, such as that of most memory sticks.
 	elsewhere bool
+
+	// lock holds what follows together: where it is being copied to, whether it has its name, and whether nobody
+	// wants it any longer.
+	lock           sync.Mutex
+	at             string
+	named, dropped bool
 }
+
+// ErrDropped says that a file got no name because Drop came first.
+var ErrDropped = errors.New("the file was dropped")
 
 // New begins a file for a folder.
 func New(folder string) (*File, error) {
@@ -64,21 +74,16 @@ func New(folder string) (*File, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &File{file, elsewhere}, nil
+	return &File{file: file, elsewhere: elsewhere}, nil
 }
 
 func (f *File) Write(data []byte) (int, error) { return f.file.Write(data) }
 
 // Name gives the file its name and mode as Add does, once all of it is on the disk.
 func (f *File) Name(name func(int) string, mode fs.FileMode) (string, error) {
-	give := func(path string) error { return giveName(f.file, path) }
+	give := f.link
 	if f.elsewhere {
-		give = func(path string) error {
-			if _, err := f.file.Seek(0, io.SeekStart); err != nil {
-				return err
-			}
-			return plainly(path, f.file, mode)
-		}
+		give = func(path string) error { return f.copy(path, mode) }
 	} else if err := settle(f.file, mode); err != nil {
 		return "", err
 	}
@@ -92,6 +97,75 @@ func (f *File) Name(name func(int) string, mode fs.FileMode) (string, error) {
 			return "", err
 		}
 	}
+}
+
+// Drop says that the file is not wanted any longer, and returns false when it has its name already. Name can be at work
+// meanwhile, and then returns ErrDropped. Nothing is left of the file from that moment on, however long Name takes.
+func (f *File) Drop() bool {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	if f.named {
+		return false
+	}
+	f.dropped = true
+	if f.at != "" {
+		os.Remove(f.at)
+	}
+	return true
+}
+
+// link gives the file a name in its folder.
+func (f *File) link(path string) error {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	if f.dropped {
+		return ErrDropped
+	}
+	err := giveName(f.file, path)
+	f.named = err == nil
+	return err
+}
+
+// copy puts the file where there is none yet, and leaves nothing when that fails.
+func (f *File) copy(path string, mode fs.FileMode) error {
+	if _, err := f.file.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	f.lock.Lock()
+	if f.dropped {
+		f.lock.Unlock()
+		return ErrDropped
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err == nil {
+		f.at = path
+	}
+	f.lock.Unlock()
+	if err != nil {
+		return err
+	}
+	err = finish(file, wanted{f}, mode)
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	f.at = ""
+	if f.dropped {
+		return ErrDropped
+	}
+	f.named = err == nil
+	return err
+}
+
+// wanted reads a file for as long as nobody has dropped it, so that a slow disk is not written to for nothing.
+type wanted struct{ *File }
+
+func (w wanted) Read(into []byte) (int, error) {
+	w.lock.Lock()
+	dropped := w.dropped
+	w.lock.Unlock()
+	if dropped {
+		return 0, ErrDropped
+	}
+	return w.file.Read(into)
 }
 
 // Close lets go of the file. One without a name is gone then.
@@ -128,15 +202,6 @@ func giveName(file *os.File, path string) error {
 		return &fs.PathError{Op: "link", Path: path, Err: failed}
 	}
 	return nil
-}
-
-// plainly writes a file where there is none, and leaves nothing when that fails.
-func plainly(path string, data io.Reader, mode fs.FileMode) error {
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
-	if err != nil {
-		return err
-	}
-	return finish(file, data, mode)
 }
 
 // beside writes data to a file with a name that nobody else has, in the folder of path, and returns

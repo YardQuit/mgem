@@ -3,6 +3,8 @@
 package whole
 
 import (
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -84,13 +86,6 @@ func TestAdd(t *testing.T) {
 	if _, err := Add(func(int) string { return name(1) }, nil, 0o600); err == nil {
 		t.Error("no free name, no error")
 	}
-	// Where a file can have no second name.
-	if err := plainly(name(1), strings.NewReader("new"), 0o600); err == nil {
-		t.Error("written over")
-	}
-	if err := plainly(name(4), strings.NewReader("new"), 0o600); err != nil {
-		t.Error(err)
-	}
 }
 
 func TestAddLeavesNoOtherName(t *testing.T) {
@@ -139,7 +134,7 @@ func TestAFileWrittenBitByBit(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			file = &File{held, true}
+			file = &File{file: held, elsewhere: true}
 		}
 		for _, bit := range []string{"one ", "two"} {
 			if _, err := file.Write([]byte(bit)); err != nil {
@@ -169,6 +164,67 @@ func TestAFileWrittenBitByBit(t *testing.T) {
 		file.Close()
 	}
 	if left, _ := os.ReadDir(folder); len(left) != 4 {
+		t.Error("left behind:", left)
+	}
+}
+
+func TestDrop(t *testing.T) {
+	folder := t.TempDir()
+	name := func(n int) string { return filepath.Join(folder, strconv.Itoa(n)) }
+	begin := func(elsewhere bool) *File {
+		held, err := nameless(folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { held.Close() })
+		return &File{file: held, elsewhere: elsewhere}
+	}
+	for _, elsewhere := range []bool{false, true} {
+		early := begin(elsewhere)
+		if !early.Drop() {
+			t.Error("it has no name yet")
+		}
+		if path, err := early.Name(name, 0o600); !errors.Is(err, ErrDropped) || path != "" {
+			t.Error(path, err)
+		}
+		late := begin(elsewhere)
+		path, err := late.Name(name, 0o600)
+		if err != nil || late.Drop() {
+			t.Error("dropped with a name:", err)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Error(err)
+		}
+	}
+	// In the middle of the copying, which is what takes long on a memory stick.
+	const size = 4 << 30
+	large := begin(true)
+	if err := large.file.Truncate(size); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error)
+	go func() {
+		_, err := large.Name(name, 0o600)
+		done <- err
+	}()
+	for {
+		if _, err := os.Lstat(name(1)); err == nil {
+			break
+		}
+	}
+	if !large.Drop() {
+		t.Fatal("it was copied too fast for this test")
+	}
+	if left, _ := os.ReadDir(folder); len(left) != 0 {
+		t.Error("left behind at once:", left)
+	}
+	if err := <-done; !errors.Is(err, ErrDropped) {
+		t.Error(err)
+	}
+	if at, err := large.file.Seek(0, io.SeekCurrent); err != nil || at == size {
+		t.Error("copied to the end for nothing:", at, err)
+	}
+	if left, _ := os.ReadDir(folder); len(left) != 0 {
 		t.Error("left behind:", left)
 	}
 }
