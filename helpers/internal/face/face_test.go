@@ -76,6 +76,15 @@ func TestRead(t *testing.T) {
 	}
 }
 
+// Only a text that is the mark and nothing else names a drawing.
+func TestOtherMarks(t *testing.T) {
+	for _, text := range []string{"My MGEM drawing\x00fox", "MGEM drawing\x00fox\n", "MGEM drawing\x00../fox", "MGEM drawing\x00"} {
+		if got, err := read(put(t, with(picture(side, side), part("tEXt", text))), me(), "anna"); err != nil || got.Drawing != "" {
+			t.Errorf("%q names %q: %v", text, got.Drawing, err)
+		}
+	}
+}
+
 // Of a picture without packing nothing is refused for its size.
 func TestLargest(t *testing.T) {
 	points := image.NewNRGBA(image.Rect(0, 0, side, side))

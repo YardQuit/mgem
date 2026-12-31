@@ -62,7 +62,7 @@ before="$(md5sum /etc/group)"
 for wrong in "root 0 audio" "helper $(id -u helper) audio" "nobody 65534 audio" "none 1234 audio" "--root 1234 audio" "anna 1234 wheel" "anna 1234 root" \
         "anna 1234 empower" "anna 1234 boss" "anna 1234 none" "anna 1234 audio,wheel" "anna 1234 0" "anna 1234 audio wheel" "anna 1234" "anna" \
         "anna 1234 audio audio" "anna 1234 audio -audio" "anna 1235 audio" "anna audio" "anna 1234 -wheel" "anna 1234 -boss" "anna 1234 --audio" \
-        "anna 1234 -" "anna 1234 -G" "anna 1234 lp -wheel" "anna 1234 -anna" "bo 1235 -shared" \
+        "anna 1234 -" "anna 1234 -G" "anna 1234 lp -wheel" "anna 1234 -anna" "bo 1235 -shared" "anna 1234 anna" "bo 1235 shared" \
         "anna 1234 adm audio cdrom dialout disk floppy games input kvm lock tape users video"; do
     # The words are apart.
     bash "$service" user-groups $wrong > /dev/null 2>&1

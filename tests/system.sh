@@ -98,14 +98,15 @@ firewall)
     top=184
     size() { hyprctl -j clients | jq -r '.[] | select(.class == "mgem-firewall") | .size | join(" ")'; }
     pull() { # the sizer, by so much
+        local width height
         read -r width height < <(size)
         drag $((x + width - 8)) $((y + height - 8)) $((x + width - 8 + $1)) $((y + height - 8 + $2))
     }
     read -r wide high < <(size)
-    pull 60 30; read -r width height < <(size)
-    check "the sizer makes the window larger" "$((width > wide && height > high))" 1
+    pull 60 30; read -r wider higher < <(size)
+    check "the sizer makes the window larger" "$((wider > wide && higher > high))" 1
     pull 40 20; picture firewall-large
-    check "also a second time" "$(($(size | cut -d ' ' -f 1) > width))" 1
+    check "also a second time" "$(($(size | cut -d ' ' -f 1) > wider))" 1
     pull -300 -200
     check "but not smaller than it was" "$(size)" "$wide $high"
     row 2; sleep 0.3; picture firewall-service; main
@@ -330,7 +331,12 @@ shell)
     soon "and unlocked again" "$ask user-unlock child 1001" all
     sleep 1.2; rm "$state/told"
     type -k Escape; sleep 0.4; row 0; type -k Return; down 10; picture shell-own; type -k Return; sleep 0.6
-    check "one's own account cannot be locked" "$(titles) $(all)" "Users " ;;
+    check "one's own account cannot be locked" "$(titles) $(all)" "Users "
+    type -k Escape; sleep 0.4; type -k Escape; sleep 0.8
+    mkdir -p ~/.config/mgem; echo '{"fontSize": 20}' > ~/.config/mgem/settings.json; sleep 1
+    mgem-users > /dev/null 2>&1 & sleep 3; picture shell-large
+    check "with the largest letters it is no higher than the screen" \
+        "$(hyprctl -j clients | jq '.[] | select(.title == "Users") | .at[1] > 0 and .at[1] + .size[1] < 720')" true ;;
 names)
     top=45
     # Opens the page of an account, whose first fact is the full name, and that for a change.
