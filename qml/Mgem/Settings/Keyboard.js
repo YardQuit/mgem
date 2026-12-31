@@ -3,6 +3,7 @@
 // say, and what there is to choose from. A layout is written as "se", or with its
 // variant as "us(altgr-intl)".
 .pragma library
+.import "NoLatin.js" as NoLatin
 
 const layout = /^[A-Za-z0-9_-]+(\([A-Za-z0-9_-]+\))?$/;
 const option = /^[A-Za-z0-9_]+:[A-Za-z0-9_-]+$/;
@@ -36,17 +37,12 @@ function computer(xorg, console) {
     };
 }
 
-// Layouts that have no Latin letters by themselves, variants of them that do, and variants of the others that do not.
-const otherLetters = /^(af|am|ara|bd|bg|brai|bt|by|eg|et|ge|gn|gr|il|in|iq|ir|kg|kh|kz|la|lk|ma|mk|mm|mn|mv|my|np|pk|rs|ru|sy|th|tj|ua)\b/;
-const latinVariant = /\((latin.*|eng|french|us|us-.*|ku|ku_alt|ku_f)\)$/;
-const otherVariant = /\((rus?|ru_.*|rus_.*|cyrillic.*|modern-cyr|ar|geo|chr|kana|tib|tib_.*|melayu.*|pegon.*)\)$/;
-
 /**
  * Whether a password with Latin letters can be typed with a layout. The one of the login screen is not chosen here,
  * and the password was made with that.
  */
 function hasLatin(name) {
-    return otherLetters.test(name) ? latinVariant.test(name) : !otherVariant.test(name);
+    return !NoLatin.names.has(name);
 }
 
 /**

@@ -38,10 +38,13 @@ TestCase {
         compare(inUse({}, russian).layouts, ["ru", "us"], "nor does the computer's have to be enough");
         compare(inUse({ layouts: "us(rus)" }, russian).layouts, ["us(rus)", "us"]);
         compare(inUse({ layouts: "kz(ruskaz)" }, swede).layouts, ["kz(ruskaz)", "se"]);
-        for (const layout of ["et", "eg", "brai", "iq(ku_ara)", "se(rus)", "cz(rus)", "jp(kana)", "ru(phonetic)", "rs"])
+        for (const layout of ["et", "eg", "brai", "se(rus)", "cz(rus)", "jp(kana)", "ru(phonetic)", "rs", "uz", "tz",
+            "cn(ug)", "ca(ike)", "de(ru-recom)", "id(javanese)",
+            "iq(ku_ara)"])
             compare(inUse({ layouts: layout }, swede).layouts, [layout, "se"], layout);
         for (const layout of ["no", "rs(latin)", "rs(latinyz)", "by(latin)", "in(eng)", "ru,de",
-            "us(altgr-intl)", "iq(ku)", "ma(french)", "ro", "id"])
+            "us(altgr-intl)", "iq(ku)", "ma(french)", "ro", "id",
+            "ma(rif)", "ua(crh)", "ru(ruchey_en)"])
             compare(inUse({ layouts: layout }, swede).layouts, layout.split(","), layout);
     }
 
