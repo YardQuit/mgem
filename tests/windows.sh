@@ -8,9 +8,16 @@
 #   windows.sh titles    titles that are empty, long, markup or turned round, and that none is written down
 #   windows.sh many      more windows than the screen has room for in a menu
 #   windows.sh screens   windows on two screens
-#   windows.sh hide      hiding windows and having them back, in each mode
-#   windows.sh together  the same with stacks, dialogs, full screen, and several at once
-#   windows.sh lost      hidden windows when a program asks for one, a screen goes, or something is started again
+#   windows.sh kinds     menus, notices and pictures of X11 programs, which are no windows
+#   windows.sh hide      hiding windows and having them back, from the menu, the keys and the question at logout
+#   windows.sh modes     the same in each mode
+#   windows.sh passed    what Super+Tab makes of hidden windows, and all of them at once
+#   windows.sh named     the same on workspaces with a name, and what cannot be hidden
+#   windows.sh together  the same with stacks, full screen, and several workspaces
+#   windows.sh dialogs   the same with dialogs
+#   windows.sh lost      hidden windows when a program asks for one, or a screen goes
+#   windows.sh again     the same when something is started again, and on a locked screen
+#   windows.sh taken     hiding, showing and stepping while something else keeps the keyboard
 #   windows.sh step      stepping through the windows with Super+Tab
 #   windows.sh keys      the same with other keys, with an mgem-shell that hangs, and on a locked screen
 set -uo pipefail
@@ -51,6 +58,9 @@ sign() { point "$SIGN" 14; click; sleep 0.3; }
 choice() { point "$((SIGN + 40))" $((46 + 26 * $1)); click; sleep 0.5; }
 # Clicks a line of the list below them, the first being 0.
 line() { point "$((SIGN + 40))" $((108 + 26 * $1)); click; sleep 0.4; }
+shell() { hyprctl -j layers | jq '[.. | objects | select(.namespace? == "mgem-bar").pid][0]'; }
+go_to() { lua "mgem.switching.go(hl.get_window('title:^$1\$').address)"; }
+close() { lua "hl.dispatch(hl.dsp.window.close({ window = 'title:^$1\$' }))" 0.6; }
 # Whether a menu hangs from the sign.
 shown() {
     [ "$(hyprctl -j layers | jq '[.. | objects | select(.namespace? == "mgem-sheet")] | length')" -gt 0 ] && echo yes || echo no
@@ -151,7 +161,7 @@ print("", "<b>bold</b> <img src=\"file:///etc/passwd\"> &amp;", "letter\u202efdp
     act "exec_cmd('mgem-files')" 1.5
     check "no title is written down" "$(written secret-9f3b7c)" ""
     check "no program is started with logs of all it hears" \
-        "$(grep -lE '^(exec |setsid | )*quickshell --path' /mgem/bin/*)" ""
+        "$(grep -hE '^[^#]*quickshell .*--path' /mgem/bin/* | grep -vE 'quickshell (ipc|.*--no-detailed-logs)')" ""
     check "though this test would find one" "$(echo secret-9f3b7c > ~/.cache/found; written secret-9f3b7c)" "$HOME/.cache/found"
 }
 # Whether the paper of a menu is at this place.
@@ -173,21 +183,28 @@ for name in sys.stdin.read().splitlines():
 }
 
 many() {
-    seq 1 70 > /tmp/titles
-    titled /tmp/titles wayland 9
-    check "all are open" "$(hyprctl -j clients | jq length)" 70
-    sign; picture many
+    seq 1 90 > /tmp/titles
+    titled /tmp/titles wayland 11
+    check "all are open" "$(hyprctl -j clients | jq length)" 90
+    local shell before; shell="$(shell)"
+    # In hundredths of a second.
+    busy() { sed 's/.*) //' "/proc/$shell/stat" | awk '{ print $12 + $13 }'; }
+    before="$(busy)"; sign; picture many; sleep 1; before=$(($(busy) - before))
+    check "the menu costs mgem-shell little" "$([ "$before" -lt 40 ] && echo yes || echo "$before")" yes
     type -k End; sleep 0.3; picture many-end
     check "the menu goes to the lower edge of the screen" "$(paper 300 713)" yes
-    # Only 64 are told in their order, the others come after them.
+    # Hyprland cannot tell of all in one event.
     type -k Return; sleep 0.5
-    check "the last line of a long menu can be chosen" "$(typing | grep -c .)" 1
+    check "the last line of a long menu is the window used longest ago" "$(used)" "1 on 1"
     sign; line 2
     check "and the first ones" "$(typing | grep -c .)" 1
     tab -7 1500 & sleep 1.6
     check "many are shown to step through" "$(stepper)" 1
     picture many-step
     wait $!
+    lua 'mgem.hiding.hide()'; local was; was="$(hidden)"
+    tab -1
+    check "a hidden one is reached beyond all of them" "$was $(hidden) $(used)" "$was  $was on 1"
     # A menu of an X11 program is a window to Hyprland, and none in the list.
     cat > /tmp/menu.py <<'PY'
 import gi
@@ -202,7 +219,7 @@ Gtk.main()
 PY
     act "exec_cmd('env GDK_BACKEND=x11 python3 -I /tmp/menu.py')" 2
     bar() { grim -g "0,0 400x28" -t ppm - | md5sum; }
-    local before; before="$(bar) $(hyprctl -j clients | jq length)"; sleep 3
+    before="$(bar) $(hyprctl -j clients | jq length)"; sleep 3
     check "the menu of an X11 program is not counted" "$(bar) $(($(hyprctl -j clients | jq length) - 1))" "$before"
 }
 
@@ -285,6 +302,9 @@ step() {
     wait
     tab 1; tab 1
     check "and the keys work after it" "$(used) $(typing)" "b on 1 b"
+    lua 'pcall(mgem.switching.passing, function() error("a fault") end)'
+    to c; to d; to b; tab 1
+    check "a fault on the way does not end the order of use" "$(used)" "d on 2"
 }
 
 keys() {
@@ -298,9 +318,32 @@ keys() {
     check "a key alone goes to the one used before at once" "$(used) $(typing) $(stepper)" "c on 1 c 0"
     rm ~/.config/mgem/shortcuts.json; sleep 1.5
     holder=Super_L modifier=logo
-    local shell; shell="$(hyprctl -j layers | jq '[.. | objects | select(.namespace? == "mgem-bar").pid][0]')"
+    local shell; shell="$(shell)"
     kill -STOP "$shell"; tab 1; kill -CONT "$shell"; sleep 0.5
     check "while mgem-shell hangs they work too" "$(used) $(typing) $(stepper)" "a on 1 a 0"
+    # What is heard and looked at while someone steps, as Hyprland's part asks for it.
+    lua 'local on, timer = hl.on, hl.timer
+        hl.on = function(name, run)
+            local found = on(name, run)
+            if name == "input.keyboard.key" then heard = found end
+            return found
+        end
+        hl.timer = function(run, options)
+            local found = timer(run, options)
+            if options.type == "repeat" then looked = found end
+            return found
+        end'
+    tab 1
+    check "nothing listens to the keyboard after that" "$(used) $(hyprctl repl \
+        'return tostring(heard:is_active()) .. " " .. tostring(looked:is_enabled())')" "c on 1 false false"
+    # A keyboard that goes with Super held down.
+    wtype -s 200 -P Super_L -M logo -s 60 -k Tab -s 9000 & sleep 1
+    check "someone steps" "$(stepper)" 1
+    kill -9 $!; sleep 0.6
+    check "it ends when the keyboard goes" "$(stepper) $(used)" "0 a on 1"
+    # Hyprland itself still takes Super for held, as after any keyboard made by a program that goes.
+    type -M logo -m logo
+    check "and the next key is only that" "$(typing) $(used)" "a a on 1"
     hyprctl eval "hl.exec_cmd('mgem-lock')" > /dev/null; sleep 3
     check "the screen is locked" "$(hyprctl -j locked | jq .locked)" true
     tab 1 1200 & sleep 0.9
@@ -308,6 +351,45 @@ keys() {
     wait
     check "nor is a window gone to" "$(used)" "a on 1"
     picture locked
+}
+
+cat > /tmp/kinds.py <<'PY'
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk
+def show(title, kind, hint):
+    window = Gtk.Window(type=kind, title=title)
+    window.set_type_hint(hint)
+    window.set_default_size(200, 120)
+    window.show_all()
+    return window
+shown = [show("x11", Gtk.WindowType.TOPLEVEL, Gdk.WindowTypeHint.NORMAL)] + [
+    show(hint.value_nick, Gtk.WindowType.POPUP, hint) for hint in (Gdk.WindowTypeHint.SPLASHSCREEN,
+        Gdk.WindowTypeHint.NOTIFICATION, Gdk.WindowTypeHint.TOOLTIP)]
+Gtk.main()
+PY
+
+kinds() {
+    open a
+    act "exec_cmd('env GDK_BACKEND=x11 python3 -I /tmp/kinds.py')" 2.5
+    check "Hyprland has five windows" "$(hyprctl -j clients | jq length)" 5
+    to a; to x11; tab 1
+    check "a window is stepped to" "$(used)" "a on 1"
+    tab -1
+    check "and none that is not one" "$(used)" "x11 on 1"
+    tab 2
+    check "there are two" "$(used)" "x11 on 1"
+    hyprctl reload > /dev/null; sleep 1; to a; tab -1
+    check "also when Hyprland has read its files anew" "$(used)" "x11 on 1"
+    # Workspace 1, x11, a.
+    sign; picture kinds; line 2
+    check "the menu has two as well" "$(used)" "a on 1"
+    . /mgem/tests/made_up_system.sh; sleep 2.5
+    echo "Set the clock" > "$state/ask"; sleep 1.2
+    check "a password is asked for" "$(hyprctl -j layers | grep -c '"namespace": "mgem-password"')" 1
+    tab 1 1200 & sleep 0.9
+    check "nothing is shown over that" "$(stepper)" 0
+    wait $!
 }
 
 # Prints of each window its name, workspace, place, size, and whether it floats and fills the screen. Where a strip is,
@@ -344,6 +426,27 @@ hide() {
     sign; choice 1
     check "with none hidden there is none to show" "$(shown)" yes
     type -k Escape
+    # Workspace 1, c, a, Hidden, b.
+    to b; hide_key; act 'focus({ workspace = 4 })'
+    sign; line 4
+    check "one that is chosen in the menu comes back alone" "$(used) $(typing)" "b on 1 b"
+    point 1200 650; click; sleep 0.3
+    check "the desktop has the keyboard" "$(typing)" ""
+    hide_key
+    check "from there the key hides none" "$(hidden)" ""
+    to b; hide_key; to a; hide_key
+    # The line at the lower end of the first menu.
+    point 30 14; click; type -k Up -k Return; sleep 1.5; picture logout
+    check "logging out asks first" "$(used | cut -d' ' -f1-2)" "Log out"
+    local x y; read -r x y < <(hyprctl -j activewindow | jq -r '"\(.at[0] + 60) \(.at[1] + .size[1] - 30)"')
+    point "$x" "$y"; click; sleep 0.8
+    check "and shows the hidden windows when asked to" "$(hidden) $(hyprctl -j clients | jq length)" " 3"
+}
+
+modes() {
+    local before
+    open a b c
+    lua "hl.dispatch(hl.dsp.window.move({ x = 100, y = 90, window = 'title:^b\$' }))"
     for mode in desktop strip grid; do
         mgem mode $mode; sleep 0.6
         # In a grid the first of three leaves another division of the screen behind.
@@ -355,11 +458,10 @@ hide() {
             check "$mode: $name comes back to its place" "$(places)" "$before"
         done
     done
-    mgem mode desktop; sleep 0.5
-    # Workspace 1, c, a, Hidden, b.
-    to b; hide_key; act 'focus({ workspace = 4 })'
-    sign; line 4
-    check "one that is chosen in the menu comes back alone" "$(used) $(typing)" "b on 1 b"
+}
+
+passed() {
+    open a b c
     to a; to b; to c; hide_key
     tab 1
     check "Super+Tab passes a hidden one over" "$(used) $(hidden)" "a on 1 c"
@@ -382,18 +484,40 @@ hide() {
     check "coming back does not count as use of another" "$found" abd
 }
 
+named() {
+    local before name
+    for name in "my mail" empty special; do
+        act "focus({ workspace = 'name:$name' })"; open "${name% *}"
+        before="$(places)"; hide_key
+        check "one on \"$name\" is hidden" "$(hidden)" "${name% *}"
+        act 'focus({ workspace = 1 })'; show_key
+        check "and comes back there" "$(places) $(hyprctl -j activeworkspace | jq -r .name)" "$before 1"
+        go_to "${name% *}"; hide_key; go_to "${name% *}"
+        check "also when it is gone to" "$(places) $(used)" "$before ${name% *} on $name"
+    done
+    act 'focus({ workspace = 1 })'; open a
+    lua "hl.dispatch(hl.dsp.window.pin({ window = 'title:^a\$' }))"; to a; hide_key
+    check "a pinned one stays" "$(hyprctl -j activewindow | jq -c '[.pinned, .tags]') $(hidden)" "[true,[]] "
+}
+
+# A program with a window for each of the names after the first word, which is when the first of them asks something.
 cat > /tmp/asking.py <<'PY'
 import sys, gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib
-window = Gtk.Window(title="parent")
-window.set_default_size(500, 300)
-window.show_all()
+def show(title):
+    window = Gtk.Window(title=title)
+    window.set_default_size(500, 300)
+    window.show_all()
+    return window
+windows = [show(title) for title in sys.argv[2:]]
 def ask():
-    Gtk.MessageDialog(transient_for=window, modal=True, text="Save?", buttons=Gtk.ButtonsType.OK, title="dialog").show_all()
+    Gtk.MessageDialog(transient_for=windows[0], modal=True, text="Save?", buttons=Gtk.ButtonsType.OK,
+        title="dialog").show_all()
 GLib.timeout_add(int(sys.argv[1]), ask)
 Gtk.main()
 PY
+asking() { act "exec_cmd('env GDK_BACKEND=wayland python3 -I /tmp/asking.py $1')" "$2"; }
 
 together() {
     open a b c d
@@ -415,20 +539,6 @@ together() {
     check "and fills it again" "$(hyprctl -j activewindow | jq -c '[.at, .size, .fullscreen]')" "[[0,0],[1280,720],2]"
     lua 'mgem.fullscreen.whole()'
     check "until it goes back to its place" "$(places)" "$before"
-    act "exec_cmd('env GDK_BACKEND=wayland python3 -I /tmp/asking.py 600')" 2.5
-    check "a dialog is open" "$(used)" "dialog on 1"
-    before="$(places)"; hide_key
-    check "it is hidden with its window" "$(hidden)" "dialog parent"
-    lua 'mgem.switching.go(hl.get_window("title:^parent$").address)'
-    check "and comes back with it" "$(places)" "$before"
-    lua "hl.dispatch(hl.dsp.window.close({ window = 'title:^dialog\$' }))"
-    lua "hl.dispatch(hl.dsp.window.close({ window = 'title:^parent\$' }))"
-    # Beside the stack, where a new window would come to that.
-    to d; act "exec_cmd('env GDK_BACKEND=wayland python3 -I /tmp/asking.py 3000')" 1.5
-    to parent; hide_key
-    check "its window is hidden before it asks" "$(hidden)" parent; sleep 3
-    check "a dialog of a hidden window is seen" "$(hidden) $(used)" "parent dialog on 1"
-    hide_key; show_key
     act 'focus({ workspace = 2 })'; open e; hide_key
     act 'focus({ workspace = 1 })'; to d; hide_key
     act 'focus({ workspace = 3 })'; open f
@@ -437,15 +547,44 @@ together() {
         jq -r '[.[] | select(.title == "d" or .title == "e").workspace.name] | sort | join(" ")') $(typing)" "f on 3 1 2 f"
 }
 
+dialogs() {
+    local before
+    open d
+    asking "600 parent" 2.5
+    check "a dialog is open" "$(used)" "dialog on 1"
+    before="$(places)"; hide_key
+    check "it is hidden with its window" "$(hidden)" "dialog parent"
+    go_to parent
+    check "and comes back with it" "$(places)" "$before"
+    to parent; hide_key; go_to dialog
+    check "and the other way round" "$(places)" "$before"
+    close dialog; close parent
+    asking "3000 parent" 1.5
+    to parent; hide_key
+    check "its window is hidden before it asks" "$(hidden)" parent; sleep 3
+    check "a dialog of a hidden window is seen" "$(hidden) $(used)" "parent dialog on 1"
+    show_key; close dialog; close parent
+    # Two windows of one program, of which the first asks.
+    asking "600 first second" 2.5
+    to second; hide_key
+    check "with another window of the program it stays" "$(hidden)" second
+    show_key; to first; to dialog; before="$(places)"; hide_key
+    check "and goes with its own" "$(hidden)" "dialog first"
+    go_to first
+    check "which has it when it comes back" "$(hidden) $(places)" " $before"
+}
+
 lost() {
     open a b
-    local before shell; before="$(places)"
+    local before; before="$(places)"
     hide_key; to b
     check "one whose program asks for the keyboard comes back" "$(places) $(used) $(typing)" "$before b on 1 b"
     check "and the workspace of the hidden is not shown" "$(hyprctl -j monitors | jq -r '.[].specialWorkspace.name')" ""
     hide_key; lua 'hl.dispatch(hl.dsp.workspace.toggle_special("mgem-hidden"))' 0.6
     check "nor when it is asked for by itself" "$(hyprctl -j monitors | jq -r '.[].specialWorkspace.name')" ""
     show_key
+    lua 'hl.dispatch(hl.dsp.workspace.toggle_special("mgem-hidden"))' 0.6
+    check "nor with none hidden" "$(hyprctl -j monitors | jq -r '.[].specialWorkspace.name')" ""
     hyprctl output create headless OTHER > /dev/null; sleep 1.5
     act 'focus({ monitor = "OTHER" })'; open far
     check "far is on the other screen" "$(hyprctl -j activeworkspace | jq -r .monitor)" OTHER
@@ -456,11 +595,15 @@ lost() {
     lua 'mgem.switching.go(hl.get_window("title:^far$").address)'
     check "or when that has gone to one that is there" "$(hidden) $(used | cut -d' ' -f1) $(typing)" " far far"
     check "where it is on the screen" "$(hyprctl -j activewindow | jq '.at[0] >= 0 and .at[0] < 1200')" true
-    lua "hl.dispatch(hl.dsp.window.close({ window = 'title:^far\$' }))" 0.6; before="$(places)"
+}
+
+again() {
+    open a b
+    local before shell; before="$(places)"
     to b; hide_key
     hyprctl reload > /dev/null; sleep 1; show_key
     check "one is found when Hyprland has read its files anew" "$(places)" "$before"
-    to b; hide_key; shell="$(hyprctl -j layers | jq '[.. | objects | select(.namespace? == "mgem-bar").pid][0]')"
+    to b; hide_key; shell="$(shell)"
     kill -9 "$shell"; sleep 4
     # Workspace 1, a, Hidden, b.
     sign; picture restarted; line 3
@@ -484,6 +627,52 @@ lost() {
     check "on a locked screen nothing comes back" "$(hyprctl -j locked | jq .locked) $(hidden)" "true b"
     to b; picture lost-locked
     check "and one that is asked for there leaves it locked" "$(hyprctl -j locked | jq .locked)" true
+}
+
+# A program that keeps the keyboard for itself, though it has no window.
+cat > /tmp/taking.qml <<'QML'
+import Quickshell
+import Quickshell.Wayland
+PanelWindow {
+    anchors { bottom: true; right: true }
+    implicitWidth: 60
+    implicitHeight: 60
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+}
+QML
+taken() {
+    local shell taking; shell="$(shell)"
+    take() { quickshell --path /tmp/taking.qml > /dev/null 2>&1 & taking=$!; sleep 1.2; }
+    open a b
+    take; hide_key; sleep 0.6
+    check "a window can be hidden" "$(hidden)" b
+    kill $taking; sleep 0.8
+    check "and the next has the keyboard afterwards" "$(used) $(typing)" "a on 1 a"
+    take; show_key; sleep 0.6
+    check "it comes back" "$(hidden)" ""
+    kill $taking; sleep 0.8
+    to b; hide_key; take; tab 1; sleep 0.6
+    check "also by Super+Tab" "$(hidden)" ""
+    kill $taking; sleep 0.8
+    # A dialog that is hidden takes the window in use along.
+    asking "600 parent" 2.5; to parent; take
+    lua "mgem.hiding.hide(hl.get_window('title:^dialog\$'))" 1
+    check "a dialog and its window can be hidden" "$(hidden)" "dialog parent"
+    kill $taking; sleep 0.8
+    check "and neither has the keyboard afterwards" "$(hidden) $(used)" "dialog parent b on 1"
+    go_to parent; close dialog; close parent; to b; hide_key
+    # The menu is open and nobody closes it.
+    sign; kill -STOP "$shell"; show_key; sleep 0.6
+    check "and when mgem-shell hangs with a menu open" "$(hidden)" ""
+    kill -CONT "$shell"; type -k Escape; sleep 0.4
+    act 'focus({ workspace = 4 })'; to a; hide_key; act 'focus({ workspace = 4 })'; open z
+    sign; kill -STOP "$shell"; hide_key; sleep 0.6
+    check "the last window can be hidden then" "$(hidden)" "a z"
+    kill -CONT "$shell"; sleep 0.5; type -k Escape; sleep 0.6
+    check "and no hidden one has the keyboard afterwards" "$(hidden) $(used) $(typing)" "a z null on null "
+    to z
+    check "it comes back when its program asks for it" "$(hidden) $(used)" "a z on 4"
 }
 
 "$1"
