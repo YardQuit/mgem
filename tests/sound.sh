@@ -7,7 +7,7 @@
 # started by "dev session", which gives it "point", "click" and "type".
 set -uo pipefail
 failed=0
-[ -e /run/.containerenv ] || { echo "This makes sound devices, so it runs only in the container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 
 check() {
     if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi

@@ -6,7 +6,7 @@
 #   shaders.sh         check
 #   shaders.sh make    compile them again, after a change to a source
 set -euo pipefail
-[ -e /run/.containerenv ] || { echo "This runs only in a container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 cd "$(dirname "$0")/.."
 new="$(mktemp)"
 trap 'rm -f "$new"' EXIT

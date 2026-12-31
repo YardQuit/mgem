@@ -6,7 +6,8 @@
 # thrown away.
 set -uo pipefail
 failed=0
-[ -e /run/.containerenv ] && [ "$(id -u)" = 0 ] || { echo "This is for the root of a container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
+[ "$(id -u)" = 0 ] || { echo "This is for the root of a container." >&2; exit 2; }
 service="$(dirname "$0")/../libexec/mgem-service"
 file=/etc/ssh/sshd_config.d/01-mgem.conf
 

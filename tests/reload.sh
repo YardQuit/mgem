@@ -12,7 +12,7 @@
 # a screen of 1280 x 720 at scale 1, started by "dev session", which gives it "point", "click" and "type".
 set -uo pipefail
 failed=0
-[ -e /run/.containerenv ] || { echo "This ends the desktop's shell, so it runs only in the container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 # As Hyprland gives it to the programs that it starts.
 export XDG_CURRENT_DESKTOP=MGEM:Hyprland
 

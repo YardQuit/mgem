@@ -16,7 +16,7 @@
 # which gives it "point", "click", "type" and "outer". Needs "helpers/build.sh dist/helpers" first.
 set -uo pipefail
 failed=0
-[ -e /run/.containerenv ] || { echo "This sends notices and locks the screen, so it runs only in the container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 [ -x /usr/libexec/mgem-keep-notices ] || { echo "FAIL there is no mgem-keep-notices"; exit 1; }
 export XDG_CURRENT_DESKTOP=MGEM:Hyprland
 settings=~/.config/mgem/settings.json

@@ -6,7 +6,8 @@
 # thrown away: "dev root /mgem/tests/frame_release.sh".
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
-[ -e /run/.containerenv ] && [ "$(id -u)" = 0 ] || { echo "This runs only as the root of a container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
+[ "$(id -u)" = 0 ] || { echo "This runs only as the root of a container." >&2; exit 2; }
 failed=0
 check() {
     if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi

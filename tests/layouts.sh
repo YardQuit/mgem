@@ -7,7 +7,7 @@
 # which gives it "point", "click" and "type".
 set -uo pipefail
 failed=0
-[ -e /run/.containerenv ] || { echo "This starts a second shell, so it runs only in the container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 export LAYOUT=/tmp/layout
 mkdir -p $LAYOUT/bin
 echo 0 > $LAYOUT/index

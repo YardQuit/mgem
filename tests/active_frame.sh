@@ -11,7 +11,7 @@
 # which gives it "point", "click" and "type".
 set -uo pipefail
 failed=0
-[ -e /run/.containerenv ] || { echo "This opens and closes windows, so it runs only in the container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 hyprctl dismissnotify > /dev/null
 
 check() {

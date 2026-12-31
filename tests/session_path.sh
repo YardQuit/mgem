@@ -6,7 +6,8 @@
 # Hyprland is a stand-in. Runs only in a container that is thrown away: "dev network /mgem/tests/session_path.sh".
 set -uo pipefail
 OWN=/usr/lib64/mgem/hyprland/bin
-[ -e /run/.containerenv ] && [ "$(id -u)" = 0 ] || { echo "This runs only as the root of a container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
+[ "$(id -u)" = 0 ] || { echo "This runs only as the root of a container." >&2; exit 2; }
 failed=0
 check() {
     if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi

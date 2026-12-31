@@ -6,7 +6,7 @@
 # same in About and in its .desktop file, and that the icons for other desktops are as they are
 # drawn. Needs no screen: "dev run tests/version.sh".
 set -uo pipefail
-[ -e /run/.containerenv ] || { echo "This runs only in a container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 cd "$(dirname "$0")/.."
 failed=0
 work="$(mktemp -d)"

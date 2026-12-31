@@ -8,7 +8,7 @@
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session", which gives it "type".
 set -uo pipefail
 failed=0
-[ -e /run/.containerenv ] || { echo "This is for the container, where nothing real is renamed." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 state="$(mktemp -d)"
 export STATE="$state"
 mkdir "$state/bin"

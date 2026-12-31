@@ -14,7 +14,7 @@
 #   drives.sh unanswered  what is said when the disk service does not answer
 set -uo pipefail
 failed=0
-[ -e /run/.containerenv ] || { echo "This is for the container, which has no drives." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 export DRIVES=/tmp/drives
 mkdir -p "$DRIVES/bin" /run/media/dev/STICK/letters /run/media/dev/DISK
 

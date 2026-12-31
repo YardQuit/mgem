@@ -5,7 +5,7 @@
 # login session from closing after logout. Runs inside a session, started by "dev session":
 #   dev session x.png /mgem/tests/watchers.sh
 set -uo pipefail
-[ -e /run/.containerenv ] || { echo "This stops the shell, so it runs only in the container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 failed=0
 check() {
     if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi

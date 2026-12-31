@@ -15,7 +15,8 @@ SAVED="$WORK/.local/state/mgem/interface.before"
 failed=0
 # The folder that the package mgem-hyprland has.
 OWN=/usr/lib64/mgem/hyprland/bin
-[ -e /run/.containerenv ] && [ "$(id -u)" = 0 ] || { echo "This runs only as the root of a container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
+[ "$(id -u)" = 0 ] || { echo "This runs only as the root of a container." >&2; exit 2; }
 
 mkdir "$WORK/bin" "$CHOSEN"
 mkdir -p "$OWN"

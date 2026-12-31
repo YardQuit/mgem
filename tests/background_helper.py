@@ -364,8 +364,8 @@ def rest(helper):
 
 
 if __name__ == "__main__":
-    if not os.path.exists("/run/.containerenv"):
-        sys.exit("This starts made-up programs, so it runs only in the container.")
+    if subprocess.run(["bash", os.path.join(os.path.dirname(os.path.abspath(__file__)), "container.sh")]).returncode:
+        sys.exit(2)
     if "MADE_UP_BUS" not in os.environ:
         os.environ["MADE_UP_BUS"] = "yes"
         os.execv("/usr/bin/dbus-run-session", ["dbus-run-session", "--", __file__, *sys.argv[1:]])

@@ -17,7 +17,7 @@
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session", which gives it "point", "click"
 # and "type".
 set -uo pipefail
-[ -e /run/.containerenv ] || { echo "This runs only in a container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 failed=0
 . /mgem/tests/made_up_keys.sh
 check() {

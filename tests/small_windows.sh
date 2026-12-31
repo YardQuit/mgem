@@ -10,7 +10,7 @@
 #   small_windows.sh beside        a place among others in a strip, keys that close, and stacks
 set -uo pipefail
 failed=0
-[ -e /run/.containerenv ] || { echo "This changes settings, so it runs only in the container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 export XDG_CURRENT_DESKTOP=MGEM:Hyprland
 
 check() {

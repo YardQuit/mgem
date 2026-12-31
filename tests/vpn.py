@@ -18,7 +18,9 @@ import subprocess
 import sys
 import time
 
-if not os.path.exists("/run/.containerenv") or os.getuid() != 0:
+if subprocess.run(["bash", os.path.join(os.path.dirname(os.path.abspath(__file__)), "container.sh")]).returncode:
+    sys.exit(2)
+if os.getuid() != 0:
     sys.exit("This changes the network. It is for the container, by dev network.")
 
 LAB, HOME = "/tmp/lab", "/home/dev"

@@ -7,7 +7,7 @@
 #   session.sh [item-test...]  with the test of what is drawn, which each build makes
 set -uo pipefail
 failed=0
-[ -e /run/.containerenv ] || { echo "This types into windows, so it runs only in the container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/../../tests/container.sh" || exit 2
 export LANG=C.UTF-8
 
 check() {

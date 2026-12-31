@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Read by the tests of the keys. Gives them a home folder and a folder for gpg of their own, with a made-up pinentry and
 # a made-up key server, and ends the test anywhere else than in the container.
-[ -e /run/.containerenv ] || { echo "This changes keys, so it runs only in the container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 HOME="$(mktemp -d /tmp/own.XXXX)" && GNUPGHOME="$HOME/g" && export HOME GNUPGHOME && mkdir -m 700 "$GNUPGHOME" || exit 2
 export LC_ALL=C.UTF-8
 unset SSH_AUTH_SOCK XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME

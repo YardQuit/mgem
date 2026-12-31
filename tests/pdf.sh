@@ -45,7 +45,7 @@
 #   pdf.sh stopped  a reader that stops, and closing the window from outside
 set -uo pipefail
 failed=0
-[ -e /run/.containerenv ] || { echo "This makes files, so it runs only in the container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 python3 "$(dirname "$0")/made_up_pdf.py" "$work"

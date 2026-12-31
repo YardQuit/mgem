@@ -22,7 +22,7 @@
 #   frame.sh names      a name that changes behind the window in front, and one that is kept out of pictures
 #   frame.sh restless   windows that close, move and change their name while a stack is drawn and pressed
 set -uo pipefail
-[ -e /run/.containerenv ] || { echo "This runs only in a container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 failed=0
 here="$(cd "$(dirname "$0")" && pwd)"
 plugin=/usr/lib64/mgem/mgem-frame.so

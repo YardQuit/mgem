@@ -17,8 +17,8 @@ sys.dont_write_bytecode = True
 import made_up_terminal
 from made_up_terminal import Screen, Terminal, check
 
-if not os.path.exists("/run/.containerenv"):
-    sys.exit("This runs only in a container.")
+if subprocess.run(["bash", os.path.join(os.path.dirname(os.path.abspath(__file__)), "container.sh")]).returncode:
+    sys.exit(2)
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 work = tempfile.mkdtemp()
 home, root = work + "/home", work + "/root"

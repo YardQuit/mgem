@@ -6,7 +6,7 @@
 # scale 1, started by "dev session", after "helpers/build.sh dist/helpers". Pictures are left in .project/tools/check.
 set -uo pipefail
 failed=0
-[ -e /run/.containerenv ] || { echo "This changes ~/.bashrc, so it runs only in the container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 export XDG_CURRENT_DESKTOP=MGEM:Hyprland
 settings=~/.config/mgem/settings.json
 line='. /run/host/etc/profile.d/zz-mgem-prompt.sh'

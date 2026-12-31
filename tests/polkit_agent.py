@@ -774,7 +774,9 @@ CASES = [
 
 
 def main(arguments):
-    if os.getuid() != 0 or not os.path.exists("/run/.containerenv"):
+    if subprocess.run(["bash", os.path.join(os.path.dirname(os.path.abspath(__file__)), "container.sh")]).returncode:
+        sys.exit(2)
+    if os.getuid() != 0:
         sys.exit("This is for the root of a container: it replaces polkit's helper.")
     os.makedirs("/run/polkit", exist_ok=True)
     with open(PROGRAM, "w") as file:

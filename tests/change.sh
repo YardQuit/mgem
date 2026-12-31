@@ -5,7 +5,7 @@
 # stands for another drive. Runs in the container without a session.
 set -uo pipefail
 failed=0
-[ -e /run/.containerenv ] || { echo "This makes and removes files, so it runs only in the container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 change="${CHANGE:-/mgem/qml/Mgem/Files/change.sh}"
 here="$(mktemp -d)" away="$(mktemp -d -p /dev/shm)"
 

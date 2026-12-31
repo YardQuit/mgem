@@ -15,7 +15,7 @@
 # programs are made up, and so is the second terminal, except in the last part.
 set -uo pipefail
 failed=0
-[ -e /run/.containerenv ] || { echo "This changes the usual programs, so it runs only in the container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 export XDG_CURRENT_DESKTOP=MGEM:Hyprland
 own=~/.local/share/applications
 list=~/.config/xdg-terminals.list

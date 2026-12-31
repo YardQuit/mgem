@@ -12,7 +12,7 @@
 #   bar.sh choices     what can be chosen, and logging out
 #   bar.sh low         a menu that is longer than the screen is high
 set -uo pipefail
-[ -e /run/.containerenv ] || { echo "This runs only in a container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 failed=0
 
 check() {

@@ -10,7 +10,7 @@
 #   rest.sh terminal   mgem-terminal with its cursor, in "terminal/dev session"
 set -uo pipefail
 failed=0
-[ -e /run/.containerenv ] || { echo "This locks the screen, so it runs only in the container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 export XDG_CURRENT_DESKTOP=MGEM:Hyprland
 grep -q 'wl_surface' /tmp/hyprland.log || { echo "Start the session with FRAMES=1." >&2; exit 2; }
 

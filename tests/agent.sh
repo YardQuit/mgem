@@ -7,7 +7,7 @@
 #   agent.sh            polkit's helper on its socket, as systemd has it
 #   agent.sh program    the helper as a program that runs as root, where there is no socket
 set -uo pipefail
-[ -e /run/.containerenv ] || { echo "This is for the container: it changes accounts and PAM." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 mkdir -p /run/dbus /run/polkit /run/faillock /run/systemd/sessions /run/user/1000 /tmp/prints
 chown dev /run/user/1000
 useradd eve; usermod -aG wheel eve; usermod -aG wheel dev; echo 'dev:open sesame' | chpasswd 2> /dev/null

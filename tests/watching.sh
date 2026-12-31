@@ -5,7 +5,7 @@
 # A program empties a file before it writes it, so each round is two changes. Runs in
 # "dev run", without a session.
 set -uo pipefail
-[ -e /run/.containerenv ] || { echo "This is for the container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 export HOME="$(mktemp -d)" QT_QPA_PLATFORM=offscreen
 unset XDG_CONFIG_HOME
 mkdir -p "$HOME/.config/mgem" "$HOME/show" "$HOME/.local/share/mgem"

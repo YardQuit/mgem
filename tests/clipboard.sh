@@ -5,7 +5,7 @@
 # and wl-paste are made up here: a folder has what is offered. Runs in "dev run".
 set -uo pipefail
 failed=0
-[ -e /run/.containerenv ] || { echo "This is for the container, which has a clipboard of its own." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 work="$(mktemp -d)"
 export XDG_RUNTIME_DIR="$work/run" CLIP="$work/clip" PATH="$work/bin:$PATH"
 mkdir "$work/bin" "$XDG_RUNTIME_DIR" "$CLIP"

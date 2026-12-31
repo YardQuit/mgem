@@ -9,7 +9,7 @@
 # "point", "click" and "type".
 set -uo pipefail
 failed=0
-[ -e /run/.containerenv ] || { echo "This changes settings, so it runs only in the container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 state="$(mktemp -d)"
 export STATE="$state" MGEM_INPUT_FILE="$state/input"
 mkdir "$state/bin"

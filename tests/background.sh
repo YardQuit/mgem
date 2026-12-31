@@ -16,7 +16,7 @@
 # which gives it "point", "click", "type" and "outer".
 set -uo pipefail
 failed=0
-[ -e /run/.containerenv ] || { echo "This starts made-up programs, so it runs only in the container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 settings=~/.config/mgem/settings.json
 
 check() {

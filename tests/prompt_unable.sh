@@ -4,7 +4,7 @@
 # Checks that the shell says so when it cannot ask for passwords. Run by "dev root", as the root
 # of a container that is thrown away: it puts programs in the place of mgem-polkit-agent.
 set -uo pipefail
-[ -e /run/.containerenv ] || { echo "This is for the container: it writes to /usr/libexec." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 agent=/usr/libexec/mgem-polkit-agent
 failed=0
 check() {
