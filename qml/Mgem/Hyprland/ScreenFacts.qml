@@ -5,17 +5,17 @@ import Quickshell.Io
 import "PictureRules.js" as Rules
 
 /*!
-    Whether there may be a picture of the screen now, and what is on it. There may be none while the session is locked, a
-    password is asked for or the screens go off, nor when Hyprland does not say. It keeps an eye on that for as long as
-    it is there.
+    Whether there may be a picture of the screen now, and what is on it. There may be none while the session is
+    locked, a password is asked for or the screens go off, nor when Hyprland does not say. It keeps an eye on that
+    for as long as it is there.
 */
 Scope {
     id: facts
 
     /*! There may be one of what was on the screen when \l ask was called, with this as PictureRules.read returns it. */
     signal told(found: var)
-    /*! There may be none, or no longer. */
-    signal closed
+    /*! There may be none, or no longer. \a why is as in PictureRules.read. */
+    signal closed(why: string)
 
     // Whether someone waits for the answer, and whether the one that is on its way is from before that.
     property bool asked: false
@@ -36,8 +36,8 @@ Scope {
 
     function take(found: var) {
         patience.stop();
-        if (!found) {
-            closed();
+        if (found.closed) {
+            closed(found.closed);
         } else if (asked && !stale) {
             asked = false;
             told(found);
@@ -56,7 +56,7 @@ Scope {
         }
     }
 
-    Timer { id: patience; interval: 3000; onTriggered: facts.closed() }
+    Timer { id: patience; interval: 3000; onTriggered: facts.closed("silent") }
 
     // Hyprland has no event for the lock.
     Timer { interval: 500; repeat: true; running: true; onTriggered: if (!reader.running) facts.look() }

@@ -5,14 +5,24 @@
 
 local pictures = {}
 
--- What mgem-shell shows over all windows while a password is asked for, and while the screens go off.
-local closed = { ["mgem-password"] = true, ["mgem-password-cover"] = true, ["mgem-dim"] = true }
+-- What mgem-shell shows over all windows while there may be no picture, and why there may be none.
+local closed = { ["mgem-password"] = "password", ["mgem-password-cover"] = "password", ["mgem-dim"] = "dim" }
+
+-- The classes of windows of other programs that ask for a password, however their letters are written: GnuPG's in all
+-- its forms, gcr's for the keyring, those for a key of SSH, and those that ask for the rights of an administrator.
+local asking = {
+    "pinentry.*", "org\\.gnupg\\.pinentry.*",
+    "gcr-prompter", "gcr[0-9]*-ssh-askpass", "org\\.gnome\\.keyring\\.systemprompter.*",
+    "(org\\.kde\\.)?ksshaskpass", "(gnome-|x11-|lxqt-open)?ssh-askpass.*", "(org\\.kde\\.)?kwalletd.*",
+    "(org\\.kde\\.)?polkit-kde-.*", "polkit-(gnome|mate)-authentication-agent-1", "lxqt-policykit-agent",
+    "(org\\.hyprland\\.)?hyprpolkitagent",
+}
 
 --- Keeps the questions for a password out of every picture and recording: they are black there. A rule of a person's
 --- own can hide more windows in the same way.
 function pictures.start()
     hl.layer_rule({ name = "password-unseen", match = { namespace = "^mgem-password$" }, no_screen_share = true })
-    hl.window_rule({ name = "pinentry-unseen", match = { class = "^(pinentry.*|gcr-prompter|org\\.gnupg\\.pinentry.*)$" },
+    hl.window_rule({ name = "asking-unseen", match = { class = "(?i)^(" .. table.concat(asking, "|") .. ")$" },
         no_screen_share = true })
 end
 
@@ -33,13 +43,14 @@ local function layer_of(window)
     return window.floating and 2 or 1
 end
 
---- Returns what is on the screens, as a line of JSON: whether they are `closed`, as a password is asked for or they go
---- off, the name of the `screen` in use, and the `windows` that can be seen, those in front first. Each has the name of its `screen`, whether it is the
---- one in `use`, its `place` there, {left, top, width, height} in units, and what is `around` it, {left, above, right,
---- below}. A window can lie partly outside its screen.
+--- Returns what is on the screens, as a line of JSON: why they are `closed`, "password" while one is asked for, "dim"
+--- while they go off, or an empty text when they are not; the name of the `screen` in use; and the `windows` that can
+--- be seen, those in front first. Each has the name of its `screen`, whether it is the one in use, `used`, its `place`
+--- there, {left, top, width, height} in units, and what is `around` it, {left, above, right, below}. A window can lie
+--- partly outside its screen.
 function pictures.seen()
-    local shut = false
-    for _, layer in ipairs(hl.get_layers()) do shut = shut or closed[layer.namespace] == true end
+    local shut = ""
+    for _, layer in ipairs(hl.get_layers()) do shut = closed[layer.namespace] or shut end
     local found, used = {}, hl.get_active_window()
     for order, window in ipairs(hl.get_windows()) do
         local workspace, monitor = window.workspace, window.monitor
@@ -61,7 +72,7 @@ function pictures.seen()
             window.at.y - monitor.y, window.size.x, window.size.y, around(window))
     end
     local screen = hl.get_active_monitor()
-    return string.format('{"closed": %s, "screen": %q, "windows": [%s]}', shut, screen and screen.name or "",
+    return string.format('{"closed": "%s", "screen": %q, "windows": [%s]}', shut, screen and screen.name or "",
         table.concat(told, ", "))
 end
 

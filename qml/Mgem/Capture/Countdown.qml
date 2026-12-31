@@ -14,12 +14,12 @@ Scope {
 
     /*! They are over, and nothing of them is on the screen any longer. */
     signal over
-    /*! The screen has been locked meanwhile, or a password is asked for. */
-    signal closed
+    /*! There may be no picture any longer. \a why is as in PictureRules.read. */
+    signal closed(why: string)
 
     property int left: seconds
 
-    ScreenFacts { onClosed: countdown.closed() }
+    ScreenFacts { onClosed: why => countdown.closed(why) }
 
     Timer {
         interval: 1000

@@ -1,10 +1,11 @@
 //@ pragma AppId mgem-capture
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Lets the screens stand still while something is chosen on them, and ends with that. bin/mgem-screenshot starts it, with
-// in MGEM_CAPTURE what is wanted: "part", "window", "screen" or "colour". What came of it is in files in the folder MGEM_WORK:
-// "pixels.ppm" has the whole screen, and "part" which part of it and on the next line the folder for it. A colour is in
-// "colour": as #rrggbb, and on the next line in the form that is copied. With MGEM_KEEP it is kept too. "problem" says why
-// there is none, or why the colour could not be kept. When it was left, there is nothing.
+// Lets the screens stand still while something is chosen on them, and ends with that. bin/mgem-screenshot starts it,
+// with in MGEM_CAPTURE what is wanted: "part", "window", "screen" or "colour". What came of it is in files in the folder
+// MGEM_WORK: "pixels.ppm" has the whole screen, and "part" on a line each which part of it is wanted and the folder
+// for that. A colour is in "colour": as #rrggbb, and on the next line in the form that is copied. With MGEM_KEEP
+// it is kept too. "problem" says why there is none, or why the colour could not be kept. When it was left, there is
+// nothing.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -34,6 +35,20 @@ ShellRoot {
     Answer { id: chosen; path: root.work + "/part" }
     Answer { id: picked; path: root.work + "/colour" }
     Answer { id: problem; path: root.work + "/problem" }
+
+    // Under the lock there is nobody to be told, and it says itself why there is no picture.
+    function close(why: string) {
+        const words = {
+            password: qsTr("A password is asked for."),
+            dim: qsTr("The screens are going off."),
+            silent: qsTr("Hyprland does not say whether there may be one."),
+            off: qsTr("Hyprland gives no picture of the screen.")
+        }[why];
+        if (words)
+            fail(words);
+        else
+            Qt.quit();
+    }
 
     function fail(text: string) {
         problem.setText(text + "\n");
@@ -72,14 +87,15 @@ ShellRoot {
             id: screens
             pointer: settings.values.screenshotPointer
             over: ({ part: chooser, colour: magnifier })[root.wanted] ?? null
-            onClosed: Qt.quit()
+            onClosed: why => root.close(why)
             onReady: {
                 if (root.wanted === "screen") {
                     const one = screen(used);
                     root.take(one, [0, 0, one.size[0], one.size[1]]);
                 } else if (root.wanted === "window") {
                     const window = windows.find(window => window.used), one = screen(window?.screen ?? "");
-                    const part = one ? Parts.ofWindow(window, settings.values.screenshotFrame, one.devicePixelRatio, one.size) : null;
+                    const part = one ? Parts.ofWindow(window, settings.values.screenshotFrame, one.devicePixelRatio,
+                        one.size) : null;
                     if (part)
                         root.take(one, part);
                     else
@@ -137,7 +153,7 @@ ShellRoot {
         Countdown {
             seconds: root.delay
             onOver: freezing.active = true
-            onClosed: Qt.quit()
+            onClosed: why => root.close(why)
         }
     }
 }

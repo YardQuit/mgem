@@ -79,27 +79,32 @@ Item {
         function test_open_data() {
             const open = '{    "locked": false}\n';
             return [
-                { tag: "open", text: open + '{"closed": false, "screen": "ONE", "windows": []}\n', open: true },
-                { tag: "locked", text: '{"locked": true}\n{"closed": false, "windows": []}' },
-                { tag: "a password is asked for", text: open + '{"closed": true, "windows": []}' },
+                { tag: "open", text: open + '{"closed": "", "screen": "ONE", "windows": []}\n', why: "" },
+                { tag: "locked", text: '{"locked": true}\n{"closed": "", "windows": []}', why: "locked" },
+                { tag: "locked while one asks", text: '{"locked": true}\n{"closed": "password", "windows": []}', why: "locked" },
+                { tag: "locked, and no more", text: '{"locked": true}\nerror', why: "locked" },
+                { tag: "a password is asked for", text: open + '{"closed": "password", "windows": []}', why: "password" },
+                { tag: "the screens go off", text: open + '{"closed": "dim", "windows": []}', why: "dim" },
+                { tag: "a word that is not known", text: open + '{"closed": "other", "windows": []}' },
+                { tag: "yes and no", text: open + '{"closed": false, "windows": []}' },
                 { tag: "nothing", text: "" },
-                { tag: "no lock", text: '\n{"closed": false, "windows": []}' },
-                { tag: "another form", text: '{"locked": "false"}\n{"closed": false, "windows": []}' },
+                { tag: "no lock", text: '\n{"closed": "", "windows": []}' },
+                { tag: "another form", text: '{"locked": "false"}\n{"closed": "", "windows": []}' },
                 { tag: "an error", text: open + "error: attempt to index a nil value" },
                 { tag: "no word on it", text: open + '{"windows": []}' },
-                { tag: "no windows", text: open + '{"closed": false}' },
+                { tag: "no windows", text: open + '{"closed": ""}' },
                 { tag: "null", text: "null\nnull" }
             ];
         }
         function test_open(data) {
-            compare(PictureRules.read(data.text) !== null, data.open === true);
+            compare(PictureRules.read(data.text).closed, data.why ?? "silent");
         }
 
         function test_windows() {
             const good = { screen: "ONE", used: true, place: [1, 2, 3, 4], around: [0, 0, 0, 0] };
-            const text = '{"locked": false}\n' + JSON.stringify({ closed: false, screen: "ONE", windows:
+            const text = '{"locked": false}\n' + JSON.stringify({ closed: "", screen: "ONE", windows:
                 [good, null, { screen: "ONE", place: [1, 2, 3], around: [0, 0, 0, 0] }, { screen: 4 }] });
-            compare(PictureRules.read(text), { screen: "ONE", windows: [good] });
+            compare(PictureRules.read(text), { closed: "", screen: "ONE", windows: [good] });
         }
     }
 

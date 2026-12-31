@@ -9,8 +9,9 @@ const isNumbers = list => Array.isArray(list) && list.length === 4 && list.every
 const isWindow = one => typeof one?.screen === "string" && isNumbers(one.place) && isNumbers(one.around);
 
 /**
- * Returns the `screen` in use and the `windows` in the answer to the command, as pictures.seen has them, or null
- * unless it says that the session is open and that no password is asked for.
+ * Returns the `screen` in use and the `windows` in the answer to the command, as pictures.seen has them, and why there
+ * may be no picture, `closed`: "locked", "password" or "dim", or "silent" when that is not to be told from the answer.
+ * It is empty when there may be one.
  */
 function read(answer) {
     const [lock, seen] = answer.split("\n").map(line => {
@@ -20,7 +21,11 @@ function read(answer) {
             return null;
         }
     });
-    if (lock?.locked !== false || seen?.closed !== false || !Array.isArray(seen.windows))
-        return null;
-    return { screen: String(seen.screen ?? ""), windows: seen.windows.filter(isWindow) };
+    const known = typeof lock?.locked === "boolean" && ["", "password", "dim"].includes(seen?.closed)
+        && Array.isArray(seen.windows);
+    return {
+        closed: lock?.locked === true ? "locked" : known ? seen.closed : "silent",
+        screen: String(seen?.screen ?? ""),
+        windows: known ? seen.windows.filter(isWindow) : []
+    };
 }

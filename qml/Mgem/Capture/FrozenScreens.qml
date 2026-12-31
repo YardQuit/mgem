@@ -22,8 +22,11 @@ Scope {
 
     /*! There are pictures. */
     signal ready
-    /*! There are none, or not any longer: the screen is locked, a password is asked for, or no screen is left. */
-    signal closed
+    /*!
+        There are none, or not any longer. \a why is as in PictureRules.read, or "off" when Hyprland gives no picture or
+        no screen is left.
+    */
+    signal closed(why: string)
 
     property bool shown: false
     // The names of the screens there were at the beginning.
@@ -51,18 +54,18 @@ Scope {
             patience.stop();
             all.ready();
         }
-        onClosed: all.closed()
+        onClosed: why => all.closed(why)
     }
 
     // Hyprland gives no picture of a screen that is switched off.
-    Timer { id: patience; interval: 4000; running: true; onTriggered: all.closed() }
+    Timer { id: patience; interval: 4000; running: true; onTriggered: all.closed("off") }
 
     Variants {
         id: screens
         model: Quickshell.screens.filter(screen => all.begun.includes(screen.name))
         onInstancesChanged: {
             if (all.begun.length > 0 && instances.length === 0)
-                all.closed();
+                all.closed("off");
             else if (all.shown && !all.screen(all.used))
                 all.used = instances[0].modelData.name;
         }
