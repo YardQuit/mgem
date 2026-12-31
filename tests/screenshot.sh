@@ -11,6 +11,8 @@
 #   screenshot.sh folders   a folder that is missing, a link or closed, a full disk and no clipboard
 #   screenshot.sh screens   a second screen with another scale, and one that goes while a part is chosen
 #   screenshot.sh start     the small window that asks what is wanted
+#   screenshot.sh edit      cutting, drawing, writing and covering up, undone and saved
+#   screenshot.sh other     a picture that is not one of the screen, one that cannot be saved, and closing
 set -uo pipefail
 failed=0
 . "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
@@ -95,6 +97,39 @@ Q
     quickshell --path /tmp/question.qml > /dev/null 2>&1 & question=$!
     wait_for 1 layer mgem-password; sleep 0.3
 }
+# Makes a picture of 400 x 300 in one colour, in which "secret" is written.
+picture() {
+    mkdir -p "$(dirname "$1")"
+    python3 -I - "$1" <<'P'
+import cairo, sys
+surface = cairo.ImageSurface(cairo.FORMAT_RGB24, 400, 300)
+context = cairo.Context(surface)
+context.set_source_rgb(0x30 / 255, 0xa0 / 255, 0xc0 / 255)
+context.paint()
+context.set_source_rgb(1, 1, 0)
+context.rectangle(200, 100, 60, 20)
+context.fill()
+surface.write_to_png(sys.argv[1])
+P
+}
+# Opens the window with a picture, and finds where that begins on the screen: "left" and "top".
+edit() {
+    mgem-screenshot "$1" 2> /tmp/editor.log & editor=$!
+    left=
+    for _ in $(seq 60); do
+        grim /tmp/window.png
+        read -r left top < <(python3 -I -c '
+import cairo
+picture = cairo.ImageSurface.create_from_png("/tmp/window.png")
+at = bytes(picture.get_data()).find(b"\xc0\xa0\x30\xff" * 9)
+if at >= 0:
+    print(at % picture.get_stride() // 4, at // picture.get_stride())')
+        [ -n "${left:-}" ] && break
+        sleep 0.2
+    done
+    sleep 0.5
+}
+draw() { drag $((left + $1)) $((top + $2)) $((left + $3)) $((top + $4)); sleep 0.3; }
 opened() { hyprctl -j clients | grep -c '"class": "mgem-screenshot"'; }
 # What Quickshell has to say about the program that is in a file.
 complaints() { grep -E 'WARN|ERROR' "$1" | grep -v locale; }
@@ -283,6 +318,70 @@ start)
     grim /tmp/all.png
     check "and it is not in the picture itself" "$(colour "$(newest)" 640 330) $(opened)" "$(colour /tmp/all.png 640 330) 0"
     gone ;;
+edit)
+    file="$folder/one.png"; picture "$file"; chmod 644 "$file"
+    edit "$file"
+    check "the picture is shown at its own size" "$(colour /tmp/window.png $((left + 399)) $((top + 299)))" 30a0c0
+    # The yellow box is what nobody is to see.
+    type u; draw 190 90 270 130
+    type a; draw 20 200 120 200
+    type p; draw 20 250 120 250
+    type t; point $((left + 200)) $((top + 200)); click; type "cap u"; type -k Return
+    type -M ctrl s -m ctrl; sleep 1.5
+    check "what is covered is solid" "$(for at in "190 90" "269 129" "230 110"; do colour "$file" $at; done | paste -sd' ')" "000000 000000 000000"
+    check "to its edge" "$(for at in "189 110" "270 110" "230 89" "230 130"; do colour "$file" $at; done | paste -sd' ')" "30a0c0 30a0c0 30a0c0 30a0c0"
+    check "the arrow and the line are there" "$(colour "$file" 60 200) $(colour "$file" 60 250)" "d02020 d02020"
+    check "and the text" "$(python3 -I -c 'import cairo, sys
+picture = cairo.ImageSurface.create_from_png(sys.argv[1])
+data, step = bytes(picture.get_data()), picture.get_stride()
+print(sum(data[y * step + x * 4:y * step + x * 4 + 3] == b"\x20\x20\xd0" for y in range(180, 225) for x in range(200, 300)) > 60)' "$file")" True
+    check "it takes the place of the old one, for its owner alone" "$(stat -c %a "$file") $(count)" "600 1"
+    check "with nothing but pixels" "$(python3 -I -c 'import struct, sys
+data, at, kinds = open(sys.argv[1], "rb").read(), 8, []
+while at < len(data):
+    size, kind = struct.unpack(">I4s", data[at:at + 8])
+    kinds += [kind.decode()] if kind.decode() not in kinds else []
+    at += size + 12
+print(*kinds)' "$file")" "IHDR IDAT IEND"
+    check "the clipboard has the new one" "$(wl-paste --type image/png | cmp - "$file" && echo same)" same
+    type -M ctrl -k z -m ctrl -M ctrl -k z -m ctrl -M ctrl -k z -m ctrl
+    type c; draw 100 50 300 250
+    type -M ctrl s -m ctrl; sleep 1.5
+    check "a cut, after undoing three" "$(file -b "$file" | grep -o '[0-9]* x [0-9]*') $(colour "$file" 90 40) $(colour "$file" 89 60)" "200 x 200 000000 30a0c0"
+    check "what was undone is gone" "$(colour "$file" 10 150)" 30a0c0
+    type -k Escape; wait_for 0 opened
+    check "saved, it closes at once" "$(opened)" 0
+    check "and leaves nothing in memory" "$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'mgem-screenshot*')" ""
+    check "without complaints" "$(complaints /tmp/editor.log)" "" ;;
+other)
+    odd=~/"Pictures/a'; touch hacked; '\$(touch hacked) <b>#%41.png"; picture "$odd"; before="$(sha256sum < "$odd")"
+    edit "$odd"
+    type u; draw 190 90 270 130
+    type -k Escape; sleep 0.8
+    check "it asks before it closes" "$(opened)" 2
+    grim /tmp/asks.png
+    type -k Return; wait_for 0 opened
+    check "and saves when told so" "$(opened) $(count) $(colour "$(newest)" 230 110)" "0 1 000000"
+    check "the picture itself stays" "$(sha256sum < "$odd")" "$before"
+    check "its name is only a name" "$(find / -name hacked 2> /dev/null)" ""
+    file="$folder/two.png"; picture "$file"
+    edit "$file"
+    type u; draw 190 90 270 130
+    chmod 500 "$folder"
+    type -M ctrl s -m ctrl; sleep 1.5
+    check "one that cannot be saved stays open, and as it was" "$(opened) $(colour "$file" 230 110)" "1 ffff00"
+    chmod 700 "$folder"
+    type -M ctrl s -m ctrl; sleep 1.5
+    check "until it can be" "$(colour "$file" 230 110)" 000000
+    kill -KILL "$(processes apps/screenshot.qml)"; sleep 0.5
+    check "killed, it leaves nothing either" "$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'mgem-screenshot*')" ""
+    echo nothing > /tmp/broken.png
+    mgem-screenshot /tmp/broken.png & wait_for 1 opened; sleep 2
+    type u; type -k Right -k Return -M ctrl s -m ctrl; sleep 1
+    check "of one that is no picture nothing is saved" "$(opened) $(count)" "1 2"
+    type -k Escape
+    mgem-screenshot /tmp/none.png 2> /dev/null
+    check "one that is not there is told" "$?" 1 ;;
 *)
     sed -n '4,/^set/s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac

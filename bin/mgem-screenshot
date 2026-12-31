@@ -6,7 +6,7 @@
 #   mgem-screenshot part [--delay SECONDS]     a part that is drawn, or a window that is clicked, while the screen stands still
 #   mgem-screenshot window [--delay SECONDS]   the window in use
 #   mgem-screenshot screen [--delay SECONDS]   the whole screen in use
-#   mgem-screenshot FILE                       shows a picture
+#   mgem-screenshot FILE                       a window to cut a picture, draw on it and cover parts of it
 [ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
 
 usage() {
@@ -36,14 +36,20 @@ part | window | screen)
         case "$3" in [0-9] | [1-5][0-9] | 60) MGEM_DELAY=$3 ;; *) usage ;; esac
     fi ;;
 -*) usage ;;
-"")
+*)
+    [ $# -le 1 ] || usage
+    MGEM_PICTURE=
+    if [ -n "$wanted" ]; then
+        MGEM_PICTURE=$(LC_ALL=C.UTF-8 gio info --attributes=standard::type "$wanted" | sed -n '/^uri: /{s///p;q}')
+        [ -n "$MGEM_PICTURE" ] || exit 1
+    fi
+    export MGEM_PICTURE
     folder=$(mktemp -d "$XDG_RUNTIME_DIR/mgem-screenshot.XXXXXX") || exit 1
     work "$folder"
     quickshell --path /usr/share/mgem/apps/screenshot.qml >&2
     [ -s "$MGEM_WORK/wanted" ] || exit 0
     read -r wanted MGEM_DELAY < "$MGEM_WORK/wanted"
     rm -rf "$MGEM_WORK" ;;
-*) exec mgem-pictures "$wanted" ;;
 esac
 
 # One at a time: a second press of the key does nothing.

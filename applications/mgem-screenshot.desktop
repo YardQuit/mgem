@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Screenshot
-Comment=Takes pictures of the screen
-Keywords=screen;capture;picture;snapshot;print;
+Comment=Takes pictures of the screen, cuts them and draws on them
+Keywords=screen;capture;picture;snapshot;crop;arrow;print;
 Icon=mgem-screenshot
-Exec=mgem-screenshot
+Exec=mgem-screenshot %f
 TryExec=hyprctl
 OnlyShowIn=MGEM;
 Categories=Graphics;

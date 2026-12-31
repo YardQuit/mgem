@@ -520,6 +520,20 @@ the pictures, and whether a window has its frame. The frame is there unless you 
 shadow never, as what lies behind the window would be seen in it. In a terminal it is
 `mgem-screenshot part`, `window` or `screen`, with `--delay` and a number of seconds up to 60.
 
+The window that the notice opens, as does `mgem-screenshot` with the name of a picture, changes it:
+
+- Cut (`C`) keeps the part that you draw.
+- Pen (`P`), Arrow (`A`) and Text (`T`) draw and write, in six colours and three sizes. Return ends a
+  text, Escape drops it.
+- Cover up (`U`) puts solid black over a part. Black boxes are part of the picture once it is saved,
+  so nothing of what was under them is in the file.
+
+A part for Cut and Cover up can be made with the arrows too, as above. Ctrl+Z undoes and Ctrl+Y does it
+again, `+`, `-`, `0` and `1` zoom, and Ctrl+S saves and copies. A picture in Screenshots is then
+replaced, so that the one with nothing covered is gone. Any other stays as it is, and what you made
+of it is saved in Screenshots. What can be seen through in it becomes white. Copies made earlier, such as
+the small pictures that a file window keeps, are not changed.
+
 There is no picture while the screen is locked or a password is asked for, and one that you are choosing
 ends when that comes. The question for a password is black in the pictures and recordings of all
 programs. So is each window that has a rule for it in `~/.config/mgem/hyprland.lua`:
