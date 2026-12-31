@@ -206,7 +206,7 @@ folders)
     ln -s "$HOME/else" "$S/linked"; ln -s .. "$S/keys/up"
     check "keys in folders are listed, not too deep and through no link to a folder" "$(rows)" \
         "keys/b/c/third:here keys/work:here"
-    check "each with its path" "$(of keys/work 'k["id"].split("/")[1], k["typed"], k["actions"][-1]')" \
+    check "each with its path" "$(of keys/work 'k["id"].rpartition("/")[2], k["typed"], k["actions"][-1]')" \
         "('keys%2Fwork', 'Kim', 'delete')"
     check "an id that leads elsewhere means nothing" "$(for id in "x/..%2Felse%2Fo" "x/linked%2Fo" "x/$HOME/else/o"; do
         ask 'a["problem"]' "{\"do\": \"delete\", \"id\": \"$id\", \"typed\": \"Other\"}"; done | xargs) $(
