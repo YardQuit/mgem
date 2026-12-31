@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"mgem/helpers/internal/dbus"
+	"mgem/helpers/internal/typed"
 )
 
 const (
@@ -91,7 +92,7 @@ func (a *agent) serve(read func() (*dbus.Message, error), in io.Reader, room []b
 	}()
 	go func() {
 		defer close(ended)
-		listen(in, room, func(line []byte) {
+		typed.Listen(in, room, func(line []byte) {
 			done := make(chan struct{})
 			a.do <- func() {
 				a.heard(line)
@@ -412,7 +413,7 @@ func (a *agent) darken(now bool) {
 
 // heard takes a line from the window.
 func (a *agent) heard(line []byte) {
-	if said, ok := fields(line); !ok || !a.told(said) {
+	if said, ok := typed.Fields(line); !ok || !a.told(said) {
 		// Without the line, which could have a password in it.
 		fmt.Fprintln(os.Stderr, "A line was not understood")
 	}

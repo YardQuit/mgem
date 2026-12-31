@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"mgem/helpers/internal/dbus"
+	"mgem/helpers/internal/typed"
 )
 
 // request is something that polkit wants to have allowed.
@@ -80,7 +81,7 @@ func (r *request) start(hoping bool) {
 
 // answer takes what was typed below a question.
 func (r *request) answer(text []byte, question string) {
-	if r.checking() || find(text, '\n') >= 0 || find(text, 0) >= 0 {
+	if r.checking() || typed.Find(text, '\n') >= 0 || typed.Find(text, 0) >= 0 {
 		return
 	}
 	// The question can have changed on the way.

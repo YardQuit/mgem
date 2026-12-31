@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"mgem/helpers/internal/dbus"
+	"mgem/helpers/internal/desktop"
 )
 
 const chat = "org.mgem.MadeUp.Chat"
@@ -148,7 +149,7 @@ func TestAppID(t *testing.T) {
 		{chat, "X-Flatpak=org.other.App\nX-XDP-Autostart=" + chat, ""},
 		{chat, "Exec=flatpak run " + chat, ""},
 	} {
-		if got := appID(one.stem, parse(group+"\n"+one.keys+"\n")); got != one.want {
+		if got := appID(one.stem, desktop.Parse(desktop.Group+"\n"+one.keys+"\n")); got != one.want {
 			t.Errorf("%q with %q: %q, not %q", one.stem, one.keys, got, one.want)
 		}
 	}
@@ -240,7 +241,7 @@ func TestOffOfASystemFlatpak(t *testing.T) {
 	if err := f.on(chat + ".desktop"); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.of(chat); got != "ask" || exists(filepath.Join(f.autostart[0], chat+".desktop")) {
+	if got := s.of(chat); got != "ask" || desktop.Exists(filepath.Join(f.autostart[0], chat+".desktop")) {
 		t.Errorf("on left %q and a file of the person's own: %v", got, got)
 	}
 }
@@ -253,7 +254,7 @@ func TestAddLeavesANo(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "flatpak permission-set background background "+chat+" yes") {
 		t.Errorf("add of one that is not listed says %v", err)
 	}
-	if exists(filepath.Join(f.autostart[0], chat+".desktop")) || kept.of(chat) != "no" {
+	if desktop.Exists(filepath.Join(f.autostart[0], chat+".desktop")) || kept.of(chat) != "no" {
 		t.Errorf("a file was written, or %q was stored", kept.of(chat))
 	}
 	flatpak(t, f, chat)

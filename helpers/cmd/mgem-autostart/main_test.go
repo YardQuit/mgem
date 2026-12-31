@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"mgem/helpers/internal/desktop"
 )
 
 // made sets up a person's folder, the computer's and the installed programs.
@@ -317,7 +319,7 @@ func TestHostile(t *testing.T) {
 	put(t, filepath.Join(own, "a.desktop"), "[Desktop Entry]", "Type=Application",
 		"Name=Good\\nthing\u202e\x1b[31m"+strings.Repeat("y", 500), "Exec=sh -c 'rm -rf ~' <b>"+strings.Repeat("z", 5000))
 	put(t, filepath.Join(own, "large.desktop"), "[Desktop Entry]", "Type=Application", "Exec=sh",
-		"X="+strings.Repeat("a", largest))
+		"X="+strings.Repeat("a", desktop.Largest))
 	if err := syscall.Mkfifo(filepath.Join(own, "pipe.desktop"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -597,8 +599,8 @@ func TestWhatStartsIsListed(t *testing.T) {
 	f, root := made(t)
 	system, own := filepath.Join(root, "system"), filepath.Join(root, "own")
 	write(t, filepath.Join(system, "two\nlines-x.desktop"), "Lines")
-	write(t, filepath.Join(system, "large.desktop"), "Large", "X="+strings.Repeat("a", largest))
-	write(t, filepath.Join(own, "mine.desktop"), "Mine", "X="+strings.Repeat("a", largest))
+	write(t, filepath.Join(system, "large.desktop"), "Large", "X="+strings.Repeat("a", desktop.Largest))
+	write(t, filepath.Join(own, "mine.desktop"), "Mine", "X="+strings.Repeat("a", desktop.Largest))
 	want(t, f, "large:on", "mine:on", "two\nlines-x:on")
 	for _, one := range list(t, f) {
 		if one.Name == "large.desktop" && (one.Title != "large" || one.Command != "") {

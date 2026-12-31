@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package main
+package typed
 
 import (
 	"bytes"
@@ -10,9 +10,9 @@ import (
 	"unicode/utf8"
 )
 
-// listen hands each whole line of the input to heard, until the input ends. The line is in the
+// Listen hands each whole line of the input to heard, until the input ends. The line is in the
 // room and wiped as soon as heard returns. For one that does not fit heard gets nil.
-func listen(in io.Reader, room []byte, heard func(line []byte)) {
+func Listen(in io.Reader, room []byte, heard func(line []byte)) {
 	defer clear(room)
 	filled, tooLong := 0, false
 	for {
@@ -20,7 +20,7 @@ func listen(in io.Reader, room []byte, heard func(line []byte)) {
 		filled += n
 		start := 0
 		for {
-			length := find(room[start:filled], '\n')
+			length := Find(room[start:filled], '\n')
 			if length < 0 {
 				break
 			}
@@ -32,7 +32,7 @@ func listen(in io.Reader, room []byte, heard func(line []byte)) {
 			start += length + 1
 		}
 		rest := filled - start
-		move(room, room[start:filled])
+		Move(room, room[start:filled])
 		clear(room[rest:filled])
 		filled = rest
 		if filled == len(room) {
@@ -48,10 +48,10 @@ func listen(in io.Reader, room []byte, heard func(line []byte)) {
 	}
 }
 
-// fields returns what the JSON object on a line has, each a text as []byte, a whole number as int,
+// Fields returns what the JSON object on a line has, each a text as []byte, a whole number as int,
 // a bool or nil. It reports false for a line that is anything else. The texts are made within the
 // line itself, so that no copy of a password is left behind, as encoding/json would.
-func fields(line []byte) (map[string]any, bool) {
+func Fields(line []byte) (map[string]any, bool) {
 	r := reader{data: line}
 	found := map[string]any{}
 	r.expect('{')
@@ -136,7 +136,7 @@ func (r *reader) text() []byte {
 		default:
 			letter, size := utf8.DecodeRune(r.data[r.at-1:])
 			r.bad = letter == utf8.RuneError && size == 1
-			move(r.data[end:], r.data[r.at-1:r.at-1+size])
+			Move(r.data[end:], r.data[r.at-1:r.at-1+size])
 			r.at += size - 1
 			end += size
 		}

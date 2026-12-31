@@ -30,7 +30,7 @@
 // before there is a password. Only the person whose session it is is asked for a finger: fprintd
 // wants an administrator to allow a look at those of others.
 //
-// What is typed is only ever in the two rooms of room.go, from the input to polkit's helper. No
+// What is typed is only ever in two rooms of internal/typed, from the input to polkit's helper. No
 // other program of the person can look into this one, and no crash writes its memory down. The
 // kernel sees to the first from the very start where the person may run the program's file but not
 // read it, which is how the package installs it.
@@ -41,10 +41,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"syscall"
 
 	"mgem/helpers/internal/dbus"
 	"mgem/helpers/internal/lines"
+	"mgem/helpers/internal/typed"
 )
 
 // maxLine is how long a line of the input may be. An answer has at most maxAnswer bytes, and the
@@ -68,14 +68,14 @@ func main() {
 }
 
 func run(in io.Reader, out io.Writer) error {
-	if err := closeMemory(); err != nil {
+	if err := typed.CloseMemory(); err != nil {
 		return err
 	}
-	line, err := newRoom(maxLine)
+	line, err := typed.NewRoom(maxLine)
 	if err != nil {
 		return err
 	}
-	held, err := newRoom(maxAnswer + 1)
+	held, err := typed.NewRoom(maxAnswer + 1)
 	if err != nil {
 		return err
 	}
@@ -88,16 +88,4 @@ func run(in io.Reader, out io.Writer) error {
 	bus.Wanted = a.wants
 	bus.MaxBody = maxRequest
 	return a.serve(bus.Read, in, line)
-}
-
-// closeMemory keeps what is typed out of what a crash leaves on the disk, and keeps the person's
-// other programs from reading it here, with a debugger or in /proc.
-func closeMemory() error {
-	if err := syscall.Setrlimit(syscall.RLIMIT_CORE, &syscall.Rlimit{}); err != nil {
-		return fmt.Errorf("a limit for crashes: %w", err)
-	}
-	if _, _, failure := syscall.RawSyscall(syscall.SYS_PRCTL, syscall.PR_SET_DUMPABLE, 0, 0); failure != 0 {
-		return fmt.Errorf("closing the memory: %w", failure)
-	}
-	return nil
 }

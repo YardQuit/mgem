@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"mgem/helpers/internal/dbus"
+	"mgem/helpers/internal/desktop"
 	"mgem/helpers/internal/shown"
 )
 
@@ -30,8 +31,8 @@ var validID = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9
 // names that Flatpak and the portal give do, so it cannot name a program of another name.
 // X-XDP-Autostart alone is not taken: the portal writes it for other programs too, which it
 // never asks.
-func appID(stem string, file entry) string {
-	id := file.value("X-Flatpak")
+func appID(stem string, file desktop.Entry) string {
+	id := file.Value("X-Flatpak")
 	if len(id) <= 255 && validID.MatchString(id) && (stem == id || strings.HasPrefix(stem, id+".")) {
 		return id
 	}
@@ -49,7 +50,7 @@ func flatpakID(one *found) string { return appID(stem(one.name), one.file) }
 
 // title returns the name of a program as it is shown.
 func (one *found) title() string {
-	return cmp.Or(shown.Text(one.file.value("Name"), longestName, 1), shown.Text(stem(one.name), longestName, 1))
+	return cmp.Or(shown.Text(one.file.Value("Name"), longestName, 1), shown.Text(stem(one.name), longestName, 1))
 }
 
 // permissions is a connection to the store of the portal's permissions.
@@ -145,7 +146,7 @@ func portalSays(all map[string]*found) map[string]string {
 	for stem, one := range all {
 		id := flatpakID(one)
 		if id == "" {
-			if !one.on && one.file.value("X-Flatpak") == "" && one.file.value("X-XDP-Autostart") != "" {
+			if !one.on && one.file.Value("X-Flatpak") == "" && one.file.Value("X-XDP-Autostart") != "" {
 				said[stem] = "unasked"
 			}
 			continue

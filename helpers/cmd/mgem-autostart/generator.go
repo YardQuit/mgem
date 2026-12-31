@@ -20,6 +20,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"mgem/helpers/internal/desktop"
 )
 
 // Which files start is not judged here but by systemd's own generator, which is what starts
@@ -273,9 +275,9 @@ func (f folders) judge(changed map[string]*string) (map[string]verdict, error) {
 	for line := range strings.Lines(said.String()) {
 		path, is := strings.CutSuffix(strings.TrimSuffix(line, "\n"), noProgram)
 		if one, known := where(path); is && known {
-			file, err := read(path)
+			file, err := desktop.Read(path)
 			if err == nil && f.shownHere(filepath.Join("/usr/lib/systemd", condition),
-				strings.ReplaceAll(file.value("OnlyShowIn"), ";", ":"), strings.ReplaceAll(file.value("NotShowIn"), ";", ":")) {
+				strings.ReplaceAll(file.Value("OnlyShowIn"), ";", ":"), strings.ReplaceAll(file.Value("NotShowIn"), ";", ":")) {
 				one.lost = "program"
 				found[stem(one.name)] = one
 			}
@@ -288,7 +290,7 @@ func (f folders) judge(changed map[string]*string) (map[string]verdict, error) {
 func (f folders) place(name string) verdict {
 	for place, folder := range f.autostart {
 		for _, file := range []string{name + ".desktop", name} {
-			if exists(filepath.Join(folder, file)) {
+			if desktop.Exists(filepath.Join(folder, file)) {
 				return verdict{place: place, name: file}
 			}
 		}

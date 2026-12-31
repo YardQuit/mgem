@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package main
+package typed
 
 import (
 	"bytes"
@@ -22,7 +22,7 @@ func TestFields(t *testing.T) {
 		`{}`:              {},
 		`{"a":1,"a":"b"}`: {"a": []byte("b")},
 	} {
-		if got, ok := fields([]byte(line)); !ok || !reflect.DeepEqual(got, want) {
+		if got, ok := Fields([]byte(line)); !ok || !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: %q, %v", line, got, ok)
 		}
 	}
@@ -32,7 +32,7 @@ func TestFields(t *testing.T) {
 		"{\"a\":\"\xff\"}", "{\"a\":\"\t\"}", `{"a":[1]}`, `{"a":{}}`, `{"a":1.0}`, `{"a":1e3}`, `{"a":01}`, `{"a":+1}`, `{"a":yes}`,
 		`{"a":99999999999999999999}`, `{a:1}`, `{"a":1 2}`, `{"a" 1}`,
 	} {
-		if got, ok := fields([]byte(line)); ok {
+		if got, ok := Fields([]byte(line)); ok {
 			t.Errorf("%s: %q", line, got)
 		}
 	}
@@ -47,7 +47,7 @@ func FuzzFields(f *testing.F) {
 		reader := json.NewDecoder(bytes.NewReader(bytes.Clone(line)))
 		reader.UseNumber()
 		wrong := reader.Decode(&want)
-		got, ok := fields(line)
+		got, ok := Fields(line)
 		if !ok {
 			return
 		}
@@ -82,7 +82,7 @@ func TestListen(t *testing.T) {
 	} {
 		room := make([]byte, 32)
 		var got []string
-		listen(in, room, func(line []byte) {
+		Listen(in, room, func(line []byte) {
 			if line == nil {
 				got = append(got, "too long")
 				return
@@ -127,5 +127,5 @@ func TestLinesAreWiped(t *testing.T) {
 			t.Errorf("%q was there, not %q", got, want)
 		}
 	}
-	listen(in, room, func([]byte) {})
+	Listen(in, room, func([]byte) {})
 }
