@@ -46,7 +46,8 @@ func Add(name func(int) string, data []byte, mode fs.FileMode) (string, error) {
 }
 
 // File is a file that is written bit by bit and has no name until it is whole. It goes when the
-// program ends before that, however it does.
+// program ends before that, however it does. Only where a folder can have no such files, a program that is
+// killed while it gives the name leaves a hidden one, as Parts has it.
 type File struct {
 	file *os.File
 	// elsewhere is whether it is not in its folder yet, as the file system there has no files without a
@@ -81,15 +82,21 @@ func (f *File) Write(data []byte) (int, error) { return f.file.Write(data) }
 
 // Name gives the file its name and mode as Add does, once all of it is on the disk.
 func (f *File) Name(name func(int) string, mode fs.FileMode) (string, error) {
-	give := f.link
+	give := func(path string) error { return giveName(f.file, path) }
 	if f.elsewhere {
-		give = func(path string) error { return f.copy(path, mode) }
+		// Under its own name only when all of it is there, as whatever ends the program leaves what it has copied.
+		part, err := f.copy(name(1), mode)
+		if err != nil {
+			return "", err
+		}
+		defer os.Remove(part)
+		give = func(path string) error { return takeName(part, path) }
 	} else if err := settle(f.file, mode); err != nil {
 		return "", err
 	}
 	for n := 1; ; n++ {
 		path := name(n)
-		err := give(path)
+		err := f.naming(func() error { return give(path) })
 		if err == nil {
 			return path, nil
 		}
@@ -114,44 +121,50 @@ func (f *File) Drop() bool {
 	return true
 }
 
-// link gives the file a name in its folder.
-func (f *File) link(path string) error {
+// naming gives the file its name with give, unless nobody wants it any longer.
+func (f *File) naming(give func() error) error {
 	f.lock.Lock()
 	defer f.lock.Unlock()
 	if f.dropped {
 		return ErrDropped
 	}
-	err := giveName(f.file, path)
+	err := give()
 	f.named = err == nil
 	return err
 }
 
-// copy puts the file where there is none yet, and leaves nothing when that fails.
-func (f *File) copy(path string, mode fs.FileMode) error {
+// copy puts the file into the folder of path under another name, and returns where. It leaves nothing when that fails.
+func (f *File) copy(path string, mode fs.FileMode) (string, error) {
 	if _, err := f.file.Seek(0, io.SeekStart); err != nil {
-		return err
+		return "", err
 	}
 	f.lock.Lock()
 	if f.dropped {
 		f.lock.Unlock()
-		return ErrDropped
+		return "", ErrDropped
 	}
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	part, err := newPart(path)
 	if err == nil {
-		f.at = path
+		f.at = part.Name()
 	}
 	f.lock.Unlock()
 	if err != nil {
+		return "", err
+	}
+	return f.at, finish(part, wanted{f}, mode)
+}
+
+// takeName moves a file to a path where there is none. An empty file keeps the place for it, as not every file system
+// can refuse to move a file over another.
+func takeName(part, path string) error {
+	place, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
 		return err
 	}
-	err = finish(file, wanted{f}, mode)
-	f.lock.Lock()
-	defer f.lock.Unlock()
-	f.at = ""
-	if f.dropped {
-		return ErrDropped
+	place.Close()
+	if err = os.Rename(part, path); err != nil {
+		os.Remove(path)
 	}
-	f.named = err == nil
 	return err
 }
 
@@ -207,12 +220,17 @@ func giveName(file *os.File, path string) error {
 // beside writes data to a file with a name that nobody else has, in the folder of path, and returns
 // where that is.
 func beside(path string, data []byte, mode fs.FileMode) (string, error) {
-	before, after := Parts(path)
-	file, err := os.CreateTemp(filepath.Dir(path), before+"*"+after)
+	file, err := newPart(path)
 	if err != nil {
 		return "", err
 	}
 	return file.Name(), finish(file, bytes.NewReader(data), mode)
+}
+
+// newPart begins a file that is to have this path, under a name of its own as Parts has it.
+func newPart(path string) (*os.File, error) {
+	before, after := Parts(path)
+	return os.CreateTemp(filepath.Dir(path), before+"*"+after)
 }
 
 // settle gives a file its mode and waits until all of it is on the disk.

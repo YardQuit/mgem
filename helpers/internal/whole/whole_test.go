@@ -188,10 +188,29 @@ func TestDrop(t *testing.T) {
 			t.Error(path, err)
 		}
 		late := begin(elsewhere)
-		path, err := late.Name(name, 0o600)
-		if err != nil || late.Drop() {
-			t.Error("dropped with a name:", err)
+		if _, err := late.Write([]byte("new")); err != nil {
+			t.Fatal(err)
 		}
+		if err := os.WriteFile(name(1), []byte("theirs"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		path, err := late.Name(name, 0o640)
+		if err != nil || path != name(2) || late.Drop() {
+			t.Error("dropped with a name:", path, err)
+		}
+		if data, _ := os.ReadFile(path); string(data) != "new" {
+			t.Errorf("it has %q", data)
+		}
+		if facts, err := os.Stat(path); err != nil || facts.Mode() != 0o640 {
+			t.Error(facts, err)
+		}
+		if data, _ := os.ReadFile(name(1)); string(data) != "theirs" {
+			t.Errorf("written over: %q", data)
+		}
+		if left, _ := os.ReadDir(folder); len(left) != 2 {
+			t.Error("left behind:", left)
+		}
+		os.Remove(name(1))
 		if err := os.Remove(path); err != nil {
 			t.Error(err)
 		}
@@ -208,7 +227,10 @@ func TestDrop(t *testing.T) {
 		done <- err
 	}()
 	for {
-		if _, err := os.Lstat(name(1)); err == nil {
+		if there, _ := os.ReadDir(folder); len(there) > 0 {
+			if first := there[0].Name(); !strings.HasPrefix(first, ".1-") || !strings.HasSuffix(first, ".part") {
+				t.Error("half a file under its real name:", first)
+			}
 			break
 		}
 	}
