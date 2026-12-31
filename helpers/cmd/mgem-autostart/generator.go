@@ -5,28 +5,38 @@ package main
 import (
 	"bytes"
 	"cmp"
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
+	"time"
 )
 
 // Which files start is not judged here but by systemd's own generator, which is what starts
 // them. It is run on a view of the autostart folders, in a folder of its own.
+// A test puts another in its place.
+var generator = "/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator"
+
 const (
-	generator   = "/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator"
 	environment = "/usr/lib/systemd/user-environment-generators/30-systemd-environment-d-generator"
 	condition   = "systemd-xdg-autostart-condition"
 	// What the generator says of an entry whose program it cannot find.
 	noProgram = ": not generating unit, executable specified in Exec= does not exist."
 )
 
-var quoted = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
+var (
+	quoted = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
+	escape = regexp.MustCompile(`\\x[0-9a-f]{2}`)
+)
 
 // verdict is what systemd makes of one program.
 type verdict struct {
@@ -37,24 +47,65 @@ type verdict struct {
 	lost bool
 }
 
-// systemdEnvironment returns what systemd starts its generators with, which is not what the
-// login has: what the person's systemd was started with and what environment.d says. Without a
-// systemd to ask it is the environment of this program.
-func systemdEnvironment() []string {
-	manager, err := exec.Command("systemctl", "show", "--property=MainPID", "--value",
+// systemdEnvironment returns what systemd starts its generators with, which is not what the login
+// has: what the person's systemd was started with and what environment.d says.
+func systemdEnvironment(ctx context.Context) ([]string, error) {
+	if env := startedWith(ctx); env != nil {
+		return env, nil
+	}
+	// The kernel does not let a program read that of a process with a capability that it has not itself, as
+	// systemd may have. Then systemd is asked.
+	var answer struct{ Data []string }
+	out, err := exec.CommandContext(ctx, "busctl", "--user", "--json=short", "get-property", "org.freedesktop.systemd1",
+		"/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", "Environment").Output()
+	if err == nil {
+		err = json.Unmarshal(out, &answer)
+	}
+	if err != nil || len(answer.Data) == 0 {
+		return nil, errors.New("systemd cannot say where it looks for what starts.")
+	}
+	return append(answer.Data, beforeSession(os.Getenv("XDG_RUNTIME_DIR"))...), nil
+}
+
+// startedWith returns the environment of the generators from that of systemd's process, or nil
+// where that cannot be read.
+func startedWith(ctx context.Context) []string {
+	manager, err := exec.CommandContext(ctx, "systemctl", "show", "--property=MainPID", "--value",
 		fmt.Sprintf("user@%d.service", os.Getuid())).Output()
 	if err != nil {
-		return os.Environ()
+		return nil
 	}
 	data, err := os.ReadFile("/proc/" + strings.TrimSpace(string(manager)) + "/environ")
-	if err != nil {
-		return os.Environ()
+	if err != nil || len(data) == 0 {
+		return nil
 	}
 	env := strings.Split(strings.TrimRight(string(data), "\x00"), "\x00")
-	reader := exec.Command(environment)
+	reader := exec.CommandContext(ctx, environment)
 	reader.Env = env
 	if more, err := reader.Output(); err == nil {
 		env = append(env, strings.Split(strings.TrimSpace(string(more)), "\n")...)
+	}
+	return env
+}
+
+// beforeSession returns the variables that bin/mgem-session has added the login's folders to, as
+// systemd had them before. The generators do not get what was added.
+func beforeSession(runtime string) []string {
+	data, err := os.ReadFile(filepath.Join(runtime, "mgem-folders.before"))
+	if err != nil {
+		return nil
+	}
+	var env []string
+	// Three lines for each: the name, what systemd had and what was made of it.
+	lines := strings.Split(string(data), "\n")
+	for i := 0; i+1 < len(lines); i += 3 {
+		value := lines[i+1]
+		if odd, is := strings.CutPrefix(value, "$'"); is {
+			value = strings.NewReplacer(`\\`, `\`, `\'`, `'`).Replace(strings.TrimSuffix(odd, "'"))
+		}
+		if value != "" {
+			env = append(env, lines[i]+"="+value)
+		}
 	}
 	return env
 }
@@ -71,6 +122,14 @@ func variable(env []string, name string) string {
 
 // stem returns what systemd tells one autostart file from another by.
 func stem(name string) string { return strings.TrimSuffix(name, ".desktop") }
+
+// unescaped returns a name as it was before systemd made it part of a unit's name.
+func unescaped(name string) string {
+	return escape.ReplaceAllStringFunc(name, func(found string) string {
+		number, _ := strconv.ParseUint(found[2:], 16, 8)
+		return string([]byte{byte(number)})
+	})
+}
 
 // judge returns the programs that start on this desktop or would if their program were there,
 // by the stems of their files. A file of the person's folder that changed names is judged with
@@ -115,14 +174,26 @@ func (f folders) judge(changed map[string]*string) (map[string]verdict, error) {
 	}
 	units := filepath.Join(root, "units")
 	var said bytes.Buffer
-	run := exec.Command(f.generator, units, units, units)
+	// One file can keep the generator busy for minutes. It also ends when this program does.
+	ctx, cancel := context.WithTimeout(f.stop, f.limit)
+	defer cancel()
+	run := exec.CommandContext(ctx, f.generator, units, units, units)
+	run.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+	run.WaitDelay = time.Second
 	run.Env = append(slices.Clone(f.environment), "XDG_CONFIG_HOME="+view[0], "XDG_CONFIG_DIRS="+strings.Join(view[1:], ":"),
 		"SYSTEMD_LOG_LEVEL=info", "SYSTEMD_LOG_TARGET=console", "SYSTEMD_LOG_COLOR=0")
 	run.Stderr = &said
 	if err := os.Mkdir(units, 0o700); err != nil {
 		return nil, err
 	}
-	if err := run.Run(); err != nil {
+	// The signal for its end comes when the thread that started it ends.
+	runtime.LockOSThread()
+	err = run.Run()
+	runtime.UnlockOSThread()
+	if ctx.Err() == context.DeadlineExceeded {
+		return nil, fmt.Errorf("systemd has not said what starts within %v.", f.limit)
+	}
+	if err != nil {
 		return nil, errors.New("systemd cannot say what starts: " + err.Error())
 	}
 	found := map[string]verdict{}
@@ -142,6 +213,11 @@ func (f folders) judge(changed map[string]*string) (map[string]verdict, error) {
 		if err != nil {
 			return nil, err
 		}
+		unit, is := strings.CutSuffix(filepath.Base(file), "@autostart.service")
+		if !is {
+			continue
+		}
+		name := unescaped(strings.TrimPrefix(unit, "app-"))
 		var one verdict
 		known, shownHere := false, true
 		for line := range strings.Lines(string(data)) {
@@ -165,8 +241,12 @@ func (f folders) judge(changed map[string]*string) (map[string]verdict, error) {
 				}
 			}
 		}
-		if known && shownHere {
-			found[stem(one.name)] = one
+		// A file name with a line break in it does not come through in SourcePath; the unit's name does.
+		if !known || stem(one.name) != name {
+			one = f.place(name)
+		}
+		if shownHere {
+			found[name] = one
 		}
 	}
 	for line := range strings.Lines(said.String()) {
@@ -183,9 +263,21 @@ func (f folders) judge(changed map[string]*string) (map[string]verdict, error) {
 	return found, nil
 }
 
+// place returns the file that decides for this stem.
+func (f folders) place(name string) verdict {
+	for place, folder := range f.autostart {
+		for _, file := range []string{name + ".desktop", name} {
+			if exists(filepath.Join(folder, file)) {
+				return verdict{place: place, name: file}
+			}
+		}
+	}
+	return verdict{name: name + ".desktop"}
+}
+
 // shownHere asks systemd whether what is for these desktops, and not for those, is for this one.
 func (f folders) shownHere(program string, lists ...string) bool {
-	ask := exec.Command(program, lists...)
+	ask := exec.CommandContext(f.stop, program, lists...)
 	ask.Env = append(os.Environ(), "XDG_CURRENT_DESKTOP="+f.desktops)
 	return ask.Run() == nil
 }

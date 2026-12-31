@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import QtCore
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -89,7 +88,11 @@ Scope {
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    root.told = JSON.parse(text);
+                    const said = JSON.parse(text);
+                    // Those that the helper looks in, which are systemd's and may not be the login's.
+                    if (String(said.folders) !== String(root.folders))
+                        root.folders = said.folders;
+                    root.told = said.programs;
                 } catch (error) {
                     // It has failed and said why.
                 }
@@ -104,17 +107,17 @@ Scope {
         onExited: root.read()
     }
 
-    // The person's folder and those of the computer.
-    readonly property string own: Listing.pathOf(
-        StandardPaths.writableLocation(StandardPaths.GenericConfigLocation).toString())
-    readonly property var folders: [own]
-        .concat((Quickshell.env("XDG_CONFIG_DIRS") || "/etc/xdg").split(":").filter(folder => folder.startsWith("/")))
-        .map(folder => folder + "/autostart")
+    // The autostart folders, the person's own first. Empty until they are read.
+    property var folders: []
+    onFoldersChanged: {
+        // A watcher that runs does not take up another command.
+        watch.running = false;
+        watch.running = Qt.binding(() => root.whole && root.folders.length > 0);
+    }
 
     Watcher {
         id: watch
         watching: ["gio", "monitor", ...root.folders.map(folder => "--dir=" + folder)]
-        running: root.whole
         onNoticed: soon.restart()
     }
 

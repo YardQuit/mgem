@@ -121,7 +121,8 @@ autostart add added || echo "FAIL add"
 
 login() { # name, command
     systemd-run --quiet --collect --unit="$1" --uid=dev --property=PAMName=login --property=KillMode=mixed \
-        --setenv=XDG_SESSION_TYPE=wayland --setenv=HOME=/home/dev "${@:2}"
+        --setenv=XDG_SESSION_TYPE=wayland --setenv=HOME=/home/dev \
+        --setenv=PATH=/home/dev/login-bin:/usr/local/bin:/usr/bin "${@:2}"
 }
 start() {
     rm -f /tmp/runs
@@ -145,7 +146,7 @@ become() { # names, tries
 started() { LC_ALL=C sort /tmp/started | paste -sd , -; }
 listed() {
     autostart list | python3 -c 'import json, sys
-print(",".join(sorted(one["name"].removesuffix(".desktop") for one in json.load(sys.stdin)
+print(",".join(sorted(one["name"].removesuffix(".desktop") for one in json.load(sys.stdin)["programs"]
     if one["on"] and not one["lost"])))'
 }
 
@@ -158,10 +159,23 @@ check "and was started when the menu bar took icons" "$(started)" \
 # The one that fails is on too, and has ended.
 check "mgem-autostart lists just what systemd starts" "$(listed)" \
     "added,crashes,for-hyprland,hangs,not-kde,phase,plain,told,with space"
-check "and says of one that only the login finds that it does not start" \
-    "$(as_dev env PATH=/home/dev/login-bin:/usr/bin "$HELPER" list | python3 -c 'import json, sys
-print(",".join(sorted(one["name"] for one in json.load(sys.stdin) if one["lost"])))')" \
-    "no-program.desktop,unseen.desktop"
+# systemd's own process has CAP_WAKE_ALARM, so what has not got that may not read its environment. A
+# program that comes down from a login at a seat has it, one that systemd or SSH started has not.
+manager="$(systemctl show -P MainPID "user@$id")"
+with_alarm() {
+    setpriv --reuid=dev --regid=dev --init-groups --inh-caps=+wake_alarm --ambient-caps=+wake_alarm \
+        env HOME=/home/dev XDG_RUNTIME_DIR="/run/user/$id" XDG_CURRENT_DESKTOP=MGEM:Hyprland "$@"
+}
+reads() { "$@" head -c 1 "/proc/$manager/environ" > /dev/null 2>&1 && echo reads || echo refused; }
+check "one of the two ways may read it" "$(reads as_dev) $(reads with_alarm)" "refused reads"
+lost() {
+    "$@" env PATH=/home/dev/login-bin:/usr/bin "$HELPER" list | python3 -c 'import json, sys
+print(",".join(sorted(one["name"] for one in json.load(sys.stdin)["programs"] if one["lost"])))'
+}
+for way in as_dev with_alarm; do
+    check "says of one that only the login finds that it does not start ($way)" "$(lost "$way")" \
+        "no-program.desktop,unseen.desktop"
+done
 check "the one that failed holds nothing up" \
     "$(user show -P Result 'app-crashes@autostart.service') $(user is-active mgem-login-programs.service)" "exit-code active"
 stop
@@ -258,9 +272,26 @@ stop
 
 # What the page is to show, of a program's own and of the computer's.
 page_part() {
-own=~/.config/autostart
+# systemd is a stand-in, which looks in another folder than the login does, as where only the login sets
+# XDG_CONFIG_HOME, and whose process cannot be read.
+own=~/systemd-config/autostart
 export XDG_CURRENT_DESKTOP=MGEM:Hyprland XDG_CONFIG_DIRS=~/computer
-mkdir -p "$own" ~/computer/autostart ~/.local/share/applications
+mkdir -p "$own" ~/computer/autostart ~/.local/share/applications ~/stand-in
+cat > ~/stand-in/systemctl <<'END'
+#!/usr/bin/sh
+case "$*" in *--property=MainPID*) exit 1 ;; esac
+exec /usr/bin/systemctl "$@"
+END
+cat > ~/stand-in/busctl <<'END'
+#!/usr/bin/sh
+case "$*" in
+    *get-property*systemd1*Environment) printf '{"type":"as","data":["HOME=%s","XDG_CONFIG_HOME=%s","XDG_CONFIG_DIRS=%s","PATH=/usr/bin"]}\n' \
+        "$HOME" "$HOME/systemd-config" "$HOME/computer" ;;
+    *) exec /usr/bin/busctl "$@" ;;
+esac
+END
+chmod +x ~/stand-in/systemctl ~/stand-in/busctl
+export PATH="$HOME/stand-in:$PATH"
 entry() { # file, name, command, more lines
     printf '%s\n' '[Desktop Entry]' Type=Application "Name=$2" "Exec=$3" "${@:4}" > "$1"
 }

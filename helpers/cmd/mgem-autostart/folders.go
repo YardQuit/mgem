@@ -4,6 +4,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 	"unicode/utf8"
 
 	"mgem/helpers/internal/shown"
@@ -43,6 +45,9 @@ type folders struct {
 	// environment and generator are what systemd judges the files with.
 	environment []string
 	generator   string
+	// limit is how long the generator may take, and stop ends what runs when this program is told to end.
+	limit time.Duration
+	stop  context.Context
 }
 
 // listFolders returns the folders of the XDG specification in this environment, each with sub
@@ -61,16 +66,21 @@ func listFolders(env []string, own, ownUsual, all, allUsual, sub string) []strin
 	return found
 }
 
-func fromEnvironment() folders {
+func fromEnvironment(stop context.Context) (folders, error) {
 	// What starts is where systemd looks; what is installed is where the programs of the login look.
-	systemd := systemdEnvironment()
+	systemd, err := systemdEnvironment(stop)
+	if err != nil {
+		return folders{}, err
+	}
 	return folders{
 		autostart:    listFolders(systemd, "XDG_CONFIG_HOME", ".config", "XDG_CONFIG_DIRS", "/etc/xdg", "autostart"),
 		applications: listFolders(os.Environ(), "XDG_DATA_HOME", ".local/share", "XDG_DATA_DIRS", "/usr/local/share:/usr/share", "applications"),
 		desktops:     os.Getenv("XDG_CURRENT_DESKTOP"),
 		environment:  systemd,
 		generator:    generator,
-	}
+		limit:        10 * time.Second,
+		stop:         stop,
+	}, nil
 }
 
 // found is one program of the autostart folders.
@@ -93,11 +103,9 @@ func (f folders) all() (map[string]*found, error) {
 			if all[stem] != nil {
 				continue
 			}
-			// The person's own file, unless it was left out of what was judged.
-			file, err := read(filepath.Join(f.autostart[one.place], one.name))
-			if err == nil {
-				all[stem] = &found{verdict: one, file: file, on: on}
-			}
+			// What systemd starts is listed also where the file cannot be read here, as a very large one.
+			file, _ := read(filepath.Join(f.autostart[one.place], one.name))
+			all[stem] = &found{verdict: one, file: file, on: on}
 		}
 	}
 	add(now, true)
@@ -153,6 +161,12 @@ func handedOver(name string) string {
 		return name
 	}
 	return "/" + url.PathEscape(name)
+}
+
+// listing is what "list" tells: the folders to watch and the programs.
+type listing struct {
+	Folders  []string       `json:"folders"`
+	Programs []shownProgram `json:"programs"`
 }
 
 func (f folders) list() ([]shownProgram, error) {
@@ -237,7 +251,8 @@ func (f folders) off(given string) error {
 	if !there {
 		// Only what says that it is off. The computer's file goes on to be the one that tells the rest.
 		text = "# Written by MGEM to keep this program from starting at login.\n" + group +
-			"\nType=Application\nName=" + one.file.keys["Name"] + "\nHidden=true\n"
+			"\nType=Application\nName=" + cmp.Or(one.file.keys["Name"], shown.Text(stem(one.name), longestName, 1)) +
+			"\nHidden=true\n"
 	} else {
 		own, err := read(path)
 		if err != nil {

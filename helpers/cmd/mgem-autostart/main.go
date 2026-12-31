@@ -12,17 +12,27 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"syscall"
 )
 
 const usage = "usage: mgem-autostart list | off NAME | on NAME | add ID"
 
 func main() {
-	if err := run(os.Args[1:], fromEnvironment(), os.Stdout); err != nil {
+	// Told to end, as when the page reads anew, it still ends the generator and removes its folder.
+	stop, done := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+	defer done()
+	f, err := fromEnvironment(stop)
+	if err == nil {
+		err = run(os.Args[1:], f, os.Stdout)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
@@ -35,7 +45,7 @@ func run(arguments []string, f folders, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		return json.NewEncoder(out).Encode(list)
+		return json.NewEncoder(out).Encode(listing{Folders: f.autostart, Programs: list})
 	case len(arguments) == 2 && arguments[0] == "off":
 		return f.off(arguments[1])
 	case len(arguments) == 2 && arguments[0] == "on":
