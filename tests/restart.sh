@@ -4,6 +4,7 @@
 # Checks when bin/mgem-shell starts Quickshell again, with and without applets. Quickshell, Hyprland and the
 # clock are stand-ins, and the home folder is made up. Needs no screen: "dev run tests/restart.sh".
 set -uo pipefail
+[ -e /run/.containerenv ] || { echo "This runs only in a container." >&2; exit 2; }
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 export WORK HOME="$WORK" XDG_RUNTIME_DIR="$WORK" PATH="$WORK/bin:$(cd "$(dirname "$0")/.." && pwd)/bin:$PATH"

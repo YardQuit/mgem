@@ -13,6 +13,7 @@
 #   own_keys.sh limits   what holds when gpg or a server does not behave
 # All of it happens in a home folder that is made for it.
 set -uo pipefail
+[ -e /run/.containerenv ] || { echo "This runs only in a container." >&2; exit 2; }
 failed=0
 . "$(dirname "$0")/made_up_keys.sh"
 check() {

@@ -3,6 +3,7 @@
 #
 # Checks how Firefox and Ladybird are told whose title bar they have, in a home folder made for it.
 set -uo pipefail
+[ -e /run/.containerenv ] || { echo "This runs only in a container." >&2; exit 2; }
 failed=0
 check() {
     if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi

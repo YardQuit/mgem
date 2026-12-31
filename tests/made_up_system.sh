@@ -3,6 +3,7 @@
 # For the tests that need services of the system, which a container has not: a bus in the
 # place of the system's, with made_up_polkit.py on it, and an mgem-shell that knows of them.
 # "state" is the folder in which they are told what to do and tell what was done.
+[ -e /run/.containerenv ] || { echo "This runs only in a container." >&2; exit 2; }
 state="$(mktemp -d)"
 
 told() { # what the made-up polkit told since the last time, once it has told the last word given

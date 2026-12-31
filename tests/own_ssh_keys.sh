@@ -11,6 +11,7 @@
 #   own_ssh_keys.sh take     what is read from files and taken in, in "dev session", as it needs the sandbox
 # The others run in "dev run". All of it happens in a home folder that is made for it.
 set -uo pipefail
+[ -e /run/.containerenv ] || { echo "This runs only in a container." >&2; exit 2; }
 failed=0
 . "$(dirname "$0")/made_up_keys.sh"
 check() {

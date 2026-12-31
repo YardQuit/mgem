@@ -2,6 +2,7 @@
 # A UPower that is made up, on a bus of its own, for a test to pull the plug. To be sourced. upower_start gives
 # $upower_bus, which mgem-shell is to get as DBUS_SYSTEM_BUS_ADDRESS. It ends with upower_end.
 
+[ -e /run/.containerenv ] || { echo "This runs only in a container." >&2; exit 2; }
 upower_start() {
     upower_dir=$(mktemp -d)
     upower_bus="unix:path=$upower_dir/bus"

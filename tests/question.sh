@@ -4,6 +4,7 @@
 # Checks the small window that asks something: when it takes an answer, and that it fits on the screen. Runs inside a
 # session on a screen of 1280 x 720 at scale 1, started by "dev session", which gives it "point", "click" and "type".
 set -uo pipefail
+[ -e /run/.containerenv ] || { echo "This runs only in a container." >&2; exit 2; }
 failed=0
 check() {
     if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi

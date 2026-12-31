@@ -8,6 +8,7 @@
 #   modes.sh switch     workspaces, title bars and the command
 #   modes.sh colours    the frames of the active window and the others
 set -uo pipefail
+[ -e /run/.containerenv ] || { echo "This runs only in a container." >&2; exit 2; }
 failed=0
 state="${XDG_STATE_HOME:-$HOME/.local/state}/mgem"
 
