@@ -30,6 +30,37 @@ TestCase {
         verify(!found.broken);
     }
 
+    function test_ink_can_always_be_read() {
+        const inkOf = (paper, ink) => Look.theme(JSON.stringify({ light: { paper: paper, ink: ink } }), false);
+        compare(inkOf("#ffffff", "#ffffff").values.ink, "#000000");
+        compare(inkOf("#101010", "#151515").values.ink, "#ffffff");
+        compare(inkOf("#101010", "#151515").problems.length, 1);
+        compare(inkOf("#808080", "#808080").values.ink, "#000000");
+        compare(inkOf("#fafafa", "#404040").values.ink, "#404040", "a grey that can be read stays");
+        compare(inkOf("#fafafa", "#404040").problems, []);
+    }
+
+    // "mgem reset" has to know every setting that this has, and the theme that is the usual one.
+    function test_each_setting_is_in_a_part() {
+        const request = new XMLHttpRequest();
+        request.open("GET", Qt.resolvedUrl("../helpers/cmd/mgem-reset/parts.go"), false);
+        request.send();
+        // The first list of each part has its settings, the second its files.
+        const lists = request.responseText.match(/", \[\]string\{[^}]*\}, (nil|\[\]string)/g), text = lists.join("");
+        compare(lists.length, 4);
+        // Those of the whole file, that nobody is shut out by. A new setting goes into a part or in here.
+        const rest = ["notDisturbed", "notices", "fileView", "fileOrder", "textWrap", "textNumbers", "volumeStep", "stripLayouts",
+            "mainsDim", "mainsOff", "mainsSleep", "batteryDim", "batteryOff", "batterySleep", "powerKey", "lockAfter", "sleepLocks",
+            "fingerUnlock", "lid", "keyReminder", "keyServer", "region", "clockHours", "clockSeconds", "clockDate",
+            "clockWeek", "weekStart"];
+        const known = Object.keys(Look.settings("{}").values), quoted = text.match(/"[A-Za-z]+"/g).map(name => name.slice(1, -1));
+        for (const name of known)
+            verify(quoted.includes(name) !== rest.includes(name), name);
+        for (const name of quoted)
+            verify(known.includes(name), name);
+        verify(request.responseText.includes(`"${Look.settings("{}").values.theme}.json"`));
+    }
+
     function test_settings_are_read() {
         const found = Look.settings('{"theme": "night", "fontSize": 16, "gap": 0, "later": true}');
         compare(found.values.theme, "night");

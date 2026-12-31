@@ -311,8 +311,9 @@ function settings(text) {
 /**
  * Returns the name and colours in the text of a theme file, in the same form as
  * `settings`. A theme has colours for `light`, for `dark` or for both; one that has
- * not what is asked for with `dark` gives what it has. `turn` says how it turns the palette, and each colour of
- * the palette is empty unless the theme gives it.
+ * not what is asked for with `dark` gives what it has. The ink can always be read on
+ * the paper. `turn` says how it turns the palette, and each colour of the palette is
+ * empty unless the theme gives it.
  */
 function theme(text, dark) {
     const found = objectIn(text), wanted = dark ? "dark" : "light", other = dark ? "light" : "dark";
@@ -321,6 +322,12 @@ function theme(text, dark) {
     const colours = check(isSet(mode) ? found[mode] : null, colourRules[mode]);
     const title = check(found, { name: { value: "Theme", form: plain } });
     const turn = check(found?.turn, turnRules);
+    // With ink like paper nothing could be read, nor another theme be chosen.
+    const { paper, ink } = colours.values;
+    if (Toolkit.Contrast.contrast(paper, ink) < 3) {
+        colours.values.ink = Toolkit.Contrast.readableOn(paper, { paper: "#ffffff", ink: "#000000" });
+        colours.problems.push(`"ink" cannot be read on "paper", so it is "${colours.values.ink}"`);
+    }
     return {
         values: Object.assign(title.values, colours.values, { turn: turn.values }),
         problems: title.problems.concat(colours.problems, turn.problems.map(problem => `In "turn", ${problem}`)),

@@ -36,13 +36,29 @@ function computer(xorg, console) {
     };
 }
 
+// Layouts that have no Latin letters by themselves, variants of them that do, and variants of the others that do not.
+const otherLetters = /^(af|am|ara|bd|bg|brai|bt|by|eg|et|ge|gn|gr|il|in|iq|ir|kg|kh|kz|la|lk|ma|mk|mm|mn|mv|my|np|pk|rs|ru|sy|th|tj|ua)\b/;
+const latinVariant = /\((latin.*|eng|french|us|us-.*|ku|ku_alt|ku_f)\)$/;
+const otherVariant = /\((rus?|ru_.*|rus_.*|cyrillic.*|modern-cyr|ar|geo|chr|kana|tib|tib_.*|melayu.*|pegon.*)\)$/;
+
+/**
+ * Whether a password with Latin letters can be typed with a layout. The one of the login screen is not chosen here,
+ * and the password was made with that.
+ */
+function hasLatin(name) {
+    return otherLetters.test(name) ? latinVariant.test(name) : !otherVariant.test(name);
+}
+
 /**
  * Returns the `layouts` and `options` in use, from the settings and what `computer`
- * returned. A setting that is empty leaves the computer's; "none" takes it away. Several
- * layouts always have keys to switch with: Alt and Shift when nothing else is said.
+ * returned. A setting that is empty leaves the computer's; "none" takes it away. When no
+ * layout has Latin letters, one that does is added, for the lock screen. Several layouts
+ * always have keys to switch with: Alt and Shift when nothing else is said.
  */
 function inUse(values, computer) {
-    const layouts = values.layouts === "" ? computer.layouts : values.layouts.split(",");
+    let layouts = values.layouts === "" ? computer.layouts : values.layouts.split(",");
+    if (!layouts.some(hasLatin))
+        layouts = layouts.slice(0, most - 1).concat(computer.layouts.find(hasLatin) ?? "us");
     let options = computer.options;
     for (const [setting, family] of Object.entries(families)) {
         if (values[setting] === "")

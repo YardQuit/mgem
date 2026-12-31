@@ -30,6 +30,21 @@ TestCase {
         compare(inUse({}, Keyboard.computer("", "")).options, []);
     }
 
+    // At the lock screen the password has to be typed with one of them.
+    function test_a_password_can_always_be_typed() {
+        const swede = Keyboard.computer('Option "XkbLayout" "se"', ""), russian = Keyboard.computer('Option "XkbLayout" "ru"', "");
+        compare(inUse({ layouts: "ru" }, swede), { layouts: ["ru", "se"], options: ["grp:alt_shift_toggle"] });
+        compare(inUse({ layouts: "gr(polytonic),ua,am,il" }, swede).layouts, ["gr(polytonic)", "ua", "am", "se"], "no more than four");
+        compare(inUse({}, russian).layouts, ["ru", "us"], "nor does the computer's have to be enough");
+        compare(inUse({ layouts: "us(rus)" }, russian).layouts, ["us(rus)", "us"]);
+        compare(inUse({ layouts: "kz(ruskaz)" }, swede).layouts, ["kz(ruskaz)", "se"]);
+        for (const layout of ["et", "eg", "brai", "iq(ku_ara)", "se(rus)", "cz(rus)", "jp(kana)", "ru(phonetic)", "rs"])
+            compare(inUse({ layouts: layout }, swede).layouts, [layout, "se"], layout);
+        for (const layout of ["no", "rs(latin)", "rs(latinyz)", "by(latin)", "in(eng)", "ru,de",
+            "us(altgr-intl)", "iq(ku)", "ma(french)", "ro", "id"])
+            compare(inUse({ layouts: layout }, swede).layouts, layout.split(","), layout);
+    }
+
     function test_settings_replace_only_their_own() {
         const computer = { layouts: ["us", "se"], options: ["grp:shifts_toggle", "caps:escape", "eurosign:e"] };
         compare(inUse({}, computer).options, computer.options);
