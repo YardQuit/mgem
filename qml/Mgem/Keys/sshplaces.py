@@ -13,46 +13,77 @@ from keeping import Refused, read, seen, shortened  # noqa: E402
 
 # Files of settings that are read, bytes of one, and names that are told of for one key.
 MOST_FILES, MOST_SETTINGS, MOST_HOSTS = 50, 1_000_000, 20
+# Computers that are listed.
+MOST_COMPUTERS = 200
 # How deep OpenSSH follows one file of settings into another, and files that are looked into for that.
 MOST_INCLUDES, MOST_INCLUDED = 16, 1000
 # The settings of the whole computer, which can name files of a person's own.
 SYSTEM_SETTINGS = "/etc/ssh/ssh_config"
 # The word at the beginning of a line, which can stand in quotes.
 WORD = re.compile(r'"?([A-Za-z]+)"?(?:[ \t]*=[ \t]*|[ \t]+|(?="))')
+# What a name for a computer, its address and an account there can be: nothing that ssh, its settings or a shell would
+# take for something else.
+NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,99}")
+ADDRESS = re.compile(r"[A-Za-z0-9_:][A-Za-z0-9._:-]{0,252}")
+ACCOUNT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._@+-]{0,99}")
 
 
 def whole(path, folder):
     """Returns a path in the settings as one from the root."""
     home = os.path.expanduser("~")
-    return os.path.join(folder, re.sub(r"^~(?=/)|%d|\$\{HOME\}", lambda _: home, path))
+    return os.path.join(folder, re.sub(r"^~[^/%]*(?=/)|%d|%%|\$\{HOME\}", lambda found: "%" if found[0] == "%%"
+                                       else os.path.expanduser(found[0]) if found[0][0] == "~" else home, path))
 
 
-def identities(path, folder, seen_files, host="*"):
-    """Yields each host in a file of settings, or in those that it names, with the file of a key that is for it."""
-    if path in seen_files or len(seen_files) >= MOST_FILES:
+def ways(path):
+    """Returns the places that a link leads through, with where it ends and without where it begins."""
+    places = []
+    while os.path.islink(path) and len(places) < 40:
+        path = os.path.join(os.path.dirname(path), os.readlink(path))
+        path = os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
+        places.append(path)
+    return places
+
+
+def quoted(word):
+    """Returns a word as it is written in the settings."""
+    return f'"{word}"' if set(word) & set(" #'=\\") else word
+
+
+def said(path, folder, seen_files, whole_of_it, host="*"):
+    """Yields what settings() returns for one file, and for those that it names."""
+    if path in seen_files:
         return
-    seen_files.add(path)
     try:
+        if len(seen_files) >= MOST_FILES:
+            raise Refused("untold")
+        seen_files.add(path)
         found = list(lines(path))
-    except Refused:
+    except Refused as refused:
+        if whole_of_it:
+            raise Refused("unsearched") from refused
         return
-    for word, rest in found:
+    for number, word, rest in found:
         if word in ("host", "match"):
             host = rest if word == "host" else "Match " + rest
-            continue
-        if word not in ("identityfile", "include"):
-            continue
-        for one in (whole(one, folder) for one in words(rest)):
-            if word == "identityfile":
-                yield host, one
-            else:
-                for file in sorted(glob.glob(one)):
-                    yield from identities(file, folder, seen_files, host)
+        yield host, path, number, word, rest
+        if word == "include":
+            for one in words(rest):
+                for file in sorted(glob.glob(pattern(one, folder))):
+                    yield from said(file, folder, seen_files, whole_of_it, host)
+
+
+def settings(folder, whole_of_it=False):
+    """Returns what the settings in a folder say, with the files that they include: for each line the host that it is
+    for, its file, its number, its first word and the rest. Files that cannot be read, or are too many or too large, are
+    passed over, or refused as "unsearched" when it has to be the whole of it."""
+    return list(said(os.path.join(folder, "config"), folder, set(), whole_of_it))
 
 
 def lines(path):
-    """Yields the word and the rest of each line of a file of settings, or nothing when there is no such file. One that
-    is there and cannot be read, or is too large to be, is refused as "untold": what it says is not known."""
+    """Yields the number, the word and the rest of each line of a file of settings, or nothing when there is no such
+    file. One that is there and cannot be read, or is too large to be, is refused as "untold": what it says is not
+    known."""
     try:
         data = read(path)
     except Refused as refused:
@@ -61,10 +92,10 @@ def lines(path):
         return
     if len(data) > MOST_SETTINGS:
         raise Refused("untold")
-    for line in map(str.strip, os.fsdecode(data).split("\n")):
+    for number, line in enumerate(map(str.strip, os.fsdecode(data).split("\n")), 1):
         found = WORD.match(line)
         if found:
-            yield found[1].lower(), line[found.end():]
+            yield number, found[1].lower(), line[found.end():]
 
 
 def words(text):
@@ -127,7 +158,7 @@ def includes(folder):
                 if len(seen_files) >= MOST_INCLUDED:
                     raise Refused("untold")
                 seen_files.add(file)
-                for word, rest in lines(file):
+                for _, word, rest in lines(file):
                     if word != "include":
                         continue
                     for one in words(rest):
@@ -160,12 +191,45 @@ def hosts(folder):
     """Returns the hosts that the settings in a folder have a key for, as a list for each file of a key, named by its
     real path without ".pub"."""
     used = {}
-    for host, path in identities(os.path.join(folder, "config"), folder, set()):
-        names = used.setdefault(os.path.realpath(path.removesuffix(".pub")), [])
-        name = shortened(seen(host))
-        if name not in names and len(names) < MOST_HOSTS:
-            names.append(name)
+    for host, _, _, word, rest in settings(folder):
+        for path in (whole(one, folder) for one in words(rest)) if word == "identityfile" else ():
+            names = used.setdefault(os.path.realpath(path.removesuffix(".pub")), [])
+            name = shortened(seen(host))
+            if name not in names and len(names) < MOST_HOSTS:
+                names.append(name)
     return used
+
+
+def meant(host, name):
+    """Returns whether what stands under a "Host" counts for a computer of this name. What a "Match" asks for is only
+    known to ssh."""
+    if host.startswith("Match "):
+        return host.lower() == "match all"
+    fits = [(one.startswith("!"), fnmatch.fnmatchcase(name, one.removeprefix("!").replace("[", "[[]")))
+            for one in words(host)]
+    return any(fit for no, fit in fits if not no) and not any(fit for no, fit in fits if no)
+
+
+def computers(folder):
+    """Returns the computers that the settings have a name for, each with its "name", "address", "account" and "port".
+    The last two are empty where the settings do not say them. ssh itself finds out where a name leads when it is used:
+    this is to choose by."""
+    everything, names = settings(folder), {}
+    for _, _, _, word, rest in everything:
+        if word == "host":
+            names.update(dict.fromkeys(filter(NAME.fullmatch, words(rest))))
+    told = []
+    for name in [*names][:MOST_COMPUTERS]:
+        # As for ssh, what is said first counts.
+        first = {}
+        for host, _, _, word, rest in everything:
+            if word in ("hostname", "user", "port") and word not in first and meant(host, name):
+                first[word] = (words(rest) or [""])[0]
+        address = re.sub("%[h%]", lambda found, name=name: name if found[0] == "%h" else "%",
+                         first.get("hostname", name))
+        told.append({"name": name, **{what: shortened(seen(text)) for what, text in (
+            ("address", address), ("account", first.get("user", "")), ("port", first.get("port", "")))}})
+    return told
 
 
 def admitted(folder):

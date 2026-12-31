@@ -47,7 +47,7 @@ secrets() { quietly --with-colons --list-secret-keys | grep -c ^sec; }
 at() { point $((x + $1)) $((y + $2)); click; }  # a place in the window, from its corner
 row() { at 100 $((top + 30 * $1)); }            # a row of the keys, from 0
 deed() { at 100 $((92 + 30 * $1)); }            # a row of what can be done with one
-main() { at 590 543; sleep 0.4; }               # the button at the right
+main() { at 590 613; sleep 0.4; }               # the button at the right
 open_window() {
     mgem-keys > "$HOME/window" 2>&1 &
     sleep 2.2
@@ -96,7 +96,7 @@ send)
     main; sleep 0.8; type -k Return
     soon "with one it is" sent told
     sleep 0.6; picture send-done; : > "$server/log"
-    row 3; sleep 0.4; type "bo@example.org"; picture send-find
+    row 6; sleep 0.4; type "bo@example.org"; picture send-find
     check "nothing is looked for while one types" "$(told)" ""
     type -k Return
     soon "it is then" "index bo@example.org,get 0x$bo" told
@@ -104,7 +104,7 @@ send)
     check "a found key is not taken in" "$(names)" "Anna Lind"
     type -k Escape; sleep 0.4
     check "nor by going back" "$(names) $(titles)" "Anna Lind Keys"
-    row 3; sleep 0.4; type "bo@example.org" -k Return; sleep 1; main
+    row 6; sleep 0.4; type "bo@example.org" -k Return; sleep 1; main
     soon "it is when that is said" "Anna Lind,Bo" names ;;
 delete)
     new_key "Anna Lind <anna@example.org>" 2y; new_key "Bo <bo@example.org>" 2y; new_key "Cecilia <c@example.org>" 2y
@@ -118,7 +118,7 @@ delete)
     main; sleep 0.4; type "Bo" -k Return
     soon "the chosen key goes when its name is typed" "Anna Lind,Cecilia" names ;;
 make)
-    open_window; row 0; sleep 0.4; type "Dora Ek" -k Return; type "nowhere" -k Return; sleep 0.6; picture make-address
+    open_window; row 2; sleep 0.4; type "Dora Ek" -k Return; type "nowhere" -k Return; sleep 0.6; picture make-address
     check "without an address no key is made" "$(names)" ""
     type -M ctrl -k a -m ctrl "dora@example.org" -k Return
     soon "a key is made" "Dora Ek" names
@@ -141,7 +141,7 @@ files)
     main; sleep 1; type -k Return; sleep 1; type -k Return
     first() { head -c 26 "$HOME/anna-lind.asc"; }
     soon "it is replaced with one" "-----BEGIN PGP PUBLIC KEY " first
-    sleep 0.6; row 2; main; sleep 1; type "zz" -k Return; sleep 1.2; picture files-shown
+    sleep 0.6; row 5; main; sleep 1; type "zz" -k Return; sleep 1.2; picture files-shown
     check "what is in a file is shown, and not taken in" "$(names)" "Anna Lind"
     main
     soon "it is when that is said" "Anna Lind,Bo" names ;;
@@ -151,24 +151,24 @@ secret)
     ( . /mgem/tests/made_up_keys.sh; words "one word"; new_key "Eva <e@example.org>" 1y
         quietly --armor --export > /tmp/eva; quietly --armor --export-secret-keys > /tmp/eva.key )
     quietly --import /tmp/eva; mv /tmp/eva.key "$HOME/zzz.asc"; open_window
-    row 3; main; sleep 1; type "zzz" -k Return; sleep 1.2; main; sleep 0.6; picture files-secret
+    row 6; main; sleep 1; type "zzz" -k Return; sleep 1.2; main; sleep 0.6; picture files-secret
     check "a secret part is asked about" "$(titles) $(secrets)" "Keys,Keys 1"
     type -k Escape; sleep 0.4
     check "and not taken in without a yes" "$(titles) $(secrets)" "Keys 1"
     main; sleep 0.8
     # Back in the window behind it, and then Return in the question.
     question="$(hyprctl -j clients | jq -r '.[] | select(.class == "mgem-keys" and .size[0] < 500) | .address')"
-    at 510 543; sleep 0.4; picture secret-behind
+    at 510 613; sleep 0.4; picture secret-behind
     hyprctl eval "hl.dispatch(hl.dsp.focus({ window = 'address:$question' }))" > /dev/null; sleep 0.4; type -k Return
     soon "it is with one, whatever the window shows by then" 2 secrets
     soon "and then it is asked whether the key is one's own" "Keys,Keys" titles ;;
 saved)
     new_ssh_key kim Kim; new_ssh_key zed Zed; open_window
     # Into the folder of the keys, under another name than the key has.
-    row 1; main; deed 1; main; sleep 1; type -M ctrl -k a -m ctrl "$HOME/.ssh/other.pub" -k Return; sleep 1.2
+    row 1; main; deed 4; main; sleep 1; type -M ctrl -k a -m ctrl "$HOME/.ssh/other.pub" -k Return; sleep 1.2
     picture saved-ssh
     check "the public part is saved" "$(cat "$HOME/.ssh/other.pub")" "$(cat "$HOME/.ssh/zed.pub")"
-    main; deed 0; main; sleep 0.8
+    main; deed 3; main; sleep 0.8
     check "and the key that was chosen still is" "$(timeout 3 wl-paste -n)" "$(cat "$HOME/.ssh/zed.pub")"
     hyprctl eval "hl.dispatch(hl.dsp.window.close({ window = 'class:mgem-keys' }))" > /dev/null; sleep 1
     rm -r "${HOME:?}/.ssh"; new_key "Anna Lind <anna@example.org>" 2y; new_key "Bo <bo@example.org>" 2y
@@ -197,7 +197,7 @@ ours|looks)
         read -r qx qy wide high < <(question '"\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"')
         point $((qx + wide - 60)) $((qy + high - 34)); click; }
     take_in() {
-        open_window; row 2; main; sleep 1; type "zzz" -k Return; sleep 1.5; main; sleep 0.8; type -k Return; sleep 1.8
+        open_window; row 5; main; sleep 1; type "zzz" -k Return; sleep 1.5; main; sleep 0.8; type -k Return; sleep 1.8
     }
     if [ "$1" = looks ]; then
         for look in light dark; do
@@ -235,9 +235,9 @@ moved)
     copied() { timeout 3 wl-paste -n 2> /dev/null; }
     row 1
     mv "$HOME/.ssh/zed" "$HOME/.ssh/zed.pub" "$HOME/.ssh/keys/"
-    main; deed 0; main; sleep 1.8; picture moved-gone
+    main; deed 3; main; sleep 1.8; picture moved-gone
     check "nothing is done from a list that is out of date" "$(copied)" ""
-    main; deed 0; main; sleep 0.8
+    main; deed 3; main; sleep 0.8
     check "which is read again, with the same key chosen" "$(copied)" "$(cat "$HOME/.ssh/keys/zed.pub")"
     wl-copy --clear
     mkdir "$HOME/.ssh/later"; mv "$HOME/.ssh/keys/zed" "$HOME/.ssh/keys/zed.pub" "$HOME/.ssh/later/"
@@ -245,26 +245,26 @@ moved)
     hyprctl eval "hl.exec_cmd('mgem-files $HOME')" > /dev/null; sleep 2.5
     hyprctl eval "hl.dispatch(hl.dsp.window.close({ window = 'class:mgem-files' }))" > /dev/null; sleep 2
     picture moved-back
-    main; deed 0; main; sleep 0.8
+    main; deed 3; main; sleep 0.8
     check "coming back to the window reads it, with the same key chosen" "$(copied)" \
         "$(cat "$HOME/.ssh/later/zed.pub")" ;;
 hasty)
     new_ssh_key zzz Open ""; mv "$HOME/.ssh/zzz" "$HOME/zzz.key"; rm -r "${HOME:?}/.ssh"
     there() { ls -A "$HOME/.ssh" 2> /dev/null | paste -sd,; }
-    found() { open_window; row 4; main; sleep 1; type "zzz" -k Return; sleep 1.5; }
-    found; point $((x + 590)) $((y + 543)); click; sleep 0.1; click; sleep 1.5
+    found() { open_window; row 3; main; sleep 1; type "zzz" -k Return; sleep 1.5; }
+    found; point $((x + 590)) $((y + 613)); click; sleep 0.1; click; sleep 1.5
     check "a double click on \"Take in\" takes nothing in" "$(there)" ""
     picture hasty-step
-    type -k Escape; sleep 0.8; row 4; main; sleep 1; type "zzz" -k Return; sleep 1.5
+    type -k Escape; sleep 0.8; row 3; main; sleep 1; type "zzz" -k Return; sleep 1.5
     # Sooner than "type" would, which waits first.
-    point $((x + 590)) $((y + 543)); WAYLAND_DISPLAY=wayland-0 wlrctl pointer click left
+    point $((x + 590)) $((y + 613)); WAYLAND_DISPLAY=wayland-0 wlrctl pointer click left
     wtype -s 100 -k Return; sleep 1.5
     check "nor does a Return right after it" "$(there)" ""
     type -k Return
     soon "a Return after the pause does" id_ed25519,id_ed25519.pub there
     sleep 0.8; rm -r "${HOME:?}/.ssh"
     hyprctl eval "hl.dispatch(hl.dsp.window.close({ window = 'class:mgem-keys' }))" > /dev/null; sleep 1
-    open_window; row 3; sleep 0.4; type "Zed" -P Return -s 2000 -p Return; sleep 1.5
+    open_window; row 1; sleep 0.4; type "Zed" -P Return -s 2000 -p Return; sleep 1.5
     check "a Return that is held makes no key" "$(there)" ""
     picture hasty-held
     type -k Return
@@ -272,14 +272,14 @@ hasty)
 folders)
     for n in {01..12}; do mkdir -p "$HOME/.ssh/a-folder-with-a-long-name-$n"; done
     there() { (cd "$HOME/.ssh" && find . -type f | sort | paste -sd,); }
-    open_window; row 3; sleep 0.4; type "Zed" -k Return; sleep 1.5; picture folders
+    open_window; row 1; sleep 0.4; type "Zed" -k Return; sleep 1.5; picture folders
     main
     soon "with many folders the button stays where it is" "./id_ed25519,./id_ed25519.pub" there
     sleep 1.2; type -k Escape; sleep 0.8
     hyprctl eval "hl.dispatch(hl.dsp.window.close({ window = 'class:mgem-keys' }))" > /dev/null; sleep 1
     new_ssh_key zzz Open ""; mv "$HOME/.ssh/zzz" "$HOME/zzz.key"; rm "$HOME/.ssh/zzz.pub" "${HOME:?}"/.ssh/id_*
     # With no key left, the row to take one in is the fifth.
-    open_window; row 4; main; sleep 1; type "zzz" -k Return; sleep 1.5; main; sleep 0.8; picture folders-take
+    open_window; row 3; main; sleep 1; type "zzz" -k Return; sleep 1.5; main; sleep 0.8; picture folders-take
     main
     soon "and so it does where a key is taken in" "./id_ed25519,./id_ed25519.pub" there ;;
 looking)
@@ -318,7 +318,7 @@ AGENT
     listed() { at 246 60; sleep 0.5; jq -r .keyReminder "$HOME/.config/mgem/settings.json"; at 189 60; sleep 0.5; }
     open_window
     # "Delete" for Zed, the seventh thing that can be done with it.
-    row 2; main; deed 6; main; sleep 0.8
+    row 2; main; deed 9; main; sleep 0.8
     check "the question before deleting is open" "$(titles)" "Delete a key,Keys"
     before="$(asked_agent)"; back
     check "with a question open, coming back looks at nothing" "$(asked_agent)" "$before"
@@ -333,7 +333,7 @@ AGENT
     echo 0 > "$HOME/delay"; type -k Escape; sleep 0.8; back
     check "coming back to what can be done with a key that is gone closes it" "$(listed)" false
     # The rows: Kim in ~/.ssh, then in old.
-    row 0; main; chmod 644 "$HOME/.ssh/kim"; back; deed 2; main; sleep 0.8
+    row 0; main; chmod 644 "$HOME/.ssh/kim"; back; deed 5; main; sleep 0.8
     check "what can be done is about the key as it is now" "$(titles)" "Keys,Keys"
     type -k Escape; sleep 0.8; type -k Escape; sleep 0.8; chmod 600 "$HOME/.ssh/kim"; back
     row 0; main; rm "${HOME:?}/.ssh/kim" "${HOME:?}/.ssh/kim.pub"; back; picture looking-closed
@@ -342,14 +342,14 @@ AGENT
     new_ssh_key zed Zed; back
     echo 8 > "$HOME/delay"; before="$(asked_agent)"; back
     check "a look is under way" "$(asked_agent)" "$((before + 1))"
-    echo 0 > "$HOME/delay"; row 1; main; deed 6; main; sleep 0.8; type "Zed" -k Return; sleep 1.5
+    echo 0 > "$HOME/delay"; row 1; main; deed 9; main; sleep 0.8; type "Zed" -k Return; sleep 1.5
     check "a key is deleted meanwhile" "$(ls "$HOME/.ssh")" old
     shown="$(strip)"; sleep 6
     check "and what was looked at before does not bring it back" "$(strip)" "$shown" ;;
 ssh)
     there() { ls -A "$HOME/.ssh" 2> /dev/null | paste -sd,; }
     saved() { stat -c '%a %n' "$HOME"/*.key 2> /dev/null | sed "s|$HOME/||" | paste -sd,; }
-    open_window; row 3; sleep 0.4; picture ssh-name; type "Kim at home" -k Return
+    open_window; row 1; sleep 0.4; picture ssh-name; type "Kim at home" -k Return
     sleep 1.2; picture ssh-file
     check "the name of the file is asked before a key is made" "$(there)" ""
     type -k Return
@@ -358,23 +358,23 @@ ssh)
     soon "a backup is offered and saved" "600 kim-at-home-secret.key" saved
     sleep 0.8; picture ssh-list
     check "and then no more" "$(titles)" Keys
-    row 0; sleep 0.3; picture ssh-chosen; main; deed 0; main; sleep 0.8; picture ssh-copied
+    row 0; sleep 0.3; picture ssh-chosen; main; deed 3; main; sleep 0.8; picture ssh-copied
     check "the public part is on the clipboard" "$(timeout 3 wl-paste -n)" "$(cat "$HOME/.ssh/id_ed25519.pub")"
-    main; deed 2; main; sleep 0.8; picture ssh-renew
+    main; deed 6; main; sleep 0.8; picture ssh-renew
     check "renewing asks first" "$(titles) $(there)" "Keys,Keys id_ed25519,id_ed25519.pub"
     type -k Return
     count() { ls "$HOME/.ssh" | wc -l; }
     soon "a new key is made beside the old one" 4 count
     sleep 1.2; type -k Escape; sleep 0.5; picture ssh-renewed
-    row 0; main; deed 5; main; sleep 0.4; picture ssh-delete; type "Kim at home" -k Return
+    row 0; main; deed 8; main; sleep 0.4; picture ssh-delete; type "Kim at home" -k Return
     soon "the chosen key goes when its name is typed" 2 count
     check "and the other stays" "$(cut -d' ' -f3- "$HOME"/.ssh/*.pub)" "Kim at home $(date +%F)" ;;
 sshname)
     new_ssh_key zzz Kim; mv "$HOME/.ssh/zzz" "$HOME/zzz.key"; rm -r "${HOME:?}/.ssh"; mkdir -p "$HOME/.ssh/work"
     there() { (cd "$HOME/.ssh" && find . -type f | sort | paste -sd,); }
     rename() { type -M ctrl -k a -m ctrl "$1" -k Return; sleep 1.2; }
-    folder() { at 131 349; sleep 0.3; }         # the button of the folder work, above the words
-    open_window; row 4; main; sleep 1; type "zzz" -k Return; sleep 1.5; main; sleep 0.8
+    folder() { at 131 419; sleep 0.3; }         # the button of the folder work, above the words
+    open_window; row 3; main; sleep 1; type "zzz" -k Return; sleep 1.5; main; sleep 0.8
     rename config; picture sshname-refused
     check "a name that ssh needs is refused, and nothing written" "$(there)" ""
     folder; picture sshname-folder
@@ -383,7 +383,7 @@ sshname)
         "./work/mine,./work/mine.pub"
     sleep 0.6; picture sshname-taken
     # With one key there, the row to make one is the fifth.
-    row 4; type "Zed" -k Return; sleep 1.5; picture sshname-make
+    row 2; type "Zed" -k Return; sleep 1.5; picture sshname-make
     folder; rename made
     soon "a key is made under the chosen name and into the chosen folder" \
         "./work/made,./work/made.pub,./work/mine,./work/mine.pub" there
@@ -392,14 +392,14 @@ sshtake)
     new_ssh_key zzz Kim; new_ssh_key yyy Open ""
     mv "$HOME/.ssh/zzz" "$HOME/zzz.key"; mv "$HOME/.ssh/yyy" "$HOME/yyy.key"; rm -r "${HOME:?}/.ssh"
     there() { ls -A "$HOME/.ssh" 2> /dev/null | paste -sd,; }
-    open_window; row 4; main; sleep 1; type "zzz" -k Return; sleep 1.5; picture ssh-found
+    open_window; row 3; main; sleep 1; type "zzz" -k Return; sleep 1.5; picture ssh-found
     check "what is in a file is shown, and not taken in" "$(titles) $(there)" "Keys "
     main; sleep 0.8; picture ssh-taking
     check "the name of the copy is asked first" "$(titles) $(there)" "Keys "
     type -k Return
     soon "with a yes and its password it is taken in" id_ed25519,id_ed25519.pub there
     sleep 0.6; picture ssh-taken
-    row 5; main; sleep 1; type "yyy" -k Return; sleep 1.5; main; sleep 0.8; type -k Return; sleep 1.5
+    row 4; main; sleep 1; type "yyy" -k Return; sleep 1.5; main; sleep 0.8; type -k Return; sleep 1.5
     picture ssh-open; check "one without a password can be given one at once" "$(titles) $(there | tr , '\n' | wc -l)" \
         "Keys,Keys 4"
     type -k Return; opens() { ssh-keygen -y -P "one word" -f "$HOME/.ssh/id_ed25519_open" | cut -d' ' -f3
@@ -408,7 +408,7 @@ sshtake)
     type -k Escape; sleep 0.5
     # A folder that gpg cannot use.
     new_key "Anna Lind <anna@example.org>" 2y; gpgconf --kill all; echo "keyring" > "$GNUPGHOME/gpg.conf"
-    chmod 000 "$GNUPGHOME"; open_window; picture ssh-alone; row 0; main; deed 0; main; sleep 0.8
+    chmod 000 "$GNUPGHOME"; open_window; picture ssh-alone; row 0; main; deed 3; main; sleep 0.8
     check "the SSH keys are there when those of gpg cannot be read" "$(timeout 3 wl-paste -n | cut -d' ' -f1,3-)" \
         "ssh-ed25519 Kim"
     chmod 700 "$GNUPGHOME" ;;
@@ -418,13 +418,13 @@ close)
     folders() { find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'mgem-keys-*' | wc -l; }
     at_work() { cat /proc/[0-9]*/cmdline 2> /dev/null | tr '\0' ' ' | grep -c -e "$HOME/[p]inentry" -e '/Keys/[a-z]*[.]py'; }
     close() { hyprctl eval "hl.dispatch(hl.dsp.window.close({ window = 'class:mgem-keys' }))" > /dev/null; }
-    words wait; open_window; row 0; main; deed 3; main
+    words wait; open_window; row 0; main; deed 5; main
     soon "the password is asked for" 1 asked
     check "with no copy of the key" "$(copies)" 0
     close; soon "closing the window ends it all" "0 " eval 'echo "$(at_work) $(titles)"'
     check "and the key is as it was" "$(copies) $(md5sum < "$HOME/.ssh/k")" "0 $before"
     # A key that gpg is making.
-    words wait; open_window; row 1; sleep 0.4; type "Dora Ek" -k Return; type "dora@example.org" -k Return
+    words wait; open_window; row 3; sleep 0.4; type "Dora Ek" -k Return; type "dora@example.org" -k Return
     soon "a password for a new key is asked for" 1 asked
     close; soon "closing the window gives that up" "0 " eval 'echo "$(at_work) $(titles)"'
     check "and no part of the key is left" "$(names) $(ls "$GNUPGHOME/private-keys-v1.d" 2> /dev/null | wc -l)" " 0"
@@ -432,7 +432,7 @@ close)
     python3 -c 'import socket, time
 with socket.create_server(("127.0.0.1", 11371)) as server:
     time.sleep(60)' & serving=$!
-    open_window; row 3; sleep 0.4; type "bo@example.org" -k Return
+    open_window; row 6; sleep 0.4; type "bo@example.org" -k Return
     soon "a server is asked, by a gpg with a folder of its own" 1 folders
     close; sleep 0.3; check "the window is gone at once" "$(titles)" ""
     soon "and the folder when gpg has ended" "0 0" eval 'echo "$(folders) $(at_work)"' ;;

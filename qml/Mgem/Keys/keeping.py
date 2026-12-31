@@ -42,6 +42,24 @@ it is "locked". It has these requests:
     copy                          "text", the public part
     load, unload                  gives it to ssh-agent, and takes it from there
     remake                        makes a new key to take its place, and answers the "id" of that
+    aim      name                 what mgem-put-key needs to put it on a computer that the settings of SSH name
+    aim      address account port the same for one that was typed
+    use      name address account port agreed
+                                  writes to the settings that ssh reaches a computer by this name with the key, "line"
+                                  when that needs a line in ~/.ssh/config that nobody has "agreed" to; "but" is what
+                                  ssh does otherwise all the same: the "address", "account", "port" or "key", or what it
+                                  "said" when it does not take its settings
+    renaming file                 what a new name for its files changes: "moves", with each old and new name, "lines" of
+                                  the settings, each with its "file", "numbers", "was" and "becomes", a "mark",
+                                  "doubtful", lines that may name the key and stay, each with its "file", "number" and
+                                  "line", and "usual", whether ssh tries it by itself until then
+    rename   file mark            does so, if that is still what it changes, and answers its new "id"
+    close                         keeps others from reading its file
+
+These are about all of them:
+
+    computers                     "computers" that the settings name, and the "account" of the person here
+    enclose                       keeps others from changing files in ~/.ssh, which "open" in "list" says that they can
 
 One that find or look answered also has "known", whether it is here already; "private", whether its secret part comes
 with it; and "changes", null or what taking it in does to the one that is here: "revoked" alone, or "lost" and "added",
@@ -328,24 +346,26 @@ def save(path, data, replace, secret=True):
     """Saves bytes as a new file, or in the place of another if that is wanted, whole or not at all. It is only for the
     person from the start, unless it is not secret. vacant() says which places are refused."""
     vacant(path, replace)
-    put(path, data, secret, replace, lambda: vacant(path, replace))
+    mask = os.umask(0o077)
+    os.umask(mask)
+    put(path, data, 0o600 if secret else 0o666 & ~mask, replace, lambda: vacant(path, replace))
 
 
-def rewrite(path, data, was):
-    """Puts a secret key in the place of its own file, whole or not at all, if that file still has the bytes "was".
-    Nothing else may be written by this."""
+def rewrite(path, data, was, mode=0o600):
+    """Puts a secret key, or a file of settings, in the place of its own file, whole or not at all, if that file still
+    has the bytes "was". Nothing else may be written by this."""
     def unchanged():
         if read(path) != was:
             raise Refused("changed")
 
-    put(path, data, True, True, unchanged)
+    put(path, data, mode, True, unchanged)
 
 
 # How a file is named while it is written, before letters that are made up for it.
 WRITTEN = ".mgem-written-"
 
 
-def put(path, data, secret, replace, look):
+def put(path, data, mode, replace, look):
     """Writes a file beside its place and moves it there. "look" is called just before that, to refuse the place."""
     new = None
     try:
@@ -355,10 +375,7 @@ def put(path, data, secret, replace, look):
             with contextlib.suppress(OSError):
                 fcntl.flock(handle, fcntl.LOCK_EX)
             file.write(data)
-            if not secret:
-                mask = os.umask(0o077)
-                os.umask(mask)
-                os.fchmod(handle, 0o666 & ~mask)
+            os.fchmod(handle, mode)
             file.flush()
             os.fsync(handle)
             look()
@@ -371,7 +388,9 @@ def put(path, data, secret, replace, look):
         raise Refused("exists" if isinstance(error, FileExistsError) else "unwritten") from error
     finally:
         if new:
-            os.unlink(new)
+            # It can have been ended just after the file took its place.
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(new)
 
 
 def take_name(new, path):
@@ -387,6 +406,29 @@ def take_name(new, path):
         os.replace(new, path)
     else:
         os.unlink(new)
+
+
+@contextlib.contextmanager
+def held_folder(name):
+    """Opens a folder below ~/.ssh, or that one, with no link on the way, and yields a path to it that keeps to what was
+    opened, whatever gets its name afterwards."""
+    how = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
+    try:
+        hold = os.open(SSH_FOLDER, how)
+        try:
+            for part in filter(None, name.split("/")):
+                below = os.open(part, how | os.O_NOFOLLOW, dir_fd=hold)
+                os.close(hold)
+                hold = below
+        except OSError:
+            os.close(hold)
+            raise
+    except OSError as error:
+        raise Refused("nofolder") from error
+    try:
+        yield f"/proc/self/fd/{hold}"
+    finally:
+        os.close(hold)
 
 
 def shortened(text):

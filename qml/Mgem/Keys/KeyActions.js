@@ -110,14 +110,17 @@ const all = {
     }
 };
 
-// What can be done without a key, by the kind of key and the word that its script has. "taken" is said when a key was
-// taken in with its secret part.
+// What can be done without a key, by the kind of key and the word that its script has, in the order that is shown.
+// "taken" is said when a key was taken in with its secret part.
 const free = {
+    "ssh:admit": Ssh.free.admit,
+    "ssh:make": Ssh.free.make,
     "gpg:make": {
         name: qsTr("Make a GPG key..."),
         says: qsTr("A key for signing and for encrypting, with a password of your own. It holds for two years and " +
             "can be renewed.")
     },
+    "ssh:look": Ssh.free.look,
     "gpg:look": {
         name: qsTr("Take in GPG keys from a file..."),
         says: qsTr("Shows what is in a file with keys, such as one that somebody sent you or a backup. Nothing is " +
@@ -130,14 +133,17 @@ const free = {
     "gpg:find": {
         name: qsTr("Look for a GPG key at a server..."),
         says: qsTr("Asks a key server for the key of somebody else.")
-    },
-    "ssh:make": Ssh.free.make,
-    "ssh:look": Ssh.free.look
+    }
 };
 
 /** Returns what there is to say of an action with a key, or undefined when nothing is known of it. */
 function about(action, key) {
     return key.kind === "ssh" ? Ssh.all[action] : all[action];
+}
+
+/** Returns the things that can be done with a key and are said something of, in the order of its script. */
+function possible(key) {
+    return key.actions.filter(action => about(action, key));
 }
 
 /** Returns what is said when an action was done with a key, where `stays` says that its secret part is still here,

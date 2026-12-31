@@ -1321,13 +1321,60 @@ For SSH keys:
 - Keys in folders such as `~/.ssh/keys` are listed by their path, `keys/work`, up to three folders down. Hidden
   folders, such as `.git`, are not searched, a link to a folder is not followed, and keys that `IdentityFile` names
   outside `~/.ssh` are not listed. ssh does not find a key in a folder by itself. When nothing tells it of one, the
-  window shows the line that `~/.ssh/config` needs, such as `IdentityFile ~/.ssh/keys/work`; MGEM does not write that
-  file.
+  window shows the line that `~/.ssh/config` needs, such as `IdentityFile ~/.ssh/keys/work`. "Use for a computer..."
+  does without that line.
 - A public part that is in another file than beside its key is not listed by itself: the key says which files have
   it, so a public part that you save stays one line in the list.
 - "Make an SSH key..." asks for a name, which stands in the public part, and for a password. The key is of the kind
   Ed25519. The first one is `id_ed25519`, which ssh uses by itself. Later ones get a longer name, and ssh uses those
   that ssh-agent has or that `IdentityFile` names in `~/.ssh/config`. A file that is there is never written over.
+- "Put on a computer..." adds the public part to the keys that may log in to an account on another computer, with
+  `ssh-copy-id`, and tries the login. Choose a computer that `~/.ssh/config` has a name for, or type its address, the
+  account and the port. The password of the account is asked for in a window of the system's own, is used once and is
+  not kept. "Lets you in with this key" is said only after a login with that very key; when the key is there already,
+  nothing is sent.
+  - A computer that yours has not met shows its fingerprint first. "They are the same" writes it to
+    `~/.ssh/known_hosts`, and Return cancels.
+  - When the fingerprint is another one than before, nothing is sent, and there is no way to go on in spite of it.
+    "Forget the old one..." takes the old one out of `~/.ssh/known_hosts`, and then the new one is shown to be compared.
+    Other computers on the same line keep theirs.
+  - Whether a computer was met before is looked up in the files that the settings name for that (`UserKnownHostsFile`,
+    `GlobalKnownHostsFile`), and never taken from what the other computer says. Where it cannot be looked up, no
+    fingerprint is taken and the window says why: a file that cannot be read, a link to a folder that is not there, a
+    computer that is known by a certificate (`@cert-authority`), or a program that knows the fingerprints
+    (`KnownHostsCommand`). Log in with `ssh` once then.
+  - "ssh or that computer says" stands before words that the other computer can have put there. Do not follow advice in
+    them.
+  - What stands in `~/.ssh/config` for the computer counts, a computer on the way (`ProxyJump`) too. One on the way
+    that asks for a password gets none, so put the key on that one first. A program that `ProxyCommand` names is
+    looked for in `/usr/bin` and `/usr/local/bin` first, and then in the folders of your `PATH`. Of the variables of the
+    session ssh gets only the usual ones, such as `HOME`, `SSH_AUTH_SOCK`, `KRB5CCNAME`, `XDG_CONFIG_HOME`,
+    `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` and those of the display. Settings with others, such as
+    `${WORK}`, are not taken here.
+  - The computer has to ask for the password in English, as OpenSSH does. Any other question, such as one for a code,
+    is shown and not answered.
+  - A computer that takes no passwords is told of as that. Save the public part, and give it to somebody who can log in
+    there. After several logins that failed a computer may take no more for a minute.
+  - "Stop" and closing the window end all of it. When `mgem-put-key` is killed outright just while the key is being sent,
+    the ssh that sends it goes on to its end, as nothing is left to stop it; the key can then be there.
+- "Use for a computer..." asks for a name, an address and an account. Programs that use SSH then reach that computer by
+  the name, with this key. It is written to `~/.ssh/config_mgem`, which `~/.ssh/config` reads by the line
+  `Include config_mgem` at its top. That line is put in once, after a question, and nothing else there is changed.
+  Afterwards ssh is asked where the name leads, and when something else in the settings comes first, that is said.
+- "Rename..." gives the files of a key another name, in the same folder, and changes the lines that name them in
+  `~/.ssh/config` and the files that it includes. The question shows each line first, and also lines that may name the
+  key and stay as they are, such as `IdentityFile ~/.ssh/%u`. It says so when ssh has tried the key without being told
+  of it, as it does with `id_ed25519`, and will not do that under the new name. A key that a link leads to is not
+  renamed, nor is any while a file of the settings cannot be read. Should the computer go off in the middle, the change
+  is finished when the window is opened next, or taken back where that cannot be done. The two names stand in
+  `~/.ssh/.mgem-renaming` until then. While others can write in `~/.ssh` that file is not followed, and when it is no
+  good the window says so.
+- "May log in here..." shows the keys that may log in to your account on this computer, as `mgem-ssh` does. Add one by
+  pasting the line of a `.pub` file, or from the file, and take one away. A secret key that is pasted there by mistake
+  goes no further than the box. It says when it would be the last one without limits, such as an end or a single
+  command, or the last that signs others.
+- "Close to others" is there when others on this computer can read the file of a key, which ssh then does not use, or
+  can change files in `~/.ssh`. It takes those rights away.
 - "Copy the public part" puts it on the clipboard, for the site or the computer that you want to log in to. It is
   there until the window is closed.
 - An SSH key does not end, and the reminder leaves them out. "Renew" makes a new key beside the old one, in the same
@@ -1364,10 +1411,28 @@ For SSH keys:
 - The window says when a key is weak (DSA, or RSA with fewer than 2048 bits), has no password, can be read by others
   here, or has the public file of another key beside it. Security keys and certificates are shown and not changed.
 
-Nothing goes to the network before you press the button for it. "Look for a GPG key at a server..." and "Send
-to a key server" ask `keys.openpgp.org`, and the window names it. What is sent can be read by everyone and
-cannot be taken back. That server shows a key by its address only after you have confirmed the address on its
-page. For another server, set `keyServer` in `settings.json`, such as `"hkps://keyserver.ubuntu.com"`.
+### The first login with a key
+
+You need the address of the other computer, the name of your account there and its password. SSH has to be on there;
+in MGEM that is "Remote login" in `mgem-ssh`.
+
+1. Open Keys in the Desk menu. Without a key of your own, choose "Make an SSH key...", type a name such as
+   "Anna on laptop", keep the name of the file, and choose a password for the key. If you have a key in a file, from
+   another computer or a backup, choose "Take in an SSH key from a file..." and "Take in" instead.
+2. Choose the key in the list, press "What to do...", choose "Put on a computer..." and press "Go on...".
+3. Choose "Another computer...", and type the address, such as `192.168.1.30`, and the account.
+4. The first time, the fingerprint of the other computer is shown, to be compared with the right one. For that you need
+   a terminal on the other computer itself: `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` prints it there. If
+   somebody else looks after the computer, ask them for it. Press "They are the same" if they are.
+5. Type the password of the account there, and then that of the key. Each window says which one it wants.
+6. When it says that the computer lets you in, press "Use for this computer...", give it a short name such as `box`,
+   and press "Save". The first time, agree to the line in `~/.ssh/config`.
+7. In a terminal, `ssh box` logs you in. It asks for the password of the key, not for that of the account.
+
+Nothing goes to the network before you press the button for it. "Put on a computer..." reaches that computer. "Look for
+a GPG key at a server..." and "Send to a key server" ask `keys.openpgp.org`, and the window names it. What is sent can
+be read by everyone and cannot be taken back. That server shows a key by its address only after you have confirmed the
+address on its page. For another server, set `keyServer` in `settings.json`, such as `"hkps://keyserver.ubuntu.com"`.
 
 The session tells you when a key of yours is to be renewed, from a month before it ends and at most once a
 day. It leaves out a key whose first part you keep elsewhere, as that cannot be renewed here. "Reminder" in

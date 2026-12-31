@@ -10,6 +10,8 @@
 #   own_ssh_keys.sh agent    ssh-agent
 #   own_ssh_keys.sh delete   deleting
 #   own_ssh_keys.sh guards   places and names that are refused, what is remembered of a file, and what a kill leaves
+#   own_ssh_keys.sh settings the computers in the settings of SSH, what is typed for one, and rights
+#   own_ssh_keys.sh rename   a new name for the files of a key
 #   own_ssh_keys.sh take     what is read from files and taken in, in "dev session", as it needs the sandbox
 # The others run in "dev run". All of it happens in a home folder that is made for it.
 set -uo pipefail
@@ -95,7 +97,7 @@ list)
         "('ssh', 'anna@laptop', 'Ed25519', 'here', True, 'good', True, None, None, 'anna@laptop')"
     check "with its fingerprint" "$(of id_ed25519 'k["fingerprint"]')" "$(print_in "$S/id_ed25519.pub")"
     check "and what can be done with it" "$(of id_ed25519 '" ".join(k["actions"])')" \
-        "copy export remake password backup delete"
+        "put use rename copy export password remake backup delete"
     check "nothing odd is said of it" "$(of id_ed25519 'any(k[what] for what in ("weak", "exposed", "linked",
         "mismatched", "certificate", "admitted", "hosts", "shared"))' | xargs)" False
     new_ssh_key open Open ""
@@ -114,11 +116,11 @@ list)
     check "so is DSA" "$(of dsa.pub 'k["make"], k["weak"], k["name"]')" "('DSA', True, 'old')"
     printf -- '-----BEGIN DSA PRIVATE KEY-----\nAAAA\n-----END DSA PRIVATE KEY-----\n' > "$S/dsa"
     check "and a secret one is told of and left alone" "$(of dsa 'k["make"], k["weak"], k["state"], k["actions"]')" \
-        "('DSA', True, 'unusable', [])"
+        "('DSA', True, 'unusable', ['close'])"
     new_ssh_key old Old "one word" -t rsa -b 2048 -m PEM
     check "one of the old form does not say which it is before it is opened" \
         "$(of old 'k["fingerprint"], k["locked"], k["name"], " ".join(k["actions"])')" \
-        "('', True, 'old', 'remake password backup delete')"
+        "('', True, 'old', 'use rename password remake backup delete')"
     check "and the file beside it is told of by itself" \
         "$(of old.pub 'k["secret"], k["own"], k["name"], k["make"]')" "('unsure', False, 'Old', 'RSA 2048')"
     rm "$S/old.pub"
@@ -146,7 +148,7 @@ list)
         of $file 1; done | sort -u)" none
     printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n' > "$S/broken"
     check "a broken one cannot be used" "$(of broken 'k["state"], k["secret"], k["actions"]')" \
-        "('unusable', 'unread', [])"
+        "('unusable', 'unread', ['close'])"
     echo "not a key" > "$S/theirs"
     check "nor one whose secret file is something else" "$(of theirs.pub 'k["state"], " ".join(k["actions"])')" \
         "('unusable', 'copy export')"
@@ -696,6 +698,13 @@ PY
     : > "$S/.mgem-written-cccc3333"; : > "$S/.mgem-written-dddd4444"
     # A person's own files, by names that are alike.
     for name in .mgem-settings .mgem-written-settings; do echo "my own notes" > "$S/$name"; done
+    # Settings that were being written, as they are now, and with the line that MGEM needs.
+    mkdir "$S/config.d"; echo "Include config.d/*" > "$S/config"; printf 'Port 22\nUser anna\n' > "$S/config.d/more"
+    printf 'Port 22\nUser anna\nIdentityFile x\n' > "$S/.mgem-written-ffff6666"
+    printf 'Include config_mgem\nInclude config.d/*\n' > "$S/.mgem-written-gggg7777"
+    echo '# The computers that a key was chosen for' > "$S/.mgem-written-hhhh8888"
+    echo '{"old": "k", "new": "k2", "beside": []}' > "$S/.mgem-written-iiii9999"
+    touch -d '2 minutes ago' "$S"/.mgem-written-{ffff6666,gggg7777,hhhh8888,iiii9999}
     printf -- '-----BEGIN X' > "$S/.mgem-aaaa1111"
     touch -d '2 minutes ago' "$S"/.mgem-written-{aaaa1111,dddd4444,eeee5555,settings} "$S"/.mgem-{settings,aaaa1111} \
         "$S/u/.mgem-written-bbbb2222"
@@ -794,7 +803,7 @@ def look():
             print("free")
         except BlockingIOError:
             print("locked")
-keeping.put(ssh.FOLDER + "/held", b"x", True, False, look)
+keeping.put(ssh.FOLDER + "/held", b"x", 0o600, False, look)
 PY
 )" locked
     size="$(stat -c %s "$S/k")"; head -c "$size" /dev/zero > "$S/later"
@@ -1061,5 +1070,310 @@ PY
         "$(print_in "$out/open.pub")"
     # ssh-keygen calls that a wrong password.
     check "is not taken in" "$(take "$out/liar") $(there)" "wrong " ;;
+settings)
+    # ssh knows the home folder of the account and no other.
+    [ ! -e /home/dev/.ssh ] || { echo "FAIL there is a folder already"; exit 1; }
+    ln -s "$S" /home/dev/.ssh; new_ssh_key k Kim; new_ssh_key "my key" Mine
+    named() { ask '" ".join("/".join((c["name"], c["account"], c["address"], c["port"])) for c in a["computers"])' '{"do": "computers"}'; }
+    # Where ssh itself goes for a name, and with what.
+    leads() { ssh -T -G "$1" | awk '/^(user|hostname|port|identitiesonly|identityfile) / { $1 = ""; print }' | paste -sd' ' | tr -s ' '; }
+    use() { act use "${KEY:-k}" "\"name\": \"$1\", \"address\": \"$2\", \"account\": \"$3\"${4:+, $4}"; }
+    check "without settings there are no computers" "$(named)|$(ask 'a["account"]' '{"do": "computers"}')" "|dev"
+    printf '%s\n' 'Host studio *.example.org !no' ' HostName %h.example.org' ' User anna' ' Port 2222' 'Host studio "atelier"' \
+        ' User bo' ' HostName 192.0.2.7' 'Host -oProxyCommand=x a;b' 'Match host atelier exec "touch /tmp/ran"' ' Port 7' \
+        'Host * !atelier' ' User all' 'Include more' > "$S/config"
+    printf 'Host inner\n HostName inner.example.org\nMatch all\n Port 99\n' > "$S/more"
+    check "the computers of the settings are listed with where they lead" "$(named)" \
+        "studio/anna/studio.example.org/2222 atelier/bo/192.0.2.7/99 inner/all/inner.example.org/99"
+    check "as ssh has it" "$(for one in studio inner; do leads $one | cut -d' ' -f2-4; done | paste -sd,)" \
+        "anna studio.example.org 2222,all inner.example.org 99"
+    rm -f /tmp/ran
+    for one in $(seq 300); do echo "Host c$one"; done > "$S/config"
+    check "there is an end to them" "$(ask 'len(a["computers"])' '{"do": "computers"}')" 200
+    # What is typed.
+    printf 'Host atelier\n User bo\n' > "$S/config"
+    aim() { ask 'a.get("problem") or "|".join(a["aim"][w] for w in ("host", "account", "port", "label"))' \
+        "{\"do\": \"aim\", \"id\": \"$(of k 'k["id"]')\", $1}"; }
+    typed() { aim "\"address\": \"$1\", \"account\": \"$2\", \"port\": \"$3\""; }
+    check "a name of the settings is given as it is" "$(aim '"name": "atelier"')" "atelier|||Kim"
+    check "one that is not in them is none" "$(aim '"name": "other"')" unnamed
+    check "an address, an account and a port" "$(typed 192.0.2.7 anna 022) $(typed fe80::1 a.b@c "")" \
+        "192.0.2.7|anna|22|Kim fe80::1|a.b@c|22|Kim"
+    for one in "" -oProxyCommand=x "a b" "a;b" '$(x)' "a/b" "a%b" "a@b" 'x\nHost y' "å" "$(printf 'x%.0s' $(seq 300))"; do
+        check "\"${one:0:20}\" is no address" "$(typed "$one" anna 22) $(use n "$one" anna)" "computer computer"
+    done
+    check "nor is one with a port behind it, which has a word of its own" "$(typed 192.0.2.7:2222 anna 22) $(use n box:22 anna)" "ported ported"
+    for one in "" -lroot "a b" "a;b" '$(x)' "a%u" 'x\nPort 1'; do
+        check "\"$one\" is no account" "$(typed box "$one" 22) $(use n box "$one")" "account account"
+    done
+    for one in 0 65536 -1 1x " 22" 222222; do check "\"$one\" is no port" "$(typed box anna "$one")" port; done
+    for one in "" "*" "a b" "!x" -x "a?" "a,b" 'x\nHost *'; do check "\"$one\" is no name" "$(use "$one" box anna)" hostname; done
+    check "and nothing was written" "$(ls "$S" | grep -c mgem) $(cat "$S/config" | wc -l)" "0 2"
+    # The computer that a key is used for.
+    chmod 644 "$S/config"; before="$(cat "$S/config")"
+    check "the line that this needs is asked about" "$(use box 192.0.2.7 anna) $(ls "$S" | grep -c mgem)" "line 0"
+    check "with a yes it is written" "$(use box 192.0.2.7 anna '"agreed": true')" done
+    check "first in the settings, and all else is as it was" "$(cat "$S/config")" "Include config_mgem
+$before"
+    check "with the rights that it had" "$(stat -c %a "$S/config" "$S/config_mgem" | paste -sd' ')" "644 600"
+    check "ssh takes it so" "$(leads box)" " anna 192.0.2.7 22 yes ~/.ssh/k"
+    check "the key is told with it" "$(of k 'k["hosts"]')" "['box']"
+    check "another one needs no question, and has its port" "$(KEY="my key" use two box.example.org bo '"port": "2222"') $(leads two)" \
+        "done  bo box.example.org 2222 yes ~/.ssh/my key"
+    printf '\n# mine\nHost three two\n User x\n' >> "$S/config_mgem"
+    check "what was said of a computer is said anew, and nothing else is lost" \
+        "$(use box box.example.org cee) $(leads box)$(leads two | cut -d' ' -f2) $(grep -c 'Host box' "$S/config_mgem") $(grep -c 'Host three two' "$S/config_mgem")" \
+        "done  cee box.example.org 22 yes ~/.ssh/kbo 1 1"
+    check "the line is there once" "$(grep -c Include "$S/config")" 1
+    printf 'Host x\nInclude config_mgem\n' > "$S/config"
+    check "one that counts for a single computer is not enough" "$(use box box.example.org cee)" line
+    printf 'User root\nInclude config_mgem\n' > "$S/config"
+    check "nor one after something that would come first" "$(use box box.example.org cee)" line
+    but() { ask 'a["but"]' "{\"do\": \"use\", \"id\": \"$(of k 'k["id"]')\", \"name\": \"$1\", \"address\": \"box.example.org\", \"account\": \"cee\", \"agreed\": true}"; }
+    printf 'Host *\n Port 2222\n' > "$S/config"
+    check "the usual port is written too" "$(but box) $(leads box | cut -d' ' -f4)" "{} 22"
+    printf 'Include first\nInclude config_mgem\n' > "$S/config"; printf 'Port 99\nUser root\nHostName other\n' > "$S/first"
+    check "what a file before it says is told" "$(but box)" "{'address': 'other', 'account': 'root', 'port': '99'}"
+    printf 'Nonsense yes\n' >> "$S/config"
+    check "and that ssh does not take its settings" "$(but box | grep -c 'Bad configuration option: nonsense')" 1
+    chmod 400 "$S/config_mgem"; before="$(md5sum < "$S/config_mgem")"
+    check "MGEM's own file without the right to write stays too" "$(use box other.example.org cee) $(md5sum < "$S/config_mgem")" \
+        "readonly $before"
+    chmod 666 "$S/config_mgem"; rm "$S/first"; echo "Include config_mgem" > "$S/config"
+    check "others cannot write in what MGEM writes, which ssh would not take" \
+        "$(use box other.example.org cee) $(stat -c %a "$S/config_mgem")" "done 644"
+    check "without a folder in memory no key is put anywhere" \
+        "$(XDG_RUNTIME_DIR= aim '"address": "box", "account": "anna", "port": "22"')" placeless
+    rm "$S/config_mgem"; printf 'User x\n' > "$S/config"; chmod 400 "$S/config"; before="$(md5sum < "$S/config")"
+    check "settings without the right to write stay as they are" "$(use box box.example.org cee '"agreed": true') $(md5sum < "$S/config") $(ls "$S" | grep -c mgem)" "readonly $before 0"
+    rm -f "$S/config"
+    printf 'Include config_*\n' > "$S/config"
+    check "one with a pattern is" "$(use box box.example.org cee)" done
+    rm "$S/config" "$S/config_mgem"
+    check "without settings they are made" "$(use box box.example.org cee '"agreed": true') $(leads box | cut -d' ' -f2) $(stat -c %a "$S/config")" "done cee 600"
+    mkdir "$HOME/dotfiles"; mv "$S/config" "$HOME/dotfiles/c"; ln -s "$HOME/dotfiles/c" "$S/config"; echo "Host y" > "$HOME/dotfiles/c"
+    check "settings that are a link stay one" "$(use box box.example.org cee '"agreed": true') $(readlink "$S/config") $(head -n 1 "$HOME/dotfiles/c")" \
+        "done $HOME/dotfiles/c Include config_mgem"
+    # Rights.
+    chmod 644 "$S/k"
+    check "a key that others can read can be closed, and not be put anywhere" "$(of k '" ".join(k["actions"][:2]), "put" in k["actions"]')" "('close use', False)"
+    check "closing it does" "$(act close k) $(stat -c %a "$S/k") $(of k 'k["exposed"], k["actions"][0]')" "done 600 (False, 'put')"
+    chmod 770 "$S"; echo > "$S/authorized_keys"; chmod 666 "$S/authorized_keys"
+    check "a folder where others can write is told" "$(ask 'a["open"]' '{"do": "list"}')" True
+    check "and closed, with what is in it" "$(ask 'a.get("problem", "done")' '{"do": "enclose"}') $(stat -c %a "$S" "$S/authorized_keys" | paste -sd' ') $(ask 'a["open"]' '{"do": "list"}')" \
+        "done 750 644 False" ;;
+rename)
+    [ ! -e /home/dev/.ssh ] || { echo "FAIL there is a folder already"; exit 1; }
+    ln -s "$S" /home/dev/.ssh; new_ssh_key k Kim; new_ssh_key other Other; cp "$S/k.pub" "$S/k-cert.pub"; mkdir "$S/work"
+    cp "$S/other" "$S/work/k"; cp "$S/other.pub" "$S/work/k.pub"
+    what() { ask "$2" "{\"do\": \"renaming\", \"id\": \"$(of "${KEY:-k}" 'k["id"]')\", \"file\": \"$1\"}"; }
+    mark() { what "$1" 'a["mark"]'; }
+    rename() { act rename "${KEY:-k}" "\"file\": \"$1\", \"mark\": \"${2-$(mark "$1")}\""; }
+    lay() { printf '%s\n' '# k' 'Host a' "  IdentityFile   ~/.ssh/k   # k" ' identityfile="%d/.ssh/k.pub"' "IdentityFile $S/k" \
+        'CertificateFile ~/.ssh/k-cert.pub' 'IdentityFile ~/.ssh/work/k' 'IdentityFile ~/.ssh/other' 'IdentityFile ~/.ssh/k%h' 'Match all' 'Include more' > "$S/config"
+        printf 'Host b\r\n\tIdentityFile ~/.ssh/k\r\n' > "$S/more"; }
+    lay; before="$(cat "$S/config")"
+    check "a new name says which files it changes" "$(what new 'a["moves"]')" "[['k', 'new'], ['k.pub', 'new.pub'], ['k-cert.pub', 'new-cert.pub']]"
+    check "and which lines" "$(what new '[(line["file"].split("/")[-1], line["numbers"]) for line in a["lines"]]')" \
+        "[('config', [3]), ('config', [4]), ('config', [5]), ('config', [6]), ('more', [2])]"
+    check "with what they become" "$(what new 'a["lines"][0]["was"] + "|" + a["lines"][0]["becomes"]')" \
+        "IdentityFile   ~/.ssh/k   # k|IdentityFile   ~/.ssh/new   # k"
+    check "asking changes nothing" "$(cat "$S/config" | md5sum) $(ls "$S" | grep -c new)" "$(md5sum <<< "$before") 0"
+    old="$(mark new)"; echo "IdentityFile ~/.ssh/k" >> "$S/config"
+    check "nor does a yes to something else than what it changes now" "$(rename new "$old") $(ls "$S" | grep -c new)" "resettled 0"
+    check "a line that may name it is told, and stays" \
+        "$(what new '[(line["number"], line["line"]) for line in a["doubtful"]], a["usual"]')" \
+        "([(9, 'IdentityFile ~/.ssh/k%h')], False)"
+    lay; secret="$(sum k)"
+    check "it is renamed" "$(rename new) $(there)" "done config more new new-cert.pub new.pub other other.pub work"
+    check "with the lines" "$(cat "$S/config")" "$(printf '%s\n' '# k' 'Host a' "  IdentityFile   ~/.ssh/new   # k" ' identityfile="%d/.ssh/new.pub"' \
+        "IdentityFile $S/new" 'CertificateFile ~/.ssh/new-cert.pub' 'IdentityFile ~/.ssh/work/k' 'IdentityFile ~/.ssh/other' 'IdentityFile ~/.ssh/k%h' 'Match all' 'Include more')"
+    check "and the ends of lines as they were" "$(od -c "$S/more" | grep -o '\\r' | wc -l)$(ssh -T -G b < /dev/null | grep -c 'identityfile ~/.ssh/new$')" 21
+    check "the key is the same" "$(sum new) $(opens new "one word")" "$secret open"
+    KEY=new
+    check "a name with a blank and a sign is written so that ssh takes it" "$(rename "a 50% key") $(ssh -T -G b | grep -c "^identityfile ~/.ssh/a 50% key\$\|^identityfile ~/.ssh/a 50%% key\$")" "done 1"
+    check "and is found by its lines again" "$(of "a 50% key" 'k["hosts"]')" "['a', 'b']"
+    KEY="a 50% key"
+    for one in other config known_hosts config_mgem "a/b" "-x" "" ".x" "x.pub"; do
+        check "\"$one\" is refused" "$(what "$one" 'a.get("problem") is not None')" True
+    done
+    KEY=work/k
+    check "a key in a folder stays in it" "$(rename z) $(ls "$S/work" | paste -sd' ') $(grep -c 'work/z' "$S/config")" "done z z.pub 1"
+    # Links, and a public part of another key.
+    KEY=l; mkdir "$HOME/kept"; new_ssh_key l Lee; mv "$S/l" "$S/l.pub" "$HOME/kept"; ln -s "$HOME/kept/l" "$S/l"; ln -s "$HOME/kept/l.pub" "$S/l.pub"
+    printf 'IdentityFile ~/.ssh/l.pub\nIdentityFile ~/.ssh/l\nIdentityFile %s/kept/l\n' "$HOME" > "$S/config"
+    check "links get the new name, both of them" "$(rename m) $(readlink "$S/m" "$S/m.pub" | xargs -n 1 basename | paste -sd' ') $(ls "$S" | grep -c '^l')" "done l l.pub 0"
+    check "and the lines that name them" "$(cat "$S/config")" "$(printf 'IdentityFile ~/.ssh/m.pub\nIdentityFile ~/.ssh/m\nIdentityFile %s/kept/l' "$HOME")"
+    KEY=p; new_ssh_key p Pia; cp "$S/other.pub" "$S/p.pub"; printf 'IdentityFile ~/.ssh/p.pub\nIdentityFile ~/.ssh/p\n' > "$S/config"
+    check "the public part of another key keeps its name" "$(rename q) $(ls "$S" | grep '^[pq]' | paste -sd' ') $(paste -sd' ' "$S/config")" \
+        "done p.pub q IdentityFile ~/.ssh/p.pub IdentityFile ~/.ssh/q"
+    KEY=q; printf 'IdentityFile ~/.ssh/q.pub\nIdentityFile ~/.ssh/q\n' > "$S/config"
+    check "a line for a public part that is not there stays" "$(rename p2) $(paste -sd' ' "$S/config")" "done IdentityFile ~/.ssh/q.pub IdentityFile ~/.ssh/p2"
+    KEY=p2; ln -s p2 "$S/away"
+    check "a key that a link here leads to is not renamed" "$(what p3 'a["problem"], a["name"]')" "('pointed', 'away')"
+    rm "$S/away"; ln -s "$S/p2" "$HOME/kept/far"; echo "IdentityFile $HOME/kept/far" > "$S/config"
+    check "nor one that the settings name by a link from elsewhere" "$(what p3 'a["problem"]') $(ls "$S" | grep -c p3)" "pointed 0"
+    # What fails half way.
+    rm "$S/config" "$S/more"; new_ssh_key k2 K; echo "IdentityFile ~/.ssh/k2" > "$S/config"; before="$(cd "$S" && md5sum k2 k2.pub config)"
+    fails() { inside "$@" <<'PY'
+real = getattr(os, sys.argv[2])
+count = [0]
+def once(*all, **more):
+    count[0] += 1
+    if count[0] == int(sys.argv[3]):
+        raise OSError(5, "made up")
+    return real(*all, **more)
+pair = next(pair for pair in ssh.everything() if pair.name == "k2")
+told = ssh.renaming(pair.id, "k3")
+setattr(os, sys.argv[2], once)
+try:
+    ssh.rename(pair.id, "k3", told["mark"])
+    print("done")
+except keeping.Refused as error:
+    print(error)
+PY
+    }
+    for one in "link 1" "link 2" "replace 1" "replace 2" "unlink 1" "unlink 2"; do
+        check "when \"$one\" fails all is as before" "$(fails $one) $(ls "$S" | grep -c k3) $(cd "$S" && md5sum k2 k2.pub config) $(leftovers)" "unwritten 0 $before 0"
+    done
+    # What is ended half way, at each call that changes a file, by a signal or outright.
+    ended() { inside "$@" <<'PY' > /dev/null
+import signal
+wanted, how = int(sys.argv[2]), sys.argv[3]
+count = [0]
+def counted(real, after):
+    def call(*all, **more):
+        count[0] += 1
+        here = count[0] == wanted
+        answer = real(*all, **more) if after or not here else None
+        if here and how == "outright":
+            os.kill(os.getpid(), signal.SIGKILL)
+        if here:
+            sys.exit(1)
+        return answer
+    return call
+pair = next(pair for pair in ssh.everything() if pair.name == "k2")
+told = ssh.renaming(pair.id, "k3")
+for name in ("link", "replace", "unlink"):
+    setattr(os, name, counted(getattr(os, name), sys.argv[4] == "after"))
+ssh.rename(pair.id, "k3", told["mark"])
+PY
+    }
+    printf 'Include more\nIdentityFile ~/.ssh/k2\n' > "$S/config"; echo "IdentityFile ~/.ssh/k2.pub" > "$S/more"
+    was="$(cat "$S/k2")"; mkdir "$HOME/before"; cp -a "$S/k2" "$S/k2.pub" "$S/config" "$S/more" "$HOME/before"
+    for how in signal outright; do for when in before after; do
+        found=""
+        # A note, two links, two files of settings, and three files that go.
+        for step in $(seq 8); do
+            rm -f "$S"/k[23] "$S"/k[23].pub; cp -a "$HOME/before/." "$S"
+            ended "$step" "$how" "$when" 2> /dev/null
+            found+="$(ask '" ".join(k["file"] for k in a["keys"] if k["file"][:1] == "k")' '{"do": "list"}') $(
+                cat "$S/config" "$S/more" | grep -o 'k[23].*' | paste -sd' ') $(ls -A "$S" | grep -c '^k[23]\|renaming')|"
+        done
+        first="k3 k3 k3.pub 2|"; [ $when = after ] || first="k2 k2 k2.pub 2|"
+        check "a new name that is ended $how $when any step is given when keys are read next" "$found" \
+            "$first$(printf 'k3 k3 k3.pub 2|%.0s' $(seq 7))"
+    done; done
+    check "and the key is the same" "$(cat "$S/k3")" "$was"
+    # What is begun and cannot be finished.
+    again() { rm -f "$S"/k[23] "$S"/k[23].pub "$S/.mgem-renaming"; cp -a "$HOME/before/." "$S"; ended "$@" 2> /dev/null; }
+    # Why it is not finished, the files, and what the settings name.
+    finished() { ask 'repr(a["unfinished"])' '{"do": "list"}' | tr '\n' ' '
+        { ls -A "$S" | grep '^k[23]\|renaming'; cat "$S/config" "$S/more" | grep -o 'k[23].*'; } | paste -sd' '; }
+    again 4 signal before; chmod 400 "$S/more"
+    check "where the settings cannot be written it is taken back" \
+        "$(ask 'len(a["keys"]) > 0' '{"do": "list"}') $(cat "$S/config" "$S/more" | grep -o 'k[23].*' | paste -sd' ') $(
+            ls -A "$S" | grep '^k[23]\|renaming' | paste -sd' ')" "True k2 k2.pub k2 k2.pub"
+    chmod 600 "$S/more"
+    again 4 signal before; { echo "# mine"; cat "$HOME/before/config"; } > "$S/config"
+    check "settings that were edited since keep that, and get the new name" \
+        "$(ask 'len(a["keys"]) > 0' '{"do": "list"}') $(paste -sd'|' "$S/config")" \
+        "True # mine|Include more|IdentityFile ~/.ssh/k3"
+    again 4 signal before; rm "$S/k2" "$S/k2.pub"; cp "$S/other" "$S/k2"
+    check "another key that got the old name meanwhile stays, and the settings name it" \
+        "$(finished) $(cmp "$S/other" "$S/k2" && echo same)" "'' k2 k3 k3.pub k2 k2.pub same"
+    again 2 signal before; cp "$S/k2" "$HOME/anew"; rm "$S/k2"; mv "$HOME/anew" "$S/k2"
+    check "a file that was written anew since gets the name that the settings get" "$(finished)" "'' k3 k3.pub k3 k3.pub"
+    again 2 signal before; rm "$S/k2" "$S/k2.pub"
+    check "where the key was deleted since the settings stay" "$(finished)" "'' k2 k2.pub"
+    again 8 signal before
+    check "a name that was given is not taken back by what is written in the file since" \
+        "$(cp "$S/k3" "$HOME/anew"; rm "$S/k3"; mv "$HOME/anew" "$S/k3"; finished)" "'' k3 k3.pub k3 k3.pub"
+    # Notes of others, or that say something else.
+    note() { rm -rf "$S/.mgem-renaming"; echo "$1" > "$S/.mgem-renaming"; }
+    good='{"old": "k2", "new": "k3", "beside": [".pub"]}'
+    fresh() { rm -rf "$S"/k[23] "$S"/k[23].pub "$S/.mgem-renaming"; cp -a "$HOME/before/." "$S"; }
+    untouched="k2 k2.pub k2 k2.pub"
+    fresh; note "$good"; chmod 777 "$S"
+    check "where others can write in the folder a note is not followed" "$(finished)" "'halfway' .mgem-renaming $untouched"
+    check "and that is told of a new name too" "$(KEY=k2 rename k4)" halfway
+    chmod 700 "$S"; check "but is when that is closed" "$(finished)" "'' k3 k3.pub k3 k3.pub"
+    bad() { # what, and what the note is made with
+        fresh; rm -f "$HOME/.profile"; echo "# mine" > "$HOME/.profile"; : > "$S/authorized_keys"; "${@:2}"
+        check "$1" "$(finished) $(cat "$HOME/.profile") $(ls "$S/authorized_keys")" \
+            "'unfinished' .mgem-renaming $untouched # mine $S/authorized_keys"
+    }
+    linked() { echo "$good" > "$HOME/note"; ln -s "$HOME/note" "$S/.mgem-renaming"; }
+    twice() { rm -f "$HOME/note"; note "$good"; ln "$S/.mgem-renaming" "$HOME/note"; }
+    free_to_write() { note "$good"; chmod 666 "$S/.mgem-renaming"; }
+    bad "a note that is a link is not followed" linked
+    bad "nor one that has another name too" twice
+    bad "nor one that others can write" free_to_write
+    bad "nor a pipe, which is not waited for" mkfifo "$S/.mgem-renaming"
+    bad "nor a folder" mkdir "$S/.mgem-renaming"
+    held_open() { mkfifo "$S/.mgem-renaming"; exec 9<> "$S/.mgem-renaming"; }
+    bad "nor one that somebody could still write to" held_open; exec 9>&-
+    bad "nor one with more brackets than can be read" note "$(printf '[%.0s' $(seq 200000))"
+    bad "nor a very long one" note "$good$(printf ' %.0s' $(seq 30000))x"
+    bad "nor one with lines of its own" \
+        note "{\"moves\": [[\"k2\", \"k9\", 1]], \"lines\": [[\"$HOME/.profile\", 2, \"\", \"id\"]]}"
+    while IFS='|' read -r old new beside; do
+        bad "nor from $old to $new with $beside" note "{\"old\": \"$old\", \"new\": \"$new\", \"beside\": $beside}"
+    done <<'END'
+authorized_keys|k9|[]
+config|k9|[]
+k2|known_hosts|[]
+k2|../k9|[]
+../k2|../k9|[]
+work/../k2|work/../k9|[]
+/k2|/k9|[]
+.|k9|[]
+k2|work/k9|[]
+k2||[]
+k2|k2|[]
+k2|k9.pub|[]
+k2|k9|["/../../.profile"]
+k2|k9|7
+END
+    check "what stands in the way of a new name is told" "$(KEY=k2 rename k4)" unfinished
+    # Another account's. Only root can give a file away, so what is asked of it is made up.
+    fresh; note "$good"
+    check "nor is one of another account" "$(inside <<'PY'
+real = os.fstat
+class Other:
+    def __init__(self, facts):
+        self.facts = facts
+    st_uid = property(lambda self: self.facts.st_uid + 1)
+    def __getattr__(self, name):
+        return getattr(self.facts, name)
+import sshrename
+os.fstat = lambda number: Other(real(number))
+print(sshrename.settle())
+PY
+) $(ls "$S/k2")" "unfinished $S/k2"
+    rm -f "$S/.mgem-renaming" "$S/authorized_keys"
+    # Names that are written in other ways.
+    rm -f "$S"/k[23] "$S"/k[23].pub "$S/more"; KEY=dev; new_ssh_key dev Dev; new_ssh_key id_ed25519 Usual
+    printf '%s\n' 'IdentityFile ~dev/.ssh/dev' 'IdentityFile ~/.ssh/%u' 'IdentityFile ${HOME}/.ssh/%%u' > "$S/config"
+    check "the home folder by the name of its account is known, and what ssh fills in is told" \
+        "$(what d2 '[line["becomes"] for line in a["lines"]], [line["line"] for line in a["doubtful"]]')" \
+        "(['IdentityFile ~dev/.ssh/d2'], ['IdentityFile ~/.ssh/%u'])"
+    check "that ssh does not try the key by itself any more is told" \
+        "$(KEY=id_ed25519 what mine 'a["usual"]') $(KEY=id_ed25519 what id_rsa 'a["usual"]')" "True False"
+    { echo "Include large"; } > "$S/config"; printf '# %01000d\n' $(seq 1100) > "$S/large"
+    check "where a file of the settings is too large nothing is renamed" \
+        "$(what d2 'a["problem"]') $(ls "$S" | grep -c '^d2')" "unsearched 0"
+    rm "$S/large"; for n in $(seq 60); do echo "Port 22" > "$S/many_$n"; done; echo "Include many_*" > "$S/config"
+    check "nor where they are too many" "$(what d2 'a["problem"]')" unsearched ;;
 esac
 exit "$failed"

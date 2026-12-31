@@ -26,6 +26,9 @@ ListWindow {
     // What can be done without a key, each with its kind of key, such as "gpg:make".
     property var free: []
     property bool known: false
+    // Whether others can change files in ~/.ssh.
+    property bool openFolder: false
+    readonly property bool warned: view === "keys" && (chosen ? chosen.exposed ?? false : openFolder && !chosenFree)
     // The key that the actions are for.
     property var subject: null
     // The keys that were found, and where: a server or a file.
@@ -35,12 +38,12 @@ ListWindow {
     property string person
     // Keys that were taken in with a secret part, and are still to be asked about, one after the other.
     property var unasked: []
-    readonly property bool askable: unasked.length > 0 && !busy && !sure.visible && !leaving
+    readonly property bool askable: unasked.length > 0 && !busy && !sure.visible && !leaving && !steps.active
     // How often something was done or read, by which an older look at the keys is told.
     property int turns: 0
     // Whether a question or a window for a file is open over this one.
     readonly property bool covered: sure.visible || deleting.visible || replacing.visible || second.visible
-        || taking.visible || offer.visible || opening.visible || saving.visible
+        || taking.visible || offer.visible || opening.visible || saving.visible || steps.covered
     // What was done last and what comes after it, and why something was not done.
     property string note
     property string trouble
@@ -108,13 +111,14 @@ ListWindow {
         now = Date.now() / 1000;
         const before = keys.find(key => key.id === value);
         keys = Rules.sorted([].concat(...read.map(([_, answer]) => answer.keys)), now);
-        free = [].concat(...read.map(([kind, answer]) => answer.actions.map(action => kind + ":" + action)))
-            .filter(action => action in Actions.free);
+        const offered = [].concat(...read.map(([kind, answer]) => answer.actions.map(action => kind + ":" + action)));
+        free = Object.keys(Actions.free).filter(action => offered.includes(action));
+        openFolder = read.some(([_, answer]) => answer.open);
         known = true;
         show("keys", (Rules.sameKey(before, keys) ?? keys.find(key => key.id === value))?.id ?? "");
         note = words;
-        trouble = answers.filter(([_, answer]) => answer.problem)
-            .map(([_, answer]) => Rules.refusal(answer.problem))[0] ?? "";
+        trouble = answers.filter(([_, answer]) => answer.problem || answer.unfinished)
+            .map(([_, answer]) => Rules.refusal(answer.problem || answer.unfinished))[0] ?? "";
         then?.();
     }
 
@@ -122,7 +126,8 @@ ListWindow {
     // the choice and the place in the list stay. The scripts that do things are left alone meanwhile.
     function look() {
         const kinds = Object.keys(watchers), answers = {};
-        if (!known || busy || covered || leaving || view === "found" || kinds.some(kind => watchers[kind].busy))
+        if (!known || busy || covered || leaving || steps.active || view === "found"
+                || kinds.some(kind => watchers[kind].busy))
             return;
         const since = turns;
         for (const kind of kinds)
@@ -135,8 +140,9 @@ ListWindow {
 
     // Shows what was found by looking. Of a kind that could not be read, the keys stay as they were.
     function freshen(answers: var) {
-        if (busy || covered || view === "found")
+        if (busy || covered || steps.active || view === "found")
             return;
+        openFolder = Object.values(answers).some(answer => answer.open);
         const fresh = Rules.sorted([].concat(...Object.entries(answers).map(([kind, answer]) =>
             answer.problem ? keys.filter(key => key.kind === kind) : answer.keys)), now);
         if (JSON.stringify(fresh) === JSON.stringify(keys))
@@ -153,7 +159,7 @@ ListWindow {
             }
             subject = still;
             if (!still.actions.includes(panel.chosen))
-                panel.chosen = still.actions[0];
+                panel.chosen = Actions.possible(still)[0] ?? "";
         } else if (chosen) {
             const still = Rules.sameKey(chosen, fresh);
             if (still?.id !== chosen.id) {
@@ -198,6 +204,8 @@ ListWindow {
         offer.next = "";
         if (action === "delete")
             deleting.about(key);
+        else if (Actions.about(action, key).steps)
+            steps.begin(action, key);
         else if (Actions.question(action, key, serverName, keys) !== "")
             sure.about(action, key, false);
         else
@@ -236,7 +244,7 @@ ListWindow {
     signal left
 
     property bool leaving: false
-    readonly property bool resting: ![gpgKeeper, sshKeeper, gpgWatch, sshWatch].some(one => one.running)
+    readonly property bool resting: ![gpgKeeper, sshKeeper, gpgWatch, sshWatch, steps].some(one => one.running)
 
     /*! Closes the window, and ends what is being done in a way that lets it clean up. */
     function leave() {
@@ -250,6 +258,7 @@ ListWindow {
         }
         for (const keeper of [...Object.values(keepers), ...Object.values(watchers)])
             keeper.stop();
+        steps.stop();
         patience.start();
     }
 
@@ -327,7 +336,19 @@ ListWindow {
         });
     }
 
+    // Keeps others from a key, or from the folder of the keys.
+    function shut(request: var, words: string) {
+        ask("ssh", request, () => read(request.id ?? "", words, null));
+    }
+
     function back(): bool {
+        if (steps.active) {
+            if (busy)
+                sshKeeper.stop();
+            else
+                steps.back();
+            return true;
+        }
         if (panel.endSearch())
             return true;
         if (busy && known) {
@@ -399,24 +420,27 @@ ListWindow {
         if (view === "actions")
             return [back, { id: "do", primary: true, off: chosenAction === null,
                 name: chosenAction && (Actions.question(panel.chosen, subject, serverName, keys) !== ""
-                        || chosenAction.file) || panel.chosen === "delete" ? qsTr("Go on...")
+                        || chosenAction.file || chosenAction.steps) || panel.chosen === "delete" ? qsTr("Go on...")
                     : qsTr("Do it") }];
         if (view === "found")
             return [back, { id: "take", primary: true, off: chosen === null,
                 name: place === "" && found.length > 1 ? qsTr("Take in all") : qsTr("Take in") }];
         if (chosenFree?.button)
             return [{ id: "look", name: chosenFree.button, primary: true }];
-        if (!chosen?.actions.length)
-            return [];
+        const shut = warned && (!chosen || chosen.actions.includes("close"))
+            ? [{ id: chosen ? "close" : "enclose", name: qsTr("Close to others"), primary: !chosen }] : [];
+        if (!chosen || Actions.possible(chosen).length === 0)
+            return shut;
         // A key with a secret part that was not said to be one's own waits for that before all else.
         const unsaid = chosen.actions.includes("own");
         const choose = { id: "choose", name: qsTr("What to do..."), primary: !unsaid };
-        return unsaid ? [choose, { id: "own", name: Actions.about("own", chosen).name, primary: true }] : [choose];
+        return unsaid ? [choose, { id: "own", name: Actions.about("own", chosen).name, primary: true }]
+            : [...shut, choose];
     }
 
     title: qsTr("Keys")
     implicitWidth: Theme.fontSize * 46
-    implicitHeight: Theme.fontSize * 41
+    implicitHeight: Theme.fontSize * 46
     Component.onCompleted: read("", "", null)
 
     Keeper { id: gpgKeeper; script: "gpg.py" }
@@ -426,6 +450,26 @@ ListWindow {
 
     // What changed meanwhile shows when the window is come back to.
     Item { Window.onActiveChanged: if (Window.active) win.look() }
+
+    flickable: steps.active ? steps.shown : panel
+
+    SshSteps {
+        id: steps
+        anchors.fill: parent
+        window: win
+        pixels: win.pixels
+        busy: win.busy
+        ask: (request, then) => {
+            win.turns++;
+            sshKeeper.ask(request, then);
+        }
+        onFinished: (id, words) => {
+            win.panel.takeFocus();
+            if (id !== "")
+                win.read(id, words, null);
+        }
+        onExporting: win.begin("export", win.subject)
+    }
 
     FilePicker {
         parentWindow: win
@@ -546,29 +590,32 @@ ListWindow {
     }
 
     panel {
+        visible: !steps.active
+        enabled: !steps.active
         wordLines: 5
         // While the file of a key is named there is room for the folders, the box and the buttons without these.
         label: view === "keys" && step !== "file" ? qsTr("Reminder") : ""
         on: settings.values.keyReminder
-        searchable: view === "keys" && step !== "file"
+        searchable: view === "keys" && step !== "file" && !steps.active
         lines: view === "actions" ? [{ name: qsTr("Key"), detail: Rules.wholeName(subject) }]
             : view === "found" ? [{ name: place === "" ? qsTr("In the file") : qsTr("At the server"),
                 detail: place === "" ? qsTr("Keys: %1").arg(found.length) : place }]
             : pressing.length > 0 ? [{ name: qsTr("Ending"),
                 detail: qsTr("Your keys to renew: %1").arg(pressing.length) }] : []
-        items: view === "actions" ? subject.actions.filter(action => Actions.about(action, subject))
+        items: view === "actions" ? Actions.possible(subject)
                 .map(action => ({ name: Actions.about(action, subject).name, value: action, marked: false }))
             : view === "found" ? found.map(key => keyItem(key, Rules.foundAs(key)))
             : keys.map(key => keyItem(key, Rules.detail(key, now, date)))
         deeds: view === "keys" ? free.map(action => ({ name: Actions.free[action].name, value: action, marked: false })) : []
         empty: known ? "" : trouble || qsTr("Reading...")
-        wrong: !busy && trouble !== ""
+        wrong: !busy && (trouble !== "" || note === "" && step === "" && warned)
         words: busy ? (known ? qsTr("Working... If a password is needed, a window asks for it.") : "")
             : trouble || note || (questions[step]?.words
                 ?? (chosenAction ? Actions.sentence(panel.chosen, subject, serverName, keys)
             : chosenFree ? chosenFree.says
             : chosen ? Rules.facts(chosen, now, date)
             : view === "actions" ? Rules.facts(subject, now, date)
+            : warned ? qsTr("Others on this computer can change files in ~/.ssh, and so decide who logs in as you.")
             : known ? qsTr("Your GPG keys, those of others that you have taken in, and the SSH keys in ~/.ssh. With " +
                 "the reminder on, the session tells you a month before one of yours ends.") : ""))
         asked: questions[step]?.asked ?? ""
@@ -589,7 +636,14 @@ ListWindow {
                 back();
             } else if (id === "choose") {
                 subject = chosen;
-                show("actions", subject.actions[0]);
+                show("actions", Actions.possible(subject)[0]);
+            } else if (id === "close") {
+                shut({ do: "close", id: chosen.id }, qsTr("Nobody else can read the file of the key now. If " +
+                    "somebody may have done so, renew it."));
+            } else if (id === "enclose") {
+                shut({ do: "enclose" }, qsTr("Nobody else can change files in ~/.ssh now."));
+            } else if (id === "look" && panel.chosen === "ssh:admit") {
+                steps.admit();
             } else if (id === "own") {
                 begin(id, chosen);
             } else if (id === "do") {

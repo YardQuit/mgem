@@ -150,8 +150,6 @@ function warnings(key) {
     return [
         key.weak ? qsTr("Its kind is weak: make a new one to take its place.") : "",
         key.locked === false ? qsTr("It has no password, so whoever gets the file can use it.") : "",
-        key.exposed ? qsTr("Others on this computer can read its file, and ssh does not use it. A new password mends " +
-            "that.") : "",
         key.crowded ? qsTr("Its file has more in it than one key, so it is not changed, saved or deleted here.") : "",
         key.mismatched ? qsTr("The public file beside it is that of another key.") : "",
         key.linked ? qsTr("Its file is a link to another place.") : ""
@@ -172,6 +170,9 @@ function unfound(key) {
 
 /** Returns what is told of an SSH key that is chosen. */
 function sshFacts(key, date) {
+    if (key.exposed)
+        return qsTr("Others on this computer can read the file of this key, so ssh does not use it.") + "\n"
+            + shown(key.fingerprint);
     const found = "known" in key, make = shown(key.make);
     return [
         [make === "" ? "" : key.certificate ? fill(qsTr("Certificate for %1."), make) : make + ".",
@@ -393,10 +394,24 @@ const problems = {
         "another name or folder."),
     untold: qsTr("The settings of SSH, or a file that they include, are too large to be read here or cannot be, so " +
         "it is not known what they read. No key goes into a folder below ~/.ssh."),
+    computer: qsTr("That is no address of a computer, such as 192.168.1.30 or box.example.org."),
+    account: qsTr("That is no name of an account. It has letters, digits and . _ - only."),
+    ported: qsTr("The port does not stand behind the address. Go back, and type it in its own place."),
+    port: qsTr("A port is a number from 1 to 65535. It is 22 where nobody has chosen another."),
+    hostname: qsTr("A name for a computer has letters, digits and . _ - only."),
+    unnamed: qsTr("The settings of SSH do not have that computer any more."),
+    unsearched: qsTr("The settings of SSH, or a file that they include, cannot be read here or are too large or too " +
+        "many. They may name the key, so nothing was renamed."),
+    halfway: qsTr("A new name for a key was begun and is not finished, as others can change files in ~/.ssh. " +
+        "Choose no key, and press \"Close to others\"."),
+    unfinished: qsTr("A new name for a key was begun and can be neither finished nor taken back. Look which name the " +
+        "key has in ~/.ssh and in ~/.ssh/config, and then delete ~/.ssh/.mgem-renaming."),
+    resettled: qsTr("The settings of SSH have changed meanwhile, so nothing was renamed. Try again."),
     keyless: qsTr("There is no key in that file."),
     many: qsTr("There are too many keys in that file."),
     unimported: qsTr("It could not be taken in. A key without a name is not."),
     unwritten: qsTr("It could not be saved there."),
+    readonly: qsTr("The settings of SSH have no right to be written, so nothing was changed."),
     unclear: qsTr("Type a whole address, or a whole fingerprint of 40 digits and letters."),
     server: qsTr("The setting keyServer is no address of a key server."),
     offline: qsTr("The server could not be reached."),
@@ -409,5 +424,8 @@ const problems = {
 function refusal(problem, more) {
     if (problem === "present" && more?.name)
         return fill(qsTr("That key is here already, as %1."), brief(more.name));
+    if (problem === "pointed")
+        return fill(qsTr("%1 is a link to this key and would lead to nothing, so nothing is renamed."),
+            brief(more?.name));
     return problems[problem] ?? problems.failed;
 }

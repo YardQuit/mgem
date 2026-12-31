@@ -13,7 +13,9 @@ import base64
 import contextlib
 import fcntl
 import hashlib
+import json
 import os
+import pwd
 import re
 import stat
 import sys
@@ -25,18 +27,21 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "../Files")]
 sys.dont_write_bytecode = True
 import sandbox  # noqa: E402
-from keeping import (LONG_PATIENCE, SSH_FOLDER as FOLDER, WRITTEN, Refused, clear, confirm, ending, plain,  # noqa: E402
-                     read, rewrite, run, save, seen, serve, shortened, typed, vacant, workplace)
+import sshrename  # noqa: E402
+from keeping import (LONG_PATIENCE, SSH_FOLDER as FOLDER, WRITTEN, Refused, clear, confirm, ending,  # noqa: E402
+                     held_folder, memory, plain, read, rewrite, run, save, seen, serve, shortened, typed, vacant,
+                     workplace)
 from pinentry import ask  # noqa: E402
 from sshkey import KEYGEN, MOST_KEY, SECRET, Public, examined, lent, opened, public, tool  # noqa: E402
-from sshplaces import admitted, hosts, settings_read  # noqa: E402
+from sshplaces import (ACCOUNT, ADDRESS, NAME, admitted, computers, hosts, quoted, settings,  # noqa: E402
+                       settings_read, ways)
+from sshrename import unfit  # noqa: E402
+from sshsettings import BEGINNING, INCLUDE, OURS, doubtful, in_the_way, renamed, use_for  # noqa: E402
 
 ADD = "/usr/bin/ssh-add"
 # Files that are looked at, how deep in folders below ~/.ssh, letters of a name, and names that are tried for a new
 # file.
 MOST_FILES, MOST_DEPTH, MOST_LABEL, MOST_TRIES = 1000, 3, 100, 100
-# In bytes, so that a file system takes the name of a certificate for it too.
-MOST_NAME = 100
 # Folders that are offered for a new key.
 MOST_OFFERED = 8
 # The files that ssh tries without being told of them.
@@ -47,14 +52,10 @@ AGENT_PATIENCE = 10
 MOST_TOLD = 2 * MOST_KEY
 TOLD = {"make": r"[A-Za-z0-9 -]{0,40}", "print": r"(SHA256:[A-Za-z0-9+/]{43})?"}
 TRIES = ("", "That was not the password. Try again.", "That was not the password. This is the last try.")
-# Names in the folder that ssh gives a meaning, which no key is to get.
-RESERVED = {"config", "authorized_keys", "authorized_keys2", "known_hosts", "known_hosts2", "rc", "environment",
-            "allowed_signers", "authorized_principals", "revoked_keys", "ssh_config", "sshd_config", "ssh_known_hosts",
-            "ssh_known_hosts2"}
 # A file that a key was written to before it got its name, and how old it is when nothing writes it any more.
 LEFTOVER, LEFT_AFTER = re.compile(re.escape(WRITTEN) + r"[a-z0-9_]{8}"), 60
-# How the text of a key begins, a secret or a public one.
-KEY_BEGINS = (b"-----BEGIN", b"ssh-", b"ecdsa-", b"sk-")
+# How the text of a key begins, a secret or a public one, and bytes of a file that are compared with such a beginning.
+KEY_BEGINS, MOST_BEGINNING = (b"-----BEGIN", b"ssh-", b"ecdsa-", b"sk-"), 16
 # What is done to a file as a whole, so that all else in it would be lost or kept without a word.
 WHOLE = ("password", "backup", "delete")
 # The bytes of the file that was looked at last, and what was told of it, by its id.
@@ -205,13 +206,18 @@ class Pair:
         ours = self.secret == "here"
         told = typed(shortened(self.label), self.about["print"])
         possible = {
+            "close": self.exposed,
+            # ssh takes the public file beside a key for its own, and no key that others can read.
+            "put": ours and self.public and not self.exposed and not self.mismatched and self.named,
+            "use": ours and self.named,
+            "rename": ours,
             "copy": self.public,
             "export": self.public,
             "load": ours and agent and agent.keys is not None and not agent.has(self) and not self.exposed,
             "unload": agent and agent.has(self) and not agent.keeps and not self.certificate
             and self.secret != "card",
-            "remake": ours,
             "password": ours,
+            "remake": ours,
             "backup": ours,
             "delete": told and not self.certificate and self.secret in ("here", "none", "unsure")}
         return [action for action, can in possible.items() if can and (self.alone or action not in WHOLE)]
@@ -219,17 +225,20 @@ class Pair:
     def setting(self, agent, places):
         """Returns the line that the settings of SSH need for ssh to find the secret part, or nothing when it does so
         by itself, has been told, or ssh-agent has the key."""
-        path = os.path.realpath(self.path)
-        usual = self.name in USUAL
-        if self.secret not in ("here", "card") or usual or path in places or agent and agent.has(self):
+        if self.secret not in ("here", "card") or self.name in USUAL or os.path.realpath(self.path) in places \
+                or agent and agent.has(self) or not self.named:
             return ""
+        return "IdentityFile " + self.named
+
+    @property
+    def named(self):
+        """Its file as the settings of SSH name it, or nothing when they cannot."""
         # A sign of percent stands for itself only when doubled, and no path can have a quote. ssh fills in "${...}",
         # and takes a backslash for more than itself.
         name = self.name.replace("%", "%%")
         if '"' in name or "\\" in name or "${" in name or name != seen(name):
             return ""
-        line = "~/.ssh/" + name
-        return "IdentityFile " + (f'"{line}"' if set(line) & set(" #'=\\") else line)
+        return quoted("~/.ssh/" + name)
 
     def described(self, agent=None, places=None, may=()):
         """Returns what the answers tell of it, by the Agent, the hosts for each file, and the keys that may log in."""
@@ -403,25 +412,16 @@ def twins(pair, pairs):
             and one.public.blob == pair.public.blob and os.path.realpath(one.path) != os.path.realpath(pair.path)]
 
 
-def ways(path):
-    """Returns the places that a link leads through, with where it ends and without where it begins."""
-    places = []
-    while os.path.islink(path) and len(places) < 40:
-        path = os.path.join(os.path.dirname(path), os.readlink(path))
-        path = os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
-        places.append(path)
-    return places
-
-
 def show_all():
-    """Answers "list"."""
+    """Answers "list". "unfinished" says why a new name that was begun for a key is not finished, as finish() does."""
+    unfinished = sshrename.settle()
     pairs, agent, places, may = everything(), Agent(), hosts(FOLDER), admitted(FOLDER)
     root = os.path.realpath(FOLDER)
     led = {pair.name: ways(pair.path) for pair in pairs if pair.linked}
     return {"keys": [{**pair.described(agent, places, may), "shared": [one.id for one in twins(pair, pairs)],
                       "links": [shortened(name) for name, way in led.items() if os.path.join(root, pair.name) in way]}
                      for pair in pairs],
-            "actions": ["make", "look"]}
+            "actions": ["admit", "make", "look"], "open": bool(open_to_others()), "unfinished": unfinished}
 
 
 def unlocking(data, name, locked):
@@ -476,21 +476,6 @@ def free_name(kind, label, folder=""):
     raise Refused(held_back or "unwritten")
 
 
-def unfit(file):
-    """Returns why a new key's file cannot have a name, whatever is there, or nothing."""
-    # The letters come before the length, as not all of them can be counted in bytes.
-    for problem, holds in (("slash", lambda: "/" in file), ("leading", lambda: file.startswith((".", "-"))),
-                           ("control", lambda: file != seen(file)), ("odd", lambda: "\\" in file or "${" in file),
-                           ("long", lambda: len(file.encode()) > MOST_NAME),
-                           ("certname", lambda: file.endswith(("-cert", "-cert.pub"))),
-                           ("pubname", lambda: file.endswith(".pub")),
-                           # ssh-keygen writes NAME.old anew.
-                           ("reserved", lambda: file in RESERVED or file.endswith(".old"))):
-        if holds():
-            return problem
-    return ""
-
-
 def chosen_name(folder, file):
     """Returns the name in ~/.ssh for a new key, from a folder and a file's name that somebody chose."""
     if folder not in tree()[1]:
@@ -517,29 +502,6 @@ def lone(key, pairs):
     read_as_settings = unwelcome()
     return next((stem for stem in stems if not unfit(os.path.basename(stem)) and not read_as_settings(stem)
                  and not os.path.lexists(os.path.join(FOLDER, stem))), None)
-
-
-@contextlib.contextmanager
-def held_folder(name):
-    """Opens a folder below ~/.ssh, or that one, with no link on the way, and yields a path to it that keeps to what was
-    opened, whatever gets its name afterwards."""
-    how = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
-    try:
-        hold = os.open(FOLDER, how)
-        try:
-            for part in filter(None, name.split("/")):
-                below = os.open(part, how | os.O_NOFOLLOW, dir_fd=hold)
-                os.close(hold)
-                hold = below
-        except OSError:
-            os.close(hold)
-            raise
-    except OSError as error:
-        raise Refused("nofolder") from error
-    try:
-        yield f"/proc/self/fd/{hold}"
-    finally:
-        os.close(hold)
 
 
 def place(data, line, label, beside=None, folder="", name=""):
@@ -794,10 +756,144 @@ def delete(id, typed):
     return {"stays": stays}
 
 
+def me():
+    """Returns the name of the person's account."""
+    return pwd.getpwuid(os.getuid()).pw_name
+
+
+def show_computers():
+    """Answers "computers"."""
+    return {"computers": computers(FOLDER), "account": me()}
+
+
+def aim(id, name="", address="", account="", port=""):
+    """Answers "aim". What was typed is looked at here, and in ssh as well."""
+    pair = chosen(id, "put")
+    # mgem-put-key works there.
+    memory()
+    if name:
+        if not any(one["name"] == name for one in computers(FOLDER)):
+            raise Refused("unnamed")
+        account = port = ""
+    else:
+        account, port = checked(address, account, port or "22")
+    return {"aim": {"key": pair.path, "line": pair.public.line, "print": pair.about["print"],
+                    "label": shortened(pair.label), "name": name or address, "host": name or address,
+                    "account": account, "port": port}}
+
+
+def checked(address, account, port):
+    """Returns the account and the port, once these are seen to be an address, an account and a port."""
+    if re.fullmatch("[^:]+:[0-9]+", address):
+        raise Refused("ported")
+    if not ADDRESS.fullmatch(address):
+        raise Refused("computer")
+    if not ACCOUNT.fullmatch(account):
+        raise Refused("account")
+    if not re.fullmatch("[0-9]{1,5}", port) or not 0 < int(port) < 65536:
+        raise Refused("port")
+    return account, str(int(port))
+
+
+def use(id, name, address, account, port="", agreed=False):
+    """Answers "use", with what ssh does otherwise after all, as "but"."""
+    pair = chosen(id, "use")
+    if not NAME.fullmatch(name):
+        raise Refused("hostname")
+    account, port = checked(address, account, port or "22")
+    use_for(FOLDER, name, address, account, port, pair.named, agreed)
+    return {"but": in_the_way(FOLDER, name, address, account, port, pair.path)}
+
+
+def intended(id, file):
+    """Returns the Pair, the new name of each of its files by the old one, and the lines of the settings that change, as
+    renamed() has them, for a new name of its file."""
+    pair = chosen(id, "rename")
+    name = chosen_name(os.path.dirname(pair.name), file)
+    # A public file that belongs to another key keeps its name. Any other goes along, also a link.
+    beside = [end for end in sshrename.BESIDE if end != ".pub" or not pair.mismatched]
+    moves = {pair.name + end: name + end for end in ("", *beside)
+             if os.path.lexists(os.path.join(FOLDER, pair.name + end))}
+    places = {os.path.join(os.path.realpath(FOLDER), old) for old in moves}
+    for link in names():
+        if places.intersection(ways(os.path.join(FOLDER, link))):
+            raise Refused("pointed", name=shortened(seen(link)))
+    return pair, moves, renamed(FOLDER, moves)
+
+
+def marked(moves, changes):
+    """Returns what tells whether a new name still changes the same."""
+    return hashlib.sha256(json.dumps([moves, changes]).encode()).hexdigest()
+
+
+def renaming(id, file):
+    """Answers "renaming"."""
+    pair, moves, changes = intended(id, file)
+    alike = {}
+    for path, number, was, becomes in changes:
+        alike.setdefault((path, was.strip(), becomes.strip()), []).append(number)
+    shown = lambda path: shortened(seen(re.sub("^" + re.escape(os.path.expanduser("~/")), "~/", path)))
+    return {"moves": [[shortened(seen(one)) for one in move] for move in moves.items()], "mark": marked(moves, changes),
+            "lines": [{"file": shown(path), "numbers": numbers, "was": shortened(seen(was)),
+                       "becomes": shortened(seen(becomes))} for (path, was, becomes), numbers in alike.items()],
+            "doubtful": [{"file": shown(path), "number": number, "line": shortened(seen(line))}
+                         for path, number, line in doubtful(FOLDER, moves)],
+            "usual": pair.name in USUAL and moves[pair.name] not in USUAL}
+
+
+def rename(id, file, mark):
+    """Answers "rename"."""
+    with sshrename.alone():
+        if why := sshrename.finish():
+            raise Refused(why)
+        pair, moves, changes = intended(id, file)
+        if marked(moves, changes) != mark:
+            raise Refused("resettled")
+        sshrename.rename(moves, changes)
+    return placed(moves[pair.name])
+
+
+def close(id):
+    """Answers "close"."""
+    os.chmod(chosen(id, "close").path, 0o600)
+    return {}
+
+
+def open_to_others():
+    """Returns the folders and files in ~/.ssh by which others here could decide who logs in, or with what, as they can
+    write there."""
+    places = [os.path.join(FOLDER, name) for name in (*tree()[1], "config", OURS, "authorized_keys",
+                                                      "authorized_keys2")]
+    found = []
+    for path in places:
+        with contextlib.suppress(OSError):
+            if os.stat(path).st_mode & 0o022:
+                found.append(path)
+    return found
+
+
+def enclose():
+    """Answers "enclose"."""
+    for path in open_to_others():
+        os.chmod(path, stat.S_IMODE(os.stat(path).st_mode) & ~0o022)
+    return {}
+
+
+def beginnings():
+    """Returns how the files begin that the scripts write in ~/.ssh: a key, settings of MGEM's own, a note of
+    sshrename.py, and settings of the person, which begin as they do now."""
+    found = {*KEY_BEGINS, BEGINNING.encode(), INCLUDE, sshrename.NOTE_BEGINS}
+    for path in {path for _, path, *_ in settings(FOLDER)}:
+        with contextlib.suppress(Refused):
+            found.add(read(path))
+    return tuple(one[:MOST_BEGINNING] for one in found if one)
+
+
 def sweep():
     """Takes away the files that a script that was killed has left in ~/.ssh, with what it was writing. It is deleted
-    only when it has the name of one, is the person's own, and is empty or begins as a key does."""
+    only when it has the name of one, is the person's own, and is empty or begins as one of beginnings()."""
     with contextlib.suppress(Refused):
+        ours = beginnings()
         for name in names():
             if not LEFTOVER.fullmatch(os.path.basename(name)):
                 continue
@@ -810,8 +906,8 @@ def sweep():
                     if not stat.S_ISREG(facts.st_mode) or facts.st_uid != os.getuid() \
                             or time.time() - facts.st_mtime <= LEFT_AFTER:
                         continue
-                    begins = file.read(16)
-                    if not begins or begins.startswith(KEY_BEGINS):
+                    begins = file.read(MOST_BEGINNING)
+                    if not begins or begins.startswith(ours):
                         os.unlink(os.path.join(FOLDER, name))
 
 
@@ -819,4 +915,6 @@ if __name__ == "__main__":
     clear()
     sweep()
     serve({"list": show_all, "propose": propose, "make": make, "remake": remake, "password": password, "copy": copy,
-           "export": export, "backup": backup, "load": load, "unload": unload, "look": look, "import": take, "delete": delete})
+           "export": export, "backup": backup, "load": load, "unload": unload, "look": look, "import": take,
+           "delete": delete, "computers": show_computers, "aim": aim, "use": use, "renaming": renaming,
+           "rename": rename, "close": close, "enclose": enclose})

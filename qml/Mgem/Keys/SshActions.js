@@ -15,7 +15,24 @@ function places(key) {
     ].filter(part => part).join(" ");
 }
 
+// Those with "steps" have pages of their own, in SshSteps.qml.
 const all = {
+    put: {
+        name: qsTr("Put on a computer..."),
+        says: () => qsTr("Adds the public part to the keys that may log in to an account on another computer, and " +
+            "tries the login."),
+        steps: true
+    },
+    use: {
+        name: qsTr("Use for a computer..."),
+        says: () => qsTr("Gives a computer a name. Programs that use SSH reach it by that, and log in with this key."),
+        steps: true
+    },
+    rename: {
+        name: qsTr("Rename..."),
+        says: () => qsTr("Gives the files of the key another name, also where the settings of SSH name them."),
+        steps: true
+    },
     copy: {
         name: qsTr("Copy the public part"),
         says: () => qsTr("Puts the public part on the clipboard, for the computer or the site that you want to log " +
@@ -103,6 +120,12 @@ const all = {
 };
 
 const free = {
+    admit: {
+        name: qsTr("May log in here..."),
+        says: qsTr("Shows whose keys may log in to your account on this computer. You can add some and take them " +
+            "away."),
+        button: qsTr("Go on...")
+    },
     make: {
         name: qsTr("Make an SSH key..."),
         says: qsTr("A key for logging in to other computers and sites, with a password of your own. It does not end.")

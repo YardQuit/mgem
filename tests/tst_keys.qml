@@ -8,6 +8,7 @@ TestCase {
     id: test
     name: "Keys"
     when: windowShown
+    visible: true
     width: 600
     height: 500
 
@@ -278,7 +279,7 @@ TestCase {
         const told = KeyRules.folderName("a-folder-with-a-long-name/and-one-below");
         compare(told.length, 18);
         verify(told.startsWith("\u2026") && told.endsWith("and-one-below"), told);
-        for (const problem of ["certname", "odd", "included", "untold"])
+        for (const problem of ["certname", "odd", "included", "untold", "halfway", "unfinished"])
             verify(KeyRules.refusal(problem) !== KeyRules.refusal("failed"), problem);
     }
 
@@ -347,7 +348,7 @@ TestCase {
             ["The secret part is here. It is locked with a password. ssh-agent has it.", "Used for: work, *."]);
         verify(told({ locked: false })[3].startsWith("It has no password"));
         verify(told({ weak: true })[3].startsWith("Its kind is weak"));
-        verify(told({ exposed: true })[3].includes("ssh does not use it"));
+        compare(told({ exposed: true }), ["Others on this computer can read the file of this key, so ssh does not use it.", "SHA256:a"]);
         verify(told({ mismatched: true })[3].includes("another key"));
         verify(told({ crowded: true })[3].includes("more in it than one key"));
         verify(told({ fingerprint: "", make: "" })[1].includes("of an old form"));
@@ -399,6 +400,106 @@ TestCase {
             verify(KeyRules.refusal(problem) !== KeyRules.refusal("failed"), problem);
         verify(KeyActions.question("remake", ssh("a", { name: "%1 %2" }), "", []).includes("place of %1 %2 (id_a)?"));
     }
+
+    function test_putting_a_key_on_a_computer() {
+        const states = ["there", "done", "password", "unlocked", "closed", "cancelled", "prompt", "odd", "keysonly", "nokeys",
+            "refused", "ended", "untrusted", "unsure", "unkept", "unreached", "cutoff", "heldoff", "failed", "settings", "broken"];
+        const told = (state, more) => StepRules.outcome(Object.assign({ state: state, port: "2222" }, more), "atelier");
+        for (const state of states) {
+            const one = told(state, { text: "%1 <b>x</b>" });
+            verify(one.title.length > 5 && !/%[1-9]/.test(one.title), state);
+            verify(one.words.startsWith("%1 <b>x</b>") || one.words.endsWith("says: %1 <b>x</b>") || !/%[2-9]|undefined/.test(one.words), one.words);
+            compare(one.wrong, !["there", "done", "ended"].includes(state), state);
+            compare(one.actions.filter(action => action.primary).length, state === "broken" ? 0 : 1, state);
+            verify(!["untrusted", "unsure"].includes(state) || one.actions.length === 1, "there is no way on past a fingerprint");
+            // What asks the computer again is no way past a fingerprint.
+            verify(one.actions.every(action => ["back", "again", "use", "done", "export"].includes(action.id)), state);
+        }
+        verify(told("unreached").words.endsWith("at port 2222."));
+        verify(told("unreached", { text: "Connection refused" }).words.endsWith("\n\nssh or that computer says: Connection refused"));
+        for (const state of states)
+            verify(!told(state, { text: "x" }).words.includes("ssh says"), "the words of that computer are not ssh's own");
+        verify(told("odd", { text: "a\u202eb\nc" }).words.startsWith("It says: a"));
+        verify(!told("odd", { text: "a\u202eb" }).words.includes("\u202e"));
+        const changed = forgets => told("changed", { kept: [{ kind: "ED25519", print: "SHA256:old" }], shown: { kind: "ED25519", print: "SHA256:new" },
+            forgets: forgets });
+        compare(changed(true).actions.map(action => action.id), ["forget", "back"]);
+        compare(changed(false).actions.map(action => action.id), ["back"]);
+        verify(changed(true).actions[1].primary && !changed(true).actions[0].primary);
+        verify(changed(true).words.includes("Kept here:\nSHA256:old\nShown now:\nSHA256:new"));
+        const kinds = told("changed", { kept: [{ kind: "RSA", print: "SHA256:a" }, { kind: "ED25519", print: "SHA256:b" }],
+            shown: { kind: "ED25519", print: "SHA256:c" }, forgets: true });
+        verify(kinds.words.includes("Kept here:\nRSA SHA256:a\nED25519 SHA256:b\nShown now:\nED25519 SHA256:c"));
+        const taken = StepRules.outcome({ state: "changed", shown: { kind: "ED25519", print: "SHA256:new" } }, "atelier");
+        verify(!taken.words.includes("Kept here") && taken.actions.length === 1, "one that was taken back has none that is kept");
+        verify(StepRules.meeting({ shown: { kind: "ED25519", print: "SHA256:new" } }, "a%2").includes("not met a%2 before"));
+    }
+
+    function test_where_a_computer_is() {
+        const box = { account: "anna", address: "192.0.2.1", port: "22" };
+        compare(StepRules.where(box), "anna at 192.0.2.1");
+        compare(StepRules.where(Object.assign({}, box, { port: "" })), "anna at 192.0.2.1");
+        compare(StepRules.whole("atelier", Object.assign({}, box, { port: "2222" })), "atelier: anna at 192.0.2.1, port 2222");
+        compare(StepRules.whole("192.0.2.1", box), "anna at 192.0.2.1");
+        const named = Object.assign({ name: "box" }, box);
+        compare(StepRules.used(named, {}), "Programs that use SSH now reach anna at 192.0.2.1 by the name box, with this key.");
+        verify(StepRules.used(named, { port: "99", key: "" }).endsWith("ssh uses the port 99, another key."));
+        verify(StepRules.used(named, { said: "Bad" }).endsWith("It says: Bad"));
+        verify(KeyRules.refusal("pointed", { name: "a%1" }).startsWith("a%1 is a link"));
+        compare(["box.example.org", "192.0.2.1", "fe80::1", "box"].map(StepRules.proposed), ["box", "", "", "box"]);
+    }
+
+    function test_renaming_a_key() {
+        const change = { moves: [["a", "b"], ["a.pub", "b.pub"]], doubtful: [], usual: false, lines: [
+            { file: "~/.ssh/config", numbers: [4, 11], was: "IdentityFile ~/.ssh/a", becomes: "IdentityFile ~/.ssh/b" },
+            { file: "~/.ssh/more", numbers: [2], was: "x", becomes: "y" }] };
+        const asked = StepRules.renaming(change);
+        verify(asked.startsWith("Rename a and a.pub to b and b.pub?\n\nIn ~/.ssh/config, lines 4 and 11 change from\n  IdentityFile ~/.ssh/a\nto\n"), asked);
+        verify(asked.includes("In ~/.ssh/more, line 2 changes from"), asked);
+        verify(asked.endsWith("\nto\n  y"), asked);
+        const more = StepRules.renaming(Object.assign(change, { usual: true,
+            doubtful: [{ file: "~/.ssh/config", number: 7, line: "IdentityFile ~/.ssh/%u" }] }));
+        verify(more.includes("They stay as they are:\n  ~/.ssh/config, line 7: IdentityFile ~/.ssh/%u\n\n"), more);
+        verify(more.endsWith("ssh tries a key by the name a without being told of it, and one by the name b only where " +
+            "its settings name it."), more);
+    }
+
+    function test_the_page_of_a_step() {
+        const page = createTemporaryObject(stepPage, test);
+        const acted = signalSpy.createObject(test, { target: page, signalName: "acted" });
+        page.fields = [{ id: "one", name: "One", text: "a" }, { id: "two", name: "Two", text: "" }];
+        page.actions = [{ id: "back", name: "Back" }, { id: "go", name: "Go", primary: true }];
+        page.begin();
+        compare([page.entries.one, page.entries.two], ["a", ""]);
+        keyClick(Qt.Key_Return);
+        compare(acted.count, 0, "a Return that was meant for the step before does nothing");
+        wait(550);
+        keyClick("b");
+        compare(page.entries.one, "ab");
+        keyClick(Qt.Key_Tab);
+        keyClick("c");
+        compare(page.entries.two, "c");
+        keyClick(Qt.Key_Return);
+        compare(acted.signalArguments.map(all => all[0]), ["go"]);
+        page.put("one", "z");
+        compare(page.entries.one, "z");
+        page.actions = [{ id: "go", name: "Go", primary: true, off: true }];
+        keyClick(Qt.Key_Return);
+        compare(acted.count, 1, "nor one while the button is off");
+        page.fields = [];
+        page.actions = [{ id: "done", name: "Done", primary: true }];
+        page.begin();
+        wait(550);
+        keyClick(Qt.Key_Return);
+        compare(acted.signalArguments.map(all => all[0]), ["go", "done"], "without boxes the page has the keyboard");
+        page.height = 100;
+        page.words = Array(30).fill("x").join("\n");
+        verify(page.low, "what has no room scrolls");
+        acted.destroy();
+    }
+
+    Component { id: stepPage; StepPanel { width: 500; height: 400 } }
+    Component { id: signalSpy; SignalSpy {} }
 
     function test_deleting_an_ssh_key() {
         const asked = (more, keys = []) => KeyActions.deleting(ssh("a", more), "Does not end", keys);
