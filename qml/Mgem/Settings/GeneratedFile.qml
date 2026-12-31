@@ -30,7 +30,8 @@ Scope {
     // Settings and theme change together, and are written once.
     onTextChanged: Qt.callLater(write)
     onHeldChanged: Qt.callLater(write)
-    Component.onCompleted: write()
+    // Not at once: the settings are read when all that starts with this is there, and until then they are the usual ones.
+    Component.onCompleted: Qt.callLater(write)
 
     Folders { id: folders }
 

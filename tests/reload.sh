@@ -51,6 +51,9 @@ gap() {
 menu() {
     hyprctl eval "hl.exec_cmd('kitty sh -c \"cat > /tmp/typed\"')" > /dev/null; sleep 1.5
     mgem mode grid
+    echo '{"gap": 4}' > ~/.config/mgem/settings.json; sleep 1.5
+    written() { stat -c %y ~/.local/state/mgem/hyprland-look.lua; }
+    look="$(written)"
     # Stay awake, then the line above Log out.
     point 30 14; click; type -k Up -k Up -k Up -k Up -k Return
     old="$(shells)"
@@ -61,6 +64,7 @@ menu() {
     echo "The bar was gone for $(cat /tmp/gap) ms"
     check "the bar is gone for less than two seconds" "$([ "$(cat /tmp/gap)" -gt 0 ] && [ "$(cat /tmp/gap)" -lt 2000 ] && echo yes)" yes
     check "the mode stays" "$(mgem mode)" grid
+    check "Hyprland is not given the usual look meanwhile" "$(written)" "$look"
     check "the computer is still kept awake" "$(cat "$XDG_RUNTIME_DIR/mgem-awake")" "$HYPRLAND_INSTANCE_SIGNATURE"
     point 640 400; type "after" -k Return -M ctrl -k d -m ctrl; sleep 0.3
     check "the window is there and has the keyboard" "$(cat /tmp/typed)" after
