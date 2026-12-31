@@ -3,6 +3,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,6 +28,7 @@ import (
 // All that is to come is written before anything is moved, so a full disk stops it while nothing
 // has changed. Then each place has at any moment either what it had or what it is to have. A
 // folder that still has .coming is of a run that was cut off, and what was moved until then is in it.
+// The next run takes that one back first: see mend.
 const (
 	recordName = ".record.json"
 	comingName = ".coming"
@@ -39,7 +41,9 @@ type record struct {
 	Doing string `json:"doing"`
 	// Parts are those that were asked for.
 	Parts []string `json:"parts"`
-	Items []item   `json:"items"`
+	// Of is the name of the folder that an undo takes from.
+	Of    string `json:"of,omitempty"`
+	Items []item `json:"items"`
 }
 
 // item is a place, by its name in homes.places.
@@ -47,6 +51,8 @@ type item struct {
 	Name string `json:"name"`
 	// Had says whether something was there.
 	Had bool `json:"had"`
+	// Came is the fingerprint of what was to come in its place, or empty.
+	Came string `json:"came,omitempty"`
 }
 
 func (h homes) aside() string { return filepath.Join(h.state, "reset") }
@@ -139,7 +145,8 @@ func (h homes) put(doing string, asked []string, changes []change, now time.Time
 	return name, nil
 }
 
-// prepare writes the record and all that is to come.
+// prepare writes the record and all that is to come. The record is first: a folder that comes back is moved, not
+// copied, and has to be found again after a cut.
 func (h homes) prepare(folder string, r record, changes []change) error {
 	coming := filepath.Join(folder, comingName)
 	if err := os.Mkdir(coming, 0o700); err != nil {
@@ -147,7 +154,23 @@ func (h homes) prepare(folder string, r record, changes []change) error {
 	}
 	places := h.places()
 	for _, c := range changes {
-		r.Items = append(r.Items, item{Name: c.name, Had: c.had})
+		came := ""
+		if c.text != nil {
+			came = fingerprintOf(c.text)
+		} else if c.from != "" {
+			came, r.Of = fingerprint(c.from), filepath.Base(filepath.Dir(c.from))
+		}
+		r.Items = append(r.Items, item{Name: c.name, Had: c.had, Came: came})
+	}
+	text, err := json.MarshalIndent(r, "", "    ")
+	if err == nil {
+		err = writeNew(filepath.Join(folder, recordName), append(text, '\n'), 0o600)
+	}
+	if err = errors.Join(err, settle(folder), settle(h.aside())); err != nil {
+		return err
+	}
+	for _, c := range changes {
+		between()
 		var err error
 		if isFolder(c.from) {
 			err = os.Rename(c.from, filepath.Join(coming, c.name))
@@ -164,14 +187,7 @@ func (h homes) prepare(folder string, r record, changes []change) error {
 			return err
 		}
 	}
-	text, err := json.MarshalIndent(r, "", "    ")
-	if err == nil {
-		err = writeNew(filepath.Join(folder, recordName), append(text, '\n'), 0o600)
-	}
-	if err != nil {
-		return err
-	}
-	return errors.Join(settle(coming), settle(folder), settle(h.aside()))
+	return settle(coming)
 }
 
 // clear takes away what prepare has made. Whatever else is in the folder stays, and so does the
@@ -204,7 +220,7 @@ func swap(path, folder string, c change) error {
 			err = move(path, kept)
 		}
 		if err != nil {
-			// It is still in its place, and this is at most a copy.
+			// It is still in its place, and this is at most a second name or a copy.
 			if !isFolder(kept) {
 				os.Remove(kept)
 			}
@@ -259,7 +275,7 @@ func keep(from, to string) error {
 }
 
 // move brings a file, a link or a folder to another path. What is there gives way in one step. To
-// another drive it goes by a copy; a folder does not go there.
+// another drive it goes by a copy.
 func move(from, to string) error {
 	err := os.Rename(from, to)
 	if !errors.Is(err, syscall.EXDEV) {
@@ -268,25 +284,48 @@ func move(from, to string) error {
 	if err := bring(from, to); err != nil {
 		return err
 	}
-	return os.Remove(from)
+	between()
+	if !isFolder(from) {
+		return os.Remove(from)
+	}
+	if err := discard(from); err != nil {
+		os.RemoveAll(to)
+		return err
+	}
+	return nil
+}
+
+// discard deletes a folder of which there is a copy. It is out of its place in one step, and at no moment there in
+// part.
+func discard(folder string) error {
+	if err := os.Rename(folder, partOf(folder)); err != nil {
+		return err
+	}
+	os.RemoveAll(partOf(folder))
+	return nil
+}
+
+// partOf returns the name beside a path for a copy that is not whole, or that is no longer wanted.
+func partOf(path string) string {
+	return filepath.Join(filepath.Dir(path), ".mgem-reset-"+filepath.Base(path))
 }
 
 // bring makes a copy that has its name only once it is whole.
 func bring(from, to string) error {
-	part := filepath.Join(filepath.Dir(to), ".mgem-reset-"+filepath.Base(to))
+	part := partOf(to)
 	// One of a run that was cut off.
-	os.Remove(part)
+	os.RemoveAll(part)
 	err := copyOf(from, part)
 	if err == nil {
 		err = os.Rename(part, to)
 	}
 	if err != nil {
-		os.Remove(part)
+		os.RemoveAll(part)
 	}
 	return err
 }
 
-// copyOf makes a copy of a file with its times and rights, or of a link as a link.
+// copyOf makes a copy of a file with its times and rights, of a link as a link, or of a folder with all in it.
 func copyOf(from, to string) error {
 	facts, err := os.Lstat(from)
 	if err != nil {
@@ -299,8 +338,11 @@ func copyOf(from, to string) error {
 		}
 		return os.Symlink(target, to)
 	}
+	if facts.IsDir() {
+		return copyOfFolder(from, to, facts)
+	}
 	if !facts.Mode().IsRegular() {
-		return fmt.Errorf("%s is neither a file nor a link, and cannot go to another drive", from)
+		return fmt.Errorf("%s is neither a file, a link nor a folder, and cannot go to another drive", from)
 	}
 	in, err := os.Open(from)
 	if err != nil {
@@ -318,6 +360,63 @@ func copyOf(from, to string) error {
 	}
 	return os.Chtimes(to, facts.ModTime(), facts.ModTime())
 }
+
+func copyOfFolder(from, to string, facts fs.FileInfo) error {
+	entries, err := os.ReadDir(from)
+	if err == nil {
+		err = os.Mkdir(to, 0o700)
+	}
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if err := copyOf(filepath.Join(from, entry.Name()), filepath.Join(to, entry.Name())); err != nil {
+			return err
+		}
+	}
+	return errors.Join(settle(to), os.Chmod(to, facts.Mode().Perm()), os.Chtimes(to, facts.ModTime(), facts.ModTime()))
+}
+
+// alike says whether the same is at two paths: a file, a link, or a folder with all in it.
+func alike(one, other string) bool {
+	if !isFolder(one) || !isFolder(other) {
+		print := fingerprint(one)
+		return print != "" && print == fingerprint(other)
+	}
+	names := func(folder string) []string {
+		var found []string
+		entries, _ := os.ReadDir(folder)
+		for _, entry := range entries {
+			found = append(found, entry.Name())
+		}
+		return found
+	}
+	inside := names(one)
+	return slices.Equal(inside, names(other)) && !slices.ContainsFunc(inside, func(name string) bool {
+		return !alike(filepath.Join(one, name), filepath.Join(other, name))
+	})
+}
+
+// fingerprint returns what tells a file by what is in it, or a link by where it leads. Folders are all alike.
+func fingerprint(path string) string {
+	facts, err := os.Lstat(path)
+	if err != nil {
+		return ""
+	}
+	if facts.IsDir() {
+		return "folder"
+	}
+	if target, err := os.Readlink(path); err == nil {
+		return "link to " + target
+	}
+	text, err := readFile(path)
+	if err != nil {
+		return ""
+	}
+	return fingerprintOf(text)
+}
+
+func fingerprintOf(text []byte) string { return fmt.Sprintf("%x", sha256.Sum256(text)) }
 
 // writeNew writes a file that is not there yet, down to the disk.
 func writeNew(path string, text []byte, mode fs.FileMode) error {
@@ -343,22 +442,18 @@ func settle(folder string) error {
 type past struct {
 	name string
 	record
-	// finished says that it was not cut off.
-	finished bool
 	// back are the changes that take it back.
 	back []change
 }
 
-// pasts returns those that can be taken back, the newest first. An undo that was cut off is left out: asking
-// for it again starts from the same folder as before.
+// pasts returns those that can be taken back, the newest first, without what was cut off.
 func (h homes) pasts() []past {
 	places, running := h.places(), h.shellRuns()
 	var all []past
 	for _, name := range h.folders() {
 		folder := filepath.Join(h.aside(), name)
-		one := past{name: name, finished: !there(filepath.Join(folder, comingName))}
-		text, err := readFile(filepath.Join(folder, recordName))
-		if err != nil || json.Unmarshal(text, &one.record) != nil || !one.finished && one.Doing == "undo" {
+		one, known := h.read(name)
+		if !known || there(filepath.Join(folder, comingName)) {
 			continue
 		}
 		for _, i := range one.Items {
@@ -381,4 +476,11 @@ func (h homes) pasts() []past {
 		}
 	}
 	return all
+}
+
+// read returns what the record of a folder says, and whether there is one.
+func (h homes) read(name string) (past, bool) {
+	one := past{name: name}
+	text, err := readFile(filepath.Join(h.aside(), name, recordName))
+	return one, err == nil && json.Unmarshal(text, &one.record) == nil
 }

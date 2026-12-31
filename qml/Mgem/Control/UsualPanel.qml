@@ -141,7 +141,8 @@ Item {
                 visible: !panel.telling && text !== ""
                 wrapMode: Text.Wrap
                 color: panel.trouble ? Theme.error : Theme.ink
-                text: panel.note || (panel.known?.undo ? (panel.known.undo.doing === "undo"
+                text: panel.note || (panel.known?.undo ? (panel.known.undo.cut
+                        ? qsTr("On %1 this was cut off: %2.") : panel.known.undo.doing === "undo"
                         ? qsTr("On %1 this was taken back: %2.") : qsTr("On %1 the usual settings were put back for: %2."))
                     .arg(panel.known.undo.when).arg(panel.titlesOf(panel.known.undo.parts)) : "")
             }
@@ -169,7 +170,7 @@ Item {
             objectName: panel.telling ? "fault" : "undo"
             visible: panel.telling || (panel.known?.undo ?? null) !== null
             enabled: !panel.busy
-            text: panel.telling ? qsTr("What went wrong") : qsTr("Take that back")
+            text: panel.telling ? qsTr("What went wrong") : panel.known?.undo?.cut ? qsTr("Put that right") : qsTr("Take that back")
             pixels: panel.pixels
             onClicked: panel.telling ? panel.faultAsked() : panel.undoAsked()
         }

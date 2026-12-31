@@ -88,6 +88,9 @@ Item {
             verify(note.text.includes("2026-12-31 14:05") && note.text.includes("Look, Menu bar"), note.text);
             press("undo");
             compare(undos.count, 1);
+            panel.known = known(["look"], { doing: "undo", when: "2026-12-31 14:05", parts: ["look"], cut: true });
+            verify(note.text.includes("cut off"), note.text);
+            compare(findChild(panel, "undo").text, "Put that right");
             panel.note = "The disk is full.";
             compare(note.text, "The disk is full.", "what went wrong comes first");
         }

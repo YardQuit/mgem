@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -20,7 +21,7 @@ import (
 func person(t *testing.T, files map[string]string) homes {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME"} {
+	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "HYPRLAND_INSTANCE_SIGNATURE"} {
 		t.Setenv(name, "")
 	}
 	for name, text := range files {
@@ -535,6 +536,93 @@ func TestCutOffIsDoneByAskingAgain(t *testing.T) {
 	}
 }
 
+// Wherever an undo is cut off, or the undo after it, what was there before the reset and what was set since can both
+// be had back by the same command.
+func TestCutOffUndoHidesNothing(t *testing.T) {
+	link := map[string]string{"dotfiles/hyprland.lua": "x", ".config/mgem": "->../dotfiles"}
+	plain := map[string]string{settingsPath: `{"font":"old"}`, luaPath: "old", keysPath: "old"}
+	later := map[string]string{settingsPath: "later", luaPath: "later"}
+	for name, made := range map[string]map[string]string{"files": plain, "a link": link} {
+		for _, elsewhereToo := range []bool{false, true} {
+			for _, undos := range []int{0, 1, 2} {
+				for step, ended := 0, true; ended; step++ {
+					h, now := person(t, made), func() map[string]string { return nil }
+					now = func() map[string]string { return files(t, h) }
+					if elsewhereToo {
+						h, now = elsewhere(t, made)
+					}
+					do(t, h, "", "all", "--yes")
+					for path, text := range later {
+						lay(t, filepath.Join(h.home, path), text)
+					}
+					newer := now()
+					for range undos {
+						do(t, h, "", "--undo", "--yes")
+					}
+					ended = cutAt(t, h, step, "--undo", "--yes")
+					where := fmt.Sprintf("%s, elsewhere %v, after %d undos, cut at %d", name, elsewhereToo, undos, step)
+					if _, listed := do(t, h, "", "--list"); ended && !strings.Contains(listed, "was cut off") {
+						t.Errorf("%s: not told of: %s", where, listed)
+					}
+					sawOld, sawNew := false, false
+					for range 3 {
+						if code, said := do(t, h, "", "--undo", "--yes"); code != 0 {
+							t.Fatalf("%s: %s", where, said)
+						}
+						sawOld, sawNew = sawOld || maps.Equal(now(), made), sawNew || maps.Equal(now(), newer)
+					}
+					if !sawOld || !sawNew {
+						t.Errorf("%s: before the reset %v, since then %v, now %q", where, sawOld, sawNew, now())
+					}
+				}
+			}
+		}
+	}
+}
+
+// Taking back what was cut off can be cut off too.
+func TestCutOffWhileMending(t *testing.T) {
+	for _, made := range []map[string]string{messy(), {"dotfiles/hyprland.lua": "x", ".config/mgem": "->../dotfiles"}} {
+		for first, ended := 0, true; ended; first++ {
+			for second, again := 0, true; again; second++ {
+				h := person(t, made)
+				do(t, h, "", "all", "--yes")
+				ended = cutAt(t, h, first, "--undo", "--yes")
+				again = ended && cutAt(t, h, second, "--undo", "--yes")
+				if again {
+					do(t, h, "", "--undo", "--yes")
+				}
+				same(t, fmt.Sprintf("cut at %d and %d", first, second), files(t, h), made)
+			}
+		}
+	}
+}
+
+// What was changed after a cut is not lost by taking back the run that was cut off.
+func TestChangedSinceTheCut(t *testing.T) {
+	for step, ended := 0, true; ended; step++ {
+		h := person(t, messy())
+		ended = cutAt(t, h, step, "all", "--yes")
+		lay(t, filepath.Join(h.home, luaPath), "since")
+		if !ended {
+			break
+		}
+		do(t, h, "", "--undo", "--yes")
+		found := false
+		filepath.WalkDir(h.home, func(path string, _ fs.DirEntry, _ error) error {
+			text, _ := os.ReadFile(path)
+			found = found || string(text) == "since"
+			return nil
+		})
+		if !found {
+			t.Errorf("cut at %d: what was written since is lost", step)
+		}
+		if now := files(t, h); now[settingsPath] != messy()[settingsPath] {
+			t.Errorf("cut at %d: the settings are not back: %q", step, now)
+		}
+	}
+}
+
 func TestTwoAtOnce(t *testing.T) {
 	h := person(t, messy())
 	unlock, err := h.lock()
@@ -600,6 +688,28 @@ func TestRecordsOfOthers(t *testing.T) {
 		}
 	}
 	same(t, "all is there", files(t, h), messy())
+}
+
+// Where an undo has taken things from is such a name as well.
+func TestCutOffRecordsOfOthers(t *testing.T) {
+	for _, of := range []string{"../../../../..", "/etc", "..", "", "2099-01-01_000000", "2098-01-01_000000"} {
+		h := person(t, messy())
+		folder := filepath.Join(h.aside(), "2099-01-01_000000")
+		for _, item := range []string{"config", "../../../../../Documents/letter", "settings.json"} {
+			text := fmt.Sprintf(`{"doing":"undo","of":%q,"items":[{"name":%q,"had":true,"came":"folder"}]}`, of, item)
+			lay(t, filepath.Join(folder, recordName), text)
+			lay(t, filepath.Join(folder, comingName, "letter"), "of the record")
+			do(t, h, "", "--undo", "--yes")
+			do(t, h, "", "look", "--yes")
+			do(t, h, "", "--undo", "--yes")
+			if got := files(t, h)["Documents/letter"]; got != "dear" {
+				t.Errorf("of %q, %q: the letter is now %q", of, item, got)
+			}
+			if got := files(t, h)[settingsPath]; got != messy()[settingsPath] {
+				t.Errorf("of %q, %q: the settings are now %q", of, item, got)
+			}
+		}
+	}
 }
 
 // While mgem-shell runs it keeps the files that it makes in step. It would not notice that one has gone.

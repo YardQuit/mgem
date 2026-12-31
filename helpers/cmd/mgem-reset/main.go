@@ -120,13 +120,17 @@ func (h homes) reset(w wish, in io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if len(changes) == 0 {
-		fmt.Fprintln(out, "These have their usual settings already.")
+	cut, some := h.cutOff()
+	if len(changes) == 0 && !some {
+		fmt.Fprintln(out, asUsual)
 		return nil
 	}
 	if !w.yes {
 		fmt.Fprintln(out, "The usual settings come back, and these files change:")
 		h.tell(out, changes)
+		if some {
+			fmt.Fprintf(out, "Before that the %s of %s, which was cut off, is taken back.\n", cut.Doing, cut.moment())
+		}
 		fmt.Fprintf(out, "They are kept as they are now in a folder in %s.\n", h.shown(h.aside()))
 		if !agreed(in, out) {
 			return errRefused
@@ -139,9 +143,16 @@ func (h homes) reset(w wish, in io.Reader, out io.Writer) error {
 		return err
 	}
 	defer unlock()
-	// Someone may have thought about it for long, or changed a setting meanwhile.
-	if changes, err = h.changesFor(w.parts); err != nil || len(changes) == 0 {
+	if _, err := h.mend(); err != nil {
 		return err
+	}
+	// Someone may have thought about it for long, or changed a setting meanwhile.
+	if changes, err = h.changesFor(w.parts); err != nil {
+		return err
+	}
+	if len(changes) == 0 {
+		fmt.Fprintln(out, asUsual)
+		return nil
 	}
 	name, err := h.put("reset", names(w.parts), changes, time.Now())
 	if err != nil {
@@ -154,24 +165,42 @@ func (h homes) reset(w wish, in io.Reader, out io.Writer) error {
 	}
 	fmt.Fprintf(out, "The usual settings are back. What was there is in %s/%s,\nand \"mgem reset --undo\" puts it back.\n",
 		h.shown(h.aside()), name)
-	h.advise(out, moved || slices.ContainsFunc(changes, func(c change) bool { return c.name == "hyprland.lua" }))
+	h.follow(out, changes)
 	return nil
 }
 
-// advise says what a session that runs does not notice by itself.
-func (h homes) advise(out io.Writer, needed bool) {
-	if needed && h.shellRuns() {
+const asUsual = "These have their usual settings already."
+
+// follow says what a session that runs does not notice by itself: that one's own file for Hyprland has come or gone.
+func (h homes) follow(out io.Writer, changes []change) {
+	if !slices.ContainsFunc(changes, func(c change) bool { return c.name == configFolder || c.name == "hyprland.lua" }) {
+		return
+	}
+	if h.shellRuns() {
 		fmt.Fprintln(out, "The session that is running follows after \"mgem reload\" in it, or a new login.")
 	}
 }
 
 // undo takes back the last reset or undo.
 func (h homes) undo(w wish, in io.Reader, out io.Writer) error {
-	last, err := h.last()
-	if err != nil {
+	cut, some := h.cutOff()
+	var last past
+	var err error
+	if some {
+		fmt.Fprintf(out, "The %s of %s (%s) was cut off.\n", cut.Doing, cut.moment(), strings.Join(cut.Parts, ", "))
+	} else if last, err = h.last(); err != nil {
 		return err
 	}
-	if !w.yes {
+	if some && !w.yes {
+		if cut.Doing == "undo" {
+			fmt.Fprintln(out, "It is done again from the start.")
+		} else {
+			fmt.Fprintln(out, "What it has moved goes back to its place.")
+		}
+		if !agreed(in, out) {
+			return errRefused
+		}
+	} else if !w.yes {
 		fmt.Fprintf(out, "This takes back the %s of %s (%s):\n", last.Doing, last.moment(), strings.Join(last.Parts, ", "))
 		h.tell(out, last.back)
 		fmt.Fprintln(out, "What is there now is kept too, and the same command brings it back.")
@@ -186,6 +215,15 @@ func (h homes) undo(w wish, in io.Reader, out io.Writer) error {
 		return err
 	}
 	defer unlock()
+	taken, err := h.mend()
+	if err != nil {
+		return err
+	}
+	if taken && cut.Doing == "reset" {
+		fmt.Fprintln(out, "It is taken back.")
+		h.follow(out, []change{{name: configFolder}})
+		return nil
+	}
 	if last, err = h.last(); err != nil {
 		return err
 	}
@@ -193,7 +231,7 @@ func (h homes) undo(w wish, in io.Reader, out io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(out, "The %s of %s is taken back.\n", last.Doing, last.moment())
-	h.advise(out, slices.ContainsFunc(last.back, func(c change) bool { return c.name == configFolder || c.name == "hyprland.lua" }))
+	h.follow(out, last.back)
 	return nil
 }
 
@@ -234,6 +272,8 @@ type listedPast struct {
 	Doing string   `json:"doing"`
 	When  string   `json:"when"`
 	Parts []string `json:"parts"`
+	// Cut says that it did not come to its end.
+	Cut bool `json:"cut"`
 }
 
 func (h homes) list(w wish, out io.Writer) error {
@@ -248,8 +288,11 @@ func (h homes) list(w wish, out io.Writer) error {
 		one.Own = err != nil || slices.ContainsFunc(changes, func(c change) bool { return !h.places()[c.name].made })
 		found.Parts = append(found.Parts, one)
 	}
-	if last, err := h.last(); err == nil {
-		found.Undo = &listedPast{last.Doing, last.moment(), last.Parts}
+	cut, some := h.cutOff()
+	if some {
+		found.Undo = &listedPast{cut.Doing, cut.moment(), cut.Parts, true}
+	} else if last, err := h.last(); err == nil {
+		found.Undo = &listedPast{last.Doing, last.moment(), last.Parts, false}
 	}
 	if w.json {
 		return json.NewEncoder(out).Encode(found)
@@ -260,6 +303,10 @@ func (h homes) list(w wish, out io.Writer) error {
 			state = "changed"
 		}
 		fmt.Fprintf(out, "%-10s %s\n", p.Name, state)
+	}
+	if some {
+		fmt.Fprintf(out, "\nThe %s of %s (%s) was cut off. What it has moved is in %s/%s,\nand --undo or the next reset sees to it.\n",
+			cut.Doing, cut.moment(), strings.Join(cut.Parts, ", "), h.shown(h.aside()), cut.name)
 	}
 	if all := h.pasts(); len(all) > 0 {
 		fmt.Fprintf(out, "\nMoved away, in %s, the newest first:\n", h.shown(h.aside()))
