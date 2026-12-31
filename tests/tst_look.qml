@@ -14,7 +14,7 @@ TestCase {
         const found = Look.settings("{}");
         compare(found.values, { theme: "green", dark: false, font: "Cascadia Mono NF", fontSize: 14, barFont: "", barFontSize: 0, terminalFont: "",
             terminalFontSize: 0, fixedFont: "", fixedFontSize: 0, documentFont: "", documentFontSize: 0, deskWord: false, barParts: [], barHidden: "", background: [], notDisturbed: false, notices: [], corners: 9, shadow: 22,
-            stripLayouts: [], stripUses: [], windowSizes: [], sizeFramed: false,
+            stripLayouts: [], stripUses: [], windowSizes: [], sizeFramed: false, programList: true, collections: [], programCategories: [],
             iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, stripWindows: 2, stripScreens: [], titleStyle: "lines", tiledTitleStyle: "ink", activeFrame: true, frameColour: "theme", otherFrames: "theme", stackActive: "theme", stackOther: "theme", deskColour: "theme", accentColour: "theme",
             screenshotPointer: false, screenshotFrame: true, screenshotDelay: 0, pickerForm: "hex", textWrap: true, textNumbers: true,
             frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", fileOrder: "name", oneClick: false, clickFocus: true, browserTitle: true, browserColours: true, ownClose: true, dimOthers: 0, volumeStep: 2, pointerSpeed: 0,
@@ -53,7 +53,8 @@ TestCase {
         const rest = ["notDisturbed", "notices", "fileView", "fileOrder", "textWrap", "textNumbers", "volumeStep", "stripLayouts",
             "mainsDim", "mainsOff", "mainsSleep", "batteryDim", "batteryOff", "batterySleep", "powerKey", "lockAfter", "sleepLocks",
             "fingerUnlock", "lid", "keyReminder", "keyServer", "region", "clockHours", "clockSeconds", "clockDate",
-            "clockTime", "clockWeek", "weekStart", "screenshotPointer", "screenshotFrame", "screenshotDelay", "pickerForm"];
+            "clockTime", "clockWeek", "weekStart", "screenshotPointer", "screenshotFrame", "screenshotDelay", "pickerForm",
+            "programList", "collections", "programCategories"];
         const known = Object.keys(Look.settings("{}").values), quoted = text.match(/"[A-Za-z]+"/g).map(name => name.slice(1, -1));
         for (const name of known)
             verify(quoted.includes(name) !== rest.includes(name), name);

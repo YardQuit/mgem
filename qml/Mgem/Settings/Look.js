@@ -4,6 +4,7 @@
 // nothing passes on unchecked.
 .pragma library
 .import Mgem.Toolkit as Toolkit
+.import "ProgramGroups.js" as ProgramGroups
 .import "StripLayouts.js" as StripLayouts
 .import "WindowSizes.js" as WindowSizes
 
@@ -35,6 +36,19 @@ const deviceName = /^[^\0]{1,200}$/;
 
 // What a choice for a program is kept under: its id, or its name.
 const programKey = /^[^\x00-\x1f\x7f]{1,100}$/;
+
+// The id of a program, as the name of its .desktop file has it.
+const programId = /^[^\x00-\x1f\x7f]{1,255}$/;
+
+// A collection of programs, and the category a program was put in by hand. ProgramGroups knows which there are.
+const collectionRules = {
+    name: { value: "", made: ProgramGroups.cut },
+    programs: { value: [], made: ProgramGroups.ids }
+};
+const movedRules = {
+    name: { value: "", form: programId },
+    category: { value: "", form: /^[a-z]{1,20}$/ }
+};
 
 // The settings that a pointing device can have of its own.
 const pointerRules = {
@@ -131,6 +145,11 @@ const settingRules = {
     frameWidth: { value: 3, from: 1, to: 8 },
     wallpaper: { value: "", form: path },
     wallpaperToned: { value: false },
+    // The window with the programs: whether its list is shown, the collections, and the programs that were put in
+    // another category than their own.
+    programList: { value: true },
+    collections: { value: [], each: collectionRules, most: ProgramGroups.most },
+    programCategories: { value: [], each: movedRules, most: ProgramGroups.mostMoved },
     fileView: { value: "icons", form: /^(icons|list|details)$/ },
     fileOrder: { value: "name", form: /^(name|date|size|type)$/ },
     oneClick: { value: false },

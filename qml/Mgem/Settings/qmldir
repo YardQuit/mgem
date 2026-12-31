@@ -10,3 +10,4 @@ ThemeList 1.0 ThemeList.qml
 WatchedFile 1.0 WatchedFile.qml
 WindowSizes 1.0 WindowSizes.js
 internal ThemeFile ThemeFile.qml
+ProgramGroups 1.0 ProgramGroups.js
