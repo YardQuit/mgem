@@ -268,6 +268,14 @@ key() {
     grim /mgem/.project/tools/check/tmp-layout-key-gone.png
     press 9; sleep 0.8
     check "one that is not there takes none" "$(own)" '[["SUPER + ALT + 8"]]'
+    mgem-shortcuts --layout Code; sleep 0.8
+    named() {
+        jq -c "(.stripLayouts[] | select(.name == \"$1\")).name = \"$2\"" ~/.config/mgem/settings.json > /tmp/named
+        cp /tmp/named ~/.config/mgem/settings.json; sleep 1.3
+    }
+    named Code Renamed; press 9; sleep 0.8
+    check "nor does one that gets another name meanwhile" "$(own)" '[["SUPER + ALT + 8"]]'
+    named Renamed Code
     mgem-shortcuts --layout Code; sleep 0.8; press 9; sleep 1
     check "another one has its own" "$(own)" '[["SUPER + ALT + 8"],["SUPER + ALT + 9"]]'
     check "what is no option is refused" "$(mgem-shortcuts Code 2>&1; echo $?)" "mgem-shortcuts [--layout LAYOUT]

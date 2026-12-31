@@ -95,6 +95,16 @@ ListWindow {
         return programs.items.find(item => item.value === id)?.name ?? Listing.shown(command);
     }
 
+    // The layout that a key is waited for, which can be renamed or deleted meanwhile, or an empty text.
+    property string layoutAsked
+    onLayoutsChanged: if (layoutAsked !== "" && !layouts.some(one => one.name === layoutAsked)) loseLayout(layoutAsked)
+
+    function loseLayout(name: string) {
+        stepBack();
+        panel.chosen = "";
+        note = qsTr("There is no layout \"%1\".").arg(Listing.shown(name));
+    }
+
     /*! Comes to the front at the key of the layout with this name, or waits for one to be pressed if it has none. */
     function showLayout(name: string) {
         if (step !== "")
@@ -105,13 +115,14 @@ ListWindow {
         panel.chosen = own?.value ?? "";
         note = "";
         if (!layouts.some(one => one.name === name)) {
-            note = qsTr("There is no layout \"%1\".").arg(Listing.shown(name));
+            loseLayout(name);
         } else if (own?.keys.length > 0) {
             Qt.callLater(panel.reveal);
         } else {
             target = own;
             place = -1;
             command = own ? "" : wanted;
+            layoutAsked = name;
             press("");
         }
         panel.Window.window?.requestActivate();
@@ -145,6 +156,7 @@ ListWindow {
         const adding = command !== "" || step === "program" || step === "command";
         step = "";
         command = "";
+        layoutAsked = "";
         wanted = "";
         names = [];
         target = null;
