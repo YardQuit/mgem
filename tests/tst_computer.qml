@@ -92,6 +92,9 @@ TestCase {
         const found = { others: ["anna", "me"], blockers: [{ who: "PackageKit", why: "An update", process: 7 }] };
         compare(Rules.inTheWay("reboot", found), "The computer is not restarted, and nothing was closed.\n\n"
             + "Also logged in: anna, me\nPackageKit (process 7) holds it off: An update\nEnd what holds it off first.");
+        compare(Rules.inTheWay("reboot", found, false), "The computer is not restarted, and nothing was closed.\n\n"
+            + "Somebody is logged in.\nA program holds it off.");
+        compare(Rules.inTheWay("reboot", { others: [], blockers: [] }, false), "");
         compare(Rules.inTheWay("poweroff", null),
             "The computer is not shut down, and nothing was closed.\n\nlogind does not answer.");
         compare(Rules.refusedBy("poweroff", 0, "Call failed: Access denied\n"),

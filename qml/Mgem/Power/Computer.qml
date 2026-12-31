@@ -22,6 +22,12 @@ Scope {
     */
     property var can: ({})
 
+    /*!
+        Whether reasons name who else is logged in and which programs hold it off. Not on the login screen,
+        where anyone can read them.
+    */
+    property bool named: true
+
     /*! What was chosen and is still being asked about, or empty. */
     property string wanted
     /*! Whether that has taken so long that the person is to be told. */
@@ -137,7 +143,7 @@ Scope {
                 return;
             computer.drop();
             const found = code === 0 ? Rules.obstacles(seen.text, Quickshell.env("XDG_SESSION_ID") ?? "") : null;
-            const why = Rules.inTheWay(what, found);
+            const why = Rules.inTheWay(what, found, computer.named);
             if (why)
                 computer.refused(what, why);
             else if (!forGood)

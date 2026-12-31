@@ -124,11 +124,17 @@ function refused(what, reasons) {
 
 /**
  * Returns why there is no restart or shutdown, where `found` is what `obstacles` returned. Returns an empty text
- * when nothing stands in the way.
+ * when nothing stands in the way. Persons and programs are not called by
+ * name without `named`, where anyone can read it.
  */
-function inTheWay(what, found) {
+function inTheWay(what, found, named = true) {
     if (!found)
         return refused(what, [qsTr("logind does not answer.")]);
+    if (!named) {
+        const some = (found.others.length > 0 ? [qsTr("Somebody is logged in.")] : [])
+            .concat(found.blockers.length > 0 ? [qsTr("A program holds it off.")] : []);
+        return some.length > 0 ? refused(what, some) : "";
+    }
     const reasons = found.blockers.map(held => qsTr("%1 (process %2) holds it off: %3").arg(held.who)
         .arg(held.process).arg(held.why));
     if (reasons.length > 0)
