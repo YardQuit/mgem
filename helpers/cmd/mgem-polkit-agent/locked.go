@@ -21,7 +21,7 @@ func isLocked() bool {
 	if hiding, err := os.ReadFile(filepath.Join(folder, "mgem-hiding")); err == nil && string(hiding) == session {
 		return true
 	}
-	guard, err := os.OpenFile(filepath.Join(folder, "mgem-lock.guard"), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o666)
+	guard, err := os.Open(filepath.Join(folder, "mgem-lock.guard"))
 	if err != nil {
 		return false
 	}

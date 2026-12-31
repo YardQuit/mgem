@@ -31,7 +31,9 @@
 // wants an administrator to allow a look at those of others.
 //
 // What is typed is only ever in the two rooms of room.go, from the input to polkit's helper. No
-// other program of the person can look into this one, and no crash writes its memory down.
+// other program of the person can look into this one, and no crash writes its memory down. The
+// kernel sees to the first from the very start where the person may run the program's file but not
+// read it, which is how the package installs it.
 package main
 
 import (
@@ -48,6 +50,10 @@ import (
 // maxLine is how long a line of the input may be. An answer has at most maxAnswer bytes, and the
 // question, which comes back with it, at most what PAM allows.
 const maxLine = 16 << 10
+
+// maxRequest is how large a request of polkit's may be. It has the whole command line of what pkexec
+// is to run, for which Linux allows about 2 MiB.
+const maxRequest = 4 << 20
 
 var errNoBus = errors.New("there is no system bus")
 
@@ -80,6 +86,7 @@ func run(in io.Reader, out io.Writer) error {
 	defer bus.Close()
 	a := newAgent(bus, lines.Unblocked(out), held)
 	bus.Wanted = a.wants
+	bus.MaxBody = maxRequest
 	return a.serve(bus.Read, in, line)
 }
 

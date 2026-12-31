@@ -25,7 +25,8 @@ Requires:       iproute
 Requires:       kitty
 Requires:       libseccomp
 # Asks for the passwords that polkit wants; without it all that needs an administrator is refused.
-# It also pairs with Bluetooth devices and takes the notices of programs. Of the same commit.
+# It also pairs with Bluetooth devices, takes the notices of programs and draws the prompt in
+# terminals. Of the same commit.
 Requires:       mgem-helpers >= 0.1%{?snapshot}
 # A Hyprland in a folder of its own, beside any other. bin/mgem-session names the folder.
 Requires:       mgem-hyprland >= 0.57

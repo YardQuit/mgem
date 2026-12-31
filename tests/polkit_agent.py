@@ -503,6 +503,8 @@ def locked(world):
     one = world.conversation()
     guard = open(f"{world.runtime}/mgem-lock.guard", "w")
     os.chmod(guard.name, 0o666)
+    guard.write("4242\n")
+    guard.flush()
     fcntl.flock(guard, fcntl.LOCK_EX)
     try:
         one.say("SUCCESS")
@@ -513,6 +515,7 @@ def locked(world):
     check("what comes meanwhile is not shown", world.state(lambda state: state["id"], 0.8), None)
     open(f"{world.runtime}/mgem-locked", "w").close()
     check("but once it was opened", world.state(lambda state: state["id"]) is not None)
+    check("the number of the lock screen is left in its file", open(guard.name).read(), "4242\n")
     fcntl.flock(guard, fcntl.LOCK_UN)
     with open(f"{world.runtime}/mgem-hiding", "w") as hiding:
         hiding.write("none")
@@ -548,7 +551,7 @@ def strangers(world):
         "org.freedesktop.DBus.Error.Unknown"))
     check("wrong arguments are refused", world.got(world.call("CancelAuthentication", "(u)", (1,))), "org.freedesktop.DBus.Error.InvalidArgs")
     odd = 'x"}\n{"id": 9, "message": "y"}\u202e\u2028'
-    world.begin(message=odd, people=(54321, 1000), details={"command_line": "x" * 200000})
+    world.begin(message=odd, people=(54321, 1000), details={"command_line": "x" * 2000000})
     state = world.state(lambda state: state["id"])
     check("a message stays in its line, and one without an account has a number", (state["message"], state["people"][0]), (odd, "54321"))
     world.tell(refuse=True)

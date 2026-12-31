@@ -56,7 +56,8 @@ install -Dpm 0644 helpers/cmd/mgem-prompt/mgem-prompt.sh %{buildroot}%{_sysconfd
 %license LICENSE
 %{_libexecdir}/mgem-keep-notices
 %{_libexecdir}/mgem-pair
-%{_libexecdir}/mgem-polkit-agent
+# Not readable, so that the kernel keeps its memory, where a password is, from the person's other programs.
+%attr(0711, root, root) %{_libexecdir}/mgem-polkit-agent
 %{_libexecdir}/mgem-prompt
 # Not noreplace: it has to match the program.
 %config %{_sysconfdir}/profile.d/zz-mgem-prompt.sh
