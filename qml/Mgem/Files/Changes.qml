@@ -19,6 +19,9 @@ Scope {
     /*! Whether files are being copied, which \l stop ends. */
     readonly property bool copying: current !== null && ["copy", "bring"].includes(current.work[0])
 
+    /*! The window that its questions belong to, or null on the desktop. */
+    property var parentWindow: null
+
     /*! Something is about to be done to files, or with them. */
     signal acted
     /*! Something was not done. \a reason is a sentence. */
@@ -246,6 +249,7 @@ Scope {
 
     Question {
         id: naming
+        parentWindow: changes.parentWindow
         property var item: null
         property string folder
         typing: true
@@ -259,6 +263,7 @@ Scope {
 
     Question {
         id: throwing
+        parentWindow: changes.parentWindow
         property var uris: []
         function ask(files: var) {
             uris = files;
@@ -273,6 +278,7 @@ Scope {
 
     Question {
         id: emptying
+        parentWindow: changes.parentWindow
         title: qsTr("Empty Trash")
         text: qsTr("Empty the trash now? What is in it is gone for good.")
         answer: qsTr("Empty")

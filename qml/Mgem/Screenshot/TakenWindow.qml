@@ -292,6 +292,7 @@ SmallWindow {
 
     Question {
         id: asking
+        parentWindow: win
         title: win.title
         text: win.moving ? qsTr("This recording is neither saved nor copied.")
             : qsTr("This picture is neither saved nor copied.")

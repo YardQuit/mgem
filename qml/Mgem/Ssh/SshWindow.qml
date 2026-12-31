@@ -68,6 +68,7 @@ ListWindow {
 
     Question {
         id: removing
+        parentWindow: win
         property var key: null
         title: qsTr("SSH")
         readonly property bool last: key !== null && win.rules.passwords === false && Rules.isLast(key, keys.found)

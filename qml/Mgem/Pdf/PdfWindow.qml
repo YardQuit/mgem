@@ -1767,6 +1767,7 @@ FrameWindow {
 
     DrawingWindow {
         id: drawer
+        parentWindow: win
         onChosen: drawing => win.wish ? win.placeSignature(drawing, signer.lines) : win.placeDrawing(drawing)
         onVisibleChanged: Qt.callLater(win.settle)
     }
@@ -1803,6 +1804,7 @@ FrameWindow {
 
     Question {
         id: unsaved
+        parentWindow: win
         // Without an answer the window stays, and so does what is shown in it.
         property bool given: false
         title: qsTr("Not saved")
@@ -1821,6 +1823,7 @@ FrameWindow {
 
     Question {
         id: hiding
+        parentWindow: win
         // What the document holds that is not shown, as read.py tells it, and whether someone has signed it.
         property var kinds: ({})
         property bool signed: false
@@ -1833,6 +1836,7 @@ FrameWindow {
 
     Question {
         id: signature
+        parentWindow: win
         title: qsTr("Signed document")
         text: (win.arranging && grid.changed
             ? qsTr("This document is signed. With its pages changed the signature is no longer valid.")
@@ -1846,6 +1850,7 @@ FrameWindow {
 
     Question {
         id: signers
+        parentWindow: win
         title: qsTr("Signatures")
         text: Signatures.report(win.signatures, date => Format.moment(date))
         cancellable: false
@@ -1853,6 +1858,7 @@ FrameWindow {
 
     Question {
         id: final
+        parentWindow: win
         property bool signed: false
         readonly property var places: win.blackKept()
         title: qsTr("Redact")
@@ -1869,6 +1875,7 @@ FrameWindow {
 
     Question {
         id: over
+        parentWindow: win
         // Whether it is the document itself, and what it leads to when it is a link.
         property bool own: false
         property string target: ""
@@ -1885,6 +1892,7 @@ FrameWindow {
 
     Question {
         id: outside
+        parentWindow: win
         title: qsTr("Changed elsewhere")
         text: qsTr("Another program has changed \"%1\" or taken it away since it was opened. Save yours in its place?")
             .arg(Listing.shown(Listing.nameOf(win.target)))
@@ -1895,6 +1903,7 @@ FrameWindow {
 
     Question {
         id: locked
+        parentWindow: win
         title: qsTr("Password")
         typing: true
         secret: true
@@ -1920,6 +1929,7 @@ FrameWindow {
 
     Question {
         id: leaving
+        parentWindow: win
         property string uri
         // The start of a long one says where it goes, and the buttons stay on the screen.
         readonly property string brief: uri.length <= 300 ? uri
@@ -1933,6 +1943,7 @@ FrameWindow {
 
     Question {
         id: going
+        parentWindow: win
         title: qsTr("Go to page")
         text: qsTr("The number of the page, 1 to %1.").arg(win.sizes.length)
         typing: true

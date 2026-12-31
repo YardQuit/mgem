@@ -279,6 +279,7 @@ ListWindow {
 
     Question {
         id: adding
+        parentWindow: win
         property var found: null
         function about(found: var) {
             adding.found = found;
@@ -295,6 +296,7 @@ ListWindow {
 
     Question {
         id: removing
+        parentWindow: win
         property var vpn: null
         title: qsTr("VPN")
         text: vpn ? Rules.removing(vpn) : ""

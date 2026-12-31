@@ -73,6 +73,7 @@ Scope {
 
     Question {
         id: locked
+        parentWindow: signer.parentWindow
         title: qsTr("Password of the certificate")
         typing: true
         secret: true
@@ -87,6 +88,7 @@ Scope {
 
     FrameWindow {
         id: shown
+        parentWindow: signer.parentWindow
 
         property var identity: null
         property string password

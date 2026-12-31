@@ -204,6 +204,7 @@ SmallWindow {
 
     Question {
         id: naming
+        parentWindow: win
         property string what
         function about(what: string, words: string, name: string) {
             naming.what = what;
@@ -225,6 +226,7 @@ SmallWindow {
 
     Question {
         id: removing
+        parentWindow: win
         title: win.place === 0 ? qsTr("Empty") : qsTr("Delete")
         text: win.place === 0 ? qsTr("Take away all colours that were picked?")
             : qsTr("Delete the palette \"%1\" with its colours?").arg(win.titleOf(win.place))
@@ -259,6 +261,7 @@ SmallWindow {
     }
     Question {
         id: over
+        parentWindow: win
         property string uri
         title: qsTr("Save as")
         text: qsTr("There is a file \"%1\" already. Is it to be replaced?").arg(Listing.shown(Listing.nameOf(uri)))

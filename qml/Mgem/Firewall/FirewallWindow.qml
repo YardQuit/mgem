@@ -53,6 +53,7 @@ ListWindow {
 
     Question {
         id: opening
+        parentWindow: win
         // As they were when it was asked, whatever happens in the window meanwhile.
         property string zone
         property var network: null
@@ -77,6 +78,7 @@ ListWindow {
 
     Question {
         id: leaving
+        parentWindow: win
         title: qsTr("Firewall")
         text: qsTr("Without the firewall other computers on the network can reach every program that listens. Switch it off?")
         answer: qsTr("Switch off")

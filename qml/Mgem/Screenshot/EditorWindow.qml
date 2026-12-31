@@ -531,6 +531,7 @@ FrameWindow {
 
     Question {
         id: asking
+        parentWindow: win
         title: qsTr("Not saved")
         text: qsTr("Save the changes to this picture before it is closed?")
         answer: qsTr("Save")

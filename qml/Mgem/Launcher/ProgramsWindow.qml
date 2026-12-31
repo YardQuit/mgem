@@ -84,6 +84,7 @@ FrameWindow {
 
     NameQuestion {
         id: naming
+        parentWindow: win
         // The collection that gets another name, or empty for a new one, and what a new one has.
         property string renaming
         property var ids: []
@@ -99,6 +100,7 @@ FrameWindow {
 
     Question {
         id: deleting
+        parentWindow: win
         property string name
         title: qsTr("Delete")
         text: qsTr("Delete the collection \"%1\"? Its programs stay installed.").arg(Listing.shown(name))
@@ -108,6 +110,7 @@ FrameWindow {
 
     Question {
         id: starting
+        parentWindow: win
         property var programs: []
         title: qsTr("Start")
         text: qsTr("Start %1 programs?").arg(programs.length)

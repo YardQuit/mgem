@@ -339,6 +339,7 @@ FrameWindow {
 
     Question {
         id: unsaved
+        parentWindow: win
         title: qsTr("Not saved")
         text: qsTr("Save the changes to \"%1\" before it is closed?").arg(win.name)
         answer: qsTr("Save")
@@ -350,6 +351,7 @@ FrameWindow {
 
     Question {
         id: over
+        parentWindow: win
         title: qsTr("Save as")
         text: qsTr("There is a file \"%1\" in %2 already. Is it to be replaced?")
             .arg(Listing.shown(Listing.nameOf(win.wish)))
@@ -362,6 +364,7 @@ FrameWindow {
 
     Question {
         id: outside
+        parentWindow: win
         title: qsTr("Changed elsewhere")
         text: qsTr("Another program has changed \"%1\" or taken it away since it was opened. Save yours in its place?").arg(win.name)
         answer: qsTr("Save mine")
@@ -370,6 +373,7 @@ FrameWindow {
 
     Question {
         id: going
+        parentWindow: win
         title: qsTr("Go to line")
         text: qsTr("The number of the line, 1 to %1.").arg(editor.starts.length)
         typing: true

@@ -139,6 +139,7 @@ FrameWindow {
 
     Question {
         id: question
+        parentWindow: window
         title: qsTr("Paste")
         text: qsTr("The text on the clipboard has several lines or hidden signs. "
             + "Pasted here, it can run commands at once.")
@@ -148,6 +149,7 @@ FrameWindow {
 
     Question {
         id: closing
+        parentWindow: window
         title: qsTr("Close the terminal")
         answer: qsTr("Close")
         onAnswered: window.finished()

@@ -116,6 +116,7 @@ FrameWindow {
 
     Changes {
         id: changes
+        parentWindow: win
         onActed: search.forget()
         // What was said before is over when something else is done.
         onBusyChanged: if (busy) win.notice = ""

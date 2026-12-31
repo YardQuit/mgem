@@ -376,6 +376,7 @@ SmallWindow {
 
     LayoutName {
         id: renaming
+        parentWindow: win
         title: qsTr("Rename")
         // Its own name is no other's.
         layouts: ({ stripLayouts: win.layouts.filter(one => one.name !== win.chosen) })
@@ -396,6 +397,7 @@ SmallWindow {
 
     Question {
         id: leaving
+        parentWindow: win
         title: qsTr("Not saved")
         text: qsTr("Save the changes to \"%1\"?").arg(Listing.shown(win.chosen))
         answer: qsTr("Save")
@@ -409,6 +411,7 @@ SmallWindow {
 
     Question {
         id: deleting
+        parentWindow: win
         title: qsTr("Delete")
         text: [qsTr("Delete the layout \"%1\"?").arg(Listing.shown(win.chosen)),
             win.users.length === 0 ? "" : win.users.length === 1

@@ -363,6 +363,7 @@ ListWindow {
 
     Question {
         id: sure
+        parentWindow: win
         property string what
         property var account: null
         function ask(id: string) {

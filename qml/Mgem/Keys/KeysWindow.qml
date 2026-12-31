@@ -496,6 +496,7 @@ ListWindow {
 
     Question {
         id: replacing
+        parentWindow: win
         property var wish: null
         title: qsTr("Keys")
         text: wish ? qsTr("There is a file %1 already. Replace it?")
@@ -506,6 +507,7 @@ ListWindow {
 
     Question {
         id: sure
+        parentWindow: win
         property string action
         property var key: null
         // With "unbidden" nobody pressed anything for this question, so a Return may have been meant for something
@@ -524,6 +526,7 @@ ListWindow {
 
     Question {
         id: deleting
+        parentWindow: win
         property var key: null
         readonly property string rescue: key?.actions.includes("backup") ? "backup" : "export"
         function about(key: var) {
@@ -541,6 +544,7 @@ ListWindow {
 
     Question {
         id: second
+        parentWindow: win
         title: qsTr("Keys")
         text: qsTr("There is a key with this name and address already. Renewing that one is mostly better, as others " +
             "have it. Make another one?")
@@ -550,6 +554,7 @@ ListWindow {
 
     Question {
         id: taking
+        parentWindow: win
         property var taken: []
         // Takes in some keys, after a question when that changes keys that are here or brings a secret part.
         function about(taken: var) {
@@ -568,6 +573,7 @@ ListWindow {
     // What is offered for a key that is new here: a backup, and then the certificate that takes it back, or a password.
     Question {
         id: offer
+        parentWindow: win
         property var key: null
         // What comes next, or empty for nothing.
         property string next: ""
