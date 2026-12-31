@@ -1145,7 +1145,7 @@ are made at once, after an administrator's password.
 
 `mgem-keys`, also in the Desk menu and in the Control Panel under Security, shows the GPG keys you have,
 your own, by which you sign and others write to you in secret, and those of others that you have taken in. It also
-shows the SSH keys in `~/.ssh`, by which you log in to other computers. `mgem-ssh` is for who may log in to this one.
+shows the SSH keys in `~/.ssh` and the folders below it, by which you log in to other computers. `mgem-ssh` is for who may log in to this one.
 Your own that end within 30 days, or have ended, come first. Choose a key to see what it is for, when it
 ends and whether its secret part is here, and press "What to do..." for the rest. Each choice says what it
 does, and what to do afterwards.
@@ -1176,14 +1176,20 @@ For GPG keys:
 
 For SSH keys:
 
+- Keys in folders such as `~/.ssh/keys` are listed by their path, `keys/work`, up to three folders down. A link to a
+  folder is not followed, and keys that `IdentityFile` names outside `~/.ssh` are not listed. ssh does not find a key
+  in a folder by itself. When nothing tells it of one, the window shows the line that `~/.ssh/config` needs, such as
+  `IdentityFile ~/.ssh/keys/work`; MGEM does not write that file.
+- A public part that is in another file than beside its key is not listed by itself: the key says which files have
+  it, so a public part that you save stays one line in the list.
 - "Make an SSH key..." asks for a name, which stands in the public part, and for a password. The key is of the kind
   Ed25519. The first one is `id_ed25519`, which ssh uses by itself. Later ones get a longer name, and ssh uses those
   that ssh-agent has or that `IdentityFile` names in `~/.ssh/config`. A file that is there is never written over.
 - "Copy the public part" puts it on the clipboard, for the site or the computer that you want to log in to. It is
   there until the window is closed.
-- An SSH key does not end, and the reminder leaves them out. "Renew" makes a new key beside the old one. It names the
-  computers in `~/.ssh/config` that the old one is for, and says whether it may log in to your account here. Other
-  places are not known. Give them the new key first, and then delete the old one.
+- An SSH key does not end, and the reminder leaves them out. "Renew" makes a new key beside the old one, in the same
+  folder. It names the computers in `~/.ssh/config` that the old one is for, and says whether it may log in to your
+  account here. Other places are not known. Give them the new key first, and then delete the old one.
 - "Change the password" also gives one to a key without. The key is then written in the present form of OpenSSH, for
   you alone to read.
 - A backup is the file with the secret part, locked with its password. A key without a password is not saved that way.

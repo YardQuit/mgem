@@ -190,6 +190,17 @@ TestCase {
         verify(asked({ secret: "part" }, []).includes("Not all of its secret part"));
     }
 
+    function test_an_ssh_key_tells_where_else_it_is_and_how_ssh_finds_it() {
+        const told = more => KeyRules.facts(ssh("a", more), now, date);
+        verify(!told().includes("also in") && !told().includes("config"), told());
+        verify(told({ also: ["Kim.pub"] }).includes("Its public part is also in Kim.pub."), told({ also: ["Kim.pub"] }));
+        const lost = told({ setting: "IdentityFile ~/.ssh/keys/work" });
+        verify(lost.includes("ssh does not find it by itself. For that, ~/.ssh/config needs the line:\n"
+            + "IdentityFile ~/.ssh/keys/work"), lost);
+        verify(KeyActions.deleting(ssh("a", { also: ["Kim.pub"] }), "Does not end", [])
+            .includes("Its public part is also in Kim.pub, which stays."));
+    }
+
     function test_long_names_leave_room() {
         const long = "Anna " + "x".repeat(300) + " Lind";
         const evil = key("k", { name: long, address: long, others: Array(19).fill({ name: long, trusted: false }),

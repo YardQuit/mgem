@@ -3,6 +3,7 @@
 #
 # Checks how a person's own SSH keys are read and changed by the script for them. The parts:
 #   own_ssh_keys.sh list     what is told of keys, of odd files too
+#   own_ssh_keys.sh folders  keys in folders below ~/.ssh, and public parts in other files than beside their key
 #   own_ssh_keys.sh change   making keys, and their password
 #   own_ssh_keys.sh secrets  where passwords are to be seen, and what is made of a tool that does not get them
 #   own_ssh_keys.sh files    what is written to files
@@ -116,7 +117,7 @@ list)
     new_ssh_key one One; new_ssh_key two Two; cp "$S/two.pub" "$S/one.pub"
     check "a public file of another key is told" "$(of one 'k["mismatched"], k["name"]') $(of one 'k["fingerprint"]')" \
         "(True, 'one') $(ssh-keygen -y -P "one word" -f "$S/one" | ssh-keygen -l -f - | cut -d' ' -f2)"
-    check "and is listed by itself" "$(of one.pub 'k["secret"], k["name"]')" "('none', 'Two')"
+    check "and is told with its own key" "$(of one.pub 1) $(of two 'k["also"]')" "none ['one.pub']"
     chmod 644 "$S/two"
     check "a file that others can read is told, and still read" "$(of two 'k["exposed"], k["locked"], k["make"]')" \
         "(True, True, 'Ed25519')"
@@ -134,7 +135,8 @@ list)
     echo "not a key" > "$S/theirs"
     check "nor one whose secret file is something else" "$(of theirs.pub 'k["state"], " ".join(k["actions"])')" \
         "('unusable', 'copy export')"
-    printf 'ssh-ed25519 %s Evil\033]0;x\007\u202e <b>%%1\n' "$(cut -d' ' -f2 "$S/id_ed25519.pub")" > "$S/evil.pub"
+    ssh-keygen -q -t ed25519 -N "" -f "$HOME/unseen"
+    printf 'ssh-ed25519 %s Evil\033]0;x\007\u202e <b>%%1\n' "$(cut -d' ' -f2 "$HOME/unseen.pub")" > "$S/evil.pub"
     check "letters that cannot be seen are left out of a name" "$(of evil.pub 'k["name"]')" "Evil]0;x <b>%1"
     check "and out of what is copied" \
         "$(ask 'a["text"].split(" ", 2)[2]' "{\"do\": \"copy\", \"id\": \"$(of evil.pub 'k["id"]')\"}")" "Evil]0;x <b>%1"
@@ -176,7 +178,7 @@ PY
         "(['work *.example.org', 'git'], True) (['*'], False) (['work *.example.org'], False)"
     { echo "$(cat "$S/one.pub") $(cut -d' ' -f2 "$S/theirs.pub")"; echo "cert-authority $(cat "$HOME/alone.pub")"
         echo "from=\"cert-authority\" $(cat "$S/open2.pub")"; } > "$S/authorized_keys"
-    check "a key in a comment, or that signs others, does not log in" "$(for file in one.pub theirs.pub alone open2; do
+    check "a key in a comment, or that signs others, does not log in" "$(for file in two theirs.pub alone open2; do
         of $file 'k["admitted"]'; done | xargs)" "True False False True"
     check "no program in the settings is started" "$(of one 'k["hosts"][0][:10]') $(ls "$HOME/ran" 2> /dev/null)" \
         "Match exec "
@@ -186,6 +188,71 @@ PY
         "$(printf '{"do": "list"}\n' | timeout 10 python3 -I "$script" | grep -c '"hosts": \["\*"\]')" 1
     chmod 000 "$S"; check "a folder that cannot be read is told" "$(ask 'a["problem"]' '{"do": "list"}')" unlisted
     chmod 700 "$S" ;;
+folders)
+    rows() { ask '" ".join(sorted(k["file"] + ":" + k["secret"] for k in a["keys"]))' '{"do": "list"}'; }
+    new_ssh_key k Kim; id="$(of k 'k["id"]')"
+    act export k "\"path\": \"$S/Kim.pub\"" > /dev/null
+    check "a public part saved under another name is no key of its own" "$(rows)" "k:here"
+    check "it is told with the whole key, which keeps its id" \
+        "$(of k 'k["also"]') $([ "$(of k 'k["id"]')" = "$id" ] && echo same)" "['Kim.pub'] same"
+    mkdir "$S/keys"; mv "$S/k" "$S/keys/work"; rm "$S/k.pub"
+    check "nor is one beside a key in a folder below" "$(rows)" "keys/work:here"
+    check "with the name from the public part" "$(of keys/work 'k["name"], k["also"]')" "('Kim', ['Kim.pub'])"
+    printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOther other\n' >> "$S/Kim.pub"
+    check "a file with more keys than that one stays in the list" "$(rows)" "Kim.pub:none keys/work:here"
+    afresh; mkdir -p "$S/keys/b/c/d" "$HOME/else"
+    new_ssh_key k Kim; cp "$S/k" "$S/keys/b/c/third"; cp "$S/k" "$S/keys/b/c/d/deep"; mv "$S/k" "$S/keys/work"
+    mv "$S/k.pub" "$S/keys/work.pub"; new_ssh_key o Other; mv "$S/o" "$S/o.pub" "$HOME/else/"
+    ln -s "$HOME/else" "$S/linked"; ln -s .. "$S/keys/up"
+    check "keys in folders are listed, not too deep and through no link to a folder" "$(rows)" \
+        "keys/b/c/third:here keys/work:here"
+    check "each with its path" "$(of keys/work 'k["id"].split("/")[1], k["typed"], k["actions"][-1]')" \
+        "('keys%2Fwork', 'Kim', 'delete')"
+    check "an id that leads elsewhere means nothing" "$(for id in "x/..%2Felse%2Fo" "x/linked%2Fo" "x/$HOME/else/o"; do
+        ask 'a["problem"]' "{\"do\": \"delete\", \"id\": \"$id\", \"typed\": \"Other\"}"; done | xargs) $(
+        ls "$HOME/else" | xargs)" "gone gone gone o o.pub"
+    rm -r "$S/keys/b"
+    check "ssh does not find such a key by itself" "$(of keys/work 'k["setting"]')" "IdentityFile ~/.ssh/keys/work"
+    printf 'IdentityFile ~/.ssh/keys/work\n' > "$S/config"
+    check "unless the settings name it" "$(of keys/work 'k["setting"], k["hosts"]')" "('', ['*'])"
+    rm "$S/config"; eval "$(ssh-agent)" > /dev/null; words "one word"; act load keys/work > /dev/null
+    check "or the agent has it" "$(of keys/work 'k["setting"], k["loaded"]')" "('', True)"
+    kill "$SSH_AGENT_PID"; unset SSH_AGENT_PID SSH_AUTH_SOCK
+    new_ssh_key id_ed25519 Usual; mkdir "$S/my keys"; cp "$S/keys/work" "$S/my keys/100%"
+    check "a usual name in ~/.ssh is found, and odd names are written so that ssh reads them" \
+        "$(of id_ed25519 'k["setting"]')|$(of "my keys/100%" 'k["setting"]')" \
+        '|IdentityFile "~/.ssh/my keys/100%%"'
+    rm -r "$S/my keys"
+    words "one word" "two words"
+    check "the password of one in a folder is changed there" \
+        "$(act password keys/work) $(opens keys/work "two words")" "done open"
+    words "new word"
+    check "a new key is put beside the old one" \
+        "$(act remake keys/work) $(ls "$S/keys" | grep -c '^id_ed25519.*pub') $(ls "$S" | grep -c Kim)" "done 1 0"
+    words "two words"
+    check "and nothing in that folder is written over" \
+        "$(act backup keys/work "\"path\": \"$S/keys/work.pub\", \"replace\": true")" occupied
+    check "it is deleted there" "$(ask 'a.get("problem", "done")' \
+        "{\"do\": \"delete\", \"id\": \"$(of keys/work 'k["id"]')\", \"typed\": \"$(of keys/work 'k["end"]')\"}") $(
+        ls "$S/keys/work" "$S/keys/work.pub" 2> /dev/null)" "done "
+    # One key alone in a folder, with no public file, that the settings name beside a file that is not there.
+    afresh; mkdir "$S/keys"; new_ssh_key k Kim; mv "$S/k" "$S/keys/work"; rm "$S/k.pub"
+    printf '%s\n' 'Host work' ' IdentityFile ~/.ssh/keys/work' 'Host old' ' IdentityFile ~/.ssh/keys/gone' > "$S/config"
+    check "such a key is listed, alone" "$(rows)" "keys/work:here"
+    check "as one's own, with the host that it is for and nothing to add to the settings" \
+        "$(of keys/work 'k["own"], k["name"], k["hosts"], k["setting"], len(k["fingerprint"])')" \
+        "(True, 'keys/work', ['work'], '', 50)"
+    rm "$S/config"
+    # A folder that becomes a link while ssh-agent is being asked.
+    stand_in; mkdir "$S/swap"; new_ssh_key s Swap ""; mv "$S/s" "$S/s.pub" "$S/swap/"; cp -r "$S/swap" "$HOME/else/swap"
+    eval "$(ssh-agent)" > /dev/null; ssh-add -q "$S/swap/s"
+    cat > "$HOME/ssh-add" <<SWAP
+#!/usr/bin/bash
+[ "\$1" = -L ] || { mv "$S/swap" "$S/swapped"; ln -s "$HOME/else/swap" "$S/swap"; }
+exec /usr/bin/ssh-add "\$@"
+SWAP
+    check "nothing is deleted through a folder that has become a link" \
+        "$(stays swap/s Swap) $(ls "$HOME/else/swap" | xargs)" "changed s s.pub" ;;
 change)
     check "a key is made" "$(make anna@laptop) $(there)" "done id_ed25519 id_ed25519.pub"
     check "for the person alone, with the password" \

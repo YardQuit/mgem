@@ -9,6 +9,7 @@
 #   own_keys_window.sh make       making a key, with what is offered then
 #   own_keys_window.sh files      files that are there already, and taking in keys
 #   own_keys_window.sh secret     a file with the secret part of somebody's key
+#   own_keys_window.sh saved      that the key chosen before something is saved is the one chosen after it
 #   own_keys_window.sh ssh        making, copying, renewing and deleting an SSH key
 #   own_keys_window.sh sshtake    taking in one, and what is shown when gpg cannot be asked
 #   own_keys_window.sh close      closing the window while something is being done
@@ -153,6 +154,19 @@ secret)
     at 510 543; sleep 0.4; picture secret-behind
     hyprctl eval "hl.dispatch(hl.dsp.focus({ window = 'address:$question' }))" > /dev/null; sleep 0.4; type -k Return
     soon "it is with one, whatever the window shows by then" 2 secrets ;;
+saved)
+    new_ssh_key kim Kim; new_ssh_key zed Zed; open_window
+    # Into the folder of the keys, under another name than the key has.
+    row 1; main; deed 1; main; sleep 1; type -M ctrl -k a -m ctrl "$HOME/.ssh/other.pub" -k Return; sleep 1.2
+    picture saved-ssh
+    check "the public part is saved" "$(cat "$HOME/.ssh/other.pub")" "$(cat "$HOME/.ssh/zed.pub")"
+    main; deed 0; main; sleep 0.8
+    check "and the key that was chosen still is" "$(timeout 3 wl-paste -n)" "$(cat "$HOME/.ssh/zed.pub")"
+    hyprctl eval "hl.dispatch(hl.dsp.window.close({ window = 'class:mgem-keys' }))" > /dev/null; sleep 1
+    rm -r "${HOME:?}/.ssh"; new_key "Anna Lind <anna@example.org>" 2y; new_key "Bo <bo@example.org>" 2y
+    open_window; row 1; main; deed 2; main; sleep 1; type -k Return; sleep 1.2; picture saved-gpg
+    main; deed 6; main; sleep 0.6; type "Bo" -k Return
+    soon "so is a GPG key, which the name typed then deletes" "Anna Lind" names ;;
 ssh)
     there() { ls -A "$HOME/.ssh" 2> /dev/null | paste -sd,; }
     saved() { stat -c '%a %n' "$HOME"/*.key 2> /dev/null | sed "s|$HOME/||" | paste -sd,; }

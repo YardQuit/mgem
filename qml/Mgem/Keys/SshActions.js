@@ -124,6 +124,8 @@ function losing(key, keys) {
             key.links.map(Rules.brief).join(", ")) : "",
         key.own && !key.fingerprint ? qsTr("Its file does not say which key it is.") : "",
         same.length ? Rules.fill(qsTr("The same key is also in %1, which stays."), same.join(", ")) : "",
+        key.also?.length ? Rules.fill(qsTr("Its public part is also in %1, which stays."),
+            key.also.map(Rules.brief).join(", ")) : "",
         key.own ? places(key) : ""
     ].filter(part => part).join(" ");
 }

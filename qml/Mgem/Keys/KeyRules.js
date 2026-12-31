@@ -151,6 +151,9 @@ function sshFacts(key, date) {
             key.locked ? qsTr("It is locked with a password.") : "",
             key.loaded ? qsTr("ssh-agent has it.") : ""].filter(part => part).join(" "),
         warnings(key),
+        key.also?.length ? fill(qsTr("Its public part is also in %1."), key.also.map(brief).join(", ")) : "",
+        key.setting ? qsTr("ssh does not find it by itself. For that, ~/.ssh/config needs the line:") + "\n"
+            + shown(key.setting) : "",
         found ? news(key, date) : key.hosts.length ? fill(qsTr("Used for: %1."), key.hosts.map(brief).join(", ")) : ""
     ].filter(line => line !== "").join("\n");
 }
