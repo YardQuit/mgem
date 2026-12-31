@@ -1,6 +1,7 @@
 module Mgem.Toolkit
 singleton Theme 1.0 Theme.qml
 Button 1.0 Button.qml
+ButtonRow 1.0 ButtonRow.qml
 ColourPicker 1.0 ColourPicker.qml
 Drawings 1.0 Drawings.js
 Faces 1.0 Faces.js
@@ -19,6 +20,7 @@ LeastHeight 1.0 LeastHeight.qml
 ListPanel 1.0 ListPanel.qml
 ListWindow 1.0 ListWindow.qml
 SmallWindow 1.0 SmallWindow.qml
+StepPanel 1.0 StepPanel.qml
 PageKeys 1.0 PageKeys.js
 PenArea 1.0 PenArea.qml
 PickList 1.0 PickList.qml

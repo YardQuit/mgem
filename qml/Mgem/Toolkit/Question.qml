@@ -24,6 +24,10 @@ FrameWindow {
     /*! Whether Return gives the answer. Without it the button for it is pressed, or gets the keyboard by Tab. */
     property bool returnAnswers: true
 
+    /*! Whether this is a question to stop at: Return cancels then, wherever the keyboard is, and only a click or Space
+        gives the answer. */
+    property bool careful: false
+
     /*! Whether something is to be typed. */
     property bool typing: false
     /*! What is in the box. */
@@ -85,8 +89,16 @@ FrameWindow {
     Shortcut {
         sequences: ["Return", "Enter"]
         autoRepeat: false
-        enabled: question.visible && question.returnAnswers && ok.enabled && !cancel.activeFocus && !another.activeFocus
+        enabled: question.visible && question.returnAnswers && !question.careful && ok.enabled
+            && !cancel.activeFocus && !another.activeFocus
         onActivated: question.give(question.answered)
+    }
+
+    Shortcut {
+        sequences: ["Return", "Enter"]
+        autoRepeat: false
+        enabled: question.visible && question.careful && !pause.running
+        onActivated: question.visible = false
     }
 
     Shortcut { sequence: "Up"; onActivated: bar.step(-1) }
@@ -146,6 +158,7 @@ FrameWindow {
         y: ok.y
         visible: question.cancellable
         text: qsTr("Cancel")
+        primary: question.careful
         pixels: question.pixels
         onClicked: question.visible = false
     }
@@ -167,7 +180,7 @@ FrameWindow {
         x: question.pixels.snap(parent.width - width - 21)
         y: question.pixels.snap(parent.height - height - 18)
         text: question.answer
-        primary: question.returnAnswers
+        primary: question.returnAnswers && !question.careful
         enabled: !pause.running && (!question.typing || question.entry.trim() !== "")
         pixels: question.pixels
         onClicked: question.give(question.answered)

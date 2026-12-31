@@ -35,12 +35,17 @@ ShellRoot {
     IpcHandler {
         target: "asking"
         function ask(lines: int, typing: bool): void {
+            question.careful = false;
             question.text = Array.from({ length: lines }, (_, at) => "Line " + (at + 1)).join("\n");
             question.typing = typing;
             if (typing)
                 question.askFor("", 0);
             else
                 question.visible = true;
+        }
+        function careful(): void {
+            ask(2, false);
+            question.careful = true;
         }
         function name(): void { naming.ask(""); }
     }
@@ -103,6 +108,24 @@ type taken -k Return; sleep 0.3
 check "it stays open for a name that cannot be" "$(said)" ""
 type free -k Return; sleep 0.3
 check "and takes the next one in its place" "$(said)" "closed,answered free"
+# A question to stop at.
+careful() { : > "$folder/log"; qs -p "$folder/asking.qml" ipc call asking careful > /dev/null; shown; }
+careful; type -k Return; sleep 0.2
+check "a Return that comes with a careful question does nothing" "$(said)" ""
+sleep 0.6; picture careful; wtype -k Return; sleep 0.3
+check "one after it cancels" "$(said)" closed
+for tabs in 1 2 3; do
+    careful; sleep 0.6; for _ in $(seq $tabs); do wtype -k Tab; sleep 0.05; done; wtype -k Return; sleep 0.3
+    check "also with the keyboard on a button, $tabs" "$(said)" closed
+done
+careful; sleep 0.6; wtype -P Return -s 1500 -p Return; sleep 0.3
+check "one that is held down too" "$(said)" closed
+# The button with the answer at the right.
+careful; sleep 0.6
+read -r left top width height < <(hyprctl -j clients | \
+    jq -r '.[] | select(.title == "Asking") | "\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"')
+point $((left + width - 40)) $((top + height - 30)); click; sleep 0.3
+check "a click on the answer gives it" "$(said)" "closed,answered"
 grep -i "warn\|error" "$folder/log"
 kill %1; rm -r "$folder"
 exit "$failed"

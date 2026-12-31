@@ -87,21 +87,13 @@ LeastHeight {
     /*! A button was pressed, or Return in the box, which stands for the primary one. */
     signal acted(id: string)
 
-    function answer() {
-        const first = actions.find(action => action.primary && !action.off);
-        if (first && !pause.running)
-            act(first.id);
-    }
-
     /*!
         Lets the primary button, and Return in the box, do nothing for half a second. It is for a step that has just
         come in the place of another, where a click or a key was meant for what was there.
     */
     function hold() {
-        pause.restart();
+        buttons.hold();
     }
-
-    Timer { id: pause; interval: 500 }
 
     /*! Goes to the box to search with, if there is one. */
     function find() {
@@ -395,34 +387,16 @@ LeastHeight {
             secret: panel.secret
             pasting: panel.pasting
             pixels: panel.pixels
-            onAccepted: panel.answer()
+            onAccepted: buttons.answer()
             // A Return that is held down answers once, not also what comes after.
             onKeyPressed: event => event.accepted = event.isAutoRepeat
                 && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
         }
-        // In one line at the right, or in more from the left where they do not fit in one.
-        Flow {
+        ButtonRow {
             id: buttons
-            readonly property real line: panel.pixels.snap(Theme.fontSize + 14)
-            readonly property real whole: Array.from(children).reduce((sum, item) => sum + (item.width > 0 ? item.width + spacing : 0),
-                -spacing)
-            x: panel.pixels.snap(parent.width - 21 - width)
-            y: panel.pixels.snap(parent.height - 16 - height)
-            width: Math.min(Math.ceil(whole) + 1, parent.width - 39)
-            height: Math.max(line, childrenRect.height)
-            spacing: 14
-            Repeater {
-                model: panel.actions
-                Button {
-                    required property var modelData
-                    objectName: "act-" + modelData.id
-                    text: modelData.name
-                    primary: modelData.primary ?? false
-                    enabled: !(modelData.off ?? false) && !(pause.running && primary)
-                    pixels: panel.pixels
-                    onClicked: panel.act(modelData.id)
-                }
-            }
+            actions: panel.actions
+            pixels: panel.pixels
+            onActed: id => panel.act(id)
         }
     }
 }
