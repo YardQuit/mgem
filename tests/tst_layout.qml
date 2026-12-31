@@ -15,6 +15,7 @@ TestCase {
     property var saved: [40, 25, 35]
     property var trying: null
     property var asked: []
+    property int programAsked: 0
 
     // As the window does it.
     function take(widths) {
@@ -30,6 +31,9 @@ TestCase {
         widths: test.trying ?? test.saved
         onTried: widths => test.trying = widths
         onWanted: widths => test.take(widths)
+        programs: [{ name: "Mail", icon: "folder" }, null, { name: "gone", icon: "", missing: true }]
+        onPicked: place => chosen = place
+        onAsked: test.programAsked += 1
     }
     WidthsRow {
         id: row
@@ -114,6 +118,22 @@ TestCase {
         editor.forceActiveFocus();
         compare(saved, [5, 5, 90]);
         compare(box(1).text, "5", "what is no number goes");
+    }
+
+    function test_a_place_is_chosen() {
+        compare(findChild(editor, "name0").text, "Mail");
+        compare(findChild(editor, "name1").text, "");
+        mouseClick(editor, 500, 20);
+        compare(editor.chosen, 2);
+        for (const place of [1, 0, 0]) {
+            keyClick(Qt.Key_Left);
+            compare(editor.chosen, place);
+        }
+        keyClick(Qt.Key_Right);
+        compare(editor.chosen, 1);
+        compare(asked.length, 0, "no width is changed");
+        keyClick(Qt.Key_Return);
+        compare(programAsked, 1);
     }
 
     function test_places() {

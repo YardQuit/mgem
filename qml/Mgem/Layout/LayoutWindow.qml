@@ -4,13 +4,14 @@ import QtQuick
 import Quickshell
 import Mgem.Files
 import Mgem.Hyprland
+import Mgem.Launcher
 import Mgem.Menus
 import Mgem.Settings
 import Mgem.Toolkit
 
 /*!
-    The saved layouts of Strip: a list, and the chosen one drawn large, with borders to drag and numbers to type. A
-    change is saved at once, and the windows of the workspaces that use the layout follow.
+    The saved layouts of Strip: a list, and the chosen one drawn large, with borders to drag, numbers to type and a
+    program for each window. A change is saved at once, and the windows of the workspaces that use the layout follow.
 */
 SmallWindow {
     id: win
@@ -31,6 +32,19 @@ SmallWindow {
     property var trying: null
     /*! What came of the last wish. */
     property string note: ""
+
+    /*! The place whose program can be changed, from 0. */
+    property int place: 0
+    /*!
+        What is known of the program of each place, null for none: its \c name, \c icon and \c picture, and whether it
+        is \c missing here.
+    */
+    readonly property var programs: layout === null ? [] : StripLayouts.programsOf(layout).map(id => {
+        if (id === "")
+            return null;
+        const known = installed.loaded ? installed.known(id) : null;
+        return known ?? { name: Listing.shown(id), icon: "", picture: "", missing: installed.loaded };
+    })
 
     readonly property bool full: layouts.length >= StripLayouts.most
     readonly property var keysOf: ShortcutRules.keysOf(shortcuts.saved, StripLayouts.command(chosen))
@@ -65,6 +79,7 @@ SmallWindow {
         numbers.undo();
         trying = null;
         note = "";
+        place = 0;
         chosen = name;
     }
 
@@ -86,12 +101,26 @@ SmallWindow {
         trying = null;
     }
 
+    function setProgram(id: string) {
+        if (layout)
+            save(values => StripLayouts.given(values, chosen, place, id));
+    }
+
+    // Moves the chosen place, with its width and its program, or takes it away with 0.
+    function movePlace(by: int) {
+        const order = layout.widths.map((_, at) => at).filter(at => at !== place);
+        if (by !== 0)
+            order.splice(place + by, 0, place);
+        if (save(values => StripLayouts.arranged(values, chosen, order)))
+            place = by !== 0 ? place + by : Math.min(place, order.length - 1);
+    }
+
     // Makes a layout with a free name, as StripLayouts.freeName finds it.
-    function add(base: string, from: int, widths: var): bool {
+    function add(base: string, from: int, widths: var, programs: var): bool {
         let name = "";
         const done = save(values => {
             name = StripLayouts.freeName(values, base, from);
-            return StripLayouts.added(values, name, widths);
+            return StripLayouts.added(values, name, widths, programs);
         });
         if (done)
             show(name);
@@ -103,7 +132,7 @@ SmallWindow {
     }
 
     function copy() {
-        add(chosen, 2, layout.widths);
+        add(chosen, 2, layout.widths, layout.programs);
     }
 
     // Has the keys of a layout do so for its new name, or takes them away without one.
@@ -116,9 +145,10 @@ SmallWindow {
     }
 
     function use(workspace: string) {
-        const on = !users.includes(workspace), problem = strips.use(on ? chosen : "", workspace);
-        note = problem || (on && modes.of(workspace) !== "strip"
-            ? qsTr("Workspace %1 is not in Strip. It has the layout once it is.").arg(workspace) : "");
+        const on = !users.includes(workspace);
+        putting.on = on;
+        putting.workspace = workspace;
+        putting.use(on ? chosen : "", workspace);
     }
 
     function back() {
@@ -139,7 +169,33 @@ SmallWindow {
     onCloseRequested: finished()
     onClosed: finished()
 
+    // Fewer places can be left by another program too.
+    onLayoutChanged: if (layout) place = Math.min(place, layout.widths.length - 1)
+
     ShortcutList { id: shortcuts }
+    ProgramList { id: installed }
+
+    LayoutUse {
+        id: putting
+        property bool on
+        property string workspace
+        settings: win.settings
+        strips: win.strips
+        modes: win.modes
+        programs: installed
+        ahead: true
+        onDone: (problem, started, missing) => win.note = problem || (missing.length > 0 ? missingWords(missing)
+            : on && !started && win.modes.of(workspace) !== "strip"
+                ? qsTr("Workspace %1 is not in Strip. It has the layout once it is.").arg(workspace) : "")
+    }
+
+    ProgramChoice {
+        id: programChoice
+        parentWindow: win
+        programs: installed.items
+        current: win.layout ? StripLayouts.programsOf(win.layout)[win.place] ?? "" : ""
+        onChosen: id => win.setProgram(id)
+    }
 
     Connections {
         target: win.strips
@@ -341,12 +397,31 @@ SmallWindow {
                 x: 20
                 y: win.pixels.snap(rename.y + rename.height + 14)
                 width: win.pixels.snap(parent.width - 40)
-                height: win.pixels.snap(scroll.y - 14 - y)
+                height: win.pixels.snap(programRow.y - 10 - y)
                 widths: win.trying ?? win.layout?.widths ?? []
+                programs: win.programs
+                chosen: win.place
+                onPicked: place => win.place = place
+                onAsked: programChoice.ask()
                 desk: win.settings.colours.desk
                 pixels: win.pixels
                 onTried: widths => win.trying = widths
                 onWanted: widths => win.setWidths(widths)
+            }
+            ProgramRow {
+                id: programRow
+                objectName: "programRow"
+                x: 20
+                y: win.pixels.snap(scroll.y - 10 - height)
+                width: win.pixels.snap(parent.width - 40)
+                height: implicitHeight
+                place: win.place
+                count: win.layout?.widths.length ?? 1
+                program: win.programs[win.place] ?? null
+                pixels: win.pixels
+                onAsked: programChoice.ask()
+                onMoved: by => win.movePlace(by)
+                onDeleted: win.movePlace(0)
             }
             // Many places have more rows of numbers than a small window has room for under the picture.
             Flickable {
@@ -354,7 +429,8 @@ SmallWindow {
                 x: 20
                 y: win.pixels.snap(words.y - 12 - height)
                 width: parent.width - 40
-                height: Math.min(numbers.height, words.y - 12 - (rename.y + rename.height + 14 + 80 + 14))
+                height: Math.min(numbers.height,
+                    words.y - 12 - (rename.y + rename.height + 14 + 80 + 10 + programRow.height + 10))
                 contentWidth: width
                 contentHeight: numbers.height
                 acceptedButtons: Qt.NoButton

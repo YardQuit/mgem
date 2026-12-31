@@ -143,8 +143,9 @@ row of numbers at the bottom puts it to use on a workspace, or takes it away aga
 through the list, Tab to the borders, which Left and Right move, and to the numbers; Ctrl+N makes a
 layout, Ctrl+D copies one, F2 gives it another name and Ctrl+Delete deletes it, after asking.
 
-Each window of a layout can have a program: `programs` in its entry in `settings.json` is a list with
-the name of a `.desktop` file for each place, or an empty text for none. A layout with programs has a sign before its name in the
+Each window of a layout can have a program: click it in the picture, or go there with Tab and choose
+it with Left and Right, and press "Program...", or Return. The row under the picture also moves the
+place with its program, or deletes it. A layout with programs has a sign before its name in the
 View menu. Chosen there, by its key, in a terminal or in the window on a workspace without
 windows, it makes a strip of the workspace and starts its programs. Each comes to its own place,
 whichever is first, also when you have gone to another workspace meanwhile, and none takes the

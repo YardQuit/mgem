@@ -13,6 +13,7 @@
 #   layout_programs.sh twice     the layout is used twice, a window is closed, the person arranges the windows
 #   layout_programs.sh missing   one that is not installed, and a wrapped one
 #   layout_programs.sh locked    the screen is locked while they start
+#   layout_programs.sh window    a program is given to a place in the window by keys, moves with it and goes
 #   layout_programs.sh menu      the View menu on an empty workspace
 #   layout_programs.sh reload    the configuration is read again while they start
 set -uo pipefail
@@ -250,6 +251,36 @@ reload() {
     check "and the keyboard goes to the first" "$(used)" Slow
 }
 
+saved() { jq -c '.stripLayouts[0] | [.widths, .programs]' "$settings"; }
+
+window() {
+    program apple "window Apple"
+    program banana "window Banana"
+    layout "" "" gone
+    mgem-layout > /tmp/layout.log 2>&1 &
+    for _ in $(seq 60); do
+        read -r x y < <(hyprctl -j clients | jq -r '.[] | select(.class == "mgem-layout" and .title == "Layouts") | .at | join(" ")')
+        [ -n "${x:-}" ] && break
+        sleep 0.1
+    done
+    sleep 1.5; picture window
+    # From the list past the four buttons and "Rename..." to the borders, and on to the windows.
+    type -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab
+    type -k Right -k Return; sleep 0.8; type "bana"; picture choice; type -k Return; sleep 0.8
+    check "by keys the second place gets a program" "$(saved)" '[[40,25,35],["","banana","gone"]]'
+    type -k Left -k Return; sleep 0.8; type "the app" -k Return; sleep 0.8
+    check "and the first" "$(saved)" '[[40,25,35],["apple","banana","gone"]]'
+    picture window-programs
+    type -k Tab -k Tab -k space; sleep 0.8
+    check "a place moves with its program" "$(saved)" '[[25,40,35],["banana","apple","gone"]]'
+    # Both arrows can be used in the middle.
+    type -M shift -k Tab -k Tab -k Tab -m shift; type -k Right -k Return; sleep 0.8; type -k Return; sleep 0.8
+    check "\"No program\" takes one away" "$(saved)" '[[25,40,35],["banana","apple",""]]'
+    act "focus({ window = 'class:mgem-layout' })"
+    mgem layout Work; await Apple
+    check "with this window alone there the programs start" "$(row 2 | sed 's/ [0-9][0-9]*//g')" "Banana, Apple, Layouts"
+}
+
 menu() {
     program apple "window Apple"
     program banana "wait 0.5" "window Banana"
@@ -260,7 +291,7 @@ menu() {
 }
 
 case "${1:-}" in
-    order | free | full | late | first | single | away | twice | missing | locked | menu | reload) "$1" ;;
+    order | free | full | late | first | single | away | twice | missing | locked | window | menu | reload) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 check "Hyprland has nothing to complain of" "$(hyprctl configerrors | tr -d '\n')" ""

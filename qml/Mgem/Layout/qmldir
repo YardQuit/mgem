@@ -4,5 +4,7 @@ LayoutWindow 1.0 LayoutWindow.qml
 SaveLayout 1.0 SaveLayout.qml
 LayoutList 1.0 LayoutList.qml
 internal LayoutName LayoutName.qml
+internal ProgramChoice ProgramChoice.qml
+internal ProgramRow ProgramRow.qml
 WidthsEditor 1.0 WidthsEditor.qml
 WidthsRow 1.0 WidthsRow.qml
