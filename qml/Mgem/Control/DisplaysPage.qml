@@ -67,6 +67,9 @@ Page {
         current = Math.max(0, Math.min(current, screens.length - 1));
     }
 
+    /*! The rates that the chosen screen can go down to on battery. */
+    readonly property var lower: screen ? ScreenRules.batteryRates(screen, screen.wanted) : []
+
     title: qsTr("Displays")
     words: qsTr("screens monitors")
     onScreensChanged: reset()
@@ -149,6 +152,60 @@ Page {
             pixels: page.pixels
             onClicked: page.modeRequested()
         }
+    }
+
+    SettingLine {
+        objectName: "batteryLine"
+        page: page
+        offered: page.lower.length > 0
+        label: qsTr("On battery")
+        fullName: qsTr("Refresh rate on battery")
+        words: qsTr("screen monitor hz power saving")
+        spacing: 6
+        Repeater {
+            model: [0].concat(page.lower)
+            Button {
+                required property int index
+                required property real modelData
+                objectName: "battery" + index
+                text: modelData ? qsTr("%1 Hz").arg(Math.round(modelData * 100) / 100) : qsTr("Same")
+                // A rate that another resolution does not have counts as none.
+                checked: modelData === (page.lower.includes(page.screen?.wanted.battery) ? page.screen.wanted.battery : 0)
+                pixels: page.pixels
+                onClicked: page.want({ battery: modelData })
+            }
+        }
+    }
+
+    SettingLine {
+        objectName: "vrrLine"
+        page: page
+        offered: page.screen?.canVary ?? false
+        label: qsTr("Variable refresh rate")
+        words: qsTr("vrr freesync g-sync adaptive sync screen monitor flicker games video")
+        spacing: 6
+        Repeater {
+            model: [{ name: qsTr("Off"), value: "off" }, { name: qsTr("For full screen"), value: "full" },
+                { name: qsTr("Always"), value: "always" }]
+            Button {
+                required property var modelData
+                objectName: "vrr-" + modelData.value
+                text: modelData.name
+                checked: (page.screen?.wanted.vrr ?? "off") === modelData.value
+                pixels: page.pixels
+                onClicked: page.want({ vrr: modelData.value })
+            }
+        }
+    }
+
+    Label {
+        objectName: "vrrWords"
+        visible: page.screen?.canVary ?? false
+        width: page.width
+        text: qsTr("With it the screen shows each picture when it is ready, not at a fixed pace, so motion is more "
+            + "even. For full screen does so only while a window fills the screen. Some screens then flicker in "
+            + "brightness.")
+        wrapMode: Text.Wrap
     }
 
     SettingLine {

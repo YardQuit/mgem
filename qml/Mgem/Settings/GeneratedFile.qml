@@ -14,6 +14,8 @@ Scope {
     required property string name
     /*! What is to be in it. */
     required property string text
+    /*! Whether it is not to be written yet, as what it says is not known to be right. */
+    property bool held: false
     readonly property string path:
         (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/mgem/" + name
 
@@ -22,12 +24,13 @@ Scope {
 
     /*! Writes the file now, if its text has changed. */
     function write() {
-        if (file.text() !== text)
+        if (!held && file.text() !== text)
             file.setText(text);
     }
 
     // Settings and theme change together, and are written once.
     onTextChanged: Qt.callLater(write)
+    onHeldChanged: Qt.callLater(write)
     Component.onCompleted: write()
 
     FileView {

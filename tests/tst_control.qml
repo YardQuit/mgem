@@ -1301,6 +1301,42 @@ Item {
             compare([panel.screen.wanted.x, findChild(panel, "apply").enabled], [0, true], "dragged to the other side");
         }
 
+        function test_refresh_rates() {
+            const screen = (name, internal, canVary, wanted) => ({ name: name, title: name, width: 1920, height: 1080,
+                internal: internal, canVary: canVary,
+                modes: ["1920x1080@144.00", "1920x1080@60.00", "1280x720@60.00"],
+                wanted: Object.assign({ on: true, mode: "preferred", scale: 1, turn: 0, x: 0, y: 0, vrr: "off",
+                    battery: 0 }, wanted) });
+            panel.current = 1;
+            panel.screens = [screen("eDP-1", true, false), screen("DP-1", false, true, { x: 1920 })];
+            verify(findChild(panel, "batteryLine").visible);
+            verify(!findChild(panel, "vrrLine").visible, "only where the screen can do it");
+            verify(!findChild(panel, "vrrWords").visible);
+            compare([findChild(panel, "battery0").text, findChild(panel, "battery1").text], ["Same", "60 Hz"]);
+            verify(findChild(panel, "battery0").checked);
+            press("battery1");
+            verify(findChild(panel, "battery1").checked && !findChild(panel, "battery0").checked);
+            press("screen1");
+            verify(!findChild(panel, "batteryLine").visible, "another screen has no rate for the battery");
+            verify(findChild(panel, "vrrLine").visible && findChild(panel, "vrrWords").visible);
+            verify(findChild(panel, "vrr-off").checked);
+            press("vrr-full");
+            verify(findChild(panel, "vrr-full").checked);
+            press("apply");
+            const wanted = ScreenRules.checked(applies.signalArguments[applies.count - 1][0]);
+            compare([wanted["eDP-1"].battery, wanted["eDP-1"].vrr], [60, undefined]);
+            compare([wanted["DP-1"].battery, wanted["DP-1"].vrr], [undefined, "full"]);
+            // At a resolution without that rate it is as if none were chosen.
+            panel.screens = [screen("eDP-1", true, false, { mode: "1920x1080@144.00", battery: 48 })];
+            verify(findChild(panel, "battery0").checked);
+            compare(searched("vrr"), []);
+            panel.stopFinding();
+            panel.screens = [screen("eDP-1", true, true)];
+            compare(searched("vrr"), ["Variable refresh rate: Displays"]);
+            panel.stopFinding();
+            compare(searched("on battery hz"), ["Refresh rate on battery: Displays"]);
+        }
+
         function test_sound() {
             const entry = (id, volume, muted) =>
                 ({ id: id, name: "n" + id, title: "Title " + id, volume: volume, muted: muted });

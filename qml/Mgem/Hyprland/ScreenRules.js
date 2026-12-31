@@ -2,11 +2,17 @@
 // The screens: what is connected, what is wanted of each, and the lines that tell
 // Hyprland. What is wanted of a screen is `on`, its `mode`, such as "1920x1080@60.00" or
 // "preferred", its `scale`, how far it is `turn`ed, in quarters, and its place, `x` and `y`,
-// or null where Hyprland is to choose. `main` is there and true for the one that has the desktop icons.
+// or null where Hyprland is to choose. `main` is there and true for the one that has the desktop icons. `vrr` is
+// there for a variable refresh rate, "full" for full screen or "always". `battery` is there for the computer's own
+// panel where it has a lower rate on battery, in Hz; `mode` is then what it has on mains.
 .pragma library
 
 const nameForm = /^[A-Za-z0-9_.-]{1,64}$/;
 const modeForm = /^(preferred|\d{2,5}x\d{2,5}(@\d{1,3}(\.\d{1,3})?)?)$/;
+// What Hyprland calls the two kinds of variable refresh rate.
+const varying = { always: 1, full: 2 };
+// The connectors of the panel that is built into a computer.
+const builtIn = /^(eDP|LVDS|DSI)-/;
 
 function isBetween(value, from, to) {
     return typeof value === "number" && value >= from && value <= to;
@@ -28,11 +34,14 @@ function connected(answer, saved) {
         width: screen.width, height: screen.height,
         modes: [...new Set((screen.availableModes ?? []).map(mode => String(mode).replace(/Hz$/, "")))]
             .filter(mode => modeForm.test(mode)),
+        canVary: screen.hardwareDetails?.vrrCapable === true,
+        internal: builtIn.test(screen.name),
         wanted: {
             on: !screen.disabled, mode: saved?.[screen.name]?.mode ?? "preferred",
             scale: screen.scale > 0 ? screen.scale : 1, turn: (screen.transform ?? 0) % 4,
             x: screen.disabled ? null : screen.x, y: screen.disabled ? null : screen.y,
-            main: saved?.[screen.name]?.main === true
+            main: saved?.[screen.name]?.main === true,
+            vrr: saved?.[screen.name]?.vrr ?? "off", battery: saved?.[screen.name]?.battery ?? 0
         }
     }));
 }
@@ -55,13 +64,19 @@ function checked(text) {
         const isPlace = value => value === null || (Number.isInteger(value) && isBetween(value, -100000, 100000));
         if (!nameForm.test(name) || typeof screen?.on !== "boolean" || !modeForm.test(screen.mode)
                 || !isBetween(screen.scale, 0.5, 4) || ![0, 1, 2, 3].includes(screen.turn)
-                || !isPlace(screen.x) || !isPlace(screen.y) || !["boolean", "undefined"].includes(typeof screen.main))
+                || !isPlace(screen.x) || !isPlace(screen.y) || !["boolean", "undefined"].includes(typeof screen.main)
+                || ![undefined, "off", "full", "always"].includes(screen.vrr)
+                || !(screen.battery === undefined || isBetween(screen.battery, 0, 1000)))
             return null;
         values[name] = {
             on: screen.on, mode: screen.mode, scale: screen.scale, turn: screen.turn, x: screen.x, y: screen.y
         };
         if (screen.main)
             values[name].main = true;
+        if (screen.vrr in varying)
+            values[name].vrr = screen.vrr;
+        if (screen.battery > 0)
+            values[name].battery = screen.battery;
     }
     return values;
 }
@@ -95,7 +110,7 @@ function lua(values) {
     const rows = Object.entries(values).map(([name, screen]) =>
         `    { output = "${name}", mode = "${screen.mode}", scale = ${screen.scale}, transform = ${screen.turn}, `
             + `position = "${screen.x === null || screen.y === null ? "auto" : screen.x + "x" + screen.y}", `
-            + `disabled = ${!screen.on} },\n`);
+            + `disabled = ${!screen.on}` + (screen.vrr in varying ? `, vrr = ${varying[screen.vrr]}` : "") + " },\n");
     return "-- Made by MGEM from screens.json. Changes made here are lost.\nreturn {\n" + rows.join("") + "}\n";
 }
 
@@ -108,6 +123,45 @@ function modeName(mode) {
 function pixelsOf(screen, wanted) {
     const part = /^(\d+)x(\d+)/.exec(wanted.mode);
     return part ? { width: Number(part[1]), height: Number(part[2]) } : { width: screen.width, height: screen.height };
+}
+
+function rateOf(mode) {
+    return Number(/@([\d.]+)$/.exec(mode)?.[1] ?? NaN);
+}
+
+// The modes of the screen at the resolution that is wanted of it.
+function modesAt(screen, wanted) {
+    const { width, height } = pixelsOf(screen, wanted);
+    return screen.modes.filter(mode => mode.startsWith(`${width}x${height}@`));
+}
+
+/**
+ * Returns the refresh rates that the computer's own panel can go down to on battery, highest first: those it has
+ * at the wanted resolution that are at least 1 Hz below the wanted one, or below its highest where none is
+ * wanted. Other screens have none.
+ */
+function batteryRates(screen, wanted) {
+    if (!screen.internal)
+        return [];
+    const rates = modesAt(screen, wanted).map(rateOf);
+    const mains = rateOf(wanted.mode) || Math.max(...rates);
+    return [...new Set(rates)].filter(rate => rate <= mains - 1).sort((a, b) => b - a);
+}
+
+/**
+ * Returns what the screens are to be set to now. On battery the computer's own panel has its lower rate, when
+ * one is wanted and it has that one at its resolution; all else stays as it is wanted. `screens` are the
+ * connected ones.
+ */
+function onPower(values, screens, unplugged) {
+    const all = Object.assign({}, values);
+    for (const screen of unplugged ? screens : []) {
+        const wanted = values[screen.name];
+        if (wanted?.on && batteryRates(screen, wanted).includes(wanted.battery))
+            all[screen.name] = Object.assign({}, wanted,
+                { mode: modesAt(screen, wanted).find(mode => rateOf(mode) === wanted.battery) });
+    }
+    return all;
 }
 
 /**

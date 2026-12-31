@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtTest
+import "../qml/Mgem/Hyprland" as Hyprland
 import "../qml/Mgem/Hyprland/ScreenRules.js" as Rules
 
 TestCase {
@@ -88,5 +89,100 @@ TestCase {
         compare(pair[1].wanted.x, 1920, "what was given is not changed");
         const below = Rules.placed(pair, 1, 5, 1100, 80);
         compare([below[1].wanted.x, below[1].wanted.y], [0, 1080]);
+    }
+
+    readonly property var modes: ["2560x1600@165.00", "2560x1600@60.00", "2560x1600@59.94", "2560x1600@48.00",
+        "1920x1200@60.00", "1280x800@120.00"]
+
+    function panel(wanted, name) {
+        return Object.assign(screen(2560, 1600, wanted), { name: name ?? "eDP-1", modes: modes, internal: name === undefined });
+    }
+
+    function rates(wanted, name) {
+        const one = panel(wanted, name);
+        return Rules.batteryRates(one, one.wanted);
+    }
+
+    function test_what_a_screen_can() {
+        const found = Rules.connected(JSON.stringify([{ name: "eDP-1", hardwareDetails: { vrrCapable: true } }, { name: "LVDS-1" },
+            { name: "DSI-1" }, { name: "DP-1", hardwareDetails: { vrrCapable: "yes" } }, { name: "HDMI-A-1" }]),
+            { "eDP-1": { vrr: "full", battery: 60 } });
+        compare(found.map(one => one.internal), [true, true, true, false, false]);
+        compare(found.map(one => one.canVary), [true, false, false, false, false]);
+        compare([found[0].wanted.vrr, found[0].wanted.battery], ["full", 60]);
+        compare([found[1].wanted.vrr, found[1].wanted.battery], ["off", 0], "both are off at first");
+    }
+
+    function test_checked_refresh() {
+        const good = screen(1, 1).wanted;
+        const check = changes => Rules.checked(JSON.stringify({ "eDP-1": Object.assign({}, good, changes) }));
+        compare(check({ vrr: "off", battery: 0 })["eDP-1"], good, "what is off is not written");
+        compare([check({ vrr: "full", battery: 59.94 })["eDP-1"].vrr, check({ battery: 59.94 })["eDP-1"].battery],
+            ["full", 59.94]);
+        for (const wrong of [{ vrr: 1 }, { vrr: 'x", os.execute("y")' }, { vrr: "toString" }, { battery: "60" },
+                { battery: -1 }, { battery: 1001 }, { battery: null }])
+            compare(check(wrong), null, JSON.stringify(wrong));
+    }
+
+    function test_lua_refresh() {
+        const line = wanted => Rules.lua({ A: screen(1, 1, wanted).wanted }).split("\n")[2];
+        verify(line({ vrr: "full" }).endsWith("disabled = false, vrr = 2 },"), line({ vrr: "full" }));
+        verify(line({ vrr: "always" }).endsWith("disabled = false, vrr = 1 },"));
+        for (const off of [{}, { vrr: "off" }])
+            verify(!line(off).includes("vrr"), "a setting of one's own stays");
+        verify(!line({ battery: 60 }).includes("battery"));
+    }
+
+    function test_battery_rates() {
+        compare(rates({ mode: "2560x1600@165.00" }), [60, 59.94, 48]);
+        compare(rates({}), [60, 59.94, 48], "below the highest where the mode is left to the screen");
+        compare(rates({ mode: "2560x1600@60.00" }), [48], "59.94 is not lower than 60 to speak of");
+        compare(rates({ mode: "2560x1600@48.00" }), []);
+        compare(rates({ mode: "1920x1200@60.00" }), [], "only at the same resolution");
+        compare(rates({ mode: "2560x1600@165.00" }, "DP-1"), [], "only the computer's own panel");
+    }
+
+    function test_on_battery() {
+        const one = panel({ mode: "2560x1600@165.00", battery: 60, scale: 1.25, vrr: "full", x: 4 });
+        const other = panel({ mode: "2560x1600@165.00", battery: 60 }, "DP-1");
+        const saved = { "eDP-1": one.wanted, "DP-1": other.wanted, "DP-2": panel({}, "DP-2").wanted };
+        const low = Rules.onPower(saved, [one, other], true);
+        compare(low["eDP-1"], Object.assign({}, one.wanted, { mode: "2560x1600@60.00" }), "nothing else changes");
+        compare([low["DP-1"], low["DP-2"]], [other.wanted, saved["DP-2"]]);
+        compare(one.wanted.mode, "2560x1600@165.00", "the mode chosen by hand is kept for mains");
+        compare(Rules.onPower(saved, [one, other], false), saved);
+
+        const mode = (wanted, connected) => {
+            const own = panel(wanted);
+            return Rules.onPower({ "eDP-1": own.wanted }, connected ?? [own], true)["eDP-1"].mode;
+        };
+        compare(mode({ battery: 48 }), "2560x1600@48.00", "also from the mode that the screen chooses");
+        compare(mode({ battery: 0 }), "preferred");
+        compare(mode({ mode: "2560x1600@165.00", battery: 90 }), "2560x1600@165.00", "a rate the panel does not have");
+        compare(mode({ mode: "1920x1200@60.00", battery: 48 }), "1920x1200@60.00", "nor at this resolution");
+        compare(mode({ mode: "2560x1600@48.00", battery: 60 }), "2560x1600@48.00", "never higher than on mains");
+        compare(mode({ mode: "2560x1600@165.00", battery: 60, on: false }), "2560x1600@165.00");
+        compare(mode({ mode: "2560x1600@165.00", battery: 60 }, []), "2560x1600@165.00",
+            "what the panel has is not known");
+    }
+
+    Hyprland.Settled { id: plug; interval: 60 }
+    SignalSpy { id: changes; target: plug; signalName: "valueChanged" }
+
+    function test_a_loose_plug() {
+        tryVerify(() => plug.known);
+        compare(plug.value, false);
+        changes.clear();
+        for (let turn = 0; turn < 7; turn++) {
+            plug.now = !plug.now;
+            wait(10);
+        }
+        compare(changes.count, 0, "nothing changes while it goes back and forth");
+        tryCompare(plug, "value", true);
+        compare(changes.count, 1);
+        plug.now = false;
+        plug.now = true;
+        wait(150);
+        compare(changes.count, 1, "out and in again is nothing");
     }
 }

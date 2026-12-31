@@ -10,6 +10,8 @@ import "ScreenRules.js" as Rules
     Sets up the screens, in mgem-shell. A change is on trial until \l keep: without it the
     screens go back to what they were, so that nobody is left with a dark one. What was
     there before is in a file, and a trial that was cut off is undone at the next start.
+    On battery the computer's own panel takes the lower rate that was chosen for it, without
+    asking.
 */
 Scope {
     id: screens
@@ -23,6 +25,9 @@ Scope {
 
     /*! The name of a screen that must stay on for now, since something on it is still working, or empty. */
     property string needed: ""
+
+    /*! Whether the computer runs on its battery now. */
+    property bool unplugged: false
 
     /*! Tries what \a text says, in the form of screens.json. Returns why it cannot, or an empty text. */
     function attempt(text: string): string {
@@ -71,6 +76,8 @@ Scope {
 
     ScreenList { id: list }
 
+    Settled { id: plug; now: screens.unplugged }
+
     // In a virtual machine the screen is as large as its window. Elsewhere this ends at once.
     Process {
         running: true
@@ -88,7 +95,10 @@ Scope {
 
     GeneratedFile {
         name: "hyprland-screens.lua"
-        text: Rules.lua(list.saved ?? {})
+        text: Rules.lua(Rules.onPower(list.saved ?? {}, list.screens, plug.value))
+        // At a start, what is known of the plug and the panel comes a moment later. Writing before that would set the
+        // screen twice.
+        held: Object.values(list.saved ?? {}).some(screen => screen.battery) && !(plug.known && list.screens.length > 0)
         onWritten: apply.running = true
     }
 

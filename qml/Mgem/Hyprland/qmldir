@@ -10,6 +10,7 @@ Pointers 1.0 Pointers.qml
 ScreenList 1.0 ScreenList.qml
 ScreenRules 1.0 ScreenRules.js
 Screens 1.0 Screens.qml
+Settled 1.0 Settled.qml
 StripRules 1.0 StripRules.js
 StripWidths 1.0 StripWidths.qml
 WindowMode 1.0 WindowMode.qml

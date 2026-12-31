@@ -10,6 +10,8 @@
 #   screens.sh locked    that the lock screen can be used on both
 #   screens.sh stay      that workspaces stay on their screen when others come and go
 #   screens.sh lost      a screen that is pulled out, and a shell that ends in a trial
+#   screens.sh refresh   the lower rate on battery and the variable refresh rate. What the screens can do and what
+#                        is said of the plug are made up: the screens of a test have one rate and cannot vary it.
 set -uo pipefail
 failed=0
 [ -e /run/.containerenv ] || { echo "This changes the screens, so it runs only in the container." >&2; exit 2; }
@@ -139,8 +141,95 @@ lost() {
     check "no mistakes in the config" "$(hyprctl configerrors | tr -d '\n')" ""
 }
 
+# Stops mgem-shell and what starts it anew.
+end_shell() {
+    local process
+    for process in /proc/[0-9]*; do
+        if tr '\0' ' ' 2>/dev/null < "$process/cmdline" | grep -qE 'bin/mgem-shell|apps/shell.qml'; then
+            kill -KILL "${process#/proc/}" 2>/dev/null
+        fi
+    done
+    sleep 0.5
+}
+# A made-up UPower, and a hyprctl that says what the screen eDP-1 can do.
+refresh_setup() {
+    export XDG_CURRENT_DESKTOP=MGEM:Hyprland
+    . /mgem/tests/made_up_upower.sh
+    made=$(mktemp -d)
+    cat > "$made/hyprctl" <<'STAND'
+#!/usr/bin/bash
+real=$(PATH=${PATH#*:} command -v hyprctl)
+[ "$*" = "monitors all -j" ] || exec "$real" "$@"
+"$real" "$@" | jq 'map(if .name == "eDP-1" then .hardwareDetails.vrrCapable = true
+    | .availableModes = ["\(.width)x\(.height)@165.00Hz", "\(.width)x\(.height)@60.00Hz"] else . end)'
+STAND
+    chmod +x "$made/hyprctl"
+    upower_start
+}
+start_shell() {
+    hyprctl eval "hl.exec_cmd(\"env DBUS_SYSTEM_BUS_ADDRESS=$upower_bus PATH=$made:$PATH mgem-shell\")" > /dev/null
+    sleep 5
+}
+own() { hyprctl monitors all -j | jq -r '.[] | select(.name == "eDP-1") | "\(.refreshRate | round) \(.scale) \(.x) \(.y)"'; }
+rate() { own | cut -d' ' -f1; }
+rules=~/.local/state/mgem/hyprland-screens.lua
+written() { stat -c %y "$rules"; }
+keep() { sleep 1.6; type -k Return; sleep 1; }
+
+refresh() {
+    hyprctl output remove SECOND > /dev/null; hyprctl output create headless eDP-1 > /dev/null
+    end_shell; refresh_setup; plugged true; start_shell
+    local size mode before
+    size=$(hyprctl monitors -j | jq -r '.[] | select(.name == "eDP-1") | "\(.width)x\(.height)"')
+    mode="\"on\": true, \"mode\": \"$size@165.00\", \"scale\": 1, \"turn\": 0, \"x\": 1280, \"y\": 0"
+    check "a rate and a variable one are tried" \
+        "$(ask "{\"eDP-1\": {$mode, \"battery\": 60, \"vrr\": \"full\"}}")" ok
+    keep
+    check "on mains it has the chosen rate" "$(own)" "165 1 1280 0"
+    check "and Hyprland is told of the variable one" "$(grep -c 'eDP-1.*vrr = 2 ' "$rules")" 1
+
+    plugged false; sleep 1
+    check "a moment after the plug is out nothing has changed" "$(rate)" 165
+    sleep 4
+    check "then the rate is lower and all else as before" "$(own)" "60 1 1280 0"
+    check "with no question" "$(titles)" ""
+    before=$(written)
+    for _ in 1 2 3 4; do plugged true; sleep 0.4; plugged false; sleep 0.4; done
+    sleep 4
+    check "a loose plug changes nothing" "$(rate) $(written)" "60 $before"
+
+    end_shell; start_shell
+    check "a shell that starts on battery sets nothing anew" "$(rate) $(written)" "60 $before"
+    end_shell; plugged true; start_shell
+    check "one that starts on mains goes up again" "$(rate)" 165
+    plugged false; sleep 5
+    hyprctl output remove eDP-1 > /dev/null; sleep 1; hyprctl output create headless eDP-1 > /dev/null; sleep 6
+    check "a screen that comes back on battery has the lower rate" "$(rate)" 60
+
+    hyprctl dispatch 'hl.dsp.dpms({ action = "off" })' > /dev/null; sleep 0.5
+    plugged true; sleep 5
+    check "the plug leaves dark screens dark" "$(hyprctl monitors -j | jq -c '[.[].dpmsStatus] | unique')" "[false]"
+    hyprctl dispatch 'hl.dsp.dpms({ action = "on" })' > /dev/null; sleep 1
+    check "and on mains it has the chosen rate" "$(rate)" 165
+
+    check "a change of the variable rate is tried" \
+        "$(ask "{\"eDP-1\": {$mode, \"battery\": 60, \"vrr\": \"always\"}}")" ok
+    sleep 1.5
+    check "and in use" "$(grep -c 'eDP-1.*vrr = 1 ' "$rules")" 1
+    sleep 16
+    check "without an answer it goes back" "$(grep -c 'eDP-1.*vrr = 2 ' "$rules") $(rate)" "1 165"
+
+    ask "{\"eDP-1\": {$mode, \"battery\": 90}}" > /dev/null; keep
+    plugged false; sleep 5
+    check "a rate that the panel does not have is not used" "$(rate)" 165
+    check "no mistakes in the config" "$(hyprctl configerrors | tr -d '\n')" ""
+    upower_end
+    end_shell
+    rm -r "$made"
+}
+
 case "${1:-}" in
-    trial | main | locked | stay | lost) "$1" ;;
+    trial | main | locked | stay | lost | refresh) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"

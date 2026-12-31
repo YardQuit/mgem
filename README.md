@@ -14,7 +14,11 @@ stand there instead: Control Panel, Menu bar, First menu. A picture can be
 the wallpaper, in its own colours or in the theme's: choose it with a right-click in a file
 window, or with `mgem wallpaper`. The Control Panel sets the look, the windows, the pointer
 and the keyboard with its layouts. It also sets up the screens and which of them is the main
-one, with the desktop icons: a change goes back by itself unless it is kept. In a virtual
+one, with the desktop icons: a change goes back by itself unless it is kept. A screen that
+can vary its refresh rate can be set to do so, for full screen or always; on some screens
+the brightness then flickers. The computer's own panel can have a lower rate on battery,
+where it has one at its resolution. It changes a few seconds after the plug is pulled out or
+put in, without asking. In a virtual
 machine the screen is as large as the machine's
 window, unless a size was chosen. With SPICE, as in virt-manager, that window can also
 share the clipboard and send files to it. Sound has the devices, the microphone, the

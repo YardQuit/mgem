@@ -46,6 +46,7 @@ ShellRoot {
     Screens {
         id: screenSetup
         needed: mainScreen.held ? mainScreen.name : ""
+        unplugged: power.unplugged
     }
 
     // The icons go to another screen, unless something is still being done from them: that would break it off.
