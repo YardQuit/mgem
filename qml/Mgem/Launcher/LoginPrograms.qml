@@ -15,15 +15,18 @@ Scope {
 
     /*! Whether they are read, and followed while this is true. */
     property bool whole: false
+    /*! The installed programs. */
+    required property ProgramList installed
     /*!
         The programs, each with its \c name, the file's, its \c title, its \c command, its \c icon and \c picture, as
-        Icon takes them, and whether it is \c on. Null until they are read.
+        Icon takes them, whether it is \c on and whether its program is \c lost, so that it does not start. Null until
+        they are read.
     */
     property var found: null
     /*! The installed programs that do not start at login yet, in the form of the items of ProgramList. */
     readonly property var others: {
         const on = new Set((found ?? []).filter(one => one.on).map(one => one.name));
-        return list.items.filter(item => !on.has(item.value + ".desktop"));
+        return installed.items.filter(item => !on.has(item.value + ".desktop"));
     }
     /*! Whether a change is being made. */
     readonly property bool busy: change.running
@@ -79,7 +82,6 @@ Scope {
     }
 
     ProgramPictures { id: pictures; onFoundChanged: root.show() }
-    ProgramList { id: list; pictured: root.whole }
 
     Process {
         id: reader

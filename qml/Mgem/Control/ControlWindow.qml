@@ -363,10 +363,12 @@ SmallWindow {
     TimeDate { id: time; whole: panel.timeShown }
     Power { id: power; whole: panel.powerShown }
     // A search finds what there is to choose for too.
-    DefaultPrograms { id: defaults; whole: panel.programsShown || panel.finding }
+    // One reading of what is installed serves both. Only the list to add from has pictures.
+    ProgramList { id: installed; pictured: logins.whole }
+    DefaultPrograms { id: defaults; installed: installed; whole: panel.programsShown || panel.finding }
     TerminalPrompt { id: terminalPrompt; whole: panel.promptShown || panel.finding; values: panel.values }
     Fingers { id: fingers; whole: win.visible }
-    LoginPrograms { id: logins; whole: panel.loginsShown || panel.finding || win.choosing === "login" }
+    LoginPrograms { id: logins; installed: installed; whole: panel.loginsShown || panel.finding || win.choosing === "login" }
 
     // Asks mgem-shell, which outlasts this window. Its answer is in the last line.
     Process {

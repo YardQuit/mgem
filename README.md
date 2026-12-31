@@ -243,17 +243,23 @@ one, for files, the desktop and the programs. Ctrl, Shift and a frame then still
 Programs that have a `.desktop` file in `~/.config/autostart` or
 `/etc/xdg/autostart` start when you log in, once the menu bar is there for their
 icons. A program that offers "Start at login" puts its file there. systemd
-starts them, and ends them when you log out. What says that it is for KDE or
-GNOME alone stays out.
+starts them, and what says that it is for KDE or GNOME alone stays out. When you
+log out, MGEM ends those that it started, and one that does not answer is killed
+after two seconds. Those of another desktop that you are also logged in to stay.
 
 The Control Panel, under Programs, "Start at login", lists what starts, with On
-and Off for each and the command that is run. "Add a program..." takes one of
-those that are installed. A switch holds at once, Cancel does not take it back,
-and it counts from the next login. Off writes `Hidden=true` in a file of your
-own in `~/.config/autostart`, as other desktops do, and On takes just that back;
-the computer's files are left as they are. The page needs the package
-`mgem-helpers`. A session started with `MGEM_SHELL_PLAIN=1`, which also leaves
-out applets, starts none of these programs.
+and Off for each and the command that is run. It says so of one that does not
+start because systemd does not find its program: systemd does not look in the
+folders that your shell adds to `PATH`. "Add a program..." takes one of those
+that are installed, and writes the whole path of its program where that is
+needed. A switch holds at once, Cancel does not take it back, and it counts from
+the next login. Off writes `Hidden=true` in a file of your own in
+`~/.config/autostart`, as other desktops do, and On takes just that back; the
+computer's files are left as they are. A file that is a link is replaced by a
+copy while it is off. One that is off in the file it leads to stays a copy. The
+page needs the package `mgem-helpers`. A session started with
+`MGEM_SHELL_PLAIN=1`, which also leaves out applets, starts none of these
+programs.
 
 ## Settings
 

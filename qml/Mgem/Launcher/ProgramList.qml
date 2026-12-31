@@ -21,6 +21,7 @@ Scope {
     property bool loaded: false
     /*! Whether the pictures are read too. */
     property bool pictured: true
+    onPicturedChanged: picture()
 
     /*!
         Starts the program with this id, in the usual terminal if it needs one, with the files \a uris if there are any.
@@ -63,6 +64,11 @@ Scope {
 
     ProgramPictures { id: pictures }
 
+    function picture() {
+        if (pictured)
+            pictures.wanted = [...new Set(entries().map(entry => entry.icon).filter(icon => icon && !Drawings.has(icon)))];
+    }
+
     // Many change at once when a package is installed.
     Timer {
         id: soon
@@ -70,8 +76,7 @@ Scope {
         running: true
         onTriggered: {
             reader.running = true;
-            if (list.pictured)
-                pictures.wanted = [...new Set(list.entries().map(entry => entry.icon).filter(icon => icon && !Drawings.has(icon)))];
+            list.picture();
         }
     }
     Connections {

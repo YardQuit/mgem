@@ -27,7 +27,7 @@ Page {
 
             required property int index
             readonly property var modelData: page.logins.found?.[index]
-                ?? ({ name: "", title: "", command: "", icon: "", picture: "", on: false })
+                ?? ({ name: "", title: "", command: "", icon: "", picture: "", on: false, lost: false })
 
             page: page
             setting: "login-" + modelData.name
@@ -37,7 +37,7 @@ Page {
             chosen: modelData.on
             ask: on => page.loginAsked(line.modelData.name, on)
 
-            height: run.y + run.height + 2
+            height: run.y + run.height + (lost.visible ? lost.height : 0) + 2
 
             // Below the buttons and not beside them: what is run.
             Item {
@@ -66,6 +66,19 @@ Page {
                     elide: Text.ElideRight
                     color: Theme.dim
                 }
+            }
+
+            Label {
+                id: lost
+                objectName: "lost-" + line.modelData.name
+                parent: line
+                visible: line.modelData.lost === true
+                x: line.page.labelWidth
+                y: run.y + run.height
+                width: line.width - x
+                text: qsTr("Does not start: systemd does not find its program.")
+                wrapMode: Text.Wrap
+                color: Theme.error
             }
         }
     }

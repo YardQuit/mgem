@@ -9,8 +9,10 @@ Scope {
 
     /*! Whether they are read, again each time this becomes true. */
     property bool whole: false
+    /*! The installed programs. */
+    required property ProgramList installed
     /*! What there is to choose, as DefaultRules.found returns it, or null until it is read. */
-    readonly property var found: kinds.known && list.loaded ? DefaultRules.found(list.items, kinds.known) : null
+    readonly property var found: kinds.known && installed.loaded ? DefaultRules.found(installed.items, kinds.known) : null
     readonly property bool busy: kinds.busy
     /*! Why the last choice does not count, or empty. */
     property string trouble
@@ -20,7 +22,7 @@ Scope {
         if (busy)
             return;
         trouble = "";
-        kinds.keep(program, DefaultRules.typesFor(purpose, program, list.items, kinds.known));
+        kinds.keep(program, DefaultRules.typesFor(purpose, program, installed.items, kinds.known));
     }
 
     function read() {
@@ -30,6 +32,11 @@ Scope {
 
     onWholeChanged: read()
 
-    ProgramList { id: list; pictured: false; onItemsChanged: root.read() }
+    Connections {
+        target: root.installed
+        function onItemsChanged() {
+            root.read();
+        }
+    }
     Kinds { id: kinds; onRefused: reason => root.trouble = reason }
 }

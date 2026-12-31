@@ -748,6 +748,13 @@ Item {
             const command = findChild(panel, "command-vault.desktop");
             compare(command.text, "vault <img src=x>");
             compare(command.textFormat, Text.PlainText);
+            const lost = findChild(panel, "lost-vault.desktop");
+            verify(!lost.visible);
+            panel.logins = { found: [Object.assign({}, panel.logins.found[0], { lost: true }), panel.logins.found[1]],
+                busy: false, trouble: "" };
+            waitForPolish(panel.Window.window);
+            verify(lost.visible && lost.text.startsWith("Does not start"), "said plainly");
+            verify(lost.parent.height >= lost.y + lost.height, "within its line");
             press("login-vault.desktop-false");
             compare(Array.from(loginAsks.signalArguments[0]), ["vault.desktop", false]);
             press("login-kept.desktop-true");

@@ -268,6 +268,7 @@ entry "$own/vault.desktop" Vault "sh -c 'sleep 100' --silent" Icon=dialog-passwo
 entry ~/computer/autostart/agent.desktop "Location agent" "/usr/bin/sleep 100"
 entry ~/computer/autostart/hostile.desktop $'<b>Bold</b> \xe2\x80\xaegnp.exe' "sh -c '<img src=/etc/passwd>'" Icon=/etc/shadow
 entry ~/computer/autostart/elsewhere.desktop "Not here" sleep OnlyShowIn=KDE\;
+entry ~/computer/autostart/ghost.desktop "Ghost" no-such-program
 entry ~/.local/share/applications/aardvark.desktop "Aardvark chat" "/usr/bin/sleep 100" Icon=internet-chat
 picture() { grim "/mgem/.project/tools/check/tmp-autostart-$1.png" 2> /dev/null; }
 hidden() { grep -c '^Hidden=true' "$1" 2> /dev/null; }
@@ -297,6 +298,18 @@ type "aardvark"; sleep 0.5; type -k Return; wait_for '[ -e "$own/aardvark.deskto
 check "an installed program is added" "$(grep -c '^Exec=/usr/bin/sleep 100$' "$own/aardvark.desktop" 2> /dev/null)" 1
 sleep 1
 picture with-it
+# The list to add from is opened after the programs have been read, and has pictures all the same.
+mkdir -p ~/probe
+printf '%s\n' '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>' > ~/probe/own.svg
+entry ~/.local/share/applications/pictured.desktop "Pictured" true "Icon=$HOME/probe/own.svg"
+printf '%s\n' 'import QtQuick' 'import Quickshell' 'import Mgem.Launcher' 'ShellRoot {' \
+    '    ProgramList { id: list; pictured: false }' \
+    '    Timer { interval: 1000; running: true; onTriggered: list.pictured = true }' \
+    '    Timer { interval: 4000; running: true; onTriggered: {' \
+    '        console.warn("PICTURED " + !!list.items.find(one => one.value === "pictured")?.picture); Qt.quit(); } }' \
+    '}' > ~/probe/shell.qml
+QML_IMPORT_PATH=/usr/share/mgem/qml timeout 15 quickshell --path ~/probe/shell.qml > /tmp/probe.log 2>&1
+check "pictures are read when they are asked for later" "$(grep -o 'PICTURED [a-z]*' /tmp/probe.log)" "PICTURED true"
 check "the page has no complaints" "$(grep -ciE 'typeerror|referenceerror|binding loop|is not a type|unavailable' /tmp/control.log)" 0
 }
 
