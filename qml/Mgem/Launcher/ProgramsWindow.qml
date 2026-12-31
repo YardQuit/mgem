@@ -91,7 +91,10 @@ FrameWindow {
         words: renaming ? qsTr("Another name for \"%1\":").arg(Listing.shown(renaming)) : qsTr("A name for the collection:")
         answer: renaming ? qsTr("Rename") : qsTr("Make")
         refuses: name => ProgramGroups.refusal(pane.values, name, renaming)
-        onNamed: name => pane.named(renaming, name, ids)
+        onNamed: name => {
+            if (!pane.named(renaming, name, ids))
+                again(name, pane.note);
+        }
     }
 
     Question {

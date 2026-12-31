@@ -19,12 +19,15 @@ Item {
         id: kept
         property var values
         property var saved: []
+        property string refusing
 
         function set(collections) {
             values = { collections: collections, programCategories: [], programList: true };
         }
 
         function save(changes): string {
+            if (refusing)
+                return refusing;
             const made = typeof changes === "function" ? changes(values) : changes;
             saved.push(made);
             values = Object.assign({}, values, made);
@@ -60,6 +63,7 @@ Item {
         function init() {
             pane.width = scene.width;
             kept.set([]);
+            kept.refusing = "";
             pane.picked = "";
             pane.note = "";
             part("search").close();
@@ -150,6 +154,17 @@ Item {
             pane.choose("collection:Work");
             pane.named("Work", "Play", []);
             compare([pane.chosen, pane.info], ["collection:Play", "Play, 1 programs"]);
+        }
+
+        function test_a_name_that_cannot_be_saved_is_told_of() {
+            kept.refusing = "It is left as it is.";
+            verify(!pane.named("", "Work", []));
+            verify(!pane.named("Old", "New", []));
+            compare([pane.info, pane.chosen], ["It is left as it is.", ""]);
+            kept.refusing = "";
+            verify(pane.named("", "Work", ["p1", "a\tb"]));
+            compare(kept.values.collections, [{ name: "Work", programs: ["p1"] }]);
+            verify(pane.info.includes("tab"), pane.info);
         }
 
         function test_what_cannot_be_kept_is_said() {

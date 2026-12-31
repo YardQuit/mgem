@@ -147,6 +147,21 @@ TestCase {
         compare(JSON.parse(Look.changed(text, { programList: false })).collections, row.list, "the rest is saved");
     }
 
+    function test_an_id_that_cannot_be_read_back_is_not_kept() {
+        const bad = ["a\tb", "x".repeat(256), ""], none = settings("{}");
+        compare(ProgramGroups.added(none, "Work", bad.concat("a")).collections[0].programs, ["a"]);
+        compare(names(ProgramGroups.put(two, "Games night", bad.concat("b"))), "Work:a,gone Games night:b");
+        const moved = ProgramGroups.categorized(none, bad.map(id => ({ value: id, category: "other" })), "games");
+        compare(moved.programCategories, []);
+    }
+
+    function test_what_is_wrong_is_named() {
+        const text = '{"collections": [{"name": "Work"}, {"name": "Work"}]}';
+        verify(Look.mistake(text, { collections: [] }).includes("collections"));
+        compare(Look.mistake(text, { programList: false }), "");
+        compare(Look.mistake("{", { collections: [] }), "");
+    }
+
     function test_why_a_name_is_refused() {
         compare(ProgramGroups.refusal(two, "Other", ""), "");
         compare(ProgramGroups.refusal(two, "Work", "Work"), "", "its own");

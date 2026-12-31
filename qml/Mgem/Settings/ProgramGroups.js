@@ -51,6 +51,14 @@ function cut(name) {
     return Names.seen(short) ? short : null;
 }
 
+// What an id is, to be read back from the file it is written to.
+const idForm = /^[^\x00-\x1f\x7f]{1,255}$/;
+
+/** Whether the id of a program can be kept: up to 255 letters, without control signs. */
+function readable(id) {
+    return typeof id === "string" && idForm.test(id);
+}
+
 // Returns each thing of a list once.
 function once(list) {
     return Array.from(new Set(list));
@@ -60,8 +68,7 @@ function once(list) {
 function ids(given) {
     if (!Array.isArray(given))
         return [];
-    return once(given.filter(id => typeof id === "string" && /^[^\x00-\x1f\x7f]{1,255}$/.test(id)))
-        .slice(0, mostPrograms);
+    return once(given.filter(readable)).slice(0, mostPrograms);
 }
 
 /** Returns the collection with a name, or null. */
@@ -94,7 +101,7 @@ function each(values, name, change) {
  * collections, or programs in one, than are kept.
  */
 function added(values, name, given) {
-    const programs = once(given);
+    const programs = once(given.filter(readable));
     if (values.collections.length >= most || programs.length > mostPrograms)
         return null;
     return { collections: values.collections.concat({ name: name, programs: programs }) };
@@ -120,7 +127,7 @@ function moved(values, name, by) {
 
 /** Returns the settings with the programs `given` in a collection too, or null when it cannot hold them all. */
 function put(values, name, given) {
-    const programs = once((named(values, name)?.programs ?? []).concat(given));
+    const programs = once((named(values, name)?.programs ?? []).concat(given.filter(readable)));
     return programs.length > mostPrograms ? null : each(values, name, one => ({ name: name, programs: programs }));
 }
 
@@ -151,7 +158,8 @@ function byHand(values) {
 function categorized(values, programs, category) {
     const theirs = new Set(programs.map(one => one.value));
     const others = values.programCategories.filter(one => !theirs.has(one.name));
-    const more = programs.filter(one => category !== "" && category !== one.category)
+    const more = programs
+        .filter(one => readable(one.value) && category !== "" && category !== one.category)
         .map(one => ({ name: one.value, category: category }));
     const moved = others.concat(more);
     return moved.length > mostMoved ? null : { programCategories: moved };

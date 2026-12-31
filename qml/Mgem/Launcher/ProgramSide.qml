@@ -283,6 +283,7 @@ FocusScope {
 
     DropArea {
         id: drop
+        objectName: "drop"
 
         // The line under what is dragged, when something can be dropped on it, or -1.
         property int target: -1
@@ -310,7 +311,11 @@ FocusScope {
             running: drop.containsDrag && by !== 0 && list.contentHeight > list.height
             interval: 30
             repeat: true
-            onTriggered: list.contentY = Math.max(0, Math.min(list.contentHeight - list.height, list.contentY + 8 * by))
+            onTriggered: {
+                list.contentY = Math.max(0, Math.min(list.contentHeight - list.height, list.contentY + 8 * by));
+                // Another line has come under a pointer that is held still.
+                drop.look(drop.drag);
+            }
         }
     }
 

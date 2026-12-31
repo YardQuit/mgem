@@ -37,8 +37,6 @@ const deviceName = /^[^\0]{1,200}$/;
 // What a choice for a program is kept under: its id, or its name.
 const programKey = /^[^\x00-\x1f\x7f]{1,100}$/;
 
-// The id of a program, as the name of its .desktop file has it.
-const programId = /^[^\x00-\x1f\x7f]{1,255}$/;
 
 // A collection of programs, and the category a program was put in by hand. ProgramGroups knows which there are.
 const collectionRules = {
@@ -46,7 +44,7 @@ const collectionRules = {
     programs: { value: [], made: ProgramGroups.ids }
 };
 const movedRules = {
-    name: { value: "", form: programId },
+    name: { value: "", form: { test: ProgramGroups.readable } },
     category: { value: "", form: /^[a-z]{1,20}$/ }
 };
 
@@ -534,6 +532,21 @@ function isDeviceName(name) {
 }
 
 /**
+ * Returns what is wrong in a list of a settings file that `changes` would write and that is kept whole, or an empty
+ * text.
+ */
+function mistake(text, changes) {
+    const found = text.trim() ? objectIn(text) : {};
+    for (const key of found ? Object.keys(changes) : []) {
+        const rule = settingRules[key];
+        const problem = rule?.whole ? check({ [key]: found[key] }, { [key]: rule }).problems[0] : undefined;
+        if (problem)
+            return problem;
+    }
+    return "";
+}
+
+/**
  * Returns the text of a settings file with some values changed. What MGEM does
  * not know stays in it, also in an entry of a list, which is known by its name.
  * Returns null for a file that is broken, or that has a mistake in a list that is
@@ -541,12 +554,9 @@ function isDeviceName(name) {
  */
 function changed(text, changes) {
     const found = text.trim() ? objectIn(text) : {};
-    if (!found)
+    if (!found || mistake(text, changes) !== "")
         return null;
     for (const [key, value] of Object.entries(changes)) {
-        const rule = settingRules[key];
-        if (rule?.whole && check({ [key]: found[key] }, { [key]: rule }).problems.length > 0)
-            return null;
         const before = Array.isArray(found[key]) ? found[key] : [];
         found[key] = settingRules[key]?.each
             ? value.map(entry => Object.assign({}, before.find(old => old?.name === entry.name), entry)) : value;

@@ -36,16 +36,27 @@ Scope {
             take(text);
         // Another program can have saved something in that time.
         const now = onDisk(), wanted = now === before ? text : changed(now, changes);
-        const problem = wanted === null ? file.path + " has a mistake in it and is left as it is." : write(wanted);
+        const problem = wanted === null ? refusal(now, changes) : write(wanted);
         if (problem !== "" || wanted !== text)
             read();
         return problem;
     }
 
-    // Returns the text of a settings file with the changes that save was given, or null for a broken one.
+    // The changes that save was given, for a settings file with this text.
+    function made(text: string, changes: var): var {
+        return typeof changes !== "function" ? changes : changes(Look.settings(text || "{}").values);
+    }
+
+    // Returns the text of a settings file with the changes, or null for one that is not to be written over.
     function changed(text: string, changes: var): var {
-        return Look.changed(text, typeof changes !== "function" ? changes
-            : changes(Look.settings(text || "{}").values));
+        return Look.changed(text, made(text, changes));
+    }
+
+    // Why a file that is not to be written over is left, with what is wrong where that can be told.
+    function refusal(text: string, changes: var): string {
+        const why = Look.mistake(text, made(text, changes));
+        return why ? file.path + " is left as it is, as " + why + "."
+            : file.path + " has a mistake in it and is left as it is.";
     }
 
     function onDisk(): string {

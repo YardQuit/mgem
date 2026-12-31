@@ -119,6 +119,10 @@ make() {
     line $all; click
     icon 0; drag $((X + 275)) $((Y + 149)) $((X + 72)) $((Y + first)); sleep 0.5
     check "a program is dragged into it" "$(collections)" "Work:apple"
+    # The first collection's line comes where "Add to collection" was, and a second click must not go to it.
+    icon 1; click right; sleep 0.5
+    point $((X + 489)) $((Y + 205)); double; sleep 0.5; press Escape
+    check "a second click does not go to the line that comes" "$(collections)" "Work:apple"
     icon 1; click; menu; keys Down Down Right Down Down Return; sleep 0.5
     check "and put there from its menu" "$(collections)" "Work:apple,banana"
     icon 0; click; menu; keys Down Down Right Down Down Return; sleep 0.5

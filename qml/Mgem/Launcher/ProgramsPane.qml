@@ -132,13 +132,16 @@ Item {
 
     /*! Puts programs in a collection, or takes them out with \a inside false. */
     function keep(name: string, ids: var, inside: bool) {
-        change(values => (inside ? ProgramGroups.put : ProgramGroups.taken)(values, name, ids), tooManyPrograms);
+        if (change(values => (inside ? ProgramGroups.put : ProgramGroups.taken)(values, name, ids), tooManyPrograms)
+                && inside)
+            tellUnkept(ids);
     }
 
     /*! Puts programs in a category, or in their own with an empty text. */
     function categorize(programs: var, category: string) {
-        change(values => ProgramGroups.categorized(values, programs, category),
-            qsTr("Up to %1 programs can be in another category than their own.").arg(ProgramGroups.mostMoved));
+        if (change(values => ProgramGroups.categorized(values, programs, category),
+                qsTr("Up to %1 programs can be in another category than their own.").arg(ProgramGroups.mostMoved)))
+            tellUnkept(programs.map(one => one.value));
     }
 
     /*! Moves a collection a place up, with \a by -1, or down, with 1. */
@@ -156,17 +159,27 @@ Item {
 
     /*!
         Gives the collection \a before the name \a name, or with an empty \a before makes one with the programs of
-        these ids, and shows it.
+        these ids, and shows it. Returns whether that could be saved; \l note says why not.
     */
-    function named(before: string, name: string, ids: var) {
+    function named(before: string, name: string, ids: var): bool {
         if (!before) {
-            if (change(values => ProgramGroups.added(values, name, ids), tooManyPrograms))
-                choose("collection:" + name);
-            return;
+            if (!change(values => ProgramGroups.added(values, name, ids), tooManyPrograms))
+                return false;
+            choose("collection:" + name);
+            tellUnkept(ids);
+            return true;
         }
         const shown = chosen === "collection:" + before;
-        if (save(values => ProgramGroups.renamed(values, before, name)) && shown)
+        const saved = save(values => ProgramGroups.renamed(values, before, name));
+        if (saved && shown)
             picked = "collection:" + name;
+        return saved;
+    }
+
+    // Says that some of these ids were left out of what was saved, if any were.
+    function tellUnkept(ids: var) {
+        if (!ids.every(ProgramGroups.readable))
+            note = qsTr("A program whose file name has a tab or another control sign, or over 255 letters, is left out.");
     }
 
     /*! Deletes a collection. */

@@ -23,6 +23,14 @@ Item {
         onPicked: key => chosen = key
     }
 
+    // Something dragged, as the programs are.
+    Item {
+        id: dragged
+        width: 1
+        height: 1
+        Drag.keys: ["application/x-mgem-programs"]
+    }
+
     SignalSpy { id: picked; target: side; signalName: "picked" }
     SignalSpy { id: wanted; target: side; signalName: "newWanted" }
     SignalSpy { id: menus; target: side; signalName: "menuRequested" }
@@ -146,6 +154,22 @@ Item {
             side.cursor = "collection:c29";
             const row = line(side.at("collection:c29"));
             tryVerify(() => row.y >= list.contentY && row.y + row.height <= list.contentY + list.height);
+        }
+
+        function test_the_marked_line_follows_a_drag_that_scrolls() {
+            side.collections = Array.from({ length: 40 }, (_, n) => ({ name: "c" + n, programs: [] }));
+            waitForRendering(side);
+            const list = findChild(side, "list"), drop = findChild(side, "drop");
+            list.contentY = 0;
+            dragged.x = 50;
+            dragged.y = side.height - 10;
+            dragged.Drag.active = true;
+            dragged.y -= 1;
+            tryVerify(() => list.contentY > 200);
+            const under = line(drop.target);
+            const at = list.contentY + dragged.y - list.y;
+            verify(at >= under.y - 8 && at < under.y + under.height + 8, `${at} is not on the line at ${under.y}`);
+            dragged.Drag.active = false;
         }
 
         function test_the_mouse() {

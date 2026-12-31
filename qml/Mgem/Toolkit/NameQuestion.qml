@@ -22,6 +22,13 @@ Question {
         askFor(name, name.length);
     }
 
+    /*! Shows the question again with the \a name that was typed, and \a why it was not taken. */
+    function again(name: string, why: string) {
+        problem = why;
+        // Not while the answer is still being given.
+        Qt.callLater(() => askFor(name, name.length));
+    }
+
     typing: true
     text: (problem ? problem + "\n\n" : "") + words
     onAnswered: {
@@ -30,6 +37,6 @@ Question {
         if (problem === "")
             named(name);
         else
-            Qt.callLater(() => askFor(name, name.length));
+            again(name, problem);
     }
 }
