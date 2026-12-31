@@ -16,8 +16,7 @@ Scope {
     required property string text
     /*! Whether it is not to be written yet, as what it says is not known to be right. */
     property bool held: false
-    readonly property string path:
-        (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/mgem/" + name
+    readonly property string path: `${folders.state}/${name}`
 
     /*! The file has been changed. */
     signal written
@@ -32,6 +31,8 @@ Scope {
     onTextChanged: Qt.callLater(write)
     onHeldChanged: Qt.callLater(write)
     Component.onCompleted: write()
+
+    Folders { id: folders }
 
     FileView {
         id: file

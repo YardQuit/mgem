@@ -150,12 +150,13 @@ Scope {
     // A program that ends right after a change has still saved it.
     WatchedFile {
         id: file
-        place: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/mgem/settings.json"
+        place: folders.config + "/settings.json"
         onChanged: settings.read()
         // Known as soon as setText returns.
         property bool failed: false
         onSaveFailed: failed = true
     }
 
+    Folders { id: folders }
     ThemeFile { id: themes }
 }

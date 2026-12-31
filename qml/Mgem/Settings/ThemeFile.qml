@@ -8,8 +8,7 @@ import "Look.js" as Look
 Scope {
     id: themes
 
-    readonly property string ownFolder:
-        (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/mgem/themes"
+    readonly property string ownFolder: folders.themes
     readonly property string shippedFolder: "/usr/share/mgem/themes"
 
     /*!
@@ -31,6 +30,8 @@ Scope {
             file.path = path;
         return file.text();
     }
+
+    Folders { id: folders }
 
     FileView { id: file; blockAllReads: true; printErrors: false }
 }

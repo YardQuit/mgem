@@ -84,10 +84,11 @@ Scope {
         command: ["/usr/bin/bash", Qt.resolvedUrl("guest.sh").toString().replace("file://", "")]
     }
 
+    Folders { id: folders }
+
     FileView {
         id: before
-        path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")
-            + "/mgem/screens-before.json"
+        path: folders.state + "/screens-before.json"
         blockAllReads: true
         blockWrites: true
         printErrors: false

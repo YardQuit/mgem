@@ -30,9 +30,11 @@ Scope {
         return file.text();
     }
 
+    Folders { id: folders }
+
     WatchedFile {
         id: file
-        place: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/mgem/screens.json"
+        place: folders.config + "/screens.json"
     }
 
     Process {

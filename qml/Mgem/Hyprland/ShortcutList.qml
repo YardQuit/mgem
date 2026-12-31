@@ -33,9 +33,11 @@ Scope {
         return "";
     }
 
+    Folders { id: folders }
+
     WatchedFile {
         id: file
-        place: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/mgem/shortcuts.json"
+        place: folders.config + "/shortcuts.json"
         onChanged: list.saved = Rules.read(text())
     }
 
