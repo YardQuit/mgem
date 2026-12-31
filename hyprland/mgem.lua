@@ -275,6 +275,9 @@ mgem = dofile("/usr/share/mgem/hypr/modes.lua")
 mgem.start(state .. "/modes.json", look)
 mgem.fit = fit
 mgem.always_float("mgem-screenshot")
+-- What fades away would be in the picture that it made room for: this window, and the seconds before a picture.
+hl.window_rule({ name = "screenshot-gone", match = { class = "^mgem-screenshot$" }, no_anim = true })
+hl.layer_rule({ name = "countdown-gone", match = { namespace = "^mgem-countdown$" }, no_anim = true })
 
 -- Someone logs out, by MGEM or by a key or program of their own. bin/mgem-session looks for the file, as an end without
 -- it soon after the start is a fault. This does not come when Hyprland crashes or is told to stop from outside.
