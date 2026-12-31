@@ -48,7 +48,7 @@ SmallWindow {
 
     title: qsTr("Screenshot")
     implicitWidth: pixels.snap(Theme.fontSize * 36)
-    implicitHeight: pixels.snap(view.wanted + 2 * Theme.fontSize)
+    implicitHeight: pixels.snap(Math.min(view.wanted + 2 * Theme.fontSize, room.height))
     paged: view
     onCloseRequested: finished()
     onClosed: finished()

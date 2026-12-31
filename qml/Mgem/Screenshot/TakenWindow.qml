@@ -96,7 +96,7 @@ SmallWindow {
 
     title: qsTr("Screenshot")
     implicitWidth: pixels.snap(Theme.fontSize * 36)
-    implicitHeight: pixels.snap(Theme.fontSize * 2 + 362)
+    implicitHeight: pixels.snap(Math.min(Theme.fontSize * 2 + 362, room.height))
     onCloseRequested: close()
     // Closed from outside, such as by a key of the desktop. It comes back when it has to ask.
     onClosed: {

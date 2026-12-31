@@ -91,9 +91,9 @@ print(max(sum(data[y * step + x * 4:y * step + x * 4 + 3] > b"\x80\x80\x80" for 
     for y in range(top + 62, top + 72)) > 50)' "$1" "$x" "$y"; }
     check "no text has a line under it until Tab is pressed" "$(line /tmp/open.png) $(line /tmp/tabbed.png)" "False True"
     tabs 3; type -k Space; tabs 1; type -k Return; wait_for 0 opened
-    check "Return starts from a choice, without choosing it" "$(layer mgem-capture) $(opened)" "0 0"
     wait_for 1 opened; sleep 1
-    check "of the part that Space chose nothing else is known: it is the window" "$(size_of "$(held)")" "502 x 347"
+    # It stood on "The screen" by then.
+    check "Space chooses, and Return starts without choosing" "$(size_of "$(held)")" "502 x 347"
     check "and it is nowhere but in memory" "$(count) $(offers image/png) $(notices)" "0 0 0"
     cancel; wait_for 0 opened
     gone "after Cancel"
@@ -115,6 +115,14 @@ print(max(sum(data[y * step + x * 4:y * step + x * 4 + 3] > b"\x80\x80\x80" for 
     cancel; wait_for 0 opened
     begin; type -k Escape; wait_for 0 opened
     gone "after Escape"
+    # A screen of 640 x 360, on which the window with a picture has less room than it wants.
+    hyprctl eval 'hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 2 })' > /dev/null; sleep 1.5
+    fits() { place Screenshot | awk -F, '{ print ($2 >= 28 && $2 + $4 <= 360) ? "fits" : $0 }'; }
+    begin
+    check "on a small screen all of it is seen" "$(fits)" fits
+    tabs 5; type -k Space -k Return; wait_for 0 opened; wait_for 1 opened; sleep 1.5
+    check "also with a picture" "$(fits) $(holding)" "fits 1"
+    kill "$script"; wait_for 0 opened
     check "without complaints" "$(complaints /tmp/window.log)" "" ;;
 decide)
     one
