@@ -14,15 +14,17 @@ base=~/.config/mozilla/firefox
 bird=~/.config/Ladybird/Profiles/default
 mkdir -p $base/one $bird
 draws() { grep -o 'decorations.*' $bird/Settings.json; }
-printf '[Profile0]\nIsRelative=1\nPath=one\n' > $base/profiles.ini
-settings '{ }'
-check "MGEM's when nothing was chosen" "$(cat $base/one/user.js)" 'user_pref("browser.tabs.inTitlebar", 0); // MGEM'
-settings '{"browserTitle": false}'
-check "its own again" "$(ls -A $base/one)" ""
-check "and Ladybird's" "$(draws)" 'decorations": true}}'
-settings '{"browserTitle": true}'
-check "MGEM's for Ladybird" "$(draws)" 'decorations": false}}'
-settings '{"browserTitle": false}'
+# Whether the shell starts the program that tells the browsers, in three seconds.
+telling() {
+    local end=$((SECONDS + 3)) process
+    while [ $SECONDS -lt $end ]; do
+        for process in /proc/[0-9]*; do
+            if tr '\0' ' ' < "$process/cmdline" 2> /dev/null | grep -q '^/usr/bin/python3 -I .*/browsers\.py '; then
+                echo still; return
+            fi
+        done
+    done
+}
 # The shell as at the next login. What it writes meanwhile, if only for a moment, is seen by its new file.
 login() {
     for process in /proc/[0-9]*; do
@@ -31,6 +33,18 @@ login() {
     sleep 0.5; touch -d '1 hour ago' $base/one
     hyprctl eval 'hl.exec_cmd("mgem-shell")' > /dev/null; sleep 3
 }
+printf '[Profile0]\nIsRelative=1\nPath=one\n' > $base/profiles.ini
+login
+# The shell can take longer than that to start on a busy machine.
+for _ in $(seq 50); do [ -e $base/one/user.js ] && break; sleep 0.2; done; sleep 1
+check "it is told once and then left alone" "$(telling)" ""
+check "MGEM's when nothing was chosen" "$(cat $base/one/user.js)" 'user_pref("browser.tabs.inTitlebar", 0); // MGEM'
+settings '{"browserTitle": false}'
+check "its own again" "$(ls -A $base/one)" ""
+check "and Ladybird's" "$(draws)" 'decorations": true}}'
+settings '{"browserTitle": true}'
+check "MGEM's for Ladybird" "$(draws)" 'decorations": false}}'
+settings '{"browserTitle": false}'
 login
 check "also at the next login, without a moment of ours" "$(ls -A $base/one)$(find $base/one -mmin -30)" ""
 echo '{ }' > ~/.config/mgem/settings.json; sleep 1.5; rm -f $base/one/user.js

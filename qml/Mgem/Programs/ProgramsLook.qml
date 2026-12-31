@@ -154,15 +154,20 @@ Scope {
     Process {
         id: browsers
         property bool again: false
+        // Never "running = true" on one that runs: Quickshell would start it again by itself, and this once more.
         function tell() {
-            again = running;
-            running = true;
+            if (running)
+                again = true;
+            else
+                running = true;
         }
         command: ["/usr/bin/python3", "-I", Qt.resolvedUrl("browsers.py").toString().replace("file://", ""),
             look.browserTitle ? "desktop" : "own"]
         onExited: {
-            if (again)
+            if (again) {
+                again = false;
                 Qt.callLater(tell);
+            }
         }
     }
 
