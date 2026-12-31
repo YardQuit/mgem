@@ -60,7 +60,7 @@ rm ~/Pictures/text.txt ~/Pictures/damaged.png
 mgem-files ~/Pictures > /dev/null 2>&1 & sleep 1.5
 read -r x y < <(hyprctl -j clients | jq -r '.[0].at | "\(.[0]) \(.[1])"')
 point $((x + 60)) $((y + 70)); click right; sleep 0.4; grim /tmp/picture-menu.png
-type -k Home -k Down -k Down -k Return; sleep 1
+type -k Home -k Down -k Down -k Down -k Return; sleep 1
 check "a picture is chosen in the file window" "$(basename "$(setting wallpaper)")" slope.png
 check "the file is as it was" "$(md5sum ~/Pictures/slope.png)" "$sum"
 grim /tmp/own.png
