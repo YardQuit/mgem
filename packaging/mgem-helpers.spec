@@ -27,9 +27,10 @@ Requires:       xdg-desktop-portal >= 1.20
 %description
 The programs that MGEM's windows start to speak with the system. mgem-pair pairs with a
 Bluetooth device, mgem-keep-notices takes the notices of programs, mgem-background-portal lets
-programs go on without a window, mgem-polkit-agent asks for a password or a finger when polkit
-wants one, and mgem-prompt draws the prompt of Bash, which every interactive shell then has unless
-it sets one of its own.
+programs go on without a window, mgem-autostart says which programs start at login and switches
+them off and on, mgem-polkit-agent asks for a password or a finger when polkit wants one, and
+mgem-prompt draws the prompt of Bash, which every interactive shell then has unless it sets one
+of its own.
 
 # A package of its own, so that it can be had without MGEM.
 %package -n homeport
@@ -62,6 +63,7 @@ install -Dpm 0644 helpers/cmd/mgem-prompt/mgem-prompt.sh %{buildroot}%{_sysconfd
 
 %files
 %license LICENSE
+%{_libexecdir}/mgem-autostart
 %{_libexecdir}/mgem-background-portal
 %{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.mgem.background.service
 %{_datadir}/xdg-desktop-portal/portals/mgem-background.portal
