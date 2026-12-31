@@ -1120,10 +1120,16 @@ system says cannot be done on this computer is left out.
 Suspend does it at once. The screen is locked first, unless Lock at sleep is off under Power.
 
 Restart and Shut down ask first, then end the session as Log out does, so that programs get their
-time to save, and the computer goes down some seconds later. When someone else is logged in, a
-program such as an update holds off a shutdown, or the system does not allow it, a window says so
-and nothing is closed. `loginctl` and `systemd-inhibit --list` show who it is. Where the system asks
-for a password, it is asked before anything is closed.
+time to save, and the computer goes down some seconds later. Where the system asks for a password,
+it is asked before anything is closed. After your answer there is no Cancel in MGEM: `shutdown -c`
+in a text console or over SSH still stops it within those 5 seconds, but the session is over.
+
+When someone else is logged in, or you are a second time, elsewhere or over SSH, a program such as
+an update holds off a shutdown, or the system does not allow it, a window says so and nothing is
+closed. `loginctl` shows the sessions; log out of the others. End a program that holds it off, which
+the window names with its process number. `systemctl reboot -i` or `systemctl poweroff -i` in a
+terminal goes past both and asks for an administrator's password. When the system does not answer
+within 5 seconds, a window says that too.
 
 The three have no keys from the start. The Shortcuts window can give them some; Restart and Shut
 down ask by a key too.

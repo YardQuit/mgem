@@ -6,8 +6,8 @@ import "../qml/Mgem/Power/ComputerRules.js" as Rules
 TestCase {
     name: "Computer"
 
-    function session(user, name, kind, state) {
-        return `User=${user}\nName=${name}\nClass=${kind}\nState=${state}\n\n`;
+    function session(user, name, kind, state, id) {
+        return `Id=${id ?? "c9"}\nUser=${user}\nName=${name}\nClass=${kind}\nState=${state}\n\n`;
     }
     function held(list) {
         return JSON.stringify({ type: "a(ssssuu)", data: [list] });
@@ -35,15 +35,24 @@ TestCase {
     }
 
     function test_nothing_in_the_way() {
-        const sessions = session(1000, "me", "user", "active") + session(1000, "me", "manager", "active")
+        const sessions = session(1000, "me", "user", "active", "3") + session(1000, "me", "manager", "active")
             + session(974, "sddm", "greeter", "online") + session(1001, "gone", "user", "closing");
-        compare(Rules.obstacles(told([], sessions)), { others: [], blockers: [] });
+        compare(Rules.obstacles(told([], sessions), "3"), { others: [], blockers: [] });
+        compare(Rules.inTheWay("reboot", Rules.obstacles(told([], sessions), "3")), "");
     }
 
     function test_others_are_named_once() {
         const sessions = session(1001, "anna", "user", "online") + session(1001, "anna", "user-light", "active")
             + session(1002, "bo", "user-early", "active");
-        compare(Rules.obstacles(told([], sessions)).others, ["anna", "bo"]);
+        compare(Rules.obstacles(told([], sessions), "3").others, ["anna", "bo"]);
+    }
+
+    function test_the_persons_own_other_sessions_count() {
+        const sessions = session(1000, "me", "user", "active", "3") + session(1000, "me", "user", "online", "4")
+            + session(1000, "me", "user", "closing", "5");
+        compare(Rules.obstacles(told([], sessions), "3").others, ["me"]);
+        // Which one is this cannot be told.
+        compare(Rules.obstacles(told([], sessions), "").others, []);
     }
 
     function test_what_holds_off_a_shutdown() {
@@ -52,8 +61,18 @@ TestCase {
             ["shutdown", "Saver", "Saves first", "delay", 1000, 9],
             ["shutdown", "Mine", "Weakly", "block-weak", 1000, 10],
             ["idle:shutdown", "Theirs", "Weakly", "block-weak", 1001, 11]];
-        compare(Rules.obstacles(told(list, "")).blockers,
-            [{ who: "PackageKit", why: "An update" }, { who: "Theirs", why: "Weakly" }]);
+        compare(Rules.obstacles(told(list, ""), "3").blockers,
+            [{ who: "PackageKit", why: "An update", process: 7 }, { who: "Theirs", why: "Weakly", process: 11 }]);
+    }
+
+    function test_what_programs_say_of_themselves_stays_in_its_line() {
+        const list = [["shutdown", "A\u202eB\nOthers are logged in: root", "x".repeat(1000), "block", 0, 7]];
+        const [held] = Rules.obstacles(told(list, ""), "3").blockers;
+        compare(held.who, "A\ufffdB\ufffdOthers are logged in: root");
+        compare(held.why, "x".repeat(200));
+        const others = Rules.obstacles(told([], session(1001, "an\u2066na", "user", "active")), "3").others;
+        compare(others, ["an\ufffdna"]);
+        verify(!Rules.refusedBy("reboot", "Call failed: No\u202e\nmore").includes("\u202e"));
     }
 
     function test_logind_was_not_heard_data() {
@@ -61,6 +80,31 @@ TestCase {
     }
 
     function test_logind_was_not_heard(row) {
-        compare(Rules.obstacles(row.tag), null);
+        compare(Rules.obstacles(row.tag, "3"), null);
+    }
+
+    function test_why_there_is_no_restart() {
+        const found = { others: ["anna", "me"], blockers: [{ who: "PackageKit", why: "An update", process: 7 }] };
+        compare(Rules.inTheWay("reboot", found), "The computer is not restarted, and nothing was closed.\n\n"
+            + "Also logged in: anna, me\nPackageKit (process 7) holds it off: An update\nEnd what holds it off first.");
+        compare(Rules.inTheWay("poweroff", null),
+            "The computer is not shut down, and nothing was closed.\n\nlogind does not answer.");
+        compare(Rules.refusedBy("poweroff", "Call failed: Access denied\n"),
+            "The computer is not shut down, and nothing was closed.\n\nlogind refuses: Access denied");
+    }
+
+    function test_the_question_data() {
+        return [{ tag: "logout", asked: "Log out now?", copying: "Logging out can break that off." },
+            { tag: "reboot", asked: "Restart the computer now?", copying: "Restarting breaks that off." },
+            { tag: "poweroff", asked: "Shut down the computer now?", copying: "Shutting down breaks that off." }];
+    }
+
+    function test_the_question(row) {
+        const lost = row.asked + " Programs are closed, and what is not saved in them is lost.";
+        compare(Rules.question(row.tag, false, 0), lost);
+        compare(Rules.question(row.tag, true, 0), lost + "\n\nFiles are still being copied. " + row.copying);
+        compare(Rules.question(row.tag, false, 1), lost + "\n\nOne window is hidden.");
+        compare(Rules.question(row.tag, true, 3),
+            lost + "\n\nFiles are still being copied. " + row.copying + "\n\n3 windows are hidden.");
     }
 }

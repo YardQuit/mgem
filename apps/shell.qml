@@ -77,17 +77,26 @@ ShellRoot {
         id: computer
         onClear: what => ending.ask(what)
         onPlanned: workspaceModes.logOut()
-        onRefused: (what, why) => message.say(what === "reboot" ? qsTr("Restart") : qsTr("Shut down"), why, what)
+        onRefused: (what, why) => message.say(ComputerRules.title(what), why, what)
+        onSuspendable: may => idle.suspend(may)
+        onWaitingChanged: slow.visible = waiting
     }
 
     // Suspends at once. Restarting and shutting down are asked about first, when nothing stands in the way.
     function choose(what: string) {
         if (quiet)
             return;
+        // An earlier choice gives way to this one.
+        ending.visible = false;
         if (what === "suspend")
-            idle.suspend(computer.can.suspend);
+            computer.suspend();
         else
             computer.check(what);
+    }
+
+    // What the person is told is in the journal too.
+    function told(title: string, text: string) {
+        console.info("Told: " + title + ": " + text.replace(/\n+/g, " | "));
     }
 
     Idle {
@@ -159,7 +168,10 @@ ShellRoot {
         onLauncherRequested: launcher.show(true)
         onSizeRequested: sizeWindow.ask()
         onLockRequested: idle.lock()
-        onLogoutRequested: ending.ask("logout")
+        onLogoutRequested: {
+            computer.drop();
+            ending.ask("logout");
+        }
         computer: computer
         onPowerRequested: what => root.choose(what)
         doing: desktop?.doing ?? ""
@@ -219,6 +231,7 @@ ShellRoot {
         // What it says, each with what it is about. A second message does not hide one that was not read yet.
         property var said: []
         function say(title: string, text: string, about: string) {
+            root.told(title, text);
             const others = visible ? said.filter(one => one.about !== about) : [];
             said = others.concat({ title: title, text: text, about: about });
             visible = true;
@@ -259,29 +272,35 @@ ShellRoot {
         // "logout", "reboot" or "poweroff".
         property string what: "logout"
         property bool copying: false
-        readonly property var words: ({
-            logout: [qsTr("Log out"), qsTr("Log out now?"), qsTr("Logging out can break that off.")],
-            reboot: [qsTr("Restart"), qsTr("Restart the computer now?"), qsTr("Restarting can break that off.")],
-            poweroff: [qsTr("Shut down"), qsTr("Shut down the computer now?"),
-                qsTr("Shutting down can break that off.")]
-        })[what]
-
         // Shows the question, which first looks whether files are being copied.
         function ask(wanted: string) {
             copies.wanted = wanted;
             copies.running = true;
         }
 
-        title: words[0]
-        text: words[1] + " " + qsTr("Programs are closed, and what is not saved in them is lost.")
-            + (copying ? "\n\n" + qsTr("Files are still being copied.") + " " + words[2] : "")
-            + (hidden === 0 ? "" : "\n\n" + (hidden === 1 ? qsTr("One window is hidden.")
-                : qsTr("%1 windows are hidden.").arg(hidden)))
+        title: ComputerRules.title(what)
+        text: ComputerRules.question(what, copying, hidden)
         readonly property int hidden: stepper.list.hidden
-        answer: words[0]
+        answer: ComputerRules.title(what)
         other: hidden > 0 ? qsTr("Show hidden") : ""
         onOthered: stepper.list.showHidden()
+        onVisibleChanged: if (visible) root.told(title, text)
         onAnswered: what === "logout" ? workspaceModes.logOut() : computer.plan(what)
+    }
+
+    // While logind is slow to answer. Closing it lets go of the choice.
+    Question {
+        id: slow
+        cancellable: false
+        answer: qsTr("Cancel")
+        title: ComputerRules.title(computer.wanted) ?? ""
+        text: ComputerRules.asking(computer.wanted)
+        onVisibleChanged: {
+            if (visible)
+                root.told(title, text);
+            else if (computer.waiting)
+                computer.drop();
+        }
     }
 
     // Copies of the desktop and of all file windows hold this lock.

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What logind tells of the computer, and what stands in the way of restarting it or shutting it down.
+// What logind tells of the computer, what stands in the way of restarting it or shutting it down, and what is
+// said to the person about that. "what" is "suspend", "reboot" or "poweroff" throughout.
 .pragma library
+.import "../Files/Listing.js" as Listing
 
 /**
  * Returns logind's answers by "suspend", "reboot" and "poweroff", from lines such as
@@ -21,14 +23,22 @@ function possible(answer) {
     return answer !== "no" && answer !== "na";
 }
 
+// A name or a reason that a program or an account has chosen for itself, as it goes into a sentence: on one
+// line, without what would turn the words around it, and not so long that it pushes them away.
+function one(text) {
+    return Array.from(Listing.shown(String(text))).slice(0, 200).join("");
+}
+
 /**
- * Returns who else is logged in, as `others`, and what holds off a shutdown, as `blockers` with `who` and `why`.
- * \a text has the number of the person's account on the first line, what ListInhibitors answers on the second,
- * and then what `loginctl show-session` says of each session, with an empty line after each. Returns null for
- * what cannot be read, so that nothing is taken to be free when logind was not heard.
+ * Returns who else is logged in, as `others`, and what holds off a shutdown, as `blockers` with `who`, `why` and
+ * `process`. The person's own sessions count too, but the one with the number `own`; without that number they
+ * cannot be told apart and do not. `text` has the number of the person's account on the first line, what
+ * ListInhibitors answers on the second, and then what `loginctl show-session` says of each session, with an
+ * empty line after each. Returns null for what cannot be read, so that nothing is taken to be free when logind
+ * was not heard.
  */
-function obstacles(text) {
-    const lines = text.split("\n"), own = Number(lines[0]);
+function obstacles(text, own) {
+    const lines = text.split("\n"), account = Number(lines[0]);
     let held;
     try {
         held = JSON.parse(lines[1]).data[0];
@@ -43,13 +53,71 @@ function obstacles(text) {
         for (const line of block.split("\n"))
             told[line.slice(0, line.indexOf("="))] = line.slice(line.indexOf("=") + 1);
         // The login screen and systemd's own manager are no persons.
-        if (told.Class?.startsWith("user") && told.State !== "closing" && Number(told.User) !== own
-                && !others.includes(told.Name))
-            others.push(told.Name);
+        if (!told.Class?.startsWith("user") || told.State === "closing"
+                || (Number(told.User) === account && (!own || told.Id === own)))
+            continue;
+        const name = one(told.Name);
+        if (!others.includes(name))
+            others.push(name);
     }
     // logind passes over a weak block of the person's own.
     const blockers = held.filter(([what, , , mode, user]) => what.split(":").includes("shutdown")
-            && (mode === "block" || (mode === "block-weak" && user !== own)))
-        .map(([, who, why]) => ({ who: who, why: why }));
+            && (mode === "block" || (mode === "block-weak" && user !== account)))
+        .map(([, who, why, , , process]) => ({ who: one(who), why: one(why), process: process }));
     return { others: others, blockers: blockers };
+}
+
+/** Returns the title of the windows that are about `what`, or about logging out, "logout". */
+function title(what) {
+    return ({ logout: qsTr("Log out"), suspend: qsTr("Suspend"), reboot: qsTr("Restart"),
+        poweroff: qsTr("Shut down") })[what];
+}
+
+/**
+ * Returns what is asked before the session ends, for "logout", "reboot" or "poweroff", with a word on files
+ * when they are being `copying` and on the number of `hidden` windows, which close like the others.
+ */
+function question(what, copying, hidden) {
+    const asked = ({ logout: qsTr("Log out now?"), reboot: qsTr("Restart the computer now?"),
+        poweroff: qsTr("Shut down the computer now?") })[what];
+    // A copy can go on after a logout, but not through a shutdown.
+    const broken = ({ logout: qsTr("Logging out can break that off."), reboot: qsTr("Restarting breaks that off."),
+        poweroff: qsTr("Shutting down breaks that off.") })[what];
+    return asked + " " + qsTr("Programs are closed, and what is not saved in them is lost.")
+        + (copying ? "\n\n" + qsTr("Files are still being copied.") + " " + broken : "")
+        + (hidden === 0 ? "" : "\n\n" + (hidden === 1 ? qsTr("One window is hidden.")
+            : qsTr("%1 windows are hidden.").arg(hidden)));
+}
+
+/** Returns what is said while logind has not answered. */
+function asking(what) {
+    return ({ suspend: qsTr("Asking the system whether the computer can be suspended..."),
+        reboot: qsTr("Asking the system whether the computer can be restarted..."),
+        poweroff: qsTr("Asking the system whether the computer can be shut down...") })[what] ?? "";
+}
+
+function refused(what, reasons) {
+    return (what === "reboot" ? qsTr("The computer is not restarted, and nothing was closed.")
+        : qsTr("The computer is not shut down, and nothing was closed.")) + "\n\n" + reasons.join("\n");
+}
+
+/**
+ * Returns why there is no restart or shutdown, where `found` is what `obstacles` returned. Returns an empty text
+ * when nothing stands in the way.
+ */
+function inTheWay(what, found) {
+    if (!found)
+        return refused(what, [qsTr("logind does not answer.")]);
+    const reasons = found.blockers.map(held => qsTr("%1 (process %2) holds it off: %3").arg(held.who)
+        .arg(held.process).arg(held.why));
+    if (reasons.length > 0)
+        reasons.push(qsTr("End what holds it off first."));
+    if (found.others.length > 0)
+        reasons.unshift(qsTr("Also logged in: %1").arg(found.others.join(", ")));
+    return reasons.length > 0 ? refused(what, reasons) : "";
+}
+
+/** Returns why there is no restart or shutdown, where `said` is what was written when it was asked for. */
+function refusedBy(what, said) {
+    return refused(what, [qsTr("logind refuses: %1").arg(one(said.trim().replace(/^Call failed: /, "")))]);
 }
