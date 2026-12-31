@@ -239,6 +239,12 @@ leave() {
     lua 'mgem.stacks.move("left")' 1
     lua 'mgem.stacks.move("right")' 1
     check "so does right" "$(stand 2)" "30: a, 30: d, 40: b, 30: e, 30: f"
+    to d
+    lua 'mgem.stacks.move("right")' 1
+    check "a stack that one joins from the left has the width of its new place" \
+        "$(stand 2 | grep -oE '[0-9]+:' | paste -sd' ')" "30: 30: 40: 30:"
+    lua 'mgem.stacks.move("left")' 1
+    to b
     lua 'mgem.stacks.move("left")' 1
     # This one has never stood in the strip by itself.
     open g

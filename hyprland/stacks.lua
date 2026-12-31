@@ -124,7 +124,8 @@ local function join(window, side)
     end
     -- It has taken over a stack that filled the screen.
     windows.unfill(window)
-    -- From now on its place is that of the stack, and it floats where the stack does.
+    -- From now on its place is that of the stack, of the same width and height, and it floats where the stack does.
+    mgem.unmark(window)
     windows.take_place(window)
     floating.follow(window, other)
     focus(window)
