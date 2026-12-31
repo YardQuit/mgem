@@ -100,7 +100,7 @@ colour)
     mv -T "$new" "$folder" || exit 1
     work "$folder"
     # The shell acts on a signal only after a command, but at once in "wait".
-    quickshell --path /usr/share/mgem/apps/screenshot.qml >&2 & shown=$!
+    quickshell --no-detailed-logs --path /usr/share/mgem/apps/screenshot.qml >&2 & shown=$!
     wait "$shown"
     shown=
     [ -s "$MGEM_WORK/wanted" ] || exit 0
@@ -120,7 +120,7 @@ work "$XDG_RUNTIME_DIR/mgem-capture"
 rm -rf "$MGEM_WORK" && mkdir "$MGEM_WORK" || exit 1
 
 export MGEM_CAPTURE="$wanted" MGEM_DELAY MGEM_KEEP
-quickshell --path /usr/share/mgem/apps/capture.qml >&2 9>&- & shown=$!
+quickshell --no-detailed-logs --path /usr/share/mgem/apps/capture.qml >&2 9>&- & shown=$!
 # This has the lock too, and lets go of it only when the program has ended.
 watch "$shown" & watching=$!
 wait "$shown"
