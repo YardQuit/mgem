@@ -45,10 +45,6 @@ ListWindow {
             { id: "passwords-off", name: qsTr("Keys only"), primary: true, off: still || !keys.known || shutOut || rules.passwords === false }];
     }
 
-    function nameOf(one: var): string {
-        return Listing.shown(one.name) || qsTr("Without a name");
-    }
-
     title: qsTr("SSH")
 
     Service { id: daemon; name: "ssh"; units: ["sshd.service", "sshd.socket"]; onLooked: choices.reload() }
@@ -74,9 +70,12 @@ ListWindow {
         id: removing
         property var key: null
         title: qsTr("SSH")
-        text: key ? qsTr("Remove the key \"%1\"? Whoever has it cannot log in with it any more.").arg(win.nameOf(key))
-            + (keys.found.keys.length === 1 && win.rules.passwords === false
-                ? " " + qsTr("It is the last one, and passwords are refused: your account cannot be logged in to by SSH then.") : "") : ""
+        readonly property bool last: key !== null && win.rules.passwords === false && Rules.isLast(key, keys.found)
+        careful: last
+        text: key ? qsTr("Remove the key \"%1\"? Whoever has it cannot log in with it any more.").arg(Rules.nameOf(key))
+            + (!last ? "" : " " + (keys.found.keys.every(one => one.key === key.key)
+                ? qsTr("It is the last one, and passwords are refused: your account cannot be logged in to by SSH then.")
+                : qsTr("It is the last one without limits, and passwords are refused."))) : ""
         answer: qsTr("Remove")
         onAnswered: keys.remove(key.key)
     }
@@ -87,10 +86,9 @@ ListWindow {
         on: daemon.on
         switchable: daemon.known && daemon.present && !daemon.busy
         lines: [daemon.known && !daemon.present ? qsTr("openssh-server is not installed.") : "", daemon.note,
-            keys.found.odd > 0 ? qsTr("Lines that cannot be read: %1").arg(keys.found.odd) : "",
-            keys.found.more ? qsTr("Keys in authorized_keys2 may log in too.") : ""]
+            ...Rules.notes(keys.found)]
             .filter(text => text !== "").map(text => ({ name: "", detail: text }))
-        items: !keys.known ? [] : win.ruleItems().concat(keys.found.keys.map(one => ({ name: win.nameOf(one), value: one.key, detail: Rules.detail(one),
+        items: !keys.known ? [] : win.ruleItems().concat(keys.found.keys.map(one => ({ name: Rules.nameOf(one), value: one.key, detail: Rules.detail(one),
                 words: one.print + " " + Listing.shown(one.options), marked: false })))
         deeds: keys.known ? [{ name: qsTr("Add a key..."), value: win.fresh, marked: false }] : []
         empty: (keys.trouble || qsTr("Reading..."))

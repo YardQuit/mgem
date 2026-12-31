@@ -117,10 +117,36 @@ TestCase {
         compare(KeyRules.read('{"keys": [], "odd": 1, "more": false}').odd, 1);
         const detail = (kind, options) => KeyRules.detail({ kind: kind, options: options });
         compare(detail("ssh-ed25519", ""), "Ed25519");
-        compare(detail("sk-ssh-ed25519@openssh.com", 'command="x"'), "With limits, Security key");
-        compare(detail("ssh-rsa", "no-pty,cert-authority"), "Lets in all it has signed, RSA");
+        compare(detail("sk-ssh-ed25519@openssh.com", 'command="x"'), "Security key, one command only");
+        compare(detail("ssh-rsa", "no-pty,cert-authority"), "RSA, lets in all it has signed");
+        compare(detail("ssh-rsa", 'from="x,command=y",no-pty'), "RSA, with limits", "what stands in quotes is no option");
+        const one = (key, options) => ({ key: key, kind: "ssh-rsa", bits: 3072, print: "SHA256:x", name: "", options: options ?? "" });
+        compare(KeyRules.facts(one("a")), "Can log in as you.\nRSA, 3072 bits.\nSHA256:x");
+        verify(KeyRules.facts(one("a", 'command="x"')).startsWith("Can run one command as you"));
+        compare(KeyRules.nameOf(one("a")), "Without a name");
+        const last = (more, ...keys) => KeyRules.isLast(keys[0], { keys: keys, more: more });
+        verify(last(false, one("a")));
+        verify(last(false, one("a"), one("a", "no-pty")), "the same key on two lines is one");
+        verify(!last(false, one("a"), one("b")));
+        verify(!last(true, one("a")), "the other file may have more");
+        verify(last(false, one("a"), one("b", "cert-authority")), "one that signs logs nobody in by itself");
+        verify(!last(false, one("b", "cert-authority"), one("a")));
+        for (const limit of ['command="x"', 'from="192.0.2.1"', 'no-pty,expiry-time="20200101"'])
+            verify(last(false, one("a"), one("b", limit)), "the last without limits, beside " + limit);
+        verify(!last(false, one("a", 'command="x"'), one("b")));
+        verify(!last(false, one("a", 'command="x"'), one("b", 'command="y"')));
+        verify(last(false, one("a", 'command="x"')));
+        verify(last(false, one("a", "cert-authority")), "nobody else signs any");
+        verify(last(false, one("a", "cert-authority"), one("b", 'command="x"')));
+        verify(!last(false, one("a", "cert-authority"), one("b", "cert-authority")));
+        verify(!last(true, one("a", "cert-authority")));
+        compare(KeyRules.notes({ odd: 2, more: true }).length, 2);
         verify(KeyRules.looksRight("ssh-ed25519 AAAAC3 me"));
-        verify(!KeyRules.looksRight("-----BEGIN OPENSSH PRIVATE KEY-----"));
+        for (const secret of ["-----BEGIN OPENSSH PRIVATE KEY-----", "ssh-ed25519 AAAAC3 me -----BEGIN OPENSSH PRIVATE KEY-----"]) {
+            verify(!KeyRules.looksRight(secret));
+            verify(KeyRules.refusal(secret).startsWith("That is the secret part"));
+        }
+        compare(["", " ", "ssh-ed25519 AAAAC3 me", "ssh-"].map(KeyRules.refusal), ["", "", "", "That is no public key"]);
     }
 
     function test_login() {

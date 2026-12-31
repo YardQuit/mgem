@@ -10,7 +10,13 @@ check() {
 }
 HOME="$(mktemp -d)"; export HOME
 trap 'rm -r "$HOME"' EXIT
-keys() { python3 -I /mgem/qml/Mgem/Ssh/keys.py "$@" 2>&1; }
+keys() { # what, and a line to add or the key to remove
+    case "$1" in
+    add | look) printf '%s' "$2" | python3 -I /mgem/qml/Mgem/Ssh/keys.py "$1" 2>&1 ;;
+    *) python3 -I /mgem/qml/Mgem/Ssh/keys.py "$@" 2>&1 ;;
+    esac
+}
+of_line() { keys look "$(cat "$HOME/$1.pub")" | python3 -c "import json, sys; print(json.load(sys.stdin)[sys.argv[1]])" "$2"; }
 field() { keys list | python3 -c "import json, sys; print(*(key[sys.argv[1]] for key in json.load(sys.stdin)['keys']), sep=',')" "$1"; }
 odd() { keys list | python3 -c "import json, sys; print(json.load(sys.stdin)['odd'])"; }
 file="$HOME/.ssh/authorized_keys"
@@ -24,6 +30,11 @@ check "for nobody else to read" "$(stat -c %a "$HOME/.ssh" "$file" | xargs)" "70
 check "its fingerprint is shown" "$(field print)" "$(ssh-keygen -lf "$HOME/one.pub" | cut -d ' ' -f 2)"
 check "the same is not added twice" "$(keys add "$(cat "$HOME/one.pub")") $(grep -c . "$file")" "That key is there already 1"
 check "a private key is refused" "$(keys add "$(cat "$HOME/two")")" "That is no public key"
+check "a line can be looked at first" \
+    "$(of_line two name) $(of_line two print) $(names)" \
+    "two's key $(ssh-keygen -lf "$HOME/two.pub" | cut -d ' ' -f 2) one's key"
+check "a line can be as long as that of a large key" \
+    "$(ssh-keygen -q -t rsa -b 8192 -N "" -C large -f "$HOME/large"; of_line large bits)" 8192
 check "a broken one too" "$(keys add "ssh-ed25519 AAAAnonsense x")" "That is no public key"
 check "and options before it" "$(keys add "command=\"rm -r x\" $(cat "$HOME/two.pub")")" "That is no public key"
 check "and a second line" "$(keys add "$(cat "$HOME/two.pub")
@@ -56,9 +67,13 @@ if [ "$(id -u)" != 0 ]; then
     said="$(keys add "$(cat "$HOME/one.pub")"; keys remove "$(key two)"; keys list)"; chmod 600 "$file"
     check "a file that cannot be read is not lost" "$(sort -u <<< "$said") $([ "$before" = "$(sha256sum < "$file")" ] && echo whole)" \
         "The file with the keys cannot be used: Permission denied whole"
+    chmod 400 "$file"; said="$(keys add "$(cat "$HOME/one.pub")"; keys remove "$(key two)")"
+    check "nor is one written that has no right to be" "$(sort -u <<< "$said") $([ "$before" = "$(sha256sum < "$file")" ] && echo whole)" \
+        "The file with the keys has no right to be written whole"
+    chmod 600 "$file"
 fi
 printf 'command="%s %s\n' "$(printf '\\"%.0s' $(seq 200))" "$(cat "$HOME/one.pub")" > "$file"
-check "a quote without an end holds nothing up" "$(timeout 3 python3 -I /mgem/qml/Mgem/Ssh/keys.py list)" '{"keys": [], "odd": 1, "more": false}'
+check "a quote without an end holds nothing up" "$(timeout 3 python3 -I /mgem/qml/Mgem/Ssh/keys.py list)" '{"keys": [], "odd": 1, "more": false, "account": "dev"}'
 rm "$file"
 for name in one two three; do keys add "$(cat "$HOME/$name.pub")" & done; wait
 check "changes at the same time are all made" "$(names | tr , '\n' | sort | paste -sd,)" "one's key,three's key,two's key"

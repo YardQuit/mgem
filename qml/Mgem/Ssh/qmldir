@@ -2,4 +2,4 @@ module Mgem.Ssh
 KeyRules 1.0 KeyRules.js
 LoginRules 1.0 LoginRules.js
 SshWindow 1.0 SshWindow.qml
-internal LoginKeys LoginKeys.qml
+LoginKeys 1.0 LoginKeys.qml
