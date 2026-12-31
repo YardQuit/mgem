@@ -33,7 +33,7 @@ func TestRoundTrip(t *testing.T) {
 		{Type: Error, Serial: 2, replySerial: 9, ErrorName: "a.b.C", Body: []any{"no, räksmörgås"}},
 		{Type: MethodReturn, Serial: 3, Body: []any{"before", []string{"a", "", "bcdef"}, uint32(1)}},
 	} {
-		got, err := readMessage(bytes.NewReader(marshalled(t, m)), maxBody, nil)
+		got, err := readMessage(bytes.NewReader(marshalled(t, m)), maxBody, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -60,7 +60,7 @@ func TestBytesOfHello(t *testing.T) {
 func TestBigEndian(t *testing.T) {
 	data := "B\x02\x00\x01\x00\x00\x00\x04\x00\x00\x00\x01\x00\x00\x00\x0f" +
 		"\x05\x01u\x00\x00\x00\x00\x05" + "\x08\x01g\x00\x01u\x00\x00" + "\x00\x00\x00\x2a"
-	m, err := readMessage(strings.NewReader(data), maxBody, nil)
+	m, err := readMessage(strings.NewReader(data), maxBody, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func after(data []byte) (*Message, error) {
 	if err != nil {
 		return nil, err
 	}
-	return readMessage(bytes.NewReader(append(bytes.Clone(data), next...)), maxBody, nil)
+	return readMessage(bytes.NewReader(append(bytes.Clone(data), next...)), maxBody, nil, nil)
 }
 
 var (
@@ -258,12 +258,12 @@ func TestStreamCannotBeFollowed(t *testing.T) {
 		"both lengths at most": long(4, 0xffffffff),
 	} {
 		stream := &counted{start: start}
-		if _, err := readMessage(stream, maxBody, nil); err != errStream || stream.read != 16 {
+		if _, err := readMessage(stream, maxBody, nil, nil); err != errStream || stream.read != 16 {
 			t.Errorf("%s: %v after %d bytes", name, err, stream.read)
 		}
 	}
 	for _, data := range [][]byte{nil, good[:len(good)-1], raw(make([]byte, maxBody+1))[:1000]} {
-		if m, err := readMessage(bytes.NewReader(data), maxBody, nil); err == nil {
+		if m, err := readMessage(bytes.NewReader(data), maxBody, nil, nil); err == nil {
 			t.Errorf("cut off, and yet %+v", m)
 		}
 	}
@@ -272,7 +272,7 @@ func TestStreamCannotBeFollowed(t *testing.T) {
 func TestOtherTypesAreNotDecoded(t *testing.T) {
 	data := marshalled(t, &Message{Type: Signal, Serial: 1, Body: []any{uint32(1)}})
 	data = bytes.Replace(data, []byte("\x01u\x00"), []byte("\x01h\x00"), 1)
-	m, err := readMessage(bytes.NewReader(data), maxBody, nil)
+	m, err := readMessage(bytes.NewReader(data), maxBody, nil, nil)
 	if err != nil || m.Body != nil || m.Signature != "h" {
 		t.Errorf("got %+v, %v", m, err)
 	}
@@ -315,8 +315,9 @@ func FuzzReadMessage(f *testing.F) {
 	f.Add(marshalled(f, sample()))
 	f.Add(raw(nil, path, member, field{11, "(ya{sv})", func(e *encoder) { e.WriteByte(1) }}))
 	f.Add(marshalled(f, &Message{Type: Error, Serial: 1, replySerial: 2, ErrorName: "a.b", Body: []any{"text"}}))
+	f.Add(raw(asked(), path, member, signed("a{ss}a(sa{sv})v")))
 	f.Fuzz(func(t *testing.T, data []byte) {
-		m, err := readMessage(bytes.NewReader(data), maxBody, nil)
+		m, err := readMessage(bytes.NewReader(data), maxBody, nil, nil)
 		if err != nil || m.Body == nil || !sendable(m.Body) {
 			return
 		}
@@ -325,11 +326,94 @@ func FuzzReadMessage(f *testing.F) {
 		if err != nil {
 			t.Fatalf("%+v: %v", m, err)
 		}
-		back, err := readMessage(bytes.NewReader(again), maxBody, nil)
+		back, err := readMessage(bytes.NewReader(again), maxBody, nil, nil)
 		if len(again) <= maxBody && (err != nil || !reflect.DeepEqual(back.Body, m.Body) || back.Path != m.Path || back.Sender != m.Sender) {
 			t.Fatalf("%+v became %+v, %v", m, back, err)
 		}
 	})
+}
+
+func signed(signature string) field {
+	return field{fieldSignature, "g", func(e *encoder) { e.signature(signature) }}
+}
+
+// asked returns arguments of the types in which polkit says what is asked and who may allow it,
+// put together by the specification: {"a": "b", "c": "d"}, a user with a number, and a variant.
+func asked() []byte {
+	var body, pairs, people, details encoder
+	for _, one := range []string{"a", "c"} {
+		pairs.align(8)
+		pairs.string(one)
+		pairs.string(string(one[0] + 1))
+	}
+	body.uint32(uint32(pairs.Len()))
+	body.align(8)
+	body.Write(pairs.Bytes())
+	people.string("unix-user")
+	details.string("uid")
+	details.signature("u")
+	details.uint32(1000)
+	people.uint32(uint32(details.Len()))
+	people.align(8)
+	people.Write(details.Bytes())
+	body.uint32(uint32(people.Len()))
+	body.align(8)
+	body.Write(people.Bytes())
+	body.signature("s")
+	body.string("1")
+	return body.Bytes()
+}
+
+func TestTypesOfPolkit(t *testing.T) {
+	person := Detailed{Kind: "unix-user", Details: Dict{"uid": uint32(1000)}}
+	m, err := after(raw(asked(), path, member, signed("a{ss}a(sa{sv})v")))
+	want := []any{map[string]string{"a": "b", "c": "d"}, []Detailed{person}, "1"}
+	if err != nil || !reflect.DeepEqual(m.Body, want) {
+		t.Errorf("got %+v, %v", m, err)
+	}
+	// Who the agent is for, as it is sent.
+	sent := &Message{Type: MethodCall, Serial: 1, Path: "/a", Member: "M", Body: []any{"x", person, "y"}}
+	if m, err = readMessage(bytes.NewReader(marshalled(t, sent)), maxBody, nil, nil); err != nil || m.Signature != "s(sa{sv})s" {
+		t.Fatalf("got %+v, %v", m, err)
+	}
+	// Of a struct outside a list the arguments are not read here, so its bytes are compared with a list's.
+	var list, alone encoder
+	list.uint32(0)
+	list.align(8)
+	if _, err := alone.value(person); err != nil {
+		t.Fatal(err)
+	}
+	list.Write(alone.Bytes())
+	data := list.Bytes()
+	binary.LittleEndian.PutUint32(data, uint32(alone.Len()))
+	if m, err = after(raw(data, path, member, signed("a(sa{sv})"))); err != nil || !reflect.DeepEqual(m.Body, []any{[]Detailed{person}}) {
+		t.Errorf("got %+v, %v", m, err)
+	}
+	for _, value := range []any{"a\x00", 1, Dict{}} {
+		if err := new(encoder).variant(value); err == nil {
+			t.Errorf("%q was written", value)
+		}
+	}
+}
+
+func TestDictionaryThatSaysAThingTwice(t *testing.T) {
+	data := bytes.Replace(asked(), []byte("c\x00"), []byte("a\x00"), 1)
+	if m, err := after(raw(data, path, member, signed("a{ss}a(sa{sv})v"))); err != nil || m.Member != "Next" {
+		t.Errorf("got %+v, %v", m, err)
+	}
+}
+
+// The arguments of one that is not wanted are not looked at, so they cannot be wrong either.
+func TestNotWanted(t *testing.T) {
+	data := append(raw([]byte("no string"), path, member, signed("s")), marshalled(t, sample())...)
+	stream := bytes.NewReader(data)
+	wanted := func(m *Message) bool { return m.Member != "Member" || m.Signature != "s" }
+	if m, err := readMessage(stream, maxBody, nil, wanted); err != nil || m.Member != "Member" || m.Body != nil {
+		t.Errorf("got %+v, %v", m, err)
+	}
+	if m, err := readMessage(stream, maxBody, nil, wanted); err != nil || len(m.Body) != 3 {
+		t.Errorf("got %+v, %v", m, err)
+	}
 }
 
 // A call as programs make it to show a notice, put together by the specification.
@@ -361,7 +445,7 @@ func TestTypesOfANotice(t *testing.T) {
 	// The entries were aligned from a start at a multiple of 8.
 	body.Write(hints.Bytes())
 	m, err := readMessage(bytes.NewReader(raw(body.Bytes(), path, field{fieldSignature, "g",
-		func(e *encoder) { e.signature("iasa{sv}") }})), maxBody, nil)
+		func(e *encoder) { e.signature("iasa{sv}") }})), maxBody, nil, nil)
 	want := []any{int32(-1), []string{"default", "Open"}, Dict{
 		"urgency": byte(2), "resident": true, "deep": nil, "far": nil,
 		"image-data": []any{int32(1), int32(1), int32(4), true, int32(8), int32(4), []byte("rgba")},
@@ -395,7 +479,7 @@ func TestArraysThatLie(t *testing.T) {
 func TestTooLargeIsRefused(t *testing.T) {
 	var refused []*Message
 	data := append(raw(make([]byte, 100), path, member, text(fieldSender, "s", ":1.7")), marshalled(t, sample())...)
-	m, err := readMessage(bytes.NewReader(data), 99, func(m *Message) { refused = append(refused, m) })
+	m, err := readMessage(bytes.NewReader(data), 99, func(m *Message) { refused = append(refused, m) }, nil)
 	if err != nil || m.Member != "DisplayPasskey" || len(refused) != 1 || refused[0].Sender != ":1.7" || refused[0].Body != nil {
 		t.Errorf("got %+v, %v, refused %+v", m, err, refused)
 	}

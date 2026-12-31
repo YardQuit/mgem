@@ -7,8 +7,9 @@
 // A program calls with Conn.Call and reads with Conn.Read in one loop, which gives it both
 // the calls made to it and the answers to its own. Conn.Ask and Conn.Owner read for themselves
 // and drop what else arrives, so they cannot be used once a goroutine reads: ask for what is
-// needed first. Read has taken the arguments of a call apart before the program sees it, so
-// look at its Sender, Path, Interface and Member, and then at its Signature, before its Body.
+// needed first. Read has taken the arguments of a call apart before the program sees it, unless
+// Conn.Wanted says no, so look at its Sender, Path, Interface and Member, and then at its
+// Signature, before its Body.
 package dbus
 
 import (
@@ -37,6 +38,10 @@ type Conn struct {
 	// MaxBody is how large the body of a message may be, in bytes. A larger one is read past,
 	// and a call that was is refused. It is set before the first Read.
 	MaxBody int
+	// Wanted says of a call or a signal, by all but its Body, whether the arguments are to be
+	// taken apart; one it says no to is read with a nil Body. All are when it is nil. It is set
+	// before the first Read and called by whoever reads.
+	Wanted func(*Message) bool
 
 	socket net.Conn
 	in     *bufio.Reader
@@ -222,7 +227,7 @@ func (c *Conn) Send(m *Message) error {
 // no more use.
 func (c *Conn) Read() (*Message, error) {
 	for {
-		m, err := readMessage(c.in, c.MaxBody, c.refuseLarge)
+		m, err := readMessage(c.in, c.MaxBody, c.refuseLarge, c.wants)
 		if err != nil {
 			return nil, err
 		}
@@ -235,6 +240,12 @@ func (c *Conn) Read() (*Message, error) {
 			}
 		}
 	}
+}
+
+// wants reports whether the arguments of a message are to be taken apart.
+func (c *Conn) wants(m *Message) bool {
+	isAnswer := m.Type == MethodReturn || m.Type == Error
+	return isAnswer || c.Wanted == nil || c.Wanted(m)
 }
 
 // refuseLarge tells the caller of a call that was too large, who would wait for an answer.

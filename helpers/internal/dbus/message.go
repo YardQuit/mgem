@@ -48,9 +48,19 @@ type Message struct {
 	// Signature gives the types of the arguments as they arrived.
 	Signature string
 	// Body holds the arguments as string, ObjectPath, uint32, uint64, uint16, int32, bool, byte,
-	// []byte, [][]byte, []string, Dict and Objects. It is nil when one of them is of another type,
-	// so look at Signature before taking one.
+	// []byte, [][]byte, []string, Dict and Objects, a variant as what is in it, a dictionary of
+	// strings as map[string]string and a list of kinds with their details, a(sa{sv}), as []Detailed.
+	// It is nil when one of them is of another type, so look at Signature before taking one.
+	//
+	// Those that can be sent are string, ObjectPath, uint32, uint16, []string and Detailed.
 	Body []any
+}
+
+// Detailed is a kind of thing with what there is to say about it, as polkit describes those who
+// ask and those who may allow.
+type Detailed struct {
+	Kind    string
+	Details Dict
 }
 
 // Dict is a dictionary of variants, as many calls take one for what more there is to say. A
@@ -202,8 +212,40 @@ func (e *encoder) value(v any) (string, error) {
 		e.uint32(uint32(list.Len()))
 		e.Write(list.Bytes())
 		return "as", nil
+	case Detailed:
+		e.align(8)
+		if _, err := e.value(v.Kind); err != nil {
+			return "", err
+		}
+		// What is in it begins at a multiple of 8, as it will in e.
+		var entries encoder
+		for name, one := range v.Details {
+			entries.align(8)
+			if _, err := entries.value(name); err != nil {
+				return "", err
+			}
+			if err := entries.variant(one); err != nil {
+				return "", err
+			}
+		}
+		e.uint32(uint32(entries.Len()))
+		e.align(8)
+		e.Write(entries.Bytes())
+		return "(sa{sv})", nil
 	}
 	return "", fmt.Errorf("no way to send a %T", v)
+}
+
+// variant writes a value after its type.
+func (e *encoder) variant(v any) error {
+	// The type comes first, and is known once the value has been written somewhere.
+	kind, err := new(encoder).value(v)
+	if err != nil {
+		return err
+	}
+	e.signature(kind)
+	_, err = e.value(v)
+	return err
 }
 
 // marshal returns the bytes of a message, with the Signature that its Body gives.
@@ -405,10 +447,11 @@ func (d *decoder) skip(signature string, depth int) {
 
 // readMessage reads the next message that is well formed and has a body no larger than limit.
 // One with a larger body is handed to tooLarge without it, if that is not nil, and read past.
+// Of one that wanted says no to, by its header, the body is not taken apart.
 // After an error the stream cannot be followed, and the connection must be given up.
-func readMessage(r io.Reader, limit int, tooLarge func(*Message)) (*Message, error) {
+func readMessage(r io.Reader, limit int, tooLarge func(*Message), wanted func(*Message) bool) (*Message, error) {
 	for {
-		m, err := readOne(r, limit)
+		m, err := readOne(r, limit, wanted)
 		if err == errTooLarge && m != nil && tooLarge != nil {
 			tooLarge(m)
 		}
@@ -421,7 +464,7 @@ func readMessage(r io.Reader, limit int, tooLarge func(*Message)) (*Message, err
 // readOne reads one message from the stream. It returns errMalformed for one that is to be
 // left aside, with all of it read, and errTooLarge with the message for one that has only too
 // large a body.
-func readOne(r io.Reader, limit int) (*Message, error) {
+func readOne(r io.Reader, limit int, wanted func(*Message) bool) (*Message, error) {
 	fixed := make([]byte, 16)
 	if _, err := io.ReadFull(r, fixed); err != nil {
 		return nil, err
@@ -463,6 +506,9 @@ func readOne(r io.Reader, limit int) (*Message, error) {
 	}
 	if kept < bodyLength {
 		return m, errTooLarge
+	}
+	if wanted != nil && !wanted(m) {
+		return m, nil
 	}
 	if err := m.decodeBody(rest[padded:], order); err != nil {
 		return nil, err
@@ -544,7 +590,11 @@ func isPlain(signature string) bool {
 
 // isKnown reports whether value can read a type.
 func isKnown(signature string) bool {
-	return isPlain(signature) || signature == "a{sv}" || signature == "a{oa{sa{sv}}}"
+	switch signature {
+	case "a{sv}", "a{ss}", "a(sa{sv})", "a{oa{sa{sv}}}", "v":
+		return true
+	}
+	return isPlain(signature)
 }
 
 // value reads one value of a type that isKnown.
@@ -590,6 +640,26 @@ func (d *decoder) value(signature string) any {
 		return list
 	case "a{sv}":
 		return d.dict()
+	case "v":
+		return d.variant()
+	case "a{ss}":
+		dict := map[string]string{}
+		d.items(8, func() {
+			d.align(8)
+			name := d.string()
+			if _, again := dict[name]; again {
+				d.err = errMalformed
+			}
+			dict[name] = d.string()
+		})
+		return dict
+	case "a(sa{sv})":
+		var list []Detailed
+		d.items(8, func() {
+			d.align(8)
+			list = append(list, Detailed{Kind: d.string(), Details: d.dict()})
+		})
+		return list
 	}
 	objects := Objects{}
 	d.items(8, func() {

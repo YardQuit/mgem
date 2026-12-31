@@ -116,7 +116,7 @@ func answering(t *testing.T) *Conn {
 		io.WriteString(socket, "OK 0123\r\n")
 		in.ReadString('\n') // BEGIN
 		for {
-			call, err := readMessage(in, maxBody, nil)
+			call, err := readMessage(in, maxBody, nil, nil)
 			if err != nil {
 				return
 			}
@@ -187,7 +187,7 @@ func TestTheCallerOfALargeCallIsTold(t *testing.T) {
 		bus.Write(data)
 	}()
 	go c.Read()
-	m, err := readMessage(bus, maxBody, nil)
+	m, err := readMessage(bus, maxBody, nil, nil)
 	if err != nil || m.Type != Error || m.Destination != ":1.7" || m.replySerial != 5 {
 		t.Errorf("got %+v, %v", m, err)
 	}
