@@ -42,8 +42,8 @@ write(home + "/.bashrc", "if [ -f /etc/bashrc ]; then . /etc/bashrc; fi\n")
 subprocess.run([built, "toolboxes", "on"], env={"HOME": home}, check=True, capture_output=True, timeout=10)
 
 
-def enter(image, mounts=(), env=(), user=None):
-    """A login shell in a container of its own, with the mounts that Toolbox gives its containers."""
+def enter(image, mounts=(), env=(), user=None, shell=("bash", "-l")):
+    """A shell, at login unless told otherwise, in a container of its own, with the mounts that Toolbox gives its containers."""
     args = ["podman", "run", "--rm", "--interactive", "--tty", "--privileged", "--network=none", "--pull=never",
             "--timeout=120", "--userns=keep-id", "--name", f"mgem-prompt-{os.getpid()}", "--security-opt",
             "label=disable", "--volume", f"{home}:/home/made-up", "--volume", f"{host}:/run/host:ro",
@@ -54,7 +54,7 @@ def enter(image, mounts=(), env=(), user=None):
         args += ["--volume", one]
     for one in env:
         args += ["--env", one]
-    return Terminal(args + [image, "bash", "-l"], dict(os.environ), work, quiet=1, most=60)
+    return Terminal(args + [image, *shell], dict(os.environ), work, quiet=1, most=60)
 
 
 def leave(terminal):
@@ -97,6 +97,22 @@ if not subprocess.run(["podman", "image", "exists", image], timeout=30).returnco
     s = enter(image, user=0)
     check("root's shell keeps the system's prompt", "❯" in " ".join(s.screen.text()), False)
     leave(s)
+    # As the package installs it, with the system's own /etc/profile and /etc/bashrc, and no line in ~/.bashrc.
+    installed = [f"{host}/etc/profile.d/zz-mgem-prompt.sh:/etc/profile.d/zz-mgem-prompt.sh:ro",
+                 f"{host}/usr/libexec/mgem-prompt:/usr/libexec/mgem-prompt:ro"]
+    write(home + "/.bashrc", "if [ -f /etc/bashrc ]; then . /etc/bashrc; fi\n")
+    for what, shell in [("at login", ("bash", "-l")), ("in a new terminal", ("bash",))]:
+        s = enter(image, installed, shell=shell)
+        check(f"installed, {what}", s.screen.text()[-2:], ["~", "❯"])
+        check(f"installed, {what}: the system still sets the title of the window",
+              "\x1b]0;" in s.raw, True)
+        leave(s)
+        with open(home + "/.bashrc", "a") as file:
+            file.write("PS1='own> '\n")
+        s = enter(image, installed, shell=shell)
+        check(f"installed, {what}: a PS1 of one's own stays", s.screen.text()[-1].endswith("own>"), True)
+        leave(s)
+        write(home + "/.bashrc", "if [ -f /etc/bashrc ]; then . /etc/bashrc; fi\n")
     os.rename(host + "/usr/libexec/mgem-prompt", host + "/usr/libexec/away")
     s = enter(image)
     found = " ".join(s.screen.text())
