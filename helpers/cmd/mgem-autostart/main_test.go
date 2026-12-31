@@ -35,7 +35,11 @@ func made(t *testing.T) (folders, string) {
 		stop:         context.Background(),
 	}
 	if _, err := os.Stat(generator); err != nil {
-		t.Fatal("these tests need systemd's generator: ", err)
+		// A package can be built without systemd. MGEM's own containers for tests set this, and have it.
+		if os.Getenv("THROWAWAY_CONTAINER") != "" {
+			t.Fatal("these tests need systemd's generator: ", err)
+		}
+		t.Skip("there is no systemd")
 	}
 	return f, root
 }

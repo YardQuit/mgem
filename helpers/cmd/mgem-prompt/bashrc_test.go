@@ -100,8 +100,18 @@ func TestBashrcThatCannotBeWritten(t *testing.T) {
 	if _, err := toolboxesIn(t, "on"); err == nil {
 		t.Error("a pipe was replaced")
 	}
-	os.Remove(rc)
-	// A folder that nothing can be written in leaves the file as it was.
+	if _, err := toolboxesIn(t, "maybe"); err == nil {
+		t.Error("an unknown word was taken")
+	}
+}
+
+func TestBashrcInAClosedFolder(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root can write anywhere")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	rc := filepath.Join(home, ".bashrc")
 	real := filepath.Join(home, "closed", "bashrc")
 	os.Mkdir(filepath.Dir(real), 0o700)
 	os.WriteFile(real, []byte("a=1\n"), 0o600)
@@ -111,9 +121,6 @@ func TestBashrcThatCannotBeWritten(t *testing.T) {
 	_, err := toolboxesIn(t, "on")
 	if text, _ := os.ReadFile(real); err == nil || string(text) != "a=1\n" {
 		t.Error(err, string(text))
-	}
-	if _, err := toolboxesIn(t, "maybe"); err == nil {
-		t.Error("an unknown word was taken")
 	}
 }
 
