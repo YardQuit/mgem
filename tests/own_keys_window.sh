@@ -169,7 +169,12 @@ saved)
     rm -r "${HOME:?}/.ssh"; new_key "Anna Lind <anna@example.org>" 2y; new_key "Bo <bo@example.org>" 2y
     open_window; row 1; main; deed 2; main; sleep 1; type -k Return; sleep 1.2; picture saved-gpg
     main; deed 6; main; sleep 0.6; type "Bo" -k Return
-    soon "so is a GPG key, which the name typed then deletes" "Anna Lind" names ;;
+    soon "so is a GPG key, which the name typed then deletes" "Anna Lind" names
+    # A second backup is proposed under a name that no file has.
+    backups() { ls "$HOME" | grep -- -secret | paste -sd,; }
+    for _ in 1 2; do row 0; main; deed 4; main; sleep 0.8; type -k Return; sleep 1.2; type -k Return; sleep 1.5; done
+    check "an older backup stays, and the next one gets a name of its own" "$(backups)" \
+        "anna-lind-secret-2.asc,anna-lind-secret.asc" ;;
 ours|looks)
     # One's own, two of one's own from another computer, and one of somebody else without a secret part, in one file.
     # Their names give the order in which they are asked about.

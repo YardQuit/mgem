@@ -306,6 +306,14 @@ function besideName(name, word) {
     return name.slice(0, stem) + word + name.slice(stem);
 }
 
+/** Returns a name, or the first of NAME-2, NAME-3 and so on before its ending, that none of `names` is. */
+function freeName(names, name) {
+    let free = name;
+    for (let number = 2; names.includes(free); number++)
+        free = besideName(name, "-" + number);
+    return free;
+}
+
 /** Returns how many letters of a name come before the ending that tells its kind. */
 function stemLength(item) {
     const dot = item.name.lastIndexOf(".");

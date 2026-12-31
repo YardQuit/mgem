@@ -345,6 +345,8 @@ ListWindow {
         function about(action: string, key: var) {
             saving.action = action;
             saving.key = key;
+            // An older backup is never replaced, so a name of its own is proposed.
+            keeps = action === "backup";
             save("", Rules.fileName(key, action));
         }
         onChosen: uri => win.act(action, key, { path: Listing.pathOf(uri) })

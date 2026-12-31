@@ -274,6 +274,13 @@ TestCase {
         verify(!Listing.same("trash:///a", "trash:///b"));
     }
 
+    function test_a_name_that_no_file_has() {
+        compare(Listing.freeName([], "anna-secret.asc"), "anna-secret.asc");
+        compare(Listing.freeName(["anna-secret.asc"], "anna-secret.asc"), "anna-secret-2.asc");
+        compare(Listing.freeName(["anna-secret.asc", "anna-secret-2.asc"], "anna-secret.asc"), "anna-secret-3.asc");
+        compare(Listing.freeName(["key"], "key"), "key-2");
+    }
+
     function test_what_a_new_name_replaces() {
         const length = (name, folder) => Listing.stemLength({ name: name, folder: !!folder });
         compare(["letter.txt", "a.tar.gz", ".hidden", "none"].map(name => length(name)), [6, 5, 7, 4]);

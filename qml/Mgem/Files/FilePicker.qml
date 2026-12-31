@@ -15,6 +15,13 @@ FrameWindow {
     /*! Whether a name can be typed, for a file that need not be there. */
     property bool saving: false
 
+    /*! Whether what is saved takes the place of no file: the name that is proposed is then one that the shown folder
+        does not have. A name that was typed or chosen stays. */
+    property bool keeps: false
+    // The name that was asked for, and the one that was last put in the box for it.
+    property string asked
+    property string offered
+
     /*! A file was chosen, by its URI. */
     signal chosen(uri: string)
 
@@ -28,7 +35,7 @@ FrameWindow {
     /*! Asks where to save something. The name is \a name at first. */
     function save(where: string, name: string) {
         saving = true;
-        entry.text = name;
+        entry.text = asked = offered = name;
         start(where);
         entry.takeFocus();
         entry.select(Listing.stemLength({ name: name, folder: false }));
@@ -108,6 +115,13 @@ FrameWindow {
         places: places.icons
         onLoaded: {
             grid.show(Listing.sorted(items, "name"), []);
+            if (win.saving && win.keeps && entry.text === win.offered) {
+                win.offered = Listing.freeName(items.map(item => item.name), win.asked);
+                if (entry.text !== win.offered) {
+                    entry.text = win.offered;
+                    entry.select(Listing.stemLength({ name: win.offered, folder: false }));
+                }
+            }
             if (!win.saving && grid.currentIndex < 0 && items.length > 0)
                 grid.select(grid.items[0].uri);
         }
