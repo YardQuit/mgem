@@ -22,9 +22,11 @@ ulimit -S -c 0
 [ -z "${MGEM_USUAL:-}" ] || export MGEM_SHELL_PLAIN=1
 # Quickshell notices new programs only in folders that were there when it started.
 mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-# Does not count as a crash.
+# Does not count as a crash. bin/mgem-reload makes the file when the last one hung as well.
+without="${XDG_RUNTIME_DIR:-/nowhere}/mgem-shell-plain"
 afresh() {
     unset MGEM_SHELL_PLAIN
+    [ ! -e "$without" ] || { rm -f "$without"; export MGEM_SHELL_PLAIN=1; }
     # Not the whole of Hyprland's config, which would set up the screens again.
     hyprctl reload config-only > /dev/null 2>&1
     exec mgem-shell

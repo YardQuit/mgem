@@ -8,6 +8,7 @@
 #   reload.sh waits     nor while screens are on trial or the screen is locked
 #   reload.sh copies    nor while the desktop copies files, but while a file window does
 #   reload.sh stuck     a shell that cannot be ended
+#   reload.sh hangs     an applet with which the new shell hangs too
 # "power.sh reload" tests that the computer does not sleep unlocked meanwhile. Runs inside a session on
 # a screen of 1280 x 720 at scale 1, started by "dev session", which gives it "point", "click" and "type".
 set -uo pipefail
@@ -103,6 +104,23 @@ broken() {
     for _ in $(seq 500); do [ "$(bars)" != 0 ] || break; sleep 0.01; done
     hyprctl dispatch 'hl.dsp.window.close()' > /dev/null; sleep 3
     check "it goes on when its terminal closes" "$(renewed)" "1 1 1"
+}
+
+# An applet that never comes to an end as it is loaded, so that the new shell hangs like the old one.
+hangs() {
+    hyprctl eval 'hl.env("MGEM_APPLETS", "/mgem/tests/applets"); hl.env("MGEM_PROBE", "hangs")' > /dev/null
+    # Its script ends with it.
+    shells -TERM > /dev/null; sleep 0.5
+    hyprctl eval "hl.exec_cmd('mgem-shell')" > /dev/null; sleep 3
+    answers() { timeout 2 quickshell ipc --path /usr/share/mgem/apps/shell.qml call shell watches > /dev/null 2>&1 && echo answers; }
+    check "the applet hangs the menu bar" "$(answers) $([ -e /tmp/probe-loaded ] && echo loaded)" " loaded"
+    said="$(mgem reload 2>&1)"
+    check "it comes back without applets" "$? $(bars) $(answers) $said" \
+        "0 1 answers mgem: The menu bar hung again, so it has started without applets."
+    check "and the screen is not locked" "$(hyprctl -j locked | jq .locked)" false
+    hyprctl eval 'hl.env("MGEM_PROBE", "")' > /dev/null
+    rm -f /tmp/probe-loaded; mgem reload
+    check "the next reload tries them again" "$(answers) $([ -e /tmp/probe-loaded ] && echo loaded)" "answers loaded"
 }
 
 # Stands in for a shell from before an update, which does not know of reloading.
@@ -214,7 +232,7 @@ SH
 }
 
 case "${1:-}" in
-    menu | broken | password | waits | copies | stuck) "$1" ;;
+    menu | broken | password | waits | copies | stuck | hangs) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"

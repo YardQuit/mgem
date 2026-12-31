@@ -22,12 +22,12 @@ ask() {
     case "$answer" in "Target not found." | "Function not found.") echo "$unknown" ;; *) echo "$answer" ;; esac
 }
 # Hyprland shows it for so many seconds where neither a terminal nor the shell can.
-refuse() { # what to say, seconds
+tell() { # what to say, seconds
     echo "mgem: $1" >&2
     logger -t mgem-reload -- "$1"
     [ -t 2 ] || [ "$(ask 1 say "$1")" = ok ] || hyprctl notify 3 $((${2:-60} * 1000)) 0 "MGEM: $1" > /dev/null 2>&1
-    exit 1
 }
+refuse() { tell "$@"; exit 1; }
 # Prints the numbers of this session's bin/mgem-shell, or of the Quickshell that it runs.
 running() { # mgem-shell or quickshell
     local process name
@@ -91,7 +91,7 @@ watcher=""
 trap release EXIT
 trap 'exit 1' HUP INT TERM
 exec 7< <(exec setsid systemd-inhibit --what=sleep:handle-lid-switch:handle-power-key --who=MGEM --why="MGEM is reloaded" --mode=block \
-    --no-ask-password timeout 30 gdbus monitor --system --dest org.freedesktop.login1 2> /dev/null 8>&-)
+    --no-ask-password timeout 45 gdbus monitor --system --dest org.freedesktop.login1 2> /dev/null 8>&-)
 watcher=$!
 listening=no
 while read -r -t 3 line <&7; do
@@ -157,18 +157,36 @@ if ! any_alive $script; then
     hyprctl eval "hl.exec_cmd('mgem-shell')" > /dev/null
 fi
 
-back=no
-end=$((SECONDS + 10))
-while [ "$SECONDS" -lt "$end" ]; do
-    state="$(ask 1 watches)"
-    [ -z "$watcher" ] || heed
-    case "$state" in
-        yes) back=yes; break ;;
-        # Without logind it never says yes.
-        no) back=yes; [ -n "$watcher" ] || break ;;
-    esac
-    sleep 0.05
-done
+# Waits until the new shell answers, for 10 seconds at most.
+await_shell() {
+    local end=$((SECONDS + 10))
+    back=no
+    while [ "$SECONDS" -lt "$end" ]; do
+        state="$(ask 1 watches)"
+        [ -z "$watcher" ] || heed
+        case "$state" in
+            yes) back=yes; break ;;
+            # Without logind it never says yes.
+            no) back=yes; [ -n "$watcher" ] || break ;;
+        esac
+        sleep 0.05
+    done
+}
+await_shell
+# An applet can hang it each time that it is loaded, which is just after the first answer. When one makes it crash
+# instead, bin/mgem-shell sees to that by itself.
+sleep 0.7
+script="$(running mgem-shell)"
+shell="$(running quickshell)"
+plain=no
+# shellcheck disable=SC2086
+if [ -n "$script" ] && [ -n "$shell" ] && [ -z "$(ask 3 watches)" ] && any_alive $shell; then
+    plain=yes
+    touch "$XDG_RUNTIME_DIR/mgem-shell-plain"
+    end_shell
+    has_ended && await_shell
+fi
 [ "$back" = yes ] || fail "The menu bar has not come back. The journal says more: journalctl -t mgem-shell"
 # With a logind that is slow to answer the hold is left to its time limit, since the shell has none yet.
 [ "$state" = yes ] || watcher=""
+[ "$plain" = no ] || tell "The menu bar hung again, so it has started without applets."

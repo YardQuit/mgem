@@ -975,10 +975,11 @@ go on. Hyprland's settings are read again too, but Hyprland itself and `mgem-fra
 update only at the next login.
 
 A menu bar that does not answer within three seconds is replaced, whatever it was doing, unless
-it was copying files. A password that it asked for is then refused. `mgem reload --now` breaks such a copy off and
-takes away what was copied in part. If no menu bar comes back within ten
-seconds the screen is locked, since nothing else would lock it any more, and a line at the top of the
-screen tells of it. So does `journalctl -t mgem-reload`.
+it was copying files. A password that it asked for is then refused. `mgem reload --now` breaks such
+a copy off and takes away what was copied in part. If the new one hangs as well, as with an applet
+that is broken, it starts without applets and says so; the next reload tries them again. If no menu
+bar comes back within ten seconds the screen is locked, since nothing else would lock it any more,
+and a line at the top of the screen tells of it. So does `journalctl -t mgem-reload`.
 
 ## When settings are messed up
 

@@ -26,6 +26,9 @@ Rectangle {
         // For the test of a shell that does not get far with it.
         if (Quickshell.env("MGEM_PROBE") === "ends")
             Qt.exit(3);
+        // And for one that never comes to an end.
+        while (Quickshell.env("MGEM_PROBE") === "hangs")
+            ;
     }
 
     MouseArea {
