@@ -6,11 +6,13 @@ import Quickshell.Wayland
 import Mgem.Toolkit
 import "NoticeRules.js" as Rules
 
-/*! The notices on the screen in use, under the menu bar at the right. They never take the keyboard. */
+/*! The notices on the screen in use, under the menu bar at the \l place of the bell. They never take the keyboard. */
 Scope {
     id: popups
 
     required property NoticeKeeper keeper
+    /*! The zone of the menu bar that the bell is in: "left", "centre", or anything else for the right. */
+    property string place: "right"
     /*! Whether they are hidden for now, such as while a password is asked for. */
     property alias hidden: shown.hidden
     /*! Whether the screen is locked. What comes then is only kept, but critical ones are shown after it. */
@@ -53,31 +55,35 @@ Scope {
     onNoneChanged: if (none) over = false
 
     // Made each time, so that it comes on the screen in use. It is made anew for a critical one too: a window that is
-    // under one that fills the screen is not drawn, and could not change its layer.
+    // under one that fills the screen is not drawn, and could not change its layer. And when the bell is moved, so
+    // that a click that was on its way does nothing.
     Variants {
-        model: none || shown.hidden || shown.locked ? [] : [over]
+        model: none || shown.hidden || shown.locked ? [] : [`${over ? "over" : "top"} ${place}`]
 
         PanelWindow {
             id: win
-            required property bool modelData
-            // For the shadows.
+            required property string modelData
+            readonly property string side: modelData.split(" ")[1]
+            // From the edges of the screen, and for the shadows.
+            readonly property int edge: 12
             readonly property int space: 30
 
-            anchors { top: true; bottom: true; right: true }
-            implicitWidth: cards.width + space + cards.anchors.rightMargin
+            anchors { top: true; bottom: true; left: win.side === "left"; right: win.side !== "left" && win.side !== "centre" }
+            implicitWidth: cards.width + space + (side === "centre" ? space : edge)
             exclusionMode: ExclusionMode.Normal
             color: "transparent"
             mask: Region { item: cards }
             WlrLayershell.namespace: "mgem-notices"
             // A critical one is seen over a window that fills the screen.
-            WlrLayershell.layer: modelData ? WlrLayer.Overlay : WlrLayer.Top
+            WlrLayershell.layer: modelData.startsWith("over") ? WlrLayer.Overlay : WlrLayer.Top
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
             NoticeCards {
                 id: cards
-                anchors { right: parent.right; rightMargin: 12; top: parent.top; topMargin: 12 }
+                x: win.side === "left" ? win.edge : win.side === "centre" ? win.space : parent.width - width - win.edge
+                y: win.edge
                 stack: shown
-                room: parent.height - 24
+                room: parent.height - 2 * win.edge
                 pixels: PixelGrid { ratio: win.devicePixelRatio }
                 onActed: (notice, place) => popups.act(notice, place)
                 onClicked: notice => {

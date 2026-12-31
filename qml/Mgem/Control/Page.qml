@@ -15,6 +15,11 @@ Column {
     property string words
     /*! Whether the name is shown as selected, for a moment, as what was searched for. */
     property bool lit: false
+    /*!
+        What a search finds on the page besides its lines: each with a \c name, other \c words, the \c item to go to,
+        and \c prepare, a function that shows it there.
+    */
+    property var spots: []
     /*! Whether there is anything on the page for this computer. */
     property bool offered: true
     /*! The settings, as Look.settings returns them. */

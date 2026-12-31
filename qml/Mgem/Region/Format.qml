@@ -30,6 +30,16 @@ QtObject {
         return date.toLocaleDateString(locale, form);
     }
 
+    /*!
+        Returns what the clock of the menu bar says at \a date, by the settings \a values: the time, with the date,
+        the week and the seconds as they say.
+    */
+    function clock(date: date, values: var): string {
+        return [values.clockDate ? day(date, "ddd d MMM") : "",
+            values.clockWeek ? qsTr("Week %1").arg(week(date)) : "",
+            time(date, values.clockSeconds)].filter(part => part !== "").join("  ");
+    }
+
     /*! Returns a date and its time, both short. */
     function moment(date: date): string {
         return date.toLocaleDateString(locale, Locale.ShortFormat) + " " + time(date);

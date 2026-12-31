@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma ComponentBehavior: Bound
 import QtQuick
+import Mgem.Region
 import Mgem.Settings
+import Mgem.Shell
 import Mgem.Toolkit
 
-/*! What the menu bar shows beside the menus, part by part. */
+/*! Where the parts of the menu bar stand, and what it shows beside the menus. */
 Page {
     id: page
 
@@ -14,19 +16,144 @@ Page {
     /*! The programs that run or have run in the background, as SeenPrograms has them. */
     property var background: []
 
+    /*! How wide the page is with its boxes side by side. */
+    readonly property real wanted: boxes.wanted
+
     title: qsTr("Menu bar")
-    words: qsTr("top panel hide show")
+    words: qsTr("top panel hide show move order zone left centre right")
 
-    component Part: SettingChoice {
-        id: line
+    // MGEM's own parts: what each is called on its chip and among what a search finds, and other words for it.
+    readonly property var parts: ({
+        workspaces: [qsTr("Workspaces"), qsTr("Workspaces"), qsTr("numbers desktops")],
+        notices: [qsTr("Notices"), qsTr("Notices in the menu bar"), qsTr("bell notifications unread")],
+        layout: [qsTr("Keyboard layout"), qsTr("Keyboard layout"), qsTr("menu bar")],
+        vpn: [qsTr("VPN"), qsTr("VPN in the menu bar"), qsTr("tunnel network")],
+        volume: [qsTr("Volume"), qsTr("Volume in the menu bar"), qsTr("sound speaker")],
+        battery: [qsTr("Battery"), qsTr("Battery in the menu bar"), qsTr("power charge")],
+        clock: [qsTr("Clock"), qsTr("Clock in the menu bar"), qsTr("time date")],
+        awake: [qsTr("Stay awake"), qsTr("Stay awake in the menu bar"), qsTr("sleep")],
+        background: [qsTr("Background"), qsTr("Programs in the background"), qsTr("menu bar icons tray steam discord")]
+    })
+    readonly property var barLayout: Look.barLayout(values, applets)
 
-        /*! The name of the part in barHidden. */
-        required property string part
+    function described(part: string): var {
+        const applet = part.slice(7);
+        return parts[part] ?? [applet, qsTr("%1 applet").arg(applet), qsTr("menu bar applet")];
+    }
 
+    function move(part: string, zone: string, before: string) {
+        changed({ barParts: Look.withZone(values, applets, part, zone, before) });
+    }
+
+    spots: [].concat(...boxes.zones.map(zone => barLayout[zone])).map(part => ({ name: described(part)[1],
+        words: described(part)[2], item: boxes, prepare: () => boxes.select(part) }))
+
+    // The bar as it will be, with something in each part. It is drawn smaller where the page is too narrow for it.
+    Item {
+        width: page.width
+        height: page.pixels.snap(sample.height * sample.scale) + 2 * page.pixels.line
+        clip: true
+
+        MenuBar {
+            id: sample
+            objectName: "sample"
+
+            readonly property real room: parent.width - 2 * page.pixels.line
+            readonly property date now: new Date()
+
+            x: page.pixels.line
+            y: page.pixels.line
+            width: Math.max(room, needed + 2 * iconCell + 4 * Theme.fontSize)
+            height: implicitHeight
+            scale: room / width
+            transformOrigin: Item.TopLeft
+            enabled: false
+            picture: true
+            pixels: page.pixels
+            zones: page.barLayout
+            menus: [qsTr("Desk"), qsTr("File"), qsTr("View")]
+            deskWord: page.values.deskWord
+            workspaces: [{ name: "1", active: true }, { name: "2", active: false }, { name: "3", active: false }]
+            background: [{ number: 1, key: "sample", name: page.background[0]?.name ?? qsTr("Program"), place: "bar",
+                passive: false, attention: false, sign: { drawing: "", picture: "" } }]
+            cells: [
+                { id: "notices", text: "", icon: "mgem-bell-unread-symbolic" },
+                { id: "awake", text: qsTr("Awake") },
+                { id: "vpn", text: qsTr("VPN") },
+                { id: "layout", text: "SE" },
+                { id: "volume", icon: "audio-volume-low", text: qsTr("%1%").arg(40) },
+                { id: "battery", text: qsTr("Bat %1%").arg(85) },
+                { id: "clock", text: Format.clock(now, page.values) }
+            ]
+            applet: Component {
+                Label {
+                    required property string name
+                    height: implicitHeight
+                    y: page.pixels.snap((sample.height - height) / 2)
+                    width: implicitWidth + 16
+                    horizontalAlignment: Text.AlignHCenter
+                    text: name
+                    font.family: Theme.barFontFamily
+                    font.pixelSize: Theme.barFontSize
+                    Accessible.ignored: true
+                }
+            }
+        }
+
+        // The frame lies over the bar, whose own edge can reach a pixel into it.
+        Rectangle {
+            anchors.fill: parent
+            color: "transparent"
+            border.width: page.pixels.line
+            border.color: Theme.ink
+        }
+    }
+
+    BarPlaces {
+        id: boxes
+        objectName: "places"
+        width: page.width
+        layout: page.barLayout
+        nameOf: part => page.described(part)[0]
+        pixels: page.pixels
+        onMoved: (part, zone, before) => page.move(part, zone, before)
+    }
+
+    // Where the chosen part is, and buttons that move it.
+    SettingLine {
         page: page
-        setting: part
-        chosen: !Look.hides(page.values, part)
-        ask: shown => page.changed({ barHidden: Look.withPart(page.values, part, shown) })
+        label: page.described(boxes.selected)[0]
+        fullName: ""
+
+        Repeater {
+            model: boxes.zones
+            Button {
+                required property string modelData
+                objectName: "to-" + modelData
+                text: boxes.titles[modelData]
+                checked: boxes.zone === modelData
+                pixels: page.pixels
+                onClicked: if (!checked) boxes.send(modelData, page.barLayout[modelData].length)
+            }
+        }
+        Item {
+            width: 14
+            height: 1
+        }
+        Button {
+            objectName: "earlier"
+            text: qsTr("Earlier")
+            enabled: boxes.place > 0
+            pixels: page.pixels
+            onClicked: boxes.send(boxes.zone, boxes.place - 1)
+        }
+        Button {
+            objectName: "later"
+            text: qsTr("Later")
+            enabled: boxes.place < page.barLayout[boxes.zone].length - 1
+            pixels: page.pixels
+            onClicked: boxes.send(boxes.zone, boxes.place + 1)
+        }
     }
 
     SettingChoice {
@@ -35,27 +162,17 @@ Page {
         label: qsTr("First menu")
         words: qsTr("logo icon stone desk word retro")
         choices: [{ name: qsTr("Logo"), value: false }, { name: qsTr("Desk"), value: true }]
-    }
 
-    Part { label: qsTr("Workspaces"); words: qsTr("numbers desktops"); part: "workspaces" }
-    Part {
-        label: qsTr("Notices")
-        fullName: qsTr("Notices in the menu bar")
-        words: qsTr("bell notifications unread")
-        part: "notices"
-    }
-    Part { label: qsTr("Keyboard layout"); words: qsTr("menu bar"); part: "layout" }
-    Part { label: qsTr("VPN"); fullName: qsTr("VPN in the menu bar"); words: qsTr("tunnel network"); part: "vpn" }
-    Part { label: qsTr("Volume"); fullName: qsTr("Volume in the menu bar"); words: qsTr("sound speaker"); part: "volume" }
-    Part { label: qsTr("Battery"); fullName: qsTr("Battery in the menu bar"); words: qsTr("power charge"); part: "battery" }
-    Part { label: qsTr("Clock"); fullName: qsTr("Clock in the menu bar"); words: qsTr("time date"); part: "clock" }
-    Part { label: qsTr("Stay awake"); fullName: qsTr("Stay awake in the menu bar"); words: qsTr("sleep"); part: "awake" }
-
-    Part {
-        label: qsTr("Background")
-        fullName: qsTr("Programs in the background")
-        words: qsTr("menu bar icons tray steam discord")
-        part: "background"
+        Item {
+            width: 14
+            height: 1
+        }
+        Button {
+            objectName: "usual"
+            text: qsTr("The usual places")
+            pixels: page.pixels
+            onClicked: page.changed({ barParts: [], barHidden: "" })
+        }
     }
 
     Repeater {
@@ -74,18 +191,6 @@ Page {
             choices: [{ name: qsTr("In the bar"), value: "bar" }, { name: qsTr("Behind the arrow"), value: "list" },
                 { name: qsTr("Hidden"), value: "hidden" }]
             ask: place => page.changed({ background: Look.withPlace(page.values, modelData.key, place) })
-        }
-    }
-
-    Repeater {
-        model: page.applets
-        Part {
-            required property string modelData
-            page: page
-            label: modelData
-            fullName: qsTr("%1 applet").arg(modelData)
-            words: qsTr("menu bar applet")
-            part: "applet:" + modelData
         }
     }
 }

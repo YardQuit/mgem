@@ -10,8 +10,12 @@ const colour = /^#[0-9a-fA-F]{6}$/;
 const frameColour = /^(theme|ink|#[0-9a-fA-F]{6})$/;
 const otherFrames = /^(theme|ink|none|#[0-9a-fA-F]{6})$/;
 const themeOrOwn = /^(theme|#[0-9a-fA-F]{6})$/;
-// Parts of the menu bar: MGEM's by a word, an applet by "applet:" and the name of its folder.
-const barParts = /^(([a-z]+|applet:[A-Za-z0-9._-]+)(,(?=.)|$))*$/;
+// A part of the menu bar: MGEM's by a word, an applet by "applet:" and the name of its folder.
+const barPart = /^([a-z]+|applet:[A-Za-z0-9._-]+)$/;
+// Several of them with commas between.
+const barNames = /^(([a-z]+|applet:[A-Za-z0-9._-]+)(,(?=.)|$))*$/;
+// Where a part is: in a zone of the bar, or not shown.
+const barZones = ["left", "centre", "right", "hidden"];
 const themeId = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const path = /^(\/[^\x00-\x1f\x7f]{1,4000})?$/;
 const layouts = /^([A-Za-z0-9_-]+(\([A-Za-z0-9_-]+\))?(,(?=.)|$)){0,4}$/;
@@ -74,8 +78,14 @@ const settingRules = {
     documentFontSize: ownSize,
     // Whether the first menu of the bar has its name, Desk, instead of MGEM's logo.
     deskWord: { value: false },
-    // What is not shown in the menu bar. What is not named is shown, such as an applet that is new.
-    barHidden: { value: "", form: barParts },
+    // Where the parts of the menu bar are. Those of one zone stand in the order they have here. A part that is not
+    // named is at the right, such as an applet that is new.
+    barParts: {
+        value: [], most: 64,
+        each: { name: { value: "", form: barPart }, zone: { value: "right", form: /^(left|centre|right|hidden)$/ } }
+    },
+    // What older settings leave out of the bar. barParts goes before it, part by part.
+    barHidden: { value: "", form: barNames },
     // Where the icons of programs in the background are, for those that are not in the menu bar: in the list behind
     // its arrow, or nowhere.
     background: {
@@ -340,15 +350,63 @@ function isThemeId(id) {
     return themeId.test(id);
 }
 
-/** Whether a part of the menu bar, named as in `barHidden`, is left out. */
-function hides(values, part) {
-    return values.barHidden.split(",").includes(part);
+/** Returns where a part of the menu bar is: "left", "centre", "right", or "hidden" for not shown. */
+function zoneOf(values, part) {
+    return values.barParts.find(one => one.name === part)?.zone
+        ?? (values.barHidden.split(",").includes(part) ? "hidden" : "right");
 }
 
-/** Returns `barHidden` of the settings with a part of the menu bar `shown` or not. */
-function withPart(values, part, shown) {
-    const others = values.barHidden.split(",").filter(other => other !== "" && other !== part);
-    return (shown ? others : others.concat(part)).join(",");
+/** Whether a part of the menu bar is left out. */
+function hides(values, part) {
+    return zoneOf(values, part) === "hidden";
+}
+
+// All parts that there can be, with the applets of these folders, in the order they have when nothing is said.
+function usualParts(applets) {
+    return ["background", "notices", "workspaces", ...applets.map(name => "applet:" + name), "awake", "vpn", "layout",
+        "volume", "battery", "clock"];
+}
+
+/**
+ * Returns what is in each zone of the menu bar, `left`, `centre` and `right`, and what is not shown, `hidden`: lists
+ * of parts in their order. `applets` are the names of the folders of those that are installed. A part that the settings
+ * say nothing about comes to the right, before the first there that it usually stands before.
+ */
+function barLayout(values, applets) {
+    const parts = usualParts(applets), layout = { left: [], centre: [], right: [], hidden: [] };
+    for (const one of values.barParts)
+        if (parts.includes(one.name))
+            layout[one.zone].push(one.name);
+    parts.forEach((part, place) => {
+        if (values.barParts.some(one => one.name === part))
+            return;
+        const zone = layout[zoneOf(values, part)];
+        const next = zone.findIndex(other => parts.indexOf(other) > place);
+        zone.splice(next < 0 ? zone.length : next, 0, part);
+    });
+    return layout;
+}
+
+/**
+ * Returns `barParts` of the settings with `part` in `zone`, before the part `before`, or at the end of the zone when
+ * that is empty. What is named there and not installed now keeps its place.
+ */
+function withZone(values, applets, part, zone, before) {
+    const list = values.barParts.slice(), layout = barLayout(values, applets);
+    for (const name of barZones) {
+        layout[name].forEach((other, place) => {
+            if (list.some(one => one.name === other))
+                return;
+            // After the one that it follows in the bar.
+            const at = place > 0 ? list.findIndex(one => one.name === layout[name][place - 1]) + 1
+                : list.findIndex(one => one.zone === name);
+            list.splice(at < 0 ? list.length : at, 0, { name: other, zone: name });
+        });
+    }
+    const others = list.filter(one => one.name !== part);
+    const at = others.findIndex(one => one.name === before && one.zone === zone);
+    others.splice(at < 0 ? others.length : at, 0, { name: part, zone: zone });
+    return others.slice(0, settingRules.barParts.most);
 }
 
 /** Returns where the icon of a background program is: "bar", "list" for behind the arrow, or "hidden". */

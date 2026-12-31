@@ -15,11 +15,7 @@ Scope {
     /*! The settings, as Look.settings returns them. */
     required property var values
 
-    readonly property string clock: [
-        values.clockDate ? Format.day(time.date, "ddd d MMM") : "",
-        values.clockWeek ? qsTr("Week %1").arg(Format.week(time.date)) : "",
-        Format.time(time.date, values.clockSeconds)
-    ].filter(part => part !== "").join("  ")
+    readonly property string clock: Format.clock(time.date, values)
     /*! How loud the output is, in percent. Empty when it is muted, which \l volumeIcon shows. */
     readonly property string volume: !output || output.muted ? "" : qsTr("%1%").arg(Math.round(output.volume))
     /*! The icon that stands before it, or empty without an output. */

@@ -148,6 +148,14 @@ PanelWindow {
 
     Workspaces { id: workspaces; screen: win.screen }
 
+    Applets {
+        id: applets
+        barWindow: win
+        colours: win.settings.colours
+        barHeight: bar.implicitHeight
+        onPressed: win.closeMenus()
+    }
+
     MenuBar {
         id: bar
         HoverHandler { id: pointer }
@@ -164,13 +172,13 @@ PanelWindow {
         openCell: volumePopup.visible ? "volume" : noticeMenu.visible ? "notices" : ""
         background: win.background.programs
         openBackground: backgroundMenu.visible ? backgroundMenu.from : null
-        workspaces: Look.hides(win.settings.values, "workspaces") ? [] : workspaces.list
-        leading: !win.notices.serving || Look.hides(win.settings.values, "notices") ? [] : [{
-            id: "notices", text: "", icon: win.notices.unread > 0 ? "mgem-bell-unread-symbolic" : "mgem-bell-symbolic",
-            spoken: win.notices.unread > 0 ? qsTr("Notices, %1 unread").arg(win.notices.unread) : qsTr("Notices")
-        }]
+        zones: Look.barLayout(win.settings.values, applets.found)
+        workspaces: workspaces.list
         cells: [
             { id: "doing", text: win.doing },
+            { id: "notices", text: "", icon: !win.notices.serving ? ""
+                    : win.notices.unread > 0 ? "mgem-bell-unread-symbolic" : "mgem-bell-symbolic",
+                spoken: win.notices.unread > 0 ? qsTr("Notices, %1 unread").arg(win.notices.unread) : qsTr("Notices") },
             { id: "awake", text: win.awake ? qsTr("Awake") : "" },
             { id: "vpn", text: win.status.vpn },
             { id: "layout", text: win.layouts.text },
@@ -178,24 +186,8 @@ PanelWindow {
                 spoken: win.status.volume ? qsTr("Volume %1").arg(win.status.volume) : qsTr("Muted") },
             { id: "battery", text: win.status.battery },
             { id: "clock", text: win.status.clock }
-        ].filter(cell => !Look.hides(win.settings.values, cell.id))
-        extras: Item {
-            width: applets.width
-            height: bar.implicitHeight
-
-            Applets {
-                id: applets
-                barWindow: win
-                colours: win.settings.colours
-                values: win.settings.values
-                barHeight: bar.implicitHeight
-            }
-            // Over the applets, and leaves the clicks to them.
-            Item {
-                anchors.fill: parent
-                PointHandler { acceptedButtons: Qt.AllButtons; onActiveChanged: if (active) win.closeMenus() }
-            }
-        }
+        ]
+        applet: applets.one
         onMenuRequested: (index, item) => win.openMenu(index, item)
         onWorkspaceRequested: name => {
             win.closeRequested();

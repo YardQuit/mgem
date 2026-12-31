@@ -13,7 +13,7 @@ TestCase {
     function test_empty_settings_are_the_usual_ones() {
         const found = Look.settings("{}");
         compare(found.values, { theme: "green", dark: false, font: "Cascadia Mono NF", fontSize: 14, barFont: "", barFontSize: 0, terminalFont: "",
-            terminalFontSize: 0, fixedFont: "", fixedFontSize: 0, documentFont: "", documentFontSize: 0, deskWord: false, barHidden: "", background: [], notDisturbed: false, notices: [], corners: 9, shadow: 22,
+            terminalFontSize: 0, fixedFont: "", fixedFontSize: 0, documentFont: "", documentFontSize: 0, deskWord: false, barParts: [], barHidden: "", background: [], notDisturbed: false, notices: [], corners: 9, shadow: 22,
             stripLayouts: [], stripUses: [],
             iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, stripWindows: 2, stripScreens: [], titleStyle: "lines", tiledTitleStyle: "ink", activeFrame: true, frameColour: "theme", otherFrames: "theme", stackActive: "theme", stackOther: "theme", deskColour: "theme", accentColour: "theme", textWrap: true, textNumbers: true,
             frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", fileOrder: "name", oneClick: false, clickFocus: true, browserTitle: true, ownClose: true, dimOthers: 0, volumeStep: 2, pointerSpeed: 0,
@@ -75,15 +75,85 @@ TestCase {
             .filter(one => one.show !== "yes" && one.name !== ""), []);
     }
 
-    function test_parts_of_the_menu_bar() {
-        let values = Look.settings("{}").values;
-        verify(!Look.hides(values, "clock"));
-        for (const [part, shown] of [["clock", false], ["applet:tail_scale-1.0", false], ["clock", false]])
-            values = Look.settings(JSON.stringify({ barHidden: Look.withPart(values, part, shown) })).values;
-        compare(values.barHidden, "applet:tail_scale-1.0,clock");
-        verify(Look.hides(values, "clock") && Look.hides(values, "applet:tail_scale-1.0"));
-        verify(!Look.hides(values, "applet:new"), "one that is new is shown");
-        compare(Look.withPart(values, "applet:tail_scale-1.0", true), "clock");
+    function bar(found) {
+        return Look.settings(JSON.stringify(found)).values;
+    }
+
+    readonly property var usual: ["background", "notices", "workspaces", "applet:a", "applet:b", "awake", "vpn",
+        "layout", "volume", "battery", "clock"]
+
+    function test_the_usual_places_of_the_menu_bar() {
+        compare(Look.barLayout(bar({}), ["a", "b"]), { left: [], centre: [], right: usual, hidden: [] });
+        verify(!Look.hides(bar({}), "clock"));
+    }
+
+    function test_old_settings_of_the_menu_bar() {
+        const values = bar({ barHidden: "clock,applet:a,nothing" });
+        const layout = Look.barLayout(values, ["a", "b"]);
+        compare(layout.hidden, ["applet:a", "clock"]);
+        compare(layout.right, usual.filter(part => !["applet:a", "clock"].includes(part)));
+        verify(Look.hides(values, "clock") && Look.hides(values, "applet:a") && !Look.hides(values, "applet:b"));
+        // The new form goes before it, part by part, and the rest of the old one still counts.
+        const moved = bar({ barHidden: "clock,volume", barParts: [{ name: "clock", zone: "centre" }] });
+        compare([Look.zoneOf(moved, "clock"), Look.zoneOf(moved, "volume")], ["centre", "hidden"]);
+    }
+
+    function test_zones_of_the_menu_bar() {
+        const values = bar({ barParts: [{ name: "clock", zone: "right" }, { name: "workspaces", zone: "left" },
+            { name: "volume", zone: "right" }, { name: "applet:gone", zone: "left" }, { name: "newer", zone: "centre" },
+            { name: "doing", zone: "left" }, { name: "battery", zone: "hidden" }] });
+        const layout = Look.barLayout(values, ["a"]);
+        compare(layout.left, ["workspaces"], "what is not installed or not known takes no room");
+        compare(layout.centre, []);
+        compare(layout.hidden, ["battery"]);
+        // What is not named comes to the right, before the first there that it usually stands before.
+        compare(layout.right, ["background", "notices", "applet:a", "awake", "vpn", "layout", "clock", "volume"]);
+    }
+
+    function test_a_damaged_list_of_the_menu_bar_data() {
+        return [
+            { tag: "a text", given: "clock" }, { tag: "a number", given: 4 }, { tag: "null", given: null },
+            { tag: "an object", given: { clock: "left" } }, { tag: "of texts", given: ["clock", null, 3, []] },
+            { tag: "a path", given: [{ name: "applet:../x", zone: "left" }] }
+        ];
+    }
+
+    function test_a_damaged_list_of_the_menu_bar(row) {
+        const found = Look.settings(JSON.stringify({ barParts: row.given }));
+        compare(Look.barLayout(found.values, []), Look.barLayout(bar({}), []));
+        verify(found.problems.length > 0);
+    }
+
+    function test_doubles_and_wrong_zones_of_the_menu_bar() {
+        const values = bar({ barParts: [{ name: "clock", zone: "left" }, { name: "clock", zone: "centre" },
+            { name: "vpn", zone: "top" }] });
+        compare(Look.barLayout(values, []).left, ["clock"]);
+        compare(Look.zoneOf(values, "vpn"), "right");
+        const many = Array.from({ length: 80 }, (_, i) => ({ name: "applet:n" + i, zone: "left" }));
+        compare(bar({ barParts: many }).barParts.length, 64);
+    }
+
+    function test_moving_parts_of_the_menu_bar() {
+        let text = JSON.stringify({ barHidden: "vpn", barParts: [{ name: "applet:gone", zone: "left", note: "mine" }] });
+        const move = (part, zone, before) => {
+            const values = Look.settings(text).values;
+            text = Look.changed(text, { barParts: Look.withZone(values, ["a"], part, zone, before) });
+            return Look.barLayout(Look.settings(text).values, ["a"]);
+        };
+        let layout = move("clock", "centre", "");
+        compare(layout.centre, ["clock"]);
+        compare(layout.hidden, ["vpn"], "what was chosen before stays");
+        layout = move("volume", "right", "notices");
+        compare(layout.right, ["background", "volume", "notices", "workspaces", "applet:a", "awake", "layout", "battery"]);
+        layout = move("vpn", "left", "");
+        compare([layout.left, layout.hidden], [["vpn"], []]);
+        layout = move("applet:a", "hidden", "");
+        compare(layout.hidden, ["applet:a"]);
+        layout = move("workspaces", "left", "vpn");
+        compare(layout.left, ["workspaces", "vpn"]);
+        const gone = JSON.parse(text).barParts.find(one => one.name === "applet:gone");
+        compare([gone.zone, gone.note], ["left", "mine"], "what is not installed now keeps its place");
+        compare(Look.barLayout(Look.settings(text).values, ["gone", "a"]).left[0], "applet:gone");
     }
 
     function test_wrong_values_data() {

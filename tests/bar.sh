@@ -8,6 +8,7 @@
 #   bar.sh menus       opening and closing the menus
 #   bar.sh applets     what other packages put into the bar
 #   bar.sh hidden      leaving parts out of the bar
+#   bar.sh zones       the parts at the left, in the centre and at the right, and what hangs from them
 #   bar.sh choices     what can be chosen, and logging out
 set -uo pipefail
 failed=0
@@ -131,6 +132,63 @@ hidden() {
     picture hidden
 }
 
+# Prints the middle of each sign in the bar, from left to right.
+signs() {
+    point 700 600; sleep 0.8
+    grim -g "0,3 1280x20" -t ppm - | python3 -I -c '
+import sys
+data = sys.stdin.buffer.read()[-1280 * 20 * 3:]
+groups = []
+for x in range(1280):
+    if min(data[(y * 1280 + x) * 3 + 1] for y in range(20)) < 128:
+        if groups and x - groups[-1][1] < 10:
+            groups[-1][1] = x
+        else:
+            groups.append([x, x])
+print(*((first + last) // 2 for first, last in groups))'
+}
+# Whether the paper of a menu is at this place.
+paper() {
+    sleep 0.5
+    grim -g "$1,$2 1x1" -t ppm - | tail -c 3 | od -An -tu1 | { read -r r g b; [ "$r$g$b" = 250250250 ] && echo yes || echo no; }
+}
+# Puts the bell in a zone, with all but it and the workspaces left out.
+arranged() {
+    echo "{\"barHidden\": \"vpn,layout,volume,battery,clock,awake,background\", \"barParts\": [$1]}" \
+        > ~/.config/mgem/settings.json; sleep 1
+}
+
+zones() {
+    local zone x all
+    hyprctl dismissnotify > /dev/null
+    for zone in left centre right; do
+        arranged "{\"name\": \"notices\", \"zone\": \"$zone\"}, {\"name\": \"workspaces\", \"zone\": \"hidden\"}"
+        read -ra all < <(signs)
+        x="${all[-1]}"
+        case $zone in
+            left) check "the bell stands after the menus" "$([ "$x" -gt 120 ] && [ "$x" -lt 300 ] && echo yes)" yes ;;
+            centre) check "the bell is in the middle" "$([ "$x" -gt 632 ] && [ "$x" -lt 648 ] && echo yes)" yes ;;
+            right) check "the bell is at the right" "$([ "$x" -gt 1240 ] && echo yes)" yes ;;
+        esac
+        check "nothing hangs there" "$(paper "$((x > 1100 ? 1180 : x + 40))" 50)" no
+        point "$x" 14; click
+        check "its menu hangs under it at the $zone" "$(paper "$((x > 1100 ? 1180 : x + 40))" 50)" yes
+        picture "zones-$zone"
+        check "and not far from it" "$(paper "$((x > 700 ? x - 500 : x + 500))" 50)" no
+        click
+    done
+    arranged '{"name": "workspaces", "zone": "left"}, {"name": "notices", "zone": "hidden"}'
+    read -ra all < <(signs)
+    check "the workspaces stand beside the menus" "$([ "${all[3]}" -lt 250 ] && echo yes)" yes
+    point "${all[4]}" 14; click
+    check "and are chosen there" "$(hyprctl -j activeworkspace | jq .id)" 2
+    printf '{"barParts": "nothing of the kind"}\n' > ~/.config/mgem/settings.json; sleep 1
+    read -ra all < <(signs)
+    check "a damaged list leaves the bar as usual" "$([ "${all[-1]}" -gt 1200 ] && [ "${all[3]}" -gt 800 ] && echo yes)" yes
+    point 30 14; click
+    check "and the menus open" "$(lit)" Desk
+}
+
 choices() {
     hyprctl eval 'hl.exec_cmd("mgem-files")' > /dev/null; sleep 1.5
     point 140 14; click; point 170 135; click; sleep 0.5
@@ -169,7 +227,7 @@ choices() {
 }
 
 case "${1:-}" in
-    menus | applets | hidden | choices) "$1" ;;
+    menus | applets | hidden | zones | choices) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"

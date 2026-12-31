@@ -207,8 +207,9 @@ Item {
             const where = page.named ? `${section.title}, ${page.title}` : section.title;
             spots.push({ name: page.title, detail: page.named ? section.title : "", words: page.words,
                 section: index, item: page });
+            spots.push(...page.spots.map(spot => Object.assign({ detail: where, section: index }, spot)));
             for (const line of page.children) {
-                if (line instanceof SettingLine && line.offered && line.label !== "")
+                if (line instanceof SettingLine && line.offered && line.fullName !== "")
                     spots.push({ name: line.fullName, detail: where, words: line.words,
                         section: index, item: line });
             }
@@ -237,6 +238,7 @@ Item {
             return;
         if (sought)
             sought.lit = false;
+        spot.prepare?.();
         sought = item;
         sought.lit = true;
         glow.restart();
@@ -328,7 +330,8 @@ Item {
     readonly property real beside: list.x + sideWidth + 20
     readonly property real sideWidth: pixels.snap(Theme.fontSize * 12)
 
-    implicitWidth: Math.max(Theme.fontSize * 50, Math.ceil(beside + widest + margin + 6))
+    // The menu bar's boxes stand side by side where the screen has room for that.
+    implicitWidth: Math.max(Theme.fontSize * 50, Math.ceil(beside + Math.max(widest, menuBar.wanted) + margin + 6))
     // All sections have room in the list where the screen lets the window be as high as that.
     implicitHeight: pixels.snap(Math.max(Theme.fontSize * 36, list.y + finder.height + list.spacing
         + sections.length * (Theme.fontSize + 14) + (sections.length - 1) * buttons.spacing + 10 + save.height + 4 + 14))
@@ -480,7 +483,7 @@ Item {
             BarPage {
                 id: menuBar
                 visible: panel.isShown(menuBar)
-                width: place.width
+                width: Math.max(place.width, Math.min(wanted, pane.width - panel.margin))
                 values: panel.values
                 applets: panel.applets
                 background: panel.background

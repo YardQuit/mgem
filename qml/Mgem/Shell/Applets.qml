@@ -2,20 +2,19 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Mgem.Settings
 import Mgem.Toolkit
 
 /*!
-    The applets that other packages have put into the bar, beside each other. An applet is a folder
-    with a BarWidget.qml in /usr/share/quickshell/bar-applets. It is given \c theme, with colours, fonts and sizes, and
-    \c barWindow, for a window of its own.
+    The applets that other packages have put into the bar. An applet is a folder with a BarWidget.qml in
+    /usr/share/quickshell/bar-applets. It is given \c theme, with colours, fonts and sizes, and \c barWindow, for a
+    window of its own. MenuBar makes each with \l one, where it stands in the bar.
 
     They run in mgem-shell, which also asks for passwords. So only those that an administrator
     has installed are loaded, and none from the home folder. After two crashes in a row
     bin/mgem-shell starts without them.
 */
-Row {
+Scope {
     id: applets
 
     /*! The window of the bar. */
@@ -24,8 +23,11 @@ Row {
     required property var colours
     property real barHeight: 28
 
-    /*! The settings, as Look.settings returns them: an applet that they leave out is not loaded. */
-    required property var values
+    /*! The names of the folders of those that are installed. */
+    readonly property alias found: list.found
+
+    /*! One of them was pressed. */
+    signal pressed
 
     // These are the names that applets expect to find.
     readonly property QtObject look: QtObject {
@@ -51,26 +53,28 @@ Row {
         wanted: Quickshell.env("MGEM_SHELL_PLAIN") !== "1"
     }
 
-    Repeater {
-        model: list.found
-
-        Loader {
+    /*! Makes the applet in the folder \c name. It takes no room when it does not load, and says so in the journal. */
+    readonly property Component one: Component {
+        Item {
             id: applet
-            required property string modelData
-            readonly property bool off: Look.hides(applets.values, "applet:" + modelData)
-            // An applet can be lower than the bar.
-            anchors.verticalCenter: parent?.verticalCenter
-            // One that does not load takes no room and says so in the journal.
-            visible: status === Loader.Ready
-            onOffChanged: load()
-            Component.onCompleted: load()
 
-            function load() {
-                if (off)
-                    source = "";
-                else if (status === Loader.Null)
-                    setSource(`file://${list.folder}/${modelData}/BarWidget.qml`,
-                        { theme: applets.look, barWindow: applets.barWindow })
+            required property string name
+
+            width: loader.status === Loader.Ready ? loader.width : 0
+            height: applets.barHeight
+
+            Loader {
+                id: loader
+                // An applet can be lower than the bar.
+                anchors.verticalCenter: parent.verticalCenter
+                visible: status === Loader.Ready
+                Component.onCompleted: setSource(`file://${list.folder}/${applet.name}/BarWidget.qml`,
+                    { theme: applets.look, barWindow: applets.barWindow })
+            }
+            // Over the applet, and leaves the clicks to it.
+            Item {
+                anchors.fill: parent
+                PointHandler { acceptedButtons: Qt.AllButtons; onActiveChanged: if (active) applets.pressed() }
             }
         }
     }

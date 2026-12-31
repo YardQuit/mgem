@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtTest
+import Mgem.Settings
 import Mgem.Shell
 import Mgem.Toolkit
 
@@ -31,6 +32,16 @@ Item {
         onCellTurned: (id, steps) => scene.log.push("turn " + id + " " + steps)
     }
 
+    Component {
+        id: made
+        Item {
+            required property string name
+            objectName: "applet-" + name
+            width: 30
+            height: 28
+        }
+    }
+
     TestCase {
         name: "MenuBar"
         when: windowShown
@@ -52,17 +63,19 @@ Item {
             Theme.ink = ink;
         }
 
-        function test_what_leads() {
-            const place = findChild(bar, "workspace1").mapToItem(bar, 0, 0).x;
-            bar.leading = [{ id: "notices", icon: "mgem-bell-symbolic", text: "", spoken: "Notices" }];
-            const bell = findChild(bar, "cell-notices");
+        function test_what_comes_and_goes() {
+            const place = findChild(bar, "workspace1").mapToItem(bar, 0, 0).x, cells = bar.cells;
+            bar.cells = [{ id: "notices", icon: "mgem-bell-symbolic", text: "", spoken: "Notices" },
+                { id: "doing", text: "Copying" }].concat(cells);
+            const bell = findChild(bar, "cell-notices"), doing = findChild(bar, "cell-doing");
             waitForPolish(bar.Window.window);
             verify(bell.mapToItem(bar, 0, 0).x < findChild(bar, "workspace1").mapToItem(bar, 0, 0).x);
+            verify(doing.mapToItem(bar, 0, 0).x < bell.mapToItem(bar, 0, 0).x, "what is going on is at the inner end");
             compare(findChild(bar, "workspace1").mapToItem(bar, 0, 0).x, place, "the others keep their place");
             compare(bell.Accessible.name, "Notices");
             mouseClick(bell);
             compare(scene.log, ["click notices"]);
-            bar.leading = [];
+            bar.cells = cells;
         }
 
         function test_a_font_of_its_own() {
@@ -171,13 +184,13 @@ Item {
         // The menu of the bell hangs from it, and goes with it.
         function test_the_bell_stays_the_same() {
             const told = unread => [{ id: "notices", icon: "mgem-bell-symbolic", text: "", spoken: unread + " unread" }];
-            bar.leading = told(1);
+            bar.cells = told(1);
             const bell = findChild(bar, "cell-notices");
-            bar.leading = told(2);
+            bar.cells = told(2);
             waitForPolish(bar.Window.window);
             compare(findChild(bar, "cell-notices"), bell);
             compare(bell.Accessible.name, "2 unread");
-            bar.leading = [];
+            bar.cells = [];
         }
 
         function programs(count) {
@@ -234,6 +247,191 @@ Item {
             verify(muted.width > 20 && muted.width < width);
             compare(muted.Accessible.name, "Muted");
             bar.cells = cells;
+        }
+
+        readonly property var texts: [{ id: "notices", icon: "mgem-bell-symbolic", text: "" }, { id: "vpn", text: "VPN" },
+            { id: "layout", text: "se" }, { id: "volume", text: "40%" }, { id: "battery", text: "85%" },
+            { id: "awake", text: "Awake" }, { id: "clock", text: "Wed 30 Dec 23:25" }]
+
+        function arranged(zones) {
+            bar.zones = Object.assign({ left: [], centre: [], right: [] }, zones);
+            waitForPolish(bar.Window.window);
+        }
+
+        function start(item) {
+            return item.mapToItem(bar, 0, 0).x;
+        }
+
+        function end(item) {
+            return item.mapToItem(bar, item.width, 0).x;
+        }
+
+        // Everything that takes room in the bar, from left to right.
+        function shown(item) {
+            const found = [];
+            for (const child of (item ?? bar).children) {
+                if (!child.visible)
+                    continue;
+                if (/^(menu|cell-|workspace|background|applet-)/.test(child.objectName) && child.width > 0)
+                    found.push(child);
+                else
+                    found.push(...shown(child));
+            }
+            return item ? found : found.sort((one, other) => start(one) - start(other));
+        }
+
+        function names(item) {
+            return shown(item).map(one => one.objectName);
+        }
+
+        // In the order of the items, which the keyboard and screen readers go by.
+        function inOrder(item) {
+            const found = [];
+            for (const child of (item ?? bar).children) {
+                if (!child.visible)
+                    continue;
+                if (/^(menu|cell-|workspace|background|applet-)/.test(child.objectName) && child.width > 0)
+                    found.push(child.objectName);
+                else
+                    found.push(...inOrder(child));
+            }
+            return found;
+        }
+
+        function apart(said) {
+            const all = shown();
+            for (let place = 1; place < all.length; place++)
+                verify(end(all[place - 1]) <= start(all[place]) + 0.5,
+                    `${said}: ${all[place - 1].objectName} lies over ${all[place].objectName}`);
+            for (const one of all)
+                verify(start(one) >= 0 && end(one) <= bar.width + 0.5, `${said}: ${one.objectName} is outside`);
+        }
+
+        function fill() {
+            bar.applet = made;
+            bar.cells = texts;
+            bar.background = programs(3);
+        }
+
+        function cleanup() {
+            bar.applet = null;
+            bar.width = scene.width;
+            bar.menus = ["Desk", "File", "View"];
+            bar.cells = [{ id: "volume", icon: "audio-volume-low", text: "40%", spoken: "Volume 40%" },
+                { id: "battery", text: "" }, { id: "clock", text: "10:36" }];
+            bar.background = [];
+            bar.zones = Qt.binding(() => Look.barLayout(Look.settings("{}").values, []));
+            Theme.barFontSize = Qt.binding(() => Theme.fontSize);
+        }
+
+        // Without settings the parts stand at the right, at the same pixels as before there were zones.
+        function test_the_usual_places() {
+            fill();
+            arranged(Look.barLayout(Look.settings("{}").values, ["one", "two"]));
+            compare(names(), ["menu0", "menu1", "menu2", "background0", "background1", "background2", "cell-notices",
+                "workspace1", "workspace2", "applet-one", "applet-two", "cell-awake", "cell-vpn", "cell-layout",
+                "cell-volume", "cell-battery", "cell-clock"]);
+            const all = shown(), gaps = all.slice(4).map((one, place) => start(one) - end(all[place + 3]));
+            compare(end(all[all.length - 1]), bar.width - 6);
+            compare(gaps, [2, 2, 8, 2, 2, 2, 0, 2, 2, 2, 2, 2, 2]);
+        }
+
+        function test_three_zones() {
+            fill();
+            arranged({ left: ["workspaces", "applet:one"], centre: ["clock"], right: ["volume", "notices"] });
+            compare(names(), ["menu0", "menu1", "menu2", "workspace1", "workspace2", "applet-one", "cell-clock",
+                "cell-volume", "cell-notices"]);
+            compare(inOrder(), names(), "the items stand in that order too");
+            compare(start(findChild(bar, "workspace1")), end(findChild(bar, "menu2")) + 8);
+            const clock = findChild(bar, "cell-clock");
+            verify(Math.abs(start(clock) + clock.width / 2 - bar.width / 2) <= 1, "in the middle");
+            compare(end(findChild(bar, "cell-notices")), bar.width - 6);
+            compare(findChild(bar, "cell-battery"), null, "what is in no zone is not shown");
+        }
+
+        // What is moved is not made anew: an applet goes on as it was.
+        function test_moving_keeps_the_parts() {
+            fill();
+            arranged({ right: ["applet:one", "volume", "clock"] });
+            const applet = findChild(bar, "applet-one"), clock = findChild(bar, "cell-clock");
+            arranged({ left: ["clock"], right: ["volume", "applet:one"] });
+            compare(findChild(bar, "applet-one"), applet);
+            compare(findChild(bar, "cell-clock"), clock);
+            compare(inOrder(), ["menu0", "menu1", "menu2", "cell-clock", "cell-volume", "applet-one"]);
+            arranged({ centre: ["applet:one", "clock"] });
+            compare(findChild(bar, "applet-one"), applet);
+            compare(inOrder(), ["menu0", "menu1", "menu2", "applet-one", "cell-clock"]);
+        }
+
+        function test_the_centre_moves_aside() {
+            fill();
+            arranged({ centre: ["clock"], right: ["volume"] });
+            bar.menus = ["Desk", "File", "Edit", "A very long name", "Another long name", "And one more"];
+            waitForPolish(bar.Window.window);
+            const clock = findChild(bar, "cell-clock");
+            compare(start(clock), end(findChild(bar, "menu5")) + 8, "after the menus");
+            verify(start(clock) > bar.width / 2 - clock.width / 2);
+            apart("centre");
+            bar.menus = ["Desk"];
+            arranged({ centre: ["clock"], right: ["volume", "battery", "vpn", "layout", "awake", "workspaces"] });
+            bar.width = 420;
+            waitForPolish(bar.Window.window);
+            compare(end(clock), start(findChild(bar, "cell-volume")) - 8, "and before a wide right side");
+            apart("centre");
+        }
+
+        // A program with many menus on a narrow screen with a large font: nothing lies over anything, the icons of
+        // programs go first, then part by part, then the menu names are cut short, and the clock stays longest.
+        function test_too_little_room() {
+            fill();
+            Theme.barFontSize = 20;
+            bar.background = programs(4);
+            bar.menus = ["Desk", "File", "Edit", "Select", "View", "Image", "Layer", "Colours", "Tools", "Filters"];
+            arranged({ left: ["workspaces"], centre: ["clock", "applet:one"],
+                right: ["background", "notices", "awake", "vpn", "layout", "volume", "battery", "applet:two"] });
+            const kinds = ["background", "applet-two", "applet-one", "cell-awake", "cell-layout", "cell-vpn",
+                "cell-notices", "cell-volume", "workspace", "arrow", "cell-battery"];
+            const gone = [];
+            let cut = 0, menus = 0;
+            for (let width = 1700; width >= 420; width -= 7) {
+                bar.width = width;
+                waitForPolish(bar.Window.window);
+                apart(width);
+                const found = names(), has = kind => kind === "background" ? found.filter(n => /^background\d/.test(n))
+                    .length === 4
+                    : found.some(name => kind === "arrow" ? name.startsWith("background") : name === kind
+                        || kind === "workspace" && name === "workspace1");
+                for (const kind of kinds)
+                    if (!has(kind) && !gone.includes(kind))
+                        gone.push(kind);
+                const names_cut = shown().some(one => one.objectName.startsWith("menu") && one.cut);
+                if (names_cut && !cut)
+                    cut = width;
+                verify(!names_cut || gone.length === kinds.length, `parts go before names are cut, at ${width}`);
+                verify(findChild(bar, "cell-clock").visible || names_cut, `the clock stays, at ${width}`);
+            }
+            compare(gone, kinds);
+            verify(cut > 0);
+            compare(findChild(bar, "menu9").Accessible.name, "Filters", "a cut name is still said whole");
+            bar.width = 1700;
+            waitForPolish(bar.Window.window);
+            verify(!shown().some(one => one.cut === true), "and all comes back");
+            compare(shown().length, 10 + 4 + 2 + 2 + 7);
+        }
+
+        // Where names cut to the least and the clock do not fit, the clock goes too.
+        function test_the_clock_goes_last() {
+            fill();
+            arranged({ right: ["clock", "battery"] });
+            bar.menus = ["Desk"].concat(Array.from({ length: 12 }, (_, i) => "Menu " + i));
+            bar.width = 800;
+            waitForPolish(bar.Window.window);
+            verify(findChild(bar, "cell-clock").visible);
+            apart("cut");
+            bar.width = 600;
+            waitForPolish(bar.Window.window);
+            verify(!findChild(bar, "cell-clock").visible);
+            apart("without the clock");
         }
     }
 }

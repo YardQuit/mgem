@@ -3,12 +3,13 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Shapes
 import Mgem.Background
+import Mgem.Settings
 import Mgem.Toolkit
+import "BarRules.js" as BarRules
 
 /*!
-    The bar at the top of a screen: the names of the menus at the left, the
-    workspaces and what the computer has to tell at the right. It draws and says what
-    was asked for; BarWindow does the rest.
+    The bar at the top of a screen: the names of the menus at the left, then the parts in three zones, left, centre and
+    right. It draws and says what was asked for; BarWindow does the rest.
 */
 Item {
     id: bar
@@ -22,28 +23,34 @@ Item {
     property bool deskWord: false
     /*! Position of the menu that is open, or -1. */
     property int open: -1
+    /*!
+        The parts in the \c left, \c centre and \c right zone, in order, as Look.barLayout returns them: "workspaces",
+        "background", "applet:" and a folder, or the \c id of one of \l cells.
+    */
+    property var zones: Look.barLayout(Look.settings("{}").values, [])
     /*! The workspaces, each with a \c name and whether it is \c active. */
     property var workspaces: []
     /*!
-        Short texts at the right, each with an \c id and a \c text. One can have an \c icon before the text, by its
-        name, and is then \c spoken of in words. Those with neither text nor icon are left out.
+        Short texts, each with an \c id and a \c text. One can have an \c icon before the text, by its name, and is then
+        \c spoken of in words. Those with neither text nor icon are left out. "doing" is in no zone of the settings and
+        stands first at the right.
     */
     property var cells: []
-    /*! The same left of the workspaces, for what can come and go: the others keep their place. */
-    property var leading: []
+    /*! Makes the applet with the folder \c name, as Applets has it. */
+    property Component applet: null
     /*!
         The programs that run in the background, as BackgroundPrograms has them. As many icons as there is room for are
-        left of the workspaces, which so stay in their place, and the rest is behind an arrow.
+        shown, and the rest is behind an arrow.
     */
     property var background: []
     /*! The \c number of the program from whose icon a menu hangs now, 0 for the arrow, or null. */
     property var openBackground: null
     /*! The programs behind the arrow. */
-    readonly property alias backgroundRest: programs.rest
+    readonly property var backgroundRest: split.rest
     /*! The \c id of the text from which something hangs now, or empty. */
     property string openCell
-    /*! What else is in the bar, between the workspaces and the texts. */
-    property alias extras: extras.data
+    /*! Whether this is a picture of a bar, which screen readers pass over. */
+    property bool picture: false
     property PixelGrid pixels: PixelGrid {}
 
     /*! A menu is to be opened, hanging from \a item. */
@@ -81,15 +88,20 @@ Item {
         readonly property color ink: lit ? Theme.paper : Theme.ink
         property real space: 10
         property real iconSize: bar.pixels.snap(Theme.barFontSize + 6)
+        // The most that it may be wide, or 0: a longer name is cut short.
+        property real limit: 0
+        readonly property real natural: bar.pixels.snap(name.x + Math.ceil(name.implicitWidth) + space)
+        readonly property bool cut: limit > 0 && limit < natural
 
         signal clicked
 
-        implicitWidth: bar.pixels.snap(name.x + Math.ceil(name.implicitWidth) + space)
+        implicitWidth: cut ? bar.pixels.snap(limit) : natural
         implicitHeight: bar.lineHeight - bar.pixels.line
 
         Accessible.role: Accessible.Button
         Accessible.name: spoken
         Accessible.onPressAction: clicked()
+        Accessible.ignored: bar.picture
 
         Rectangle {
             y: bar.pixels.snap(3)
@@ -114,8 +126,11 @@ Item {
 
         Label {
             id: name
-            x: bar.pixels.snap(cell.space + (sign.visible ? sign.size + (text === "" ? 0 : 5) : 0))
+            // Not by what is seen: a part that has no place yet is measured too.
+            x: bar.pixels.snap(cell.space + (cell.icon !== "" ? sign.size + (text === "" ? 0 : 5) : 0))
             y: bar.pixels.snap((parent.height - height) / 2)
+            width: cell.cut ? cell.width - x - cell.space : implicitWidth
+            elide: Text.ElideRight
             text: cell.text
             color: cell.ink
             font.family: Theme.barFontFamily
@@ -136,6 +151,8 @@ Item {
         Repeater {
             id: titles
             model: bar.menus
+            onItemAdded: bar.settle()
+            onItemRemoved: bar.settle()
             Cell {
                 id: title
                 required property int index
@@ -146,6 +163,8 @@ Item {
                 icon: stone ? "mgem-symbolic" : ""
                 // The stone is mostly room between its lines, so it is drawn larger than other signs.
                 iconSize: bar.pixels.snap(Theme.barFontSize + 10)
+                limit: index > 0 ? bar.fit.limit : 0
+                onNaturalChanged: bar.settle()
                 spoken: modelData
                 lit: bar.open === index
                 Accessible.role: Accessible.MenuItem
@@ -164,35 +183,113 @@ Item {
         }
     }
 
-    Row {
-        id: programs
-        readonly property real sign: bar.pixels.snap(Theme.barFontSize + 5)
-        readonly property real cell: bar.pixels.snap(sign + 12)
-        readonly property var parts: BackgroundRules.split(bar.background,
-            Math.floor((others.x - names.x - names.width - 24) / (cell + spacing)))
-        readonly property var rest: parts.rest
-        // One that wants attention where it cannot be seen.
-        readonly property bool calls: rest.some(program => program.attention)
+    // The parts in the order they stand, which the keyboard and screen readers follow. What the desktop is doing is at
+    // the inner end of the right zone, where nothing moves when it comes and goes.
+    ListModel { id: order }
 
-        x: bar.pixels.snap(others.x - width - 8)
-        spacing: 2
+    readonly property real iconSign: pixels.snap(Theme.barFontSize + 5)
+    readonly property real iconCell: pixels.snap(iconSign + 12)
 
-        component Dot: Rectangle {
-            x: bar.pixels.snap(programs.cell - width - 3)
-            y: bar.pixels.snap(3)
-            width: bar.pixels.snap(7)
-            height: width
-            radius: width / 2
-            color: Theme.ink
-            border.width: bar.pixels.line
-            border.color: Theme.paper
+    // What there is room for, as BarRules.fit returns it, and where each part stands. They are worked out by settle and
+    // not by bindings: a text measures itself only when it is asked, in the middle of working them out.
+    property var fit: ({ dropped: {}, limit: 0, icons: 0 })
+    property var places: ({})
+    readonly property var split: BackgroundRules.split(background, fit.icons)
+
+    /*! How wide a bar with these menus and parts would have to be for nothing to give way. */
+    property real needed: 0
+
+    property bool settling: false
+    property bool unsettled: false
+
+    function settle() {
+        if (settling) {
+            unsettled = true;
+            return;
         }
+        settling = true;
+        // A width can change as it is read. Twice settles it; the third is in case.
+        for (let round = 0; round < 3; round++) {
+            unsettled = false;
+            const menus = [];
+            for (let place = 0; place < titles.count; place++)
+                menus.push(titles.itemAt(place)?.natural ?? 0);
+            fit = BarRules.fit(width, menus, pixels.snap(20 + 1.5 * Theme.barFontSize), measured({}, false), iconCell);
+            const limit = pixels.snap(fit.limit);
+            const wide = menus.reduce((sum, one, place) => sum + (place > 0 && limit > 0 ? Math.min(one, limit) : one),
+                2 * Math.max(0, menus.length - 1));
+            places = BarRules.places(width, wide, measured(fit.dropped, true), length => pixels.snap(length));
+            needed = BarRules.needed(menus.reduce((sum, one) => sum + one, 2 * Math.max(0, menus.length - 1)),
+                measured({}, true));
+            if (!unsettled)
+                break;
+        }
+        settling = false;
+    }
+
+    function arrange() {
+        const names = [].concat(zones.left, zones.centre, ["doing"], zones.right);
+        for (let place = order.count - 1; place >= 0; place--)
+            if (!names.includes(order.get(place).name))
+                order.remove(place);
+        // Parts are moved and not made anew, so that applets go on as they were.
+        names.forEach((name, place) => {
+            let at = place;
+            while (at < order.count && order.get(at).name !== name)
+                at++;
+            if (at === order.count)
+                order.insert(place, { name: name });
+            else if (at !== place)
+                order.move(at, place, 1);
+        });
+        settle();
+    }
+
+    // The parts of each zone with their widths, those that are dropped left out. Without real widths the icons of
+    // programs count with their arrow alone, so that how many there is room for does not hang on how many are shown.
+    function measured(dropped: var, real: bool): var {
+        const found = { left: [], centre: [], right: [] };
+        for (let place = 0; place < parts.count; place++) {
+            const part = parts.itemAt(place);
+            if (!part || dropped[part.name])
+                continue;
+            const zone = zones.left.includes(part.name) ? found.left
+                : zones.centre.includes(part.name) ? found.centre : found.right;
+            zone.push({ name: part.name, width: part.name !== "background" || real ? part.wanted
+                : BackgroundRules.split(background, 0).rest.length > 0 ? iconCell : 0 });
+        }
+        return found;
+    }
+
+    onZonesChanged: arrange()
+    onWidthChanged: settle()
+    onBackgroundChanged: settle()
+    onIconCellChanged: settle()
+    Component.onCompleted: arrange()
+
+    component Dot: Rectangle {
+        x: bar.pixels.snap(bar.iconCell - width - 3)
+        y: bar.pixels.snap(3)
+        width: bar.pixels.snap(7)
+        height: width
+        radius: width / 2
+        color: Theme.ink
+        border.width: bar.pixels.line
+        border.color: Theme.paper
+    }
+
+    component ProgramRow: Row {
+        id: programs
+        // One that wants attention where it cannot be seen.
+        readonly property bool calls: bar.split.rest.some(program => program.attention)
+
+        spacing: 2
 
         Cell {
             id: arrow
             objectName: "background-more"
-            visible: programs.rest.length > 0
-            implicitWidth: programs.cell
+            visible: bar.split.rest.length > 0
+            implicitWidth: bar.iconCell
             lit: bar.openBackground === 0
             spoken: programs.calls ? qsTr("More programs in the background, one wants attention")
                 : qsTr("More programs in the background")
@@ -219,13 +316,13 @@ Item {
 
         Repeater {
             // By number, so that an icon stays while something else of a program changes.
-            model: programs.parts.shown.length
+            model: bar.split.shown.length
             Cell {
                 id: icon
                 required property int index
-                readonly property var program: programs.parts.shown[index] ?? null
+                readonly property var program: bar.split.shown[index] ?? null
                 objectName: "background" + index
-                implicitWidth: programs.cell
+                implicitWidth: bar.iconCell
                 lit: program !== null && bar.openBackground === program.number
                 spoken: program?.attention ? qsTr("%1 wants attention").arg(program.name) : program?.name ?? ""
                 onClicked: bar.backgroundClicked(program, Qt.LeftButton, icon)
@@ -233,7 +330,7 @@ Item {
                 OneColour {
                     x: bar.pixels.snap((parent.width - width) / 2)
                     y: bar.pixels.snap((parent.height - height) / 2)
-                    size: programs.sign
+                    size: bar.iconSign
                     pixels: bar.pixels
                     ink: icon.ink
                     name: icon.program?.name ?? ""
@@ -253,43 +350,11 @@ Item {
         }
     }
 
-    component Texts: Repeater {
-        id: texts
-        property var cells: []
-        // By number, so that a cell stays the same item while a text changes: a press on it is not lost, and what
-        // hangs from it stays. One without anything to show is hidden.
-        model: cells.length
-        Cell {
-            id: status
-            required property int index
-            readonly property var told: texts.cells[index] ?? { id: "", text: "" }
-            readonly property string key: told.id
-            visible: text !== "" || icon !== ""
-            objectName: visible ? "cell-" + key : ""
-            text: told.text
-            icon: told.icon ?? ""
-            spoken: told.spoken ?? text
-            lit: bar.openCell === key
-            onClicked: bar.cellClicked(key, status)
-
-            MouseArea {
-                anchors.fill: parent
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onClicked: mouse => mouse.button === Qt.RightButton ? bar.cellRightClicked(status.key) : status.clicked()
-                onWheel: wheel => bar.cellTurned(status.key, wheel.angleDelta.y / 120)
-            }
-        }
-    }
-
-    Row {
-        id: others
-        x: bar.pixels.snap(parent.width - width - 6)
+    component WorkspaceRow: Row {
         spacing: 2
 
-        Texts { cells: bar.leading }
-
         Repeater {
-            // By number too: the list is made anew when anything in it changes.
+            // By number: the list is made anew when anything in it changes, and a press on a cell is not to be lost.
             model: bar.workspaces.length
             Cell {
                 id: workspace
@@ -307,14 +372,87 @@ Item {
                 }
             }
         }
+    }
 
-        Item {
-            id: extras
-            width: bar.pixels.snap(childrenRect.width)
-            height: bar.lineHeight - bar.pixels.line
+    component TextPart: Cell {
+        id: status
+        // Null while there is nothing to say.
+        required property var told
+        readonly property string key: told?.id ?? ""
+        objectName: told ? "cell-" + key : ""
+        visible: told !== null
+        text: told?.text ?? ""
+        icon: told?.icon ?? ""
+        spoken: told?.spoken ?? text
+        lit: told !== null && bar.openCell === key
+        onClicked: bar.cellClicked(key, status)
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: mouse => mouse.button === Qt.RightButton ? bar.cellRightClicked(status.key) : status.clicked()
+            onWheel: wheel => bar.cellTurned(status.key, wheel.angleDelta.y / 120)
+        }
+    }
+
+    component Part: Item {
+        id: part
+
+        required property string name
+        readonly property var told: bar.cells.find(cell => cell.id === name && (cell.text || cell.icon)) ?? null
+        readonly property bool isText: !["workspaces", "background"].includes(name) && !name.startsWith("applet:")
+        property Item made: null
+        // How wide it is when there is room. It is not bound: reading a width can change it.
+        property real wanted: 0
+
+        function read(): real {
+            return made ? bar.pixels.snap(made.width) : isText && !told ? 0 : content.item?.implicitWidth ?? 0;
         }
 
-        Texts { cells: bar.cells }
+        function measure() {
+            read();
+            wanted = read();
+        }
+
+        onWantedChanged: bar.settle()
+        onToldChanged: measure()
+        onMadeChanged: measure()
+
+        x: bar.places[name] ?? 0
+        visible: bar.places[name] !== undefined
+        width: wanted
+        height: bar.lineHeight - bar.pixels.line
+
+        Connections {
+            target: part.made
+            function onWidthChanged() { part.measure(); }
+        }
+        Loader {
+            id: content
+            onImplicitWidthChanged: part.measure()
+            sourceComponent: part.name === "workspaces" ? workspaceRow : part.name === "background" ? programRow
+                : part.isText ? textPart : null
+        }
+        Component { id: workspaceRow; WorkspaceRow {} }
+        Component { id: programRow; ProgramRow {} }
+        Component { id: textPart; TextPart { told: part.told } }
+
+        Component.onCompleted: {
+            if (name.startsWith("applet:") && bar.applet)
+                made = bar.applet.createObject(part, { name: name.slice(7) });
+            measure();
+        }
+    }
+
+    Item {
+        anchors.fill: parent
+
+        Repeater {
+            id: parts
+            model: order
+            onItemAdded: bar.settle()
+            Part {}
+        }
     }
 
     Rectangle {

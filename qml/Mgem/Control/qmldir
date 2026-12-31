@@ -3,6 +3,7 @@ ControlWindow 1.0 ControlWindow.qml
 Panel 1.0 Panel.qml
 internal AboutPage AboutPage.qml
 internal BarPage BarPage.qml
+internal BarPlaces BarPlaces.qml
 internal Choice Choice.qml
 internal ClockPage ClockPage.qml
 internal DisplaysPage DisplaysPage.qml

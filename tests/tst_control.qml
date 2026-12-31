@@ -264,21 +264,135 @@ Item {
             verify(findChild(panel, "documentFontSize").visible);
         }
 
+        function menuBar() {
+            panel.current = 0;
+            panel.stopFinding();
+            waitForPolish(panel.Window.window);
+            return findChild(panel, "places");
+        }
+
+        function zones() {
+            return Look.barLayout(panel.values, panel.applets);
+        }
+
+        function chip(part) {
+            waitForPolish(panel.Window.window);
+            return findChild(findChild(panel, "places"), "part-" + part);
+        }
+
         function test_menu_bar() {
             panel.applets = ["tailscale"];
-            waitForPolish(panel.Window.window);
+            panel.values = Look.settings("{}").values;
+            const places = menuBar();
             verify(findChild(panel, "deskWord-false").checked, "the logo is the usual one");
             press("deskWord-true");
             compare(scene.asked, { deskWord: true });
-            press("clock-false");
-            compare(scene.asked, { barHidden: "clock" });
-            verify(findChild(panel, "clock-false").checked);
-            press("applet:tailscale-false");
-            compare(scene.asked, { barHidden: "clock,applet:tailscale" });
-            press("clock-true");
-            compare(scene.asked, { barHidden: "applet:tailscale" });
-            verify(panel.spotsIn(panel.sections[0], 0).some(spot => spot.name === "tailscale applet"),
-                "the search finds it");
+            compare(places.columns, 4, "the boxes are side by side");
+            compare(places.selected, "clock");
+            press("to-centre");
+            compare(zones().centre, ["clock"]);
+            compare(findChild(panel, "sample").zones.centre, ["clock"], "the picture follows");
+            verify(findChild(panel, "to-centre").checked);
+            press("to-right");
+            compare(zones().right.slice(-1), ["clock"], "at the end of the zone");
+            press("earlier");
+            compare(zones().right.slice(-2), ["clock", "battery"]);
+            press("later");
+            compare(zones().right.slice(-2), ["battery", "clock"]);
+            press("to-hidden");
+            compare(zones().hidden, ["clock"]);
+            press("usual");
+            compare(scene.asked, { barParts: [], barHidden: "" });
+            compare(zones().hidden, []);
+            panel.applets = [];
+        }
+
+        // The arrows choose a part, and with Shift they move it, which keeps the keyboard.
+        function test_menu_bar_with_the_keyboard() {
+            panel.applets = ["tailscale"];
+            panel.values = Look.settings('{"barHidden": "vpn"}').values;
+            const places = menuBar();
+            compare(zones().right.slice(0, 4), ["background", "notices", "workspaces", "applet:tailscale"]);
+            chip("notices").forceActiveFocus();
+            compare(places.selected, "notices");
+            keyClick(Qt.Key_Down);
+            compare(places.selected, "workspaces");
+            verify(chip("workspaces").activeFocus);
+            keyClick(Qt.Key_Up);
+            keyClick(Qt.Key_Up);
+            compare(places.selected, "background");
+            keyClick(Qt.Key_Right);
+            compare(places.selected, "vpn", "the next box that has something");
+            keyClick(Qt.Key_Left);
+            compare(places.selected, "background");
+            keyClick(Qt.Key_Down, Qt.ShiftModifier);
+            compare(zones().right.slice(0, 2), ["notices", "background"]);
+            verify(chip("background").activeFocus, "it keeps the keyboard");
+            keyClick(Qt.Key_Left, Qt.ShiftModifier);
+            compare(zones().centre, ["background"]);
+            keyClick(Qt.Key_Left, Qt.ShiftModifier);
+            compare(zones().left, ["background"]);
+            keyClick(Qt.Key_Left, Qt.ShiftModifier);
+            compare(zones().left, ["background"], "there is nothing further");
+            verify(chip("background").activeFocus);
+            compare([chip("background").activeFocusOnTab, chip("clock").activeFocusOnTab], [true, false],
+                "Tab comes to the boxes once");
+            panel.applets = [];
+        }
+
+        function drag(part, item, x, y) {
+            const from = chip(part), places = findChild(panel, "places");
+            panel.reveal(from);
+            const to = item.mapToItem(scene, x, y), start = from.mapToItem(scene, 20, 10);
+            mousePress(scene, start.x, start.y);
+            mouseMove(scene, start.x + 12, start.y + 12);
+            mouseMove(scene, to.x, to.y);
+            const shown = findChild(places, "landing").visible;
+            mouseRelease(scene, to.x, to.y);
+            return shown;
+        }
+
+        function test_menu_bar_by_dragging() {
+            panel.values = Look.settings("{}").values;
+            menuBar();
+            const centre = () => findChild(panel, "box-centre"), right = () => findChild(panel, "box-right");
+            verify(drag("clock", centre(), 30, 100), "the place where it will land is shown");
+            compare(zones().centre, ["clock"]);
+            drag("volume", centre(), 30, 8);
+            compare(zones().centre, ["volume", "clock"], "above the one that is there");
+            drag("volume", centre(), 30, 200);
+            compare(zones().centre, ["clock", "volume"], "within a box");
+            drag("notices", right(), 30, right().height - 10);
+            compare(zones().right.slice(-1), ["notices"]);
+            const before = JSON.stringify(panel.values.barParts);
+            verify(!drag("clock", findChild(panel, "sample"), 10, 5), "no place outside the boxes");
+            compare(JSON.stringify(panel.values.barParts), before);
+        }
+
+        function test_menu_bar_on_a_narrow_page() {
+            menuBar();
+            const width = panel.width;
+            panel.width = Theme.fontSize * 50;
+            waitForPolish(panel.Window.window);
+            const places = findChild(panel, "places"), box = name => findChild(places, "box-" + name);
+            compare(places.columns, 2);
+            verify(box("right").mapToItem(places, 0, 0).y > box("left").mapToItem(places, 0, 0).y + box("left").height);
+            verify(box("hidden").mapToItem(places, box("hidden").width, 0).x <= places.width);
+            panel.width = Qt.binding(() => panel.implicitWidth);
+        }
+
+        function test_search_finds_the_parts_of_the_menu_bar() {
+            panel.applets = ["tailscale"];
+            menuBar();
+            const names = panel.spotsIn(panel.sections[0], 0).map(spot => spot.name);
+            for (const name of ["Clock in the menu bar", "Programs in the background", "tailscale applet", "Workspaces"])
+                compare(names.filter(found => found === name).length, 1, name);
+            compare(searched("unread bell"), ["Notices in the menu bar: Appearance, Menu bar"]);
+            panel.go(panel.spots.find(spot => spot.name === "Notices in the menu bar"));
+            const places = findChild(panel, "places");
+            compare(places.selected, "notices");
+            verify(places.lit);
+            tryVerify(() => chip("notices").activeFocus);
             panel.applets = [];
         }
 
@@ -291,8 +405,8 @@ Item {
             press("background-steam-hidden");
             compare(scene.asked, { background: [{ name: "discord", place: "list" }, { name: "steam", place: "hidden" }] });
             verify(panel.spotsIn(panel.sections[0], 0).some(spot => spot.name === "Steam in the background"), "the search finds it");
-            press("background-false");
-            compare(scene.asked, { barHidden: "background" });
+            findChild(panel, "places").select("background");
+            press("to-hidden");
             verify(!findChild(panel, "background-steam-bar").visible, "nothing to choose while all are off");
             panel.background = [];
         }

@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Checks the notices of programs in a real MGEM session, with a made-up program that sends them:
-#   notices.sh shown     what comes on the screen, its buttons, and what is told to the program
+#   notices.sh shown     what comes on the screen, its buttons, what is told to the program, and where the bell's zone
+#                        puts it
 #   notices.sh time      how long it stays, and that it takes neither the keyboard nor the room of windows
 #   notices.sh bell      the bell in the menu bar, its menu, Not disturbed, and the bell left out
 #   notices.sh window    the Notices window: reading, searching, deleting, and what becomes of a program's notices
@@ -86,7 +87,29 @@ shown)
     check "but it can still be read" "$(titles '.title, .unread' | cut -d' ' -f1,2)" "Other true"
     for i in 1 2 3 4 5 6; do notifier send "name=Program $i" "title=Notice $i" > /dev/null; done; sleep 0.6
     check "four at most" "$(cards)" 4
-    picture four ;;
+    picture four
+    # Where the bell is, with a window under the place of the notices at each side.
+    hyprctl eval "hl.exec_cmd('kitty --title one sh -c \"sleep 100\"')" > /dev/null; sleep 1
+    hyprctl eval "hl.exec_cmd('kitty --title two sh -c \"sleep 100\"')" > /dev/null; sleep 1
+    mgem mode grid; sleep 1
+    point 1251 57; click
+    for i in 1 2 3 4 5; do click; done; sleep 0.5
+    notifier send name=Power title=Battery urgency=2 > /dev/null; sleep 0.8
+    for zone in left centre right hidden left; do
+        echo "{\"barParts\": [{\"name\": \"notices\", \"zone\": \"$zone\"}]}" > $settings; sleep 1.2
+        read -r x width < <(hyprctl -j layers | jq -r '[.[].levels[][] | select(.namespace == "mgem-notices")]
+            | "\(.[0].x) \(.[0].w)"')
+        case $zone in
+            left) check "at the left for a bell there" "$x $(colour 20 50)" "0 250 250 250"; other=1100 ;;
+            centre) check "in the middle for a bell there" "$((x + width / 2)) $(colour 468 50)" "640 250 250 250"; other=100 ;;
+            *) check "at the right for a bell $([ $zone = right ] && echo there || echo not shown)" \
+                "$((x + width)) $(colour 1260 50)" "1280 250 250 250"; other=100 ;;
+        esac
+        picture "place-$zone"
+    done
+    # The window at the left goes on below the notice, within its window's width.
+    point 900 500; click; point 100 600; click; sleep 0.3
+    check "a click below them reaches what is there" "$(hyprctl -j activewindow | jq '.at[0] < 300')" true ;;
 time)
     hyprctl eval "hl.exec_cmd('kitty sh -c \"cat > /tmp/typed\"')" > /dev/null; sleep 1.5
     before="$(hyprctl -j clients | jq -c '[.[] | .at, .size]')"

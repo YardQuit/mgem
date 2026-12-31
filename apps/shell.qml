@@ -104,6 +104,7 @@ ShellRoot {
     NoticeKeeper { id: noticeKeeper; values: config.values }
 
     NoticePopups {
+        place: Look.zoneOf(config.values, "notices")
         id: popups
         // Set from outside mgem-shell too, as a key can lock the screen without it.
         property bool lockSeen: lockFile.text() !== ""
