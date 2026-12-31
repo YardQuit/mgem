@@ -256,6 +256,13 @@ back() {
     check "on a desktop it goes back to its place there" "$(place b), $(of b .floating)" "200 100 500 300, true"
     mgem mode strip; sleep 0.8
     check "and is laid out again in the next strip" "$(of b .floating) $(of b '.tags | index("mgem-floated")')" "false null"
+    # Laid out by hand and floated again, it has a place of its own, which is the one to go back to.
+    mgem size 600x400 > /dev/null; type -M logo -k g -m logo; sleep 0.6; type -M logo -k g -m logo; sleep 0.6
+    can_go_back() { hyprctl repl "return mgem.sizes.of('title:^$1\$')" | grep -o '"back": [a-z]*'; }
+    check "laid out in between, there is nothing to put back" "$(can_go_back b)" '"back": false'
+    act 'window.resize({ x = 450, y = 350 })'; act 'window.move({ x = 400, y = 300 })'
+    mgem size 700x450 > /dev/null; back_of b
+    check "and it goes back to where it was put since" "$(place b), $(of b .floating)" "400 300 450 350, true"
 }
 
 case "${1:-}" in

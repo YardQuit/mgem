@@ -289,6 +289,8 @@ local function settle(window)
     windows.unfill(window)
     if not float then
         windows.keep_place(window)
+        -- What it was before it got an exact size is over.
+        for _, one in ipairs(windows.together(window)) do windows.take_before_size(one) end
         hl.dispatch(hl.dsp.window.float({ action = "disable", window = window }))
         return
     end

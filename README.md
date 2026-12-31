@@ -77,7 +77,7 @@ the window" another key there.
 "Window size..." in the View menu gives the window in use a size in the pixels of the screen,
 as a recording of it has them: type width and height, or choose a usual size or one you used
 before. A window that is laid out floats first, in the middle of the screen, and "Put back"
-returns it. In a terminal:
+returns it, until you lay it out yourself. In a terminal:
 
 ```sh
 mgem size                        # opens the box

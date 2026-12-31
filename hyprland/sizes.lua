@@ -49,25 +49,6 @@ local function nearest(pixels, start, least, line, scale)
     return begins, length, found
 end
 
--- How a window was before it got a size: its place, and whether it was laid out. Kept in a tag, as its place is.
-local before_form = "^mgem%-before_(%a+)_(%-?%d+)_(%-?%d+)_(%d+)_(%d+)$"
-
--- Returns that, with the tag it is in, or nil.
-local function before(window)
-    for _, tag in ipairs(window.tags or {}) do
-        local how, x, y, width, height = tag:match(before_form)
-        if how then
-            return { laid = how == "laid", tag = tag, place = { x = tonumber(x), y = tonumber(y),
-                width = tonumber(width), height = tonumber(height) } }
-        end
-    end
-end
-
-local function forget(window)
-    local kept = before(window)
-    if kept then windows.untag(window, kept.tag) end
-end
-
 -- Returns the window that a selector of Hyprland's names, or without one that in use, if it is on a screen.
 local function named(selector)
     local window
@@ -88,12 +69,7 @@ function sizes.set(selector, width, height, framed)
         float(window, true)
         if not window.floating then return "null" end
     end
-    if laid or not before(window) then
-        local place = windows.place(window)
-        forget(window)
-        windows.tag(window, string.format("mgem-before_%s_%d_%d_%d_%d", laid and "laid" or "floating",
-            place.x, place.y, place.width, place.height))
-    end
+    if laid or not windows.before_size(window) then windows.keep_before_size(window, laid) end
 
     local monitor, scale = window.monitor, window.monitor.scale
     local title, edge, line = windows.frame(window)
@@ -127,10 +103,9 @@ end
 --- Returns its address, or "null" when there is nothing to put back.
 function sizes.back(selector)
     local window = named(selector)
-    local kept = window and window.floating and before(window)
+    local kept = window and window.floating and windows.take_before_size(window)
     if not kept then return "null" end
     windows.unfill(window)
-    forget(window)
     windows.put(window, kept.place)
     if kept.laid then float(window, false) end
     return window.address
@@ -166,7 +141,7 @@ function sizes.of(selector, framed, wished_width, wished_height)
         .. '"screen": [%d, %d], "nearest": [%d, %d], "outside": %s, "back": %s}', window.address,
         width, height, scale, rounded((right - left) * scale), rounded(room_height * scale),
         screen_width, screen_height, best(wished_width), best(wished_height),
-        title > 0, window.floating and before(window) ~= nil)
+        title > 0, window.floating and windows.before_size(window) ~= nil)
 end
 
 --- `look` is as in mgem.lua. `lay` is called with a window and whether it is to float, as modes.float is.

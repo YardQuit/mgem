@@ -148,6 +148,37 @@ function windows.take_place(window)
     end
 end
 
+-- How a window was before it got an exact size: its place, and whether it was laid out. Kept in a tag, as its place is.
+local before_form = "^mgem%-before_(%a+)_(%-?%d+)_(%-?%d+)_(%d+)_(%d+)$"
+
+--- Returns how a window was before it got an exact size, a table with `laid` for one that was laid out, and `place`, or
+--- nil. The second value is the tag that this is in.
+function windows.before_size(window)
+    for _, found in ipairs(window.tags or {}) do
+        local how, x, y, width, height = found:match(before_form)
+        if how then
+            return { laid = how == "laid", place = { x = tonumber(x), y = tonumber(y), width = tonumber(width),
+                height = tonumber(height) } }, found
+        end
+    end
+end
+
+--- Returns the same, and forgets it.
+function windows.take_before_size(window)
+    local kept, tag = windows.before_size(window)
+    if tag then windows.untag(window, tag) end
+    return kept
+end
+
+--- Remembers how a floating window is now, for when it has had an exact size. `laid` says that it was laid out until
+--- just now.
+function windows.keep_before_size(window, laid)
+    windows.take_before_size(window)
+    local place = windows.place(window)
+    windows.tag(window, string.format("mgem-before_%s_%d_%d_%d_%d", laid and "laid" or "floating", place.x, place.y,
+        place.width, place.height))
+end
+
 -- Returns the width and height of a monitor as they are seen. Hyprland has those from before it was turned.
 local function seen_size(monitor)
     local width, height = monitor.width / monitor.scale, monitor.height / monitor.scale
