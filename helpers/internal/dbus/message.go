@@ -197,6 +197,13 @@ func (e *encoder) value(v any) (string, error) {
 	case uint32:
 		e.uint32(v)
 		return "u", nil
+	case bool:
+		var one uint32
+		if v {
+			one = 1
+		}
+		e.uint32(one)
+		return "b", nil
 	case uint16:
 		e.align(2)
 		e.Write(binary.LittleEndian.AppendUint16(nil, v))

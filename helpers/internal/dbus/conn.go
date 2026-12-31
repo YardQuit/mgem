@@ -14,6 +14,7 @@ package dbus
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -158,10 +159,28 @@ func (c *Conn) Ask(member string, arguments ...any) (string, error) {
 	return reply.Body[0].(string), c.socket.SetReadDeadline(time.Time{})
 }
 
-// ask calls the bus itself and waits for the answer. Whatever else arrives meanwhile is
-// dropped, so it is for a program that has not yet offered anything to be called.
+// ask calls the bus itself and waits for the answer, as request does.
 func (c *Conn) ask(member string, arguments ...any) (*Message, error) {
-	call, err := c.Call(&Message{Destination: Bus, Path: "/org/freedesktop/DBus", Interface: Bus, Member: member, Body: arguments})
+	return c.request(&Message{Destination: Bus, Path: "/org/freedesktop/DBus", Interface: Bus, Member: member, Body: arguments})
+}
+
+// Request sends a method call, as Call does, and waits a few seconds at most for its answer,
+// which it returns together with the error that the answer says, if it is one. It reads for
+// itself and drops what else arrives, as Ask does. After an error that is not an answer the
+// connection is of no more use.
+func (c *Conn) Request(m *Message) (*Message, error) {
+	if err := c.socket.SetReadDeadline(time.Now().Add(startTime)); err != nil {
+		return nil, err
+	}
+	reply, err := c.request(m)
+	if reply == nil {
+		return nil, err
+	}
+	return reply, cmp.Or(err, c.socket.SetReadDeadline(time.Time{}))
+}
+
+func (c *Conn) request(m *Message) (*Message, error) {
+	call, err := c.Call(m)
 	if err != nil {
 		return nil, err
 	}

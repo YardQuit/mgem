@@ -192,3 +192,38 @@ func TestTheCallerOfALargeCallIsTold(t *testing.T) {
 		t.Errorf("got %+v, %v", m, err)
 	}
 }
+
+func TestRequestReturnsTheErrorAndItsMessage(t *testing.T) {
+	c, bus := piped(t)
+	go func() {
+		call, err := readMessage(bus, maxBody, nil, nil)
+		if err != nil {
+			return
+		}
+		reply := call.Refuse("org.example.No", "no such thing")
+		reply.Serial, reply.Sender = call.Serial, ":1.7"
+		data, _ := reply.marshal()
+		bus.Write(data)
+	}()
+	within(t, func() error {
+		reply, err := c.Request(&Message{Destination: ":1.7", Path: "/x", Member: "M", Body: []any{true}})
+		if reply == nil || reply.ErrorName != "org.example.No" || err == nil {
+			t.Errorf("got %v and %v", reply, err)
+		}
+		return err
+	})
+}
+
+func TestRequestDoesNotWaitForEver(t *testing.T) {
+	defer func(was time.Duration) { startTime = was }(startTime)
+	startTime = 100 * time.Millisecond
+	c, bus := piped(t)
+	go io.Copy(io.Discard, bus)
+	within(t, func() error {
+		reply, err := c.Request(&Message{Destination: ":1.7", Path: "/x", Member: "M"})
+		if reply != nil || err == nil {
+			t.Errorf("got %v and %v", reply, err)
+		}
+		return err
+	})
+}
