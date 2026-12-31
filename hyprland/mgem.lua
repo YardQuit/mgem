@@ -19,7 +19,7 @@ local look = {
     corners = 9, gap = 10, shadow = 22,
     strip_titles = true, grid_titles = true, active_frame = true, frame_width = 3,
     strip_windows = 2, strip_screens = {}, strip_layouts = {}, -- the widths of a layout, by the name of the workspace
-    click_focus = true, dim_others = 0,
+    stacks_stay = false, click_focus = true, dim_others = 0,
     pointer_speed = 0, pointer_acceleration = true, left_handed = false,
     hide_pointer = 0, hide_pointer_typing = false, mouse_natural = false,
     pointers = {},

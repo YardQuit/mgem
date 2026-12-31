@@ -206,6 +206,18 @@ or makes a stack of one window, which others can come to; Super+S or Super+Alt a
 make that one a window again. A window that is opened while a stack is in use comes to that
 stack, but not a dialog.
 
+"Stacks stay", in the Control Panel under Windows, keeps a stack when its windows go. It is off
+at first. With it on, a stack with one window left is still a stack, and when that one closes
+too, the workspace remembers the place: the next window that opens there begins the stack again,
+with the same place and size, or beside the window that it stood beside. An empty workspace
+shows the outline of such a stack, and Desktop shows it beside other windows too. Super+S takes
+it away, after a click on the desktop if there are other windows. Super+S on the last window, or
+Super+Alt and an arrow, ends the stack as always.
+
+A workspace remembers one stack, the one that went last, until you log out or switch the setting
+off. Only a window that opens begins it, not a dialog and not one that comes from another
+workspace. A stack that is hidden or goes to another workspace takes its place along.
+
 The windows of a stack share one title, drawn by `mgem-frame`, with a part for each. A click
 on a part brings its window to the front, and the close mark in it closes that window alone.
 With many windows only the one in front has a close mark. Dragging any part moves the stack on

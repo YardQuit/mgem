@@ -3,6 +3,7 @@ ComingForward 1.0 ComingForward.qml
 Config 1.0 Config.js
 ExactSize 1.0 ExactSize.qml
 HyprlandLook 1.0 HyprlandLook.qml
+KeptStacks 1.0 KeptStacks.qml
 Layouts 1.0 Layouts.qml
 ModeRules 1.0 Modes.js
 Modes 1.0 Modes.qml
@@ -21,5 +22,6 @@ WindowMode 1.0 WindowMode.qml
 ShortcutList 1.0 ShortcutList.qml
 ShortcutRules 1.0 ShortcutRules.js
 Shortcuts 1.0 Shortcuts.qml
+StackRules 1.0 StackRules.js
 WindowRules 1.0 WindowRules.js
 Workspaces 1.0 Workspaces.qml

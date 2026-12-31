@@ -232,6 +232,9 @@ Page {
             .concat({ name: qsTr("None"), value: "none", colour: "transparent" })
     }
 
+    // With one window left, and as a place that is remembered when that closes.
+    SettingChoice { page: page; label: qsTr("Stacks stay"); words: qsTr("tabs group keep remember empty last"); setting: "stacksStay" }
+
     // The title that the windows of a stack share.
     SettingColour {
         page: page

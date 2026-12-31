@@ -2,6 +2,9 @@
 --
 -- Stacks: windows that share one place, of which one is in front. A stack is a group of Hyprland's
 -- and stands in a strip, a grid or on a desktop as one window does. mgem-frame draws their shared title.
+--
+-- With "Stacks stay" a stack is still one with a single window left. When that one closes, the workspace remembers the
+-- place, and the next window that opens there begins the stack again.
 
 local windows = dofile("/usr/share/mgem/hypr/windows.lua")
 
@@ -13,7 +16,7 @@ local stacks = {}
 -- each title is seen.
 local STEP = 32
 
-local gap, follow = 0, nil
+local gap, follow, stay = 0, nil, false
 
 -- Dialogs and pinned windows stay by themselves.
 local can_stack = floating.can_change
@@ -87,6 +90,12 @@ local function dissolve(window)
     end
 end
 
+-- To be called with one of a stack when others have gone from it. One that is left alone is a window again, unless
+-- stacks stay.
+local function others_gone(window)
+    if not stay then dissolve(window) end
+end
+
 -- Stacks a window with its neighbour. It comes in after the one in front.
 local function join(window, side)
     local other = neighbour(window, side)
@@ -156,7 +165,7 @@ local function leave(window, side)
         -- In a strip that is always the right side.
         if strip and side == "left" then hl.dispatch(hl.dsp.window.swap({ target = rest, window = window })) end
     end
-    dissolve(rest)
+    others_gone(rest)
     focus(window)
     changed()
 end
@@ -188,9 +197,108 @@ local function take_apart(window)
     changed()
 end
 
---- Makes the window in use a stack, which others can come to, or takes its stack apart.
+-- The workspaces that remember a stack, by their names: the tags that say where its last window was, see windows.lua
+-- and floating.lua. The next window gets them. The file lasts as long as this Hyprland, so it outlasts a reload.
+local remembered = {}
+local path = string.format("%s/hypr/%s/mgem-stacks.lua", os.getenv("XDG_RUNTIME_DIR") or "",
+    os.getenv("HYPRLAND_INSTANCE_SIGNATURE") or "")
+
+--- Tells mgem-shell by an event which workspaces remember a stack, and the place on the screens where that floats:
+--- "mgem-kept-stacks 2 4:100,50,300,200".
+function stacks.tell()
+    local words = { "mgem-kept-stacks" }
+    for name, tags in pairs(remembered) do
+        local place = (mgem.of(name) == "desktop" or floating.wanted({ tags = tags })) and windows.place_in(tags)
+        table.insert(words, place and string.format("%s:%d,%d,%d,%d", name, place.x, place.y, place.width, place.height)
+            or name)
+    end
+    hl.dispatch(hl.dsp.event(table.concat(words, " ")))
+end
+
+-- Has a workspace remember a stack in place of the one before, or with nil as its tags none.
+local function remember(name, tags)
+    remembered[name] = tags
+    local file = io.open(path, "w")
+    if file then
+        file:write("return {\n")
+        for workspace, kept in pairs(remembered) do
+            file:write(string.format("    [%q] = { ", workspace))
+            for _, tag in ipairs(kept) do file:write(string.format("%q, ", tag)) end
+            file:write("},\n")
+        end
+        file:write("}\n")
+        file:close()
+    end
+    stacks.tell()
+end
+
+--- Has a workspace, by its name, no longer remember a stack. Returns whether it did.
+function stacks.let_go(name)
+    if not remembered[name] then return false end
+    remember(name, nil)
+    return true
+end
+
+-- Has the workspace of a window that closes remember its stack, of which it is the last. Only numbered ones do: a
+-- hidden stack goes with its windows.
+local function last_closes(window)
+    local name = window.workspace and window.workspace.name or ""
+    if not stay or not name:match("^%d+$") then return end
+    windows.unfill(window)
+    local tags = { floating.wanted(window) and floating.TAG or nil }
+    local closed_up
+    if window.floating then
+        table.insert(tags, windows.place_tag(window))
+    else
+        closed_up = floating.leaves(window)
+        -- That which it had on a desktop.
+        for _, tag in ipairs(window.tags or {}) do
+            if windows.place_in({ tag }) then table.insert(tags, tag) end
+        end
+    end
+    -- The window goes right after this event.
+    hl.timer(function()
+        for _, tag in ipairs(closed_up and closed_up() or {}) do table.insert(tags, tag) end
+        remember(name, tags)
+    end, { timeout = 1, type = "oneshot" })
+end
+
+-- Has a window that opens begin the stack that its workspace remembers, at the place of that one.
+local function begin_again(window)
+    local name = window.workspace and window.workspace.name
+    local tags = remembered[name]
+    if not tags or not can_stack(window) then return end
+    local used = hl.get_active_window()
+    make(window)
+    -- A rule can keep it out of stacks.
+    if not window.group then return end
+    stacks.let_go(name)
+    for _, tag in ipairs(tags) do windows.tag(window, tag) end
+    if window.floating then
+        local place = windows.take_place(window)
+        if place then windows.put(window, place) end
+        -- The screen that it had this place on may be gone.
+        windows.bring_back(window)
+    elseif floating.wanted(window) then
+        mgem.float(window, true)
+    else
+        mgem.switching.passing(function()
+            hl.dispatch(hl.dsp.window.float({ action = "enable", window = window }))
+            floating.returns(window, name, function()
+                hl.dispatch(hl.dsp.window.float({ action = "disable", window = window }))
+            end)
+        end)
+    end
+    if used then focus(used) end
+    changed()
+end
+
+--- Makes the window in use a stack, which others can come to, or takes its stack apart. Where none is in use, the
+--- workspace no longer remembers a stack.
 function stacks.toggle()
-    local window = hl.get_active_window()
+    local window, workspace = hl.get_active_window(), hl.get_active_workspace()
+    local elsewhere = not window or mgem.desktop_used or window.workspace.id ~= workspace.id
+    if elsewhere and stacks.let_go(workspace.name) then return end
     if shared(window) then return take_apart(window) end
     if not can_stack(window) then return end
     windows.unfill(window)
@@ -229,7 +337,8 @@ end
 local kept = {} -- By address, the windows that are to be in front again, and whether they had the focus.
 local function close(window)
     local group = window.group
-    if not group or group.size == 1 then return end
+    if not group then return end
+    if group.size == 1 then return last_closes(window) end
     local members, front = group.members, group.current
     local used = front == hl.get_active_window() and not mgem.desktop_used
     -- Of several that close at once, the first has already changed which one is in front.
@@ -257,7 +366,7 @@ local function close(window)
                 if one == now then now = nil end
             end
             if used and not now then focus(rest) end
-            dissolve(rest)
+            others_gone(rest)
         end
         changed()
     end, { timeout = 1, type = "oneshot" })
@@ -267,9 +376,15 @@ end
 --- have come to a stack or left one.
 function stacks.start(look, after)
     windows.start(look)
-    gap, follow = look.gap, after
+    gap, follow, stay = look.gap, after, look.stacks_stay
+    if stay then
+        local found, saved = pcall(dofile, path)
+        remembered = found and type(saved) == "table" and saved or {}
+    else
+        os.remove(path)
+    end
     hl.on("window.open", function(window)
-        if window.group then changed() end
+        if window.group then changed() else begin_again(window) end
     end)
     hl.on("window.close", close)
 end

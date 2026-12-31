@@ -1200,6 +1200,14 @@ Item {
             verify(!findChild(panel, "frameColour-theme").chosen);
         }
 
+        function test_stacks_stay() {
+            panel.current = 0;
+            verify(findChild(panel, "stacksStay-false").checked);
+            press("stacksStay-true");
+            compare(scene.asked, { stacksStay: true });
+            verify(findChild(panel, "stacksStay-true").checked);
+        }
+
         function test_title_styles() {
             panel.current = 0;
             for (const setting of ["titleStyle", "tiledTitleStyle"]) {

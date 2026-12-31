@@ -16,6 +16,11 @@
 #                        with programs of X11
 #   stacks.sh order      where a window that leaves comes to stand in a strip
 #   stacks.sh refused    windows that Hyprland keeps out of stacks
+#   stacks.sh stay strip|grid|desktop
+#                        with "Stacks stay", a stack whose windows go, and the place that is remembered
+#   stacks.sh ways       the same when windows are hidden, moved, floated or fill the screen, with two stacks, and
+#                        when the mode changes
+#   stacks.sh letgo      how a remembered stack is seen, and ends: Super+S, the setting, and what a reload leaves
 #   stacks.sh screens    a stack on a desktop when its screen goes or gets another scale
 set -uo pipefail
 failed=0
@@ -342,6 +347,215 @@ refused() {
     check "which is one of two" "$(row 1)" "a b+C"
 }
 
+# With "Stacks stay" on, or as the settings say.
+stay() { look "${1:-{\"stacksStay\": true, \"stripWindows\": 3\}}"; }
+# Prints the workspaces that remember a stack.
+remembered() {
+    grep -o '\["[^"]*"\]' "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/mgem-stacks.lua" 2> /dev/null \
+        | tr -d '[]"' | sort | paste -sd' '
+}
+place() { hyprctl -j clients | jq -c --arg title "$1" '.[] | select(.title == $title) | [.at[], .size[]]'; }
+# Prints how many windows are in the stack of one, or 0 for one that is in none.
+stacked() { hyprctl -j clients | jq --arg title "$1" '.[] | select(.title == $title) | .grouped | length'; }
+end() { for title in "$@"; do lua "hl.dispatch(hl.dsp.window.close({ window = 'title:^$title\$' }))" 0.8; done; }
+# Opens a window that floats by itself, as dialogs do.
+dialog() {
+    cat > /tmp/dialog.py <<'PY'
+import sys, gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+window = Gtk.Window(title=sys.argv[1], resizable=False)
+window.set_size_request(300, 200)
+window.show_all()
+Gtk.main()
+PY
+    act "exec_cmd('python3 /tmp/dialog.py $1')" 1.5
+}
+
+stay_strip() {
+    act 'focus({ workspace = 2 })'
+    open a; super s; open b
+    end b
+    check "switched off, a stack with one window left is a window" "$(stacked a)" 0
+    super s; end a; open a
+    check "and a workspace remembers none" "$(stacked a), $(remembered)" "0, "
+    stay
+    open b c d
+    to c; stack Left
+    check "a stack between two windows" "$(row 2), $(stacked b)" "a b+C d, 2"
+    before="$(place b | cut -d, -f3-)"
+    end c
+    check "one window left is still a stack" "$(row 2), $(stacked b), $(used)" "a B d, 1, b"
+    open e
+    check "and the next comes to it" "$(row 2), $(stacked e)" "a b+E d, 2"
+    end b; end e
+    check "the last closes" "$(row 2), $(remembered)" "a d, 2"
+    to a; open f
+    check "the next begins the stack where it was" "$(row 2), $(stacked f), $(used)" "a F d, 1, f"
+    check "as wide, and nothing more is remembered" "$(place f | cut -d, -f3-), $(remembered)" "$before, "
+    end f; to d; dialog g
+    check "a dialog does not" "$(stacked g), $(remembered)" "0, 2"
+    end g; open h
+    check "the window after it does" "$(row 2)" "a H d"
+    to a; stack Right
+    check "a neighbour comes to it" "$(row 2)" "h+A d"
+    stack Down
+    check "one that is taken out leaves a stack" "$(row 2), $(stacked h) $(stacked a)" "H a d, 1 0"
+    to h; end h; open i
+    check "at the start of the strip too" "$(row 2)" "I a d"
+    super s
+    check "Super+S makes it a window" "$(stacked i)" 0
+    end i
+    check "and nothing is remembered of that" "$(remembered)" ""
+}
+
+stay_grid() {
+    stay
+    act 'focus({ workspace = 3 })'
+    # One on the left with the full height, and two on the right.
+    open a; act 'layout("preselect r")'
+    open b; act 'layout("preselect d")'
+    open c; super s
+    for title in c b; do
+        to "$title"; [ "$(stacked "$title")" = 1 ] || super s
+        before="$(place "$title")"
+        end "$title"
+        check "a stack in a grid closes, $title" "$(remembered)" 3
+        open "$title"
+        check "and begins again at its place, $title" "$(place "$title"), $(stacked "$title")" "$before, 1"
+        super s
+    done
+    # Of two that share the room it takes half of one.
+    to a; super s; end a; open a
+    check "it comes to the same side" "$(row 3), $(place a | cut -d, -f1,3)" "b A c, [11,623"
+    end a; super s; end b; to c; super s; before="$(place c)"
+    end c; open d
+    check "alone it has all the room" "$(place d), $(stacked d)" "$before, 1"
+}
+
+stay_desktop() {
+    stay
+    open a b; to b
+    super s; act 'window.resize({ x = 800, y = 520 })'; act 'window.move({ x = 420, y = 100 })'
+    before="$(place b)"
+    open c; end b
+    check "a stack on a desktop with one window left" "$(place c), $(stacked c)" "$before, 1"
+    end c; to a; open d
+    check "the next window has its place and size" "$(place d), $(stacked d), $(used)" "$before, 1, d"
+    act 'window.fullscreen({ mode = "fullscreen" })'
+    end d; open e
+    check "also after one that filled the screen" "$(place e), $(stacked e)" "$before, 1"
+    end e; to a
+    act "exec_cmd('mgem-layout')" 2
+    check "one of MGEM's own begins it too" "$(stacked Layouts), $(place Layouts)" "1, $before"
+    end Layouts; dialog g
+    check "a dialog does not" "$(stacked g), $(remembered)" "0, 1"
+    end g a
+    # Programs of X11, whose menus are windows to Hyprland.
+    act "exec_cmd('kitty -o linux_display_server=x11 --title x')" 1.5
+    check "one of X11 does" "$(place x), $(stacked x)" "$before, 1"
+}
+
+ways() {
+    stay
+    act 'focus({ workspace = 2 })'
+    open a h; super s
+    lua 'mgem.hiding.hide()'; end h
+    check "a stack that closes while it is hidden is gone" "$(row 2), $(remembered)" "a, "
+    open b; super s
+    lua 'mgem.hiding.hide()'
+    check "a stack is hidden as one, and nothing is remembered" "$(row 2), $(remembered)" "a, "
+    open c
+    check "so the next window is one like others" "$(stacked c)" 0
+    lua 'mgem.hiding.bring_back_all()'
+    check "it comes back as a stack" "$(stacked b)" 1
+    to b; act 'window.move({ workspace = 4, follow = false })'
+    check "it goes to another workspace as one" "$(row 4), $(stacked b), $(remembered)" "B, 1, "
+    end b
+    check "which remembers it" "$(remembered)" 4
+    to c; act 'window.move({ workspace = 4, follow = false })'
+    check "a window that is moved there does not begin it" "$(stacked c), $(remembered)" "0, 4"
+    act 'focus({ workspace = 4 })'; open d
+    check "one that is opened does" "$(stacked d), $(remembered)" "1, "
+    act 'focus({ workspace = 4 })'; to d; before="$(row 4)"; end d; act 'focus({ workspace = 5 })'; open w
+    act "exec_cmd('kitty --title d', { workspace = '4 silent' })" 1
+    check "also from another workspace, which stays in view" \
+        "$(stacked d), $(row 4), $(used), $(hyprctl -j activeworkspace | jq .id)" "1, $before, w, 5"
+    end w
+    act 'focus({ workspace = 4 })'
+    end d c; lua 'mgem.stacks.let_go("4")'
+    act 'focus({ workspace = 2 })'; end a
+
+    open e f; super s; lua 'mgem.float()'
+    act 'window.move({ x = 300, y = 200 })'; before="$(place f)"
+    end f; to e; open g
+    check "a stack that floats in a strip does so again" "$(place g), $(stacked g), $(row 2)" "$before, 1, e G"
+    lua 'mgem.float()'; end g
+    lua 'mgem.set("grid")'; to e; open h
+    check "in another mode it is a stack too" "$(stacked h), $(row 2)" "1, e H"
+    lua 'mgem.set("desktop")'
+    act 'window.move({ x = 500, y = 300 })'; before="$(place h)"
+    end h; lua 'mgem.set("strip")'; to e; open i
+    check "from a desktop to a strip" "$(stacked i), $(row 2)" "1, e I"
+    lua 'mgem.set("desktop")'
+    check "and back it has its place there" "$(place i)" "$before"
+
+    lua 'mgem.set("strip")'; end e i; open j
+    lua 'hl.config({ group = { auto_group = false } })'
+    open k; super s; to j
+    check "two stacks beside each other" "$(row 2), $(stacked j) $(stacked k)" "J K, 1 1"
+    end j
+    lua 'hl.config({ group = { auto_group = true } })'
+    to k; open l
+    check "the next window comes to the one in use" "$(row 2), $(remembered)" "k+L, 2"
+    end k l
+    check "the one that went last is remembered" "$(remembered)" 2
+    open m n
+    check "and is the only one" "$(row 2), $(remembered)" "m+N, "
+}
+
+letgo() {
+    stay
+    # The middle of the outline has a label in the paper's colour on the green desk.
+    seen() {
+        grim -g "480,350 20x40" -t ppm - | tail -c +16 | od -An -v -tu1 -w3 \
+            | awk '$1 > 240 { n++ } END { print (n > 200 ? "yes" : "no") }'
+    }
+    act 'focus({ workspace = 2 })'
+    check "nothing is on an empty workspace" "$(seen)" no
+    open a; super s; end a; sleep 0.5
+    check "one that remembers a stack shows its outline" "$(seen), $(remembered)" "yes, 2"
+    act 'focus({ workspace = 3 })'; sleep 0.3
+    check "but no other" "$(seen)" no
+    act 'focus({ workspace = 2 })'
+    hyprctl reload > /dev/null; sleep 1
+    check "it outlasts a reload" "$(seen), $(remembered)" "yes, 2"
+    XDG_CURRENT_DESKTOP=MGEM:Hyprland mgem reload > /dev/null; sleep 2
+    check "and one of MGEM" "$(seen), $(remembered)" "yes, 2"
+    super s; sleep 0.3
+    check "Super+S takes it away" "$(seen), $(remembered)" "no, "
+    open b
+    check "and the next window is one like others" "$(stacked b)" 0
+    super s; end b
+    stay '{"stacksStay": false}'
+    check "with the setting off it is forgotten" "$(seen), $(remembered)" "no, "
+    stay
+    check "also when that is on again" "$(seen), $(remembered)" "no, "
+    open c; super s; stay '{"stacksStay": false}'
+    check "a stack with a window is left as it is" "$(stacked c)" 1
+    stay; end c
+    act 'focus({ workspace = 1 })'; open d; super s; end d; open e; super s; to e
+    check "each workspace has its own" "$(remembered)" 2
+    end e; open f
+    # It has the size of the one before, which left no desktop to click.
+    act 'window.resize({ x = 400, y = 300 })'; act 'window.move({ x = 100, y = 100 })'
+    open g; super s; end g
+    # With other windows there, a click on the desktop comes first.
+    point 1200 650; click; sleep 0.3
+    super s
+    check "on the desktop beside other windows Super+S takes it away too" "$(remembered), $(stacked f)" "2, 0"
+}
+
 screens() {
     second() {
         hyprctl output create headless SECOND > /dev/null; sleep 1
@@ -397,7 +611,8 @@ screens() {
 
 case "${1:-}" in
     row) row_of_stacks ;;
-    strip | grid | desktop | keys | modes | closing | earlier | order | refused | screens) "$@" ;;
+    stay) stay_"${2:-}" ;;
+    strip | grid | desktop | keys | modes | closing | earlier | order | refused | ways | letgo | screens) "$@" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 check "Hyprland has nothing to complain of" "$(hyprctl configerrors | tr -d '\n')" ""

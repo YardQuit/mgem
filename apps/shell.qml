@@ -36,6 +36,7 @@ ShellRoot {
     ProgramsLook { settings: config }
 
     Modes { id: workspaceModes }
+    KeptStacks { id: keptStacks }
     StripWidths { id: stripWidths; settings: config; modes: workspaceModes }
     SaveLayout {
         id: saveLayout
@@ -196,6 +197,9 @@ ShellRoot {
             screen: modelData
             main: modelData.name === mainScreen.name
             settings: config
+            modes: workspaceModes
+            stacks: keptStacks
+            stackKey: shortcuts.spoken.stack
             onTold: (title, text, about) => message.say(title, text, about)
         }
     }

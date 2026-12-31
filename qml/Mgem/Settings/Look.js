@@ -137,6 +137,8 @@ const settingRules = {
     activeFrame: { value: true },
     frameColour: { value: "theme", form: frameColour },
     otherFrames: { value: "theme", form: otherFrames },
+    // Whether a stack is still one with a single window left, and its workspace remembers it when that closes.
+    stacksStay: { value: false },
     // The title of a stack: the part of the window in front, and those of the others.
     stackActive: { value: "theme", form: frameColour },
     stackOther: { value: "theme", form: frameColour },

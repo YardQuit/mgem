@@ -154,18 +154,33 @@ end
 -- Hyprland's own memory of it is shifted by the layout.
 local place_form = "^mgem%-place_(%-?%d+)_(%-?%d+)_(%d+)_(%d+)$"
 
+--- Returns the tag that has the place of a window.
+function windows.place_tag(window)
+    local place = windows.place(window)
+    return string.format("mgem-place_%d_%d_%d_%d", place.x, place.y, place.width, place.height)
+end
+
+--- Returns the place that is in one of some tags, or nil.
+function windows.place_in(tags)
+    for _, tag in ipairs(tags or {}) do
+        local x, y, width, height = tag:match(place_form)
+        if x then
+            return { x = tonumber(x), y = tonumber(y), width = tonumber(width), height = tonumber(height) }
+        end
+    end
+end
+
 --- Remembers the place of a window, in place of the one before.
 function windows.keep_place(window)
     windows.take_place(window)
-    local place = windows.place(window)
-    windows.tag(window, string.format("mgem-place_%d_%d_%d_%d", place.x, place.y, place.width, place.height))
+    windows.tag(window, windows.place_tag(window))
 end
 
 --- Returns the place that was kept, and forgets it.
 function windows.take_place(window)
-    local kept = windows.take_tags({ window }, place_form)[1]
-    return kept and { x = tonumber(kept[1]), y = tonumber(kept[2]),
-        width = tonumber(kept[3]), height = tonumber(kept[4]) }
+    local place = windows.place_in(window.tags)
+    windows.take_tags({ window }, place_form)
+    return place
 end
 
 -- How a window was before it got an exact size: its place, and whether it was laid out. Kept in a tag, as its place is.

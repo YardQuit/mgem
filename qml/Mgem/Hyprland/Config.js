@@ -45,7 +45,7 @@ function look(values, colours, computer) {
         ["strip_layouts", `{ ${layoutsUsed.join(", ")} }`],
         ["title_style", title(values.titleStyle)], ["tiled_title_style", title(values.tiledTitleStyle)],
         ["active_frame", values.activeFrame], ["frame_width", values.frameWidth],
-        ["click_focus", values.clickFocus], ["dim_others", values.dimOthers],
+        ["stacks_stay", values.stacksStay], ["click_focus", values.clickFocus], ["dim_others", values.dimOthers],
         ["pointer_speed", values.pointerSpeed], ["pointer_acceleration", values.pointerAcceleration],
         ["left_handed", values.leftHanded], ["hide_pointer", values.hidePointer],
         ["hide_pointer_typing", values.hidePointerTyping], ["mouse_natural", values.mouseNatural],

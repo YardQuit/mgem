@@ -10,13 +10,21 @@ import Mgem.Launcher
 import Mgem.Settings
 import Mgem.Toolkit
 
-/*! The desktop of one screen, below all windows: the wallpaper, and on the main screen the icons. */
+/*!
+    The desktop of one screen, below all windows: the wallpaper, the place of a stack that is remembered, and on the
+    main screen the icons.
+*/
 PanelWindow {
     id: win
 
     required property Settings settings
     /*! Whether this is the main screen. */
     required property bool main
+    required property Modes modes
+    /*! The stacks that workspaces remember. */
+    required property KeptStacks stacks
+    /*! The key that takes one of those away, as it is shown to people, or empty. */
+    property string stackKey: ""
 
     /*!
         The desktop was clicked and has not lost the keyboard since. Without a click it takes
@@ -86,6 +94,23 @@ PanelWindow {
             if (win.main && path !== known)
                 win.told(qsTr("Wallpaper"), qsTr("This picture cannot be shown. It may be damaged or too large."),
                     "wallpaper");
+        }
+    }
+
+    // Between windows that are laid out there would only be lines of it to see.
+    Loader {
+        id: emptyStack
+        readonly property var place: win.stacks.places[workspaces.active]
+        readonly property real gap: win.settings.values.gap
+        // Places are counted from the corner of all screens, and the menu bar is above this window.
+        x: place ? place.x - win.screen.x : gap
+        y: place ? place.y - win.screen.y - (win.screen.height - win.height) : gap
+        width: place?.width ?? win.width - 2 * gap
+        height: place?.height ?? win.height - 2 * gap
+        active: place !== undefined && (!workspaces.hasWindow || win.modes.of(workspaces.active) === "desktop")
+        sourceComponent: EmptyStack {
+            key: win.stackKey
+            pixels: PixelGrid { ratio: win.devicePixelRatio }
         }
     }
 

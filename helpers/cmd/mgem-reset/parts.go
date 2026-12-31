@@ -37,7 +37,7 @@ var parts = []part{
 	{"windows", "gaps, title bars, frames, sizes, the windows in Strip, and how a window gets the keyboard", []string{
 		"gap", "stripTitles", "gridTitles", "stripWindows", "stripScreens", "stripUses", "titleStyle", "tiledTitleStyle",
 		"activeFrame", "frameColour", "otherFrames", "stackActive", "stackOther", "frameWidth", "clickFocus",
-		"dimOthers", "browserTitle", "browserColours", "ownClose", "windowSizes",
+		"stacksStay", "dimOthers", "browserTitle", "browserColours", "ownClose", "windowSizes",
 		"sizeFramed",
 	}, []string{"hyprland-look.lua"}},
 	{"shortcuts", "the keys of the whole desktop, and those of your own", nil,

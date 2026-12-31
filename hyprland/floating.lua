@@ -56,12 +56,15 @@ local function others(window, workspace)
     return found
 end
 
---- Looks where a window stands that is laid out. Returns a function to call when it floats or is on another workspace
---- and the others have closed up, which remembers what it stood beside.
+--- Looks where a window stands that is laid out. Returns a function to call when it floats, is on another workspace or
+--- has closed, and the others have closed up. That one remembers in tags of the window what it stood beside, and
+--- returns them.
 function floating.leaves(window)
     local workspace = window.workspace.name
+    local tags = {}
     local function keep(side, other)
-        windows.tag(window, string.format("mgem-beside_%s_%s", side, other.address))
+        table.insert(tags, string.format("mgem-beside_%s_%s", side, other.address))
+        if window.mapped then windows.tag(window, tags[#tags]) end
     end
     take_beside(window)
     local column = window.layout and window.layout.column and window.layout.column.index
@@ -75,6 +78,7 @@ function floating.leaves(window)
         return function()
             if before then keep("right", before) end
             if after then keep("left", after) end
+            return tags
         end
     end
     -- In a grid the neighbour is the one that takes the room.
@@ -93,6 +97,7 @@ function floating.leaves(window)
             if sides[other.address] and (not least or far < least) then nearest, least = other, far end
         end
         if nearest then keep(sides[nearest.address], nearest) end
+        return tags
     end
 end
 

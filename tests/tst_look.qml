@@ -17,7 +17,7 @@ TestCase {
             stripLayouts: [], stripUses: [], windowSizes: [], sizeFramed: false, programList: true, collections: [], programCategories: [],
             iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, stripWindows: 2, stripScreens: [], titleStyle: "lines", tiledTitleStyle: "ink", activeFrame: true, frameColour: "theme", otherFrames: "theme", stackActive: "theme", stackOther: "theme", deskColour: "theme", accentColour: "theme",
             screenshotPointer: false, screenshotFrame: true, screenshotDelay: 0, recordPointer: true, pickerForm: "hex", textWrap: true, textNumbers: true,
-            frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", fileOrder: "name", oneClick: false, clickFocus: true, browserTitle: true, browserColours: true, ownClose: true, dimOthers: 0, volumeStep: 2, pointerSpeed: 0,
+            frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", fileOrder: "name", oneClick: false, stacksStay: false, clickFocus: true, browserTitle: true, browserColours: true, ownClose: true, dimOthers: 0, volumeStep: 2, pointerSpeed: 0,
             pointerAcceleration: true, leftHanded: false, pointers: [], hidePointer: 0, hidePointerTyping: false, mouseNatural: false,
             padNatural: true, padTap: true, padDrag: true, padDragLock: false, padOffTyping: true, repeatDelay: 600,
             repeatRate: 25, layouts: "", layoutSwitch: "", capsLock: "", composeKey: "",
@@ -319,6 +319,7 @@ TestCase {
         verify(text.includes('    paper = "fafafa",\n'));
         verify(text.includes('    font = "Cascadia Mono NF",\n    font_size = 14,\n'));
         verify(text.includes("    strip_titles = true,\n"));
+        verify(text.includes("    stacks_stay = false,\n"));
         verify(text.includes("    strip_windows = 2,\n    strip_screens = {  },\n"));
         verify(text.endsWith("}\n"));
     }
@@ -328,7 +329,7 @@ TestCase {
         const text = Config.look(Look.settings(JSON.stringify({ gap: bad, corners: bad, layouts: bad, capsLock: bad })).values,
             Look.theme(JSON.stringify({ light: { ink: bad, desk: "#00000\n" } }), false).values, computer);
         verify(!text.includes("execute"));
-        compare(text.split("\n").length, 47);
+        compare(text.split("\n").length, 48);
     }
 
     function test_windows_side_by_side_on_a_screen() {
