@@ -266,6 +266,7 @@ ListWindow {
     function made(id: string, words: string, next: string) {
         offer.key = null;
         read(id, words, () => {
+            tellWhereFrom(id);
             offer.key = keys.find(key => key.id === id) ?? null;
             offer.next = next;
             offer.go();
@@ -298,10 +299,17 @@ ListWindow {
             note = qsTr("The server has more than these. Look for a fingerprint to find one of them.");
     }
 
-    // Takes in keys that were found, and shows the first of them.
-    function take(taken: var) {
+    // Shows a key that is new here as made() does, or as read(), and then the line that ssh may need for it.
+    function tellWhereFrom(id: string) {
+        const more = Rules.unfound(keys.find(key => key.id === id));
+        if (more !== "")
+            note = note + "\n" + more;
+    }
+
+    // Takes in keys that were found, and shows the first of them. "more" is what else the script is to know.
+    function take(taken: var, more: var) {
         const secret = taken.some(key => key.private), kind = taken[0].kind, first = taken[0].id;
-        ask(kind, { do: "import", ids: taken.map(key => key.id) }, answer => {
+        ask(kind, Object.assign({ do: "import", ids: taken.map(key => key.id) }, more), answer => {
             found = [];
             if (answer.locked === false) {
                 made(answer.id, Actions.free[kind + ":look"].takenOpen, "password");
@@ -310,7 +318,10 @@ ListWindow {
             read(answer.id ?? first, answer.left > 0 ? qsTr("%1 of the keys could not be taken in.").arg(answer.left)
                 : secret ? Actions.free[kind + ":look"].taken
                 : qsTr("It is taken in. Compare the fingerprint with its owner before you trust it."),
-                () => unasked = unasked.concat(Rules.toBeAsked(taken, keys)));
+                () => {
+                    tellWhereFrom(answer.id);
+                    unasked = unasked.concat(Rules.toBeAsked(taken, keys));
+                });
         });
     }
 
@@ -347,8 +358,24 @@ ListWindow {
             "long one: it is all that protects the key when somebody gets hold of the file.") },
         find: { asked: qsTr("Mail address or fingerprint"),
             words: qsTr("%1 is asked, and learns what you look for and from where. Nothing is taken in before you " +
-                "say so.").arg(serverName) }
+                "say so.").arg(serverName) },
+        file: { asked: qsTr("File name"), words: filing?.key ? Rules.news(filing.key, date) + " " + qsTr("A copy is " +
+            "made under this name in the folder that is marked. The file that you chose stays where it is.")
+            : qsTr("The name of the key's file, in the folder that is marked. ssh finds only some names by itself, " +
+                "such as id_ed25519 in ~/.ssh.") }
     })
+
+    // What waits for the name of its file: { key, the one found in a file, or label, that of a new one; folders }.
+    property var filing: null
+
+    // Asks under which name, and in which folder of those below ~/.ssh.
+    function askName(filing: var, name: string) {
+        const path = name.split("/");
+        win.filing = filing;
+        step = "file";
+        panel.entry = path.pop();
+        panel.choice = Math.max(0, filing.folders.indexOf(path.join("/")));
+    }
 
     function keyItem(key: var, detail: string): var {
         return { name: Rules.nameOf(key), value: key.id, detail: detail, marked: false,
@@ -360,8 +387,10 @@ ListWindow {
         if (busy)
             return known ? [{ id: "stop", name: qsTr("Stop") }] : [];
         if (step !== "")
-            return [back, { id: step, primary: true, off: panel.entry.trim() === "",
-                name: step === "name" ? qsTr("Next") : step === "find" ? qsTr("Look for it") : qsTr("Make key") }];
+            // Without a name for the file, one is found.
+            return [back, { id: step, primary: true, off: step !== "file" && panel.entry.trim() === "",
+                name: step === "name" ? qsTr("Next") : step === "find" ? qsTr("Look for it")
+                    : step === "file" && filing.key ? qsTr("Take in") : qsTr("Make key") }];
         if (view === "actions")
             return [back, { id: "do", primary: true, off: chosenAction === null,
                 name: chosenAction && (Actions.question(panel.chosen, subject, serverName, keys) !== ""
@@ -477,13 +506,13 @@ ListWindow {
             taking.taken = taken;
             text = Rules.beforeTaking(taken, win.date);
             if (text === "")
-                win.take(taken);
+                win.take(taken, {});
             else
                 visible = true;
         }
         title: qsTr("Keys")
         answer: qsTr("Take in")
-        onAnswered: win.take(taken)
+        onAnswered: win.take(taken, {})
     }
 
     // What is offered for a key that is new here: a backup, and then the certificate that takes it back, or a password.
@@ -536,6 +565,8 @@ ListWindow {
             : known ? qsTr("Your GPG keys, those of others that you have taken in, and the SSH keys in ~/.ssh. With " +
                 "the reminder on, the session tells you a month before one of yours ends.") : ""))
         asked: questions[step]?.asked ?? ""
+        choices: step === "file" && filing.folders.length > 1
+            ? filing.folders.map(folder => folder === "" ? "~/.ssh" : Rules.brief(folder)) : []
         actions: buttons()
         onSwitched: on => win.trouble = settings.save({ keyReminder: on })
         onPicked: value => {
@@ -564,12 +595,25 @@ ListWindow {
             } else if (id === "address") {
                 make(false);
             } else if (id === "label") {
-                ask("ssh", { do: "make", name: panel.entry.trim() }, answer => made(answer.id, qsTr("The key is " +
-                    "made. Give its public part to the computers and sites that you want to log in to."), "backup"));
+                const label = panel.entry.trim();
+                ask("ssh", { do: "propose", label: label }, answer => askName({ label: label, folders: answer.folders },
+                    answer.name));
+            } else if (id === "file") {
+                const where = { file: panel.entry.trim(), folder: filing.folders[panel.choice] ?? "" };
+                if (filing.key)
+                    take([filing.key], where);
+                else
+                    ask("ssh", Object.assign({ do: "make", name: filing.label }, where), answer => made(answer.id,
+                        qsTr("The key is made. Give its public part to the computers and sites that you want to log " +
+                            "in to."), "backup"));
             } else if (id === "find") {
                 ask("gpg", { do: "find", text: panel.entry, server: server }, answer => showFound(answer, serverName));
             } else if (id === "take") {
-                taking.about(place === "" ? [chosen, ...found.filter(key => key !== chosen)] : [chosen]);
+                // A file of an SSH key is asked about with the name of its copy.
+                if (chosen.kind === "ssh" && chosen.private && !chosen.here)
+                    askName({ key: chosen, folders: chosen.folders }, chosen.copy);
+                else
+                    taking.about(place === "" ? [chosen, ...found.filter(key => key !== chosen)] : [chosen]);
             }
         }
     }

@@ -694,6 +694,58 @@ PY
     check "it goes beside its public part" "$(take "$out/k") $(there)" "mine mine mine.pub"
     printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n' > "$out/broken"
     echo hello > "$out/text"; head -c 200000 /dev/zero > "$out/large"; mkfifo "$out/pipe"
+    # The name can be chosen.
+    afresh; mkdir -p "$S/work/old"; ln -s "$out" "$S/linked"; words "one word"
+    named() { # request: prints the problem, or the name of the file
+        ask 'a.get("problem") or __import__("urllib.parse").parse.unquote(a["id"].rpartition("/")[2])' "$@"
+    }
+    take_as() { # file, name, folder
+        python3 -I - "$script" "$out/$1" "$2" "$3" <<'PY'
+import json, subprocess, sys, urllib.parse
+with subprocess.Popen(["python3", "-I", sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                      text=True) as script:
+    def ask(request):
+        script.stdin.write(json.dumps(request) + "\n")
+        script.stdin.flush()
+        return json.loads(script.stdout.readline())
+    found = ask({"do": "look", "path": sys.argv[2]})
+    answer = ask({"do": "import", "ids": [found["keys"][0]["id"]], "file": sys.argv[3], "folder": sys.argv[4]})
+    print(answer.get("problem") or urllib.parse.unquote(answer["id"].rpartition("/")[2]))
+PY
+    }
+    check "the folders that a key can go to are told with what is in a file" \
+        "$(ask 'a["keys"][0]["folders"]' "$(look "$out/k")")" "['', 'work', 'work/old']"
+    check "and the name that is proposed for a new key" \
+        "$(ask 'a["name"], a["folders"]' '{"do": "propose", "label": "Kim at home"}')" \
+        "('id_ed25519', ['', 'work', 'work/old'])"
+    check "a key is taken in under the name and into the folder that are chosen" \
+        "$(take_as k mine work) $(ls "$S/work" | paste -sd' ')" "work/mine mine mine.pub old"
+    check "and made under them" "$(named '{"do": "make", "name": "Kim", "file": "new", "folder": "work/old"}') \
+$(ls "$S/work/old" | paste -sd' ') $(cut -d' ' -f3 "$S/work/old/new.pub")" "work/old/new new new.pub Kim"
+    check "a name that is not one gets one from MGEM, in the chosen folder" "$(take_as open "" work)" work/id_ed25519
+    cp "$out/k.pub" "$S/a-cert.pub"; : > "$S/b.pub"; : > "$S/c"
+    before="$(find "$S" | sort | md5sum)"
+    refused() { # name, folder: what making and taking in under them say
+        local name; name="$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1]))' "$1")"
+        echo "$(named "{\"do\": \"make\", \"name\": \"Kim\", \"file\": $name, \"folder\": \"${2-}\"}")" \
+            "$(take_as old "$1" "${2-}")"
+    }
+    for case in "a inuse" "b inuse" "c inuse" "config reserved" "known_hosts reserved" "x.pub pubname" \
+        "x/y slash" "../x slash" ".hidden leading" "-x leading" "$(printf 'a\tb') control" \
+        "$(printf 'o\u202eld') control" "$(printf 'n%.0s' {1..101}) long"; do
+        check "the name ${case% *} is refused" "$(refused "${case% *}")" "${case##* } ${case##* }"
+    done
+    for folder in .. ../out /tmp linked nowhere work/../..; do
+        check "no key goes to $folder" "$(refused fine "$folder")" "nofolder nofolder"
+    done
+    check "and nothing was written by any of them" "$(find "$S" | sort | md5sum) $(ls "$out" | grep -c fine)" \
+        "$before 0"
+    afresh; mkdir "$S/work"; cp "$out/k.pub" "$S/work/mine.pub"
+    check "beside its public part, under that name" "$(take_as k mine work) $(ls "$S/work" | paste -sd' ')" \
+        "work/mine mine mine.pub"
+    rm "$S/work/mine"
+    check "or under another, with a public part of its own" \
+        "$(take_as k other work) $(ls "$S/work" | paste -sd' ')" "work/other mine.pub other other.pub"
     check "what is no secret key is told" "$(for file in k.pub text broken large pipe nothing; do
         ask 'a["problem"]' "$(look "$out/$file")"; done | xargs)" "public keyless unread large unread unread"
     check "only what was looked at is taken in" "$(ask 'a["problem"]' '{"do": "import", "ids": ["x"]}')" gone

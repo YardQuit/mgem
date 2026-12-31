@@ -260,6 +260,16 @@ TestCase {
         compare(KeyRules.refusal("present"), "That key is here already.");
     }
 
+    function test_a_key_that_ssh_does_not_find_is_told_of() {
+        const line = "IdentityFile ~/.ssh/work/mine";
+        const told = KeyRules.unfound(ssh("a", { setting: line }));
+        verify(told.includes("~/.ssh/config") && told.endsWith("\n" + line), told);
+        compare(KeyRules.unfound(ssh("a", { setting: "" })), "");
+        compare(KeyRules.unfound(undefined), "");
+        for (const problem of ["nofolder", "inuse", "reserved", "pubname", "slash", "leading", "control", "long"])
+            verify(KeyRules.refusal(problem) !== KeyRules.refusal("failed"), problem);
+    }
+
     function test_long_names_leave_room() {
         const long = "Anna " + "x".repeat(300) + " Lind";
         const evil = key("k", { name: long, address: long, others: Array(19).fill({ name: long, trusted: false }),

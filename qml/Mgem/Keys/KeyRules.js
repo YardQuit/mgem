@@ -156,6 +156,12 @@ const sshSecrets = {
     unsure: qsTr("The file beside it may be the secret part, and says so only when its password is changed.")
 };
 
+/** Returns what is to be said of a key that ssh does not find by itself, or nothing. */
+function unfound(key) {
+    return key?.setting ? qsTr("ssh does not find it by itself. For that, ~/.ssh/config needs the line:") + "\n"
+        + shown(key.setting) : "";
+}
+
 /** Returns what is told of an SSH key that is chosen. */
 function sshFacts(key, date) {
     const found = "known" in key, make = shown(key.make);
@@ -169,8 +175,7 @@ function sshFacts(key, date) {
             key.loaded ? qsTr("ssh-agent has it.") : ""].filter(part => part).join(" "),
         warnings(key),
         key.also?.length ? fill(qsTr("Its public part is also in %1."), key.also.map(brief).join(", ")) : "",
-        key.setting ? qsTr("ssh does not find it by itself. For that, ~/.ssh/config needs the line:") + "\n"
-            + shown(key.setting) : "",
+        unfound(key),
         found ? telling(key, date) : key.hosts.length ? fill(qsTr("Used for: %1."), key.hosts.map(brief).join(", ")) : ""
     ].filter(line => line !== "").join("\n");
 }
@@ -365,6 +370,14 @@ const problems = {
         "where keys are kept. Choose another name."),
     placeless: qsTr("There is no folder in memory to work in (XDG_RUNTIME_DIR). Begin a new session."),
     present: qsTr("That key is here already."),
+    nofolder: qsTr("That folder is not there any more."),
+    inuse: qsTr("There is a file of that name, or one that belongs to it. Choose another name."),
+    reserved: qsTr("ssh uses that name for something else. Choose another one."),
+    pubname: qsTr("A name that ends in .pub is that of a public part. Leave the ending out."),
+    slash: qsTr("A name has no \"/\". The folder is chosen with the buttons."),
+    leading: qsTr("A name does not begin with \".\" or \"-\"."),
+    control: qsTr("A name has only letters that can be seen."),
+    long: qsTr("That name is too long."),
     keyless: qsTr("There is no key in that file."),
     many: qsTr("There are too many keys in that file."),
     unimported: qsTr("It could not be taken in. A key without a name is not."),

@@ -1206,6 +1206,9 @@ For SSH keys:
 - A key that is in `~/.ssh` or a folder below it is here already, and "Take in" says under which name instead of
   making a copy. A file from elsewhere is copied into `~/.ssh`, under the name that is told before, and stays where
   it was.
+- "Take in" and "Make an SSH key..." show the name that the key's file would get, which can be changed, and the folder:
+  `~/.ssh` or one below it. A name that is in use, or that `ssh` or a public part needs, is refused. When `ssh` would
+  not find the key by itself, the line that `~/.ssh/config` needs is shown.
 - "Take in an SSH key from a file..." shows which key is in the file, read in a sandbox, and then asks for its
   password. When it has none, the window offers to give it one.
 - "Give it to ssh-agent" is there when the session has one. The agent of gpg asks for a password of its own, and keeps

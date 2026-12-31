@@ -13,6 +13,7 @@
 #   own_keys_window.sh ours       asking at once whether keys that came with a secret part are one's own
 #   own_keys_window.sh looks      pictures of that question and of the list, light and dark
 #   own_keys_window.sh moved      a key whose file is moved while the window is open
+#   own_keys_window.sh sshname    taking in and making under a name and into a folder that are chosen
 #   own_keys_window.sh ssh        making, copying, renewing and deleting an SSH key
 #   own_keys_window.sh sshtake    taking in one, and what is shown when gpg cannot be asked
 #   own_keys_window.sh close      closing the window while something is being done
@@ -246,6 +247,9 @@ ssh)
     there() { ls -A "$HOME/.ssh" 2> /dev/null | paste -sd,; }
     saved() { stat -c '%a %n' "$HOME"/*.key 2> /dev/null | sed "s|$HOME/||" | paste -sd,; }
     open_window; row 3; sleep 0.4; picture ssh-name; type "Kim at home" -k Return
+    sleep 1.2; picture ssh-file
+    check "the name of the file is asked before a key is made" "$(there)" ""
+    type -k Return
     soon "an SSH key is made" id_ed25519,id_ed25519.pub there
     sleep 1.2; picture ssh-offer; type -k Return; sleep 1; type -k Return
     soon "a backup is offered and saved" "600 kim-at-home-secret.key" saved
@@ -262,6 +266,25 @@ ssh)
     row 0; main; deed 5; main; sleep 0.4; picture ssh-delete; type "Kim at home" -k Return
     soon "the chosen key goes when its name is typed" 2 count
     check "and the other stays" "$(cut -d' ' -f3- "$HOME"/.ssh/*.pub)" "Kim at home $(date +%F)" ;;
+sshname)
+    new_ssh_key zzz Kim; mv "$HOME/.ssh/zzz" "$HOME/zzz.key"; rm -r "${HOME:?}/.ssh"; mkdir -p "$HOME/.ssh/work"
+    there() { (cd "$HOME/.ssh" && find . -type f | sort | paste -sd,); }
+    rename() { type -M ctrl -k a -m ctrl "$1" -k Return; sleep 1.2; }
+    folder() { at 131 349; sleep 0.3; }         # the button of the folder work, above the words
+    open_window; row 4; main; sleep 1; type "zzz" -k Return; sleep 1.5; main; sleep 0.8
+    rename config; picture sshname-refused
+    check "a name that ssh needs is refused, and nothing written" "$(there)" ""
+    folder; picture sshname-folder
+    rename mine
+    check "the key is taken in under the chosen name and into the chosen folder" "$(there)" \
+        "./work/mine,./work/mine.pub"
+    sleep 0.6; picture sshname-taken
+    # With one key there, the row to make one is the fifth.
+    row 4; type "Zed" -k Return; sleep 1.5; picture sshname-make
+    folder; rename made
+    soon "a key is made under the chosen name and into the chosen folder" \
+        "./work/made,./work/made.pub,./work/mine,./work/mine.pub" there
+    sleep 1.2; picture sshname-offer; type -k Escape; sleep 0.8; picture sshname-made ;;
 sshtake)
     new_ssh_key zzz Kim; new_ssh_key yyy Open ""
     mv "$HOME/.ssh/zzz" "$HOME/zzz.key"; mv "$HOME/.ssh/yyy" "$HOME/yyy.key"; rm -r "${HOME:?}/.ssh"
@@ -269,7 +292,7 @@ sshtake)
     open_window; row 4; main; sleep 1; type "zzz" -k Return; sleep 1.5; picture ssh-found
     check "what is in a file is shown, and not taken in" "$(titles) $(there)" "Keys "
     main; sleep 0.8; picture ssh-taking
-    check "it is asked about" "$(titles) $(there)" "Keys,Keys "
+    check "the name of the copy is asked first" "$(titles) $(there)" "Keys "
     type -k Return
     soon "with a yes and its password it is taken in" id_ed25519,id_ed25519.pub there
     sleep 0.6; picture ssh-taken
