@@ -194,12 +194,22 @@ func TestPeople(t *testing.T) {
 	}, "\n")
 	const shells = "# those there are\n/bin/sh\n/bin/bash\n/bin/zsh\n/usr/sbin/nologin\n"
 	got, err := accounts{known: known, shells: shells, limits: "# UID_MIN 5\nUID_MIN\t\t 1000\nUID_MAX 60000\n"}.people()
-	want := []account{{1000, "anna", "Anna Lindqvist"}, {1001, "erik", "Erik Lindqvist"}, {1002, "tricky", "Erik Lindqvist (2)"},
-		{1003, "erik2", "Erik Lindqvist (3)"}, {1007, "turn", "Eve txt[31m<b>"}}
+	want := []account{{1000, "anna", "Anna Lindqvist", "/bin/bash"}, {1001, "erik", "Erik Lindqvist", "/bin/zsh"},
+		{1002, "tricky", "Erik Lindqvist (2)", "/bin/sh"}, {1003, "erik2", "Erik Lindqvist (3)", "/bin/bash"}, {1007, "turn", "Eve txt[31m<b>", "/bin/bash"}}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("%q, %v", got, err)
 	}
 	if got, _ := (accounts{known: known, shells: shells, limits: "UID_MIN 1003\nUID_MAX 1003\n"}).people(); len(got) != 1 {
+		t.Errorf("%q", got)
+	}
+}
+
+// Only persons who could log in otherwise are named, also one without a full name.
+func TestUnlisted(t *testing.T) {
+	known := "root:x:0:0::/root:/opt/fish\nanna:x:1000:1000:Anna Lindqvist:/home/a:/bin/bash\nerik:x:1001:1001::/home/e:/opt/fish\n" +
+		"shut:x:1002:1002:Shut Out:/home/s:/usr/sbin/nologin\nempty:x:1003:1003::/home/m:\nnobody:x:65534:65534::/:/opt/fish\n"
+	want := []string{"erik cannot log in at MGEM's login screen until /etc/shells has this line: /opt/fish"}
+	if got := (accounts{known: known, shells: "/bin/sh\n/bin/bash\n"}).unlisted(); !slices.Equal(got, want) {
 		t.Errorf("%q", got)
 	}
 }
@@ -214,9 +224,9 @@ func TestPeopleAlike(t *testing.T) {
 		"bob.b": "", "Annal Berg": "Annal Berg", "Anna": "Anna", "Åsa": "Åsa", "Аnna Lindqvist": "Аnna Lindqvist (2)", "安娜": "安娜",
 	} {
 		got, _ := accounts{known: anna + strings.Replace(erik, "%", name, 1) + system, shells: "/bin/bash"}.people()
-		want := []account{{1000, "annal", "Anna Lindqvist"}}
+		want := []account{{1000, "annal", "Anna Lindqvist", "/bin/bash"}}
 		if listed != "" {
-			want = append(want, account{1001, "erik", listed})
+			want = append(want, account{1001, "erik", listed, "/bin/bash"})
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("%q: %q", name, got)
@@ -296,7 +306,7 @@ func testDesk(t *testing.T, answers ...string) (*desk, chan state, served) {
 		}
 	}()
 	t.Cleanup(func() { out.Close() })
-	d := &desk{people: []account{{1000, "anna", "Anna Lindqvist"}, {1001, "erik", "Erik Lindqvist"}},
+	d := &desk{people: []account{{1000, "anna", "Anna Lindqvist", ""}, {1001, "erik", "Erik Lindqvist", ""}},
 		sessions: []session{{id: "mgem", name: "MGEM", command: []string{"'x'"}}}, kept: filepath.Join(t.TempDir(), "last.json"),
 		greetd: greetd{s.path, make([]byte, maxMessage), step}, answer: make([]byte, maxLine), patience: 20 * step, out: json.NewEncoder(out)}
 	return d, shown, s

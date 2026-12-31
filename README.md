@@ -1240,8 +1240,9 @@ be switched on. `mgem-greeter` alone tells which one is in use.
 It lists people by their full names, which are in Users. Someone without a full name, or whose full
 name is a single word that looks like a login name on this computer, is not in the list: choose
 "Someone else..." and type the login name. Someone whose shell is not in `/etc/shells` cannot log
-in here. Login names are never shown. Escape or the arrow beside the name goes back to the list.
-Below are the desktops that are installed for Wayland, and Suspend, Restart and Shut down.
+in here; `mgem-greeter on` names them and the line to add. Login names are never shown. Escape or
+the arrow beside the name goes back to the list. Below are the desktops that are installed for
+Wayland, and Suspend, Restart and Shut down.
 
 A password that is wrong, an account that is locked and one that does not exist are told in the
 same words after four seconds. A check that takes longer than six can be given up with Cancel, and

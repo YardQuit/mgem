@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Command mgem-greeter-login logs a person in for the window of the login screen, by greetd, which asks
-// PAM and starts the session. Its argument is the folder where it keeps who was chosen last.
+// PAM and starts the session. Its argument is the folder where it keeps who was chosen last. With --shells it only
+// prints, for an administrator, who cannot log in for a shell that is not in /etc/shells.
 //
 // Whenever something changes it prints a line with a JSON object:
 //
@@ -57,8 +58,14 @@ const (
 
 func main() {
 	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: mgem-greeter-login FOLDER")
+		fmt.Fprintln(os.Stderr, "usage: mgem-greeter-login FOLDER | --shells")
 		os.Exit(2)
+	}
+	if os.Args[1] == "--shells" {
+		for _, line := range system().unlisted() {
+			fmt.Println(line)
+		}
+		return
 	}
 	if err := run(os.Stdin, os.Stdout, os.Args[1]); err != nil {
 		fmt.Fprintln(os.Stderr, err)

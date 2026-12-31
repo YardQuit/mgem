@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -24,6 +25,8 @@ const (
 	accountTime = 5 * time.Second
 	// longestName is how many letters of a full name are shown.
 	longestName = 60
+	// longestShell is the same for the path of a shell.
+	longestShell = 4096
 	// mostPeople is how many can be chosen. In a place with more, everyone types the login name.
 	mostPeople = 100
 )
@@ -33,6 +36,7 @@ type account struct {
 	uid uint32
 	// name is the login name, which stays in this program, and shown the full name.
 	name, shown string
+	shell       string
 }
 
 // accounts is what the system says of them.
@@ -54,31 +58,20 @@ func system() accounts {
 }
 
 // people returns the persons among the accounts, in the order of their numbers, by their full names. Who has none is
-// left out, and so is one whose full name is a single word that looks like a login name, since anyone can change the own
-// full name and nobody is to read a login name here. Two whose names look the same get a number.
+// left out, and so is one whose full name is a single word that looks like a login name, since anyone can change
+// the own full name and nobody is to read a login name here. Two whose names look the same get a number.
 func (a accounts) people() ([]account, error) {
-	least, most := a.limit("UID_MIN", 1000), a.limit("UID_MAX", 60000)
 	logins := map[string]bool{}
 	for line := range strings.Lines(a.known) {
 		login, _, _ := strings.Cut(line, ":")
 		logins[alike(login)] = true
 	}
 	var found []account
-	for line := range strings.Lines(a.known) {
-		parts := strings.Split(strings.TrimSuffix(line, "\n"), ":")
-		if len(parts) != 7 {
+	for _, one := range a.persons() {
+		if !a.listed(one.shell) || one.shown == "" || logins[alike(one.shown)] && !severalWords(one.shown) {
 			continue
 		}
-		uid, err := strconv.ParseUint(parts[2], 10, 32)
-		if err != nil || uid < least || uid > most || !a.logsIn(parts[6]) {
-			continue
-		}
-		full, _, _ := strings.Cut(parts[4], ",")
-		full = shown.Text(full, longestName, 1)
-		if full == "" || logins[alike(full)] && !severalWords(full) {
-			continue
-		}
-		found = append(found, account{uint32(uid), parts[0], full})
+		found = append(found, one)
 	}
 	slices.SortStableFunc(found, func(a, b account) int { return int(int64(a.uid) - int64(b.uid)) })
 	if len(found) > mostPeople {
@@ -93,6 +86,45 @@ func (a accounts) people() ([]account, error) {
 		taken[alike(found[at].shown)] = true
 	}
 	return found, a.err
+}
+
+// persons returns the accounts that have a number of a person and a shell to work in, as they stand.
+func (a accounts) persons() []account {
+	least, most := a.limit("UID_MIN", 1000), a.limit("UID_MAX", 60000)
+	var found []account
+	for line := range strings.Lines(a.known) {
+		parts := strings.Split(strings.TrimSuffix(line, "\n"), ":")
+		if len(parts) != 7 {
+			continue
+		}
+		uid, err := strconv.ParseUint(parts[2], 10, 32)
+		// Without a shell it is /bin/sh.
+		shell := cmp.Or(parts[6], "/bin/sh")
+		if err != nil || uid < least || uid > most || slices.Contains([]string{"nologin", "false"}, path.Base(shell)) {
+			continue
+		}
+		full, _, _ := strings.Cut(parts[4], ",")
+		found = append(found, account{uint32(uid), parts[0], shown.Text(full, longestName, 1), shell})
+	}
+	return found
+}
+
+// unlisted says for each person with a shell that is not in /etc/shells that the login screen does not let them in, and
+// what mends it. It is for an administrator and has login names, which the login screen never shows.
+func (a accounts) unlisted() []string {
+	var found []string
+	for _, one := range a.persons() {
+		if !a.listed(one.shell) {
+			found = append(found, fmt.Sprintf("%s cannot log in at MGEM's login screen until /etc/shells has this line: %s",
+				shown.Text(one.name, longestName, 1), shown.Text(one.shell, longestShell, 1)))
+		}
+	}
+	return found
+}
+
+// listed reports whether a shell is in /etc/shells.
+func (a accounts) listed(shell string) bool {
+	return slices.Contains(strings.Split(a.shells, "\n"), shell)
 }
 
 // limit returns a number of /etc/login.defs, or the usual one.
@@ -116,14 +148,6 @@ func severalWords(name string) bool {
 		}
 	}
 	return words > 1
-}
-
-// logsIn reports whether a shell is one to work in. An account without one has /bin/sh.
-func (a accounts) logsIn(shell string) bool {
-	if shell == "" {
-		shell = "/bin/sh"
-	}
-	return !slices.Contains([]string{"nologin", "false"}, path.Base(shell)) && slices.Contains(strings.Split(a.shells, "\n"), shell)
 }
 
 // keep writes down who and what was chosen, for the next time.

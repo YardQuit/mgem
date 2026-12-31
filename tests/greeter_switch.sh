@@ -25,7 +25,8 @@ cp -r /mgem/greeter /usr/share/mgem/greeter
 cp /mgem/greeter/mgem-greeter.service "$units/"
 cp /mgem/greeter/mgem-greeter.pam /usr/lib/pam.d/mgem-greeter
 mkdir -p /usr/share/wayland-sessions && touch /usr/share/wayland-sessions/mgem.desktop
-for file in /usr/bin/greetd /usr/bin/agreety /usr/libexec/mgem-greeter-login; do [ -e "$file" ] || touch "$file"; done
+cp /mgem/dist/helpers/mgem-greeter-login /usr/libexec/
+for file in /usr/bin/greetd /usr/bin/agreety; do [ -e "$file" ] || touch "$file"; done
 getent passwd greetd > /dev/null || useradd -r greetd
 
 systemctl --quiet enable gdm.service
@@ -38,6 +39,13 @@ check "the check leaves nothing in /" "$(ls -A / | grep -c -e socket -e hyprland
 check "on" "$code $(in_use) $(cat /etc/mgem/login-screen-before)" "0 mgem-greeter.service gdm.service"
 switch on
 check "a second time it keeps what was before" "$code $(cat /etc/mgem/login-screen-before)" "0 gdm.service"
+useradd -s /opt/fish erik; useradd -s /usr/sbin/nologin shut
+switch off; switch on
+check "on names who cannot log in for the shell, and goes on" "$code $(in_use) $(grep "cannot log in" <<< "$said")" \
+    "0 mgem-greeter.service erik cannot log in at MGEM's login screen until /etc/shells has this line: /opt/fish"
+echo /opt/fish >> /etc/shells
+switch on
+check "and nobody when the line is there" "$code $said" "0 MGEM's own login screen is in use already."
 switch off
 check "off goes back" "$code $(in_use) $(ls /etc/mgem)" "0 gdm.service "
 switch off

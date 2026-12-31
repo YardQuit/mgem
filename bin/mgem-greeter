@@ -38,6 +38,9 @@ settings_hold() {
     [ "$code" = 0 ] || { tail -n 3 <<< "$said" >&2; return 1; }
 }
 
+# An account whose shell is not in /etc/shells is refused at the login screen as a wrong password is, which tells nobody why.
+name_unlisted() { /usr/libexec/mgem-greeter-login --shells; }
+
 case "${1:-}" in
     "")
         now="$(in_use)"
@@ -49,11 +52,12 @@ case "${1:-}" in
     try)
         [ -n "${WAYLAND_DISPLAY:-}" ] || fail "This works on a desktop only"
         [ "$(id -u)" != 0 ] || fail "Try it as yourself, not as an administrator"
+        name_unlisted
         echo "Press Ctrl+C here to end it."
         MGEM_GREETER_TRY=1 exec "$files/start" ;;
     on)
         as_root on
-        [ "$(in_use)" != "$unit" ] || { echo "MGEM's own login screen is in use already."; exit 0; }
+        [ "$(in_use)" != "$unit" ] || { name_unlisted; echo "MGEM's own login screen is in use already."; exit 0; }
         for file in /usr/bin/greetd /usr/bin/agreety /usr/bin/quickshell "$hyprland" /usr/libexec/mgem-greeter-login \
             /usr/lib/pam.d/mgem-greeter "$units/$unit" "$files/start" "$files/window" "$files/greetd.toml"; do
             [ -e "$file" ] || fail "$file is missing, so nothing was changed"
@@ -63,6 +67,7 @@ case "${1:-}" in
             || compgen -G "/usr/local/share/wayland-sessions/*.desktop" > /dev/null \
             || fail "There is no desktop to log in to, so nothing was changed"
         settings_hold || fail "Hyprland does not take the settings of the login screen, so nothing was changed"
+        name_unlisted
         before="$(in_use)"
         mkdir -p "${noted%/*}" && printf '%s\n' "$before" > "$noted" \
             || fail "$noted cannot be written, so nothing was changed"
