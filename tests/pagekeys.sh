@@ -30,6 +30,16 @@ seen() {
 }
 screen() { grim -t ppm - | sha256sum; }
 differs() { [ "$2" != "$3" ] && echo "PASS $1" || { echo "FAIL $1: nothing moved"; failed=1; }; }
+# Waits for what is seen to be $2 again, as long as a caret that blinks in a box can keep it from being.
+comes_back() {
+    local now
+    for _ in $(seq 30); do
+        now=$(seen)
+        [ "$now" = "$2" ] && break
+        sleep 0.1
+    done
+    check "$1" "$now" "$2"
+}
 # Super is held as by a hand. The keyboard of "type" has Page Down and Page Up only when it is told of them,
 # also to be sent on.
 with_super() { wtype -s 200 -p Next -p Prior -P Super_L -M logo -s 60 "$@" -s 60 -m logo -p Super_L -s 300; }
@@ -65,7 +75,7 @@ control)
     # Once there and back, after which what was found is drawn the same each time.
     type e; sleep 0.8; down; up; found=$(seen)
     down; differs "it scrolls what a search found" "$found" "$(seen)"
-    up; check "and leaves the text in the box as it was" "$(seen)" "$found"
+    up; comes_back "and leaves the text in the box as it was" "$found"
     type -k Escape; sleep 0.3
     check "Escape ends the search" "$(windows)" 1
     type -k Escape; sleep 0.8
