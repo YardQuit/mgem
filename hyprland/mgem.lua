@@ -369,7 +369,9 @@ hl.on("layer.closed", function(layer)
     if layer.namespace ~= "mgem-sheet" then return end
     windows.when_free(function()
         local window = hl.get_active_window()
-        if window and not mgem.desktop_used then hl.dispatch(hl.dsp.focus({ window = window })) end
+        if window and not mgem.desktop_used and not mgem.hiding.let_go() then
+            hl.dispatch(hl.dsp.focus({ window = window }))
+        end
     end)
 end)
 

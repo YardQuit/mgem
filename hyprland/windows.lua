@@ -43,19 +43,37 @@ function windows.together(window)
     return window.group and window.group.members or { window }
 end
 
---- Calls a function as soon as a window can be given the keyboard, which is at once or when an open menu of the bar has
---- let go of it. Hyprland refuses it before that. When that takes half a second it is not called.
-function windows.when_free(run, tries)
-    for _, layer in ipairs(hl.get_layers()) do
-        if layer.keyboard_interactivity == 1 then
-            tries = tries or 50
-            if tries > 0 then
-                hl.timer(function() windows.when_free(run, tries - 1) end, { timeout = 10, type = "oneshot" })
+--- Takes the tags of a form from some windows. Returns what the form captures in each, as a list of lists.
+function windows.take_tags(list, form)
+    local found = {}
+    for _, window in ipairs(list) do
+        for _, tag in ipairs(window.tags or {}) do
+            local parts = { tag:match(form) }
+            if parts[1] then
+                table.insert(found, parts)
+                windows.untag(window, tag)
             end
-            return
         end
     end
-    run()
+    return found
+end
+
+--- Whether something that is no window has the keyboard alone, such as an open menu of the bar or the launcher.
+--- Hyprland then calls a window the active one all the same.
+function windows.keyboard_taken()
+    for _, layer in ipairs(hl.get_layers()) do
+        if layer.keyboard_interactivity == 1 then return true end
+    end
+    return false
+end
+
+--- Calls a function as soon as a window can be given the keyboard, which is at once or when an open menu of the bar has
+--- let go of it. Hyprland refuses it before that. After half a second the function is called all the same, for what it
+--- does besides.
+function windows.when_free(run, tries)
+    tries = tries or 50
+    if tries == 0 or not windows.keyboard_taken() then return run() end
+    hl.timer(function() windows.when_free(run, tries - 1) end, { timeout = 10, type = "oneshot" })
 end
 
 --- Keeps what a window has of the full screen, see fullscreen.lua, as it is until its program leaves it: together
@@ -84,17 +102,8 @@ end
 
 --- Returns that, a table with `internal` and `client`, and forgets it.
 function windows.take_before_whole(window)
-    local kept
-    for _, one in ipairs(windows.together(window)) do
-        for _, found in ipairs(one.tags or {}) do
-            local internal, client = found:match(whole_form)
-            if internal then
-                windows.untag(one, found)
-                kept = { internal = tonumber(internal), client = tonumber(client) }
-            end
-        end
-    end
-    return kept
+    local kept = windows.take_tags(windows.together(window), whole_form)[1]
+    return kept and { internal = tonumber(kept[1]), client = tonumber(kept[2]) }
 end
 
 --- Lets a window that fills the screen go back to its place. A program that is in full screen within its frame
@@ -154,34 +163,30 @@ end
 
 --- Returns the place that was kept, and forgets it.
 function windows.take_place(window)
-    for _, found in ipairs(window.tags or {}) do
-        local x, y, width, height = found:match(place_form)
-        if x then
-            windows.untag(window, found)
-            return { x = tonumber(x), y = tonumber(y), width = tonumber(width), height = tonumber(height) }
-        end
-    end
+    local kept = windows.take_tags({ window }, place_form)[1]
+    return kept and { x = tonumber(kept[1]), y = tonumber(kept[2]),
+        width = tonumber(kept[3]), height = tonumber(kept[4]) }
 end
 
 -- How a window was before it got an exact size: its place, and whether it was laid out. Kept in a tag, as its place is.
 local before_form = "^mgem%-before_(%a+)_(%-?%d+)_(%-?%d+)_(%d+)_(%d+)$"
 
 --- Returns how a window was before it got an exact size, a table with `laid` for one that was laid out, and `place`, or
---- nil. The second value is the tag that this is in.
+--- nil.
 function windows.before_size(window)
     for _, found in ipairs(window.tags or {}) do
         local how, x, y, width, height = found:match(before_form)
         if how then
             return { laid = how == "laid", place = { x = tonumber(x), y = tonumber(y), width = tonumber(width),
-                height = tonumber(height) } }, found
+                height = tonumber(height) } }
         end
     end
 end
 
 --- Returns the same, and forgets it.
 function windows.take_before_size(window)
-    local kept, tag = windows.before_size(window)
-    if tag then windows.untag(window, tag) end
+    local kept = windows.before_size(window)
+    windows.take_tags({ window }, before_form)
     return kept
 end
 

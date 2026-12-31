@@ -858,11 +858,12 @@ window. A key without Super, Alt or Ctrl goes to the window used before at once.
 
 "Hide this window" at the top of the menu, or Super+N, puts the window in use out of the way. Its program
 goes on, and the others in Strip and Grid close the gap. A stack is hidden as one, and a window with its
-dialogs. While windows are hidden the one behind in the sign is dotted, and the menu has them at the end,
-under "Hidden". Choose one there and it comes back to its workspace, place and size, or step on to it with
-Super+Tab, where they come last. "Show all hidden", or Super+Shift+N, has all of them back and leaves you
-where you are. In a grid a window comes back beside the one that took its room, which can divide the screen
-in another way than before.
+dialogs. Where the program has several windows on the workspace its dialogs stay, and a dialog that is
+hidden takes along the window that was used last. While windows are hidden the one behind in the sign is
+dotted, and the menu has them at the end, under "Hidden". Choose one there and it comes back to its
+workspace, place and size, or step on to it with Super+Tab, where they come last. "Show all hidden", or
+Super+Shift+N, has all of them back and leaves you where you are. In a grid a window comes back beside
+the one that took its room, which can divide the screen in another way than before.
 
 A hidden window also comes back when its program brings it to the front, as MGEM's own do. A new dialog of
 a hidden window opens on the workspace in use, so that no question waits unseen.

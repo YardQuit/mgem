@@ -42,16 +42,8 @@ local beside_form = "^mgem%-beside_(%a+)_(0x%x+)$"
 
 -- Returns those, as a list with `side` and `address`, and forgets them.
 local function take_beside(window)
-    local found = {}
-    for _, one in ipairs(windows.together(window)) do
-        for _, tag in ipairs(one.tags or {}) do
-            local side, address = tag:match(beside_form)
-            if side then
-                table.insert(found, { side = side, address = address })
-                windows.untag(one, tag)
-            end
-        end
-    end
+    local found = windows.take_tags(windows.together(window), beside_form)
+    for place, kept in ipairs(found) do found[place] = { side = kept[1], address = kept[2] } end
     return found
 end
 

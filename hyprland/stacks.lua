@@ -220,12 +220,7 @@ end
 --- Hyprland to leave the key to the program where there is no stack.
 function stacks.turn(forward)
     local window = hl.get_active_window()
-    local elsewhere = mgem.desktop_used
-    -- A menu or the launcher has the keyboard, though a window is still the active one.
-    for _, layer in ipairs(hl.get_layers()) do
-        elsewhere = elsewhere or layer.keyboard_interactivity == 1
-    end
-    if elsewhere or not shared(window) then return { pass_event = true } end
+    if mgem.desktop_used or windows.keyboard_taken() or not shared(window) then return { pass_event = true } end
     hl.dispatch(forward and hl.dsp.group.next({ window = window }) or hl.dsp.group.prev({ window = window }))
 end
 
