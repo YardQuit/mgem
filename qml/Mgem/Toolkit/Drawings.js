@@ -94,10 +94,14 @@ const drawings = new Map(Object.entries({
     "video-x-generic": '<rect x="2.5" y="5" width="19" height="14" rx="1.5"/><path d="M6 5v14M18 5v14M2.5 9.7H6M2.5 14.3H6M18 9.7h3.5M18 14.3h3.5" fill="none"/><path d="M10.3 9.5l4 2.5-4 2.5z" fill="@accent"/>',
     "x-office-presentation": '<path d="M12 16.5v2M8 21.5l4-3 4 3" fill="none"/><rect x="3.5" y="4.5" width="17" height="12" rx="1"/><path d="M2.5 4.5h19" fill="none"/><path d="M7 13.5v-3h2.5v3zM10.8 13.5v-5h2.5v5zM14.6 13.5V7.3h2.5v6.2z" fill="@accent"/>',
 
+    "applets-screenshooter": panel + '<path d="M7.5 9.5h9v5h-9z" fill="@accent" stroke="none"/>'
+        + '<path d="M6 10.5V8h2.5M15.5 8H18v2.5M18 13.5V16h-2.5M8.5 16H6v-2.5" fill="none"/>',
     "applications-other": folder + '<path d="M8.2 10h3v3h-3zM12.8 10h3v3h-3zM8.2 14.4h3v3h-3zM12.8 14.4h3v3h-3z"/>',
     "audio-volume-high": speaker + '<path d="M14.8 8.3a4.4 4.4 0 0 1 0 6M17.7 5.2a8.6 8.6 0 0 1 0 12.2" fill="none" stroke-width="1.8"/>',
     "audio-volume-low": speaker + '<path d="M14.8 8.3a4.4 4.4 0 0 1 0 6" fill="none" stroke-width="1.8"/>',
     "audio-volume-muted": speaker + '<path d="M15.2 8.6l5.4 5.4M20.6 8.6l-5.4 5.4" fill="none" stroke-width="1.8"/>',
+    "color-picker": '<g transform="translate(12.6 11.4) rotate(45)"><path d="M-2.2 0h4.4v7.6L0 11.2l-2.2-3.6z"/>'
+        + '<rect x="-2.7" y="-10.5" width="5.4" height="9" rx="2.7" fill="@accent"/><rect x="-4.4" y="-2.8" width="8.8" height="2.8" rx="1"/></g>',
     "drive-harddisk": boxes + '<rect x="5.2" y="11.6" width="7.1" height="3.4" rx=".7" fill="@accent"/><path d="M6.6 18.3h4.3" fill="none"/>',
     "drive-removable-media": boxes + '<path d="M7 11.3h3.5v2.2H7zM6 13.5h5.5V18q0 1.2-1.2 1.2H7.2Q6 19.2 6 18z" fill="@accent"/>',
     "media-flash": boxes + '<path d="M5.5 12.2q0-.9.9-.9h3.4l2.2 2.2v4.8q0 .9-.9.9H6.4q-.9 0-.9-.9z" fill="@accent"/><path d="M7.2 13v1.5M8.7 13v1.5" fill="none"/>',
@@ -156,6 +160,7 @@ const aliases = new Map(Object.entries({
     "folder-remote": "network-workgroup", "network-server": "network-workgroup",
     "bluetooth": "preferences-system-bluetooth", "preferences-bluetooth": "preferences-system-bluetooth",
     "mgem-bluetooth": "preferences-system-bluetooth", "mgem-firewall": "preferences-security-firewall",
+    "mgem-picker": "color-picker", "mgem-screenshot": "applets-screenshooter",
     "mgem-layout": "preferences-system-windows", "mgem-notices": "preferences-system-notifications",
     "mgem-ssh": "preferences-system-login", "mgem-users": "preferences-system-users",
     "preferences-desktop": "preferences-system", "preferences-desktop-cryptography": "dialog-password",
