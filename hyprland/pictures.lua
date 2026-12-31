@@ -49,7 +49,8 @@ end
 --- there, {left, top, width, height} in units, what is `around` it, {left, above, right, below}, how many pixels a unit
 --- has there, `scale`, and an `id` that stays while it is open. A window can lie partly outside its screen. `elsewhere`
 --- has the ids of the windows that are open and cannot be seen. `sizes` has the width and height of each screen in
---- pixels by its name, as one sees it when it is turned.
+--- pixels by its name, as one sees it when it is turned. `animated` is whether windows go to a new place by and by, in
+--- which case `place` is where one is going.
 function pictures.seen()
     local shut = ""
     for _, layer in ipairs(hl.get_layers()) do shut = closed[layer.namespace] or shut end
@@ -59,7 +60,7 @@ function pictures.seen()
         if window.mapped and not window.hidden and monitor and (window.pinned or workspace and workspace.visible) then
             found[#found + 1] = { window = window, layer = layer_of(window), order = order }
         elseif window.mapped then
-            elsewhere[#elsewhere + 1] = string.format("%q", window.address)
+            elsewhere[#elsewhere + 1] = string.format("%q", window.stable_id)
         end
     end
     -- Hyprland lists those further in front later.
@@ -72,7 +73,7 @@ function pictures.seen()
         local window = one.window
         local monitor = window.monitor
         told[#told + 1] = string.format('{"id": %q, "screen": %q, "scale": %.6f, "used": %s, '
-            .. '"place": [%.2f, %.2f, %.2f, %.2f], "around": [%.2f, %.2f, %.2f, %.2f]}', window.address, monitor.name,
+            .. '"place": [%.2f, %.2f, %.2f, %.2f], "around": [%.2f, %.2f, %.2f, %.2f]}', window.stable_id, monitor.name,
             monitor.scale, window == used, window.at.x - monitor.x, window.at.y - monitor.y, window.size.x,
             window.size.y, around(window))
     end
@@ -83,9 +84,9 @@ function pictures.seen()
         sizes[#sizes + 1] = string.format("%q: [%d, %d]", monitor.name, width, height)
     end
     local screen = hl.get_active_monitor()
-    return string.format('{"closed": "%s", "screen": %q, "windows": [%s], "elsewhere": [%s], "sizes": {%s}}', shut,
-        screen and screen.name or "", table.concat(told, ", "), table.concat(elsewhere, ", "),
-        table.concat(sizes, ", "))
+    return string.format('{"closed": "%s", "screen": %q, "windows": [%s], "elsewhere": [%s], "sizes": {%s}, '
+        .. '"animated": %s}', shut, screen and screen.name or "", table.concat(told, ", "),
+        table.concat(elsewhere, ", "), table.concat(sizes, ", "), hl.get_config("animations.enabled") == true)
 end
 
 return pictures

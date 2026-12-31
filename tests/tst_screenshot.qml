@@ -66,10 +66,13 @@ Item {
 
         // A recording finds its part again by the window, so the two have to agree at every scale.
         function test_around() {
-            compare(Parts.around(page.windows[2], true, 1), [1, 29, 1, 18]);
-            compare(Parts.around(page.windows[2], false, 1.25), [0, 0, 0, 0]);
+            compare(Parts.around(page.windows[2], true, 1, page.size), [1, 29, 1, 18, 0, 0]);
+            compare(Parts.around(page.windows[2], false, 1.25, page.size), [0, 0, 0, 0, 0, 0]);
+            // One that hangs over the left and the upper edge.
+            const over = Object.assign({}, page.windows[2], { place: [-30, 9, 400, 200] });
+            compare(Parts.around(over, true, 1, page.size), [1, 29, 1, 18, 31, 20]);
             for (const ratio of [1, 1.25, 1.5, 1.6, 2]) {
-                const window = page.windows[2], [left, above, right, below] = Parts.around(window, true, ratio);
+                const window = page.windows[2], [left, above, right, below] = Parts.around(window, true, ratio, [4000, 4000]);
                 const own = Parts.ofWindow(window, false, ratio, [4000, 4000]);
                 compare(Parts.ofWindow(window, true, ratio, [4000, 4000]),
                     [own[0] - left, own[1] - above, own[2] + left + right, own[3] + above + below], ratio);

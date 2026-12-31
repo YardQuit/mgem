@@ -44,11 +44,13 @@ function ofWindow(window, framed, ratio, size) {
 }
 
 /**
- * Returns the same as [left, above, right, below], how many pixels the part of a window has outside of the window. With
- * that one can find it again when the window has moved.
+ * Returns by what one finds the part of a window again when the window has moved, in pixels: [left, above, right, below],
+ * how much of what is around the window belongs to it, and [x, y], where in all that the part begins. That is not 0 when
+ * the edge of the screen cuts it.
  */
-function around(window, framed, ratio) {
-    return edges(window, framed, ratio).around;
+function around(window, framed, ratio, size) {
+    const { own, around } = edges(window, framed, ratio), part = ofWindow(window, framed, ratio, size);
+    return around.concat(part[0] - own[0] + around[0], part[1] - own[1] + around[1]);
 }
 
 /** Returns the window in front at a place on a screen, or null. Those that can be seen are listed from the front. */

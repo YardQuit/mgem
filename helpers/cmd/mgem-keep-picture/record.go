@@ -23,6 +23,9 @@ const (
 	// apart is how far two answers of Hyprland can lie apart. In less than that nobody locks the screen and
 	// opens it again.
 	apart = time.Second
+	// settles is for how long a window has to be at one place, where windows move there by and by: Hyprland says
+	// at once where it is going, and not where it is.
+	settles = time.Second
 )
 
 // Where a recording ends by itself. A test shortens these.
@@ -64,6 +67,8 @@ type recorder struct {
 	// screen may have been something else when the one that was asked for was taken.
 	last  view
 	again bool
+	// moved is when the window was last seen to have another place.
+	moved time.Time
 	// length is how long it is, without the time in which it stood still, and still since when that is.
 	length time.Duration
 	still  time.Time
@@ -85,6 +90,8 @@ func (r *recorder) run() (string, error) {
 	r.pixels = make([]uint32, r.subject.part.Dx()*r.subject.part.Dy())
 	r.still = time.Now()
 	r.again = true
+	// It was there when it was chosen.
+	r.last = view{frame: r.subject.part, seen: r.subject.part}
 	for next := time.Now(); ; next = later(next.Add(between), time.Now()) {
 		time.Sleep(time.Until(next))
 		if why, ended := r.look(); ended {
@@ -173,7 +180,10 @@ func (r *recorder) look() (string, bool) {
 	if now.open {
 		r.still = now.at
 	}
-	if !now.open || !r.last.open || now.frame != r.last.frame || now.seen != r.last.seen || now.at.Sub(r.last.at) > apart {
+	if now.frame != r.last.frame || now.seen != r.last.seen {
+		r.moved, r.again = now.at, true
+	}
+	if !now.open || !r.last.open || now.at.Sub(r.last.at) > apart || found.Animated && now.at.Sub(r.moved) < settles {
 		r.again = true
 	}
 	r.last = now

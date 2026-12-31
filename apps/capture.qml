@@ -76,7 +76,7 @@ ShellRoot {
             return;
         if (recording) {
             const around = window ? [window.id].concat(Parts.around(window, settings.values.screenshotFrame,
-                screen.devicePixelRatio)) : [];
+                screen.devicePixelRatio, screen.size)) : [];
             chosen.setText([screen.size.join(","), part.join(","), CaptureFolder.path, screen.screen.name,
                 settings.values.recordPointer ? "yes" : "no", around.join(",")].join("\n") + "\n");
             Qt.quit();

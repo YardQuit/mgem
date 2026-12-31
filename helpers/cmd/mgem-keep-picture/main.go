@@ -19,8 +19,9 @@
 // links lead. Any other file stays, and the picture is a new one. FILE can be gone or empty.
 //
 // A recording is of PART of the screen with the name SCREEN, with the pointer in it when POINTER is "yes".
-// WINDOW is empty, or "id,left,above,right,below" for a window that is followed: its id, as pictures.seen
-// in hyprland/pictures.lua has it, and how much of what is around it belongs to PART. It ends when the
+// WINDOW is empty, or "id,left,above,right,below,x,y" for a window that is followed: its id, as pictures.seen
+// in hyprland/pictures.lua has it, how much of what is around it belongs to PART, and where in all that PART
+// begins, which is 0,0 unless the edge of the screen cuts it. It ends when the
 // button in the menu bar is pressed, when there is a file mgem-recording.stop in $XDG_RUNTIME_DIR, or by
 // itself, and stands still for as long as the bar does not show it or a password is asked for.
 //

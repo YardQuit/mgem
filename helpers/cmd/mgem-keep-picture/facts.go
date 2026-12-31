@@ -28,6 +28,8 @@ type facts struct {
 	Elsewhere []string
 	// Sizes has the width and height of each screen in pixels, as one sees it.
 	Sizes map[string][2]int
+	// Animated is whether windows go to a new place by and by.
+	Animated bool
 }
 
 // window is one that can be seen: where it is on its screen, in units, and how many pixels a unit has.
@@ -89,10 +91,9 @@ type subject struct {
 	// at the left, above, at the right and below.
 	window string
 	around [4]int
-	// off is where the part began on the window with what is around it, which can hang over the edge of
-	// the screen. It is known once the window was found.
-	off   image.Point
-	found bool
+	// off is where the part begins on the window with what is around it, which can hang over the edge of
+	// the screen.
+	off image.Point
 }
 
 var (
@@ -100,7 +101,7 @@ var (
 	errAway   = errors.New("the window cannot be seen")
 )
 
-// parseSubject reads the size of a screen, a part of it, and "id,left,above,right,below" for a window or an
+// parseSubject reads the size of a screen, a part of it, and "id,left,above,right,below,x,y" for a window or an
 // empty text for none.
 func parseSubject(screen, size, part, window string) (subject, error) {
 	s := subject{screen: screen}
@@ -118,7 +119,8 @@ func parseSubject(screen, size, part, window string) (subject, error) {
 	if window != "" {
 		id, around, _ := strings.Cut(window, ",")
 		a := &s.around
-		if n, _ := fmt.Sscanf(around, "%d,%d,%d,%d", &a[0], &a[1], &a[2], &a[3]); id == "" || n != 4 {
+		n, _ := fmt.Sscanf(around, "%d,%d,%d,%d,%d,%d", &a[0], &a[1], &a[2], &a[3], &s.off.X, &s.off.Y)
+		if id == "" || n != 6 {
 			return s, fmt.Errorf("%q is no window", window)
 		}
 		s.window = id
@@ -147,9 +149,6 @@ func (s *subject) where(now facts) (frame, seen image.Rectangle, err error) {
 	x, y, width, height := one.Place[0], one.Place[1], one.Place[2], one.Place[3]
 	box := image.Rect(pixels(x)-s.around[0], pixels(y)-s.around[1],
 		pixels(x+width)+s.around[2], pixels(y+height)+s.around[3])
-	if !s.found {
-		s.off, s.found = s.part.Min.Sub(box.Min), true
-	}
 	corner := box.Min.Add(s.off)
 	frame = image.Rectangle{Min: corner, Max: corner.Add(s.part.Size())}
 	return frame, frame.Intersect(box).Intersect(image.Rectangle{Max: s.size}), nil

@@ -30,6 +30,9 @@ type madeUp struct {
 	taken step
 	fails error
 	said  []string
+	// size is that of its pictures, when it is not the right one, and slow how long one takes.
+	size image.Point
+	slow time.Duration
 }
 
 type step struct {
@@ -49,11 +52,17 @@ func (m *madeUp) Next(time.Time) (bool, error) {
 	if m.fails != nil && m.asked >= len(m.steps) {
 		return false, m.fails
 	}
+	time.Sleep(m.slow)
 	m.taken = m.now()
 	return true, nil
 }
-func (m *madeUp) Again() error      { return nil }
-func (m *madeUp) Size() image.Point { return image.Pt(40, 30) }
+func (m *madeUp) Again() error { return nil }
+func (m *madeUp) Size() image.Point {
+	if m.size != (image.Point{}) {
+		return m.size
+	}
+	return image.Pt(40, 30)
+}
 func (m *madeUp) Read(part image.Rectangle, out []uint32, stride int) {
 	if !part.In(image.Rect(0, 0, 40, 30)) || part.Empty() {
 		m.t.Errorf("%v is read, which is not on the screen", part)
@@ -134,6 +143,22 @@ func TestNothingOfWhatIsHidden(t *testing.T) {
 	}
 }
 
+// In a second somebody can have locked the screen and opened it again.
+func TestAnswersFarApart(t *testing.T) {
+	fine := step{colour: 1}
+	m := &madeUp{t: t, steps: []step{fine, fine, fine, fine}, slow: apart + 50*time.Millisecond}
+	if pictures, why, err := m.record(subject{}); pictures != nil || why != "" || err != nil {
+		t.Error(len(pictures), why, err)
+	}
+}
+
+func TestPicturesOfAnotherShape(t *testing.T) {
+	m := &madeUp{t: t, steps: []step{{}, {}, {}, {}}, size: image.Pt(30, 20)}
+	if pictures, _, err := m.record(subject{}); pictures != nil || !errors.Is(err, errShape) {
+		t.Error(len(pictures), err)
+	}
+}
+
 func TestStandsStill(t *testing.T) {
 	fine, asking := step{colour: 1}, step{facts: facts{Closed: "password"}}
 	m := &madeUp{t: t, steps: []step{fine, fine, asking, asking, asking, asking, asking, asking, fine, fine}}
@@ -193,7 +218,8 @@ func TestFollowsAWindow(t *testing.T) {
 	at := func(x, y, width, height float64) facts {
 		return facts{Windows: []window{{ID: "0x1", Screen: "ONE", Scale: 1.25, Place: [4]float64{x, y, width, height}}}}
 	}
-	s := subject{screen: "ONE", size: image.Pt(40, 30), part: image.Rect(0, 4, 9, 19), window: "0x1", around: [4]int{1, 1, 1, 1}}
+	s := subject{screen: "ONE", size: image.Pt(40, 30), part: image.Rect(0, 4, 9, 19), window: "0x1", around: [4]int{1, 1, 1, 1},
+		off: image.Pt(6, 0)}
 	for _, one := range []struct {
 		name        string
 		facts       facts
@@ -238,6 +264,31 @@ func TestWindowInPictures(t *testing.T) {
 	if found := colours(pictures, 2, 5); !slices.Equal(found, []uint32{its}) {
 		t.Errorf("smaller: %x", found)
 	}
+	// Where windows move by and by, what is told is where one is going, and it is beside that for a while.
+	going := at(12)
+	going.Animated = true
+	for name, first := range map[string]step{"it goes there": fine, "it comes back": {other, facts{Elsewhere: []string{"0x1"}}, false},
+		"it went before the first look": {other, going, false}} {
+		steps := []step{first, first, first}
+		there := at(13)
+		there.Animated = true
+		steps = append(steps, slices.Repeat([]step{{other, there, false}}, 6)...)
+		steps = append(steps, slices.Repeat([]step{{its, there, false}}, 24)...)
+		pictures, _, _ = (&madeUp{t: t, steps: steps}).record(what)
+		if found := colours(pictures, 5, 5); !slices.Equal(found, []uint32{its}) {
+			t.Errorf("%s: %x", name, found)
+		}
+	}
+	// It has moved since it was chosen, and its part begins inside of it, as the edge of the screen cut it.
+	cut := what
+	cut.off = image.Pt(3, 0)
+	pictures, _, _ = (&madeUp{t: t, steps: slices.Repeat([]step{{its, at(4), false}}, 5)}).record(cut)
+	if at := colours(pictures, 6, 5); !slices.Equal(at, []uint32{its}) {
+		t.Errorf("moved since: %x", at)
+	}
+	if at := colours(pictures, 7, 5); !slices.Equal(at, []uint32{0}) {
+		t.Errorf("moved since, beside it: %x", at)
+	}
 	_, why, _ := (&madeUp{t: t, steps: []step{fine, fine, {its, facts{}, false}}}).record(what)
 	if why != "The window was closed" {
 		t.Error(why)
@@ -275,12 +326,12 @@ func TestReadFacts(t *testing.T) {
 }
 
 func TestParseSubject(t *testing.T) {
-	what, err := parseSubject("ONE", "40,30", "1,2,3,4", "0x55aa,1,29,1,18")
-	if err != nil || what.window != "0x55aa" || what.around != [4]int{1, 29, 1, 18} || what.part != image.Rect(1, 2, 4, 6) {
+	what, err := parseSubject("ONE", "40,30", "1,2,3,4", "0x55aa,1,29,1,18,31,20")
+	if err != nil || what.window != "0x55aa" || what.around != [4]int{1, 29, 1, 18} || what.part != image.Rect(1, 2, 4, 6) || what.off != image.Pt(31, 20) {
 		t.Error(what, err)
 	}
 	for _, wrong := range [][3]string{{"40", "1,2,3,4", ""}, {"40,30", "1,2,3", ""}, {"40,30", "30,2,30,4", ""},
-		{"40,30", "1,2,3,4", "0x1"}, {"40,30", "1,2,3,4", ",1,2,3,4"}, {"40,30", "1,2,3,4", "0x1,1,2,3"}} {
+		{"40,30", "1,2,3,4", "0x1"}, {"40,30", "1,2,3,4", ",1,2,3,4,5,6"}, {"40,30", "1,2,3,4", "0x1,1,2,3,4"}} {
 		if _, err := parseSubject("ONE", wrong[0], wrong[1], wrong[2]); err == nil {
 			t.Error("taken:", wrong)
 		}
