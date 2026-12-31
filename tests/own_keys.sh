@@ -345,9 +345,11 @@ files)
     # A secret part alone, and the folder of gpg by another way.
     printf '\xc7\x06\x04aaaaa' > "$keys/part"; ln -s "$GNUPGHOME" "$out/linked"
     cp "$keys/binary" "$keys/unreadable"; chmod 000 "$keys/unreadable"
+    mkdir -p "$HOME/.gnupg"; echo mine > "$HOME/.gnupg/notes"
+    mkdir -p "$HOME/.gnupg"; echo mine > "$HOME/.gnupg/notes"
     echo mine > "$GNUPGHOME/notes"; echo "Host x" > "$HOME/.ssh/config"
     precious=("$keys"/{armoured,binary,subkeys,behind,newer,part,old,wide,ssh,first,putty,age,agent,unreadable} \
-        "$GNUPGHOME/notes" "$out/linked/notes" "$HOME/.ssh/config")
+        "$GNUPGHOME/notes" "$out/linked/notes" "$HOME/.gnupg/notes" "$HOME/.ssh/config")
     contents() { chmod 600 "$keys/unreadable"; md5sum "${precious[@]}" | md5sum; chmod 000 "$keys/unreadable"; }
     before="$(contents)"
     for what in export backup revocation; do

@@ -327,6 +327,21 @@ change)
     mv "$HOME/pinentry.py" "$HOME/pinentry"
     new_ssh_key '<b>odd' Odd; words cancel; act password '<b>odd' > /dev/null
     check "no marks reach the window for the password" "$(grep -c '[<>]' "$HOME/asked") $(asked)" "0 1"
+    check "what has changed since it was read is not written over" "$(python3 -I -B - "$scripts/Keys" "$S/k" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import keeping
+with open(sys.argv[2], "rb") as file:
+    was = file.read()
+try:
+    keeping.rewrite(sys.argv[2], b"over", was + b"other")
+    print("written")
+except keeping.Refused as refused:
+    print(refused)
+with open(sys.argv[2], "rb") as file:
+    print(file.read() == was)
+PY
+)" "$(printf 'changed\nTrue')"
     # A new one in place of an old one.
     before="$(sum k)"; words "new word"; day="$(date +%F)"
     check "a new key is made beside the old one" \

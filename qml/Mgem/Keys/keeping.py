@@ -80,6 +80,8 @@ UNSEEN = "\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0"
 # Where the keys are. Nothing in these folders or below them is written over by a file that is saved.
 GNUPG_HOME = os.environ.get("GNUPGHOME") or os.path.expanduser("~/.gnupg")
 SSH_FOLDER = os.path.expanduser("~/.ssh")
+# The usual folder of gpg holds keys also while another one is in use.
+KEY_FOLDERS = (GNUPG_HOME, os.path.expanduser("~/.gnupg"), SSH_FOLDER)
 # What a file with a secret key has when it is text: PEM, OpenSSH and SSH 1, OpenPGP in armour, also that of PGP 2,
 # ssh.com, PuTTY, age and the files of gpg-agent.
 PRECIOUS = re.compile(rb"-{4,5} ?BEGIN [A-Z0-9 ]*(?:PRIVATE|SECRET) KEY|SSH PRIVATE KEY FILE|PuTTY-User-Key-File|"
@@ -295,7 +297,7 @@ def precious(path):
     """Returns whether the file at a place is one that is never written over: one in a folder with keys, one with a
     secret key, or one that cannot be read, as that can be anything."""
     folder = os.path.realpath(os.path.dirname(path))
-    if any(os.path.commonpath([root, folder]) == root for root in map(os.path.realpath, (GNUPG_HOME, SSH_FOLDER))):
+    if any(os.path.commonpath([root, folder]) == root for root in map(os.path.realpath, KEY_FOLDERS)):
         return True
     try:
         there = read(path)
@@ -325,9 +327,14 @@ def save(path, data, replace, secret=True):
     put(path, data, secret, replace, lambda: vacant(path, replace))
 
 
-def rewrite(path, data):
-    """Puts a secret key in the place of its own file, whole or not at all. Nothing else may be written by this."""
-    put(path, data, True, True, lambda: None)
+def rewrite(path, data, was):
+    """Puts a secret key in the place of its own file, whole or not at all, if that file still has the bytes "was".
+    Nothing else may be written by this."""
+    def unchanged():
+        if read(path) != was:
+            raise Refused("changed")
+
+    put(path, data, True, True, unchanged)
 
 
 def put(path, data, secret, replace, look):

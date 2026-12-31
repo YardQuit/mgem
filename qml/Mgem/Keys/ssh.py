@@ -426,7 +426,7 @@ def password(id):
     data = locked_with(written, new, found.blob)
     if not reached(pair.name) or os.path.realpath(pair.path) != path or kept(path) != pair.data:
         raise Refused("changed")
-    rewrite(path, data)
+    rewrite(path, data, pair.data)
     return {}
 
 
