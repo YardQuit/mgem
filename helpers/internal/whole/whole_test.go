@@ -9,8 +9,28 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 )
+
+func TestRead(t *testing.T) {
+	folder := t.TempDir()
+	at := func(name string) string { return filepath.Join(folder, name) }
+	os.WriteFile(at("file"), []byte("1234"), 0o600)
+	os.Symlink(at("file"), at("link"))
+	syscall.Mkfifo(at("pipe"), 0o600)
+	if data, err := Read(at("file"), 4); string(data) != "1234" || err != nil {
+		t.Errorf("%q, %v", data, err)
+	}
+	for _, name := range []string{"link", "pipe", ".", "none"} {
+		if data, err := Read(at(name), 4); err == nil {
+			t.Errorf("%s: %q", name, data)
+		}
+	}
+	if data, err := Read(at("file"), 3); err == nil || data != nil {
+		t.Errorf("one that is too large: %q, %v", data, err)
+	}
+}
 
 func TestWrite(t *testing.T) {
 	folder := t.TempDir()

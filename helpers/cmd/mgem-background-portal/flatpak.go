@@ -5,14 +5,14 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"unicode/utf8"
+
+	"mgem/helpers/internal/whole"
 )
 
 // maxInfo is how large a .flatpak-info may be. Those of Flatpak are a few thousand bytes.
@@ -30,9 +30,8 @@ func program(w window) (string, error) {
 		return "", errors.New("its process is not known")
 	}
 	root := filepath.Join(processes, strconv.Itoa(w.Pid), "root")
-	// What is in the sandbox is not to be trusted. A link is not followed, which would lead into
-	// the person's own files, and a pipe is not waited for.
-	file, err := os.OpenFile(root+"/.flatpak-info", os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	// What is in the sandbox is not to be trusted. A link there would lead into the person's own files.
+	text, err := whole.Read(root+"/.flatpak-info", maxInfo)
 	if errors.Is(err, fs.ErrNotExist) {
 		// No sandbox, unless the process is gone, which leaves nothing to tell by.
 		if _, err := os.Stat(root); err != nil {
@@ -47,17 +46,6 @@ func program(w window) (string, error) {
 	}
 	if err != nil {
 		return "", err
-	}
-	defer file.Close()
-	if about, err := file.Stat(); err != nil || !about.Mode().IsRegular() {
-		return "", errors.Join(errors.New(".flatpak-info is no file"), err)
-	}
-	text, err := io.ReadAll(io.LimitReader(file, maxInfo+1))
-	if err != nil {
-		return "", err
-	}
-	if len(text) > maxInfo {
-		return "", errors.New(".flatpak-info is too large")
 	}
 	name, runtime := nameIn(string(text))
 	if name == "" && runtime {

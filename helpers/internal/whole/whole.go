@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Package whole writes files so that they are there whole or not at all.
+// Package whole writes files so that they are there whole or not at all, and reads small ones whole.
 package whole
 
 import (
@@ -15,6 +15,27 @@ import (
 	"syscall"
 	"unsafe"
 )
+
+// Read returns what is in a file of at most this many bytes, for one that somebody else can have put there. A link is not
+// followed, which could lead anywhere, and a pipe is not waited for.
+func Read(path string, most int) ([]byte, error) {
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	if about, err := file.Stat(); err != nil || !about.Mode().IsRegular() {
+		return nil, errors.Join(errors.New(path+" is no file"), err)
+	}
+	data, err := io.ReadAll(io.LimitReader(file, int64(most)+1))
+	if err == nil && len(data) > most {
+		err = errors.New(path + " is too large")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return data, nil
+}
 
 // Write puts a file with this mode in the place of the one at path, once all of it is on the
 // disk. A link there is replaced, and what it points to is left as it is.

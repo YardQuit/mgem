@@ -6,12 +6,10 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
 	"mgem/helpers/internal/shown"
@@ -52,20 +50,12 @@ type kept struct {
 // only when they are on this bus. Without a file the list is empty, and so it is with an error.
 func (s *store) load(bus string, now time.Time) error {
 	s.list = nil
-	file, err := os.OpenFile(s.path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	data, err := whole.Read(s.path, maxFile)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	if err != nil {
-		return errDamaged
-	}
-	defer file.Close()
-	if facts, err := file.Stat(); err != nil || !facts.Mode().IsRegular() {
-		return errDamaged
-	}
-	data, err := io.ReadAll(io.LimitReader(file, maxFile+1))
 	var found kept
-	if err != nil || len(data) > maxFile || json.Unmarshal(data, &found) != nil {
+	if err != nil || json.Unmarshal(data, &found) != nil {
 		return errDamaged
 	}
 	s.last = found.Last

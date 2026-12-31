@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -327,6 +328,34 @@ func TestDesk(t *testing.T) {
 	d.begin()
 	if got := <-shown; got.Person != 0 {
 		t.Errorf("after a damaged file: %+v", got)
+	}
+}
+
+// Whatever lies where the last choice is kept, the login screen comes.
+func TestOddLastChoice(t *testing.T) {
+	d, shown, _ := testDesk(t)
+	other := filepath.Join(t.TempDir(), "other")
+	os.WriteFile(other, []byte(`{"person":1001}`), 0o600)
+	for name, put := range map[string]func() error{
+		"a pipe": func() error { return syscall.Mkfifo(d.kept, 0o600) }, "a folder": func() error { return os.Mkdir(d.kept, 0o700) },
+		"a link": func() error { return os.Symlink(other, d.kept) }, "a device": func() error { return os.Symlink("/dev/zero", d.kept) },
+		"a large file": func() error {
+			return os.WriteFile(d.kept, []byte(`{"person":1001}`+strings.Repeat(" ", maxKept)), 0o600)
+		},
+	} {
+		if err := put(); err != nil {
+			t.Fatal(err)
+		}
+		go d.begin()
+		select {
+		case got := <-shown:
+			if got.Person != 0 || len(got.People) != 2 {
+				t.Errorf("%s: %+v", name, got)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("it waits for", name)
+		}
+		os.Remove(d.kept)
 	}
 }
 

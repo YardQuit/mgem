@@ -34,10 +34,14 @@ import (
 
 	"mgem/helpers/internal/lines"
 	"mgem/helpers/internal/typed"
+	"mgem/helpers/internal/whole"
 )
 
 // maxLine is how long a line of the input may be. A letter takes up to six bytes in JSON.
 const maxLine = 16 << 10
+
+// maxKept is how large the file with the last choice may be.
+const maxKept = 4 << 10
 
 func main() {
 	if len(os.Args) != 2 {
@@ -115,7 +119,15 @@ type last struct {
 func (d *desk) begin() {
 	d.state = state{People: []choice{}, Sessions: []choice{}}
 	var before last
-	if data, err := os.ReadFile(d.kept); err == nil && json.Unmarshal(data, &before) != nil {
+	// Whatever is there, the login screen comes.
+	data, err := whole.Read(d.kept, maxKept)
+	if err == nil {
+		err = json.Unmarshal(data, &before)
+	}
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			fmt.Fprintln(os.Stderr, "The last choice is not known:", err)
+		}
 		before = last{}
 	}
 	for at, one := range d.people {
