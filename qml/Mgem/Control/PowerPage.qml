@@ -16,7 +16,7 @@ Page {
     readonly property var profiles: power.profiles ?? []
 
     /*! Which times are shown, "mains" or "battery". At first those in use. */
-    property string source: battery && power.onBattery ? "battery" : "mains"
+    property string source: battery && power.unplugged ? "battery" : "mains"
 
     /*! Another profile was asked for. */
     signal profileAsked(name: string)

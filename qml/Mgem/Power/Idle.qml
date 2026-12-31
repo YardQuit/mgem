@@ -17,7 +17,7 @@ Scope {
 
     /*! The settings, as Look.settings returns them. */
     required property var values
-    property bool onBattery: false
+    property bool unplugged: false
     /*!
         Whether the computer stays awake though nobody uses it: the screens stay lit, and it
         neither locks nor sleeps by itself. The lid, the power button and Lock screen work as before.
@@ -54,7 +54,7 @@ Scope {
     /*! The screen could not be locked. */
     signal lockFailed
 
-    readonly property string source: onBattery ? "battery" : "mains"
+    readonly property string source: unplugged ? "battery" : "mains"
     // Tests cannot wait for minutes.
     readonly property real minute: Number(Quickshell.env("MGEM_MINUTE")) || 60
     property bool counting: true

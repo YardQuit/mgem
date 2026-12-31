@@ -11,7 +11,8 @@ Scope {
     /*! Whether the profiles are wanted. The service for them is not asked before. */
     property bool whole: false
 
-    readonly property bool onBattery: UPower.onBattery
+    /*! Whether it runs on its battery. A name that begins with "on" is taken for that of a handler. */
+    readonly property bool unplugged: UPower.onBattery
     /*!
         The battery of a laptop, or null: its charge in \c percent, whether it is \c charging,
         and the \c seconds until it is full or empty, 0 while that is not known.

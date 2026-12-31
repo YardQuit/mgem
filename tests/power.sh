@@ -6,7 +6,7 @@
 # "power.sh back" that nobody who is back before the lock sees the session, "power.sh unlocked" the same when it fails,
 # "power.sh through" that nothing gets through the black, "power.sh underway" what else can happen before the lock,
 # "power.sh anew" a mgem-shell that starts again then, "power.sh broken" a lock that cannot even be started,
-# "power.sh awake" the switch to stay awake, "power.sh reload" that nothing is missed while mgem-shell
+# "power.sh battery" that the times for the battery hold without the plug, "power.sh awake" the switch to stay awake, "power.sh reload" that nothing is missed while mgem-shell
 # starts again, "power.sh lost" the same when it does not, "power.sh asleep" that it is locked before the computer sleeps by itself. A minute lasts
 # a second here, and systemctl, busctl, gdbus and systemd-inhibit are stand-ins: nothing goes to sleep. Runs
 # inside a session on a screen of 1280 x 720 at scale 1, started by "dev session".
@@ -98,6 +98,24 @@ if [ "$1" = keys ]; then
     check "the button does nothing" "$(sleeps)" 1
     shell -KILL
     soon "nothing is held after the shell" "" held
+    exit "$failed"
+fi
+
+if [ "$1" = battery ]; then
+    # busctl is a stand-in only in the PATH of the shell.
+    . /mgem/tests/made_up_upower.sh
+    shell -TERM
+    upower_start
+    set_to '{ "mainsDim": 0, "mainsOff": 0, "batteryDim": 2, "batteryOff": 0, "lockAfter": 0, "sleepLocks": false }'
+    hyprctl eval "hl.exec_cmd('env DBUS_SYSTEM_BUS_ADDRESS=$upower_bus PATH=$POWER/bin:$PATH POWER=$POWER MGEM_MINUTE=1 mgem-shell')" > /dev/null
+    sleep 5
+    check "with the plug in the times for mains hold" "$(screen)" "true 0"
+    plugged false
+    soon "without it those for the battery do" "true 1" screen
+    plugged true; point 640 360
+    sleep 4
+    check "and with it those for mains again" "$(screen)" "true 0"
+    upower_end
     exit "$failed"
 fi
 

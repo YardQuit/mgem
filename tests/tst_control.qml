@@ -1345,7 +1345,7 @@ Item {
             keyClick(Qt.Key_Right);
             compare(scene.asked, { mainsSleep: 5 });
 
-            panel.power = { battery: { percent: 63, charging: false, seconds: 7500 }, onBattery: true,
+            panel.power = { battery: { percent: 63, charging: false, seconds: 7500 }, unplugged: true,
                 profiles: ["saver", "balanced"], profile: "balanced" };
             compare(findChild(panel, "battery").text, "63%, 2 h 5 min left");
             verify(findChild(panel, "profile-balanced").checked);

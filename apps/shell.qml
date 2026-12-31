@@ -75,7 +75,7 @@ ShellRoot {
     Idle {
         id: idle
         values: config.values
-        onBattery: power.onBattery
+        unplugged: power.unplugged
         onScreensAsked: on => screenSetup.light(on)
         onLockFailed: {
             message.say(qsTr("Not locked"),
