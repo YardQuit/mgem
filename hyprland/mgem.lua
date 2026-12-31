@@ -86,8 +86,14 @@ end
 -- Whether a rule for screens is the one for this screen.
 local function is_for(rule, monitor)
     local output = rule.output or ""
-    if output == "" then return rules[monitor.name] == nil end
-    return monitor.name == output or ("desc:" .. (monitor.description or "")):sub(1, #output) == output
+    if output ~= "" then
+        return monitor.name == output or ("desc:" .. (monitor.description or "")):sub(1, #output) == output
+    end
+    -- One without a name is for the screens that no other is for.
+    for _, other in pairs(rules) do
+        if (other.output or "") ~= "" and is_for(other, monitor) then return false end
+    end
+    return true
 end
 -- The screens that are on, without the one that Hyprland makes up when there is none.
 local function lit_ones()
