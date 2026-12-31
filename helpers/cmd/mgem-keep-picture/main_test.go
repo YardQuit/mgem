@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -521,6 +522,24 @@ func sizeOf(data []byte) image.Point {
 	fmt.Fscanf(bytes.NewReader(data), "P6\n%d %d\n", &size.X, &size.Y)
 	return size
 }
+func TestReasonNamesThePlace(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", "/run/me")
+	for _, one := range []struct {
+		err  error
+		want string
+	}{
+		{syscall.ENOSPC, "there is no room left on the disk for /p"},
+		{&fs.PathError{Op: "write", Path: "/p", Err: syscall.ENOSPC}, "there is no room left on the disk for /p"},
+		{&fs.PathError{Op: "write", Path: "/run/meadow", Err: syscall.ENOSPC}, "there is no room left on the disk for /p"},
+		{&fs.PathError{Op: "write", Path: "/run/me", Err: syscall.ENOSPC}, "there is no room left in /run/me, which is in memory"},
+		{&fs.PathError{Op: "open", Path: "/run/me/x", Err: syscall.EACCES}, "/run/me cannot be written to"},
+	} {
+		if got := reason("/p", one.err).Error(); got != one.want {
+			t.Error(got)
+		}
+	}
+}
+
 
 func FuzzReadPart(f *testing.F) {
 	f.Add(ppm(20, 10), "1,2,3,4")

@@ -271,8 +271,32 @@ func TestRefused(t *testing.T) {
 	}
 }
 
+// A compositor that writes where there is no room is ended by the kernel.
+func TestRoomIsTaken(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	const size = 5 << 20
+	file, err := inMemory(size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	facts, err := file.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if taken := facts.Sys().(*syscall.Stat_t).Blocks * 512; facts.Size() != size || taken < size {
+		t.Errorf("%d bytes long, with room for %d", facts.Size(), taken)
+	}
+	// Not more than there is: some disks look for that for minutes.
+	if _, err := inMemory(-1); err == nil {
+		t.Error("no room, no error")
+	}
+}
+
 func TestBadShapes(t *testing.T) {
-	for _, one := range []shape{{99, 4, 2, 16}, {1, 0, 2, 16}, {1, 4, 0, 16}, {1, 4, 2, 15}, {1, 1 << 30, 2, 1 << 31}} {
+	for _, one := range []shape{{99, 4, 2, 16}, {1, 0, 2, 16}, {1, 4, 0, 16}, {1, 4, 2, 15}, {1, 1 << 30, 2, 1 << 31},
+		// Its size does not fit into the number that Wayland has for it.
+		{1, most, most, 4 * most}} {
 		if err := (&Screen{}).fit(one); err == nil {
 			t.Error("taken:", one)
 		}

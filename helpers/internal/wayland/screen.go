@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"io/fs"
+	"math"
 	"os"
 	"syscall"
 	"time"
@@ -231,7 +233,9 @@ func (s *Screen) fit(wanted shape) error {
 		return fmt.Errorf("the pixels of the screen are of an unknown kind, %#x", wanted.format)
 	}
 	if wanted.width < 1 || wanted.height < 1 || wanted.width > most || wanted.height > most ||
-		wanted.stride < wanted.width*4 || wanted.stride > most*8 {
+		wanted.stride < wanted.width*4 || wanted.stride > most*8 ||
+		// Wayland tells the size of the memory in 32 bits.
+		int64(wanted.stride)*int64(wanted.height) > math.MaxInt32 {
 		return fmt.Errorf("%d x %d is no size for a screen", wanted.width, wanted.height)
 	}
 	size := int64(wanted.stride) * int64(wanted.height)
@@ -254,17 +258,29 @@ func (s *Screen) fit(wanted shape) error {
 		s.wire.send(pool, poolDestroy))
 }
 
-// inMemory returns a file of this size in memory that has no name.
+// inMemory returns a file of this size in memory that has no name. The room for it is taken at once: a compositor that
+// writes into a file for which there is none is ended for it, with all that is open.
 func inMemory(size int64) (*os.File, error) {
-	file, err := os.CreateTemp(os.Getenv("XDG_RUNTIME_DIR"), "mgem-screen-*")
+	folder := os.Getenv("XDG_RUNTIME_DIR")
+	file, err := os.CreateTemp(folder, "mgem-screen-*")
 	if err != nil {
 		return nil, err
 	}
-	if err := errors.Join(os.Remove(file.Name()), file.Truncate(size)); err != nil {
+	if err := errors.Join(os.Remove(file.Name()), takeRoom(file, size)); err != nil {
 		file.Close()
-		return nil, err
+		return nil, &fs.PathError{Op: "take room in", Path: folder, Err: err}
 	}
 	return file, nil
+}
+
+// takeRoom makes a new file so long, with room for all of it.
+func takeRoom(file *os.File, size int64) error {
+	for {
+		// A signal cuts it off, and the runtime of Go sends itself some.
+		if err := syscall.Fallocate(int(file.Fd()), 0, 0, size); !errors.Is(err, syscall.EINTR) {
+			return err
+		}
+	}
 }
 
 // Size returns the width and the height of the pictures. Hyprland gives them as one sees them, also when

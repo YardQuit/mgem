@@ -99,9 +99,17 @@ func names(folder, name, kind string) func(int) string {
 	}
 }
 
-// reason puts an error about a place into words for the person.
+// reason puts an error about a place into words for the person. What failed in the folder for running programs, which is
+// in memory, is about that.
 func reason(place string, err error) error {
+	memory, at := os.Getenv("XDG_RUNTIME_DIR"), (*fs.PathError)(nil)
+	inMemory := memory != "" && errors.As(err, &at) && (at.Path == memory || strings.HasPrefix(at.Path, memory+"/"))
+	if inMemory {
+		place = memory
+	}
 	switch {
+	case inMemory && errors.Is(err, syscall.ENOSPC):
+		return fmt.Errorf("there is no room left in %s, which is in memory", place)
 	case errors.Is(err, syscall.ENOSPC), errors.Is(err, syscall.EDQUOT):
 		return fmt.Errorf("there is no room left on the disk for %s", place)
 	case errors.Is(err, fs.ErrPermission), errors.Is(err, syscall.EROFS):
