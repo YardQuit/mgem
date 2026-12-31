@@ -1,6 +1,7 @@
 module Mgem.Hyprland
 ComingForward 1.0 ComingForward.qml
 Config 1.0 Config.js
+ExactSize 1.0 ExactSize.qml
 HyprlandLook 1.0 HyprlandLook.qml
 Layouts 1.0 Layouts.qml
 ModeRules 1.0 Modes.js

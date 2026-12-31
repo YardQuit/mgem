@@ -42,6 +42,7 @@ Scope {
     signal layoutSaveRequested(workspace: string)
     /*! "Lock screen" was chosen. */
     signal lockRequested
+    signal sizeRequested
     /*! "Log out" was chosen. */
     signal logoutRequested
     /*! The text of \l doing was clicked. */
@@ -87,6 +88,7 @@ Scope {
             onAboutRequested: root.aboutRequested()
             onLauncherRequested: root.launcherRequested()
             onLockRequested: root.lockRequested()
+            onSizeRequested: root.sizeRequested()
             onLogoutRequested: root.logoutRequested()
             doing: root.doing
             awake: root.awake

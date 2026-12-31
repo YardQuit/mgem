@@ -45,6 +45,8 @@ PanelWindow {
     signal launcherRequested
     /*! The widths in the strip on a \a workspace are to be saved as a layout. */
     signal layoutSaveRequested(workspace: string)
+    /*! "Window size..." was chosen. */
+    signal sizeRequested
     /*! "Lock screen" was chosen. */
     signal lockRequested
     /*! "Log out" was chosen. */
@@ -398,6 +400,12 @@ PanelWindow {
             enabled: win.mode !== "desktop" && workspaces.hasWindow
             checked: win.modes.floated
             onTriggered: win.modes.toggleFloat()
+        },
+        MenuItem {
+            text: qsTr("Window size...")
+            keys: win.keysOf.window_size
+            enabled: workspaces.hasWindow
+            onTriggered: win.sizeRequested()
         },
         MenuItem { line: true }
     ]

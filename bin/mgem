@@ -17,6 +17,10 @@
 #   mgem layout         print the name of the layout that the strip in use has
 #   mgem layout NAME    give its windows the widths of this layout, or with --none the same width
 #   mgem titles         show or hide title bars in this mode
+#   mgem size           open the box that gives the window in use an exact size
+#   mgem size 1920x1080 [--frame]
+#                       give it this size in pixels, of its contents or with its frame, and print what it got; fails
+#                       when that is another
 #   mgem launch         open the box to start a program, or close it
 #   mgem launch ID      start the program with this .desktop file, named without its ending
 #   mgem terminal [-- COMMAND...]
@@ -32,7 +36,7 @@ own="${XDG_DATA_HOME:-$HOME/.local/share}/mgem/themes"
 shipped=/usr/share/mgem/themes
 
 usage() {
-    sed -n '4,27s/^# //p' "$0" >&2
+    sed -n '4,31s/^# //p' "$0" >&2
     exit 2
 }
 
@@ -102,6 +106,24 @@ tell() {
     [ "$answer" = ok ] || fail "$answer"
 }
 
+# Gives the window in use a size, and waits until it is known what came of it.
+give_size() {
+    tell size set "$1" "$2"
+    for _ in $(seq 30); do
+        sleep 0.1
+        got=$(ask size got) || exit 1
+        case "$got" in
+            waiting) ;;
+            [0-9]*)
+                echo "${got%% *}"
+                [ -z "${got#* }" ] || echo "mgem: ${got#* }" >&2
+                return ;;
+            *) fail "$got" ;;
+        esac
+    done
+    fail "Hyprland does not answer"
+}
+
 case "$1:$#" in
     --version:1) version mgem ;;
     --version:2) version "$2" ;;
@@ -141,6 +163,9 @@ case "$1:$#" in
             *) tell layout use "$2" ;;
         esac ;;
     titles:1) tell mode toggleTitles ;;
+    size:1) tell size ask ;;
+    size:2) give_size "$2" false ;;
+    size:3) [ "$3" = --frame ] || usage; give_size "$2" true ;;
     launch:1) tell launcher toggle ;;
     launch:2) tell launcher start "$2" ;;
     eject:2)

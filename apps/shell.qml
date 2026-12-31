@@ -136,6 +136,7 @@ ShellRoot {
         keysOf: shortcuts.spoken
         onAboutRequested: about.visible = true
         onLauncherRequested: launcher.show(true)
+        onSizeRequested: sizeWindow.ask()
         onLockRequested: idle.lock()
         onLogoutRequested: copies.running = true
         doing: desktop?.doing ?? ""
@@ -183,6 +184,8 @@ ShellRoot {
         }
         onStarted: id => programs.start(id)
     }
+
+    SizeWindow { id: sizeWindow; settings: config; quiet: root.quiet }
 
     Question {
         id: message
@@ -298,6 +301,39 @@ ShellRoot {
         function change(name: string): string {
             return workspaceModes.current === "strip" ? stripWidths.use(name, workspaceModes.workspace) || "ok"
                 : "Layouts are for a workspace in Strip.";
+        }
+    }
+
+    IpcHandler {
+        id: sizing
+        target: "size"
+        // What came of the last size, empty until it is known: the size, with what is to be said of it, or why it is another.
+        property string outcome
+
+        readonly property ExactSize exact: ExactSize {
+            onTold: (found, said, done) => sizing.outcome = !found ? "There is no window in use that can be given a size."
+                : done ? `${found.width}x${found.height} ${beyond(found)}` : said
+        }
+
+        function ask(): string {
+            sizeWindow.ask();
+            return "ok";
+        }
+
+        // Gives the window in use a size such as "1920x1080". What came of it is asked for with "got".
+        function set(size: string, framed: bool): string {
+            const wanted = WindowSizes.parsed(size);
+            if (!wanted)
+                return `A size is two whole numbers from ${WindowSizes.least} to ${WindowSizes.largest}, such as 1920x1080.`;
+            if (exact.busy)
+                return "A window is being given a size already.";
+            outcome = "";
+            exact.give("", wanted, framed);
+            return "ok";
+        }
+
+        function got(): string {
+            return outcome || "waiting";
         }
     }
 

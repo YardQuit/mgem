@@ -72,6 +72,29 @@ If a line in your own `~/.config/mgem/hyprland.lua` binds Super+G too, both thin
 it to the Shortcuts window, where a key of your own takes the place of MGEM's, or give "Float
 the window" another key there.
 
+### An exact size
+
+"Window size..." in the View menu gives the window in use a size in the pixels of the screen,
+as a recording of it has them: type width and height, or choose a usual size or one you used
+before. A window that is laid out floats first, in the middle of the screen, and "Put back"
+returns it. In a terminal:
+
+```sh
+mgem size                        # opens the box
+mgem size 1920x1080              # gives the size at once, and prints the size the window got
+mgem size 1920x1080 --frame      # measured with the frame
+```
+
+Content is what the program draws, and what a program that records a window gets, without frame
+and shadow. "With frame" is for recording a part of the screen: the frame is counted, the
+shadow is not. A program that draws its own title bar has that in its content.
+
+At a scale such as 1.6 not every size can be met; the box then says which one is nearest. It
+also says when a program takes no such size, and when a part of the window is outside the
+screen. What is recorded of a window that is larger than the whole screen is black beyond it.
+Give the box a key in the Shortcuts window, if you want one. Your own sizes are in
+`~/.config/mgem/settings.json`, as `windowSizes` and `sizeFramed`.
+
 ### Layouts
 
 A layout is a name and the widths of windows side by side in Strip, such as 40, 25 and 35

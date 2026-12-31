@@ -38,6 +38,7 @@ local actions = {
     titles = { run("mgem titles") },
     share = { function() mgem.share() end },
     float = { function() mgem.float() end },
+    window_size = { run("mgem size") },
     -- Told to mgem-shell without a program between them, which would take longer than the change itself.
     dark = { hl.dsp.global("mgem:dark") },
     stack = { function() mgem.stacks.toggle() end },
@@ -59,8 +60,8 @@ local actions = {
     darker = { run(light .. "5%-"), { locked = true, repeating = true } },
 }
 
--- It has none until the person gives it one.
-keys.usual.notices = {}
+-- These have none until the person gives them one.
+keys.usual.notices, keys.usual.window_size = {}, {}
 
 local steps = { left = { -40, 0 }, right = { 40, 0 }, up = { 0, -40 }, down = { 0, 40 } }
 -- Each has a letter beside its arrow, as in vi.

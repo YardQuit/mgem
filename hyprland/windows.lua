@@ -59,6 +59,14 @@ local function frame(window)
     return look.font_size + 14, windows.has_tag(window, "mgem-small") and 0 or 17, 1
 end
 
+--- Returns the same as it is seen, for exact sizes: a program that draws its own frame has only the line around it.
+--- That is known only once the window has been open for a moment, and without mgem-frame it is taken to have none.
+function windows.frame(window)
+    local draws = hl.plugin and hl.plugin.mgem_frame and hl.plugin.mgem_frame.draws
+    if draws and not draws(window.address) and not (window.class or ""):match("^mgem%-") then return 0, 0, 1 end
+    return frame(window)
+end
+
 --- Returns the place of a floating window with its frame, a table with x, y, width and height.
 function windows.place(window)
     local title, edge, line = frame(window)
@@ -69,9 +77,14 @@ end
 --- Puts a floating window at a place, which its frame is to fill.
 function windows.put(window, place)
     local title, edge, line = frame(window)
-    hl.dispatch(hl.dsp.window.resize({ x = math.floor(place.width - 2 * line),
-        y = math.floor(place.height - title - edge - 2 * line), window = window }))
-    hl.dispatch(hl.dsp.window.move({ x = math.floor(place.x + line), y = math.ceil(place.y + title + line), window = window }))
+    windows.put_contents(window, math.floor(place.x + line), math.ceil(place.y + title + line),
+        math.floor(place.width - 2 * line), math.floor(place.height - title - edge - 2 * line))
+end
+
+--- Puts a floating window at a place, without the frame that is around it.
+function windows.put_contents(window, x, y, width, height)
+    hl.dispatch(hl.dsp.window.resize({ x = width, y = height, window = window }))
+    hl.dispatch(hl.dsp.window.move({ x = x, y = y, window = window }))
 end
 
 -- A window's place on the desktop, kept in a tag of the window while it is laid out.

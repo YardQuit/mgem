@@ -5,6 +5,7 @@
 .pragma library
 .import Mgem.Toolkit as Toolkit
 .import "StripLayouts.js" as StripLayouts
+.import "WindowSizes.js" as WindowSizes
 
 const colour = /^#[0-9a-fA-F]{6}$/;
 const frameColour = /^(theme|ink|#[0-9a-fA-F]{6})$/;
@@ -112,6 +113,9 @@ const settingRules = {
     // The saved layouts, and the workspaces that use one in place of that number.
     stripLayouts: { value: [], each: layoutRules, most: StripLayouts.most },
     stripUses: { value: [], each: useRules, most: 9 },
+    // The sizes of one's own for a window, such as "1000x700", and whether the last one was measured with the frame.
+    windowSizes: { value: [], each: { name: { value: "", form: { test: WindowSizes.isSize } } }, most: WindowSizes.most },
+    sizeFramed: { value: false },
     // The title of the active window: in Desktop, also of dialogs and accessories, and in Strip and Grid.
     titleStyle: { value: "lines", form: titleStyle },
     tiledTitleStyle: { value: "ink", form: titleStyle },
