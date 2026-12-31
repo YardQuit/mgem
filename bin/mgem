@@ -93,7 +93,7 @@ colours() {
     [ -n "${XDG_RUNTIME_DIR:-}" ] || { made=$(mktemp -d) && export XDG_RUNTIME_DIR="$made"; } || exit 1
     found=$(MGEM_THEME=$1 QT_QPA_PLATFORM=offscreen LC_ALL=C.UTF-8 \
         QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" \
-        timeout -k 1 10 quickshell --no-color --path /usr/share/mgem/apps/colours.qml 2>&1 |
+        timeout -k 1 10 quickshell --no-color --no-detailed-logs --path /usr/share/mgem/apps/colours.qml 2>&1 |
         sed -n 's/^ *INFO qml: colour //p')
     [ -z "$made" ] || rm -rf -- "$made"
     [ -n "$found" ] || fail "the colours could not be read"
