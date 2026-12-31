@@ -19,39 +19,49 @@ usage() {
 work() {
     MGEM_WORK="$1"
     trap 'rm -rf "$MGEM_WORK"' EXIT
-    trap 'end "$shown"; exit 1' HUP INT TERM
+    trap 'stop; exit 1' HUP INT TERM
     export MGEM_WORK
 }
-# Whether the process with this number is one of the programs in apps/.
-shows() {
-    { tr '\0' ' ' < "/proc/${1:-none}/cmdline"; } 2> /dev/null | grep -q ' /usr/share/mgem/apps/'
-}
-# Ends one of them, also when it hangs and does not hear of it.
+# No program that is started gets the locks, as each of them can live longer than the script.
+pause() { sleep 0.2 8>&- 9>&-; }
+# Ends a program that this script has started, also when it hangs and does not hear of it.
 end() {
-    tries=0
-    while shows "$1" && [ "$tries" -lt 20 ]; do
-        case $tries in 0) kill "$1" ;; 10) kill -KILL "$1" ;; esac
-        tries=$((tries + 1))
-        sleep 0.1
-    done
+    kill "$1"
+    for _ in 1 2 3 4 5; do pause; kill -0 "$1" || return; done
+    kill -KILL "$1"
+} 2> /dev/null
+# Ends the one that is shown, if there is one.
+shown=
+stop() {
+    [ -n "$shown" ] || return
+    end "$shown" 8>&- 9>&- &
+    wait "$shown"
 }
-# Ends the capture when it hangs, or after five minutes: it lies over the whole screen and has the keyboard. Its sign of
-# life is a file that changes every second once the program has started.
+# Ends the capture when its key is pressed again, when it hangs, or after five minutes: it lies over the whole screen
+# and has the keyboard. Its sign of life is a file that changes every second once the program has started.
 watch() {
-    seconds=0 still=0 last=
-    while sleep 1 && shows "$1"; do
-        if ! kill -0 $$ 2> /dev/null; then
+    age=0 still=0 last=
+    while pause && kill -0 "$1"; do
+        age=$((age + 1)) now=
+        read -r now < "$MGEM_WORK/alive"
+        if [ "$now" = "$last" ]; then still=$((still + 1)); else still=0 last=$now; fi
+        [ -n "$now" ] && patience=4 || patience=15
+        if ! kill -0 $$; then
             # This script was killed, so nothing would come of what is chosen.
             rm -rf "$MGEM_WORK"
             end "$1"
+        elif [ "$age" -gt $((5 * (300 + MGEM_DELAY))) ]; then
+            echo "It took longer than five minutes." > "$MGEM_WORK/problem"
+            end "$1"
+        elif [ "$still" -ge $((5 * patience)) ]; then
+            end "$1"
+        elif [ -e "$MGEM_WORK/again" ]; then
+            # Not at once, as a key can bounce, nor when something is chosen already.
+            [ "$age" -lt 10 ] || [ -e "$MGEM_WORK/part" ] || [ -e "$MGEM_WORK/colour" ] || end "$1"
+            rm -f "$MGEM_WORK/again"
         fi
-        seconds=$((seconds + 1)) now=
-        { read -r now < "$MGEM_WORK/alive"; } 2> /dev/null
-        if [ "$now" = "$last" ]; then still=$((still + 1)); else still=0 last=$now; fi
-        [ -n "$now" ] && patience=4 || patience=15
-        if [ "$still" -ge "$patience" ] || [ "$seconds" -gt $((300 + MGEM_DELAY)) ]; then end "$1"; fi
     done
-}
+} > /dev/null 2>&1
 
 export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
 # The screen can have anything on it, which must not end up in what a crash leaves on the disk.
@@ -82,30 +92,27 @@ colour)
     for lock in "$XDG_RUNTIME_DIR"/mgem-screenshot.*/lock; do
         [ ! -e "$lock" ] || flock -n "$lock" rm -rf "${lock%/lock}"
     done
-    folder=$(mktemp -d "$XDG_RUNTIME_DIR/mgem-screenshot.XXXXXX") || exit 1
-    work "$folder"
-    exec 8> "$MGEM_WORK/lock"
+    # It has another name until it is locked, so that no other start takes it away.
+    new=$(mktemp -d "$XDG_RUNTIME_DIR/.mgem-screenshot.XXXXXX") || exit 1
+    exec 8> "$new/lock"
     flock 8
+    folder="$XDG_RUNTIME_DIR/${new##*/.}"
+    mv -T "$new" "$folder" || exit 1
+    work "$folder"
     # The shell acts on a signal only after a command, but at once in "wait".
     quickshell --path /usr/share/mgem/apps/screenshot.qml >&2 & shown=$!
     wait "$shown"
+    shown=
     [ -s "$MGEM_WORK/wanted" ] || exit 0
     read -r wanted MGEM_DELAY < "$MGEM_WORK/wanted"
     rm -rf "$MGEM_WORK"
     exec 8>&- ;;
 esac
 
-# One at a time. A second press of the key ends the first, but not one that comes at once, as when a key bounces.
-lock="$XDG_RUNTIME_DIR/mgem-capture.lock"
-read -r now _ < /proc/uptime
-exec 9>> "$lock"
+# One at a time. That one has the lock until its picture is saved, and is told of a second press by a file.
+exec 9>> "$XDG_RUNTIME_DIR/mgem-capture.lock"
 if ! flock -n 9; then
-    read -r shown since < "$lock"
-    if [ -n "${since:-}" ] && [ $((${now%.*} - since)) -ge 2 ]; then
-        end "$shown"
-        # When its script was killed before, nobody else does this.
-        flock -w 2 9 && rm -rf "$XDG_RUNTIME_DIR/mgem-capture"
-    fi
+    { true > "$XDG_RUNTIME_DIR/mgem-capture/again"; } 2> /dev/null
     exit 0
 fi
 work "$XDG_RUNTIME_DIR/mgem-capture"
@@ -113,16 +120,15 @@ work "$XDG_RUNTIME_DIR/mgem-capture"
 rm -rf "$MGEM_WORK" && mkdir "$MGEM_WORK" || exit 1
 
 export MGEM_CAPTURE="$wanted" MGEM_DELAY MGEM_KEEP
-# It keeps the lock when this script is killed.
-quickshell --path /usr/share/mgem/apps/capture.qml >&2 & shown=$!
-echo "$shown ${now%.*}" > "$lock"
-watch "$shown" 9>&- > /dev/null 2>&1 & watching=$!
+quickshell --path /usr/share/mgem/apps/capture.qml >&2 9>&- & shown=$!
+# This has the lock too, and lets go of it only when the program has ended.
+watch "$shown" & watching=$!
 wait "$shown"
 code=$?
+shown=
 kill "$watching"
 case $code in
-0) ;;
-143) exit 0 ;; # A second press.
+0 | 143) ;; # Left, or ended by a second press.
 *) [ -s "$MGEM_WORK/problem" ] || echo "The program for pictures of the screen has failed." > "$MGEM_WORK/problem" ;;
 esac
 if [ -s "$MGEM_WORK/colour" ]; then
@@ -137,14 +143,14 @@ if [ -s "$MGEM_WORK/colour" ]; then
 elif [ -s "$MGEM_WORK/problem" ]; then
     [ "$wanted" = colour ] && title="No colour" || title="No picture"
     set -- say "$title" "$(cat "$MGEM_WORK/problem")"
-elif [ -s "$MGEM_WORK/part" ]; then
+elif [ -s "$MGEM_WORK/part" ] && [ -s "$MGEM_WORK/pixels.ppm" ]; then
     { read -r size && read -r part && read -r folder; } < "$MGEM_WORK/part"
-    set -- --tell new "$size" "$part" "$folder"
+    set -- --tell 9 new "$size" "$part" "$folder"
     exec < "$MGEM_WORK/pixels.ppm"
 else
     exit 0
 fi
-# The pixels are gone when the helper has read them, and the next picture need not wait for a click on the notice.
+# The pixels are gone when the helper has read them.
 rm -rf "$MGEM_WORK"
-exec 9>&-
+[ "$1" = --tell ] || exec 9>&-
 exec /usr/libexec/mgem-keep-picture "$@"

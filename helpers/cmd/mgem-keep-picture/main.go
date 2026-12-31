@@ -3,14 +3,15 @@
 // Command mgem-keep-picture keeps a picture of the screen: it cuts it out of what the window
 // has written, saves it as a PNG that only the person can read, and copies it.
 //
-//	mgem-keep-picture [--tell] new SIZE PART FOLDER   a new file in the folder, named after the time
-//	mgem-keep-picture over SIZE PART FOLDER FILE      the same, but in the place of a file of the folder
-//	mgem-keep-picture say TITLE TEXT                  a notice of its own
+//	mgem-keep-picture [--tell LOCK] new SIZE PART FOLDER   a new file in the folder, named after the time
+//	mgem-keep-picture over SIZE PART FOLDER FILE           the same, but in the place of a file of the folder
+//	mgem-keep-picture say TITLE TEXT                       a notice of its own
 //
 // The pixels are read from the standard input, as a binary PPM. SIZE is what there has to be of
 // them, "width,height", and PART what is kept, "left,top,width,height". The path of the file is
 // printed. With --tell a notice says what came of it, and mgem-screenshot opens the picture when
-// that is clicked; the program waits for that, until there is a newer picture.
+// that is clicked; the program waits for that, until there is a newer picture. LOCK is the number of
+// the open file by which mgem-screenshot lets one run at a time. It is closed when the picture is saved.
 //
 // With "over", FILE is replaced only when it is a PNG or a JPEG that truly lies in FOLDER, wherever
 // links lead. Any other file stays, and the picture is a new one. FILE can be gone or empty.
@@ -27,6 +28,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime/debug"
+	"strconv"
 	"syscall"
 	"time"
 )
@@ -40,10 +42,11 @@ func main() {
 		}
 		return
 	}
-	tells := len(arguments) > 0 && arguments[0] == "--tell"
+	tells, lock := len(arguments) > 1 && arguments[0] == "--tell", 0
 	var wrong error
 	if tells {
-		arguments = arguments[1:]
+		lock, wrong = strconv.Atoi(arguments[1])
+		arguments = arguments[2:]
 	}
 	if len(arguments) == 4 && arguments[0] == "new" {
 		arguments = append(arguments, "")
@@ -51,11 +54,18 @@ func main() {
 		wrong = errors.New("no such command")
 	}
 	if wrong != nil {
-		fmt.Fprintln(os.Stderr, "mgem-keep-picture [--tell] new SIZE PART FOLDER, or over SIZE PART FOLDER FILE,",
+		fmt.Fprintln(os.Stderr, "mgem-keep-picture [--tell LOCK] new SIZE PART FOLDER, or over SIZE PART FOLDER FILE,",
 			"or say TITLE TEXT")
 		os.Exit(2)
 	}
+	if tells {
+		// What has the clipboard lives on.
+		syscall.CloseOnExec(lock)
+	}
 	kept := keep(arguments[0], os.Stdin, arguments[1], arguments[2], arguments[3], arguments[4])
+	if tells {
+		syscall.Close(lock)
+	}
 	if kept.path != "" {
 		fmt.Println(kept.path)
 	}
