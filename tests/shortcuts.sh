@@ -14,6 +14,7 @@
 #   shortcuts.sh tap       Super tapped alone, and what is no tap: other keys, two keyboards, the mouse, holding it
 #   shortcuts.sh tapped    the same for the launcher, a program that takes all keys, a locked screen
 #   shortcuts.sh recorded  a tap of Super recorded in the window
+#   shortcuts.sh pages     Super+V and Super+Shift+V, and what programs and MGEM's windows get of them
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click" and "type".
 set -uo pipefail
@@ -325,6 +326,66 @@ recorded)
     hyprctl reload > /dev/null; sleep 0.8
     open; choose "file window"; main; hold_super 60; sleep 0.4; picture shortcuts-tap-stays
     check "one of one's own config is not given away" "$(bound files)" "64 F" ;;
+pages)
+    # The keyboard of "type" has Page Down and Page Up only when it is told of them, also to be sent on.
+    keys() { wtype -s 300 -p Next -p Prior "$@" -s 400; sleep 0.4; }
+    check "both have their keys from the start" "$(bound page_down) $(bound page_up)" "64 V 65 V"
+    echo '{ "own": [{ "keys": ["SUPER + V"], "command": "true" }] }' > $saved; sleep 1.2
+    check "a key that one has given to a command stays with it" "$(bound page_down)|$(bound page_up)" "|65 V"
+    echo '{}' > $saved; sleep 1.2
+    open; choose "file window"; main; super v; picture shortcuts-pages
+    check "while a key is recorded, Super+V is taken as the new one" "$(bound files)" "64 F"
+    main; sleep 0.8
+    check "and is given away when that is said" "$(bound files)|$(bound page_down)" "64 V|"
+    type -M ctrl w -m ctrl; sleep 0.5
+    echo '{ "own": [{ "keys": ["SUPER"], "command": "echo tap >> /tmp/taps" }] }' > $saved; sleep 1.2
+    rm -f /tmp/taps
+    # A program that says which keys it got, with the modifiers that it held to be down.
+    cat > /tmp/heard.py <<'PY'
+import gi
+gi.require_version("Gdk", "4.0")
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gdk, Gtk
+heard = open("/tmp/heard", "a")
+def say(way, key, state):
+    print(way, Gdk.keyval_name(key), int(state & 0xff), file=heard, flush=True)
+def start(app):
+    window = Gtk.ApplicationWindow(application=app, title="heard")
+    keys = Gtk.EventControllerKey()
+    keys.connect("key-pressed", lambda _, key, code, state: say("down", key, state))
+    keys.connect("key-released", lambda _, key, code, state: say("up", key, state))
+    window.add_controller(keys)
+    window.present()
+app = Gtk.Application()
+app.connect("activate", start)
+app.run()
+PY
+    python3 -I /tmp/heard.py > /tmp/heard.log 2>&1 & program=$!; sleep 2.5
+    heard() { paste -sd, /tmp/heard; : > /tmp/heard; }
+    : > /tmp/heard
+    keys -P Super_L -M logo -s 100 -k v -s 100 -m logo -p Super_L
+    check "a program gets Page Down, without Super" "$(heard)" "down Super_L 0,down Page_Down 0,up Page_Down 0,up Super_L 0"
+    keys -P Super_L -M logo -P Shift_L -M shift -s 100 -k v -s 100 -m shift -p Shift_L -m logo -p Super_L
+    check "and Page Up, without Super and Shift" "$(grep Page /tmp/heard | paste -sd,)" \
+        "down Page_Up 0,up Page_Up 0"
+    : > /tmp/heard
+    keys -P Super_L -M logo -s 100 -P v -s 1500 -p v -s 100 -m logo -p Super_L
+    check "a key that is held goes on" "$([ "$(grep -c "down Page_Down" /tmp/heard)" -gt 5 ] && echo yes)" yes
+    : > /tmp/heard; sleep 1
+    check "and ends when it is let go" "$(heard)" ""
+    check "letting go of Super after them is no tap of it" "$(cat /tmp/taps 2> /dev/null | wc -l)" 0
+    hold_super 60; sleep 0.4
+    check "which one tap alone is" "$(cat /tmp/taps 2> /dev/null | wc -l)" 1
+    kill $program; sleep 0.8
+    : > /tmp/tty
+    kitty sh -c 'stty raw -echo; exec cat >> /tmp/tty' > /dev/null 2>&1 & terminal=$!; sleep 2.5
+    keys -M logo -k v -m logo; keys -M logo -M shift -k v -m shift -m logo
+    check "a terminal gets them too" "$(cat -v /tmp/tty)" "^[[6~^[[5~"
+    kill $terminal; sleep 0.8
+    mgem-shortcuts > /tmp/shortcuts.log 2>&1 & sleep 3
+    seen() { read -r x y < <(hyprctl -j activewindow | jq -r '.at | join(" ")'); grim -g "$x,$((y + 95)) 500x180" -t ppm - | sha256sum; }
+    keys -k Next; paged=$(seen); keys -k Prior; keys -M logo -k v -m logo
+    check "and so does a window of MGEM's" "$(seen)" "$paged" ;;
 esac
 touch /tmp/shortcuts.log
 check "there are no complaints" "$(grep -E 'WARN|ERROR' /tmp/shortcuts.log | grep -vE 'locale|textinput')" ""

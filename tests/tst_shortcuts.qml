@@ -159,7 +159,8 @@ TestCase {
     }
 
     function test_keys_that_came_later_data() {
-        return [{ tag: "share", keys: "SUPER + W" }, { tag: "dark", keys: "SUPER + D" }];
+        return [{ tag: "share", keys: "SUPER + W" }, { tag: "dark", keys: "SUPER + D" },
+            { tag: "page_down", keys: "SUPER + V" }, { tag: "page_up", keys: "SUPER + SHIFT + V" }];
     }
 
     function test_keys_that_came_later(row) {
@@ -303,4 +304,5 @@ TestCase {
         verify(!Rules.isOfPrograms("SUPER + CTRL + C"));
         verify(!Rules.isOfPrograms("Print"));
     }
+
 }

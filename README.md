@@ -213,6 +213,8 @@ end
 | Super+arrows        | Go to the window on that side   |
 | Super+Tab           | Go to the window used before    |
 | Super+Shift+Tab     | The same the other way round    |
+| Super+V             | A page down                     |
+| Super+Shift+V       | A page up                       |
 | Super+N             | Hide the window                 |
 | Super+Shift+N       | Show all hidden windows         |
 | Super+Shift+arrows  | Move the window                 |
@@ -304,6 +306,12 @@ given to something else.
 In MGEM's windows Page Down and Page Up scroll, or in a list with a marked line move the mark, by
 what is seen less one line. In the picture window they go to the next picture and the one before,
 and in a text they take the cursor along. The terminal hands both to its programs.
+
+Super+V goes a page down and Super+Shift+V a page up, in MGEM and elsewhere. They send Page Down and
+Page Up to the window in use, which does not see Super and Shift, and repeat while held. Other keys
+for them are given in the Shortcuts window, under "Page down" and "Page up". Where such a key is Ctrl
+or Alt with a letter, let go of that before the next one: until then the program takes the next key
+without it.
 
 ## Programs
 

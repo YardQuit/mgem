@@ -34,6 +34,7 @@ const usual = Object.assign(single({
     whole_screen: ["SUPER + Z", "SUPER + F11"], in_window: ["SUPER + SHIFT + Z", "SUPER + SHIFT + F11"],
     window_next: "SUPER + Tab", window_previous: "SUPER + SHIFT + Tab",
     window_hide: "SUPER + N", window_show_hidden: "SUPER + SHIFT + N",
+    page_down: "SUPER + V", page_up: "SUPER + SHIFT + V",
     stack: "SUPER + S", stack_previous: "ALT + H", stack_next: "ALT + L",
     picture_part: "Print", picture_window: "SHIFT + Print", picture_screen: "SUPER + Print", pick_colour: "",
     record_part: "", record_window: "", record_screen: "",

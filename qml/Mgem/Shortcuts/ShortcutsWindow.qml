@@ -54,6 +54,7 @@ ListWindow {
         window_next: qsTr("Next window, the last used first"), window_previous: qsTr("Window before in that order"),
         window_hide: qsTr("Hide the window"), window_show_hidden: qsTr("Show all hidden windows"),
         whole_screen: qsTr("Full screen"), in_window: qsTr("Full screen in window"),
+        page_down: qsTr("Page down"), page_up: qsTr("Page up"),
         stack: qsTr("Make a stack or take it apart"),
         stack_previous: qsTr("Window before in the stack"), stack_next: qsTr("Next window in the stack"),
         picture_part: qsTr("Picture of a part of the screen"), picture_window: qsTr("Picture of the window"),

@@ -20,6 +20,7 @@ for name, wanted in pairs({
     window_hide = "SUPER + N", window_show_hidden = "SUPER + SHIFT + N",
     stack = "SUPER + S", stack_previous = "ALT + H", stack_next = "ALT + L",
     picture_part = "Print", picture_window = "SHIFT + Print", picture_screen = "SUPER + Print",
+    page_down = "SUPER + V", page_up = "SUPER + SHIFT + V",
     lock = "SUPER + Escape", leave = "SUPER + SHIFT + E",
     louder = "XF86AudioRaiseVolume", quieter = "XF86AudioLowerVolume", mute = "XF86AudioMute",
     microphone = "XF86AudioMicMute", brighter = "XF86MonBrightnessUp", darker = "XF86MonBrightnessDown",
@@ -65,6 +66,9 @@ local actions = {
     picture_window = { run("mgem-screenshot window") },
     picture_screen = { run("mgem-screenshot screen") },
     pick_colour = { run("mgem-picker pick") },
+    -- To the window in use, without the modifiers that are held for it.
+    page_down = { hl.dsp.send_shortcut({ mods = "", key = "Next" }), { repeating = true } },
+    page_up = { hl.dsp.send_shortcut({ mods = "", key = "Prior" }), { repeating = true } },
     -- Each of them ends the recording that is made.
     record_part = { run("mgem-screenshot record part") },
     record_window = { run("mgem-screenshot record window") },
