@@ -200,7 +200,8 @@ still)
     grim /tmp/veil.png
     drag 300 200 400 300; wait_for 1 count; sleep 0.5
     check "what has moved since is where it was" "$(colour "$(newest)" 50 50)" 204060
-    mgem-screenshot part & mgem-screenshot part & mgem-screenshot screen & choosing; sleep 1
+    # All of a part, as whichever comes first is the one that is there.
+    mgem-screenshot part & mgem-screenshot part & mgem-screenshot part & choosing; sleep 1
     check "of three at once one is there" "$(capture) $(layer mgem-capture)" "1 1"
     kill -KILL "$(processes apps/capture.qml)"; sleep 0.7
     grim /tmp/thawed.png
