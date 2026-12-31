@@ -114,19 +114,37 @@ s.run("false")
 check("a failure is red", "\x1b[1;31m❯" in s.raw, True)
 s.run("true")
 check("and green after", "\x1b[1;32m❯" in s.raw, True)
-check("no sudo, no question", ran("asked"), [])
+asked = lambda: open(home + "/asked").read().count("\n") if os.path.exists(home + "/asked") else 0
+check("no sudo, no question", asked(), 0)
 check("after sudo", s.run("sudo ls")[-3:], ["sudo privileges", "~", "❯"])
-check("still there", s.run("true"), ["sudo privileges", "~", "❯"])
-check("asked once, without making sudo remember longer", open(home + "/asked").read(), "ls\n-n -N true\n")
-s.run("")
-check("an empty line asks nothing", open(home + "/asked").read(), "ls\n-n -N true\n")
-check("sudo -k ends it", s.run("sudo -k"), ["~", "❯"])
-check("and asks nothing", open(home + "/asked").read(), "ls\n-n -N true\n-k\n")
-s.run("sudo ls")
-s.run("_mgem_prompt_sudo=1")
-check("and so does time", s.run("true"), ["~", "❯"])
+check("asked without running anything or making sudo remember longer", open(home + "/asked").read(),
+      "ls\n-n -N -v\n")
+check("still there, and asked again", [s.run("true"), asked()], [["sudo privileges", "~", "❯"], 3])
 os.remove(home + "/open")
+check("it goes when sudo forgets", [s.run(""), asked()], [["~", "❯"], 4])
+check("and then nothing is asked", [s.run("true"), s.run(""), asked()], [["~", "❯"], ["~", "❯"], 4])
+s.run("sudo ls")
+check("sudo -k ends it", s.run("sudo -k"), ["~", "❯"])
+before = asked()
+s.run("")
+check("and asks nothing", asked(), before)
 check("sudo that wants a password", s.run("echo sudo"), ["sudo", "~", "❯"])
+# A command that the history leaves out does not have the one before it asked about again.
+s.run("HISTCONTROL=ignoreboth")
+s.run("echo sudo")
+before = asked()
+s.run(" true")
+s.run("echo sudo")
+s.run("")
+check("only a new line of the history asks", asked(), before)
+s.run("HISTCONTROL=")
+s.run("HISTSIZE=3")
+for n in range(4):
+    s.run(f"echo {n}")
+before = asked()
+s.run("echo sudo again")
+check("also when the history is full", asked(), before + 1)
+s.run("HISTSIZE=500")
 
 check("a quick command is not timed", "took" in " ".join(s.run("sleep 0.5")), False)
 check("a slow one is", s.run("sleep 2.1", quiet=2.5), ["~ took 2s", "❯"])
@@ -244,6 +262,17 @@ twice = Shell(SYSTEM + LOAD + LOAD)
 check("loaded twice", [twice.screen.text()[-2:], twice.run("echo ${PROMPT_COMMAND[*]}")[0].count("_mgem")],
       [["~", "❯"], 1])
 twice.close()
+for what, rc in [
+    ("a PS1 that cannot be changed", SYSTEM + LOAD + "readonly PS1\n"),
+    ("one before the file is loaded", SYSTEM + "readonly PS1\n" + LOAD),
+    ("a PS0 that cannot be changed", SYSTEM + "readonly PS0=\n" + LOAD),
+    ("a PROMPT_COMMAND that cannot be changed", SYSTEM + "readonly PROMPT_COMMAND=true\n" + LOAD),
+]:
+    d = Shell(rc)
+    found = d.run("true") + d.run("true")
+    check(what + " keeps the system's prompt, without an error",
+          [len(found), all(line.endswith("~]$") for line in found)], [2, True])
+    d.close()
 strict = Shell(SYSTEM + "set -euo pipefail\n" + LOAD)
 check("a shell that ends at errors and unset names", [strict.run("cd ~/messy")[-1], strict.run("sudo ls")[-1],
       strict.run("sleep 0")[-1], strict.run("echo alive")[0]], ["❯", "❯", "❯", "alive"])

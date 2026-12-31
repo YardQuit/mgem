@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -19,7 +20,6 @@ type facts struct {
 	status    int
 	took      time.Duration
 	sudo      bool
-	sudoUntil int64 // in seconds since 1970
 	remote    string
 	container string // the name of it
 	kind      string // "toolbox", "distrobox" or "container"
@@ -28,35 +28,126 @@ type facts struct {
 	repo      *repository
 }
 
-// How long sudo remembers a password unless sudoers says otherwise, and how long it may take to answer.
+// carried is what one prompt hands on to the next, through Bash.
+type carried struct {
+	sudo bool // whether the tag for it was shown
+	// A folder that did not answer in time, and until when it is left alone, in seconds since 1970.
+	dead      string
+	deadUntil int64
+}
+
+// parseCarried reads what String wrote. Anything else says nothing.
+func parseCarried(text string) carried {
+	var s carried
+	sudo, rest, _ := strings.Cut(text, " ")
+	s.sudo = sudo == "1"
+	until, folder, _ := strings.Cut(rest, " ")
+	if named, err := strconv.Unquote(folder); err == nil {
+		s.dead = named
+		s.deadUntil, _ = strconv.ParseInt(until, 10, 64)
+	}
+	return s
+}
+
+// String writes it as one line.
+func (s carried) String() string {
+	sudo := "0"
+	if s.sudo {
+		sudo = "1"
+	}
+	if s.dead == "" {
+		return sudo
+	}
+	return sudo + " " + strconv.FormatInt(s.deadUntil, 10) + " " + strconv.Quote(s.dead)
+}
+
+// within returns what f finds, or false when it has not found it in time. f is then left to itself.
+func within[T any](limit time.Duration, f func() T) (T, bool) {
+	found := make(chan T, 1)
+	go func() { found <- f() }()
+	select {
+	case v := <-found:
+		return v, true
+	case <-time.After(limit):
+		var none T
+		return none, false
+	}
+}
+
+// How long sudo may take to answer.
+const sudoTime = time.Second
+
+// How long the whole program may take, how long what is read from disks may, and for how long a folder that did
+// not answer is not looked into again.
 const (
-	sudoRemembers = 5 * time.Minute
-	sudoTime      = time.Second
+	wholeTime = 2 * time.Second
+	diskTime  = 1500 * time.Millisecond
+	deadFor   = 30 * time.Second
 )
 
 // The files that tell of a container are looked for here. A test sets another.
 var runFolder = "/run"
 
-// gather finds what there is to tell here. The settings say what is not asked for.
-func gather(s settings, history string, until int64, now time.Time) facts {
-	f := facts{sudoUntil: until}
+// gather finds what there is to tell here. The settings say what is not asked for. What is read from disks has
+// diskTime, and what it has not told by then is left out.
+func gather(s settings, history string, was *carried) facts {
+	f := facts{}
 	name, kind := containerHere()
 	if s.container {
 		f.container, f.kind = name, kind
 	}
-	// A container has sudo without a password, which says nothing there.
+	// A container has sudo without a password, which says nothing there. Sudo is asked while the disk is looked at,
+	// so that neither takes the other's time.
+	answer := make(chan bool, 1)
 	if s.sudo && kind == "" {
-		f.sudoUntil = askSudo(history, until, now)
-		f.sudo = now.Unix() < f.sudoUntil
+		shown := was.sudo
+		go func() { answer <- askSudo(history, shown) }()
+	} else {
+		answer <- false
+	}
+	lookAtFolder(&f, s, was)
+	f.sudo = <-answer
+	if s.sudo && kind == "" {
+		was.sudo = f.sudo
 	}
 	if s.remote && os.Getenv("SSH_CONNECTION")+os.Getenv("SSH_TTY") != "" {
 		f.remote = hostName()
 	}
+	return f
+}
+
+// lookAtFolder fills in what there is to tell of the folder.
+func lookAtFolder(f *facts, s settings, was *carried) {
 	cwd := os.Getenv("PWD")
 	if !filepath.IsAbs(cwd) {
 		cwd, _ = os.Getwd()
 	}
-	f.readOnly = syscall.Access(cwd, 2 /* W_OK */) != nil
+	now, home := time.Now(), os.Getenv("HOME")
+	left := was.dead != "" && now.Unix() < was.deadUntil &&
+		(cwd == was.dead || strings.HasPrefix(cwd, was.dead+"/"))
+	if !left {
+		was.dead = ""
+		if found, ok := within(diskTime, func() sight { return look(s, cwd, home) }); ok {
+			f.folder, f.readOnly, f.repo = found.folder, found.readOnly, found.repo
+			return
+		}
+		was.dead, was.deadUntil = cwd, now.Add(deadFor).Unix()
+	}
+	// Without a look at the disk the path is all there is.
+	f.folder = shownFolder(cwd, cwd, "", home, s.folders)
+}
+
+// sight is what is seen of a folder.
+type sight struct {
+	folder   string
+	readOnly bool
+	repo     *repository
+}
+
+// look reads what there is of a folder. Where the disk does not answer it may never return.
+func look(s settings, cwd, home string) sight {
+	var found sight
+	found.readOnly = syscall.Access(cwd, 2 /* W_OK */) != nil
 	// Where the folder really is, which is where git looks from.
 	physical, err := filepath.EvalSymlinks(cwd)
 	top := ""
@@ -64,10 +155,10 @@ func gather(s settings, history string, until int64, now time.Time) facts {
 		top = findRepository(physical)
 	}
 	if top != "" && s.git {
-		f.repo = readRepository(top, s.counts)
+		found.repo = readRepository(top, s.counts)
 	}
-	f.folder = shownFolder(cwd, physical, top, os.Getenv("HOME"), s.folders)
-	return f
+	found.folder = shownFolder(cwd, physical, top, home, s.folders)
+	return found
 }
 
 // madeUp returns facts to show what the settings do.
@@ -132,28 +223,26 @@ var (
 	forgetSudo = regexp.MustCompile(`^\s*[0-9]*\*?\s*sudo\s+(-k|-K|--reset-timestamp|--remove-timestamp)\s*$`)
 )
 
-// askSudo returns until when sudo is taken to work without a password. It is asked only after a command with sudo
-// in it, in a way that neither asks for a password nor makes sudo remember one for longer.
-func askSudo(history string, until int64, now time.Time) int64 {
+// askSudo tells whether sudo works without a password. It is asked after a new command with sudo in it, and then
+// for as long as it says yes, so that the tag goes when sudo forgets. Asking runs no command, asks for no password
+// and does not make sudo remember one for longer; only a no is written to sudo's log.
+func askSudo(history string, shown bool) bool {
 	switch {
 	case forgetSudo.MatchString(history):
-		return 0
-	case !withSudo.MatchString(history):
-		return until
+		return false
+	case !shown && !withSudo.MatchString(history):
+		return false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), sudoTime)
 	defer cancel()
 	// A path that PATH has relative to the folder is not found, so a folder cannot bring its own sudo.
 	path, err := exec.LookPath("sudo")
 	if err != nil {
-		return 0
+		return false
 	}
-	command := exec.CommandContext(ctx, path, "-n", "-N", "true")
+	command := exec.CommandContext(ctx, path, "-n", "-N", "-v")
 	command.WaitDelay = 100 * time.Millisecond
-	if command.Run() != nil {
-		return 0
-	}
-	return now.Add(sudoRemembers).Unix()
+	return command.Run() == nil
 }
 
 // shownFolder returns the path to show: under the home as "~", in a repository from the top of it, and of no more

@@ -187,7 +187,7 @@ func TestProgramsAreNotTakenFromTheFolder(t *testing.T) {
 	os.WriteFile(filepath.Join(folder, ".git/HEAD"), []byte("ref: refs/heads/main\n"), 0o600)
 	t.Chdir(folder)
 	t.Setenv("PATH", ".:")
-	askSudo("1 sudo ls", 0, time.Now())
+	askSudo("1 sudo ls", false)
 	readRepository(folder, true)
 	if _, err := os.Stat("ran"); err == nil {
 		t.Fatal("a program of the folder was run")

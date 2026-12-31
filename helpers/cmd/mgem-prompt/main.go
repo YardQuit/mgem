@@ -2,17 +2,17 @@
 
 // Command mgem-prompt draws a prompt for Bash. It has three uses:
 //
-//	mgem-prompt prompt STATUS MILLISECONDS SUDO
-//		prints one line with how long sudo's tag is to stay, and after it the prompt, or nothing when
-//		the prompt is switched off. STATUS is how the last command went and MILLISECONDS how long it
-//		took, empty when none was run. SUDO is the first line that was printed last time. The line of
-//		the history comes on the standard input when a command was run.
+//	mgem-prompt prompt STATUS MILLISECONDS STATE
+//		prints one line with what the next call is to be given as STATE, and after it the prompt, or nothing
+//		when the prompt is switched off. STATUS is how the last command went and MILLISECONDS how long it
+//		took, empty when none was run. The line of the history comes on the standard input when it is new.
 //	mgem-prompt preview
 //		reads settings, as the settings file has them, and prints as JSON how the prompt would look.
 //	mgem-prompt toolboxes [on|off]
 //		tells as JSON whether ~/.bashrc loads the prompt in containers, after changing that if asked to.
 //
-// The prompt is drawn in folders that are not trusted, so nothing that a folder holds is run.
+// The prompt is drawn in folders that are not trusted, so nothing that a folder holds is run. It ends within about
+// two seconds also where a disk does not answer, and C-c ends it at once.
 package main
 
 import (
@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strconv"
 	"time"
 )
@@ -28,11 +29,27 @@ import (
 // How much is read of what comes on the standard input.
 const maxInput = 1 << 20
 
-const usage = "usage: mgem-prompt prompt STATUS MILLISECONDS SUDO | preview | toolboxes [on|off]"
+const usage = "usage: mgem-prompt prompt STATUS MILLISECONDS STATE | preview | toolboxes [on|off]"
+
+// The terminal's signals go to the first thread. It stays free to take them, so that C-c ends the program also
+// when another thread waits for a disk that does not answer.
+func init() { runtime.LockOSThread() }
 
 func main() {
-	if err := run(os.Args[1:], os.Stdin, os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+	done := make(chan error, 1)
+	go func() { done <- run(os.Args[1:], os.Stdin, os.Stdout) }()
+	// The prompt has to come, whatever hangs.
+	var limit <-chan time.Time
+	if len(os.Args) > 1 && os.Args[1] == "prompt" {
+		limit = time.After(wholeTime)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	case <-limit:
 		os.Exit(1)
 	}
 }
@@ -58,19 +75,22 @@ func readInput(in io.Reader) []byte {
 	return text
 }
 
-// drawPrompt takes the status, the milliseconds and what is known of sudo, as the usage names them.
+// drawPrompt takes the status, the milliseconds and the state, as the usage names them.
 func drawPrompt(arguments []string, history []byte, out io.Writer) {
-	s := loadSettings()
+	s, ok := within(diskTime, loadSettings)
+	if !ok {
+		s = defaults()
+	}
 	status, _ := strconv.Atoi(arguments[0])
 	took, _ := strconv.ParseInt(arguments[1], 10, 64)
-	until, _ := strconv.ParseInt(arguments[2], 10, 64)
+	was := parseCarried(arguments[2])
 	if !s.on {
-		fmt.Fprintf(out, "%d\n", until)
+		fmt.Fprintln(out, was)
 		return
 	}
-	f := gather(s, string(history), until, time.Now())
+	f := gather(s, string(history), &was)
 	f.status, f.took = status, time.Duration(took)*time.Millisecond
-	fmt.Fprintf(out, "%d\n%s", f.sudoUntil, terminal(layout(s, f)))
+	fmt.Fprintf(out, "%s\n%s", was, terminal(layout(s, f)))
 }
 
 // preview prints the prompt that these settings give in a made-up place: {"lines": [[{"text", "colour", "bold"}]]},

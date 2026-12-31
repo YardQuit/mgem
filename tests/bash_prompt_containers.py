@@ -113,6 +113,14 @@ if not subprocess.run(["podman", "image", "exists", image], timeout=30).returnco
         check(f"installed, {what}: a PS1 of one's own stays", s.screen.text()[-1].endswith("own>"), True)
         leave(s)
         write(home + "/.bashrc", "if [ -f /etc/bashrc ]; then . /etc/bashrc; fi\n")
+    for name in ["dead_disk.py", "made_up_terminal.py"]:
+        shutil.copy(here + "/tests/" + name, work + "/host/" + name)
+    found = subprocess.run(["podman", "run", "--rm", "--privileged", "--network=none", "--pull=never", "--timeout=60",
+                            "--name", f"mgem-prompt-{os.getpid()}", "--security-opt", "label=disable", "--volume",
+                            f"{host}:/run/host:ro", "--env", "PROGRAM=/run/host/usr/libexec/mgem-prompt", image,
+                            "python3", "/run/host/dead_disk.py"], capture_output=True, text=True, timeout=90)
+    print(found.stdout + found.stderr, end="")
+    made_up_terminal.failed += found.returncode != 0
     os.rename(host + "/usr/libexec/mgem-prompt", host + "/usr/libexec/away")
     s = enter(image)
     found = " ".join(s.screen.text())

@@ -19,24 +19,36 @@ _mgem_prompt_is_system() {
 
 # Sets _mgem_prompt to what the program draws now, or to nothing when it is switched off or cannot run.
 _mgem_prompt_draw() {
-    local status=$1 took= out=
+    local status=$1 took= out= new= number='\!'
+    # The number that the next command gets in the history. It grows only when a line was saved there, so that an
+    # older line with sudo in it is not taken for the last command.
+    number=${number@P}
     if [[ ${_mgem_prompt_start-} ]]; then
         took=$(((${EPOCHREALTIME//[!0-9]/} - _mgem_prompt_start) / 1000))
+        ((number <= _mgem_prompt_number)) || new=1
+    fi
+    _mgem_prompt_number=$number
+    if [[ $new ]]; then
         out=$({ HISTTIMEFORMAT= history 1 2> /dev/null || :; } |
-            "$_mgem_prompt_program" prompt "$status" "$took" "$_mgem_prompt_sudo" 2> /dev/null) || out=
+            "$_mgem_prompt_program" prompt "$status" "$took" "$_mgem_prompt_state" 2> /dev/null) || out=
     else
-        out=$("$_mgem_prompt_program" prompt "$status" '' "$_mgem_prompt_sudo" 2> /dev/null < /dev/null) || out=
+        out=$("$_mgem_prompt_program" prompt "$status" "$took" "$_mgem_prompt_state" 2> /dev/null < /dev/null) || out=
     fi
     _mgem_prompt_start=
     _mgem_prompt=
     [[ $out != *$'\n'* ]] || _mgem_prompt=${out#*$'\n'}
-    [[ -z $out ]] || _mgem_prompt_sudo=${out%%$'\n'*}
+    [[ -z $out ]] || _mgem_prompt_state=${out%%$'\n'*}
 }
 
 # Run before each prompt: draws it, after deciding whether PS1 is for it to have.
 _mgem_prompt_command() {
-    local status=$? mark='${_mgem_prompt-}' head= tail= inner
-    if [[ ${PS1-} == *"$mark"* ]]; then
+    local status=$? mark='${_mgem_prompt-}' head= tail= inner fixed
+    # Whatever the shell says of unset names holds again after this.
+    local -
+    set +u
+    # A PS1 or PS0 that cannot be changed is the person's own, or would give an error at every prompt.
+    fixed=${PS1@a}${PS0@a}
+    if [[ $fixed != *r* && ${PS1-} == *"$mark"* ]]; then
         _mgem_prompt_draw "$status"
         [[ $_mgem_prompt ]] && shopt -q promptvars || PS1=${PS1/"$mark"/"$_mgem_prompt_system"}
     else
@@ -49,7 +61,7 @@ _mgem_prompt_command() {
             head+=$SHELL_PROMPT_PREFIX inner=${inner#"$SHELL_PROMPT_PREFIX"}
         [[ -z ${SHELL_PROMPT_SUFFIX-} || $inner != *"$SHELL_PROMPT_SUFFIX" ]] ||
             tail=$SHELL_PROMPT_SUFFIX$tail inner=${inner%"$SHELL_PROMPT_SUFFIX"}
-        if _mgem_prompt_is_system "$inner" && shopt -q promptvars; then
+        if [[ $fixed != *r* ]] && _mgem_prompt_is_system "$inner" && shopt -q promptvars; then
             _mgem_prompt_draw "$status"
             if [[ $_mgem_prompt ]]; then
                 _mgem_prompt_system=$inner
@@ -57,14 +69,15 @@ _mgem_prompt_command() {
                 # A shell below has no _mgem_prompt to show.
                 export -n PS1
             fi
-        elif [[ -z ${_mgem_prompt_seen-} ]]; then
+        elif [[ -z ${_mgem_prompt_seen-} || $fixed == *r* ]]; then
             # At the first prompt it is the person's own, so this has no more to do here.
             local i
-            for i in "${!PROMPT_COMMAND[@]}"; do
-                [[ ${PROMPT_COMMAND[i]} != _mgem_prompt_command ]] || unset 'PROMPT_COMMAND[i]'
-            done
-            PS0=${PS0-}
-            PS0=${PS0/"$_mgem_prompt_timer"/}
+            if [[ ${PROMPT_COMMAND@a} != *r* ]]; then
+                for i in "${!PROMPT_COMMAND[@]}"; do
+                    [[ ${PROMPT_COMMAND[i]} != _mgem_prompt_command ]] || unset 'PROMPT_COMMAND[i]'
+                done
+            fi
+            [[ ${PS0@a} == *r* ]] || PS0=${PS0/"$_mgem_prompt_timer"/}
             return 0
         fi
     fi
@@ -76,11 +89,13 @@ _mgem_prompt_command() {
 # Bash 5.1 has PROMPT_COMMAND as a list. Root's shell, a terminal that knows no colours and a shell in the manner of
 # sh keep the system's prompt.
 if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 501 && EUID != 0)) && [[ ${TERM:-dumb} != dumb ]] &&
-    ! shopt -qo posix && [[ ${PROMPT_COMMAND[*]-} != *_mgem_prompt_command* ]]; then
+    ! shopt -qo posix && [[ ${PROMPT_COMMAND[*]-} != *_mgem_prompt_command* ]] &&
+    # What cannot be changed is left alone.
+    ! [[ $(declare -p PROMPT_COMMAND PS0 2> /dev/null) =~ (^|$'\n')"declare -"[a-zA-Z]*r ]]; then
     # Beside this file, so that a container finds both below /run/host.
     _mgem_prompt_program=${BASH_SOURCE[0]%/etc/profile.d/*}/usr/libexec/mgem-prompt
     if [[ -x $_mgem_prompt_program ]]; then
-        _mgem_prompt= _mgem_prompt_sudo=0 _mgem_prompt_start= _mgem_prompt_seen= _mgem_prompt_none=-
+        _mgem_prompt= _mgem_prompt_state=0 _mgem_prompt_number= _mgem_prompt_start= _mgem_prompt_seen= _mgem_prompt_none=-
         _mgem_prompt_system='[\u@\h \W]\$ '
         _mgem_prompt_timer='${_mgem_prompt_none:$((_mgem_prompt_start=${EPOCHREALTIME//[!0-9]/},0)):0}'
         # /etc/bashrc, read after this at login, sets the title of the window only when there is no command yet.

@@ -304,16 +304,29 @@ and a terminal without colours. "Terminal prompt", under Programs in the Control
 off or leaves parts out, sets how many folders are shown and whether it takes one line or two, and
 shows how it will look. Open terminals follow at their next Enter.
 
-git is given 0.6 s; after that the branch is shown with `...` for the counts. Nothing that a
-repository names is run for the prompt, since you enter a folder before you trust it: no monitor,
-filter or hook of its own, and no submodule is looked into. A file that only a repository's own
-filter would leave unchanged can therefore be counted as changed. With "Git counts" off, git is not
-run at all.
+git is given 0.6 s; after that the branch is shown with `...` for the counts. The prompt comes within
+2 s also where a disk does not answer, with only what could be found out, and the folder is then left
+alone for half a minute. With "Git counts" off, git is not run at all.
+
+You enter a folder before you trust it, so the git that is run, `/usr/bin/git`, is kept from starting
+other programs: the kernel forbids it where it has Landlock (Linux 5.13 and later), and monitors,
+hooks, filters, submodules and fetching are switched off as well. On a kernel without Landlock only
+that switching off is left.
+
+No filter runs, your own and git-lfs included. git knows a file that has not been touched by its size
+and time, without reading it, so a git-lfs folder is counted right as a rule. A large file that was
+touched or copied without being changed is counted as changed until you run `git status` yourself.
+
+"sudo privileges" comes after a command with sudo in it, when sudo then works without a password, and
+goes when it no longer does. sudo is asked without running anything and without being made to
+remember longer. A command that the history leaves out is not seen, and a sudo too old to be asked in
+this way, as on Ubuntu 22.04, gives no tag.
 
 A toolbox or a Distrobox does not read the computer's `/etc/profile.d`. "Also in toolboxes" puts one
 line into `~/.bashrc` that loads the prompt from `/run/host` when the shell is in a container; "Off"
-takes that line away. It works in containers with Bash 5.1 or newer. A Distrobox with a home of its
-own has its own `~/.bashrc`, where the line has to be put by hand.
+takes that line away. A file whose last line goes on, or that Bash cannot read to the end, is not
+changed. It works in containers with Bash 5.1 or newer. A Distrobox with a home of its own has its
+own `~/.bashrc`, where the line has to be put by hand.
 
 ## Files
 
