@@ -295,27 +295,39 @@ Item {
 QML
     end_shell
     hyprctl eval "hl.exec_cmd('env MGEM_APPLETS=/tmp/roomy mgem-shell > /tmp/shell.log 2>&1')" > /dev/null; sleep 2.5
-    local bell applet clock parts
-    parts='{"name": "notices", "zone": "right"}, {"name": "applet:roomy", "zone": "right"}'
+    local bell list applet clock parts
+    parts='{"name": "notices", "zone": "right"}, {"name": "windows", "zone": "right"}'
+    parts+=', {"name": "applet:roomy", "zone": "right"}'
     echo "{\"barHidden\": \"vpn,layout,volume,battery,awake,background,workspaces\", \"barParts\": [$parts]}" \
         > ~/.config/mgem/settings.json; sleep 1
     mapfile -t all < <(inked)
-    read -ra bell <<< "${all[0]}"; read -ra applet <<< "${all[1]}"; read -ra clock <<< "${all[2]}"
+    read -ra bell <<< "${all[0]}"; read -ra list <<< "${all[1]}"
+    read -ra applet <<< "${all[2]}"; read -ra clock <<< "${all[3]}"
     picture room
     # The bell's drawing is narrower than its square.
-    check "the same room after the bell" "$(near $((applet[0] - bell[1])) 18)" yes
+    check "the same room after the bell" "$(near $((list[0] - bell[1])) 18)" yes
+    check "after the list of windows and its number" "$(near $((applet[0] - list[1])) 16)" yes
     check "and after an applet" "$(near $((clock[0] - applet[1])) 16)" yes
     check "and at the edge" "$(near $((1280 - ${all[-1]#* })) 16)" yes
     point $((applet[1] + 6)) 14; click; sleep 0.5
     point $((applet[0] - 6)) 14; click; sleep 0.5
     check "an applet is clicked up to its neighbours" "$(grep -c yes /tmp/roomy.log 2> /dev/null)" 2
-    parts='{"name": "notices", "zone": "right"}, {"name": "gapa", "zone": "right"}, {"name": "applet:roomy", "zone": "right"}'
+    parts='{"name": "notices", "zone": "right"}, {"name": "gapa", "zone": "right"}, {"name": "windows", "zone": "right"}'
+    parts+=', {"name": "gapb", "zone": "right"}, {"name": "applet:roomy", "zone": "right"}'
+    echo "{\"barHidden\": \"vpn,layout,volume,battery,awake,background,workspaces\", \"barParts\": [$parts]}" \
+        > ~/.config/mgem/settings.json; sleep 1
+    mapfile -t all < <(inked)
+    read -ra bell <<< "${all[0]}"; read -ra list <<< "${all[1]}"; read -ra applet <<< "${all[2]}"
+    picture room-gap
+    check "a gap is as much more room as a sign is wide" "$(near $((list[0] - bell[1])) 37)" yes
+    check "also after the list of windows" "$(near $((applet[0] - list[1])) 35)" yes
+    parts=${parts/'"windows", "zone": "right"'/'"windows", "zone": "hidden"'}
     echo "{\"barHidden\": \"vpn,layout,volume,battery,awake,background,workspaces\", \"barParts\": [$parts]}" \
         > ~/.config/mgem/settings.json; sleep 1
     mapfile -t all < <(inked)
     read -ra bell <<< "${all[0]}"; read -ra applet <<< "${all[1]}"
-    picture room-gap
-    check "a gap is as much more room as a sign is wide" "$(near $((applet[0] - bell[1])) 37)" yes
+    picture room-hidden
+    check "without the list its two gaps meet" "$(near $((applet[0] - bell[1])) 56)" yes
 }
 
 case "${1:-}" in

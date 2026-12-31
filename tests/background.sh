@@ -33,12 +33,12 @@ asked() { sleep 0.4; tr '\n' '|' < "/tmp/$1" 2> /dev/null; rm -f "/tmp/$1"; }
 # Prints the middle of each icon left of the bell for notices, the arrow among them.
 icons() {
     sleep "${1:-0.6}"
-    grim -t ppm -g "560,3 376x20" - | python3 -Ic '
+    grim -t ppm -g "560,3 396x20" - | python3 -Ic '
 import sys
-data = sys.stdin.buffer.read()[-376 * 20 * 3:]
-inked = [min(data[(y * 376 + x) * 3 + 1] for y in range(20)) < 128 for x in range(376)]
+data = sys.stdin.buffer.read()[-396 * 20 * 3:]
+inked = [min(data[(y * 396 + x) * 3 + 1] for y in range(20)) < 128 for x in range(396)]
 groups = []
-for x in filter(inked.__getitem__, range(376)):
+for x in filter(inked.__getitem__, range(396)):
     if groups and x - groups[-1][1] < 6:
         groups[-1][1] = x
     else:

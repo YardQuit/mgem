@@ -346,7 +346,8 @@ Item {
             bar.cells = cells;
         }
 
-        readonly property var texts: [{ id: "notices", icon: "mgem-bell-symbolic", text: "" }, { id: "vpn", text: "VPN" },
+        readonly property var texts: [{ id: "notices", icon: "mgem-bell-symbolic", text: "" },
+            { id: "windows", icon: "mgem-windows-symbolic", text: "3" }, { id: "vpn", text: "VPN" },
             { id: "layout", text: "se" }, { id: "volume", text: "40%" }, { id: "battery", text: "85%" },
             { id: "awake", text: "Awake" }, { id: "clock", text: "Wed 30 Dec 23:25" }]
 
@@ -426,12 +427,12 @@ Item {
             fill();
             arranged(Look.barLayout(Look.settings("{}").values, ["one", "two"]));
             compare(names(), ["menu0", "menu1", "menu2", "background0", "background1", "background2", "cell-notices",
-                "workspace1", "workspace2", "applet-one", "applet-two", "cell-awake", "cell-vpn", "cell-layout",
+                "cell-windows", "workspace1", "workspace2", "applet-one", "applet-two", "cell-awake", "cell-vpn", "cell-layout",
                 "cell-volume", "cell-battery", "cell-clock"]);
             const all = shown(), gaps = all.slice(4).map((one, place) => start(one) - end(all[place + 3]));
             compare(end(all[all.length - 1]), bar.width - 8);
             // An applet that keeps no room of its own stands in the middle of its part.
-            compare(gaps, [0, 0, 0, 0, 0, 8, 16, 8, 0, 0, 0, 0, 0], "one can be clicked up to the next");
+            compare(gaps, [0, 0, 0, 0, 0, 0, 8, 16, 8, 0, 0, 0, 0, 0], "one can be clicked up to the next");
         }
 
         // Where what an item draws begins and ends in the bar.
@@ -469,7 +470,7 @@ Item {
             bar.cells = texts;
             bar.background = programs(6);
             arranged({ left: ["workspaces", "applet:narrow"], centre: ["clock", "applet:wide"],
-                right: ["background", "notices", "vpn", "layout", "volume", "battery"] });
+                right: ["background", "notices", "windows", "vpn", "layout", "volume", "battery"] });
             const found = rooms();
             // A label is as wide as its text rounded up.
             verify(found.every(one => Math.abs(one - 16) <= 1), found.join());
@@ -514,6 +515,19 @@ Item {
             const found = rooms().slice(-2);
             verify(Math.abs(found[0] - 16 - sign) <= 1 && Math.abs(found[1] - 16 - 2 * sign) <= 1, found.join());
             compare(seen(findChild(bar, "workspace1"))[0] - end(findChild(bar, "menu2")), sign + 8);
+        }
+
+        function test_gaps_beside_the_list_of_windows() {
+            bar.cells = texts;
+            const sign = 14 + 5, last = () => rooms().slice(-2);
+            const near = (found, room) => verify(found.every(one => Math.abs(one - room) <= 1), found.join());
+            arranged({ right: ["vpn", "gapa", "windows", "gapb", "layout"] });
+            near(last(), 16 + sign);
+            const item = findChild(bar, "cell-windows");
+            near([seen(item)[0] - start(item), end(item) - seen(item)[1]], 8);
+            // Left out of the bar, it leaves its two gaps side by side.
+            arranged({ right: ["vpn", "gapa", "gapb", "layout"] });
+            near(rooms().slice(-1), 16 + 2 * sign);
         }
 
         // A gap makes no room of its own beside what is not shown at the moment.
