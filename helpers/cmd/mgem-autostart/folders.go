@@ -151,7 +151,7 @@ type shownProgram struct {
 	Command string `json:"command"`
 	Icon    string `json:"icon"`
 	On      bool   `json:"on"`
-	Lost    bool   `json:"lost"`
+	Lost    string `json:"lost"`
 }
 
 // handedOver returns a file name as it is listed and taken back. JSON holds only UTF-8, so
@@ -174,6 +174,7 @@ func (f folders) list() ([]shownProgram, error) {
 	if err != nil {
 		return nil, err
 	}
+	f.refused(all)
 	list := []shownProgram{}
 	for stem, one := range all {
 		list = append(list, shownProgram{
@@ -404,7 +405,7 @@ func (f folders) add(id string) error {
 	if err != nil {
 		return err
 	}
-	if one, starts := judged[id]; !starts || one.place != 0 || one.lost {
+	if one, starts := judged[id]; !starts || one.place != 0 || one.lost != "" {
 		return fmt.Errorf("%s cannot be started at login.", title)
 	}
 	path := filepath.Join(f.autostart[0], name)

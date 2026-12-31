@@ -18,7 +18,7 @@ Scope {
     required property ProgramList installed
     /*!
         The programs, each with its \c name, the file's, its \c title, its \c command, its \c icon and \c picture, as
-        Icon takes them, whether it is \c on and whether its program is \c lost, so that it does not start. Null until
+        Icon takes them, whether it is \c on, and in \c lost why it does not start all the same, or empty. Null until
         they are read.
     */
     property var found: null

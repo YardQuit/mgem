@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -83,7 +84,7 @@ func state(t *testing.T, f folders) []string {
 		if one.On {
 			on = ":on"
 		}
-		if one.Lost {
+		if one.Lost != "" {
 			on += ":lost"
 		}
 		found = append(found, strings.TrimSuffix(one.Name, ".desktop")+on)
@@ -633,14 +634,23 @@ func TestAskedWhereItCannotBeRead(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", folder)
 	standIn(t, folder, "systemctl", "exit 1")
 	standIn(t, folder, "busctl", `echo '{"type":"as","data":["HOME=/h","PATH=/added:/usr/bin","X=1"]}'`)
-	env, err := systemdEnvironment(context.Background())
-	if err != nil || variable(env, "PATH") != "/added:/usr/bin" || variable(env, "X") != "1" {
+	// Without a session nothing has been added. During one the note of what was before is needed to tell.
+	session := func(state string) {
+		standIn(t, folder, "systemctl", `case "$*" in *is-active*) echo `+state+` ;; *) exit 1 ;; esac`)
+	}
+	session("inactive")
+	if env, err := systemdEnvironment(context.Background()); err != nil || variable(env, "PATH") != "/added:/usr/bin" {
 		t.Errorf("%q %v", env, err)
+	}
+	session("active")
+	if env, err := systemdEnvironment(context.Background()); err == nil {
+		t.Errorf("guessed: %q", env)
 	}
 	put(t, filepath.Join(folder, "mgem-folders.before"), "PATH", "/usr/bin", "/added:/usr/bin",
 		"XDG_DATA_DIRS", "", "/x")
-	env, err = systemdEnvironment(context.Background())
-	if err != nil || variable(env, "PATH") != "/usr/bin" || variable(env, "XDG_DATA_DIRS") != "" {
+	env, err := systemdEnvironment(context.Background())
+	if err != nil || variable(env, "PATH") != "/usr/bin" || variable(env, "XDG_DATA_DIRS") != "" ||
+		variable(env, "X") != "1" {
 		t.Errorf("what the session added is there: %q %v", env, err)
 	}
 	// The login's own is never taken for systemd's.
@@ -714,6 +724,7 @@ func TestCutOff(t *testing.T) {
 	_, number := endless(t, root)
 	standIn(t, root, "systemctl", "exit 1")
 	standIn(t, root, "busctl", `echo '{"type":"as","data":["HOME=`+root+`"]}'`)
+	put(t, filepath.Join(root, "mgem-folders.before"), "PATH", "", "")
 	helper := exec.Command(os.Args[0], "list")
 	helper.Env = []string{"AUTOSTART_HELPER=1", "PATH=" + root + ":/usr/bin:/bin", "XDG_RUNTIME_DIR=" + root,
 		"MGEM_AUTOSTART_GENERATOR=" + filepath.Join(root, "endless")}
@@ -733,5 +744,29 @@ func TestCutOff(t *testing.T) {
 	helper.Wait()
 	if !gone(number) || folderCount(t, root) != 0 {
 		t.Error("the generator or its folder is left")
+	}
+}
+
+// What systemd will not load is said not to start.
+func TestUnitsThatSystemdRefuses(t *testing.T) {
+	f, root := made(t)
+	for _, name := range []string{"good", "masked-one", "broken"} {
+		write(t, filepath.Join(root, "system", name+".desktop"), name)
+	}
+	t.Setenv("PATH", root+":/usr/bin:/bin")
+	standIn(t, root, "systemctl", `for unit; do case "$unit" in
+	app-good@*) state=loaded ;;
+	app-masked*) state=masked ;;
+	app-broken@*) state=bad-setting ;;
+	*) continue ;;
+esac
+printf 'Id=%s\nLoadState=%s\n\n' "$unit" "$state"; done`)
+	why := map[string]string{}
+	for _, one := range list(t, f) {
+		why[one.Name] = one.Lost
+	}
+	want := map[string]string{"good.desktop": "", "masked-one.desktop": "masked", "broken.desktop": "refused"}
+	if !maps.Equal(why, want) {
+		t.Errorf("%v, not %v", why, want)
 	}
 }

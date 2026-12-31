@@ -27,7 +27,7 @@ Page {
 
             required property int index
             readonly property var modelData: page.logins.found?.[index]
-                ?? ({ name: "", title: "", command: "", icon: "", picture: "", on: false, lost: false })
+                ?? ({ name: "", title: "", command: "", icon: "", picture: "", on: false, lost: "" })
 
             page: page
             setting: "login-" + modelData.name
@@ -72,11 +72,13 @@ Page {
                 id: lost
                 objectName: "lost-" + line.modelData.name
                 parent: line
-                visible: line.modelData.lost === true
+                visible: !!line.modelData.lost
                 x: line.page.labelWidth
                 y: run.y + run.height
                 width: line.width - x
-                text: qsTr("Does not start: systemd does not find its program.")
+                text: line.modelData.lost === "masked" ? qsTr("Does not start: it is masked in systemd.")
+                    : line.modelData.lost === "refused" ? qsTr("Does not start: systemd refuses its unit.")
+                    : qsTr("Does not start: systemd does not find its program.")
                 wrapMode: Text.Wrap
                 color: Theme.error
             }

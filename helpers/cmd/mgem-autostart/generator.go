@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -43,8 +44,11 @@ type verdict struct {
 	// place is the number of the folder that holds the file that decides, and name its name there.
 	place int
 	name  string
-	// lost is that the program in Exec is not where systemd looks, so that it does not start.
-	lost bool
+	// lost is why it does not start although it is to, or empty: "program" where the program in Exec is not
+	// where systemd looks, "masked" or "refused" where systemd will not load its unit.
+	lost string
+	// unit is the name of the unit that the generator made of it, without the folder.
+	unit string
 }
 
 // systemdEnvironment returns what systemd starts its generators with, which is not what the login
@@ -64,7 +68,16 @@ func systemdEnvironment(ctx context.Context) ([]string, error) {
 	if err != nil || len(answer.Data) == 0 {
 		return nil, errors.New("systemd cannot say where it looks for what starts.")
 	}
-	return append(answer.Data, beforeSession(os.Getenv("XDG_RUNTIME_DIR"))...), nil
+	before, err := beforeSession(os.Getenv("XDG_RUNTIME_DIR"))
+	// No session of MGEM's has added anything where there is none and none has been cut off.
+	if errors.Is(err, fs.ErrNotExist) && sessionState(ctx) == "inactive" {
+		return answer.Data, nil
+	}
+	if err != nil {
+		return nil, errors.New("systemd cannot say where it looks for what starts: what it had before this " +
+			"session is not noted.")
+	}
+	return append(answer.Data, before...), nil
 }
 
 // startedWith returns the environment of the generators from that of systemd's process, or nil
@@ -88,12 +101,19 @@ func startedWith(ctx context.Context) []string {
 	return env
 }
 
+// sessionState returns what systemd says of the target of MGEM's session.
+func sessionState(ctx context.Context) string {
+	// It ends with an error where the target is not active, and says which way all the same.
+	out, _ := exec.CommandContext(ctx, "systemctl", "--user", "is-active", "mgem-session.target").Output()
+	return strings.TrimSpace(string(out))
+}
+
 // beforeSession returns the variables that bin/mgem-session has added the login's folders to, as
 // systemd had them before. The generators do not get what was added.
-func beforeSession(runtime string) []string {
+func beforeSession(runtime string) ([]string, error) {
 	data, err := os.ReadFile(filepath.Join(runtime, "mgem-folders.before"))
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var env []string
 	// Three lines for each: the name, what systemd had and what was made of it.
@@ -107,7 +127,7 @@ func beforeSession(runtime string) []string {
 			env = append(env, lines[i]+"="+value)
 		}
 	}
-	return env
+	return env, nil
 }
 
 // variable returns the value of a variable in an environment, the last that is there.
@@ -246,6 +266,7 @@ func (f folders) judge(changed map[string]*string) (map[string]verdict, error) {
 			one = f.place(name)
 		}
 		if shownHere {
+			one.unit = filepath.Base(file)
 			found[name] = one
 		}
 	}
@@ -255,7 +276,7 @@ func (f folders) judge(changed map[string]*string) (map[string]verdict, error) {
 			file, err := read(path)
 			if err == nil && f.shownHere(filepath.Join("/usr/lib/systemd", condition),
 				strings.ReplaceAll(file.value("OnlyShowIn"), ";", ":"), strings.ReplaceAll(file.value("NotShowIn"), ";", ":")) {
-				one.lost = true
+				one.lost = "program"
 				found[stem(one.name)] = one
 			}
 		}
@@ -273,6 +294,39 @@ func (f folders) place(name string) verdict {
 		}
 	}
 	return verdict{name: name + ".desktop"}
+}
+
+// refused marks those whose unit systemd will not load: one that the person has masked, or one that
+// what is in its .desktop file has made invalid. A unit that systemd has not read yet is left as it is.
+func (f folders) refused(all map[string]*found) {
+	units := map[string]*found{}
+	words := []string{"--user", "show", "--property=Id", "--property=LoadState", "--"}
+	for _, one := range all {
+		if one.unit != "" {
+			units[one.unit] = one
+			words = append(words, one.unit)
+		}
+	}
+	if len(units) == 0 {
+		return
+	}
+	out, err := exec.CommandContext(f.stop, "systemctl", words...).Output()
+	if err != nil {
+		return
+	}
+	for block := range strings.SplitSeq(string(out), "\n\n") {
+		env := strings.Split(strings.TrimSpace(block), "\n")
+		one := units[variable(env, "Id")]
+		if one == nil {
+			continue
+		}
+		switch variable(env, "LoadState") {
+		case "masked":
+			one.lost = "masked"
+		case "bad-setting", "error":
+			one.lost = "refused"
+		}
+	}
 }
 
 // shownHere asks systemd whether what is for these desktops, and not for those, is for this one.

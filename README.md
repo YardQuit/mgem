@@ -251,8 +251,9 @@ you are also logged in to stay, and are not started a second time.
 
 The Control Panel, under Programs, "Start at login", lists what starts, with On
 and Off for each and the command that is run. It says so of one that does not
-start because systemd does not find its program: systemd does not look in the
-folders that your shell adds to `PATH`. "Add a program..." takes one of those
+start because systemd does not find its program, as it does not look in the
+folders that your shell adds to `PATH`, or will not load its unit, such as one
+that you have masked. "Add a program..." takes one of those
 that are installed, and writes the whole path of its program where that is
 needed. A switch holds at once, Cancel does not take it back, and it counts from
 the next login. Off writes `Hidden=true` in a file of your own in
