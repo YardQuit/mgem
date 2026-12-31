@@ -9,7 +9,7 @@ import "BackgroundRules.js" as Rules
     The menu of a program in the background, or a list of such programs, hanging from the menu bar. A menu in a
     menu takes its place, with a line at the top that leads back. One that is too long for the screen is shown in parts.
 */
-MenuPopup {
+LineMenu {
     id: popup
 
     /*! The programs, and what can be asked of them. */
@@ -67,7 +67,7 @@ MenuPopup {
             background.ask("menu", { number: program.number, line: level });
     }
 
-    function back() {
+    function previous() {
         if (start > 0)
             start = Math.max(0, start - part);
         else if (path.length > 0)
@@ -86,13 +86,13 @@ MenuPopup {
             || (entries !== null && (touched || !visible)))
             return;
         if (entries === null)
-            settling.restart();
+            settle();
         silent = menu.lines === null;
         entries = menu.lines ?? [];
     }
 
     function choose(entry: var) {
-        if (!settling.running)
+        if (!settling)
             background.ask("choose", { number: program.number, line: level, entry: entry.id, text: entry.text });
     }
 
@@ -102,11 +102,11 @@ MenuPopup {
     // The lines that are left beside the ones that lead on and back.
     readonly property int part: Math.max(3, most - 2)
     readonly property var running: background.programs.map(one => one.number)
-    readonly property var lines: {
+    lines: {
         const found = [];
         if (leadsBack)
-            found.push({ text: "< " + (path[path.length - 1]?.text ?? (program ? program.name : qsTr("Programs"))),
-                stays: true, run: () => back() }, { line: true });
+            found.push(...popup.back(path[path.length - 1]?.text ?? (program ? program.name : qsTr("Programs")),
+                () => previous()));
         const seen = program ? Rules.page(entries ?? [], start, part) : { lines: listed.slice(start, start + part),
             next: start + part < listed.length ? start + part : 0 };
         found.push(...seen.lines.map(program ? lineOf : lineFor));
@@ -134,7 +134,7 @@ MenuPopup {
     grabs: false
     fontFamily: Theme.barFontFamily
     fontSize: Theme.barFontSize
-    onSideRequested: by => { if (by < 0) back(); }
+    onSideRequested: by => { if (by < 0) previous(); }
     onVisibleChanged: {
         if (visible)
             return;
@@ -152,24 +152,13 @@ MenuPopup {
         target: popup.background
         function onMenuChanged() { popup.take(); }
     }
-    // A second click must not go to the line that has just come under the pointer.
-    readonly property Timer settling: Timer { interval: 250 }
-
-    readonly property Instantiator rows: Instantiator {
-        model: popup.lines.length
-
-        function collect() {
-            popup.items = Array.from({ length: count }, (_, place) => objectAt(place)).filter(item => item);
-        }
-        onObjectAdded: collect()
-        onObjectRemoved: Qt.callLater(collect)
-
-        delegate: MenuLine {
-            id: row
+    row: Component {
+        MenuLine {
+            id: line
             required property int index
             readonly property var program: told?.program ?? null
             readonly property Component picture: Component {
-                OneColour { name: row.program?.name ?? ""; sign: row.program?.sign ?? { drawing: "", picture: "" } }
+                OneColour { name: line.program?.name ?? ""; sign: line.program?.sign ?? { drawing: "", picture: "" } }
             }
             told: popup.lines[index] ?? null
             sign: program ? picture : null

@@ -175,4 +175,11 @@ TestCase {
         compare(StripRules.onScreen(told([5, 640, 1275]), "2", 101), [100], "one is left");
         compare(StripRules.onScreen(told([5, 1275]), "2", 100), null, "none is");
     }
+
+    function test_why_a_name_is_refused() {
+        const values = { stripLayouts: [{ name: "Halves" }] };
+        compare(StripLayouts.refusal(values, "Thirds"), "");
+        verify(StripLayouts.refusal(values, "Halves").includes("Halves"));
+        verify(StripLayouts.refusal(values, "-x") !== "");
+    }
 }

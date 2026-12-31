@@ -2,6 +2,7 @@
 // The saved layouts of Strip. A layout is a name and the widths of windows side by side, in whole percents of the
 // screen that make 100 together. What changes something returns the settings to save and leaves those it was given.
 .pragma library
+.import "Names.js" as Names
 .import Mgem.Files as Files
 
 /** The smallest width. Hyprland makes no column narrower. */
@@ -94,13 +95,12 @@ function narrowed(widths) {
 
 /** Whether a layout can have this name. One without anything to see is as good as none. */
 function isName(text) {
-    // What Listing.shown marks, joiners and marks that choose a form take no room or look like a space.
-    return nameForm.test(text) && /[^\s\ufffd\u200c\u200d\ufe00-\ufe0f]/.test(Files.Listing.shown(text));
+    return nameForm.test(text) && Names.seen(text);
 }
 
 /** Returns the layout with a name, or null. */
 function named(values, name) {
-    return values.stripLayouts.find(one => one.name === name) ?? null;
+    return Names.named(values.stripLayouts, name);
 }
 
 /** Returns the layout that a workspace, by its name, uses, or null. */
@@ -145,13 +145,15 @@ function removed(values, name) {
     };
 }
 
-/** Returns a name that no layout has: `base` with the first free number, from `from` on. */
+/** Returns a name that no layout has, as Names.freeName finds it. */
 function freeName(values, base, from) {
-    const start = base.replace(/ \d+$/, "").slice(0, 50).replace(/[\ud800-\udbff]$/, "").trim();
-    let number = from;
-    while (named(values, `${start} ${number}`))
-        number += 1;
-    return `${start} ${number}`;
+    return Names.freeName(values.stripLayouts, base, from);
+}
+
+/** Returns why a layout cannot have a name, as a sentence, or an empty text. */
+function refusal(values, name) {
+    return named(values, name) ? qsTr("There is a layout \"%1\" already.").arg(Files.Listing.shown(name))
+        : isName(name) ? "" : qsTr("A name has up to 60 letters, some of them to be seen, and does not begin with a dash.");
 }
 
 /** Returns the command that uses a layout on the workspace in use, for a key. */
