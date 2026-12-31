@@ -17,6 +17,7 @@ ShellRoot {
         id: window
         form: mode.form
         corner: mode.corner
+        settings: settings
         oneClick: settings.values.oneClick
         programs: list.items
         onStarted: id => list.start(id)

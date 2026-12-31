@@ -56,6 +56,12 @@ GridView {
     */
     signal dropped(uris: var, item: var, copy: bool)
 
+    /*! What is dragged away, of the URIs of the items, as the mime data of a drag. */
+    property var carry: uris => {
+        const list = uris.map(uri => uri + "\r\n").join("");
+        // Qt sends the first through the desktop portal, and nothing arrives where that is amiss.
+        return ({ "text/uri-list": list, [grid.ownType]: list });
+    }
     /*! Whether the item can be dragged away. */
     property var movable: item => item.uri.startsWith("file:///")
     /*! Whether something can be dropped on the item. */
@@ -393,9 +399,7 @@ GridView {
         property bool copy: false
         Drag.supportedActions: copy ? Qt.CopyAction : Qt.CopyAction | Qt.MoveAction
         Drag.proposedAction: copy ? Qt.CopyAction : Qt.MoveAction
-        readonly property string list: uris.map(uri => uri + "\r\n").join("")
-        // Qt sends the first through the desktop portal, and nothing arrives where that is amiss.
-        Drag.mimeData: ({ "text/uri-list": list, [grid.ownType]: list })
+        Drag.mimeData: grid.carry(uris)
         Drag.hotSpot: Qt.point(grid.iconSize / 2, grid.iconSize / 2)
         Drag.onDragFinished: uris = []
     }

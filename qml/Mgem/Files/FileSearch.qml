@@ -5,7 +5,7 @@ import Mgem.Toolkit
 /*!
     A box that narrows a FileGrid down to what is typed. It stands above the grid and takes the keys for it,
     since only a box for text can be typed in with dead keys and input methods from the first sign. Until
-    something is typed, or Ctrl+F, it has no height.
+    something is typed, or Ctrl+F, it has no height, unless it is \l standing.
 
     What the box hides is no longer marked, so nothing is done with what cannot be seen. What was marked
     when the box was opened is marked again when it closes, unless something else was marked or \l forget
@@ -23,7 +23,13 @@ Item {
         return items.filter(item => (item.folded ?? Search.folded(item.name)).includes(wanted));
     }
     property PixelGrid pixels: PixelGrid {}
-    /*! Whether the box is shown. */
+    /*! Whether the box is there also when nothing is searched for. */
+    property bool standing: false
+    /*! What stands in the box while it is empty. */
+    property string hint
+    /*! The room left of the box, for something that whoever uses it puts there. */
+    property real lead: 0
+    /*! Whether something is searched for, or Ctrl+F was pressed. */
     readonly property alias open: state.open
     /*! All the items, also those that do not fit. */
     readonly property alias items: state.items
@@ -128,10 +134,10 @@ Item {
             event.accepted = false;
     }
 
-    implicitHeight: open ? pixels.snap(box.height + 16) : 0
+    implicitHeight: standing || open ? pixels.snap(box.height + 16) : 0
     // Also without height it keeps the keyboard, which a hidden item would not.
     clip: true
-    opacity: open ? 1 : 0
+    opacity: standing || open ? 1 : 0
 
     Component.onCompleted: {
         grid.jumps = false;
@@ -213,10 +219,12 @@ Item {
     TextBox {
         id: box
         objectName: "box"
-        x: 8
+        x: 8 + search.lead
         y: 8
-        width: search.pixels.snap(parent.width - x - (count.visible ? count.width + 10 : 0) - shut.width - 12)
-        label: qsTr("Find")
+        width: search.pixels.snap(parent.width - x - (count.visible ? count.width + 10 : 0)
+            - (shut.visible ? shut.width + 4 : 0) - 8)
+        label: search.hint || qsTr("Find")
+        hint: search.hint
         pixels: search.pixels
         onTextChanged: {
             state.typed();
@@ -249,6 +257,7 @@ Item {
         y: box.y
         width: height
         height: box.height
+        visible: state.open || !search.standing
         mark: "close"
         label: qsTr("Close the search")
         pixels: search.pixels

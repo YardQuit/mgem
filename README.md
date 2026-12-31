@@ -247,8 +247,32 @@ does; Return starts the first one, and the arrows choose another. Super+A, the P
 the desktop or `mgem-programs` shows all of them as icons. What is there comes from the
 `.desktop` files, as in other desktops. MGEM's own programs, Gliff, Steam and Discord have icons
 drawn for MGEM, in the colours of the theme; other programs keep their own. Typing in the window
-with the icons opens the same kind of box as in a file window, and finds the programs as the box of
-Super+Space does.
+with the icons finds them as the box of Super+Space does, and always searches all of them.
+
+At the left of the icons is a list: all programs, your collections, and the categories that have a
+program. Choose a line to see those programs alone. The button beside the search, "Show list" under
+View, or F9 hides the list and shows it again, which is remembered. A window too narrow for both
+begins without it; asking for it there shows it for that window alone.
+
+The categories are Internet, Office, Graphics, Sound and video, Games, Development, System, Settings,
+Utilities and Other. Each program is in one, by what its `.desktop` file names. A game is under Games
+and settings are under Settings, whatever else they name; otherwise the first category that is named
+counts, and Utilities only when there is no other. Right-click a program and use "Move to category" to
+put it somewhere else, and "Back to its own" there to undo that.
+
+A collection is a list of your own. Make one with "New collection..." in the list. Fill it by dragging
+programs onto its line, or with "Add to collection" in the menu of a program, where a mark shows the
+collections it is in and takes it out again. A program can be in several. The menu of a collection, by
+the right button, has "Start all", which asks first for more than eight programs, renames it (F2),
+deletes it (Ctrl+Delete) and moves it up and down (Ctrl+Up, Ctrl+Down). Deleting a collection
+uninstalls nothing. A program that is uninstalled is not shown, and is back in its collections when it
+is installed again.
+
+All of this works from the keyboard: Tab goes to the list, the arrows choose in it, and Menu or
+Shift+F10 opens the menu of the collection or of the selected programs.
+
+Collections, moved programs and whether the list is shown are kept in `~/.config/mgem/settings.json`,
+as `collections`, `programCategories` and `programList`.
 
 A `.desktop` file can name any picture, so each is read in a sandbox, as [pictures](#pictures) are, and
 only once. The pictures of new programs come within some seconds. Until then, and when one cannot be

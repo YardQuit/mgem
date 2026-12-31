@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Mgem.Files
+import Mgem.Settings
 import Mgem.Toolkit
 import "ProgramRules.js" as ProgramRules
 
@@ -12,7 +13,8 @@ Scope {
 
     /*!
         The programs by name, in the form that FileGrid and PickList have their items. The \c value
-        is the id of the .desktop file, \c takes and \c single are what ProgramRules says of it, and
+        is the id of the .desktop file, \c category is its own, as ProgramGroups.category says,
+        \c takes and \c single are what ProgramRules says of it, and
         \c emulator is whether it is a terminal that can be the usual one. The \c picture of one comes when it has been
         read, and a binding that uses it follows.
     */
@@ -50,6 +52,7 @@ Scope {
         return {
             uri: "program:" + entry.id, value: entry.id, name: Listing.shown(entry.name), key: entry.name.toLowerCase(), detail: Listing.shown(entry.genericName || entry.comment),
             words: [entry.comment, ...entry.keywords].join(" "), folder: false, emblem: "",
+            category: ProgramGroups.category(entry.categories),
             takes: ProgramRules.takes(entry.execString), single: ProgramRules.single(entry.execString), emulator: terminals.has(entry.id),
             icon: drawn ? icon : "application-x-executable",
             get picture() { return drawn ? "" : pictures.found.get(icon) ?? ""; }
