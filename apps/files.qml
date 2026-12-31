@@ -24,6 +24,7 @@ ShellRoot {
         folder: Quickshell.env("MGEM_FOLDER")
         onOrderRequested: order => notice = settings.save({ fileOrder: order })
         onWallpaperChosen: path => notice = settings.save({ wallpaper: path })
+        onPictureEdited: path => Quickshell.execDetached(["mgem-screenshot", path])
         onEjectRequested: folder => ejecting.createObject(window, { drive: Listing.driveOf(folder), folder: folder })
         onProgramWanted: (uris, failed) => openWith.ask(uris, failed)
         // A copy goes on without the window, which comes back if something is to be said.

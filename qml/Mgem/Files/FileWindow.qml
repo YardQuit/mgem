@@ -20,6 +20,8 @@ FrameWindow {
     signal finished
     /*! A picture, by its path, is to be the wallpaper. */
     signal wallpaperChosen(path: string)
+    /*! A picture, by its path, is to be changed. */
+    signal pictureEdited(path: string)
     /*! The drive that \a folder is on, a URI, is to be let go. */
     signal ejectRequested(folder: string)
     /*!
@@ -78,6 +80,9 @@ FrameWindow {
     /*! Whether files are being changed. The program must not end before that is done. */
     readonly property bool busy: changes.busy
     readonly property var chosen: grid.chosen.map(item => item.uri)
+    // The path of the picture that is selected, or empty when it is none that can be read.
+    readonly property string picturePath: grid.selected && Listing.isPicture(grid.selected.type) && grid.selected.readable
+        ? Listing.pathOf(grid.selected.uri) : ""
     readonly property bool inTrash: folder.startsWith("trash:")
     readonly property bool ours: folder.startsWith("file:///")
 
@@ -184,10 +189,14 @@ FrameWindow {
         MenuItem { text: "Open"; keys: "Enter"; enabled: grid.selected !== null; onTriggered: win.open(grid.selected) }
         MenuItem { text: "Open with..."; enabled: Listing.oneKind(grid.chosen); onTriggered: win.programWanted(win.chosen, false) }
         MenuItem {
-            readonly property string path: grid.selected ? Listing.pathOf(grid.selected.uri) : ""
+            text: "Edit picture"
+            enabled: win.picturePath !== "" && Listing.isEditable(grid.selected.type)
+            onTriggered: win.pictureEdited(win.picturePath)
+        }
+        MenuItem {
             text: "Use as wallpaper"
-            enabled: path !== "" && Listing.isPicture(grid.selected.type) && grid.selected.readable
-            onTriggered: win.wallpaperChosen(path)
+            enabled: win.picturePath !== ""
+            onTriggered: win.wallpaperChosen(win.picturePath)
         }
         MenuItem { text: "Stop copying"; present: changes.copying; onTriggered: changes.stop() }
         MenuItem {

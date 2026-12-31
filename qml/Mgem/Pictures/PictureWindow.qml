@@ -31,6 +31,8 @@ FrameWindow {
     signal finished
     /*! The picture, by its path, is to be the wallpaper. */
     signal wallpaperChosen(path: string)
+    /*! The picture, by its path, is to be changed. */
+    signal pictureEdited(path: string)
 
     /*! Whether all pictures are shown, and not one. */
     property bool overview: picture === ""
@@ -39,6 +41,8 @@ FrameWindow {
     Component.onCompleted: began = overview
 
     property var pictures: []
+    // Those of them that can be changed.
+    property var editable: new Set()
     property int place: -1
     /*! Screen pixels to one point of the picture, or 0 to fit the window. */
     property real zoom: 0
@@ -52,7 +56,6 @@ FrameWindow {
     readonly property var current: wantFor(picture)
     readonly property var whole: picture === "" ? null : { uri: picture, width: 16384, height: 16384 }
     readonly property var result: reader.result(whole) ?? reader.result(current)
-    readonly property string path: picture === "" ? "" : Listing.pathOf(picture)
 
     // The size of the picture on the screen, and whether that needs more than was read for the screen.
     readonly property size own: turns % 2 ? Qt.size(image.own.height, image.own.width) : image.own
@@ -166,7 +169,9 @@ FrameWindow {
         deep: win.deep
         onLoaded: {
             const known = win.pictures.indexOf(win.picture);
-            win.pictures = Listing.sorted(items, win.deep ? "date" : "name").filter(item => !item.folder && Listing.isPicture(item.type)).map(item => item.uri);
+            const found = Listing.sorted(items, win.deep ? "date" : "name").filter(item => !item.folder && Listing.isPicture(item.type));
+            win.editable = new Set(found.filter(item => Listing.isEditable(item.type)).map(item => item.uri));
+            win.pictures = found.map(item => item.uri);
             win.place = win.pictures.includes(win.picture) ? win.pictures.indexOf(win.picture) : Math.max(known, win.place);
         }
     }
@@ -312,12 +317,18 @@ FrameWindow {
     Shortcut { sequences: [StandardKey.Cancel]; onActivated: win.back() }
     Shortcut { sequences: [StandardKey.Close]; onActivated: win.finished() }
 
+    // The one that the menus are about, as a URI, and its path. Either is empty where there is none.
+    readonly property string chosen: overview ? grid.selected : result?.file ? picture : ""
+    readonly property string chosenPath: chosen === "" ? "" : Listing.pathOf(chosen)
+    readonly property MenuItem editItem: MenuItem {
+        text: qsTr("Edit picture")
+        enabled: win.chosenPath !== "" && win.editable.has(win.chosen)
+        onTriggered: win.pictureEdited(win.chosenPath)
+    }
     readonly property MenuItem wallpaperItem: MenuItem {
-        readonly property string chosen: !win.overview ? (win.result?.file ? win.path : "")
-            : grid.selected !== "" ? Listing.pathOf(grid.selected) : ""
         text: qsTr("Use as wallpaper")
-        enabled: chosen !== ""
-        onTriggered: win.wallpaperChosen(chosen)
+        enabled: win.chosenPath !== ""
+        onTriggered: win.wallpaperChosen(win.chosenPath)
     }
     readonly property MenuItem openItem: MenuItem {
         text: qsTr("Open")
@@ -330,7 +341,7 @@ FrameWindow {
     AppMenu {
         id: fileMenu
         title: qsTr("File")
-        items: [win.openItem, win.wallpaperItem, line, close]
+        items: [win.openItem, win.editItem, win.wallpaperItem, line, close]
         readonly property MenuItem line: MenuItem { line: true }
         readonly property MenuItem close: MenuItem { text: qsTr("Close"); keys: "^W"; onTriggered: win.finished() }
     }
@@ -377,11 +388,11 @@ FrameWindow {
         PictureItem { text: qsTr("Turn left"); keys: "^H"; onTriggered: win.turns = (win.turns + 3) % 4 }
     }
 
-    MenuPopup { id: gridMenu; items: [win.openItem, win.wallpaperItem] }
+    MenuPopup { id: gridMenu; items: [win.openItem, win.editItem, win.wallpaperItem] }
 
     MenuPopup {
         id: menu
         readonly property MenuItem line: MenuItem { line: true }
-        items: Array.from(viewMenu.items).concat(line, win.wallpaperItem)
+        items: Array.from(viewMenu.items).concat(line, win.editItem, win.wallpaperItem)
     }
 }

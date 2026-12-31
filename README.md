@@ -626,7 +626,7 @@ them. The right button has Use as wallpaper here too.
 A picture opens in `mgem-pictures`, unless you have chosen another program for its kind. The
 arrows, or H, J, K and L, go to the next one in the folder and the one before, `+` and `-` or the wheel
 zoom in and out, `0` fits it to the window and `1` shows it at its own size, as does a double
-click. Ctrl+L turns it to the right and Ctrl+H to the left. The right button has all of these, and Use as wallpaper. The files
+click. Ctrl+L turns it to the right and Ctrl+H to the left. The right button has all of these, Edit picture and Use as wallpaper. The files
 are not changed. Of an animation the first picture is shown.
 
 JPEG, PNG, WebP, GIF, SVG, HEIF, AVIF, JPEG XL and some older kinds are read, also for the
@@ -693,7 +693,8 @@ The keys above do as ever while the window is open: they save and copy at once.
 
 ### Changing a picture
 
-A click on the notice, and `mgem-screenshot` with the name of a picture, open a window that changes it:
+A click on the notice, "Edit picture" under the right button in a file window or in the window for
+pictures, and `mgem-screenshot` with the name of a picture open a window that changes it:
 
 - Cut (`C`) keeps the part that you draw.
 - Pen (`P`), Arrow (`A`) and Text (`T`) draw and write, in six colours and three sizes. Return ends a

@@ -26,6 +26,7 @@ ShellRoot {
         oneClick: settings.values.oneClick
         work: Quickshell.env("MGEM_WORK")
         smallWork: small.folder
+        onPictureEdited: path => Quickshell.execDetached(["mgem-screenshot", path])
         onWallpaperChosen: path => notice = settings.save({ wallpaper: path })
         onFinished: Qt.quit()
     }

@@ -14,6 +14,7 @@
 #   screenshot_window.sh last      the newest picture and the newest recording
 #   screenshot_window.sh full      a full memory, a full disk, no clipboard, and a folder that is closed or gone
 #   screenshot_window.sh record    a recording from the window
+#   screenshot_window.sh menus     Edit picture in the window for pictures and in a file window
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 . "$(dirname "${BASH_SOURCE[0]}")/screen_tools.sh"
@@ -586,6 +587,38 @@ record)
     check "which is taken" "$(count)" 1
     cancel; type -k Escape; wait_for 0 opened
     check "without complaints" "$(complaints /tmp/window.log)" "" ;;
+menus)
+    mkdir -p "$folder"
+    python3 -I - "$folder" <<'P'
+import cairo, sys
+surface = cairo.ImageSurface(cairo.FORMAT_RGB24, 300, 200)
+context = cairo.Context(surface); context.set_source_rgb(0, 0.4, 1); context.paint()
+surface.write_to_png(sys.argv[1] + "/a.png")
+P
+    # One picture of one point.
+    printf 'GIF89a\1\0\1\0\200\0\0\0\0\0\377\377\377!\371\4\0\144\0\0\0,\0\0\0\0\1\0\1\0\0\2\2D\1\0;' > "$folder/b.gif"
+    echo words > "$folder/c.txt"
+    # By its first letter, in a menu that is open. Dimmed, it is not chosen by that.
+    choose() { type e -k Return; sleep 1.5; }
+    mgem-files "$folder" 2> /dev/null & wait_for 1 windows mgem-files; sleep 1.5
+    IFS=, read -r x y w h < <(hyprctl -j clients | jq -r '.[] | select(.class == "mgem-files") | (.at + .size) | join(",")')
+    icon() { point $((x + 60 + $1 * 110)) $((y + 100)); click; sleep 0.3; click right; sleep 0.7; }
+    icon 0; grim /tmp/menu.png; choose
+    check "Edit picture in a file window opens the editor" "$(opened) $(front)" "1 a.png"
+    type -k Escape; wait_for 0 opened
+    icon 2; grim /tmp/words.png; type -k Escape; sleep 0.3
+    icon 1; grim /tmp/film.png; choose
+    check "not for a GIF" "$(opened)" 0
+    hyprctl eval 'hl.dispatch(hl.dsp.window.close({ window = "class:^mgem-files$" }))' > /dev/null; sleep 0.7
+    mgem-pictures "$folder/a.png" 2> /dev/null & wait_for 1 windows mgem-pictures; sleep 2
+    IFS=, read -r x y w h < <(hyprctl -j clients | jq -r '.[] | select(.class == "mgem-pictures") | (.at + .size) | join(",")')
+    point $((x + w / 2)) $((y + h / 2)); click right; sleep 0.7; choose
+    check "in the window for pictures it does so too" "$(opened) $(front)" "1 a.png"
+    type c; type -k Right -k Return; sleep 0.4; type -M ctrl s -m ctrl; sleep 2; type -k Escape; wait_for 0 opened
+    check "and saves in its place" "$(size_of "$folder/a.png")" "150 x 100"
+    mgem-screenshot "$folder/b.gif" 2> /dev/null & wait_for 1 opened; sleep 2
+    type u; type -k Right -k Return -M ctrl s -m ctrl; sleep 1
+    check "the editor says itself that it takes no GIF" "$(ls "$folder" | paste -sd' ')" "a.png b.gif c.txt" ;;
 *)
     sed -n '4,/^set/s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac
