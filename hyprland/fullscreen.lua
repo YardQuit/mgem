@@ -16,11 +16,18 @@ local WHOLE, WITHIN = 2, 0
 -- Has the menu bar look again.
 local function tell() hl.dispatch(hl.dsp.event("mgem-window")) end
 
+-- Returns what mgem-frame has for the wishes of programs, or nil where it is not there, or is from before that until
+-- the next login.
+local function requests()
+    local frame = hl.plugin and hl.plugin.mgem_frame
+    return frame and frame.left_fullscreen and frame
+end
+
 --- Returns the rule that keeps programs on a workspace within their frames, or with `on` false lets them have the
---- screen.
+--- screen. There a window also stays on its workspace when its program names the screen that it wants.
 function fullscreen.rule(workspace, on)
     return { name = "fullscreen-" .. workspace, match = { workspace = workspace }, enabled = on,
-        sync_fullscreen = false }
+        sync_fullscreen = false, ["mgem_frame:stays"] = requests() and true or nil }
 end
 
 --- Gives the window in use the whole screen, or puts it back to what it was before that.
@@ -85,7 +92,8 @@ local function wanted(before, now)
         return internal, 2
     end
     if before.client == 2 and before.internal == 1 and internal == 1 then return 1, 1 end
-    -- Hyprland tells every program that it has full size, and Chromium asks to have that back as it leaves.
+    -- Hyprland tells every program that it has full size, and Chromium asks to have that back as it leaves. For one
+    -- that asks later see `follow`.
     if before.client == 2 and not before.large and client == 1 then return 0, 0 end
     -- Otherwise the one that has changed leads.
     if client ~= before.client then return client, client end
@@ -105,6 +113,11 @@ local function follow(window)
         windows.hold_fullscreen(window)
     end
     if internal ~= WHOLE then windows.take_before_whole(window) end
+    -- As Hyprland does by itself after the whole screen, for windows that are laid out.
+    if before.client == 2 and before.internal < WHOLE and now.client == 0 and client == 0 and not now.floating
+        and requests() then
+        requests().left_fullscreen(window.address)
+    end
     now.internal, now.client = internal, client
     -- Whether it has full size, or had it before it got the whole screen.
     if internal == WHOLE then now.large = before.large or before.internal == 1 else now.large = internal == 1 end
@@ -117,7 +130,8 @@ function fullscreen.start(look)
     windows.start(look)
     -- A game is to have the screen. Not every one can be told: these are those of Steam, and what says so itself.
     for name, match in pairs({ steam = { class = "^(steam_app_.*|gamescope)$" }, content = { content = "game" } }) do
-        hl.window_rule({ name = "fullscreen-game-" .. name, match = match, sync_fullscreen = true })
+        hl.window_rule({ name = "fullscreen-game-" .. name, match = match, sync_fullscreen = true,
+            ["mgem_frame:stays"] = requests() and false })
     end
     hl.on("window.update_rules", function(window)
         if same(look_at(window), seen[window.address] or unseen) then return end

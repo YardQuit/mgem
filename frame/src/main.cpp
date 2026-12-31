@@ -3,7 +3,8 @@
 // mgem-frame puts MGEM's window frame on the windows of other programs. Its settings are under
 // plugin.mgem_frame, and the window rule "mgem_frame:form" gives a window its form: none, full,
 // slim, thin or accessory. A program that draws its own frame gets none, unless the window rule
-// "mgem_frame:always" is true for it.
+// "mgem_frame:always" is true for it. With the rule "mgem_frame:stays" a window stays where it is when its program asks
+// for full screen on a screen that it names.
 //
 // The windows of a stack, a group of Hyprland's, share one title whoever draws their own. With the
 // form none it is a low strip with a line for each.
@@ -14,6 +15,7 @@
 #include "Drawing.hpp"
 #include "Frame.hpp"
 #include "Mouse.hpp"
+#include "Requests.hpp"
 #include "Strip.hpp"
 
 #include <lua.hpp>
@@ -122,6 +124,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 
     listen();
     Mouse::start();
+    Requests::start();
     Strip::start();
     HyprlandAPI::addLuaFunction(handle, "mgem_frame", "draws", draws);
     for (const auto& window : Desktop::windowState()->windows())
@@ -131,6 +134,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 
 APICALL EXPORT void PLUGIN_EXIT() {
     Mouse::stop();
+    Requests::stop();
     g_state->listeners.clear();
     g_pHyprRenderer->context().m_pass.removeAllOfType("MgemFrameElement");
     // Taken off here and not left to Hyprland, since they read g_state while they go.

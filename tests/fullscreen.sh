@@ -10,6 +10,7 @@
 #   fullscreen.sh moves              a change of mode, of workspace, of place and size in the middle
 #   fullscreen.sh maximized          full size, by a program and by the box in the title
 #   fullscreen.sh stacks             a window in a stack
+#   fullscreen.sh screens            a program that names the screen it wants
 #   fullscreen.sh games              games have the whole screen
 #   fullscreen.sh menu               the two in the View menu
 #   fullscreen.sh browser NAME       a real browser, chromium-browser or firefox, if there is one
@@ -36,12 +37,15 @@ whole() { type -M logo -k F11 -m logo; sleep 0.8; }
 within() { type -M logo -M shift -k F11 -m shift -m logo; sleep 0.8; }
 
 # A player that asks for the full screen itself with F11 and leaves it with Escape or F11, and for full size with m.
+# With e it leaves and asks for full size 50 ms later, as some do that were told of it. At a signal it asks for the
+# screen named in /tmp/screen.
 # What it believes and the size it has are in a file named after it.
 cat > /tmp/player.py <<'PY'
 import sys, gi
 gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, GLib, Gtk
+import signal
 GLib.set_prgname(sys.argv[2] if len(sys.argv) > 2 else "player")
 Gtk.init()
 window = Gtk.Window(title=sys.argv[1], default_width=500, default_height=300)
@@ -56,10 +60,21 @@ def key(_, value, *__):
         window.unfullscreen() if window.is_fullscreen() else window.fullscreen()
     elif value == Gdk.KEY_Escape:
         window.unfullscreen()
+    elif value == Gdk.KEY_e:
+        window.unfullscreen()
+        GLib.timeout_add(50, window.maximize)
     elif value == Gdk.KEY_m:
         # Hyprland tells every program that it is maximized, so it keeps count itself.
         large = not large
         window.maximize() if large else window.unmaximize()
+def go_to(*_):
+    with open("/tmp/screen") as file:
+        name = file.read().strip()
+    for monitor in Gdk.Display.get_default().get_monitors():
+        if monitor.get_connector() == name:
+            window.fullscreen_on_monitor(monitor)
+    return True
+GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, go_to)
 keys = Gtk.EventControllerKey()
 keys.connect("key-pressed", key)
 window.add_controller(keys)
@@ -89,6 +104,12 @@ asks() {
     check "it leaves it by itself" "$(all film)" "0 0 window $at"
     press F11; press F11
     check "with the key it went in by too" "$(all film)" "0 0 window $at"
+    press F11; press e
+    check "asking for full size as it leaves gives none" "$(all film)" "0 0 window $at"
+    press m
+    check "but the next time it does" "$(state film)" "1 1"
+    press m
+    check "until it has enough of that" "$(all film)" "0 0 window $at"
     press F11; to other; press F11
     check "two can have it at once" "$(state film) $(state other)" "0 2 0 2"
     act "window.close({ window = 'title:^other\$' })" 0.8; to film
@@ -251,6 +272,41 @@ stacks() {
     check "taken apart, neither is stuck" "$(state film) $(believes film) $(state other) $(believes other)" "0 0 window 0 0 window"
 }
 
+screens() {
+    hyprctl output create headless OTHER > /dev/null; sleep 1
+    lua "hl.monitor({ output = 'OTHER', mode = '1280x720@60', position = '1280x0', scale = 1 })" 1
+    local first there
+    first="$(hyprctl -j monitors | jq -r '.[] | select(.name != "OTHER") | .name')"
+    act "focus({ monitor = '$first' })"
+    ask() { echo "$2" > /tmp/screen; kill -USR1 "$(of "$1" .pid)"; sleep 0.8; }
+    leave() { to "$1"; press Escape; }
+    where() { echo "$(of "$1" .workspace.name | tr -d '"') $(state "$1")"; }
+    in_view() { hyprctl -j activeworkspace | jq -r .name; }
+    there="$(hyprctl -j monitors | jq -r '.[] | select(.name == "OTHER") | .activeWorkspace.name')"
+
+    # It is open on a desktop first, so that the rule comes to it later.
+    act 'focus({ workspace = 1 })'; play film; act 'window.move({ workspace = 2 })' 0.8
+    act 'focus({ workspace = 3 })'
+    ask film "$first"
+    check "one in a strip out of sight stays there" "$(where film), $(in_view)" "2 0 2, 3"
+    leave film; act 'focus({ workspace = 3 })'
+    ask film OTHER
+    check "also when it names the other screen" "$(where film), $(in_view)" "2 0 2, 3"
+    leave film; mode desktop
+    ask film OTHER
+    check "with its workspace a desktop it goes to that screen" "$(where film)" "$there 2 2"
+    leave film; act "window.move({ workspace = 2 })" 0.8; act 'focus({ workspace = 2 })'; mode strip
+    ask film OTHER
+    check "and no longer once that is a strip again" "$(where film)" "2 0 2"
+    leave film; act 'window.move({ workspace = 1 })' 0.8
+    ask film OTHER
+    check "moved to a desktop it goes there" "$(where film)" "$there 2 2"
+    leave film
+    act 'focus({ workspace = 2 })'; play game steam_app_220
+    ask game OTHER
+    check "a game goes to the screen that it names" "$(of game .workspace.name)" "\"$there\""
+}
+
 games() {
     act 'focus({ workspace = 2 })'
     play game steam_app_220; press F11
@@ -348,7 +404,7 @@ print(width, height, sum(points[at:at + 3] == b"\xff\x00\xff" for at in range(0,
 }
 
 case "${1:-}" in
-    asks | desktop | keys | moves | maximized | stacks | games | menu | browser) "$@" ;;
+    asks | desktop | keys | moves | maximized | stacks | screens | games | menu | browser) "$@" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 check "Hyprland has nothing to complain of" "$(hyprctl configerrors | tr -d '\n')" ""

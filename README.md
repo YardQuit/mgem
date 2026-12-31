@@ -98,8 +98,9 @@ Give the box a key in the Shortcuts window, if you want one. Your own sizes are 
 ### Full screen
 
 In Strip and Grid a program that goes to full screen by itself, as a browser does with F11 or a
-video with its button, stays in its place with its frame around it, and fills that. In Desktop
-it gets the whole screen. Two keys, also in the View menu, give either in every mode:
+video with its button, stays in its place with its frame around it, and fills that, also when it
+names another screen. In Desktop it gets the whole screen. Two keys, also in the View menu, give
+either in every mode:
 
 - Super+F11 gives the window in use the whole screen. Pressed again it is as it was before.
 - Super+Shift+F11 tells the program that it has the whole screen, while its window keeps its
