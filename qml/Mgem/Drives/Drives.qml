@@ -279,24 +279,5 @@ Scope {
         }
     }
 
-    Watcher {
-        id: watch
-        watching: Rules.watchCommand
-        running: true
-        onNoticed: settle.start()
-    }
-
-    // A drive that is put in tells of many changes at once.
-    Timer { id: settle; interval: 300; onTriggered: root.read(null) }
-
-    // Without the watching or an answer, look now and then, and try to start the watching again.
-    Timer {
-        interval: 5000
-        repeat: true
-        running: !watch.running || root.failed
-        onTriggered: {
-            watch.running = true;
-            root.read(null);
-        }
-    }
+    DriveWatch { unsure: root.failed; onChanged: root.read(null) }
 }

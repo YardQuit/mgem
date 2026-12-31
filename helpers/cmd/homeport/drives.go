@@ -87,9 +87,10 @@ func drivesFrom(all objects) []drive {
 				found.Name = text("Serial")
 			}
 			found.Size = properties.count("Size")
-			// UDisks says -1 for a disk that turns at a speed it does not know.
+			// UDisks says -1 for a disk that turns at a speed it does not know, but also for sticks and
+			// cards. Those have the kind of their medium, as floppies do.
 			rate, _ := properties["RotationRate"].(int32)
-			found.Spinning = rate != 0
+			found.Spinning = rate > 0 || rate != 0 && text("Media") == ""
 			found.Removable = properties.flag("Removable") || properties.flag("MediaRemovable")
 		} else {
 			for _, one := range found.Volumes {

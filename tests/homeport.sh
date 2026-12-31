@@ -2,7 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Checks the Drives window in a real MGEM session, and the menu entry for Gliff, with
-# stand-ins for both. Runs inside a session on a screen of 1280 x 720 at scale 1, started by
+# stand-ins for both:
+#   homeport.sh           the window, the menu entry, and Homeport missing
+#   homeport.sh follow    a stick put in, mounted and taken out while the window is open
+# Runs inside a session on a screen of 1280 x 720 at scale 1, started by
 # "dev session", which gives it "point", "click" and "type".
 set -uo pipefail
 failed=0
@@ -31,6 +34,58 @@ chmod +x $BIN/homeport $BIN/gliff
 check() {
     if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi
 }
+if [ "${1:-}" = follow ]; then
+    # What there is stands in a file, and gdbus tells of each line in another.
+    export STATE=/tmp/follow
+    mkdir -p $STATE
+    cat > $BIN/homeport <<'SH'
+#!/usr/bin/sh
+cat "$STATE/drives"
+echo read >> "$STATE/reads"
+sleep "$(cat "$STATE/slow" 2>/dev/null || echo 0)"
+SH
+    printf '#!/usr/bin/sh\necho $$ > $STATE/watcher\nexec tail -n 0 -s 0.1 -F "$STATE/changes" 2>/dev/null\n' > $BIN/gdbus
+    chmod +x $BIN/gdbus
+    disk='{"name": "Fast Disk", "size": 1000204886016, "spinning": false, "removable": false, "volumes": []}'
+    stick() { echo "{\"name\": \"Stick\", \"size\": 31000000000, \"spinning\": false, \"removable\": true, \"volumes\": [
+        {\"device\": \"/dev/sdb1\", \"label\": \"LETTERS\", \"size\": 31000000000, \"content\": \"exfat\",
+         \"encryption\": \"none\", \"mounted_at\": [$1], \"system\": false}]}"; }
+    there() { (IFS=,; echo "{\"format\": 0, \"drives\": [$*], \"mount_points\": []}") > $STATE/drives; }
+    tell() { for _ in 1 2 3 4 5; do echo changed >> $STATE/changes; done; }
+    shot() { grim -g "$(hyprctl -j clients | jq -r '.[] | select(.title == "Drives") | "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"')" -t ppm - > "$1"; }
+    # Whether two pictures are the same but for a shade: letters are not drawn alike each time.
+    alike() { [ "$(cmp -l "$1" "$2" | awk 'function of(o) { return substr(o, length(o)) + 8 * substr(o, length(o) - 1, 1) + 64 * substr(o, length(o) - 2, 1) }
+        { by = of("00" $2) - of("00" $3); if (by > 40 || by < -40) n++ } END { print n + 0 }')" -lt 30 ]; }
+    # Keeps the window as it is once two pictures of it are alike.
+    look() {
+        shot "/tmp/$1"
+        for _ in $(seq 20); do sleep 0.2; shot /tmp/now; ! alike "/tmp/$1" /tmp/now || break; mv /tmp/now "/tmp/$1"; done
+    }
+    same() { if alike "/tmp/$2" "/tmp/$3"; then echo "PASS $1"; else echo "FAIL $1"; failed=1; fi; }
+    differs() { if alike "/tmp/$2" "/tmp/$3"; then echo "FAIL $1"; failed=1; else echo "PASS $1"; fi; }
+    touch $STATE/changes
+    there "$disk"
+    PATH="$BIN:$PATH" mgem-drives > /dev/null 2>&1 &
+    sleep 2.5; look without; before=$(wc -l < $STATE/reads)
+    there "$disk" "$(stick '')"; tell; sleep 1.5; look put_in
+    differs "a stick put in is shown" put_in without
+    check "after one reading" $(($(wc -l < $STATE/reads) - before)) 1
+    there "$disk" "$(stick '"/run/media/dev/LETTERS"')"; tell; sleep 1.5; look mounted
+    differs "and where it is mounted" mounted put_in
+    grim /mgem/.project/tools/check/tmp-drives-follow.png 2> /dev/null
+    # It is taken out while the drives are being read.
+    echo 1.5 > $STATE/slow; tell; sleep 0.8
+    there "$disk"; tell; sleep 4
+    look gone
+    same "one that is taken out during a reading goes" gone without
+    rm $STATE/slow
+    # The program that tells of changes ends.
+    kill "$(cat $STATE/watcher)"
+    there "$disk" "$(stick '')"; sleep 6.5
+    look again
+    same "without word of changes it looks by itself" again put_in
+    exit "$failed"
+fi
 titles() { hyprctl -j clients | jq -r '[.[].title] | sort | join(" ")'; }
 
 # Opens the Control Panel and goes to a program's line by typing for it, then presses its button.

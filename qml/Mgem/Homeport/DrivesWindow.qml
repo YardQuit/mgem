@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell.Io
+import Mgem.Drives
 import Mgem.Toolkit
 import "Report.js" as Report
 
@@ -20,8 +21,15 @@ SmallWindow {
     /*! Why there is nothing to show, or empty. */
     property string problem: ""
 
+    // What Homeport said last, so that the lines stay as they are when nothing is new.
+    property var seen: null
+
+    /*! Reads the drives again. During a reading, which may have missed something, it waits for the next. */
     function refresh() {
-        homeport.running = true;
+        if (homeport.running)
+            again.start();
+        else
+            homeport.running = true;
     }
 
     title: qsTr("Drives")
@@ -40,6 +48,9 @@ SmallWindow {
         running: true
         stdout: StdioCollector {
             onStreamFinished: {
+                if (text === win.seen)
+                    return;
+                win.seen = text;
                 const found = Report.lines(text);
                 win.problem = found ? "" : qsTr("Homeport's answer cannot be read.");
                 win.lines = found ?? [];
@@ -51,6 +62,9 @@ SmallWindow {
         onExited: ended = true
         property bool ended: false
     }
+
+    DriveWatch { onChanged: win.refresh() }
+    Timer { id: again; interval: 100; onTriggered: win.refresh() }
 
     Flickable {
         id: page

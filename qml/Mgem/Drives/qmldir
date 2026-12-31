@@ -1,3 +1,4 @@
 module Mgem.Drives
 Drives 1.0 Drives.qml
+DriveWatch 1.0 DriveWatch.qml
 DriveRules 1.0 Rules.js

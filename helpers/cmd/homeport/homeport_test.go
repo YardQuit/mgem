@@ -146,6 +146,11 @@ func TestWhatADriveSaysOfItself(t *testing.T) {
 	if got.Size != 5000 || !got.Spinning || !got.Removable {
 		t.Errorf("got %+v", got)
 	}
+	values["Media"] = "thumb"
+	got = made{}.add("d", "Drive", values).block("sdb", "d", "", "").drives()[0]
+	if got.Spinning {
+		t.Error("a stick is called a hard disk")
+	}
 	// Volumes made from several drives have none of their own.
 	got = made{}.block("md0", "/", "filesystem", "ext4").block("md1", "/", "filesystem", "ext4").drives()[0]
 	if got.Size != 4_000_000_000 || got.Name != "" || got.Spinning || got.Removable {
