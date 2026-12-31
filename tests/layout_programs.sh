@@ -23,6 +23,7 @@
 #   layout_programs.sh window    a program is given to a place in the window by keys, moves with it and goes
 #   layout_programs.sh menu      the View menu on an empty workspace, and "Save this layout..." with programs
 #   layout_programs.sh stack     a stack is in use, here and on another workspace, and one of a single window
+#   layout_programs.sh kept      the workspace remembers a stack
 #   layout_programs.sh reload    the configuration is read again while they start
 set -uo pipefail
 failed=0
@@ -466,6 +467,25 @@ stack() {
     check "and one of a single window" "$(used), $(had), $(row 6), $(row 5)" "Six, , Six 1258, Slow 665, Quick 581"
 }
 
+kept() {
+    program slow "wait 3" "window Slow"
+    program quick "wait 1" "window Quick"
+    layout slow "" quick
+    change '. + {"stacksStay": true}'
+    remembers() { grep -o '\["[0-9]*"\]' "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/mgem-stacks.lua"; }
+    leave_stack() { go "$1"; mgem mode strip; own Mine; await Mine; lua 'mgem.stacks.toggle()'; act "window.close()" 0.8; }
+    leave_stack 2
+    check "the workspace remembers a stack" "$(remembers)" '["2"]'
+    mgem layout Work; await Quick
+    check "the layout takes its place" "$(used), $(stacked), $(remembers), $(row 2)" "Quick, , , Quick 1258"
+    await Slow
+    act "window.close({ window = 'title:Slow' })"; act "window.close({ window = 'title:Quick' })"
+    leave_stack 4
+    mgem layout Work; go 3; own Other; await Other
+    await Slow; go 4 0.8
+    check "also when the person comes to it later" "$(stacked), $(remembers), $(row 4)" ", , Slow 665, Quick 581"
+}
+
 reload() {
     program slow "wait 2.5" "window Slow"
     program quick "window Quick"
@@ -524,7 +544,7 @@ menu() {
 
 case "${1:-}" in
     order | free | full | late | first | single | away | apart | gone | box | whole | keyboard | other | hand | twice | \
-        missing | locked | window | menu | stack | reload) "$1" ;;
+        missing | locked | window | menu | stack | kept | reload) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 check "Hyprland has nothing to complain of" "$(hyprctl configerrors | tr -d '\n')" ""

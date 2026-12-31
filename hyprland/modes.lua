@@ -356,6 +356,7 @@ function modes.fill(workspace, wish)
     local name = tostring(workspace)
     local free = chosen[name] ~= nil and not places.waits(name, wish) and is_free(name)
     if free then
+        mgem.stacks.let_go(name)
         modes.set("strip", name)
         places.begin(name, wish)
     end
