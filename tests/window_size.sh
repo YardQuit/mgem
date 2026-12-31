@@ -168,8 +168,9 @@ programs() {
     local program
     for program in mgem-files mgem-network mgem-control; do
         act "exec_cmd('$program')" 3.5; act "focus({ window = 'class:$program' })"
-        check "$program at once" "$(mgem size 777x633 --frame) $(recorded "$program")" "777x633 777x633"
-        check "and again" "$(mgem size 901x655) $(recorded "$program")" "901x655 901x655"
+        # The Control Panel is not made narrower than its widest page.
+        check "$program at once" "$(mgem size 1111x633 --frame) $(recorded "$program")" "1111x633 1111x633"
+        check "and again" "$(mgem size 1201x655) $(recorded "$program")" "1201x655 1201x655"
     done
 }
 
