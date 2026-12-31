@@ -259,6 +259,22 @@ class World:
         self.state(lambda state: state["id"] > before)
         return answer
 
+    def places(self, *words):
+        """Returns how often these are in the memory of the agent."""
+        process, found = f"/proc/{self.process.pid}", 0
+        with open(f"{process}/maps") as maps, open(f"{process}/mem", "rb", 0) as whole:
+            for line in maps:
+                start, end = (int(one, 16) for one in line.split()[0].split("-"))
+                if line.split()[1][0] != "r" or "[v" in line:
+                    continue
+                whole.seek(start)
+                try:
+                    data = whole.read(end - start)
+                except OSError:
+                    continue
+                found += sum(data.count(word) for word in words)
+        return found
+
     def works(self):
         """Whether a request can still be answered with the password."""
         answer = self.asked(cookie="still")
@@ -669,10 +685,89 @@ def bus_gone(world):
     check("it ends when the bus does, to be started again", world.code() not in (0, None))
 
 
+def memory(world):
+    process = f"/proc/{world.process.pid}"
+    peek = subprocess.run(["/usr/bin/python3", "-I", "-c", f"open('{process}/mem', 'rb')"], user=DEV.pw_uid, group=DEV.pw_gid,
+                          extra_groups=[], stderr=subprocess.DEVNULL)
+    check("another program of the person cannot look into its memory", peek.returncode, 1)
+    # With other letters than the others, as this file and what was read of it are not looked at.
+    words, last = ["Wrong" + "Horse7", "Battery" + "Staple8"], "Correct" + "Åsna9"
+    answer = world.asked()
+    secrets = [form for word in (*words, last) for form in (word.encode(), json.dumps(word)[1:-1].encode())]
+    check("and none of it was typed yet", world.places(*secrets), 0)
+    for word in words:
+        world.tell(answer=word, question="")
+        one = world.conversation()
+        rest(0.2)
+        check("while it is held it is in one place, which is not written to swap", world.places(word.encode()), 1)
+        one.say(ASKS)
+        one.hear()
+        rest(0.2)
+        one.say("FAILURE")
+        world.state(lambda state: state["trouble"])
+    locked = [int(line.split()[1]) for line in open(f"{process}/status") if line.startswith("VmLck")]
+    check("such places there are", locked[0] > 0)
+    world.tell(answer=last, question="")
+    one = world.conversation()
+    one.say(ASKS)
+    one.hear()
+    one.say("SUCCESS")
+    world.got(answer)
+    rest(0.2)
+    check("nothing of what was typed is left in it", world.places(*secrets), 0)
+    world.tell(answer="late " + last, question="")
+    world.asked()
+    world.tell(answer=last, question="")
+    world.conversation()
+    world.tell(refuse=True)
+    world.state(lambda state: not state["id"])
+    rest(0.2)
+    check("nor after a refusal and an answer that came too late", world.places(*secrets), 0)
+
+
+def registers(world):
+    """The first answer after the start, when Go often writes down the registers of the processor. Not each time, so
+    this is run more than once."""
+    word = "Wrong" + "Horse7"
+    world.asked()
+    world.tell(answer=word, question="")
+    one = world.conversation()
+    rest(0.1)
+    check("the first answer is in one place too", world.places(word[:8].encode()), 1)
+    one.close()
+
+
+def too_long(world):
+    answer = world.asked()
+    world.tell(answer="å" * 255, question="")
+    one = world.conversation()
+    one.say(ASKS)
+    check("what polkit's helper just takes is passed on", one.hear(), "å" * 255)
+    one.say("FAILURE")
+    world.state(lambda state: state["trouble"])
+    world.tell(answer="å" * 255 + "x", question="")
+    check("more is told of, since its end would be the answer to the next question", world.state(
+        lambda state: state["trouble"] == "check") is not None)
+    check("and not checked", world.conversation(0.4), None)
+    world.tell(json.dumps({"id": 1, "answer": "x" * 40000, "question": ""}).encode(), b'{"id": 1, "answer": 7, "question": ""}')
+    check("nor is a line beyond all limits, or an answer that is no text", world.conversation(0.4), None)
+    world.pull()
+    check("which it says", world.errors.count(b"A line was not understood"), 2)
+    world.tell(refuse=True)
+    world.got(answer)
+    world.asked(message="x" * 100000)
+    check("a message without end is cut", len(world.states[-1]["message"]), 4001)
+    world.tell(refuse=True)
+    check("a name for a request that the helper would not take is refused", [world.got(world.begin(cookie=one)) for one in ("a\nb", "x" * 4097)],
+          [f"{POLKIT}.Error.Failed"] * 2)
+    check("and it goes on", world.works())
+
+
 CASES = [
     (usual, {}), (questions, {}), (people, {}), (several, {}), (fingers, {"fingers": ["right-index-finger"]}),
     (no_fingers, {"fingers": ["right-index-finger"]}), (locked, {}), (strangers, {}), (odd_lines, {}), (helpers_that_fail, {}),
-    (program, {"sockets": (RELAY,)}), (no_helper, {"sockets": ()}), (restarts, {}), (refused, {"refusals": 2}), (bus_gone, {})]
+    (program, {"sockets": (RELAY,)}), (no_helper, {"sockets": ()}), (restarts, {}), (refused, {"refusals": 2}), (bus_gone, {}),
+    (memory, {}), (too_long, {})] + [(registers, {})] * 12
 
 
 def main(arguments):
@@ -687,6 +782,9 @@ def main(arguments):
         extern char *strdup(const char *);
         int sd_pid_get_session(int pid, char **name) { *name = strdup("1"); return 0; }
         int sd_pidfd_get_session(int fd, char **name) { *name = strdup("1"); return 0; }""")
+    alone = subprocess.run(arguments, env={"DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/nowhere"}, stdin=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=5)
+    check("without a system bus it ends with 3", alone.returncode, 3)
     for case, how in CASES:
         print(f"-- {case.__name__}", flush=True)
         with tempfile.TemporaryDirectory() as folder:

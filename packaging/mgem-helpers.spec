@@ -23,8 +23,9 @@ BuildRequires:  git-core
 
 %description
 The programs that MGEM's windows start to speak with the system. mgem-pair pairs with a
-Bluetooth device, mgem-keep-notices takes the notices of programs, and mgem-prompt draws the prompt
-of Bash, which every interactive shell then has unless it sets one of its own.
+Bluetooth device, mgem-keep-notices takes the notices of programs, mgem-polkit-agent asks for a
+password or a finger when polkit wants one, and mgem-prompt draws the prompt of Bash, which every
+interactive shell then has unless it sets one of its own.
 
 # A package of its own, so that it can be had without MGEM.
 %package -n homeport
@@ -55,6 +56,7 @@ install -Dpm 0644 helpers/cmd/mgem-prompt/mgem-prompt.sh %{buildroot}%{_sysconfd
 %license LICENSE
 %{_libexecdir}/mgem-keep-notices
 %{_libexecdir}/mgem-pair
+%{_libexecdir}/mgem-polkit-agent
 %{_libexecdir}/mgem-prompt
 # Not noreplace: it has to match the program.
 %config %{_sysconfdir}/profile.d/zz-mgem-prompt.sh
