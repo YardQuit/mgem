@@ -78,6 +78,9 @@ Scope {
         const answer = code === 0 && size ? { file: Listing.uriOf(path), width: Number(size[1]), height: Number(size[2]) }
             : { problem: code === 3 ? qsTr("Pictures are read by glycin, which is not installed.")
                 : code === 4 ? qsTr("This picture is too large to be shown.")
+                : code === 5 ? (folder.startsWith(Quickshell.env("XDG_RUNTIME_DIR") + "/")
+                    ? qsTr("There is no room left in memory to show this picture.")
+                    : qsTr("There is no room left on the disk to show this picture."))
                 : qsTr("This picture cannot be shown. It may be damaged or of an unknown kind.") };
         found = Object.assign({}, found, { [key]: answer });
         next();

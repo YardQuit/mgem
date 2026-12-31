@@ -10,9 +10,10 @@ The name ends with the size the picture has itself, as in "...-6000x4000.png". A
 was read before at that size, and has not changed since, is there at once. FOLDER is for this
 alone: old files in it are taken away.
 
-It ends with 1 when the file cannot be read, 3 when glycin is missing and 4 when the picture is
-too large. There is no reading without the sandbox."""
+It ends with 1 when the file cannot be read, 3 when glycin is missing, 4 when the picture is
+too large and 5 when there is no room left in FOLDER. There is no reading without the sandbox."""
 import contextlib
+import errno
 import glob
 import hashlib
 import os
@@ -234,4 +235,4 @@ if __name__ == "__main__":
             main(*sys.argv[1:])
     except (GLib.GError, OSError) as error:
         print(error, file=sys.stderr)
-        sys.exit(1)
+        sys.exit(5 if getattr(error, "errno", None) in (errno.ENOSPC, errno.EDQUOT) else 1)

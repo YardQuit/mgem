@@ -62,6 +62,14 @@ print(*GdkPixbuf.Pixbuf.new_from_file(sys.argv[1]).get_pixels()[:3])' "$one")" "
         check "no picture comes of $wrong" "$? $two" "1 "
     done
     check "nothing is left half done" "$(find "$kept" -name '*.part' | wc -l)" 0
+    # A small memory that is the container's own, filled to the end. In one from "unshare" the sandbox does not start.
+    local tiny=/dev/shm/tiny
+    mkdir "$tiny"; head -c 200M /dev/zero > /dev/shm/full 2> /dev/null
+    python3 -I "$script" "file://$work/small.png" "$tiny" 300 200 fit > /dev/null 2>&1
+    check "that there is no room is told apart, and nothing is left there" "$? $(find "$tiny" -type f | wc -l)" "5 0"
+    rm /dev/shm/full
+    check "with room again it is read" "$(size "$(python3 -I "$script" "file://$work/small.png" "$tiny" 300 200 fit)")" "300 x 200"
+    rm -r "$tiny"
     check "nobody else can look into the folder" "$(stat -c %a "$kept")" 700
 
     # What a reader that was killed has left goes with the next one; that of one at work stays.
