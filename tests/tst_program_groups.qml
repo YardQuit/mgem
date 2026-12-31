@@ -71,7 +71,10 @@ TestCase {
         const found = settings(JSON.stringify({ collections: many(70).map(name => ({ name: name, programs: many(600) })) }));
         compare(found.collections.length, ProgramGroups.most);
         compare(found.collections[0].programs.length, ProgramGroups.mostPrograms);
-        compare(ProgramGroups.added(found, "one more", []).collections.length, ProgramGroups.most);
+        compare(ProgramGroups.added(found, "one more", []), null);
+        compare(ProgramGroups.put(found, "program0", ["one more"]), null);
+        verify(ProgramGroups.put(found, "program0", ["program1"]) !== null, "one that it has takes no place");
+        compare(ProgramGroups.added(settings("{}"), "Full", many(501)), null);
     }
 
     readonly property var two: settings('{"collections": [{"name": "Work", "programs": ["a", "gone"]}, '
@@ -108,10 +111,11 @@ TestCase {
         const values = Object.assign({}, none, moved);
         compare(ProgramGroups.categorized(values, [programs[0]], "").programCategories, []);
         compare(ProgramGroups.categorized(values, [programs[0]], "office").programCategories, []);
-        const full = { programCategories: Array.from({ length: ProgramGroups.mostMoved }, (_, i) => ({ name: "p" + i, category: "other" })) };
-        const over = ProgramGroups.categorized(full, [programs[0]], "games").programCategories;
-        compare(over.length, ProgramGroups.mostMoved);
-        compare(over[over.length - 1].name, "a");
+        const many = Array.from({ length: ProgramGroups.mostMoved }, (_, i) => ({ name: "p" + i, category: "other" }));
+        const full = { programCategories: many };
+        compare(ProgramGroups.categorized(full, [programs[0]], "games"), null);
+        const room = { programCategories: full.programCategories.slice(1) };
+        compare(ProgramGroups.categorized(room, [programs[0]], "games").programCategories.length, ProgramGroups.mostMoved);
     }
 
     function test_the_programs_of_each_group() {
@@ -123,6 +127,33 @@ TestCase {
         compare(of(found.category.get("games")), "a,b", "a by hand, b its own");
         compare(of(found.category.get("office")), "");
         compare(of(found.collection.get("Work")), "a,b", "in the order of the programs, without what is not installed");
+    }
+
+    function test_a_list_with_a_mistake_is_not_written_over_data() {
+        const long = "a".repeat(60);
+        return [
+            { tag: "one name twice", list: [{ name: "Work", programs: ["a"] }, { name: "Work", programs: ["b"] }] },
+            { tag: "alike in the first 60", list: [{ name: long + "1" }, { name: long + "2" }] },
+            { tag: "too many", list: Array.from({ length: 65 }, (_, i) => ({ name: "c" + i })) },
+            { tag: "too many in one", list: [{ name: "Work", programs: Array.from({ length: 501 }, (_, i) => "p" + i) }] },
+            { tag: "no name", list: [{ programs: ["a"] }] },
+            { tag: "no list", list: "Work" }
+        ];
+    }
+
+    function test_a_list_with_a_mistake_is_not_written_over(row) {
+        const text = JSON.stringify({ collections: row.list });
+        compare(Look.changed(text, { collections: [{ name: "New", programs: [] }] }), null);
+        compare(JSON.parse(Look.changed(text, { programList: false })).collections, row.list, "the rest is saved");
+    }
+
+    function test_why_a_name_is_refused() {
+        compare(ProgramGroups.refusal(two, "Other", ""), "");
+        compare(ProgramGroups.refusal(two, "Work", "Work"), "", "its own");
+        verify(ProgramGroups.refusal(two, "Work", "").includes("Work"));
+        verify(ProgramGroups.refusal(two, "Work", "Games night") !== "");
+        verify(ProgramGroups.refusal(two, " \u200b", "") !== "");
+        verify(ProgramGroups.refusal(two, "a".repeat(61), "") !== "");
     }
 
     function test_a_saved_file_keeps_what_is_not_known() {

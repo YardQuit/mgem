@@ -72,6 +72,9 @@ list() {
     check "and the choice is shown when the search is emptied" "$(starts)" banana
     line $all; click
     check "all programs" "$(starts)" apple
+    line 272; click; type "apple"; press Return
+    check "what is typed in the list goes to the search" "$(started)" apple
+    press Escape; line $all; click
     press F9; sleep 0.5
     check "F9 hides the list, and that is kept" "$(kept programList)" false
     point $((X + 63)) $((Y + 149)); click; press Return
@@ -132,13 +135,13 @@ make() {
 
 change() {
     open '{"collections": [{"name": "Work", "programs": ["gone", "banana"]}, {"name": "Play", "programs": ["apple"]}]}'
-    line $first; click; keys Tab F2; sleep 0.7
+    line $first; click; keys F2; sleep 0.7
     type "Play"; press Return; sleep 0.7
     check "a name that another has is not taken" "$(collections)" "Work:gone,banana Play:apple"
     type -M ctrl a -m ctrl; type "Office"; press Return; sleep 0.5
     check "F2 renames" "$(collections)" "Office:gone,banana Play:apple"
     check "and it is still shown" "$(starts)" banana
-    line $second; click; keys Tab; type -M ctrl -k Up -m ctrl; sleep 0.5
+    line $second; click; type -M ctrl -k Up -m ctrl; sleep 0.5
     check "Ctrl and an arrow move it" "$(collections)" "Play:apple Office:gone,banana"
     type -M ctrl -k Delete -m ctrl; sleep 1; press Escape; sleep 0.3
     check "deleting asks, and Escape keeps it" "$(collections)" "Play:apple Office:gone,banana"
@@ -146,7 +149,7 @@ change() {
     check "and its menu deletes" "$(collections)" "Office:gone,banana"
     check "the programs stay installed" "$(line $all; click; starts)" apple
     check "what is not installed stays in the file" "$(jq -r '.collections[0].programs[0]' "$file")" gone
-    program gone Utility; sleep 2; line $first; click; keys Down Right Return
+    program gone Utility; sleep 2; line $first; click; keys Right End Return
     check "and is back when it is installed again" "$(started)" gone
     finish
 }

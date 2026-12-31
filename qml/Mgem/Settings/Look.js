@@ -148,8 +148,9 @@ const settingRules = {
     // The window with the programs: whether its list is shown, the collections, and the programs that were put in
     // another category than their own.
     programList: { value: true },
-    collections: { value: [], each: collectionRules, most: ProgramGroups.most },
-    programCategories: { value: [], each: movedRules, most: ProgramGroups.mostMoved },
+    // Lists of what a person made are \c whole: one that cannot all be read is not written over.
+    collections: { value: [], each: collectionRules, most: ProgramGroups.most, whole: true },
+    programCategories: { value: [], each: movedRules, most: ProgramGroups.mostMoved, whole: true },
     fileView: { value: "icons", form: /^(icons|list|details)$/ },
     fileOrder: { value: "name", form: /^(name|date|size|type)$/ },
     oneClick: { value: false },
@@ -535,13 +536,17 @@ function isDeviceName(name) {
 /**
  * Returns the text of a settings file with some values changed. What MGEM does
  * not know stays in it, also in an entry of a list, which is known by its name.
- * Returns null for a file that is broken, so that what someone wrote is not lost.
+ * Returns null for a file that is broken, or that has a mistake in a list that is
+ * to be changed and kept whole, so that what someone wrote is not lost.
  */
 function changed(text, changes) {
     const found = text.trim() ? objectIn(text) : {};
     if (!found)
         return null;
     for (const [key, value] of Object.entries(changes)) {
+        const rule = settingRules[key];
+        if (rule?.whole && check({ [key]: found[key] }, { [key]: rule }).problems.length > 0)
+            return null;
         const before = Array.isArray(found[key]) ? found[key] : [];
         found[key] = settingRules[key]?.each
             ? value.map(entry => Object.assign({}, before.find(old => old?.name === entry.name), entry)) : value;

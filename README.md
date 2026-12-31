@@ -263,16 +263,19 @@ put it somewhere else, and "Back to its own" there to undo that.
 A collection is a list of your own. Make one with "New collection..." in the list. Fill it by dragging
 programs onto its line, or with "Add to collection" in the menu of a program, where a mark shows the
 collections it is in and takes it out again. A program can be in several. The menu of a collection, by
-the right button, has "Start all", which asks first for more than eight programs, renames it (F2),
-deletes it (Ctrl+Delete) and moves it up and down (Ctrl+Up, Ctrl+Down). Deleting a collection
-uninstalls nothing. A program that is uninstalled is not shown, and is back in its collections when it
-is installed again.
+the right button, has "Start all", "Rename...", "Delete..." and moves it up and down. "Start all" asks
+first for more than eight programs. In the list, F2 renames, Ctrl+Delete deletes and Ctrl+Up and
+Ctrl+Down move. Deleting a collection uninstalls nothing. A program that is uninstalled is not shown,
+and is back in its collections when it is installed again.
 
 All of this works from the keyboard: Tab goes to the list, the arrows choose in it, and Menu or
-Shift+F10 opens the menu of the collection or of the selected programs.
+Shift+F10 opens the menu of the collection or of the selected programs. Return starts the selected
+programs. What is typed in the list goes to the search.
 
 Collections, moved programs and whether the list is shown are kept in `~/.config/mgem/settings.json`,
-as `collections`, `programCategories` and `programList`.
+as `collections`, `programCategories` and `programList`. There can be 64 collections of 500 programs,
+and 500 programs in another category than their own. When a list written by hand has a mistake, such
+as two collections of one name, MGEM does not change it until it is mended.
 
 A `.desktop` file can name any picture, so each is read in a sandbox, as [pictures](#pictures) are, and
 only once. The pictures of new programs come within some seconds. Until then, and when one cannot be

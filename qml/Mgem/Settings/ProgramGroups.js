@@ -3,12 +3,12 @@
 // a person makes. Both are kept in settings.json, and what changes them here returns what to save there.
 .pragma library
 .import Mgem.Files as Files
+.import "Names.js" as Names
 
-// The most collections, programs in one, and programs put in another category by hand, and how long a name is.
+// The most collections, programs in one, and programs put in another category by hand.
 const most = 64;
 const mostPrograms = 500;
 const mostMoved = 500;
-const longest = 60;
 
 /** The categories, in the order they are listed in. */
 const categories = ["internet", "office", "graphics", "media", "games", "development", "system", "settings",
@@ -47,30 +47,41 @@ function category(named) {
 function cut(name) {
     if (typeof name !== "string")
         return null;
-    const short = name.slice(0, longest).replace(/[\ud800-\udbff]$/, "");
-    // What Listing.shown marks, joiners and marks that choose a form take no room or look like a space.
-    return /[^\s\ufffd\u200c\u200d\ufe00-\ufe0f]/.test(Files.Listing.shown(short)) ? short : null;
+    const short = Names.cut(name);
+    return Names.seen(short) ? short : null;
+}
+
+// Returns each thing of a list once.
+function once(list) {
+    return Array.from(new Set(list));
 }
 
 /** Returns the ids of a collection from what a file has for them: each once, and no more than the most. */
 function ids(given) {
     if (!Array.isArray(given))
         return [];
-    const found = new Set(given.filter(id => typeof id === "string" && /^[^\x00-\x1f\x7f]{1,255}$/.test(id)));
-    return Array.from(found).slice(0, mostPrograms);
+    return once(given.filter(id => typeof id === "string" && /^[^\x00-\x1f\x7f]{1,255}$/.test(id)))
+        .slice(0, mostPrograms);
 }
 
 /** Returns the collection with a name, or null. */
 function named(values, name) {
-    return values.collections.find(one => one.name === name) ?? null;
+    return Names.named(values.collections, name);
 }
 
 /** Returns a name that no collection has: `base` with the first free number. */
 function freeName(values, base) {
-    let number = 1;
-    while (named(values, `${base} ${number}`))
-        number += 1;
-    return `${base} ${number}`;
+    return Names.freeName(values.collections, base, 1);
+}
+
+/**
+ * Returns why a collection cannot have a name, as a sentence, or an empty text. `before` is the name it has, or
+ * empty for a new one.
+ */
+function refusal(values, name, before) {
+    return name !== before && named(values, name)
+        ? qsTr("There is a collection \"%1\" already.").arg(Files.Listing.shown(name))
+        : cut(name) === name ? "" : qsTr("A name has up to 60 letters, some of them to be seen.");
 }
 
 // Returns the settings with each collection, or the one called `name`, as `change` makes it.
@@ -78,9 +89,15 @@ function each(values, name, change) {
     return { collections: values.collections.map(one => one.name === name ? change(one) : one) };
 }
 
-/** Returns the settings with a new collection, which has the programs `given`. */
+/**
+ * Returns the settings with a new collection, which has the programs `given`, or null when that would be more
+ * collections, or programs in one, than are kept.
+ */
 function added(values, name, given) {
-    return { collections: values.collections.concat({ name: name, programs: ids(given) }).slice(0, most) };
+    const programs = once(given);
+    if (values.collections.length >= most || programs.length > mostPrograms)
+        return null;
+    return { collections: values.collections.concat({ name: name, programs: programs }) };
 }
 
 /** Returns the settings with another name for a collection. */
@@ -101,9 +118,10 @@ function moved(values, name, by) {
     return { collections: list };
 }
 
-/** Returns the settings with the programs `given` in a collection too. */
+/** Returns the settings with the programs `given` in a collection too, or null when it cannot hold them all. */
 function put(values, name, given) {
-    return each(values, name, one => ({ name: name, programs: ids(one.programs.concat(given)) }));
+    const programs = once((named(values, name)?.programs ?? []).concat(given));
+    return programs.length > mostPrograms ? null : each(values, name, one => ({ name: name, programs: programs }));
 }
 
 /** Returns the settings with the programs `given` no longer in a collection. */
@@ -128,14 +146,15 @@ function byHand(values) {
 
 /**
  * Returns the settings with `programs`, each with its `value`, the id, and its own `category`, put in another
- * category. In its own, or with an empty text, nothing is kept of it. The oldest give way to one too many.
+ * category. In its own, or with an empty text, nothing is kept of it. Null when more would be kept than can be.
  */
 function categorized(values, programs, category) {
     const theirs = new Set(programs.map(one => one.value));
     const others = values.programCategories.filter(one => !theirs.has(one.name));
     const more = programs.filter(one => category !== "" && category !== one.category)
         .map(one => ({ name: one.value, category: category }));
-    return { programCategories: others.concat(more).slice(-mostMoved) };
+    const moved = others.concat(more);
+    return moved.length > mostMoved ? null : { programCategories: moved };
 }
 
 /**

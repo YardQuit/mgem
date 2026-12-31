@@ -30,11 +30,15 @@ GridView {
     /*! The URIs of the selected items, as the names of an object. It changes only when the selection does. */
     property var marks: ({})
 
+    /*! Whether Return opens several selected ones, by \l severalOpened. */
+    property bool opensSeveral: false
     /*! Whether one click opens an item. With Ctrl or Shift it still only selects. */
     property bool oneClick: false
 
     /*! The item was double-clicked, or clicked with \l oneClick, or Return was pressed. */
     signal opened(item: var)
+    /*! Return was pressed with several selected, where \l opensSeveral says that this does something. */
+    signal severalOpened(items: var)
     /*! The right button was pressed at \a x, \a y. The item there is then selected. */
     signal menuRequested(x: real, y: real)
     /*! The selected items are being dragged away. */
@@ -288,6 +292,8 @@ GridView {
                 stretch(from);
         } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && selected)
             opened(selected);
+        else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && opensSeveral && chosen.length > 1)
+            severalOpened(chosen);
         else if (event.key === Qt.Key_F2 && selected)
             renameRequested(selected);
         else if (event.key === Qt.Key_Delete && chosen.length > 0)

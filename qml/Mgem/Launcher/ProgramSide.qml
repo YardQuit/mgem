@@ -8,7 +8,7 @@ import Mgem.Toolkit
 /*!
     The list beside the programs: all of them, the collections, and the categories that have one. What is chosen is
     said by a key: "" for all, "collection:" and its name, or "category:" and its id. The arrows choose, programs
-    can be dropped on a collection, and a collection has a menu.
+    can be dropped on a collection, and a collection has a menu. What is typed here is for the search.
 */
 FocusScope {
     id: side
@@ -36,6 +36,8 @@ FocusScope {
     signal deleteWanted(name: string)
     /*! A collection is to go one place up, with \a by -1, or down, with 1. */
     signal shifted(name: string, by: int)
+    /*! A letter was typed, which is meant for the search. */
+    signal typed(text: string)
     /*! The keyboard is to go back to the programs. */
     signal done
 
@@ -57,6 +59,7 @@ FocusScope {
         return found;
     }
 
+    /*! Returns the place in \l lines of the line with this key, or -1. */
     function at(key: string): int {
         return lines.findIndex(line => line.key === key);
     }
@@ -64,7 +67,7 @@ FocusScope {
     /*! Asks for the menu of the collection that the keys are at, if they are at one. */
     function askMenu() {
         const index = at(cursor), line = lines[index];
-        const row = list.itemAtIndex(index);
+        const row = rows.itemAt(index);
         if (line?.name !== undefined && row)
             menuRequested(line.name, row, 16, row.height);
     }
@@ -75,9 +78,33 @@ FocusScope {
         if (line?.key === undefined)
             return;
         cursor = line.key;
-        list.positionViewAtIndex(index, ListView.Contain);
+        reveal(index);
         if (line.key !== "new")
             picked(line.key);
+    }
+
+    // Scrolls as little as shows the line at a place.
+    function reveal(index: int) {
+        const row = rows.itemAt(index);
+        if (row)
+            list.contentY = Math.max(0, Math.min(row.y, Math.max(list.contentY, row.y + row.height - list.height)));
+    }
+
+    // A collection that is new or was moved comes into view, once the lines are there.
+    readonly property int place: at(cursor)
+    onPlaceChanged: Qt.callLater(() => reveal(place))
+
+    // Takes what was dragged, the ids of programs a line each, on the line at a place. Those that are none are left.
+    function take(index: int, text: string): bool {
+        const line = lines[index], there = new Set(groups.all.map(one => one.value));
+        const ids = text.split("\n").filter(id => there.has(id));
+        if (line?.name !== undefined)
+            dropped(line.name, ids);
+        else if (line?.key === "new")
+            newWanted(ids);
+        else
+            return false;
+        return true;
     }
 
     // Goes to the next line that can be chosen.
@@ -130,6 +157,8 @@ FocusScope {
         else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Right
                 || event.key === Qt.Key_Escape)
             done();
+        else if (/^[^\s\x00-\x1f\x7f]/.test(event.text))
+            typed(event.text);
         else
             event.accepted = false;
     }
@@ -137,102 +166,116 @@ FocusScope {
     activeFocusOnTab: true
     clip: true
 
-    ListView {
+    Flickable {
         id: list
+        objectName: "list"
 
         anchors { fill: parent; topMargin: 6; rightMargin: side.pixels.line }
         focus: true
-        model: side.lines.length
-        // Room for the bar, which lies over the lines of a list that is too long.
-        readonly property real barRoom: contentHeight > height ? side.pixels.snap(10) : 0
-        keyNavigationEnabled: false
+        contentWidth: width
+        contentHeight: column.height
         acceptedButtons: Qt.NoButton
         boundsBehavior: Flickable.StopAtBounds
+        // Room for the bar, which lies over the lines of a list that is too long.
+        readonly property real barRoom: contentHeight > height ? side.pixels.snap(10) : 0
+        onContentHeightChanged: returnToBounds()
 
         Accessible.role: Accessible.List
         Accessible.name: qsTr("Groups of programs")
 
-        delegate: Item {
-            id: row
-            required property int index
-            readonly property var line: side.lines[index] ?? ({})
-            readonly property bool heading: line.heading !== undefined
-            readonly property bool lit: !heading && line.key === (side.activeFocus ? side.cursor : side.chosen)
-            readonly property color ink: lit ? Theme.accentInk : Theme.ink
+        // A list view would go back to its top whenever a line comes or goes.
+        Column {
+            id: column
+            width: parent.width
 
-            objectName: "line" + index
-            width: list.width
-            height: side.pixels.snap(heading ? Theme.fontSize + 20 : 2 * Theme.fontSize)
+            Repeater {
+                id: rows
+                model: side.lines.length
 
-            Accessible.role: heading ? Accessible.Heading : Accessible.ListItem
-            Accessible.name: heading ? line.heading
-                : line.count === undefined ? line.text : qsTr("%1, %2 programs").arg(line.text).arg(line.count)
-            Accessible.selected: lit
-            Accessible.onPressAction: if (!heading) side.press(line)
+                Item {
+                    id: row
+                    required property int index
+                    readonly property var line: side.lines[index] ?? ({})
+                    readonly property bool heading: line.heading !== undefined
+                    readonly property bool lit: !heading && line.key === (side.activeFocus ? side.cursor : side.chosen)
+                    readonly property color ink: lit ? Theme.accentInk : Theme.ink
 
-            Rectangle {
-                x: 12
-                y: side.pixels.snap(6)
-                width: parent.width - 24
-                height: side.pixels.line
-                visible: row.heading
-                color: Theme.ink
-                opacity: 0.25
-            }
-            Label {
-                x: 16
-                y: side.pixels.snap(13)
-                width: parent.width - 28
-                visible: row.heading
-                elide: Text.ElideRight
-                text: row.line.heading ?? ""
-                font.bold: true
-                font.pixelSize: Theme.smallFontSize
-            }
+                    objectName: "line" + index
+                    width: list.width
+                    height: side.pixels.snap(heading ? Theme.fontSize + 20 : 2 * Theme.fontSize)
 
-            SelectionFill {
-                anchors.fill: parent
-                visible: row.lit
-                pixels: side.pixels
-            }
-            Label {
-                objectName: "text"
-                x: 16
-                y: side.pixels.snap((parent.height - height) / 2)
-                width: parent.width - x - (number.visible ? number.width + 22 : 12) - list.barRoom
-                visible: !row.heading
-                elide: Text.ElideRight
-                text: row.line.text ?? ""
-                color: row.ink
-                font.underline: row.lit && side.activeFocus
-            }
-            Label {
-                id: number
-                objectName: "number"
-                x: side.pixels.snap(parent.width - width - 12 - list.barRoom)
-                y: side.pixels.snap((parent.height - height) / 2)
-                visible: row.line.count !== undefined
-                text: row.line.count ?? ""
-                color: row.lit ? Theme.accentInk : Theme.dim
-                font.pixelSize: Theme.smallFontSize
-            }
-            Rectangle {
-                anchors.fill: parent
-                visible: drop.target === row.index
-                color: "transparent"
-                border.width: side.pixels.line * 2
-                border.color: Theme.ink
-            }
+                    Accessible.role: heading ? Accessible.Heading : Accessible.ListItem
+                    Accessible.name: heading ? line.heading
+                        : line.count === undefined ? line.text : qsTr("%1, %2 programs").arg(line.text).arg(line.count)
+                    Accessible.selected: lit
+                    Accessible.onPressAction: if (!heading) side.press(line)
 
-            MouseArea {
-                anchors.fill: parent
-                enabled: !row.heading
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onClicked: mouse => {
-                    if (mouse.button === Qt.LeftButton)
-                        side.press(row.line);
-                    else if (row.line.name !== undefined)
-                        side.menuRequested(row.line.name, row, mouse.x, mouse.y);
+                    Rectangle {
+                        x: 12
+                        y: side.pixels.snap(6)
+                        width: parent.width - 24
+                        height: side.pixels.line
+                        visible: row.heading
+                        color: Theme.ink
+                        opacity: 0.25
+                    }
+                    Label {
+                        x: 16
+                        y: side.pixels.snap(13)
+                        width: parent.width - 28
+                        visible: row.heading
+                        elide: Text.ElideRight
+                        text: row.line.heading ?? ""
+                        font.bold: true
+                        font.pixelSize: Theme.smallFontSize
+                    }
+
+                    SelectionFill {
+                        anchors.fill: parent
+                        visible: row.lit
+                        pixels: side.pixels
+                    }
+                    Label {
+                        objectName: "text"
+                        x: 16
+                        y: side.pixels.snap((parent.height - height) / 2)
+                        width: parent.width - x - (number.visible ? number.width + 22 : 12) - list.barRoom
+                        visible: !row.heading
+                        elide: Text.ElideRight
+                        text: row.line.text ?? ""
+                        color: row.ink
+                        font.underline: row.lit && side.activeFocus
+                    }
+                    Label {
+                        id: number
+                        objectName: "number"
+                        x: side.pixels.snap(parent.width - width - 12 - list.barRoom)
+                        y: side.pixels.snap((parent.height - height) / 2)
+                        visible: row.line.count !== undefined
+                        text: row.line.count ?? ""
+                        color: row.lit ? Theme.accentInk : Theme.dim
+                        font.pixelSize: Theme.smallFontSize
+                    }
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: drop.target === row.index
+                        color: "transparent"
+                        border.width: side.pixels.line * 2
+                        border.color: Theme.ink
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: !row.heading
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onClicked: mouse => {
+                            side.forceActiveFocus();
+                            if (mouse.button === Qt.LeftButton)
+                                side.press(row.line);
+                            else if (row.line.name !== undefined)
+                                side.menuRequested(row.line.name, row, mouse.x, mouse.y);
+                        }
+                    }
                 }
             }
         }
@@ -245,7 +288,7 @@ FocusScope {
         property int target: -1
 
         function look(drag) {
-            const index = list.indexAt(drag.x, drag.y - list.y + list.contentY), line = side.lines[index];
+            const index = column.childAt(drag.x, drag.y - list.y + list.contentY)?.index ?? -1, line = side.lines[index];
             target = line && (line.name !== undefined || line.key === "new") ? index : -1;
         }
 
@@ -256,15 +299,18 @@ FocusScope {
         onExited: target = -1
         onDropped: drag => {
             look(drag);
-            const line = side.lines[target], ids = drag.getDataAsString(side.programType).split("\n");
+            if (side.take(target, drag.getDataAsString(side.programType)))
+                drag.accept(Qt.CopyAction);
             target = -1;
-            if (!line)
-                return;
-            drag.accept(Qt.CopyAction);
-            if (line.name !== undefined)
-                side.dropped(line.name, ids);
-            else
-                side.newWanted(ids);
+        }
+
+        // Near an edge the list goes along, so that what is beyond it can be dropped on.
+        Timer {
+            readonly property int by: drop.drag.y < 30 ? -1 : drop.drag.y > drop.height - 30 ? 1 : 0
+            running: drop.containsDrag && by !== 0 && list.contentHeight > list.height
+            interval: 30
+            repeat: true
+            onTriggered: list.contentY = Math.max(0, Math.min(list.contentHeight - list.height, list.contentY + 8 * by))
         }
     }
 

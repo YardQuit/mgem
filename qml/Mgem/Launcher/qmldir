@@ -6,6 +6,7 @@ OpenWith 1.0 OpenWith.qml
 ProgramList 1.0 ProgramList.qml
 ProgramRules 1.0 ProgramRules.js
 ProgramsWindow 1.0 ProgramsWindow.qml
+internal ProgramsPane ProgramsPane.qml
 internal Kinds Kinds.qml
 internal ProgramFinder ProgramFinder.qml
 internal ProgramPictures ProgramPictures.qml

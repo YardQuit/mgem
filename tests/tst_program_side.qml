@@ -30,6 +30,8 @@ Item {
     SignalSpy { id: deletes; target: side; signalName: "deleteWanted" }
     SignalSpy { id: shifts; target: side; signalName: "shifted" }
     SignalSpy { id: leaves; target: side; signalName: "done" }
+    SignalSpy { id: letters; target: side; signalName: "typed" }
+    SignalSpy { id: drops; target: side; signalName: "dropped" }
 
     TestCase {
         name: "ProgramSide"
@@ -38,7 +40,8 @@ Item {
         function init() {
             side.chosen = "";
             side.cursor = "";
-            for (const spy of [picked, wanted, menus, renames, deletes, shifts, leaves])
+            side.collections = Qt.binding(() => scene.values.collections);
+            for (const spy of [picked, wanted, menus, renames, deletes, shifts, leaves, letters, drops])
                 spy.clear();
             side.forceActiveFocus();
         }
@@ -102,6 +105,47 @@ Item {
             compare(deletes.count, 1, "Delete alone or with Alt too does nothing");
             compare(shifts.signalArguments.map(one => one[1]), [1, -1]);
             compare(menus.signalArguments[0][0], "Work");
+        }
+
+        function test_letters_are_for_the_search() {
+            keyClick("a");
+            keyClick("B", Qt.ShiftModifier);
+            keyClick(Qt.Key_Space);
+            keyClick("c", Qt.ControlModifier);
+            keyClick(Qt.Key_Tab);
+            compare(letters.signalArguments.map(one => one[0]), ["a", "B"]);
+        }
+
+        function test_a_drop_takes_the_programs_there_are() {
+            verify(side.take(2, "a\nnone"));
+            compare([drops.signalArguments[0][0], drops.signalArguments[0][1]], ["Work", ["a"]]);
+            verify(!side.take(0, "a"), "all programs take none");
+            verify(!side.take(-1, "a"));
+            compare([drops.count, wanted.count], [1, 0]);
+        }
+
+        function test_a_clicked_line_has_the_keyboard() {
+            waitForRendering(side);
+            scene.forceActiveFocus();
+            mouseClick(line(2));
+            verify(side.activeFocus);
+            keyClick(Qt.Key_F2);
+            compare(renames.count, 1);
+        }
+
+        function test_a_long_list_stays_put_and_shows_what_is_new() {
+            const many = Array.from({ length: 30 }, (_, n) => ({ name: "c" + n, programs: [] }));
+            const list = findChild(side, "list");
+            side.collections = many;
+            waitForRendering(side);
+            list.contentY = 200;
+            side.collections = many.slice();
+            waitForRendering(side);
+            compare(list.contentY, 200, "the lines that change do not move it");
+            side.chosen = "collection:c29";
+            side.cursor = "collection:c29";
+            const row = line(side.at("collection:c29"));
+            tryVerify(() => row.y >= list.contentY && row.y + row.height <= list.contentY + list.height);
         }
 
         function test_the_mouse() {

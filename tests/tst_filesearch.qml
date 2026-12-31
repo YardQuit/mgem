@@ -68,6 +68,16 @@ Item {
             wait(0);
         }
 
+        function test_what_was_typed_elsewhere_goes_to_the_box() {
+            search.type("a");
+            keyClick("p");
+            compare([search.open, box().text, shown()], [true, "ap", "apple,pineapple"]);
+            grid.takeKeyboard();
+            search.type("p");
+            keyClick("l");
+            compare(box().text, "appl", "and the box has the keyboard");
+        }
+
         function test_nothing_until_something_is_typed() {
             compare([search.open, search.height, grid.y], [false, 0, 0]);
             keyClick(Qt.Key_Space);

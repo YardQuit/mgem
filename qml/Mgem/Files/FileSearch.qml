@@ -72,6 +72,14 @@ Item {
         box.select(box.text.length);
     }
 
+    /*! Takes the keyboard to the box and adds \a text, which was typed elsewhere. */
+    function type(text: string) {
+        state.begin();
+        state.inFiles = false;
+        box.takeFocus();
+        box.text += text;
+    }
+
     /*! Takes the box away and shows all again, with what is marked in view. */
     function close() {
         if (!state.open)
@@ -114,6 +122,8 @@ Item {
             const item = grid.selected ?? (grid.chosen.length === 0 ? grid.items[0] : null);
             if (item && grid.ready)
                 grid.opened(item);
+            else if (grid.chosen.length > 1)
+                grid.take(event);
         } else if (state.inFiles) {
             if (key === Qt.Key_Backspace || writes(event)) {
                 state.inFiles = false;
