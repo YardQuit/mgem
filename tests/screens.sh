@@ -98,10 +98,14 @@ main() {
     local x y before during
     read -r x y < <(hyprctl -j clients | jq -r '.[0].at | "\(.[0]) \(.[1])"')
     map() { grim -s 1 -g "$((x + 210)),$((y + 70)) 460x125" -t ppm - | md5sum; }
-    point $((x + 70)) $((y + 132)); click; sleep 0.6; before=$(map)
-    ask "{\"WAYLAND-1\": $(wanted true 1.25 0 | sed 's/}$/, "main": true}/')}" > /dev/null; sleep 1.6; during=$(map)
+    point $((x + 70)) $((y + 132)); click; sleep 0.6
+    try_main() { ask "{\"WAYLAND-1\": $(wanted true 1.25 0 | sed 's/}$/, "main": true}/')}" > /dev/null; sleep 1.6; }
+    leave_it() { hyprctl dispatch 'hl.dsp.window.close({ window = "title:^Screens$" })' > /dev/null; sleep 1.5; }
+    # Names that are drawn anew have other edges than those from the start, so a first round goes before.
+    try_main; leave_it; before=$(map)
+    try_main; during=$(map)
     check "the map follows a change of nothing else" "$([ "$before" != "$during" ] && echo yes)" yes
-    hyprctl dispatch 'hl.dsp.window.close({ window = "title:^Screens$" })' > /dev/null; sleep 1.5
+    leave_it
     check "and goes back with it" "$([ "$before" = "$(map)" ] && echo yes)" yes
 }
 
@@ -121,14 +125,14 @@ lost() {
         if tr '\0' ' ' < "$process/cmdline" 2>/dev/null | grep -q 'apps/shell.qml'; then kill -KILL "${process#/proc/}"; fi
     done
     check "the shell ends in a trial" "$(screens)" "SECOND 1 0, WAYLAND-1 1.6 0"
-    hyprctl eval 'hl.exec_cmd("mgem-shell")' > /dev/null; sleep 3
+    sleep 4
     check "the next one goes back" "$(screens)" "SECOND 1 0, WAYLAND-1 1 0"
 
     mgem-control > /dev/null 2>&1 & sleep 1.8
     read -r x y < <(hyprctl -j clients | jq -r '.[0].at | "\(.[0]) \(.[1])"')
     press() { point $((x + $1)) $((y + $2)); click; sleep "$3"; }
     press 70 132 0.5; grim -o WAYLAND-1 /tmp/displays.png
-    press 498 110 0.3; press 426 402 0.3; press 382 440 2
+    press 582 111 0.3; press 426 402 0.3; press 382 440 2
     check "the page has a change tried" "$(screens) $(titles)" "SECOND 1 1, WAYLAND-1 1 0 Control Panel Screens"
     hyprctl dispatch 'hl.dsp.window.close({ window = "title:^Screens$" })' > /dev/null; sleep 1.5
     check "and it goes back" "$(screens) $(titles)" "SECOND 1 0, WAYLAND-1 1 0 Control Panel"
