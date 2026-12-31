@@ -120,6 +120,8 @@ func TestChange(t *testing.T) {
 	w.expect(state{Asks: "new", Trouble: "refused", refusal: refusal{Reason: "other", Detail: "It smells"}})
 	w.enter("two\nlines")
 	w.expect(state{Asks: "new", Trouble: "refused", refusal: refusal{Reason: "signs"}})
+	w.enter("de\x7flete")
+	w.expect(state{Asks: "new", Trouble: "refused", refusal: refusal{Reason: "signs"}})
 	w.enter(strings.Repeat("a", maxAnswer+1))
 	w.expect(state{Asks: "new", Trouble: "refused", refusal: refusal{Reason: "signs"}})
 	w.enter("fresh one")
@@ -233,6 +235,13 @@ func TestSilent(t *testing.T) {
 	w.end()
 }
 
+// A passwd that is busy with something is not waited for once the window is closed.
+func TestClosedMeanwhile(t *testing.T) {
+	w := begin(t, "#!/bin/sh\nexec sleep 20\n")
+	w.in.Close()
+	w.end()
+}
+
 func TestNoPasswd(t *testing.T) {
 	w := begin(t, "")
 	w.expect(state{Trouble: "unable"})
@@ -245,8 +254,10 @@ func TestNotAsked(t *testing.T) {
 	w.expect(state{Asks: "present"})
 	// The states between come only when they are read, so this one cannot have been asked yet.
 	w.enter("wrong")
-	w.in.Write([]byte("{\"answer\":\"old\"}\nnonsense\n{\"other\":1}\n"))
+	w.in.Write([]byte("{\"answer\":\"other\"}\nnonsense\n{\"other\":1}\n"))
 	w.expect(state{Asks: "present", Trouble: "present"})
+	w.enter("old")
+	w.expect(state{Asks: "new"})
 }
 
 func TestKindOf(t *testing.T) {

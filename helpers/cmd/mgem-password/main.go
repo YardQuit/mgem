@@ -142,13 +142,19 @@ func (c *change) ask(now state) (int, bool) {
 	c.asked = true
 	c.turn.Unlock()
 	c.out.Encode(now)
+	var length int
 	select {
-	case length := <-c.typed:
-		c.out.Encode(state{})
-		return length, true
+	case length = <-c.typed:
 	case <-c.gone:
-		return 0, false
+		// An answer that came before the window went still counts.
+		select {
+		case length = <-c.typed:
+		default:
+			return 0, false
+		}
 	}
+	c.out.Encode(state{})
+	return length, true
 }
 
 // toTheEnd runs passwd, and again after each answer that it did not take, until the password is changed or cannot be.
