@@ -134,7 +134,6 @@ LineMenu {
     grabs: false
     fontFamily: Theme.barFontFamily
     fontSize: Theme.barFontSize
-    onSideRequested: by => { if (by < 0) previous(); }
     onVisibleChanged: {
         if (visible)
             return;

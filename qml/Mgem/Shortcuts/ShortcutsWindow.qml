@@ -46,6 +46,7 @@ ListWindow {
 
     readonly property var titles: ({
         terminal: qsTr("New terminal"), launch: qsTr("Start a program by its name"), programs: qsTr("All programs"),
+        menus: qsTr("Open the menus"),
         files: qsTr("New file window"), control: qsTr("Control Panel"), notices: qsTr("Notices"),
         close: qsTr("Close the window"), mode: qsTr("Next mode: desktop, strip, grid"), titles: qsTr("Show or hide title bars"),
         share: qsTr("Same width in Strip, or those of the layout"),

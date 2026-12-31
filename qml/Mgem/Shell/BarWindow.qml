@@ -13,6 +13,7 @@ import Mgem.Notices
 import Mgem.Power
 import Mgem.Settings
 import Mgem.Toolkit
+import "BarRules.js" as BarRules
 
 /*! The menu bar on a screen, with its menus. MenuBars closes them for a click elsewhere. */
 PanelWindow {
@@ -99,6 +100,18 @@ PanelWindow {
 
     function openMenu(index: int, item: Item) {
         hang(popups[index].visible, () => popups[index].openUnder(item));
+    }
+
+    /*! Opens the first menu, as the key for the menus does: letters then go to the menus by their names. */
+    function openByKey() {
+        openMenu(0, bar.titleAt(0));
+        popups[0].namesFirst = true;
+    }
+
+    // From one menu to another by a key, which keeps what letters are for.
+    function moveTo(index: int, namesFirst: bool) {
+        openMenu(index, bar.titleAt(index));
+        popups[index].namesFirst = namesFirst;
     }
 
     // Every menu of the bar opens here, by \a show, or only closes when it was the one that was open.
@@ -309,9 +322,12 @@ PanelWindow {
         grabs: false
         fontFamily: Theme.barFontFamily
         fontSize: Theme.barFontSize
-        onSideRequested: by => {
-            const next = (place + by + win.popups.length) % win.popups.length;
-            win.openMenu(next, bar.titleAt(next));
+        onSideRequested: by => win.moveTo((place + by + win.popups.length) % win.popups.length, namesFirst)
+        onNameRequested: letter => {
+            const next = BarRules.named(bar.menus, place, letter);
+            // To open the one that is open would close it.
+            if (next >= 0 && next !== place)
+                win.moveTo(next, true);
         }
     }
 
@@ -558,7 +574,7 @@ PanelWindow {
         },
         MenuItem { text: qsTr("Edit layouts..."); onTriggered: win.start("mgem-layout") },
         MenuItem { line: true },
-        MenuItem { text: qsTr("< Back"); stays: true; onTriggered: win.showLayouts(false) }
+        MenuItem { text: qsTr("< Back"); back: true; stays: true; onTriggered: win.showLayouts(false) }
     ]
     readonly property var layoutMenu: [layoutHeading].concat(layoutItems, Array.from(layoutEnd))
     readonly property list<MenuItem> fileItems: [

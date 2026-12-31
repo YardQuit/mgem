@@ -7,6 +7,10 @@ import QtQuick
     Return, or by the first letters of its text and Return. Escape closes. One
     that is given less height than it asks for can be scrolled.
 
+    J and K do what Down and Up do, and H and L what Left and Right do. With Shift
+    they are letters like the others. Right opens what is under an item, and Left
+    leads back out of it; in a menu bar they otherwise go to the menu beside.
+
     The menu only says that it wants to be closed. MenuPopup shows one in a
     window of its own.
 */
@@ -25,6 +29,11 @@ Item {
     property int fontSize: Theme.fontSize
     /*! Position of the highlighted item, or -1. */
     property int current: -1
+    /*!
+        For a menu of a bar that a key has opened: a letter is for the menus of the bar, by their names, until one has
+        moved into this menu.
+    */
+    property bool namesFirst: false
 
     /*! Whether the pointer is in the menu or an item is highlighted, so that none may change its place. */
     readonly property bool touched: pointer.containsMouse || current >= 0
@@ -35,6 +44,8 @@ Item {
     signal closeRequested
     /*! In a menu bar, the menu beside this one was asked for: -1 the one before, 1 the one after. */
     signal sideRequested(by: int)
+    /*! While \l namesFirst, the menu whose name begins with \a letter was asked for. */
+    signal nameRequested(letter: string)
 
     readonly property real edge: pixels.line
     readonly property real padding: pixels.snap(5)
@@ -74,8 +85,10 @@ Item {
 
     /*! Asks for the menu of the item at \a index, if it has one. */
     function askMore(index: int) {
-        if (usable(index) && items[index].more)
+        if (usable(index) && items[index].more) {
+            namesFirst = false;
             items[index].moreRequested();
+        }
     }
 
     function usable(index: int): bool {
@@ -101,6 +114,7 @@ Item {
     /*! Forgets the highlighted item and goes back to the top, for when the menu is opened. */
     function reset() {
         current = -1;
+        namesFirst = false;
         pointer.scrolledTo = -1;
         view.contentY = 0;
     }
@@ -130,28 +144,42 @@ Item {
     // Another item is then in the place of the highlighted one.
     onItemsChanged: current = -1
 
+    // What h, j, k and l stand for, as in vi. They are told by the letter that the layout gives.
+    readonly property var steps: ({ h: Qt.Key_Left, j: Qt.Key_Down, k: Qt.Key_Up, l: Qt.Key_Right })
+
     Keys.onPressed: event => {
         event.accepted = true;
-        if (event.key === Qt.Key_Down)
+        const letter = event.modifiers & (Qt.ControlModifier | Qt.AltModifier) ? "" : event.text.trim().toLowerCase();
+        const key = !(event.modifiers & Qt.ShiftModifier) && steps[letter] || event.key;
+        // Into the menu: from then on letters are for its items.
+        if ([Qt.Key_Down, Qt.Key_Up, Qt.Key_Home, Qt.Key_End].includes(key))
+            namesFirst = false;
+        const back = items.findIndex(item => item.back && item.present);
+        if (key === Qt.Key_Down)
             seek(current + 1, 1, null);
-        else if (event.key === Qt.Key_Up)
+        else if (key === Qt.Key_Up)
             seek(current < 0 ? items.length - 1 : current - 1, -1, null);
-        else if (event.key === Qt.Key_Home)
+        else if (key === Qt.Key_Home)
             seek(0, 1, null);
-        else if (event.key === Qt.Key_End)
+        else if (key === Qt.Key_End)
             seek(items.length - 1, -1, null);
-        else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)
+        else if (key === Qt.Key_Return || key === Qt.Key_Enter || key === Qt.Key_Space)
             choose(current);
-        else if (event.key === Qt.Key_Right && usable(current) && items[current].more)
+        else if (key === Qt.Key_Right && usable(current) && items[current].more)
             askMore(current);
-        else if (hanging && (event.key === Qt.Key_Left || event.key === Qt.Key_Right))
-            sideRequested(event.key === Qt.Key_Left ? -1 : 1);
-        else if (event.key === Qt.Key_Escape)
+        else if (key === Qt.Key_Left && back >= 0)
+            choose(back);
+        else if (key === Qt.Key_Left || key === Qt.Key_Right) {
+            if (hanging)
+                sideRequested(key === Qt.Key_Left ? -1 : 1);
+        } else if (key === Qt.Key_Escape)
             closeRequested();
-        else if (event.text.trim() !== "" && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier)))
-            seek(current + 1, 1, item => item.text.toLowerCase().startsWith(event.text.toLowerCase()));
-        else
+        else if (letter === "")
             event.accepted = false;
+        else if (namesFirst)
+            nameRequested(letter);
+        else
+            seek(current + 1, 1, item => item.text.toLowerCase().startsWith(letter));
     }
 
     FontMetrics {
@@ -222,7 +250,10 @@ Item {
                 if (!still(mouse.x, mouse.y))
                     menu.current = menu.indexAt(mouse.y);
             }
-            onPressed: mouse => menu.current = menu.indexAt(mouse.y)
+            onPressed: mouse => {
+                menu.namesFirst = false;
+                menu.current = menu.indexAt(mouse.y);
+            }
             onExited: menu.current = -1
             onReleased: mouse => {
                 if (containsMouse && mouse.button === Qt.RightButton)

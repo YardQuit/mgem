@@ -161,3 +161,13 @@ function drawing(applet) {
     const found = Array.from(applet.children).filter(child => child.width > 0 && child.width < applet.width - 0.5);
     return found.length === 1 && found[0].anchors.centerIn === applet ? found[0] : null;
 }
+
+// Returns the next menu after the one at `from`, around, whose name begins with `letter`, or -1.
+function named(names, from, letter) {
+    for (let step = 1; step <= names.length; step++) {
+        const place = (from + step) % names.length;
+        if (names[place].toLowerCase().startsWith(letter))
+            return place;
+    }
+    return -1;
+}

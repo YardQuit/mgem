@@ -11,6 +11,7 @@ Item {
     property list<string> log: []
 
     component Choice: MenuItem { onTriggered: scene.log.push(text) }
+    Component { id: choice; Choice {} }
 
     Menu {
         id: menu
@@ -46,6 +47,8 @@ Item {
         }
     }
     SignalSpy { id: sides; target: menu; signalName: "sideRequested" }
+    SignalSpy { id: named; target: menu; signalName: "nameRequested" }
+    Component { id: back; Choice { text: "< Back"; back: true; stays: true } }
 
     TestCase {
         name: "Menu"
@@ -54,8 +57,11 @@ Item {
         function init() {
             menu.current = -1;
             menu.hanging = false;
+            menu.namesFirst = false;
             menu.pixels.ratio = 1;
             scene.log = [];
+            sides.clear();
+            named.clear();
             menu.forceActiveFocus();
         }
 
@@ -117,6 +123,99 @@ Item {
             keyClick(Qt.Key_Right);
             keyClick(Qt.Key_Left);
             compare(sides.signalArguments.map(found => found[0]), [1, -1]);
+        }
+
+        function sidesAsked(): string {
+            return sides.signalArguments.map(found => found[0]).join();
+        }
+
+        function test_vi_keys() {
+            keyClick(Qt.Key_J);
+            keyClick(Qt.Key_J);
+            compare(menu.current, 3, "j goes down");
+            keyClick(Qt.Key_K);
+            compare(menu.current, 0, "k goes up");
+            keyClick(Qt.Key_L);
+            keyClick(Qt.Key_H);
+            compare(sidesAsked(), "", "only in a menu bar");
+            menu.hanging = true;
+            keyClick(Qt.Key_L);
+            keyClick(Qt.Key_H);
+            compare(sidesAsked(), "1,-1");
+            keyClick("J", Qt.NoModifier);
+            compare(menu.current, 3, "by the letter, so also with Caps Lock");
+        }
+
+        function test_vi_keys_with_shift_are_letters() {
+            const before = Array.from(menu.items);
+            const own = ["Help", "Jobs", "Keys", "Lock"].map(text => choice.createObject(menu, { text: text }));
+            menu.items = own;
+            menu.hanging = true;
+            for (const [key, place] of [[Qt.Key_H, 0], [Qt.Key_J, 1], [Qt.Key_K, 2], [Qt.Key_L, 3]]) {
+                keyClick(key, Qt.ShiftModifier);
+                compare(menu.current, place, own[place].text);
+            }
+            compare(sidesAsked(), "");
+            menu.items = before;
+            own.forEach(item => item.destroy());
+        }
+
+        function test_into_and_out_of_what_is_under_an_item() {
+            const item = own.createObject(menu), line = back.createObject(menu), before = Array.from(menu.items);
+            menu.items = [item].concat(before);
+            menu.hanging = true;
+            menu.current = 0;
+            keyClick(Qt.Key_L);
+            compare(scene.log.join(), "more", "l opens it");
+            menu.items = [line].concat(before);
+            keyClick(Qt.Key_H);
+            keyClick(Qt.Key_Left);
+            compare(scene.log.join(), "more,< Back,< Back", "h and Left lead back");
+            compare(sidesAsked(), "", "and do not go to the menu beside");
+            keyClick(Qt.Key_L);
+            compare(sidesAsked(), "1", "l on a plain item does");
+            menu.hanging = false;
+            keyClick(Qt.Key_H);
+            compare(scene.log.length, 4, "outside a bar too");
+            menu.items = before;
+            item.destroy();
+            line.destroy();
+        }
+
+        function test_letters_for_the_menus_until_moved_into_one_data() {
+            return [{ tag: "j", key: Qt.Key_J }, { tag: "k", key: Qt.Key_K }, { tag: "Down", key: Qt.Key_Down },
+                { tag: "Up", key: Qt.Key_Up }, { tag: "Home", key: Qt.Key_Home }, { tag: "End", key: Qt.Key_End }];
+        }
+
+        function test_letters_for_the_menus_until_moved_into_one(row) {
+            menu.hanging = true;
+            menu.namesFirst = true;
+            keyClick(Qt.Key_S);
+            keyClick(Qt.Key_J, Qt.ShiftModifier);
+            keyClick(Qt.Key_H, Qt.ShiftModifier);
+            keyClick(Qt.Key_L, Qt.ShiftModifier);
+            keyClick(Qt.Key_L);
+            keyClick(Qt.Key_H);
+            compare(named.signalArguments.map(found => found[0]).join(), "s,j,h,l");
+            compare(sidesAsked(), "1,-1", "h and l go beside");
+            compare(menu.current, -1);
+            keyClick(row.key);
+            verify(!menu.namesFirst);
+            const at = menu.current;
+            keyClick(Qt.Key_S);
+            compare(named.count, 4, "letters are for items now");
+            verify(menu.current !== at && menu.items[menu.current].text.startsWith("S"));
+        }
+
+        function test_a_click_moves_into_the_menu() {
+            menu.namesFirst = true;
+            mousePress(menu, 50, rowMiddle(0));
+            mouseMove(menu, 50, menu.height + 40);
+            mouseRelease(menu, 50, menu.height + 40);
+            verify(!menu.namesFirst);
+            menu.namesFirst = true;
+            menu.reset();
+            verify(!menu.namesFirst, "nor is it left for the next time");
         }
 
         function test_left_out() {

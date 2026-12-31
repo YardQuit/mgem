@@ -429,7 +429,7 @@ save() {
     lua 'mgem.share()'
     to a; act 'window.resize({ x = 127, y = 0, relative = true })'
     check "by hand the second is cut at the edge" "$(row 2)" "a 11+750, b 773+623, c 1408+623"
-    point 140 14; click; type -k l -k Return; sleep 0.3; type -k s -k Return; sleep 1.2
+    point 140 14; click; type -M shift -k l -m shift -k Return; sleep 0.3; type -k s -k Return; sleep 1.2
     check "the menu asks for a name" "$(titles)" "Save this layout"
     grim /mgem/.project/tools/check/tmp-layout-save.png
     type -M ctrl a -m ctrl; type Mine -k Return; sleep 1.5
@@ -457,7 +457,7 @@ save() {
 view() {
     begin
     open a b c
-    point 140 14; click; type -k l -k Return; sleep 0.4
+    point 140 14; click; type -M shift -k l -m shift -k Return; sleep 0.4
     grim /mgem/.project/tools/check/tmp-layout-menu.png
     type -k c -k Return; sleep 1.2
     check "a layout is chosen in the menu" "$(mgem layout), $(widths 2)" "Code, 496 306 432"
@@ -467,7 +467,7 @@ view() {
     check "its widths are given again" "$(widths 2)" "496 306 432"
     point 140 14; click; point 170 215; click; sleep 0.5; point 170 97; click; sleep 1.2
     check "with the mouse as well" "$(mgem layout)" Halves
-    point 140 14; click; type -k l -k Return; sleep 0.3; type -k End -k Return; sleep 0.4
+    point 140 14; click; type -M shift -k l -m shift -k Return; sleep 0.3; type -k End -k Return; sleep 0.4
     type -k Up -k Up -k Up -k Return; sleep 0.8
     check "Back leads to the menu that was there" "$(mgem mode)" grid
 }
@@ -475,12 +475,12 @@ view() {
 none() {
     begin Code
     open a b c
-    point 140 14; click; type -k l -k Return; sleep 0.3; type -k n -k Return; sleep 1.2
+    point 140 14; click; type -M shift -k l -m shift -k Return; sleep 0.3; type -k n -k Return; sleep 1.2
     check "None takes it away" "$(mgem layout), $(widths 2)" ", 623 623 623"
-    point 140 14; click; type -k l -k Return; sleep 0.3; type -k e -k Return; sleep 2.5
+    point 140 14; click; type -M shift -k l -m shift -k Return; sleep 0.3; type -k e -k Return; sleep 2.5
     check "the window opens from there" "$(titles)" Layouts
     act 'focus({ workspace = 3 })'
-    point 140 14; click; type -k l -k Return; sleep 0.4; type -k Escape; sleep 0.3
+    point 140 14; click; type -M shift -k l -m shift -k Return; sleep 0.4; type -k Escape; sleep 0.3
     check "in a grid there is nothing to choose" "$(mgem mode)" grid
 }
 

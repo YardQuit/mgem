@@ -36,6 +36,16 @@ PanelWindow {
     // Not with the right button: that would take it from the menu that opens. And only when
     // the button is let go, since Hyprland tells of no movement after the change.
     property bool asking: false
+    /*! Whether a menu of a bar is open, which has the keyboard then. */
+    property bool menusOpen: false
+    // A click that has not given the desktop the keyboard yet counts no longer once a menu has it. Else the desktop
+    // would take it later from a window, or a question, when the pointer happens to lie beside it.
+    onMenusOpenChanged: {
+        if (menusOpen && !icons.item?.active) {
+            clicked = false;
+            asking = false;
+        }
+    }
 
     /*! What the desktop is doing with files and takes more than a moment, or empty. */
     readonly property string doing: icons.item?.doing ?? ""

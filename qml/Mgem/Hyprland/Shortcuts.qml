@@ -25,6 +25,17 @@ Scope {
 
     /*! The key for light or dark mode was pressed. */
     signal darkPressed
+    /*! The key for the menus was pressed, with the screen named \a screen in use. */
+    signal menusPressed(screen: string)
+
+    // hyprland/mgem.lua says it only where the menus may open or close.
+    Connections {
+        target: Hyprland
+        function onRawEvent(event) {
+            if (event.name === "custom" && event.data.startsWith("mgem-menus "))
+                shortcuts.menusPressed(event.data.slice(11));
+        }
+    }
 
     GlobalShortcut { appid: "mgem"; name: "dark"; onPressed: shortcuts.darkPressed() }
 

@@ -31,7 +31,19 @@ ShellRoot {
     // For mgem-session, which passes it on to all programs at the next login.
     GeneratedFile { name: "region"; text: config.values.region + "\n" }
 
-    Shortcuts { id: shortcuts; onDarkPressed: look.toggleDark() }
+    Shortcuts {
+        id: shortcuts
+        onDarkPressed: look.toggleDark()
+        onMenusPressed: screen => {
+            const over = launcher.shown;
+            launcher.show(false);
+            // Once it is gone: Hyprland gives the keyboard to a window when it goes, also from a menu that has it.
+            if (over)
+                Qt.callLater(menuBars.toggleMenus, screen);
+            else
+                menuBars.toggleMenus(screen);
+        }
+    }
 
     ProgramsLook { settings: config }
 
@@ -226,6 +238,7 @@ ShellRoot {
             modes: workspaceModes
             stacks: keptStacks
             stackKey: shortcuts.spoken.stack
+            menusOpen: menuBars.menuOpen
             onTold: (title, text, about) => message.say(title, text, about)
         }
     }

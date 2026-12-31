@@ -21,11 +21,13 @@ QtObject {
     property bool stays: false
     /*! Whether there is a menu for it, which a mark at the right tells. */
     property bool more: false
+    /*! Whether it leads back out of what was under an item. The Left key then chooses it. */
+    property bool back: false
     /*! A picture before the text, or null. It is given its \c size, the \c pixels and the \c ink. */
     property Component sign: null
 
     /*! The item was chosen. The menu has asked to be closed before this, unless the item \l stays. */
     signal triggered
-    /*! Its own menu was asked for, with the right button or the Right key. */
+    /*! Its own menu was asked for, with the right button, the Right key or L. */
     signal moreRequested
 }

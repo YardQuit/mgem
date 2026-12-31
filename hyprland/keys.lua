@@ -12,6 +12,7 @@ keys.usual = {}
 for name, wanted in pairs({
     terminal = "SUPER + Return", launch = "SUPER + Space", programs = "SUPER + A", files = "SUPER + F",
     control = "SUPER + C",
+    menus = "SUPER + X",
     close = "SUPER + Q", mode = "SUPER + M", titles = "SUPER + B",
     share = "SUPER + W",
     dark = "SUPER + D", float = "SUPER + G",
@@ -41,6 +42,7 @@ end
 local actions = {
     terminal = { run("mgem terminal") },
     launch = { run("mgem launch") },
+    menus = { function() mgem.menus() end },
     programs = { run("mgem-programs") },
     files = { run("mgem-files") },
     control = { run("mgem-control") },

@@ -29,6 +29,7 @@ const limit = 6;
 const usual = Object.assign(single({
     terminal: "SUPER + Return", launch: "SUPER + Space", programs: "SUPER + A", files: "SUPER + F",
     control: "SUPER + C", notices: "",
+    menus: "SUPER + X",
     close: "SUPER + Q", mode: "SUPER + M", titles: "SUPER + B", share: "SUPER + W",
     dark: "SUPER + D", float: "SUPER + G", window_size: "",
     whole_screen: ["SUPER + Z", "SUPER + F11"], in_window: ["SUPER + SHIFT + Z", "SUPER + SHIFT + F11"],

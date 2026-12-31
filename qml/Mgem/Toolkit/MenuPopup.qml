@@ -14,6 +14,7 @@ PopupWindow {
     property alias fontFamily: menu.fontFamily
     property alias fontSize: menu.fontSize
     property alias maximumWidth: menu.maximumWidth
+    property alias namesFirst: menu.namesFirst
     /*! Whether the menu takes the pointer and closes for a click elsewhere. A menu bar does so itself. */
     property bool grabs: true
 
@@ -38,6 +39,8 @@ PopupWindow {
 
     /*! The menu beside this one in a menu bar was asked for. */
     signal sideRequested(by: int)
+    /*! While \l namesFirst, a menu of the bar was asked for by the letter its name begins with. */
+    signal nameRequested(letter: string)
 
     /*! Opens the menu with its corner at \a x, \a y in \a item. */
     function openAt(item: Item, x: real, y: real) {
@@ -105,5 +108,6 @@ PopupWindow {
         pixels: PixelGrid { ratio: popup.devicePixelRatio }
         onCloseRequested: popup.close()
         onSideRequested: by => popup.sideRequested(by)
+        onNameRequested: letter => popup.nameRequested(letter)
     }
 }

@@ -65,6 +65,17 @@ Scope {
             bar.closeMenus();
     }
 
+    /*!
+        What the key for the menus does: closes the menus, or opens the first one of the bar on the screen named
+        \a screen, unless that bar is hidden or something else needs the keyboard alone.
+    */
+    function toggleMenus(screen: string) {
+        if (menuOpen)
+            closeMenus();
+        else
+            bars.instances.find(bar => bar.screen.name === screen && bar.visible)?.openByKey();
+    }
+
     Status { id: readings; values: root.settings.values }
     Layouts { id: keyboardLayouts }
     Recording { id: screenRecording }

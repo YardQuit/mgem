@@ -254,6 +254,7 @@ end
 | Alt+H, Alt+L        | Previous, next in the stack     |
 | Super+D             | Light or dark mode              |
 | Super+Space         | Start a program by its name     |
+| Super+X             | Open the menus of the bar       |
 | Super+A             | Show all programs in a window   |
 | Print               | Picture of a part of the screen |
 | Shift+Print         | Picture of the window           |
@@ -914,6 +915,37 @@ its windows is in use. `mgem-text` is the first to have them: File, Edit and
 View. The Desk menu, under the stone, stays. The mode of the workspace and the
 title bars are at the end of the program's View. Click the desktop to get the
 desktop's own menus back. The right button in the window has the same items.
+
+## The menus by keys
+
+Super+X opens the first menu of the bar on the screen in use, whatever has the keyboard, with a
+program's own menus beside it when it has them. Pressed again, or Escape, closes them, and the window
+that had the keyboard has it again. Shortcuts has it as "Open the menus", for another key.
+
+| In a menu                | What it does                                    |
+|--------------------------|-------------------------------------------------|
+| J, K or Down, Up         | Down and up                                     |
+| H, L or Left, Right      | To the menu beside                              |
+| L or Right               | Open what is under an item                      |
+| H or Left                | Lead back out of it                             |
+| Return                   | Choose                                          |
+| Another letter           | Jump to the item that begins with it            |
+| Shift+H, J, K, L         | Jump to the item that begins with that letter   |
+
+After Super+X a letter goes to the menu whose name begins with it, and again to the next with the
+same letter. That lasts until you move into a menu with J, K, Down, Up, Home or End, or click in it;
+from then on letters are for items. H and L go to the menu beside all along, so a menu whose name
+begins with one of them is reached with Shift and the letter. In a menu opened with the mouse letters
+are for items. J, K, H, L and these letters go by what the keyboard layout gives, so in a layout
+without Latin letters the arrows are the way. The same keys hold in the menus under the right button
+and those hanging from the bar.
+
+Nothing opens where the bar cannot be seen, over a window that fills the screen (full screen within
+its window is another thing), nor while the screen is locked, a password is asked for or a picture of
+the screen is being chosen. With the launcher open, the menus take its place. With a menu or a list of
+the bar open, the key closes it. A program that takes all keys, such as a virtual machine, gets Super+X
+itself. Where the desktop had the keyboard, the window used before has it afterwards, as after a menu
+opened with the mouse.
 
 ## About
 

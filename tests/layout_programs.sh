@@ -622,10 +622,10 @@ menu() {
     program banana "wait 0.5" "window Banana"
     layout apple "" banana; go 3
     dialog Small own; await Small
-    point 140 14; click; type -k l -k Return; sleep 0.4; picture menu
+    point 140 14; click; type -M shift -k l -m shift -k Return; sleep 0.4; picture menu
     type -k w -k Return; await Banana
     check "the menu starts them where Strip was not chosen" "$(mgem mode), $(row 3)" "strip, Apple 665, Banana 581"
-    point 140 14; click; type -k l -k Return; sleep 0.3; type -k s -k Return; sleep 1.2; picture save
+    point 140 14; click; type -M shift -k l -m shift -k Return; sleep 0.3; type -k s -k Return; sleep 1.2; picture save
     type -M ctrl a -m ctrl; type Mine; type -k Tab -k Tab -k space; sleep 1.5; picture saved
     check "a layout can be saved with the programs of the windows" \
         "$(jq -c '.stripLayouts[] | select(.name == "Mine")' "$settings")" '{"name":"Mine","widths":[53,47],"programs":["apple","banana"]}'

@@ -140,6 +140,40 @@ Item {
     }
 
     TestCase {
+        name: "MenuNames"
+
+        function test_a_menu_by_the_letter_of_its_name_data() {
+            const names = ["Desk", "File", "Format", "View"];
+            return [{ tag: "one", names: names, from: 0, letter: "v", found: 3 },
+                { tag: "the next with it", names: names, from: 1, letter: "f", found: 2 },
+                { tag: "and around", names: names, from: 2, letter: "f", found: 1 },
+                { tag: "itself", names: names, from: 0, letter: "d", found: 0 },
+                { tag: "none", names: names, from: 0, letter: "x", found: -1 }];
+        }
+
+        function test_a_menu_by_the_letter_of_its_name(row) {
+            compare(BarRules.named(row.names, row.from, row.letter), row.found);
+        }
+    }
+
+    TestCase {
+        name: "MenuNames"
+
+        function test_a_menu_by_the_letter_of_its_name_data() {
+            const names = ["Desk", "File", "Format", "View"];
+            return [{ tag: "one", names: names, from: 0, letter: "v", found: 3 },
+                { tag: "the next with it", names: names, from: 1, letter: "f", found: 2 },
+                { tag: "and around", names: names, from: 2, letter: "f", found: 1 },
+                { tag: "itself", names: names, from: 0, letter: "d", found: 0 },
+                { tag: "none", names: names, from: 0, letter: "x", found: -1 }];
+        }
+
+        function test_a_menu_by_the_letter_of_its_name(row) {
+            compare(BarRules.named(row.names, row.from, row.letter), row.found);
+        }
+    }
+
+    TestCase {
         name: "MenuBar"
         when: windowShown
 

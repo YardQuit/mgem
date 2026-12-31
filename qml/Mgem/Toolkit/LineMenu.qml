@@ -28,7 +28,7 @@ MenuPopup {
 
     /*! The lines that begin a menu that has taken the place of another: one that leads back, by \a run. */
     function back(text: string, run: var): var {
-        return [{ text: "< " + text, stays: true, run: run }, { line: true }];
+        return [{ text: "< " + text, back: true, stays: true, run: run }, { line: true }];
     }
 
     readonly property Timer pause: Timer { interval: 250 }

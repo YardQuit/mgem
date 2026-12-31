@@ -413,6 +413,26 @@ hl.on("layer.closed", function(layer)
     end)
 end)
 
+-- Has mgem-shell open the menus of the bar on the screen in use, or close the one that is open. None opens where it
+-- would not be seen, over a window that fills the screen, or while something but the launcher has the keyboard alone,
+-- such as the picture of the screen that a part is chosen from.
+function mgem.menus()
+    local monitor, workspace = hl.get_active_monitor(), hl.get_active_workspace()
+    if not monitor or not workspace then return end
+    local open, taken = false, false
+    for _, layer in ipairs(hl.get_layers()) do
+        open = open or layer.namespace == "mgem-sheet"
+        taken = taken or layer.keyboard_interactivity == 1 and layer.namespace ~= "mgem-launcher"
+    end
+    if not open then
+        if taken then return end
+        for _, window in ipairs(hl.get_workspace_windows(workspace.name)) do
+            if window.fullscreen == 2 then return end
+        end
+    end
+    hl.dispatch(hl.dsp.event("mgem-menus " .. monitor.name))
+end
+
 hl.on("hyprland.start", function()
     hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP "
         .. "XDG_SESSION_DESKTOP XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE QT_QPA_PLATFORMTHEME PINENTRY_BINARY "

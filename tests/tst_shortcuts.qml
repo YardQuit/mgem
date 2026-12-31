@@ -7,6 +7,18 @@ TestCase {
     name: "Shortcuts"
     readonly property var none: Rules.read("")
 
+    function test_the_menus_have_a_key_that_is_free() {
+        compare(Rules.usual.menus, ["SUPER + X"]);
+        const others = Object.keys(Rules.usual).filter(name => name !== "menus"
+            && Rules.usual[name].some(keys => Rules.same(keys, "SUPER + X")));
+        compare(others, []);
+    }
+
+    function test_an_own_use_of_the_menus_key_wins() {
+        const saved = Rules.read(JSON.stringify({ own: [{ keys: "SUPER + X", command: "true" }] }));
+        compare(saved.keys.menus, []);
+    }
+
     function test_keys_have_one_form_data() {
         return [{ tag: "SUPER + F", found: "SUPER + F" }, { tag: "shift+super+e", found: "SUPER + SHIFT + E" }, { tag: " ", found: "" },
             { tag: "XF86AudioMute", found: "XF86AudioMute" }, { tag: "SUPER + code:59", found: "SUPER + code:59" },

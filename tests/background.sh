@@ -260,7 +260,7 @@ asked)
     type "open sesame" -k Return
     check "which gets what is typed then" "$(told done | sed 's/.*,right/right/')" "right,done Set the clock"
     # "Lock screen", by a program that takes three seconds for it.
-    point 30 14; click; type "l" -k Return
+    point 30 14; click; type -M shift -k l -m shift -k Return
     point "$x" 14; click
     check "no menu opens while the screen is being locked" "$(open_at "$x")" closed
     sleep 2.5; click
