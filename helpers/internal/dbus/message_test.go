@@ -299,13 +299,25 @@ func TestSocketPath(t *testing.T) {
 	}
 }
 
+// sendable reports whether a helper can write these arguments; it reads more types than that.
+func sendable(body []any) bool {
+	for _, v := range body {
+		switch v.(type) {
+		case string, ObjectPath, uint32, uint16, []string:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 func FuzzReadMessage(f *testing.F) {
 	f.Add(marshalled(f, sample()))
 	f.Add(raw(nil, path, member, field{11, "(ya{sv})", func(e *encoder) { e.WriteByte(1) }}))
 	f.Add(marshalled(f, &Message{Type: Error, Serial: 1, replySerial: 2, ErrorName: "a.b", Body: []any{"text"}}))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		m, err := readMessage(bytes.NewReader(data), maxBody, nil)
-		if err != nil || m.Body == nil {
+		if err != nil || m.Body == nil || !sendable(m.Body) {
 			return
 		}
 		// What was read can be written and reads the same.
