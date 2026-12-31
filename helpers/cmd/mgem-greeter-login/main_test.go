@@ -347,6 +347,18 @@ func TestDesk(t *testing.T) {
 	}
 }
 
+// within returns what comes next, and fails when nothing does.
+func within[T any](t *testing.T, from chan T) T {
+	t.Helper()
+	select {
+	case got := <-from:
+		return got
+	case <-time.After(10 * slowTime):
+		t.Fatal("nothing came")
+		panic("not reached")
+	}
+}
+
 // A check that is given up is seen to its end, and nobody is logged in by it. greetd crashes when it is left alone.
 func TestGivenUp(t *testing.T) {
 	const right = `{"person":1,"session":"mgem","answer":"right"}`
@@ -371,7 +383,7 @@ func TestGivenUp(t *testing.T) {
 			}
 			begun, trouble := time.Now(), ""
 			d.told([]byte(right))
-			if got := <-shown; !got.Checking || got.Waiting {
+			if got := within(t, shown); !got.Checking || got.Waiting {
 				t.Errorf("%+v", got)
 			}
 			if c.slow {
@@ -380,12 +392,12 @@ func TestGivenUp(t *testing.T) {
 				time.Sleep(step / 2)
 				d.told([]byte(`{"stop":true}`))
 			}
-			if got := <-shown; got.Checking || !got.Waiting || got.Trouble != trouble || time.Since(begun) > step {
+			if got := within(t, shown); got.Checking || !got.Waiting || got.Trouble != trouble || time.Since(begun) > step {
 				t.Errorf("given up after %v: %+v", time.Since(begun), got)
 			}
 			d.told([]byte(right))
 			d.told([]byte(`{"stop":true}`))
-			if got := <-shown; got.Checking || got.Waiting || got.Started || got.Trouble != trouble {
+			if got := within(t, shown); got.Checking || got.Waiting || got.Started || got.Trouble != trouble {
 				t.Errorf("ended: %+v", got)
 			}
 			// Not when PAM was done, which could tell something.
@@ -393,13 +405,13 @@ func TestGivenUp(t *testing.T) {
 				t.Error("it took", took)
 			}
 			for _, want := range c.asked {
-				if got := (<-s.asked)["type"].(string); !strings.HasPrefix(got, want) {
+				if got := (within(t, s.asked))["type"].(string); !strings.HasPrefix(got, want) {
 					t.Errorf("%s, not %s", got, want)
 				}
 			}
 			d.patience = 20 * step
 			d.told([]byte(right))
-			if <-shown; !(<-shown).Started {
+			if within(t, shown); !(within(t, shown)).Started {
 				t.Error("the next one was not logged in")
 			}
 		})

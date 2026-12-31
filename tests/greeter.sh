@@ -4,6 +4,7 @@
 # Checks the login screen as greeter/start shows it, in a window of a real MGEM session, with a made-up greetd:
 #   greeter.sh names    a password is never typed where a login name is asked for
 #   greeter.sh cancel   a check that is given up, and one whose window is gone, are left to end
+#   greeter.sh slow     a check is given up by itself after thirty seconds
 #   greeter.sh stop     the login screen is ended in the middle of a check
 #   greeter.sh window   a window that crashes, and what is left after a login
 # Runs inside a session, started by "dev session" with LIMIT=110.
@@ -119,6 +120,18 @@ cancel)
     type_in "right" -k Return
     wait_for 40 has session
     check "the new window logs in" "$(tail -n 1 "$work/asked")" session ;;
+slow)
+    # Letters go nowhere during a check, and into the box once it is given up. So the box tells when that was.
+    echo 38 > "$work/slow"
+    type_in "erik" -k Return
+    begun=$EPOCHSECONDS
+    type_in "wrong" -k Return
+    sleep $((begun + 27 - EPOCHSECONDS)); type_in "early"
+    sleep $((begun + 33 - EPOCHSECONDS)); type_in "later"
+    echo 0.2 > "$work/slow"
+    sleep $((begun + 43 - EPOCHSECONDS)); type_in -k Return
+    sleep 1
+    check "it is given up after 27 seconds and before 33" "$(asked)" "name erik,password wrong,name erik,password later" ;;
 stop)
     echo 5 > "$work/slow"
     type_in "erik" -k Return
