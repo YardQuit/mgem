@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The saved layouts of Strip. A layout is a name and the widths of windows side by side, in whole percents of the
-// screen that make 100 together. What changes something returns the settings to save and leaves those it was given.
+// screen that make 100 together, and perhaps `programs`, the program for each. What changes something returns the
+// settings to save and leaves those it was given.
 .pragma library
 .import "Names.js" as Names
 .import Mgem.Files as Files
@@ -14,6 +15,8 @@ const most = 40;
 
 // What the widths make together.
 const whole = 100;
+// The name of a .desktop file without its ending. It is only looked up, never a part of a command.
+const programForm = /^[^\x00-\x1f\x7f/]{1,200}$/;
 // One line, with no space at its ends. A name goes to "mgem layout", where a dash would begin an option.
 const nameForm = /^[^\x00-\x1f\x7f\s-]([^\x00-\x1f\x7f]{0,58}[^\x00-\x1f\x7f\s])?$/;
 
@@ -44,6 +47,37 @@ function checked(given) {
     if (!Array.isArray(given) || given.length < 1 || given.length > places)
         return null;
     return given.every(one => typeof one === "number" && one >= 0.01 && one <= 1e6) ? shared(given) : null;
+}
+
+/**
+ * Returns the programs of the places from what a file has, or null when it is no list. What cannot be a program is an
+ * empty text, which stands for none.
+ */
+function checkedPrograms(given) {
+    if (!Array.isArray(given))
+        return null;
+    return given.slice(0, places).map(one => typeof one === "string" && programForm.test(one) ? one : "");
+}
+
+/** Returns the program of each place of a layout, by the name of its .desktop file, or an empty text for none. */
+function programsOf(layout) {
+    return layout.widths.map((_, place) => layout.programs?.[place] ?? "");
+}
+
+/** Whether a layout has a program to start. */
+function starts(layout) {
+    return programsOf(layout).some(one => one !== "");
+}
+
+// Returns a layout as it is saved. One that never had programs has no list of them. Another keeps an empty one, since
+// what is only left out stays in the file.
+function made(name, widths, programs) {
+    const layout = { name: name, widths: widths, programs: programs };
+    if (programs === undefined)
+        delete layout.programs;
+    else
+        layout.programs = starts(layout) ? programsOf(layout) : [];
+    return layout;
 }
 
 /** Returns as many equal widths as `count`, or nearly equal ones. */
@@ -119,20 +153,43 @@ function using(values, workspace, name) {
     return { stripUses: name === "" ? others : others.concat({ name: workspace, layout: name }) };
 }
 
-/** Returns the settings with one layout more. */
-function added(values, name, widths) {
-    return { stripLayouts: values.stripLayouts.concat({ name: name, widths: widths }) };
+/** Returns the settings with one layout more. The `programs` of its places can be left out. */
+function added(values, name, widths, programs) {
+    return { stripLayouts: values.stripLayouts.concat(made(name, widths, programs)) };
 }
 
-/** Returns the settings with other widths for a layout. */
+// Returns the settings with a layout as `change` returns it.
+function changed(values, name, change) {
+    return { stripLayouts: values.stripLayouts.map(one => one.name === name ? change(one) : one) };
+}
+
+/** Returns the settings with other widths for a layout. The places at the left keep their programs. */
 function edited(values, name, widths) {
-    return { stripLayouts: values.stripLayouts.map(one => one.name === name ? { name: name, widths: widths } : one) };
+    return changed(values, name, one => made(name, widths, one.programs));
+}
+
+/** Returns the settings with another program for one place of a layout, or none with an empty text. */
+function given(values, name, place, program) {
+    return changed(values, name, one => made(name, one.widths,
+        programsOf(one).map((old, at) => at === place ? program : old)));
+}
+
+/**
+ * Returns the settings with the places of a layout in another order, each with its width and its program. `order` has
+ * the numbers of the places as they were. One that is left out goes, and the others share its width.
+ */
+function arranged(values, name, order) {
+    return changed(values, name, one => {
+        const kept = order.filter(place => place < one.widths.length), programs = programsOf(one);
+        return kept.length === 0 ? one : made(name, shared(kept.map(place => one.widths[place])),
+            kept.map(place => programs[place]));
+    });
 }
 
 /** Returns the settings with another name for a layout, which the workspaces go on to use. */
 function renamed(values, name, next) {
     return {
-        stripLayouts: values.stripLayouts.map(one => one.name === name ? { name: next, widths: one.widths } : one),
+        stripLayouts: values.stripLayouts.map(one => one.name === name ? made(next, one.widths, one.programs) : one),
         stripUses: values.stripUses.map(one => one.layout === name ? { name: one.name, layout: next } : one)
     };
 }

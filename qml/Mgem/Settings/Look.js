@@ -67,7 +67,9 @@ const screenRules = {
 // Widths that do not fill the screen are made to, by their proportions.
 const layoutRules = {
     name: { value: "", form: { test: StripLayouts.isName } },
-    widths: { value: StripLayouts.equal(2), made: StripLayouts.checked }
+    widths: { value: StripLayouts.equal(2), made: StripLayouts.checked },
+    // Left out where no place has one.
+    programs: { value: undefined, made: StripLayouts.checkedPrograms }
 };
 // A workspace is known by its number, which is its name in Hyprland.
 const useRules = {
@@ -311,7 +313,8 @@ function check(found, rules) {
     const values = {}, problems = [];
     for (const key of Object.keys(rules)) {
         const rule = rules[key], given = found?.[key] === undefined ? rule.older?.(found) : found[key];
-        values[key] = rule.value;
+        if (rule.value !== undefined)
+            values[key] = rule.value;
         if (given === undefined)
             continue;
         if (rule.each) {
@@ -321,8 +324,10 @@ function check(found, rules) {
             continue;
         }
         if (rule.made) {
-            values[key] = rule.made(given) ?? rule.value;
-            if (JSON.stringify(values[key]) !== JSON.stringify(given))
+            const made = rule.made(given) ?? rule.value;
+            if (made !== undefined)
+                values[key] = made;
+            if (JSON.stringify(made) !== JSON.stringify(given))
                 problems.push(wrong(key, given, values[key]));
             continue;
         }

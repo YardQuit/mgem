@@ -137,6 +137,47 @@ TestCase {
         compare(values.stripUses, []);
     }
 
+    function test_programs_are_read() {
+        const read = programs => settings(JSON.stringify({ stripLayouts: [{ name: "One", widths: [50, 50], programs }] }));
+        const layout = programs => read(programs).values.stripLayouts[0];
+        compare(layout(["org.kde.kate", ""]), { name: "One", widths: [50, 50], programs: ["org.kde.kate", ""] });
+        compare(StripLayouts.programsOf(layout(["a"])), ["a", ""]);
+        compare(StripLayouts.programsOf(layout(["a", "b", "c"])), ["a", "b"], "more than there are places");
+        verify(!StripLayouts.starts(layout(["", ""])));
+        for (const odd of ["a/b", "../a", "a\nb", "\u0000", "x".repeat(201), 7, null, ["a"], {}]) {
+            compare(StripLayouts.programsOf(layout([odd, "b"])), ["", "b"], JSON.stringify(odd));
+            verify(read([odd, "b"]).problems.length > 0, JSON.stringify(odd));
+        }
+        for (const odd of ["a", 7, null, {}])
+            compare(layout(odd), { name: "One", widths: [50, 50] }, JSON.stringify(odd));
+        const old = settings('{"stripLayouts": [{"name": "One", "widths": [50, 50]}]}');
+        compare(old.values.stripLayouts, [{ name: "One", widths: [50, 50] }]);
+        compare(old.problems, []);
+    }
+
+    function test_programs_go_with_their_places() {
+        let values = settings("{}").values;
+        const put = changes => values = settings(Look.changed(JSON.stringify(values), changes)).values;
+        const programs = () => StripLayouts.programsOf(StripLayouts.named(values, "Code"));
+        put(StripLayouts.added(values, "Code", [40, 25, 35], ["a", "", "c"]));
+        put(StripLayouts.given(values, "Code", 1, "b"));
+        compare(programs(), ["a", "b", "c"]);
+        put(StripLayouts.edited(values, "Code", [30, 30, 40]));
+        compare(programs(), ["a", "b", "c"], "other widths keep them");
+        put(StripLayouts.arranged(values, "Code", [2, 0, 1]));
+        compare(StripLayouts.named(values, "Code"), { name: "Code", widths: [40, 30, 30], programs: ["c", "a", "b"] });
+        put(StripLayouts.renamed(values, "Code", "Other"));
+        put(StripLayouts.renamed(values, "Other", "Code"));
+        compare(programs(), ["c", "a", "b"], "so does another name");
+        put(StripLayouts.arranged(values, "Code", [0, 2]));
+        compare(StripLayouts.named(values, "Code"), { name: "Code", widths: [57, 43], programs: ["c", "b"] });
+        put(StripLayouts.edited(values, "Code", [100]));
+        put(StripLayouts.edited(values, "Code", [50, 50]));
+        compare(programs(), ["c", ""], "a place that went took its program along");
+        put(StripLayouts.given(values, "Code", 0, ""));
+        verify(!StripLayouts.starts(StripLayouts.named(values, "Code")), "the last one goes from the file too");
+    }
+
     function test_the_command_takes_any_name() {
         compare(StripLayouts.command("Code"), "mgem layout 'Code'");
         compare(StripLayouts.command("It's $(x)"), "mgem layout 'It'\\''s $(x)'");
