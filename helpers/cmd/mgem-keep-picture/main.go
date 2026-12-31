@@ -7,6 +7,7 @@
 //	mgem-keep-picture [--tell LOCK] new SIZE PART FOLDER   a new file in the folder, named after the time
 //	mgem-keep-picture over SIZE PART FOLDER FILE           the same, but in the place of a file of the folder
 //	mgem-keep-picture [--tell LOCK] record SIZE PART FOLDER SCREEN POINTER WINDOW
+//	mgem-keep-picture recorded FOLDER FILE                 whether a file can be such a recording
 //	mgem-keep-picture say TITLE TEXT                       a notice of its own
 //
 // The pixels are read from the standard input, as a binary PPM. SIZE is what there has to be of
@@ -24,6 +25,8 @@
 // begins, which is 0,0 unless the edge of the screen cuts it. It ends when the
 // button in the menu bar is pressed, when there is a file mgem-recording.stop in $XDG_RUNTIME_DIR, or by
 // itself, and stands still for as long as the bar does not show it or a password is asked for.
+//
+// With "recorded" it prints where FILE truly is when that is in FOLDER and it begins as a GIF. Else it ends with 1.
 //
 // It ends with 1 when the picture could not be saved. It is copied all the same where that can be
 // done, and the reason is on standard error.
@@ -53,6 +56,15 @@ func main() {
 		}
 		return
 	}
+	if len(arguments) == 3 && arguments[0] == "recorded" {
+		real, err := recorded(arguments[1], arguments[2])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println(real)
+		return
+	}
 	tells, lock := len(arguments) > 1 && arguments[0] == "--tell", 0
 	var wrong error
 	if tells {
@@ -76,7 +88,7 @@ func main() {
 	if wrong != nil {
 		fmt.Fprintln(os.Stderr, wrong)
 		fmt.Fprintln(os.Stderr, "mgem-keep-picture [--tell LOCK] new SIZE PART FOLDER, over SIZE PART FOLDER FILE,",
-			"record SIZE PART FOLDER SCREEN POINTER WINDOW, or say TITLE TEXT")
+			"record SIZE PART FOLDER SCREEN POINTER WINDOW, recorded FOLDER FILE, or say TITLE TEXT")
 		os.Exit(2)
 	}
 	if tells {

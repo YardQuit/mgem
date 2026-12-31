@@ -471,6 +471,34 @@ func TestAFileIsCopiedByItsPlace(t *testing.T) {
 	}
 }
 
+func TestWhatIsPlayed(t *testing.T) {
+	folder, other := t.TempDir(), t.TempDir()
+	write := func(path, data string) string {
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	good := write(filepath.Join(folder, "a.gif"), "GIF89a and more")
+	link := filepath.Join(other, "to.gif")
+	os.Symlink(good, link)
+	for _, path := range []string{good, link} {
+		if real, err := recorded(folder, path); err != nil || filepath.Base(real) != "a.gif" {
+			t.Error(path, real, err)
+		}
+	}
+	elsewhere := write(filepath.Join(other, "b.gif"), "GIF89a")
+	out := filepath.Join(folder, "out.gif")
+	os.Symlink(elsewhere, out)
+	for _, path := range []string{write(filepath.Join(folder, "svg.gif"), "<svg xmlns='http://www.w3.org/2000/svg'/>"),
+		write(filepath.Join(folder, "short.gif"), "GIF8"), write(filepath.Join(folder, "old.gif"), "GIF87a"),
+		elsewhere, out, folder, folder + "/none.gif", "", folder + "/../" + filepath.Base(other) + "/b.gif"} {
+		if real, err := recorded(folder, path); err == nil || real != "" {
+			t.Error("played:", path)
+		}
+	}
+}
+
 func TestOnlyTheClickOnItsNoticeOpensIt(t *testing.T) {
 	said := func(sender, member string, signature string, body ...any) *dbus.Message {
 		return &dbus.Message{Type: dbus.Signal, Sender: sender, Interface: noticesName, Member: member,
@@ -490,6 +518,24 @@ func TestOnlyTheClickOnItsNoticeOpensIt(t *testing.T) {
 	} {
 		if got := wasClicked(&one.messages, ":1.5", 7); got != one.want {
 			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
+func TestReasonNamesThePlace(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", "/run/me")
+	for _, one := range []struct {
+		err  error
+		want string
+	}{
+		{syscall.ENOSPC, "there is no room left on the disk for /p"},
+		{&fs.PathError{Op: "write", Path: "/p", Err: syscall.ENOSPC}, "there is no room left on the disk for /p"},
+		{&fs.PathError{Op: "write", Path: "/run/meadow", Err: syscall.ENOSPC}, "there is no room left on the disk for /p"},
+		{&fs.PathError{Op: "write", Path: "/run/me", Err: syscall.ENOSPC}, "there is no room left in /run/me, which is in memory"},
+		{&fs.PathError{Op: "open", Path: "/run/me/x", Err: syscall.EACCES}, "/run/me cannot be written to"},
+	} {
+		if got := reason("/p", one.err).Error(); got != one.want {
+			t.Error(got)
 		}
 	}
 }
@@ -522,24 +568,6 @@ func sizeOf(data []byte) image.Point {
 	fmt.Fscanf(bytes.NewReader(data), "P6\n%d %d\n", &size.X, &size.Y)
 	return size
 }
-func TestReasonNamesThePlace(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", "/run/me")
-	for _, one := range []struct {
-		err  error
-		want string
-	}{
-		{syscall.ENOSPC, "there is no room left on the disk for /p"},
-		{&fs.PathError{Op: "write", Path: "/p", Err: syscall.ENOSPC}, "there is no room left on the disk for /p"},
-		{&fs.PathError{Op: "write", Path: "/run/meadow", Err: syscall.ENOSPC}, "there is no room left on the disk for /p"},
-		{&fs.PathError{Op: "write", Path: "/run/me", Err: syscall.ENOSPC}, "there is no room left in /run/me, which is in memory"},
-		{&fs.PathError{Op: "open", Path: "/run/me/x", Err: syscall.EACCES}, "/run/me cannot be written to"},
-	} {
-		if got := reason("/p", one.err).Error(); got != one.want {
-			t.Error(got)
-		}
-	}
-}
-
 
 func FuzzReadPart(f *testing.F) {
 	f.Add(ppm(20, 10), "1,2,3,4")

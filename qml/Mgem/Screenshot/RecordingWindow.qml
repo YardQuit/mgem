@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
+import Quickshell.Io
 import Mgem.Files
 import Mgem.Menus
 import Mgem.Toolkit
 
 /*!
-    A window that plays a recording over and over, no larger than it is. Qt reads it here, without a sandbox, so this is
-    for what mgem-keep-picture has made, and not for files from anywhere.
+    A window that plays a recording over and over, no larger than it is. Qt reads it here, without a sandbox, so only a
+    GIF that lies in the folder for recordings is shown, and nothing from elsewhere.
 */
 SmallWindow {
     id: win
 
     /*! The recording, as a URI. */
     required property string recording
+    /*! The path of the folder for recordings. */
+    required property string folder
 
     /*! The window is done with. */
     signal finished
 
-    readonly property bool unreadable: film.status === AnimatedImage.Error
+    property bool refused: false
+    readonly property bool unreadable: refused || film.status === AnimatedImage.Error
     // In units of length, one pixel of the recording to one of the screen.
     readonly property size natural: Qt.size(film.sourceSize.width / devicePixelRatio,
         film.sourceSize.height / devicePixelRatio)
@@ -37,6 +41,18 @@ SmallWindow {
     Shortcut { sequences: [StandardKey.Cancel, StandardKey.Close]; onActivated: win.finished() }
     Shortcut { sequence: "Space"; onActivated: film.paused = !film.paused }
 
+    Process {
+        running: true
+        command: ["/usr/libexec/mgem-keep-picture", "recorded", win.folder, Listing.pathOf(win.recording)]
+        stdout: StdioCollector { id: real }
+        onExited: code => {
+            if (code)
+                win.refused = true;
+            else
+                film.source = Listing.uriOf(real.text.replace(/\n$/, ""));
+        }
+    }
+
     AnimatedImage {
         id: film
         objectName: "film"
@@ -47,7 +63,6 @@ SmallWindow {
         width: win.pixels.snap(win.natural.width * shrunk)
         height: win.pixels.snap(win.natural.height * shrunk)
         visible: status === AnimatedImage.Ready
-        source: win.recording
         // All its pictures together can take more memory than there is.
         cache: false
         Accessible.role: Accessible.Animation
@@ -71,7 +86,11 @@ SmallWindow {
     Label {
         anchors.centerIn: parent
         visible: win.unreadable
-        text: qsTr("This recording cannot be played. It may be gone.")
+        width: parent.width - 24
+        wrapMode: Text.Wrap
+        horizontalAlignment: Text.AlignHCenter
+        text: win.refused ? qsTr("Only recordings in Screenshots are played here.")
+            : qsTr("This recording cannot be played. It may be gone.")
     }
 
     AppMenu {

@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"mgem/helpers/internal/film"
 	"mgem/helpers/internal/whole"
 )
 
@@ -54,10 +56,8 @@ var errStays = errors.New("The old picture is still there, with nothing covered.
 // elsewhere, and the folder can be a link. What a link points to is replaced, not the link, as what is
 // covered up in the new picture is not to stay in the old.
 func saveOver(folder, path string, picture []byte, now time.Time) (saved string, stays, err error) {
-	real, _ := filepath.EvalSymlinks(path)
-	home, _ := filepath.EvalSymlinks(folder)
-	facts, err := os.Lstat(real)
-	if err != nil || !facts.Mode().IsRegular() || home == "" || !strings.HasPrefix(real, home+"/") {
+	real, lies := within(folder, path)
+	if !lies {
 		saved, err = saveNew(folder, picture, now)
 		return saved, nil, err
 	}
@@ -77,6 +77,33 @@ func saveOver(folder, path string, picture []byte, now time.Time) (saved string,
 		stays = errStays
 	}
 	return saved, stays, nil
+}
+
+// within returns where a file truly is after all links, and whether that is in the folder.
+func within(folder, path string) (string, bool) {
+	real, _ := filepath.EvalSymlinks(path)
+	home, _ := filepath.EvalSymlinks(folder)
+	facts, err := os.Lstat(real)
+	return real, err == nil && facts.Mode().IsRegular() && home != "" && strings.HasPrefix(real, home+"/")
+}
+
+// recorded returns where a recording truly is, or an error for what cannot be one that this program has made: it
+// lies in the folder and begins as a GIF.
+func recorded(folder, path string) (string, error) {
+	real, lies := within(folder, path)
+	if !lies {
+		return "", fmt.Errorf("%s is no file in %s", path, folder)
+	}
+	file, err := os.Open(real)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	head := make([]byte, len(film.Begins))
+	if _, err := io.ReadFull(file, head); err != nil || string(head) != film.Begins {
+		return "", fmt.Errorf("%s is no GIF", path)
+	}
+	return real, nil
 }
 
 // saveAs writes a picture into a folder under a name, or with a number after it where there is one.

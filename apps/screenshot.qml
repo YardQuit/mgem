@@ -31,6 +31,7 @@ ShellRoot {
                 id: player
                 mode: windowMode
                 recording: root.picture
+                folder: CaptureFolder.path
                 onFinished: Qt.quit()
             }
             ProgramMenus { program: "mgem-screenshot"; menus: player.menus }

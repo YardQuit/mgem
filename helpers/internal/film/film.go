@@ -89,9 +89,12 @@ const (
 	end        = 0x3b
 )
 
+// Begins is what every film begins with.
+const Begins = "GIF89a"
+
 // head writes what is before the first picture.
 func (f *Film) head() error {
-	out := []byte("GIF89a")
+	out := []byte(Begins)
 	out = binary.LittleEndian.AppendUint16(out, uint16(f.size.X))
 	out = binary.LittleEndian.AppendUint16(out, uint16(f.size.Y))
 	out = append(out, 0, 0, 0)
