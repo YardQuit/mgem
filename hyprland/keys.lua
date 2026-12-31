@@ -88,9 +88,11 @@ local actions = {
     darker = { run(light .. "5%-"), { locked = true, repeating = true } },
 }
 
+keys.usual.record_part = { "SUPER + SHIFT + Print", "SUPER + SHIFT + P" }
+
 -- These have none until the person gives them one.
 keys.usual.notices, keys.usual.window_size, keys.usual.pick_colour = {}, {}, {}
-keys.usual.record_part, keys.usual.record_window, keys.usual.record_screen = {}, {}, {}
+keys.usual.record_window, keys.usual.record_screen = {}, {}
 keys.usual.suspend, keys.usual.restart, keys.usual.shut_down = {}, {}, {}
 
 local steps = { left = { -40, 0 }, right = { 40, 0 }, up = { 0, -40 }, down = { 0, 40 } }

@@ -40,7 +40,8 @@ const usual = Object.assign(single({
     lock: "SUPER + Escape", leave: "SUPER + SHIFT + E", suspend: "", restart: "", shut_down: "",
     louder: "XF86AudioRaiseVolume", quieter: "XF86AudioLowerVolume", mute: "XF86AudioMute",
     microphone: "XF86AudioMicMute", brighter: "XF86MonBrightnessUp", darker: "XF86MonBrightnessDown"
-}), family("focus", "SUPER", sides), family("move", "SUPER + SHIFT", sides), family("stack", "SUPER + ALT", sides),
+}), family("record", "SUPER + SHIFT", { part: ["Print", "P"] }), family("focus", "SUPER", sides),
+    family("move", "SUPER + SHIFT", sides), family("stack", "SUPER + ALT", sides),
     family("size", "SUPER + CTRL", sides), family("go", "SUPER", numbers),
     family("send", "SUPER + SHIFT", numbers));
 

@@ -189,9 +189,11 @@ end
 | Print               | Picture of a part of the screen |
 | Shift+Print         | Picture of the window           |
 | Super+Print         | Picture of the screen           |
+| Super+Shift+Print   | Record a part of it, or stop    |
 | Super+Escape        | Lock the screen                 |
 
-H, J, K and L do the same as the arrows: left, down, up and right.
+H, J, K and L do the same as the arrows: left, down, up and right. Super+Shift+P does the same as
+Super+Shift+Print, for a keyboard without Print.
 
 ### Stacks
 
@@ -604,13 +606,14 @@ hl.window_rule({ match = { class = "^org.keepassxc.KeePassXC$" }, no_screen_shar
 ### Recordings
 
 `mgem-screenshot record part`, `window` or `screen`, and the same choices in the small window, record the
-screen as a moving GIF without sound, with ten pictures a second. A part is chosen as for a picture. No key does
-this until you give it one in the Shortcuts window. While it records, a red button with the time is in the
-menu bar. A click on that ends it, and so does the key or the command again. It ends by itself after 60
-seconds or at 50 MB. Then it is saved in Screenshots, copied as a file, and a notice says where it is and
-what ended it. A click on the notice plays it, as does `mgem-screenshot play` with the name of the file.
-While it is saved the button says so, and a click breaks that off, which leaves no file. When the disk is
-full while it records, the whole recording is lost, and a notice says so.
+screen as a moving GIF without sound, with ten pictures a second. A part is chosen as for a picture.
+Super+Shift+Print and Super+Shift+P record a part. The window and the screen get a key in the Shortcuts
+window. While it records, a red button with the time is in the menu bar. A click on that ends it, and so
+does the key or the command again. It ends by itself after 60 seconds or at 50 MB. Then it is saved in
+Screenshots, copied as a file, and a notice says where it is and what ended it. A click on the notice
+plays it, as does `mgem-screenshot play` with the name of the file. While it is saved the button says so,
+and a click breaks that off, which leaves no file. When the disk is full while it records, the whole
+recording is lost, and a notice says so.
 
 A window is followed when it moves, and shows black where it is made smaller. While it is on another workspace or
 another screen the recording waits. It also waits while a password is asked for, and while the menu bar
@@ -619,8 +622,8 @@ the lock, screens that go off, a closed window and a screen that is unplugged or
 recorded before that is saved.
 
 A program that fills the screen covers the menu bar, and the button with it: nothing then shows that the screen is
-recorded, and it goes on. The key ends it there too, so give it one if you record such programs. Without a key,
-leave the full screen and click the button, or wait for the 60 seconds.
+recorded, and it goes on. Super+Shift+Print ends it there too, whatever is recorded. Otherwise leave the full
+screen and click the button, or wait for the 60 seconds.
 
 With Hyprland's animations switched on, which MGEM leaves off, a window that is recorded has no new pictures until
 it has stood in one place for a second, since what is beside it could be in them. One that takes longer to

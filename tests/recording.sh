@@ -382,23 +382,23 @@ turned)
     gone ;;
 twice)
     changing; point 1270 710
-    cat > ~/.config/mgem/shortcuts.json <<< '{"keys": {"record_part": ["CTRL + Print"], "record_screen": ["SUPER + CTRL + Print"]}}'; sleep 2
+    cat > ~/.config/mgem/shortcuts.json <<< '{"keys": {"record_screen": ["SUPER + CTRL + Print"]}}'; sleep 2
     begin part; begin part; begin part; choosing; sleep 1
     check "of three at once one is there" "$(capture) $(layer mgem-capture) $(recording)" "1 1 0"
     type -k Escape; wait_for 0 capture; sleep 0.5
     check "Escape leaves" "$(recording) $(sign)" "0 none"
     gone "of the choice"
-    type -M ctrl -k Print -m ctrl; choosing; sleep 2
-    check "a key lets one choose" "$(layer mgem-capture)" 1
-    type -M ctrl -k Print -m ctrl; wait_for 0 capture; sleep 0.3
-    check "and ends that when it is pressed again" "$(layer mgem-capture) $(recording) $(count)" "0 0 0"
+    type -M logo -M shift -k Print -m shift -m logo; choosing; sleep 2
+    check "Super+Shift+Print lets one choose" "$(layer mgem-capture)" 1
+    type -M logo -M shift -k p -m shift -m logo; wait_for 0 capture; sleep 0.3
+    check "and Super+Shift+P ends that" "$(layer mgem-capture) $(recording) $(count)" "0 0 0"
     type -M logo -M ctrl -k Print -m ctrl -m logo; wait_for shown sign; sleep 0.5
     check "another key records the screen" "$(recording)" 1
     begin screen; wait_for 0 recording; sleep 0.3
     check "whichever is pressed ends it" "$(count) $(recording)" "1 0"
     begin part; begin part; choosing; drag 100 100 500 400; wait_for shown sign; sleep 0.5
-    type -M ctrl -k Print -m ctrl; wait_for 0 recording; sleep 0.3
-    check "with the key too" "$(count)" 2
+    type -M logo -M shift -k p -m shift -m logo; wait_for 0 recording; sleep 0.3
+    check "with Super+Shift+P too" "$(count)" 2
     begin_part; sleep 0.3; kill "$(recorders)"; sleep 0.5
     check "told to end, it leaves nothing" "$(count) $(sign)" "2 none"
     gone
