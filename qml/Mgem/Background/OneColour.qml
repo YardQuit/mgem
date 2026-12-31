@@ -29,7 +29,13 @@ Item {
 
     Loader {
         active: root.sign.drawing !== ""
-        sourceComponent: Icon { name: root.sign.drawing; size: root.size; ratio: root.pixels.ratio; ink: root.ink }
+        sourceComponent: Icon {
+            name: root.sign.drawing
+            size: root.size
+            ratio: root.pixels.ratio
+            ink: root.ink
+            marked: ({ ink: Qt.colorEqual(ink, Theme.ink) ? Theme.paper : Theme.ink, paper: paper })
+        }
     }
 
     Image {

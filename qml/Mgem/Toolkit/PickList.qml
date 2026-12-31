@@ -155,6 +155,7 @@ ListView {
                 ratio: list.pixels.ratio
                 ink: row.ink
                 paper: row.lit ? Theme.accent : Theme.paper
+                marked: row.lit ? { ink: Theme.ink, paper: Theme.paper } : { ink: Theme.accentInk, paper: Theme.accent }
             }
         }
 

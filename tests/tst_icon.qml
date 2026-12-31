@@ -35,6 +35,29 @@ TestCase {
 
     Component { id: counter; SignalSpy { signalName: "sourceChanged" } }
 
+    // Qt says "Loading" for each picture that is not there at once.
+    function test_a_mark_changes_it_at_once() {
+        // Colours that no other test has, as Qt keeps for a while what was shown.
+        for (const [ink, paper, marked] of [["#000011", "#ffff11", null],
+                ["#000012", "#ffff12", { ink: "#ffff12", paper: "#000012" }]]) {
+            const icon = shown({ name: "mgem-symbolic", ink: ink, paper: paper, marked: marked });
+            wait(100);
+            const read = [];
+            icon.statusChanged.connect(() => read.push(icon.status));
+            for (let turn = 0; turn < 2; turn++) {
+                const before = String(icon.source);
+                const colours = [String(icon.ink), String(icon.paper)];
+                icon.marked = marked ? { ink: colours[0], paper: colours[1] } : null;
+                icon.ink = colours[1];
+                icon.paper = colours[0];
+                compare(String(icon.source) !== before, marked !== null);
+                wait(100);
+                verify(decodeURIComponent(icon.source).includes(colours[1]));
+            }
+            compare(read.includes(Image.Loading), marked === null);
+        }
+    }
+
     function markup(name, pixels, sheets, emblem): string {
         return Drawings.svg(name, pixels, sheets, emblem,
             { ink: "#000001", paper: "#000002", accent: "#000003", onaccent: "#000004" });

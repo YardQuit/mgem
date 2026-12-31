@@ -126,6 +126,7 @@ Item {
             ratio: bar.pixels.ratio
             ink: cell.ink
             paper: cell.lit ? Theme.ink : Theme.paper
+            marked: ({ ink: paper, paper: ink })
         }
 
         Label {
