@@ -15,6 +15,8 @@ FrameWindow {
     property string answer: qsTr("OK")
     /*! Whether there is a button to cancel. */
     property bool cancellable: true
+    /*! Text of that button. */
+    property alias back: cancel.text
 
     /*! Text of a button for another answer, or empty for none. */
     property string other: ""

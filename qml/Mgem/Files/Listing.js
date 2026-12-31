@@ -82,6 +82,14 @@ function isPicture(type) {
     return pictures.includes(type);
 }
 
+/**
+ * Whether the window that changes a picture takes one of this type. It makes one picture that stands still, and nobody
+ * would be told that the rest of a moving one is missing.
+ */
+function isEditable(type) {
+    return isPicture(type) && type !== "image/gif";
+}
+
 /** Returns the path of a file's URI, or "" when it has none that can be written as text. */
 function pathOf(uri) {
     try {

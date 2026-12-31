@@ -19,13 +19,23 @@ FrameWindow {
 
     /*! The picture, as a URI. */
     required property string picture
+    /*! Its content type. */
+    required property string type
+    /*!
+        Whether it lies in memory and is saved nowhere. It is then changed there when the window closes, and nobody is
+        asked, unless it was saved here meanwhile.
+    */
+    property bool held: false
     /*! The path of the folder with the pictures of the screen. */
     required property string folder
     /*! The path of a folder in memory for what is read and written, which goes with the program. */
     required property string work
 
-    /*! The window is done with. */
-    signal finished
+    /*!
+        The window is done with. The path of what it has \a saved is empty when that is nothing, and \a changed is
+        whether a picture that is \l held is another one now.
+    */
+    signal finished(saved: string, changed: bool)
 
     property var history: Marks.nothing
     // The marks that the file has.
@@ -52,7 +62,8 @@ FrameWindow {
     readonly property int mostPoints: 60000000
     readonly property var want: ({ uri: picture, width: mostSide, height: mostSide })
     readonly property var result: reader.result(want)
-    readonly property string trouble: result?.problem || (result && (Math.max(result.width, result.height) > mostSide
+    readonly property string trouble: !Listing.isEditable(type) ? qsTr("A file of this kind cannot be changed here.")
+        : result?.problem || (result && (Math.max(result.width, result.height) > mostSide
         || result.width * result.height > mostPoints) ? qsTr("This picture is too large to be changed here.") : "")
     readonly property var size: result?.file && !trouble ? [result.width, result.height] : [0, 0]
     readonly property bool ready: shown.ready && size[0] > 0
@@ -146,12 +157,24 @@ FrameWindow {
 
     function leave() {
         writing.end();
-        if (saver.busy)
+        if (saver.busy) {
+            // What is saved is drawn first, which a window that is closed cannot do. It also has to say what went wrong.
+            visible = true;
             leaving = true;
-        else if (changed)
+        } else if (changed && held && saver.saved === "") {
+            visible = true;
+            leaving = true;
+            saver.putBack();
+        } else if (changed) {
+            visible = true;
             asking.visible = true;
-        else
-            finished();
+        } else {
+            end();
+        }
+    }
+
+    function end() {
+        finished(saver.saved, saver.changed);
     }
 
     function enlarge(to: real) {
@@ -174,7 +197,11 @@ FrameWindow {
     minimumSize: Qt.size(320, 280)
     flickable: view
     onCloseRequested: leave()
-    onClosed: finished()
+    // Closed from outside, such as by a key of the desktop. It comes back when it has to ask or to draw.
+    onClosed: {
+        visible = false;
+        Qt.callLater(leave);
+    }
 
     PictureReader {
         id: reader
@@ -485,15 +512,18 @@ FrameWindow {
         size: win.size
         marks: win.history.done
         ratio: win.devicePixelRatio
-        onSaved: (marks, words, well) => {
+        onDone: (marks, words, well) => {
             win.saved = marks;
             win.notice = words;
             // Otherwise the person has to read that first.
             if (win.leaving && well)
-                win.finished();
+                win.end();
             win.leaving = false;
         }
         onFailed: words => {
+            // With no room in memory it can be saved still, or left as it was.
+            if (win.held && win.leaving && saved === "")
+                asking.visible = true;
             win.leaving = false;
             win.notice = words;
         }
@@ -506,7 +536,7 @@ FrameWindow {
         answer: qsTr("Save")
         other: qsTr("Don't save")
         onAnswered: { win.leaving = true; win.save(); }
-        onOthered: win.finished()
+        onOthered: win.end()
     }
 
     // Letters are typed while there is a text to write.

@@ -18,5 +18,11 @@ FrameWindow {
     resizable: true
     minimumSize: form === Frame.Accessory ? least : Qt.size(200, 150)
 
-    Binding { target: win.mode; property: "usual"; value: Qt.size(win.implicitWidth, win.implicitHeight) }
+    Binding {
+        // Another window of the program can have its place.
+        when: win.visible
+        target: win.mode
+        property: "usual"
+        value: Qt.size(win.implicitWidth, win.implicitHeight)
+    }
 }

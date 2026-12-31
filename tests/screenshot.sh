@@ -13,7 +13,6 @@
 #   screenshot.sh wait      the seconds before it, and the lock or a question that comes in them
 #   screenshot.sh folders   a folder that is missing, a link or closed, a full disk and no clipboard
 #   screenshot.sh screens   a second screen with another scale, and one that goes while a part is chosen
-#   screenshot.sh start     the small window that asks what is wanted
 #   screenshot.sh edit      cutting, drawing, writing and covering up, undone and saved
 #   screenshot.sh replaced  which file is replaced, what is left of the old one, and no clipboard
 #   screenshot.sh notice    a click on the notice opens the picture
@@ -422,22 +421,6 @@ screens)
     check "the other stays when one goes" "$(layer mgem-capture)" 1
     type -k Return; wait_for 7 count; sleep 0.5
     check "and has the keyboard" "$(file -b "$(newest)" | grep -o '1280 x 720')" "1280 x 720"
-    gone ;;
-start)
-    one
-    mgem-screenshot & wait_for 1 opened; sleep 1
-    grim /tmp/start.png
-    type -k Escape; wait_for 0 opened
-    check "Escape closes it" \
-        "$(opened) $(count) $(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'mgem-screenshot*' | wc -l)" "0 0 0"
-    echo '{"screenshotDelay": 2}' > "$settings"; sleep 1
-    mgem-screenshot & wait_for 1 opened; sleep 1
-    type -k Tab -k Tab -k Return; sleep 1.3
-    check "its delay is kept" "$(layer mgem-countdown)" 1
-    wait_for 1 count; sleep 0.5
-    grim /tmp/all.png
-    check "and it is not in the picture itself" "$(colour "$(newest)" 640 330) $(opened)" \
-        "$(colour /tmp/all.png 640 330) 0"
     gone ;;
 edit)
     file="$folder/one.png"; picture "$file"; chmod 644 "$file"

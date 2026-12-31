@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Takes a picture of the screen, or a recording as a moving GIF, saves it in Screenshots in the folder for pictures and
-# copies it:
-#   mgem-screenshot                            a small window that asks for all of this
+# copies it. From its window it does neither until it is told to:
+#   mgem-screenshot                            a window that asks for all of this, and what is to become of it
 #   mgem-screenshot part [--delay SECONDS]     a part that is drawn, or a window that is clicked
 #   mgem-screenshot window [--delay SECONDS]   the window in use
 #   mgem-screenshot screen [--delay SECONDS]   the whole screen in use
@@ -14,6 +14,8 @@
 #   mgem-screenshot FILE                       a window to cut a picture, draw on it and cover parts of it
 # The screen stands still while something is chosen. To start it once more then ends that. A recording ends when one is
 # started again, and by its button in the menu bar.
+# The window ends before anything is taken, so it is in no picture, and starts again with what came of it. It has this
+# script do the taking, with MGEM_HOLD as the folder in memory for the file.
 [ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
 
 usage() {
@@ -23,8 +25,8 @@ usage() {
 # A folder in memory that only this person can read, which goes with this script, as does what a second press has left.
 asked=
 work() {
-    MGEM_WORK="$1"
-    trap 'rm -rf "$MGEM_WORK" ${asked:+"$asked"}' EXIT
+    MGEM_WORK="$1" own="$1"
+    trap 'rm -rf "$own" ${asked:+"$asked"}' EXIT
     trap 'stop; exit 1' HUP INT TERM
     export MGEM_WORK
 }
@@ -36,13 +38,45 @@ nothing() {
     *) echo "No picture" ;;
     esac
 }
+# Says why there is none: to the window that is to come back, or in a notice.
+say() {
+    if [ -n "$MGEM_HOLD" ]; then
+        printf '\n%s\n' "$2"
+    else
+        /usr/libexec/mgem-keep-picture say "$1" "$2"
+    fi
+}
+full="There is no room left in ${XDG_RUNTIME_DIR:?}, which is in memory."
+failed="The program for pictures of the screen has failed."
 # Ends the script where not even what is chosen could be written down. It says so, as the programs that write do not.
 need_room() {
     head -c 100000 /dev/zero 2> /dev/null > "$MGEM_WORK/room" && rm "$MGEM_WORK/room" && return
-    set -- "There is no room left in $XDG_RUNTIME_DIR, which is in memory."
-    echo "$1" >&2
-    /usr/libexec/mgem-keep-picture say "$(nothing)" "$1"
+    rm -f "$MGEM_WORK/room"
+    echo "$full" >&2
+    say "$(nothing)" "$full"
     exit 1
+}
+# Clears what was left by those that were killed. The lock of a folder lasts as long as the script or its window. It is
+# in no folder but those that are made here, and what has the name and is a link, or another person's, is let be.
+clear_left() {
+    for left in "$XDG_RUNTIME_DIR"/mgem-screenshot.??????; do
+        [ ! -f "$left/lock" ] || [ -L "$left" ] || [ ! -O "$left" ] || flock -n "$left/lock" rm -rf "$left"
+    done
+    left="$XDG_RUNTIME_DIR/mgem-capture"
+    [ ! -d "$left" ] || flock -n "$XDG_RUNTIME_DIR/mgem-capture.lock" rm -rf "$left"
+}
+# Shows the window, and returns when it has gone, with 1 when it has failed. That it is told to end is no failure, nor
+# that the desktop has gone, after which it ends with 255.
+show() {
+    # The shell acts on a signal only after a command, but at once in "wait".
+    quickshell --no-detailed-logs --path /usr/share/mgem/apps/screenshot.qml >&2 & shown=$!
+    wait "$shown"
+    code=$? shown=
+    case $code in
+    0 | 129 | 130 | 143) ;;
+    255) [ ! -S "$XDG_RUNTIME_DIR/${WAYLAND_DISPLAY:-wayland-0}" ] ;;
+    *) return 1 ;;
+    esac
 }
 # No program that is started gets the locks, as each of them can live longer than the script.
 pause() { sleep 0.2 7>&- 8>&- 9>&-; }
@@ -90,9 +124,8 @@ export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}
 export QS_DISABLE_CRASH_HANDLER=1
 ulimit -c 0
 umask 077
-: "${XDG_RUNTIME_DIR:?}"
 
-MGEM_DELAY=0 MGEM_KEEP='' MGEM_RECORD='' MGEM_PLAY=''
+MGEM_HOLD="${MGEM_HOLD:-}" MGEM_DELAY=0 MGEM_KEEP='' MGEM_RECORD='' MGEM_PLAY=''
 case "${1:-}" in
 record) MGEM_RECORD=1; shift; case "${1:-}" in part | window | screen) ;; *) usage ;; esac ;;
 play) MGEM_PLAY=1; shift; [ $# = 1 ] || usage ;;
@@ -110,16 +143,15 @@ colour)
 -*) usage ;;
 *)
     [ $# -le 1 ] || usage
-    MGEM_PICTURE=
+    MGEM_PICTURE= MGEM_TYPE=
     if [ -n "$wanted" ]; then
-        MGEM_PICTURE=$(LC_ALL=C.UTF-8 gio info --attributes=standard::type "$wanted" | sed -n '/^uri: /{s///p;q}')
+        about=$(LC_ALL=C.UTF-8 gio info --attributes=standard::type,standard::content-type "$wanted")
+        MGEM_PICTURE=$(echo "$about" | sed -n '/^uri: /{s///p;q}')
+        MGEM_TYPE=$(echo "$about" | sed -n '/^ *standard::content-type: /{s///p;q}')
         [ -n "$MGEM_PICTURE" ] || exit 1
     fi
-    export MGEM_PICTURE MGEM_PLAY
-    # What was left by those that were killed. The lock of one lasts as long as the script or its window.
-    for lock in "$XDG_RUNTIME_DIR"/mgem-screenshot.*/lock; do
-        [ ! -e "$lock" ] || flock -n "$lock" rm -rf "${lock%/lock}"
-    done
+    export MGEM_PICTURE MGEM_TYPE MGEM_PLAY
+    clear_left
     # It has another name until it is locked, so that no other start takes it away.
     new=$(mktemp -d "$XDG_RUNTIME_DIR/.mgem-screenshot.XXXXXX") || exit 1
     exec 8> "$new/lock"
@@ -128,20 +160,52 @@ colour)
     mv -T "$new" "$folder" || exit 1
     work "$folder"
     need_room
-    # The shell acts on a signal only after a command, but at once in "wait".
-    quickshell --no-detailed-logs --path /usr/share/mgem/apps/screenshot.qml >&2 & shown=$!
-    wait "$shown"
-    shown=
-    [ -s "$MGEM_WORK/wanted" ] || exit 0
-    read -r wanted MGEM_DELAY MGEM_RECORD < "$MGEM_WORK/wanted"
-    rm -rf "$MGEM_WORK"
-    exec 8>&- ;;
+    # When this script is killed nobody else is there to do it. The lock is free when the window has gone too.
+    flock "$folder/lock" rm -rf "$folder" 8>&- < /dev/null > /dev/null 2>&1 &
+    MGEM_TAKEN= MGEM_SAID= MGEM_WANTED=
+    export MGEM_TAKEN MGEM_SAID MGEM_WANTED
+    # What the window reads and writes is in one folder, and what was taken in another. All of it goes before the next.
+    again=
+    while export MGEM_WORK="$folder/window"; mkdir "$MGEM_WORK"; do
+        if ! show && [ ! -s "$MGEM_WORK/wanted" ] && [ -n "$MGEM_TAKEN" ] && [ ! -e "$MGEM_WORK/saved" ]; then
+            # What is nowhere else is shown once more.
+            if [ -n "$again" ]; then
+                case "$MGEM_TAKEN" in *.gif) lost="Recording lost" ;; *) lost="Picture lost" ;; esac
+                say "$lost" "The Screenshot window has failed twice, and it was not saved."
+                break
+            fi
+            again=1 MGEM_SAID="The window has failed and is open again."
+            rm -rf "$MGEM_WORK"
+            continue
+        fi
+        [ -s "$MGEM_WORK/wanted" ] || break
+        again=
+        read -r MGEM_WANTED < "$MGEM_WORK/wanted"
+        read -r what delay moving < "$MGEM_WORK/wanted"
+        rm -rf "$folder/window" "$folder/taken"
+        mkdir "$folder/taken"
+        # What is said of it has its room before the picture takes that.
+        head -c 4096 /dev/zero | tr '\0' '\n' > "$folder/came"
+        MGEM_HOLD="$folder/taken" "$0" $moving "$what" --delay "$delay" 1<> "$folder/came" & shown=$!
+        wait "$shown"
+        code=$? shown=
+        { read -r MGEM_TAKEN; read -r MGEM_SAID; } < "$folder/came"
+        if [ "$code" != 0 ] && [ -z "$MGEM_SAID" ]; then MGEM_SAID=$failed; fi
+        [ -f "$MGEM_TAKEN" ] || MGEM_TAKEN=
+    done
+    exit 0 ;;
 esac
+export MGEM_HOLD
+clear_left
 
 # One recording at a time, from the choice until it is saved. The helper that makes it looks for this file.
 if [ -n "$MGEM_RECORD" ]; then
     exec 7>> "$XDG_RUNTIME_DIR/mgem-recording.lock"
     if ! flock -n 7; then
+        if [ -n "$MGEM_HOLD" ]; then
+            say "" "One is running already. Its button in the menu bar ends it."
+            exit 0
+        fi
         true > "$XDG_RUNTIME_DIR/mgem-recording.stop"
         # It may be chosen still.
         { true > "$XDG_RUNTIME_DIR/mgem-capture/again"; } 2> /dev/null
@@ -152,11 +216,14 @@ fi
 # One at a time. That one has the lock until its picture is saved, and is told of a second press by a file.
 exec 9>> "$XDG_RUNTIME_DIR/mgem-capture.lock"
 if ! flock -n 9; then
+    if [ -n "$MGEM_HOLD" ]; then
+        say "" "Something else is being taken already."
+        exit 0
+    fi
     { true > "$XDG_RUNTIME_DIR/mgem-capture/again"; } 2> /dev/null
     exit 0
 fi
 work "$XDG_RUNTIME_DIR/mgem-capture"
-# What one that was killed has left goes first.
 rm -rf "$MGEM_WORK" && mkdir "$MGEM_WORK" || exit 1
 need_room
 
@@ -170,7 +237,7 @@ shown=
 kill "$watching"
 case $code in
 0 | 143) ;; # Left, or ended by a second press.
-*) [ -s "$MGEM_WORK/problem" ] || echo "The program for pictures of the screen has failed." > "$MGEM_WORK/problem" ;;
+*) [ -s "$MGEM_WORK/problem" ] || echo "$failed" > "$MGEM_WORK/problem" ;;
 esac
 if [ -s "$MGEM_WORK/colour" ]; then
     # As mgem-picker wants it: kept already, and to be copied as it is to be written.
@@ -180,16 +247,20 @@ if [ -s "$MGEM_WORK/colour" ]; then
         sed 1q "$MGEM_WORK/colour"
     fi
     [ -s "$MGEM_WORK/problem" ] || exit 0
-    set -- say "Colour copied but not kept" "$(cat "$MGEM_WORK/problem")"
+    say "Colour copied but not kept" "$(cat "$MGEM_WORK/problem")"
+    exit 0
 elif [ -s "$MGEM_WORK/problem" ]; then
-    set -- say "$(nothing)" "$(cat "$MGEM_WORK/problem")"
+    say "$(nothing)" "$(cat "$MGEM_WORK/problem")"
+    exit 0
 elif [ -s "$MGEM_WORK/part" ] && [ -n "$MGEM_RECORD" ]; then
     { read -r size && read -r part && read -r folder && read -r screen && read -r pointer; read -r window; } \
         < "$MGEM_WORK/part"
-    set -- --tell 7 record "$size" "$part" "$folder" "$screen" "$pointer" "$window"
+    lock=7
+    set -- record "$size" "$part" "${MGEM_HOLD:-$folder}" "$screen" "$pointer" "$window"
 elif [ -s "$MGEM_WORK/part" ] && [ -s "$MGEM_WORK/pixels.ppm" ]; then
     { read -r size && read -r part && read -r folder; } < "$MGEM_WORK/part"
-    set -- --tell 9 new "$size" "$part" "$folder"
+    lock=9
+    set -- new "$size" "$part" "${MGEM_HOLD:-$folder}"
     exec < "$MGEM_WORK/pixels.ppm"
 else
     exit 0
@@ -197,6 +268,6 @@ fi
 # The pixels are gone when the helper has read them.
 rm -rf "$MGEM_WORK" ${asked:+"$asked"}
 # Pictures can be taken while something is recorded.
-[ "$1 $2" = "--tell 9" ] || exec 9>&-
-[ "$1 $2" = "--tell 7" ] || exec 7>&-
+if [ "$lock" = 7 ]; then exec 9>&-; else exec 7>&-; fi
+if [ -n "$MGEM_HOLD" ]; then set -- --hold "$@"; else set -- --tell "$lock" "$@"; fi
 exec /usr/libexec/mgem-keep-picture "$@"

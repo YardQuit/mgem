@@ -3,6 +3,8 @@ EditorWindow 1.0 EditorWindow.qml
 PartChooser 1.0 PartChooser.qml
 RecordingWindow 1.0 RecordingWindow.qml
 StartWindow 1.0 StartWindow.qml
+TakenWindow 1.0 TakenWindow.qml
 MarkedPicture 1.0 MarkedPicture.qml
 internal PictureSaver PictureSaver.qml
 internal MarkText MarkText.qml
+internal TakenView TakenView.qml

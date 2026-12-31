@@ -1,133 +1,173 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma ComponentBehavior: Bound
 import QtQuick
-import Mgem.Hyprland
 import Mgem.Menus
 import Mgem.Settings
 import Mgem.Toolkit
 
 /*!
-    A small window that asks what there is to be a picture or a recording of, and how. It is not in the picture: it
-    closes first.
+    A small window that asks what there is to be a picture or a recording of, and how. It is not in the picture: its
+    program ends first.
 */
 SmallWindow {
     id: win
 
     required property Settings settings
-    /*! The shortcuts, as they are saved. */
-    required property var keys
+    /*! What it is to be of: "part", "window" or "screen". */
+    property string what: "part"
+    /*! Whether it is to be a recording. */
+    property bool moving: false
+    /*! The paths of the newest picture and the newest recording, or empty where there is none. */
+    property string lastPicture
+    property string lastRecording
+    /*! Why nothing came of it the last time, or empty. */
+    property string trouble
 
-    /*! A picture is wanted of "part", "window" or "screen", or a recording when it is to be \a moving. */
-    signal wanted(what: string, moving: bool)
+    /*! It is to be taken now. */
+    signal wanted
+    /*! The newest one, with this path, is to be shown. */
+    signal lastWanted(path: string)
     /*! The window is done with. */
     signal finished
 
     readonly property var values: settings.values
-    property string trouble: ""
+    readonly property string last: moving ? lastRecording : lastPicture
+    readonly property string pointer: moving ? "recordPointer" : "screenshotPointer"
 
-    function keep(change: var) {
-        trouble = settings.save(change);
+    /*! Shows why something did not go well. */
+    function say(text: string) {
+        trouble = text;
     }
 
-    function keysFor(name: string): string {
-        return ShortcutRules.spoken((keys?.[name] ?? ShortcutRules.usual[name])[0] ?? "");
+    function keep(name: string, value: var) {
+        say(settings.save({ [name]: value }));
     }
 
     /*! The menus of the program, a list of AppMenu. */
     readonly property var menus: [fileMenu]
 
     title: qsTr("Screenshot")
-    info: trouble || qsTr("Saved in Screenshots and copied")
-    implicitWidth: pixels.snap(Theme.fontSize * 34)
-    implicitHeight: pixels.snap(rows.implicitHeight + 36 + 3 * Theme.fontSize)
+    implicitWidth: pixels.snap(Theme.fontSize * 36)
+    implicitHeight: pixels.snap(view.wanted + 2 * Theme.fontSize)
     paged: view
     onCloseRequested: finished()
     onClosed: finished()
 
     Shortcut { sequences: [StandardKey.Cancel, StandardKey.Close]; onActivated: win.finished() }
+    // It starts from any of the choices too, which Space chooses.
+    Shortcut {
+        sequences: ["Return", "Enter"]
+        autoRepeat: false
+        enabled: !lastButton.activeFocus
+        onActivated: win.wanted()
+    }
 
-    component Line: Column {
+    component Choice: Button { pixels: win.pixels }
+    component Line: Item {
         id: line
         property string label
         default property alias choices: choices.data
         width: rows.width
-        spacing: 8
-        Label { text: line.label }
-        Flow { id: choices; width: parent.width; spacing: 8 }
-    }
-    component Take: Button {
-        required property string what
-        property string name
-        property bool moving: false
-        readonly property string key: win.keysFor((moving ? "record_" : "picture_") + what)
-        text: key ? qsTr("%1  %2").arg(name).arg(key) : name
-        pixels: win.pixels
-        onClicked: win.wanted(what, moving)
+        height: choices.height
+        Label { y: win.pixels.snap(7); text: line.label }
+        Flow {
+            id: choices
+            x: win.pixels.snap(Theme.fontSize * 9 + 2)
+            width: parent.width - x
+            spacing: 8
+        }
     }
 
     Flickable {
         id: view
         anchors.fill: parent
-        contentHeight: rows.implicitHeight + 36
+        readonly property real wanted: rows.implicitHeight + bottom.height + 50
+        contentHeight: Math.max(height, wanted)
         boundsBehavior: Flickable.StopAtBounds
         clip: true
+        // No button has the keyboard when the window opens, so none has a line under its text.
+        focus: true
 
         Column {
             id: rows
             x: 18
             y: 18
             width: parent.width - 36
-            spacing: 18
+            spacing: 14
 
             Line {
-                label: qsTr("Take a picture of")
-                Take { objectName: "part"; what: "part"; name: qsTr("A part"); primary: true; focus: true }
-                Take { objectName: "window"; what: "window"; name: qsTr("The window") }
-                Take { objectName: "screen"; what: "screen"; name: qsTr("The screen") }
+                label: qsTr("Take")
+                Choice { text: qsTr("Picture"); checked: !win.moving; onClicked: win.moving = false }
+                Choice { text: qsTr("Recording"); checked: win.moving; onClicked: win.moving = true }
             }
             Line {
-                label: qsTr("Record, as a moving GIF of up to 60 seconds or 50 MB")
-                Take { objectName: "recordPart"; what: "part"; name: qsTr("A part"); moving: true }
-                Take { objectName: "recordWindow"; what: "window"; name: qsTr("The window"); moving: true }
-                Take { objectName: "recordScreen"; what: "screen"; name: qsTr("The screen"); moving: true }
-            }
-            Line {
-                label: qsTr("From this window, after")
+                label: qsTr("Of")
                 Repeater {
-                    model: [0, 3, 5, 10]
-                    Button {
-                        required property int modelData
-                        objectName: "delay" + modelData
-                        text: modelData ? qsTr("%1 seconds").arg(modelData) : qsTr("No time")
-                        checked: win.values.screenshotDelay === modelData
-                        pixels: win.pixels
-                        onClicked: win.keep({ screenshotDelay: modelData })
+                    model: [["part", qsTr("A part")], ["window", qsTr("The window")], ["screen", qsTr("The screen")]]
+                    Choice {
+                        required property var modelData
+                        text: modelData[1]
+                        checked: win.what === modelData[0]
+                        onClicked: win.what = modelData[0]
                     }
                 }
             }
             Line {
+                label: qsTr("After")
+                Repeater {
+                    model: [0, 3, 5, 10]
+                    Choice {
+                        required property int modelData
+                        text: modelData || qsTr("No time")
+                        checked: win.values.screenshotDelay === modelData
+                        onClicked: win.keep("screenshotDelay", modelData)
+                    }
+                }
+                Label { height: win.pixels.snap(Theme.fontSize + 14); verticalAlignment: Text.AlignVCenter; text: qsTr("seconds") }
+            }
+            Line {
                 label: qsTr("What is in it")
-                Button {
-                    objectName: "pointer"
-                    text: qsTr("The pointer, in pictures")
-                    checked: win.values.screenshotPointer
-                    pixels: win.pixels
-                    onClicked: win.keep({ screenshotPointer: !win.values.screenshotPointer })
+                Choice {
+                    text: qsTr("Pointer")
+                    checked: win.values[win.pointer]
+                    onClicked: win.keep(win.pointer, !checked)
                 }
-                Button {
-                    objectName: "recordPointer"
-                    text: qsTr("The pointer, in recordings")
-                    checked: win.values.recordPointer
-                    pixels: win.pixels
-                    onClicked: win.keep({ recordPointer: !win.values.recordPointer })
-                }
-                Button {
-                    objectName: "frame"
-                    text: qsTr("The frame of a window")
+                Choice {
+                    text: qsTr("Frame of a window")
                     checked: win.values.screenshotFrame
-                    pixels: win.pixels
-                    onClicked: win.keep({ screenshotFrame: !win.values.screenshotFrame })
+                    onClicked: win.keep("screenshotFrame", !checked)
                 }
+            }
+            Label {
+                visible: text !== ""
+                width: parent.width
+                text: win.trouble || (win.moving ? qsTr("A moving GIF of up to 60 seconds or 50 MB.") : "")
+                color: win.trouble ? Theme.error : Theme.dim
+                font.pixelSize: Theme.smallFontSize
+                wrapMode: Text.Wrap
+            }
+        }
+        // At the bottom, as a window does not become smaller again when there is less to say.
+        Item {
+            id: bottom
+            x: rows.x
+            y: win.pixels.snap(view.contentHeight - height - 18)
+            width: rows.width
+            height: takeButton.height + 6
+            Choice {
+                id: lastButton
+                y: win.pixels.snap(3)
+                text: win.moving ? qsTr("Last recording") : qsTr("Last picture")
+                enabled: win.last !== ""
+                onClicked: win.lastWanted(win.last)
+            }
+            Choice {
+                id: takeButton
+                x: win.pixels.snap(parent.width - width - 3)
+                y: win.pixels.snap(3)
+                text: win.moving ? qsTr("Record") : qsTr("Take picture")
+                primary: true
+                onClicked: win.wanted()
             }
         }
     }
@@ -135,13 +175,8 @@ SmallWindow {
     AppMenu {
         id: fileMenu
         title: qsTr("File")
-        MenuItem { text: qsTr("Picture of a part"); onTriggered: win.wanted("part", false) }
-        MenuItem { text: qsTr("Picture of the window"); onTriggered: win.wanted("window", false) }
-        MenuItem { text: qsTr("Picture of the screen"); onTriggered: win.wanted("screen", false) }
-        MenuItem { line: true }
-        MenuItem { text: qsTr("Record a part"); onTriggered: win.wanted("part", true) }
-        MenuItem { text: qsTr("Record the window"); onTriggered: win.wanted("window", true) }
-        MenuItem { text: qsTr("Record the screen"); onTriggered: win.wanted("screen", true) }
+        MenuItem { text: takeButton.text; keys: "Return"; onTriggered: win.wanted() }
+        MenuItem { text: lastButton.text; enabled: win.last !== ""; onTriggered: win.lastWanted(win.last) }
         MenuItem { line: true }
         MenuItem { text: qsTr("Close"); keys: "^W"; onTriggered: win.finished() }
     }

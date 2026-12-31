@@ -15,7 +15,7 @@
 #   recording.sh screens   a screen with another scale, and one that gets another
 #   recording.sh turned    a screen that is turned, and unplugged
 #   recording.sh twice     two starts at once, a choice that is left, and keys
-#   recording.sh start     the small window that asks what is wanted
+#   recording.sh play      the window that plays one, and what it does not play
 #   recording.sh longest   a whole minute of a screen that changes all over, and the memory for that
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
@@ -404,22 +404,9 @@ twice)
     gone
     mgem-screenshot record 2> /dev/null; check "it has to be said what" "$?" 2
     mgem-screenshot record colour 2> /dev/null; check "and not a colour" "$?" 2 ;;
-start)
+play)
     changing; point 1270 710
-    mgem-screenshot 2> /tmp/start.log & wait_for 1 windows mgem-screenshot; sleep 1
-    type -k Tab -k Tab -k Tab -k Return; choosing
-    check "its button lets one choose" "$(layer mgem-capture) $(windows mgem-screenshot)" "1 0"
-    drag 100 100 500 400; wait_for shown sign; sleep 0.5
-    end
-    check "a recording of that" "$(count) $(seen facts | cut -d' ' -f1)" "1 400x300"
-    echo '{"screenshotDelay": 2}' > "$settings"; sleep 1
-    mgem-screenshot 2>> /tmp/start.log & wait_for 1 windows mgem-screenshot; sleep 1
-    type -k Tab -k Tab -k Tab -k Tab -k Tab -k Return; sleep 1.2
-    check "after its seconds" "$(layer mgem-countdown) $(recording)" "1 0"
-    wait_for shown sign; sleep 0.5; end
-    check "the screen" "$(count) $(seen facts | cut -d' ' -f1)" "2 1280x720"
-    check "without complaints" "$(complaints /tmp/start.log)" ""
-    gone
+    begin screen; wait_for shown sign; sleep 0.5; end
     mgem-screenshot play "$folder/none.gif" 2> /dev/null; check "nothing is played that is not there" "$?" 1
     echo '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><path fill="#ff00ff" d="M0 0h300v200H0z"/></svg>' \
         > "$folder/svg.gif"

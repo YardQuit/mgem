@@ -34,18 +34,34 @@ Item {
         It is saved with these \a marks. \a words say so to the person, and \a well whether all else went well too: it
         is copied, and nothing is left of the picture as it was.
     */
-    signal saved(marks: var, words: string, well: bool)
+    signal done(marks: var, words: string, well: bool)
     /*! It is not, and the file is as it was. \a words say why. */
     signal failed(words: string)
 
     // The path that is replaced where that may be: after the first time, what was made then. One in the
     // trash has none.
     property string place: Listing.pathOf(picture)
+    /*! The path of what was saved, or empty. */
+    property string saved: ""
+    /*! Whether the picture was put back with something changed. */
+    property bool changed: false
+    property bool puttingBack: false
     property bool cleaning: false
 
     function save() {
-        if (!busy)
-            stage.active = true;
+        begin(false);
+    }
+
+    /*! Puts the picture in the place of the one to begin with, which lies in memory, and does no more. */
+    function putBack() {
+        begin(true);
+    }
+
+    function begin(back: bool) {
+        if (busy)
+            return;
+        puttingBack = back;
+        stage.active = true;
     }
 
     function fail(words: string) {
@@ -103,10 +119,10 @@ Item {
 
         function keep(file: string, pixels: var, now: var) {
             marks = now;
-            // The lock of the folder in memory is not for the clipboard to keep.
-            command = ["/usr/bin/sh", "-c", 'pixels="$1"; shift; exec < "$pixels" 8>&- && rm -f "$pixels" && exec "$@"',
-                "sh", file, "/usr/libexec/mgem-keep-picture", "over", pixels.join(","),
-                Marks.left(now, saver.size).join(","), saver.folder, saver.place];
+            command = ["/usr/bin/sh", "-c", 'pixels="$1"; shift; exec < "$pixels" && rm -f "$pixels" && exec "$@"',
+                "sh", file, "/usr/libexec/mgem-keep-picture"].concat(saver.puttingBack ? ["--hold"] : [], "over",
+                pixels.join(","), Marks.left(now, saver.size).join(","),
+                saver.puttingBack ? saver.place.replace(/\/[^/]*$/, "") : saver.folder, saver.place);
             running = true;
         }
 
@@ -114,6 +130,15 @@ Item {
         stderr: StdioCollector { id: problem }
         onExited: code => {
             stage.active = false;
+            if (saver.puttingBack) {
+                if (code) {
+                    saver.failed(qsTr("Not changed: %1").arg(where.text.trim()));
+                } else {
+                    saver.changed = true;
+                    saver.done(marks, "", true);
+                }
+                return;
+            }
             const told = problem.text.trim().replace(/\n/g, " ");
             if (code) {
                 saver.failed(qsTr("Not saved: %1").arg(told));
@@ -124,7 +149,7 @@ Item {
             words = told ? (same ? qsTr("Saved.") : qsTr("Saved as %1.").arg(name)) + " " + told
                 : same ? qsTr("Saved and copied") : qsTr("Saved as %1 and copied").arg(name);
             copied = !told;
-            saver.place = now;
+            saver.place = saver.saved = now;
             saver.cleaning = true;
             // The folder can be a link, and other programs have come to the file through that.
             small.forget(now, [before, saver.folder + "/" + name]);
@@ -135,7 +160,7 @@ Item {
         id: small
         onForgotten: well => {
             saver.cleaning = false;
-            saver.saved(keeping.marks, well ? keeping.words
+            saver.done(keeping.marks, well ? keeping.words
                 : keeping.words + " " + qsTr("Small pictures of it as it was may be left."),
                 well && keeping.copied);
         }

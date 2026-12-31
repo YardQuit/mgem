@@ -227,6 +227,12 @@ TestCase {
         verify(/^1.0 MB$/.test(Listing.sizeText(1e6)));
     }
 
+    function test_editable() {
+        const types = ["image/png", "image/jpeg", "image/svg+xml", "image/gif", "text/plain", "inode/directory", ""];
+        compare(types.map(type => Listing.isPicture(type)).join(), "true,true,true,true,false,false,false");
+        compare(types.map(type => Listing.isEditable(type)).join(), "true,true,true,false,false,false,false");
+    }
+
     function test_nothing_printed() {
         const one = line("file:///tmp/a", 1, "regular", "text/plain", false, true, false, 1);
         compare(Listing.parse(one + "\n" + one, {}).length, 2);

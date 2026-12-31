@@ -648,27 +648,8 @@ is copied at once, so that it can be pasted. Only you can read the file, and no 
 written over. A notice says where it is; a click on that within ten minutes opens the picture, until
 you take the next one.
 
-`mgem-screenshot`, or Screenshot among the programs, asks in a small window what is wanted. There you
-also choose whether to wait 3, 5 or 10 seconds, such as to open a menu first, whether the pointer is in
-the pictures and in recordings, and whether a window has its frame. The frame is there unless you switch it off, the
-shadow never, as what lies behind the window would be seen in it. In a terminal it is
-`mgem-screenshot part`, `window` or `screen`, with `--delay` and a number of seconds up to 60.
-
-The window that the notice opens, as does `mgem-screenshot` with the name of a picture, changes it:
-
-- Cut (`C`) keeps the part that you draw.
-- Pen (`P`), Arrow (`A`) and Text (`T`) draw and write, in six colours and three sizes. Return ends a
-  text, Escape drops it.
-- Cover up (`U`) puts solid black over a part. Black boxes are part of the picture once it is saved,
-  so nothing of what was under them is in the file.
-
-A part for Cut and Cover up can be made with the arrows too, as above. Ctrl+Z undoes and Ctrl+Y does it
-again, `+`, `-`, `0` and `1` zoom, and Ctrl+S saves and copies. A picture in Screenshots is then
-replaced, so that the one with nothing covered is gone, and so are the small pictures of it that file
-windows keep. If the new one cannot be copied, the clipboard is emptied. A JPEG there becomes a PNG. Any
-other picture stays as it is, and what you made of it is saved in Screenshots: one from elsewhere, also
-when a link in Screenshots leads to it, and one of a kind that can have more in it, such as a GIF. What can be seen through in it becomes white. Copies that you have made or sent
-yourself are not changed. A picture of more than 16000 pixels to a side cannot be changed here.
+In a terminal it is `mgem-screenshot part`, `window` or `screen`, with `--delay` and a number of seconds
+up to 60.
 
 There is no picture while the screen is locked, a password is asked for or the screens go off, and
 one that you are choosing ends when that comes. The question for a password is black in the pictures
@@ -680,17 +661,69 @@ window that has a rule for it in `~/.config/mgem/hyprland.lua`:
 hl.window_rule({ match = { class = "^org.keepassxc.KeePassXC$" }, no_screen_share = true })
 ```
 
+### The Screenshot window
+
+`mgem-screenshot`, or Screenshot among the programs, asks what you want: a picture or a recording, of a
+part, the window in use or the screen, at once or after 3, 5 or 10 seconds, such as to open a menu first.
+You also choose whether the pointer is in it, for pictures and recordings apart, and whether a window has
+its frame. The shadow never is, as what lies behind the window would be seen in it. These choices hold
+for the keys as well.
+
+Return, or the button at the bottom right, starts. The window goes away, so it is in no picture, and
+comes back with what was taken. Then you decide:
+
+- Save puts it in Screenshots, under the time when it was taken.
+- Copy lets you paste it, and saves nothing. A recording is copied as a file, so it is saved first.
+- Edit opens the window below, for a picture. Closed there without Ctrl+S, the picture has your changes
+  and is still saved nowhere.
+- Take again throws it away and takes another with the same choices.
+- Cancel throws it away.
+
+A window that is closed before you have saved or copied asks first. When nothing came of it, or it could
+not be saved or copied, the window says why, and keeps the picture until you decide. "Last picture" and
+"Last recording" show the newest that was saved.
+
+Until you save it, a picture from the window is only in memory, in a folder that nobody but you can
+read. It is gone when the window closes, when you log out, and when the program is told to end. If the
+window fails, it opens once more with the same picture; when that fails too, a notice says that the
+picture is lost. If the computer runs out of memory and all of it is killed at once, the next start of
+MGEM's screenshots clears what is left.
+Where the computer moves memory to a swap file on the disk, a picture can come there with the rest.
+The keys above do as ever while the window is open: they save and copy at once.
+
+### Changing a picture
+
+A click on the notice, and `mgem-screenshot` with the name of a picture, open a window that changes it:
+
+- Cut (`C`) keeps the part that you draw.
+- Pen (`P`), Arrow (`A`) and Text (`T`) draw and write, in six colours and three sizes. Return ends a
+  text, Escape drops it.
+- Cover up (`U`) puts solid black over a part. Black boxes are part of the picture once it is saved,
+  so nothing of what was under them is in the file.
+
+A part for Cut and Cover up can be made with the arrows too, as above. Ctrl+Z undoes and Ctrl+Y does
+it again, `+`, `-`, `0` and `1` zoom, and Ctrl+S saves and copies. A picture in Screenshots is then
+replaced, so that the one with nothing covered is gone, and so are the small pictures of it that file
+windows keep. If the new one cannot be copied, the clipboard is emptied. A JPEG there becomes a PNG.
+Any other picture stays as it is, and what you made of it is saved in Screenshots: one from elsewhere,
+also when a link in Screenshots leads to it, and one of a kind that can have more in it, such as a
+TIFF. A GIF cannot be changed here, as it can move. What can be seen through in a picture becomes
+white. Copies that you have made or sent yourself are not changed. A picture of more than 16000 pixels
+to a side cannot be changed here.
+
 ### Recordings
 
-`mgem-screenshot record part`, `window` or `screen`, and the same choices in the small window, record the
+`mgem-screenshot record part`, `window` or `screen`, and Recording in the Screenshot window, record the
 screen as a moving GIF without sound, with ten pictures a second. A part is chosen as for a picture.
 Super+Shift+Print and Super+Shift+P record a part. The window and the screen get a key in the Shortcuts
 window. While it records, a red button with the time is in the menu bar. A click on that ends it, and so
-does the key or the command again. It ends by itself after 60 seconds or at 50 MB. Then it is saved in
+does the key or the command again. It ends by itself after 60 seconds or at 50 MB. One from the Screenshot
+window then waits there for what you decide, while its pictures lie in memory. Any other is saved in
 Screenshots, copied as a file, and a notice says where it is and what ended it. A click on the notice
 plays it, as does `mgem-screenshot play` with the name of the file. While it is saved the button says so,
 and a click breaks that off, which leaves no file. When the disk is full while it records, the whole
-recording is lost, and a notice says so.
+recording is lost, and a notice says so. While one is recorded, the Screenshot window starts no other and
+says so.
 
 A window is followed when it moves, and shows black where it is made smaller. While it is on another workspace or
 another screen the recording waits. It also waits while a password is asked for, and while the menu bar

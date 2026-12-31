@@ -1,13 +1,18 @@
 //@ pragma AppId mgem-screenshot
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The windows of the program for pictures of the screen. bin/mgem-screenshot starts it: with a picture, as a URI in
-// MGEM_PICTURE, it is changed here, or played when it is a recording and MGEM_PLAY is set. Without one a small window
-// asks what is to be a picture. The answer to that is in the file "wanted" in the folder MGEM_WORK, as "part 3" for one
-// of a part after three seconds, or "part 3 record" for a recording.
+// MGEM_PICTURE and its content type in MGEM_TYPE, it is changed here, or played when it is a recording and MGEM_PLAY is
+// set. Without one a small window asks what is to be a picture. The answer to that is in the file "wanted" in the
+// folder MGEM_WORK, as "part 3" for one of a part after three seconds, or "part 3 record" for a recording. With that the
+// program ends, and is started again with the answer in MGEM_WANTED, the path of what was taken in MGEM_TAKEN, and in
+// MGEM_SAID what there is to say: why it is nothing, or what ended a recording. The file "saved" in MGEM_WORK says that
+// it is saved, so that the script need not show it again if this fails.
+pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
 import Mgem.Capture
+import Mgem.Files
 import Mgem.Hyprland
 import Mgem.Menus
 import Mgem.Screenshot
@@ -16,69 +21,133 @@ import Mgem.Settings
 ShellRoot {
     id: root
 
+    // Loaded again when an update replaces a file, it would not know what was saved, nor what was drawn.
+    settings.watchFiles: false
+
     readonly property string picture: Quickshell.env("MGEM_PICTURE") ?? ""
     readonly property bool plays: (Quickshell.env("MGEM_PLAY") ?? "") !== ""
     readonly property string work: Quickshell.env("MGEM_WORK") ?? ""
+    readonly property string said: Quickshell.env("MGEM_SAID") ?? ""
+
+    // What is to be taken, as it was chosen the last time while the program is in use.
+    readonly property var wanted: (Quickshell.env("MGEM_WANTED") || "part 0").split(" ")
+    property string what: wanted[0]
+    property bool moving: wanted[2] === "record"
+
+    // What is shown of it: the path of the file, and that where it is saved.
+    property string taken: Quickshell.env("MGEM_TAKEN") ?? ""
+    property string place: ""
 
     Settings { id: config }
     WindowMode { id: windowMode; values: config.values }
 
+    function take() {
+        answer.setText(`${what} ${config.values.screenshotDelay}${moving ? " record" : ""}\n`);
+    }
+
+    // The picture is shown again, once the editor has gone.
+    function edited(saved: string, changed: bool) {
+        editor.path = "";
+        result.item.edited(saved, changed);
+    }
+
+    FileView {
+        id: answer
+        path: root.work + "/wanted"
+        preload: false
+        onSaved: Qt.quit()
+        onSaveFailed: (result.item ?? start.item).say(qsTr("There is no room left in memory."), true)
+    }
+
+    FileView { id: mark; path: root.work + "/saved"; preload: false }
+
+    ProgramMenus {
+        program: "mgem-screenshot"
+        menus: (editor.item ?? player.item ?? result.item ?? start.item)?.menus ?? []
+    }
+
     LazyLoader {
+        id: player
         active: root.plays
 
-        Scope {
-            RecordingWindow {
-                id: player
-                mode: windowMode
-                recording: root.picture
-                folder: CaptureFolder.path
-                work: root.work
-                onFinished: Qt.quit()
-            }
-            ProgramMenus { program: "mgem-screenshot"; menus: player.menus }
+        RecordingWindow {
+            mode: windowMode
+            recording: root.picture
+            folder: CaptureFolder.path
+            work: root.work
+            onFinished: Qt.quit()
         }
     }
 
     LazyLoader {
-        active: root.picture !== "" && !root.plays
+        id: editor
+        // The path of the picture that is changed for the other window, or empty.
+        property string path: ""
+        active: root.picture !== "" && !root.plays || path !== ""
 
-        Scope {
-            EditorWindow {
-                id: editor
-                form: windowMode.form
-                corner: windowMode.corner
-                picture: root.picture
-                folder: CaptureFolder.path
-                work: root.work
-                onFinished: Qt.quit()
-            }
-            ProgramMenus { program: "mgem-screenshot"; menus: editor.menus }
-        }
-    }
-
-    LazyLoader {
-        active: root.picture === ""
-
-        Scope {
-            FileView {
-                id: answer
-                path: root.work + "/wanted"
-                preload: false
-                blockWrites: true
-            }
-            ShortcutList { id: shortcuts }
-            StartWindow {
-                id: start
-                mode: windowMode
-                settings: config
-                keys: shortcuts.saved.lists
-                onWanted: (what, moving) => {
-                    answer.setText(`${what} ${config.values.screenshotDelay}${moving ? " record" : ""}\n`);
+        EditorWindow {
+            form: windowMode.form
+            corner: windowMode.corner
+            picture: editor.path === "" ? root.picture : Listing.uriOf(editor.path)
+            type: editor.path === "" ? Quickshell.env("MGEM_TYPE") ?? "" : "image/png"
+            held: editor.path !== "" && editor.path !== result.item.place
+            folder: CaptureFolder.path
+            work: root.work
+            onFinished: (saved, changed) => {
+                if (editor.path === "") {
                     Qt.quit();
+                    return;
                 }
-                onFinished: Qt.quit()
+                Qt.callLater(root.edited, saved, changed);
             }
-            ProgramMenus { program: "mgem-screenshot"; menus: start.menus }
+        }
+    }
+
+    LazyLoader {
+        id: result
+        active: root.taken !== ""
+
+        TakenWindow {
+            mode: windowMode
+            file: root.taken
+            place: root.place
+            words: root.place !== "" ? qsTr("Saved in Screenshots") : root.said
+            folder: CaptureFolder.path
+            work: root.work
+            onPlaceChanged: if (place !== "") mark.setText("\n")
+            onEditWanted: editor.path = place || file
+            onAgainWanted: root.take()
+            onFinished: Qt.quit()
+        }
+    }
+
+    LazyLoader {
+        id: start
+        active: root.picture === "" && root.taken === ""
+
+        StartWindow {
+            id: startWindow
+            mode: windowMode
+            settings: config
+            what: root.what
+            moving: root.moving
+            trouble: root.said === "" ? "" : (root.moving ? qsTr("No recording: %1") : qsTr("No picture: %1")).arg(root.said)
+            onWhatChanged: root.what = what
+            onMovingChanged: root.moving = moving
+            onWanted: root.take()
+            onLastWanted: path => {
+                root.place = path;
+                root.taken = path;
+            }
+            onFinished: Qt.quit()
+
+            readonly property Process looking: Process {
+                running: true
+                command: ["/usr/libexec/mgem-keep-picture", "last", CaptureFolder.path]
+                stdout: StdioCollector {
+                    onStreamFinished: [startWindow.lastPicture, startWindow.lastRecording] = text.split("\n")
+                }
+            }
         }
     }
 }
