@@ -164,23 +164,15 @@ MenuPopup {
         onObjectAdded: collect()
         onObjectRemoved: Qt.callLater(collect)
 
-        delegate: MenuItem {
+        delegate: MenuLine {
             id: row
             required property int index
-            readonly property var told: popup.lines[index] ?? null
             readonly property var program: told?.program ?? null
             readonly property Component picture: Component {
                 OneColour { name: row.program?.name ?? ""; sign: row.program?.sign ?? { drawing: "", picture: "" } }
             }
-            text: told?.text ?? ""
-            checked: told?.checked ?? false
-            enabled: told !== null && !told.off
-            line: told?.line ?? false
-            more: told?.more ?? false
-            stays: told?.stays ?? false
+            told: popup.lines[index] ?? null
             sign: program ? picture : null
-            onTriggered: told?.run()
-            onMoreRequested: told?.ask()
         }
     }
 }

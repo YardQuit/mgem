@@ -37,7 +37,7 @@ Scope {
         }
     }
 
-    NameQuestion {
+    LayoutName {
         id: question
         property string workspace
         property var widths: []

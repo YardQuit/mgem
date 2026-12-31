@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
-import Mgem.Files
-import Mgem.Settings
-import Mgem.Toolkit
 
-/*! Asks for the name of a layout, and again as long as it is one that cannot be. */
+/*! Asks for a name, and again as long as it is one that cannot be. */
 Question {
     id: question
 
-    /*! The settings, whose layouts have names already. */
-    required property var layouts
     /*! What is asked. */
     property string words
+    /*! Returns why a name cannot be, as a sentence, or an empty text. The name has no blanks around it. */
+    property var refuses: name => ""
 
-    /*! A name was given, which no layout has. */
+    /*! A name was given that can be. */
     signal named(name: string)
 
     // What was wrong with the name that was typed.
@@ -29,9 +26,7 @@ Question {
     text: (problem ? problem + "\n\n" : "") + words
     onAnswered: {
         const name = entry.trim();
-        problem = StripLayouts.named(layouts, name) ? qsTr("There is a layout \"%1\" already.").arg(Listing.shown(name))
-            : StripLayouts.isName(name) ? ""
-            : qsTr("A name has up to 60 letters, some of them to be seen, and does not begin with a dash.");
+        problem = refuses(name);
         if (problem === "")
             named(name);
         else

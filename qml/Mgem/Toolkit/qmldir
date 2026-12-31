@@ -11,6 +11,7 @@ Ink 1.0 Ink.qml
 Label 1.0 Label.qml
 Menu 1.0 Menu.qml
 MenuItem 1.0 MenuItem.qml
+MenuLine 1.0 MenuLine.qml
 MenuPopup 1.0 MenuPopup.qml
 LeastHeight 1.0 LeastHeight.qml
 ListPanel 1.0 ListPanel.qml
@@ -20,6 +21,7 @@ PenArea 1.0 PenArea.qml
 PickList 1.0 PickList.qml
 PixelGrid 1.0 PixelGrid.qml
 Question 1.0 Question.qml
+NameQuestion 1.0 NameQuestion.qml
 Search 1.0 Search.js
 ScrollBar 1.0 ScrollBar.qml
 SelectionFill 1.0 SelectionFill.qml

@@ -201,7 +201,7 @@ SmallWindow {
         onTriggered: deleting.visible = true
     }
 
-    NameQuestion {
+    LayoutName {
         id: renaming
         title: qsTr("Rename")
         // Its own name is no other's.
