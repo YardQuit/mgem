@@ -57,8 +57,8 @@ function nameFor(real, accounts) {
     return name;
 }
 
-// Whoever is in one of these can become an administrator with it.
-const strong = ["disk", "docker", "dockerroot", "incus-admin", "kmem", "libvirt", "lxd", "mem", "mock", "shadow"];
+// Whoever is in one of these can become an administrator with it: those in "input" can read every key that is typed.
+const strong = ["disk", "docker", "dockerroot", "incus-admin", "input", "kmem", "libvirt", "lxd", "mem", "mock", "shadow"];
 
 /**
  * Returns the groups that a person can be put in, each with a \c name and whether it is

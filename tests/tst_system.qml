@@ -158,9 +158,10 @@ TestCase {
     }
 
     function test_groups() {
-        const found = UserRules.groups("root:x:0:\nwheel:x:10:me\ndialout:x:18:\ndisk:x:6:\ndisk:x:6:\npolkitd:x:114:\nme:x:1000:\n-x:x:7:\nempower:x:958:\n",
+        const found = UserRules.groups("root:x:0:\nwheel:x:10:me\ndialout:x:18:\ndisk:x:6:\ndisk:x:6:\ninput:x:104:\npolkitd:x:114:\nme:x:1000:\n-x:x:7:\nempower:x:958:\n",
             "root:x:0:0::/root:/bin/sh\npolkitd:x:114:114::/:/sbin/nologin\nme:x:1000:1000::/home/me:/bin/bash\n");
-        compare(found, [{ name: "dialout", strong: false }, { name: "disk", strong: true }]);
+        compare(found, [{ name: "dialout", strong: false }, { name: "disk", strong: true },
+            { name: "input", strong: true }]);
     }
 
     function test_names_of_computers_data() {
