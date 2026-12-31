@@ -87,7 +87,8 @@ mgem size 1920x1080 --frame      # measured with the frame
 
 Content is what the program draws, and what a program that records a window gets, without frame
 and shadow. "With frame" is for recording a part of the screen: the frame is counted, the
-shadow is not. A program that draws its own title bar has that in its content.
+shadow is not. A program that draws its own title bar, as MGEM's own do, has that in its content,
+and there is nothing to choose.
 
 At a scale such as 1.6 not every size can be met; the box then says which one is nearest. It
 also says when a program takes no such size, and when a part of the window is outside the
@@ -109,6 +110,9 @@ either in every mode:
   a browser can be recorded without its toolbars. The same key ends it, and so does the
   program's own. A program that draws its own title bar leaves that out too: drag its window with
   Super and the left button.
+
+Escape is left to the program: a video that went to full screen by its button is ended by it. Where
+Chromium went there with F11, or by Super+F11, press F11, or hold Escape down for a moment.
 
 Games have the whole screen in every mode: those that Steam starts, `gamescope`, and those that
 tell Hyprland that they are games. For another one use Super+F11, or put this in

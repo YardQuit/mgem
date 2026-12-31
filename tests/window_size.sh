@@ -234,6 +234,15 @@ box() {
     check "it opens anew, with the last choice" "$(of "Window size" .title)" '"Window size"'
     type 640 -k Tab 480 -k Return; sleep 1
     check "which is with the frame" "$(size b)" 638x433
+    # Another row of sizes has come above the choice.
+    at 60 252; at 60 90; type -M ctrl a -m ctrl; type 640 -k Tab 480 -k Return; sleep 1
+    check "and the same numbers for the content make it larger" "$(size b)" 640x480
+    type -k Escape; sleep 0.4
+    # A window of MGEM's draws its title bar itself, and there is no frame to choose.
+    lua "hl.exec_cmd('mgem-programs')" 2; act "focus({ window = 'class:^mgem-programs\$' })"; mgem size; sleep 1; picture own
+    at 160 252; at 60 90; type -M ctrl a -m ctrl; type 900 -k Tab 500 -k Return; sleep 1
+    check "one of MGEM's own is as large as said" "$(size mgem-programs)" 900x500
+    check "and the last choice of a frame is kept" "$(jq .sizeFramed "$saved")" false
 }
 
 back() {

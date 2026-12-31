@@ -23,6 +23,8 @@ FrameWindow {
     // What came of the last wish.
     property string said
     property bool framed: false
+    // Whether the frame is around the window. Otherwise the program draws it, and there is nothing to choose.
+    readonly property bool outside: target?.outside ?? false
     readonly property var size: {
         const wanted = [WindowSizes.pixels(across.text), WindowSizes.pixels(down.text)];
         return wanted.includes(null) ? null : wanted;
@@ -39,7 +41,12 @@ FrameWindow {
 
     function give() {
         if (size && target && !exact.busy)
-            exact.give(target.address, size, framed);
+            exact.give(target.address, size, framed && outside);
+    }
+
+    function measure(withFrame: bool) {
+        framed = withFrame;
+        said = "";
     }
 
     function fill(wanted: var) {
@@ -62,7 +69,7 @@ FrameWindow {
             win.said = found ? said : qsTr("The window is gone.");
             if (!opens) {
                 if (said)
-                    win.settings.save(values => WindowSizes.kept(values, wished, framed));
+                    win.settings.save(values => WindowSizes.kept(values, wished, win.framed));
                 return;
             }
             win.name = titleOf(found.address);
@@ -159,8 +166,8 @@ FrameWindow {
         y: win.pixels.snap(known.y + known.height + 18)
         spacing: 8
 
-        Choice { text: qsTr("Content"); checked: !win.framed; onClicked: win.framed = false }
-        Choice { text: qsTr("With frame"); checked: win.framed; onClicked: win.framed = true }
+        Choice { text: qsTr("Content"); enabled: win.outside; checked: enabled && !win.framed; onClicked: win.measure(false) }
+        Choice { text: qsTr("With frame"); enabled: win.outside; checked: !enabled || win.framed; onClicked: win.measure(true) }
     }
 
     Label {
@@ -173,8 +180,9 @@ FrameWindow {
         wrapMode: Text.Wrap
         text: !win.size ? qsTr("Whole numbers from %1 to %2.").arg(WindowSizes.least).arg(WindowSizes.largest)
             : win.said ? win.said
-            : win.target?.outside ? qsTr("Content is what the program draws, and what a recording of a window has.")
-            : qsTr("This program draws its frame itself, so that is a part of the content.")
+            : !win.outside ? qsTr("This window draws its title bar itself, so the size is always with that.")
+            : win.framed ? qsTr("The title bar and the frame are counted, so the content gets smaller.")
+            : qsTr("Content is what the program draws, and what a recording of a window has.")
     }
 
     FontMetrics { id: lines; font: words.font }
@@ -186,7 +194,7 @@ FrameWindow {
         text: qsTr("Put back")
         enabled: (win.target?.back ?? false) && !exact.busy
         pixels: win.pixels
-        onClicked: exact.back(win.target.address, win.framed)
+        onClicked: exact.back(win.target.address, win.framed && win.outside)
     }
 
     Button {

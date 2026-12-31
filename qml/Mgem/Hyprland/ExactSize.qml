@@ -75,7 +75,7 @@ Scope {
             parts.push(qsTr("At a scale of %1 no window is %2. The nearest is %3, which it is now.")
                 .arg(Number(found.scale.toFixed(2))).arg(asked).arg(got));
         else
-            parts.push(qsTr("The window is %1 now.").arg(got));
+            parts.push((framed ? qsTr("The window is %1 with its frame now.") : qsTr("The content is %1 now.")).arg(got));
         return parts.concat(beyond(found) || []).join(" ");
     }
 
