@@ -729,6 +729,42 @@ func TestRecordsOfOthers(t *testing.T) {
 	same(t, "all is there", files(t, h), messy())
 }
 
+// A folder of a run that nothing sensible is known of does not shut the way back, and nothing in it is touched.
+func TestCutOffOfOthers(t *testing.T) {
+	for _, text := range []string{
+		"{}", "null", "", `{"items":[{"name":".."}]}`, `{"doing":"reset","items":[{"name":"settings.json"},{"name":"other"}]}`,
+	} {
+		h := person(t, messy())
+		folder := filepath.Join(h.aside(), "2099-01-01_000000")
+		lay(t, filepath.Join(folder, recordName), text)
+		lay(t, filepath.Join(folder, comingName, "settings.json"), "of others")
+		if code, said := do(t, h, "", "all", "--yes"); code != 0 {
+			t.Errorf("%q stops a reset: %s", text, said)
+		}
+		if code, said := do(t, h, "", "--undo", "--yes"); code != 0 {
+			t.Errorf("%q stops an undo: %s", text, said)
+		}
+		same(t, text, files(t, h), messy())
+		if left, _ := os.ReadFile(filepath.Join(folder, comingName, "settings.json")); string(left) != "of others" {
+			t.Errorf("%q: what is in the folder has changed", text)
+		}
+	}
+}
+
+// What is to come is in a folder of the run, and not where a link leads.
+func TestComingIsALink(t *testing.T) {
+	h := person(t, messy())
+	folder := filepath.Join(h.aside(), "2099-01-01_000000")
+	lay(t, filepath.Join(h.home, "Documents", "settings.json"), "of a program")
+	lay(t, filepath.Join(folder, recordName), `{"doing":"reset","items":[{"name":"settings.json","had":true}]}`)
+	lay(t, filepath.Join(folder, comingName), "->"+filepath.Join(h.home, "Documents"))
+	want := files(t, h)
+	do(t, h, "", "--undo", "--yes")
+	do(t, h, "", "look", "--yes")
+	do(t, h, "", "--undo", "--yes")
+	same(t, "with a link", files(t, h), want)
+}
+
 // Where an undo has taken things from is such a name as well.
 func TestCutOffRecordsOfOthers(t *testing.T) {
 	for _, of := range []string{"../../../../..", "/etc", "..", "", "2099-01-01_000000", "2098-01-01_000000"} {

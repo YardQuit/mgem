@@ -9,10 +9,19 @@ import (
 	"slices"
 )
 
+// cutRun returns what the record of a run says that has not come to its end, and whether it is one. A record without
+// items, or with a name that is none of ours, is not taken for one.
+func (h homes) cutRun(name string) (past, bool) {
+	one, known := h.read(name)
+	places := h.places()
+	return one, known && len(one.Items) > 0 && isFolder(filepath.Join(h.aside(), name, comingName)) &&
+		!slices.ContainsFunc(one.Items, func(i item) bool { _, ours := places[i.Name]; return !ours })
+}
+
 // cutOff returns the newest run that has not come to its end, if there is one.
 func (h homes) cutOff() (past, bool) {
 	for _, name := range h.folders() {
-		if one, known := h.read(name); known && there(filepath.Join(h.aside(), name, comingName)) {
+		if one, cut := h.cutRun(name); cut {
 			return one, true
 		}
 	}
@@ -27,11 +36,11 @@ func (h homes) mend() (bool, error) {
 	taken := false
 	for _, name := range h.folders() {
 		folder := filepath.Join(h.aside(), name)
-		if !there(filepath.Join(folder, comingName)) {
+		if !isFolder(filepath.Join(folder, comingName)) {
 			continue
 		}
-		one, known := h.read(name)
-		if !known {
+		one, cut := h.cutRun(name)
+		if !cut {
 			// Cut off before anything was moved, or not ours: only what is empty goes.
 			if os.Remove(filepath.Join(folder, comingName)) == nil {
 				os.Remove(filepath.Join(folder, recordName))
