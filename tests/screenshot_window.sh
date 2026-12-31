@@ -12,7 +12,8 @@
 #   screenshot_window.sh keys      Print and the other keys while the window is there and while it is away
 #   screenshot_window.sh edit      changing a picture that is not saved
 #   screenshot_window.sh last      the newest picture and the newest recording
-#   screenshot_window.sh full      a full memory, a full disk, no clipboard, and a folder that is closed or gone
+#   screenshot_window.sh full      a full memory, a full disk, and a folder that is closed or gone
+#   screenshot_window.sh clipboard one that fails or does not answer, and a window closed while it saves or copies
 #   screenshot_window.sh record    a recording from the window
 #   screenshot_window.sh menus     Edit picture in the window for pictures and in a file window
 set -uo pipefail
@@ -512,6 +513,11 @@ full)
     rmdir "$folder"; save
     check "one that is gone is made again" "$(count) $(stat -c %a "$folder")" "1 700"
     type -k Return; wait_for 0 opened
+    gone "in the end" ;;
+
+clipboard)
+    one
+    begin; take_screen; save; type -k Return; wait_for 0 opened
     mkdir /tmp/none; printf '#!/bin/sh\nexit 1\n' > /tmp/none/wl-copy; chmod +x /tmp/none/wl-copy
     PATH="/tmp/none:$PATH" mgem-screenshot 2> /dev/null & wait_for 1 opened; sleep 1
     take_screen; copy
