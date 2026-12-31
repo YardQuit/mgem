@@ -36,10 +36,12 @@ Scope {
     Connections {
         target: Hyprland
         function onRawEvent(event) {
-            // The setting may have been switched off, and in another mode a stack stands elsewhere.
-            if (event.name === "configreloaded" || event.name === "custom" && event.data === "mgem-modes")
-                kept.look();
-            else if (event.name === "custom" && event.data.split(" ")[0] === "mgem-kept-stacks") {
+            // The setting may have been switched off, and in another mode a stack stands elsewhere. Without a stack
+            // nothing is asked, as Hyprland's messages about mistakes in its settings go with any command from outside.
+            if (event.name === "configreloaded" || event.name === "custom" && event.data === "mgem-modes") {
+                if (Object.keys(kept.places).length > 0)
+                    kept.look();
+            } else if (event.name === "custom" && event.data.split(" ")[0] === "mgem-kept-stacks") {
                 first.left = 0;
                 kept.places = Rules.places(event.data);
             }
