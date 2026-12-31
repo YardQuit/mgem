@@ -110,6 +110,11 @@ while true; do
         say "Hyprland has refused the lock"
         finish 1
     fi
+    if [ "$code" -ge 20 ] && [ "$code" -lt 30 ]; then
+        # It has lost the keyboard. A new one gets it, but no new tries with a finger.
+        export MGEM_LOCK_FINGERS=$((code - 20))
+        continue
+    fi
     say "The lock screen has ended with $code"
     # Hyprland is gone after a logout. A single failure to answer is no proof of that.
     for _ in $(seq 10); do hyprctl -j version > /dev/null 2>&1 && break; sleep 0.5; done

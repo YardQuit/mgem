@@ -4,6 +4,8 @@
 // take it down. Hyprland keeps the session hidden and its input away from every program until
 // this one unlocks, also when it crashes. It ends with 10 when the password was right, with
 // 11 when Hyprland does not answer, and with 12 when it refuses the lock or takes it away.
+// From 20 on it wants a new one in its place, which is to know how many rounds of wrong
+// fingers there have been: 20 for none, 21 for one.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -59,6 +61,7 @@ ShellRoot {
     // An unlock before Hyprland has confirmed the lock is an error.
     FingerAuth {
         id: finger
+        lost: Number(Quickshell.env("MGEM_LOCK_FINGERS") ?? 0)
         wanted: lock.secure && !root.unlocking && config.values.fingerUnlock && fingers.stored.length > 0
         onSucceeded: root.fingerAt = Date.now()
     }
@@ -175,6 +178,12 @@ ShellRoot {
         repeat: true
         running: root.typed !== ""
         onTriggered: if (Date.now() - root.typedAt > 30000) root.typed = ""
+    }
+
+    // What was typed goes with this process, and the session stays hidden meanwhile.
+    KeyboardLoss {
+        free: lock.secure && !root.unlocking && root.fingerAt === 0 && (!auth.busy || auth.asking)
+        onTriggered: Qt.exit(20 + finger.used)
     }
 
     // Hyprland has the unlock, but says nothing more.

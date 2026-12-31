@@ -6,6 +6,7 @@
 #   lock.sh crash      what happens when the lock screen goes away
 #   lock.sh hangs      a lock screen that is in the way of the next
 #   lock.sh refused    odd passwords, and a crash in the middle of a check
+#   lock.sh keyboard   the last keyboard goes and comes back, as on the way to a text console
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click" and "type".
 set -uo pipefail
@@ -29,6 +30,16 @@ screens() { # how many lock screens run; with an argument, sends them a signal
     echo "$count"
 }
 answer() { type "$1" -k Return; sleep "$2"; }
+# The keyboard that "dev session" holds is the last one.
+unplug() {
+    local process
+    for process in /proc/[0-9]*; do
+        [ "$(cat "$process/comm" 2> /dev/null)" = wtype ] && kill "${process#/proc/}"
+    done
+    sleep 0.3
+}
+plug() { wtype -s 3600000 -k F24 & sleep "$1"; }
+keyboards() { hyprctl -j devices | jq '.keyboards | length'; }
 
 hyprctl eval "hl.dispatch(hl.dsp.exec_cmd('kitty --override allow_remote_control=no sh -c \"cat > /tmp/typed\"'))" > /dev/null
 sleep 1
@@ -105,5 +116,38 @@ refused)
     check "nor a crash in the middle of a check" "$(is_locked) $(screens)" "true 1"
     answer "open sesame" 1.5
     check "the right one still does" "$(is_locked)" false ;;
+keyboard)
+    type "open ses"
+    first="$(cat "$XDG_RUNTIME_DIR/mgem-lock.guard")"
+    top() { grim -t ppm -g "600,4 1x1" - 2> /dev/null | tail -c 3 | od -An -tx1 | tr -d ' '; }
+    (while [ ! -e /tmp/enough ]; do
+        top >> /tmp/seen; hyprctl -j locked >> /tmp/states
+    done) &
+    unplug
+    check "there is no keyboard" "$(keyboards) $(is_locked)" "0 true"
+    sleep 3
+    check "a new lock screen is there before the keyboard" \
+        "$([ "$(cat "$XDG_RUNTIME_DIR/mgem-lock.guard")" != "$first" ] && echo new) $(is_locked) $(screens)" "new true 1"
+    second="$(cat "$XDG_RUNTIME_DIR/mgem-lock.guard")"
+    sleep 2
+    check "and it stays while there is none" "$(cat "$XDG_RUNTIME_DIR/mgem-lock.guard")" "$second"
+    plug 1
+    answer "ame" 3
+    check "what was typed before counts no more" "$(is_locked)" true
+    touch /tmp/enough; sleep 0.3
+    check "it was locked all the time" "$(grep -c '"locked": *false' /tmp/states)" 0
+    answer "open sesame" 1.5
+    check "the password opens with the keyboard that came back" "$(is_locked)" false
+    # The menu bar is there now, in its own colour.
+    check "and nothing of the session was seen before" "$([ "$(wc -l < /tmp/seen)" -gt 20 ] && grep -c "$(top)" /tmp/seen)" 0
+    check "the window behind got nothing of it" "$(cat /tmp/typed)" ""
+    # As on the way to a text console and back at once, and locked while there is none.
+    mgem-lock wait; sleep 1
+    unplug; plug 0; sleep 3
+    answer "open sesame" 1.5
+    check "nor does a short moment without one matter" "$(is_locked)" false
+    unplug; mgem-lock wait; sleep 1; plug 1
+    answer "open sesame" 1.5
+    check "nor a lock that begins without one" "$(is_locked) $(cat /tmp/typed)" "false " ;;
 esac
 exit "$failed"

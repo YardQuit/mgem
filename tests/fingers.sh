@@ -8,6 +8,7 @@
 #   fingers.sh dark    a finger on a screen that is off
 #   fingers.sh late    a reader that does not answer when the screen is locked
 #   fingers.sh after   what is left when the lock screen ends
+#   fingers.sh kept    wrong fingers count on when the keyboard goes and comes back
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click" and "type".
 set -uo pipefail
@@ -107,6 +108,29 @@ if [ "$1" = late ]; then
 fi
 mgem-lock wait; sleep 1.5
 
+if [ "$1" = kept ]; then
+    # Takes the last keyboard away and brings it back, so that a new lock screen takes over.
+    replug() {
+        local process before; before="$(cat "$XDG_RUNTIME_DIR/mgem-lock.guard")"
+        for process in /proc/[0-9]*; do
+            [ "$(cat "$process/comm" 2> /dev/null)" = wtype ] && kill "${process#/proc/}"
+        done
+        sleep 0.3; wtype -s 3600000 -k F24 & sleep 3.5
+        check "a new lock screen takes over" "$([ "$(cat "$XDG_RUNTIME_DIR/mgem-lock.guard")" != "$before" ] && echo new) $(is_locked)" "new true"
+    }
+    for _ in 1 2 3; do reader "SCAN b"; done
+    sleep 2.5; replug
+    # One wrong finger is a whole round when it is cut short.
+    reader "SCAN b"; replug
+    reader "SCAN a"; sleep 1
+    check "after two rounds of wrong fingers none opens it" "$(is_locked)" true
+    type "open sesame" -k Return; sleep 1.5
+    check "but the password does" "$(is_locked)" false
+    mgem-lock wait; sleep 1.5; replug
+    reader "SCAN a"; sleep 1
+    check "without wrong ones a finger does after it too" "$(is_locked)" false
+    exit "$failed"
+fi
 if [ "$1" = lock ]; then
     grim /mgem/.project/tools/check/tmp-finger-lock.png 2> /dev/null
     reader "SCAN b"

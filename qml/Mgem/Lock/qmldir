@@ -2,3 +2,4 @@ module Mgem.Lock
 LockAuth 1.0 LockAuth.qml
 LockDialog 1.0 LockDialog.qml
 FingerAuth 1.0 FingerAuth.qml
+KeyboardLoss 1.0 KeyboardLoss.qml

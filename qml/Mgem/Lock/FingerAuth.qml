@@ -24,7 +24,9 @@ Scope {
 
     // PAM's check ends after three wrong fingers or half a minute. This many with a wrong one are allowed.
     readonly property int rounds: 2
+    /*! How many of the rounds are used up. A lock screen that takes over from another begins with that one's \l used. */
     property int lost: 0
+    readonly property int used: Math.min(rounds, lost + (wrong ? 1 : 0))
     readonly property bool given: lost >= rounds
     property bool wrong: false
     property int failures: 0
