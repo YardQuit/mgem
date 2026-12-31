@@ -11,7 +11,7 @@
 #   window_size.sh back       where a window goes back to, in each mode
 set -uo pipefail
 failed=0
-[ -e /run/.containerenv ] || { echo "This changes settings, so it runs only in the container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 export XDG_CURRENT_DESKTOP=MGEM:Hyprland
 saved=~/.config/mgem/settings.json
 

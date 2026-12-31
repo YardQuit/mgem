@@ -7,7 +7,8 @@
 # container that is thrown away, with the image of the session, after "helpers/build.sh dist/helpers":
 # "dev root /mgem/tests/portals.sh".
 set -uo pipefail
-[ -e /run/.containerenv ] && [ "$(id -u)" = 0 ] || { echo "This runs only as the root of a container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
+[ "$(id -u)" = 0 ] || { echo "This is for the root of a container." >&2; exit 2; }
 project="$(cd "$(dirname "$0")/.." && pwd)"
 part="$project/helpers/cmd/mgem-background-portal"
 program="$project/dist/helpers/mgem-background-portal"

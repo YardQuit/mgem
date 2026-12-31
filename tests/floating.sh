@@ -13,7 +13,7 @@
 #   floating.sh keys      the key, one's own use of it, and the View menu
 set -uo pipefail
 failed=0
-[ -e /run/.containerenv ] || { echo "This changes settings, so it runs only in the container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 export XDG_CURRENT_DESKTOP=MGEM:Hyprland
 state="${XDG_STATE_HOME:-$HOME/.local/state}/mgem"
 
