@@ -507,7 +507,7 @@ sight of your files. If the sandbox cannot be made, the picture is not shown.
 Print lets the screen stand still and takes a picture of a part of it. Draw the part with the mouse,
 or click a window to take that. With the keyboard, Tab goes from window to window, the arrows move
 the part and with Shift change its size, by ten pixels or with Ctrl by one, and Return takes it.
-Return alone takes the whole screen. Escape, the right button or Print once more leaves. Shift+Print
+Return alone takes the whole screen. Escape, the right button or Print once more leaves, and so does waiting for five minutes. Shift+Print
 takes the window in use and Super+Print the whole screen in use. The Shortcuts window changes these
 keys.
 
@@ -534,8 +534,8 @@ A part for Cut and Cover up can be made with the arrows too, as above. Ctrl+Z un
 again, `+`, `-`, `0` and `1` zoom, and Ctrl+S saves and copies. A picture in Screenshots is then
 replaced, so that the one with nothing covered is gone, and so are the small pictures of it that file
 windows keep. If the new one cannot be copied, the clipboard is emptied. A JPEG there becomes a PNG. Any
-other picture stays as it is, also one that a link in Screenshots leads to, and what you made of it is
-saved in Screenshots. What can be seen through in it becomes white. Copies that you have made or sent
+other picture stays as it is, and what you made of it is saved in Screenshots: one from elsewhere, also
+when a link in Screenshots leads to it, and one of a kind that can have more in it, such as a GIF. What can be seen through in it becomes white. Copies that you have made or sent
 yourself are not changed. A picture of more than 16000 pixels to a side cannot be changed here.
 
 There is no picture while the screen is locked, a password is asked for or the screens go off, and

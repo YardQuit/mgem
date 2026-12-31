@@ -6,6 +6,7 @@
 #   screenshot.sh choose    a part by mouse and keyboard, and leaving
 #   screenshot.sh still     the screen stands still, two presses at once, and a program that is killed
 #   screenshot.sh hangs     a program that hangs, a second press, and a script that is killed
+#   screenshot.sh again     a second press after the choice, and which program it ends
 #   screenshot.sh secret    a locked screen, a question for a password, and windows that are not to be seen
 #   screenshot.sh asking    the windows of other programs that ask for a password
 #   screenshot.sh facts     an answer of Hyprland from before the lock, and none at all
@@ -245,11 +246,42 @@ hangs)
     gone "of the killed one"
     mgem-screenshot part & choosing; type -k Return; wait_for 1 count
     check "and the next one is as ever" "$(count)" 1
-    # One of an hour ago is not cut off by its age, but five minutes of choosing are enough.
+    # Five minutes of choosing are enough.
+    sed 's/300 + MGEM_DELAY/3 + MGEM_DELAY/' "$(command -v mgem-screenshot)" > /tmp/short; chmod +x /tmp/short
+    /tmp/short part 2> /dev/null & choosing; sleep 6.5
+    check "there is an end to choosing" "$(capture) $(layer mgem-capture)" "0 0"
+    check "and that is told too" "$(told)" "No picture It took longer than five minutes." ;;
+again)
+    # As the key does it. A press while another one runs ends at once.
+    press() { timeout 2 mgem-screenshot part; }
+    one
+    mgem-screenshot part & choosing; sleep 2
+    type -k Return -k Print; sleep 3
+    check "a press right after the choice does not end it" "$(count) $(layer mgem-capture)" "1 0"
+    # As it is while the pixels of a large screen are written.
+    mgem-screenshot part & choosing; sleep 2
+    echo chosen > "$XDG_RUNTIME_DIR/mgem-capture/part"
+    press; sleep 1.5
+    check "nor before the pixels are there" "$(capture) $(layer mgem-capture)" "1 1"
+    rm "$XDG_RUNTIME_DIR/mgem-capture/part"
+    press; wait_for 0 capture; sleep 0.5
+    check "but before the choice it does" "$(capture) $(count)" "0 1"
+    # A clipboard that takes its time keeps the helper from being ready.
+    mkdir /tmp/slow; printf '#!/bin/sh\nsleep 3\nexec %s "$@"\n' "$(command -v wl-copy)" > /tmp/slow/wl-copy
+    chmod +x /tmp/slow/wl-copy
+    PATH="/tmp/slow:$PATH" mgem-screenshot screen & wait_for 2 count
+    press; code=$?
+    check "none begins before that one is saved and copied" "$code $(capture) $(count)" "0 0 2"
+    sleep 3
+    mgem-screenshot screen & wait_for 3 count
+    check "and then one does, whatever waits for a click" "$(count)" 3
     sleep 1
-    sed 's/((300 + MGEM_DELAY))/((3 + MGEM_DELAY))/' "$(command -v mgem-screenshot)" > /tmp/short; chmod +x /tmp/short
-    /tmp/short part 2> /dev/null & choosing; sleep 5.5
-    check "there is an end to choosing" "$(capture) $(layer mgem-capture)" "0 0" ;;
+    # What an earlier run may have left in the lock is the number of another program of MGEM by now.
+    mgem-screenshot & wait_for 1 opened
+    echo "$(processes apps/screenshot.qml) 1" > "$XDG_RUNTIME_DIR/mgem-capture.lock"
+    flock "$XDG_RUNTIME_DIR/mgem-capture.lock" sleep 4 & sleep 0.5
+    press; sleep 1.5
+    check "it ends no other program" "$(opened)" 1 ;;
 secret)
     # None of these is to have anything to show, which would wait for an answer.
     try_all() { for way in screen part window; do timeout 6 mgem-screenshot "$way"; done; sleep 1.5; }
@@ -342,7 +374,9 @@ Q
     check "and that is told" "$(told)" "No picture Hyprland does not say whether there may be one."
     printf '#!/bin/sh\nexec sleep 60\n' > /tmp/slow/hyprctl
     PATH="/tmp/slow:$PATH" mgem-screenshot screen
-    check "nor when it does not come" "$(count)" 0 ;;
+    check "nor when it does not come" "$(count)" 0
+    mgem-screenshot screen & wait_for 1 count
+    check "what still hangs then is not in the way" "$(count)" 1 ;;
 wait)
     one
     mgem-screenshot screen --delay 2 & sleep 1
@@ -482,6 +516,7 @@ replaced)
     # Covers the yellow box and saves.
     cover() { edit "$1"; type u; draw 190 90 270 130; type -M ctrl s -m ctrl; sleep 2; }
     leave() { type -k Escape; wait_for 0 opened; }
+    leave_saving() { type -k Escape; sleep 0.8; type -k Return; wait_for 0 opened; }
     cache=~/.cache/thumbnails; mkdir -p "$cache/large" "$cache/normal" ~/.cache/mgem/pictures
     small() { # small URI: where other programs keep the small picture of it
         printf '%s' "$1" | md5sum | cut -d' ' -f1
@@ -506,6 +541,28 @@ replaced)
     check "and the new one is beside the others" "$(count) $(colour "$(newest)" 230 110)" "$((had + 1)) 000000"
     type u; draw 20 20 60 60; type -M ctrl s -m ctrl; sleep 2
     check "saved again it is the same one" "$(count) $(colour "$(newest)" 30 30)" "$((had + 1)) 000000"
+    leave
+    # A TIFF can have more pages than the one that is seen here, so it stays.
+    picture /tmp/page.png
+    python3 -I -c 'import gi, sys
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+GdkPixbuf.Pixbuf.new_from_file("/tmp/page.png").savev(sys.argv[1], "tiff", [], [])' "$folder/pages.tiff"
+    before="$(sha256sum < "$folder/pages.tiff")"
+    cover "$folder/pages.tiff"
+    check "one of another kind stays beside the new one" "$(sha256sum < "$folder/pages.tiff") $(
+        colour "$folder/pages.png" 230 110)" "$before 000000"
+    type u; draw 20 20 60 60; leave_saving
+    check "saved again, there is nothing to say of it" "$(opened)" 0
+    picture "$folder/going.png"; had="$(count)"
+    edit "$folder/going.png"; rm "$folder/going.png"
+    type u; draw 190 90 270 130; type -M ctrl s -m ctrl; sleep 2
+    check "one that has gone meanwhile is saved as a new one" "$(count) $(colour "$(newest)" 230 110)" "$had 000000"
+    leave
+    # The trash has files without a path.
+    picture ~/thrown.png; gio trash ~/thrown.png; had="$(count)"
+    cover "$(gio list -u trash:/// | head -1)"
+    check "so is one in the trash" "$(count) $(colour "$(newest)" 230 110)" "$((had + 1)) 000000"
     leave
     rm -r "$folder"; mkdir ~/real; ln -s ~/real "$folder"; picture ~/real/two.png
     cover "$folder/two.png"; leave
@@ -567,6 +624,14 @@ other)
     check "what a killed one has left goes with the next, that of one in use stays" \
         "$left $(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'mgem-screenshot.*' | wc -l)" "2 2"
     kill ${script#* } $!; wait_for 0 opened
+    # One that is slow to take its lock, while another starts.
+    mkdir /tmp/slow
+    printf '#!/bin/sh\n[ "$*" != 8 ] || sleep 2\nexec %s "$@"\n' "$(command -v flock)" > /tmp/slow/flock
+    chmod +x /tmp/slow/flock
+    PATH="/tmp/slow:$PATH" mgem-screenshot & script=$!; sleep 1; mgem-screenshot & wait_for 2 opened
+    check "a start leaves the folder of another alone" \
+        "$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'mgem-screenshot.*' | wc -l)" 2
+    kill "$script" $!; wait_for 0 opened
     echo nothing > /tmp/broken.png
     mgem-screenshot /tmp/broken.png & wait_for 1 opened; sleep 2
     type u; type -k Right -k Return -M ctrl s -m ctrl; sleep 1
