@@ -28,15 +28,18 @@ Scope {
 
     // What is being asked for while Hyprland looks at the workspace, or null.
     property var asked: null
+    /*! Whether a layout is still being put to use, for up to five seconds. */
+    readonly property bool busy: asked !== null
 
     /*!
         Has a workspace, by its name, use the layout with this name, or none with an empty one. The answer is \l done.
+        While this is \l busy nothing is done.
     */
     function use(name: string, workspace: string) {
         const layout = StripLayouts.named(settings.values, name);
-        if (asked) {
-            done(qsTr("A layout is being put to use already."), false, []);
-        } else if (layout && modes.running && StripLayouts.starts(layout)) {
+        if (busy)
+            return;
+        if (layout && modes.running && StripLayouts.starts(layout)) {
             asked = { layout: layout, workspace: workspace,
                 key: Date.now().toString(36) + Math.random().toString(36).slice(2) };
             ready();
@@ -62,6 +65,19 @@ Scope {
                 wanted().map(one => one.known && { key: one.key, classes: programs.classesOf(one.id) }));
     }
 
+    // The list of programs may never be read, nor Hyprland answer.
+    function giveUp() {
+        asked = null;
+        done(qsTr("The layout could not be put to use, as Hyprland or the list of programs does not answer."),
+            false, []);
+    }
+
+    Timer {
+        interval: 5000
+        running: putting.busy
+        onTriggered: putting.giveUp()
+    }
+
     Connections {
         target: putting.programs
         function onLoadedChanged() {
@@ -71,12 +87,16 @@ Scope {
 
     Connections {
         target: putting.strips
-        function onReadied(workspace: string, free: bool) {
+        function onReadied(workspace: string, free: string) {
             if (!putting.asked)
                 return;
+            if (free !== "true" && free !== "false") {
+                putting.giveUp();
+                return;
+            }
             const { layout } = putting.asked, all = putting.wanted();
             putting.asked = null;
-            if (!free) {
+            if (free === "false") {
                 putting.done(putting.put(layout.name, workspace), false, []);
                 return;
             }

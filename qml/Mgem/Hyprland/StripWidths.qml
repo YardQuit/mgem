@@ -18,8 +18,11 @@ Scope {
         the \a classes of the windows that have them.
     */
     signal told(workspace: string, widths: var, classes: var)
-    /*! What \l ready was asked for: whether the \a workspace is free, so that the programs are to be started. */
-    signal readied(workspace: string, free: bool)
+    /*!
+        What \l ready was asked for: "true" if the \a workspace is free, so that the programs are to be started, "false"
+        if not, and anything else where Hyprland did not say.
+    */
+    signal readied(workspace: string, free: string)
 
     /*! Returns why a layout's widths cannot be given to any window, or an empty text. */
     function lacking(): string {
@@ -57,7 +60,7 @@ Scope {
     */
     function ready(workspace: string, layout: var, programs: var) {
         asking.workspace = workspace;
-        asking.command = ["hyprctl", "repl", Config.filled(workspace, layout, programs)];
+        asking.command = ["timeout", "3", "hyprctl", "repl", Config.filled(workspace, layout, programs)];
         asking.running = true;
     }
 
@@ -65,7 +68,7 @@ Scope {
         id: asking
         property string workspace
         stdout: StdioCollector { id: answer }
-        onExited: strip.readied(workspace, answer.text.trim() === "true")
+        onExited: strip.readied(workspace, answer.text.trim())
     }
 
     Process {

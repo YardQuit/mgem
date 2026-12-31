@@ -406,6 +406,9 @@ ShellRoot {
         }
 
         function change(name: string): string {
+            // The answer to another who asks is still to come.
+            if (layoutUse.busy)
+                return "A layout is being put to use already.";
             outcome = "";
             layoutUse.use(name, workspaceModes.workspace);
             return got();

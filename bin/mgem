@@ -118,11 +118,13 @@ tell() {
 # Puts a layout to use, or none, and waits until it is known whether that was done.
 use_layout() {
     answer=$(ask layout "$@") || exit 1
-    for _ in $(seq 30); do
+    # mgem-shell gives up after five seconds.
+    for _ in $(seq 60); do
         [ "$answer" = waiting ] || break
         sleep 0.1
         answer=$(ask layout got) || exit 1
     done
+    [ "$answer" != waiting ] || fail "it is not known whether the layout was put to use, as mgem-shell does not say"
     [ "$answer" = ok ] || fail "$answer"
 }
 
