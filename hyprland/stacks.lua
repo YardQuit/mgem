@@ -91,6 +91,13 @@ local function dissolve(window)
     end
 end
 
+-- Takes a window out of its stack. In a strip it still has the tags for the width and height of
+-- that, which Hyprland does not give it.
+local function take_out(group, window)
+    group:remove(window)
+    mgem.unmark(window)
+end
+
 -- To be called with one of a stack when others have gone from it. One that is left alone is a window again, unless
 -- stacks stay.
 local function others_gone(window)
@@ -155,16 +162,22 @@ local function leave(window, side)
     if group.current_index == 1 then hl.dispatch(hl.dsp.group.move_window({ forward = true, window = window })) end
     -- Hyprland puts a window that is laid out beside the one in use.
     focus(rest)
+    mgem.rows.hand_over(window.workspace.name, { window.address }, rest.address)
     if window.floating then
         local place = windows.place(window)
-        group:remove(window)
+        take_out(group, window)
         put_beside(window, place, side)
     else
         local strip = window.layout and window.layout.column
         if not strip then hl.dispatch(hl.dsp.layout("preselect " .. side:sub(1, 1))) end
-        group:remove(window)
-        -- In a strip that is always the right side.
-        if strip and side == "left" then hl.dispatch(hl.dsp.window.swap({ target = rest, window = window })) end
+        take_out(group, window)
+        -- In a strip that is always the right side. The whole column goes, as others can stand above or below the
+        -- stack.
+        if strip and side == "left" then
+            focus(window)
+            hl.dispatch(hl.dsp.layout("swapcol l"))
+        end
+        if strip then mgem.rows.leave(window.workspace.name, window, side == "down") end
     end
     others_gone(rest)
     focus(window)
@@ -180,7 +193,7 @@ local function take_apart(window)
         local place = windows.place(window)
         for _, one in ipairs(members) do
             if one ~= window then
-                group:remove(one)
+                take_out(group, one)
                 windows.put(one, place)
                 raise(one)
                 place = step(one, place)
@@ -191,7 +204,10 @@ local function take_apart(window)
         raise(window)
     else
         focus(members[1])
-        for index = #members, 2, -1 do group:remove(members[index]) end
+        local addresses = {}
+        for index, one in ipairs(members) do addresses[index] = one.address end
+        mgem.rows.hand_over(window.workspace.name, addresses, members[1].address)
+        for index = #members, 2, -1 do take_out(group, members[index]) end
         dissolve(members[1])
     end
     focus(window)
@@ -249,6 +265,7 @@ end
 --- Has a workspace, by its name, no longer remember a stack. Returns whether it did.
 function stacks.let_go(name)
     if not remembered[name] then return false end
+    mgem.rows.hand_over(name, { mgem.rows.STACK }, nil)
     remember(name, nil)
     return true
 end
@@ -265,6 +282,7 @@ local function last_closes(window)
         table.insert(tags, windows.place_tag(window))
     else
         closed_up = floating.leaves(window)
+        mgem.rows.hand_over(name, { window.address }, mgem.rows.STACK)
         -- That which it had on a desktop.
         for _, tag in ipairs(window.tags or {}) do
             if windows.place_in({ tag }) then table.insert(tags, tag) end
@@ -305,7 +323,10 @@ local function begin_again(window)
     local tags = remembered[name]
     if not tags or not can_stack(window) then return end
     if not in_use(name) then
-        if not waiting[name] or not waiting[name].mapped then waiting[name] = window end
+        if not waiting[name] or not waiting[name].mapped then
+            waiting[name] = window
+            mgem.rows.hand_over(name, { mgem.rows.STACK }, window.address)
+        end
         return
     end
     -- It would lose the screen. The next window begins the stack.
@@ -314,6 +335,7 @@ local function begin_again(window)
     make(window)
     -- A rule with "deny" keeps it out of stacks. One with "barred" is only about those that have windows.
     if not window.group or window.group.denied then return dissolve(window) end
+    mgem.rows.hand_over(name, { mgem.rows.STACK }, window.address)
     stacks.let_go(name)
     for _, tag in ipairs(tags) do windows.tag(window, tag) end
     if floating.wanted(window) then mgem.float(window, true) end
@@ -322,6 +344,8 @@ local function begin_again(window)
         local place = place_on(window.workspace, tags)
         if place then windows.put(window, place) end
     else
+        -- One that has waited stands in its row, and goes back there.
+        mgem.rows.away(name, window)
         mgem.switching.passing(function()
             hl.dispatch(hl.dsp.window.float({ action = "enable", window = window }))
             floating.returns(window, name, function()
@@ -405,6 +429,12 @@ local function close(window)
     end
     local address = front.address
     kept[address] = used
+    for _, one in ipairs(members) do
+        if one ~= window and one.mapped then
+            mgem.rows.hand_over(window.workspace.name, { window.address }, one.address)
+            break
+        end
+    end
     -- The window leaves its stack right after this event.
     hl.timer(function()
         kept[address] = nil

@@ -1,8 +1,11 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 --
 -- The programs that a layout has started, until their windows are there: which workspace each belongs on, which place
--- in the strip, and whether it may have the keyboard. modes.lua begins this for a workspace without windows and asks
--- for the order when it lays out the strip there.
+-- in the strip, and whether it may have the keyboard. modes.lua begins this for a workspace without windows, and
+-- strip.lua asks for the order when it lays out the strip there.
+--
+-- A layout has columns, and a column has one or several windows above each other. Each of those is a place here. They
+-- are counted from the top of the first column to the bottom of the last.
 --
 -- A program is known by the variable MGEM_PLACE that mgem-shell has started it with, which its processes inherit. One
 -- that hands over to a process from before, or hides its variables, is known by its class, and from then on by its
@@ -11,6 +14,7 @@
 -- Nothing here moves the keyboard. A window opens with it or without, and whoever has it keeps it. See may_have_it.
 
 local windows = dofile("/usr/share/mgem/hypr/windows.lua")
+local files = dofile("/usr/share/mgem/hypr/kept.lua")
 
 local places = {}
 
@@ -23,10 +27,10 @@ local TOGETHER = 3
 -- `awaited` lists the programs, those that were started first in front. Each has its `key`, its `classes`, its `home`,
 --   which is the name of a workspace, when it was `born`, `till` when it is waited for, when it `came`, the `pid` of the
 --   process that has shown its last window, and its `place` in the strip for as long as places are kept there.
--- `held` has the places that are kept, by the name of the workspace: the `widths` of the layout, the `programs`, which
---   are the places that had one, whether the workspace has `used` the layout yet, whether a window was `given` the
---   keyboard, and whether the windows are `loose`, which means not in their order yet. The place of a window is in a
---   tag.
+-- `held` has the places that are kept, by the name of the workspace: the `sign` of the layout, as places.sign returns
+--   it, the `columns` and the `rows`, which are where each place is, the `programs`, which are the places that had one,
+--   whether the workspace has `used` the layout yet, whether a window was `given` the keyboard, and whether the windows
+--   are `loose`, which means not in their order yet. The place of a window is in a tag.
 -- `touched` is when the person last went to a window or to the desktop.
 local state = { awaited = {}, held = {}, touched = 0 }
 local path = (os.getenv("XDG_RUNTIME_DIR") or "") .. "/mgem-places.lua"
@@ -54,19 +58,8 @@ local function now()
     return tonumber((line_of("/proc/uptime") or ""):match("^[%d.]+")) or 0
 end
 
--- Returns a value as Lua reads it.
-local function written(value)
-    if type(value) ~= "table" then return type(value) == "string" and string.format("%q", value) or tostring(value) end
-    local parts = {}
-    for key, one in pairs(value) do parts[#parts + 1] = "[" .. written(key) .. "] = " .. written(one) end
-    return "{ " .. table.concat(parts, ", ") .. " }"
-end
-
 local function save()
-    local file = io.open(path, "w")
-    if not file then return end
-    file:write("return ", written(state), "\n")
-    file:close()
+    files.write(path, state)
 end
 
 -- Whether a value is a table whose entries all pass a test.
@@ -90,7 +83,8 @@ local function is_state(kept)
                 and is_number(one.pid or 0) and is_number(one.place or 0)
         end)
         and all(kept.held, function(hold, name)
-            return is_text(name) and type(hold) == "table" and all(hold.widths, is_number)
+            return is_text(name) and type(hold) == "table" and is_text(hold.sign)
+                and all(hold.columns, is_number) and all(hold.rows, is_number)
                 and all(hold.programs, function(_, place) return is_number(place) end)
         end)
 end
@@ -215,9 +209,19 @@ end
 -- did not come is let go, and takes no other window.
 local function free_place(name)
     local hold = state.held[name]
-    for place = 1, hold and #hold.widths or 0 do
+    for place = 1, hold and #hold.columns or 0 do
         if not hold.programs[place] and not tagged("spot", name, place) then return place end
     end
+end
+
+--- Returns a text that is the same for layouts with the same widths and heights. A layout has `widths`, a list, and
+--- `rows`, the heights from top to bottom for each column that has several windows, by its number.
+function places.sign(layout)
+    local parts = {}
+    for column, width in ipairs(layout.widths) do
+        parts[column] = width .. (layout.rows[column] and ":" .. table.concat(layout.rows[column], "/") or "")
+    end
+    return table.concat(parts, " ")
 end
 
 -- Whether two lists have the same in the same order.
@@ -230,7 +234,7 @@ end
 function places.waits(name, wish)
     expire()
     local hold, count = state.held[name], 0
-    if not hold or not same(hold.widths, wish.widths) then return false end
+    if not hold or hold.sign ~= places.sign(wish) then return false end
     for _, one in ipairs(state.awaited) do
         if one.home == name and one.place then
             local wanted = wish.programs[one.place]
@@ -238,7 +242,9 @@ function places.waits(name, wish)
             count = count + 1
         end
     end
-    for _ in pairs(wish.programs) do count = count - 1 end
+    for place in pairs(wish.programs) do
+        if place <= #hold.columns then count = count - 1 end
+    end
     return count == 0
 end
 
@@ -256,15 +262,25 @@ function places.drop(name)
     save()
 end
 
---- Keeps the places on a workspace for the programs that are about to be started. `wish` has the `widths` of the layout
---- and the `programs` by their places, each with its `key` and its `classes`.
+--- Keeps the places on a workspace for the programs that are about to be started. `wish` has the `widths` and the
+--- `rows` of the layout, as places.sign has them, and the `programs` by their places, each with its `key` and its
+--- `classes`. One beyond the last place comes to the workspace and has no place there.
 function places.begin(name, wish)
     places.drop(name)
     expire()
     local time, programs = now(), {}
+    local hold = { sign = places.sign(wish), columns = {}, rows = {}, programs = programs, used = false,
+        given = false, loose = false }
+    for column = 1, #wish.widths do
+        for row = 1, wish.rows[column] and #wish.rows[column] or 1 do
+            table.insert(hold.columns, column)
+            table.insert(hold.rows, row)
+        end
+    end
     for place, program in pairs(wish.programs) do
         programs[place] = true
-        table.insert(state.awaited, { key = program.key, classes = program.classes, home = name, place = place,
+        table.insert(state.awaited, { key = program.key, classes = program.classes, home = name,
+            place = place <= #hold.columns and place or nil,
             born = time, till = time + LIMIT })
     end
     -- The same program in two places fills the first one first.
@@ -272,7 +288,7 @@ function places.begin(name, wish)
         if one.born ~= other.born then return one.born < other.born end
         return (one.place or 0) < (other.place or 0)
     end)
-    state.held[name] = { widths = wish.widths, programs = programs, used = false, given = false, loose = false }
+    state.held[name] = hold
     save()
 end
 
@@ -375,16 +391,16 @@ local function renew(name)
     end
 end
 
--- Returns the place of each column, or nil where one has two.
+-- Returns the place of each window in some columns that has one, by its address, or nil where a stack has two.
 local function places_in(columns, name)
     local found = {}
-    for index, column in ipairs(columns) do
-        found[index] = false
+    for _, column in ipairs(columns) do
         for _, window in ipairs(column) do
             for _, one in ipairs(windows.together(window)) do
                 local place = place_of(one, name)
-                if place and found[index] and found[index] ~= place then return nil end
-                found[index] = place or found[index]
+                local before = found[window.address]
+                if place and before and before ~= place then return nil end
+                found[window.address] = place or before
             end
         end
     end
@@ -395,69 +411,113 @@ end
 local function is_over(name, hold)
     if is_waiting(name) then return false end
     local count = 0
-    for place = 1, #hold.widths do
+    for place = 1, #hold.columns do
         if tagged("spot", name, place) then count = count + 1 end
     end
-    return count == 0 or count == #hold.widths
+    return count == 0 or count == #hold.columns
 end
 
---- Brings the columns of the strip on a workspace in the order of their places, those without one last. `widths` are
---- those of the layout that the workspace has, or nil. `moved` is called with each window that has changed its column.
---- Once the person has given them another order, or the workspace another layout, no places are kept there.
-function places.arrange(name, columns, widths, moved)
-    local hold = state.held[name]
-    if not hold then return end
-    expire()
-    -- The layout is put to use a moment after this began.
-    local fits = widths ~= nil and same(widths, hold.widths)
-    if hold.used and not fits then return places.drop(name) end
-    hold.used = hold.used or fits
-    if columns[1] and columns[1][1].workspace.has_fullscreen then return end
-    renew(name)
-    local found = places_in(columns, name)
-    if not found then return places.drop(name) end
-    local fronts = {}
-    for index, column in ipairs(columns) do
-        fronts[index] = { window = column[1], place = found[index] or math.huge }
+-- Whether columns stand in the order of their places, and none has windows of two columns of the layout or those of
+-- one in another order. Windows without a place can be anywhere.
+local function in_order(columns, found, hold)
+    local last, last_place = 0, 0
+    for _, column in ipairs(columns) do
+        local own
+        for _, window in ipairs(column) do
+            local place = found[window.address]
+            if place then
+                if place <= last_place or own and hold.columns[place] ~= own then return false end
+                own, last_place = hold.columns[place], place
+            end
+        end
+        -- Two columns for one of the layout.
+        if own == last then return false end
+        last = own or last
     end
-    for index = 2, #fronts do
-        for at = index, 2, -1 do
-            local one, other = fronts[at], fronts[at - 1]
-            if one.place >= other.place or other.place == math.huge and not hold.loose then break end
-            -- The person has moved a window past another.
-            if not hold.loose then return places.drop(name) end
-            hl.dispatch(hl.dsp.window.swap({ target = other.window, window = one.window }))
-            fronts[at], fronts[at - 1] = other, one
-            moved(one.window)
-            moved(other.window)
+    return true
+end
+
+-- Returns the columns with each window at its place. Those without one stay under the window that they stand under, or
+-- come last.
+local function ordered(columns, found, hold)
+    local rows, after = {}, {}
+    for _, column in ipairs(columns) do
+        local place
+        for _, window in ipairs(column) do place = place or found[window.address] end
+        if not place then table.insert(after, column) end
+        for index, window in ipairs(place and column or {}) do
+            place = found[window.address] or place
+            table.insert(rows, { window = window, place = place, own = found[window.address] ~= nil, index = index })
         end
     end
-    hold.loose = false
-    if is_over(name, hold) then places.drop(name) else save() end
+    table.sort(rows, function(one, other)
+        if one.place ~= other.place then return one.place < other.place end
+        if one.own ~= other.own then return one.own end
+        return one.index < other.index
+    end)
+    local sorted, last = {}, nil
+    for _, row in ipairs(rows) do
+        if hold.columns[row.place] ~= last then table.insert(sorted, {}) end
+        last = hold.columns[row.place]
+        table.insert(sorted[#sorted], row.window)
+    end
+    return table.move(after, 1, #after, #sorted + 1, sorted)
 end
 
---- Returns the place in the layout for each column of the strip on a workspace, or nil where none are kept. A column
---- without one has the width of the first place that has no window yet, and then of the first ones again. `count` is
---- how many places the layout has now.
-function places.of(name, columns, count)
-    local hold = state.held[name]
-    local found = hold and #hold.widths == count and places_in(columns, name)
-    if not found then return nil end
-    local rest, used = {}, {}
-    for _, place in ipairs(found) do
-        if place then used[place] = true end
+-- Says of each column which one of the layout it is, as `column`, and of one whose windows all have a place which rows
+-- these are, as `rows`. A column without a place is the first one that has no window yet, and then the first ones
+-- again.
+local function name_columns(columns, found, hold)
+    local count, used, rest = hold.columns[#hold.columns], {}, {}
+    for _, column in ipairs(columns) do
+        local rows = {}
+        for _, window in ipairs(column) do
+            local place = found[window.address]
+            if place then
+                column.column = hold.columns[place]
+                used[column.column] = true
+                table.insert(rows, hold.rows[place])
+            end
+        end
+        column.rows = #rows == #column and rows or nil
     end
-    for place = 1, count do
-        if not used[place] then rest[#rest + 1] = place end
+    for column = 1, count do
+        if not used[column] then table.insert(rest, column) end
     end
     local extra = 0
-    for index, place in ipairs(found) do
-        if not place then
+    for _, column in ipairs(columns) do
+        if not column.column then
             extra = extra + 1
-            found[index] = rest[extra] or (extra - #rest - 1) % count + 1
+            column.column = rest[extra] or (extra - #rest - 1) % count + 1
         end
     end
-    return found
+end
+
+--- Returns the columns of the strip on a workspace, each a list of windows from top to bottom, as the places want them,
+--- or nil where none are kept. Each says with `column` which one of the layout it is, and with `rows`, where all its
+--- windows have a place, which row each window is. `layout` is the one that the workspace has, as places.sign has it,
+--- or nil. `back` says that a window has just come back, such as from the full screen, and can stand anywhere. Once the
+--- person has given the windows another order, or the workspace another layout, no places are kept there.
+function places.arrange(name, columns, layout, back)
+    local hold = state.held[name]
+    if not hold then return nil end
+    expire()
+    -- The layout is put to use a moment after this began.
+    local fits = layout ~= nil and places.sign(layout) == hold.sign
+    if hold.used and not fits then return places.drop(name) end
+    hold.used = hold.used or fits
+    renew(name)
+    local found = places_in(columns, name)
+    local loose = hold.loose or back
+    if not found or not loose and not in_order(columns, found, hold) then return places.drop(name) end
+    -- Tables of its own, as they are written in.
+    local wish = {}
+    for index, column in ipairs(columns) do wish[index] = table.move(column, 1, #column, 1, {}) end
+    if loose then wish = ordered(wish, found, hold) end
+    name_columns(wish, found, hold)
+    hold.loose = false
+    if is_over(name, hold) then places.drop(name) else save() end
+    return wish
 end
 
 --- Lets windows have the keyboard from now on that were kept from it as they opened. To be called when all have been
@@ -474,8 +534,8 @@ end
 --- Reads what was kept before a reload.
 function places.start()
     if line_of(path) then
-        local fine, kept = pcall(dofile, path)
-        if fine and is_state(kept) then
+        local kept = files.read(path)
+        if is_state(kept) then
             state = kept
         else
             -- Hyprland's own log, where print writes, is off as a rule.

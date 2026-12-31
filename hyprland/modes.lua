@@ -16,6 +16,15 @@ local has_tag, tag = windows.has_tag, windows.tag
 
 local modes = {}
 
+--- What rows.lua has, for stacks.lua.
+modes.rows = strip.rows
+
+--- Notes how the windows on a workspace stand, by its name, before one of them goes.
+modes.note = strip.note
+
+--- Lets a window that has got a place of its own be given a width and a height anew where it stands in a strip.
+function modes.unmark(window) strip.mark(window, nil) end
+
 -- The numbered workspaces have a mode of their own. Any other is a grid.
 local last = 9
 local usual = { ["1"] = "desktop", ["2"] = "strip", ["3"] = "grid" }
@@ -26,8 +35,8 @@ local usual = { ["1"] = "desktop", ["2"] = "strip", ["3"] = "grid" }
 local layouts = { desktop = "scrolling", strip = "scrolling", grid = "dwindle" }
 
 local chosen, path, look = {}, nil, nil
--- Whether the windows of a strip can be given widths one by one, as the file last said.
-local widths_set = true
+-- Whether the windows of a strip can be given widths one by one, and be put above each other, as the file last said.
+local widths_set, rows_set = true, true
 
 -- How much of the frame mgem-frame draws in each mode, as WindowMode.qml has it for MGEM's
 -- own windows.
@@ -41,25 +50,26 @@ local function load()
     local file = io.open(path, "r")
     if not file then return end
     local text = file:read("a")
-    widths_set = not text:find('"widths"%s*:%s*false')
+    widths_set, rows_set = not text:find('"widths"%s*:%s*false'), not text:find('"rows"%s*:%s*false')
     for name, mode in text:gmatch('"(%d+)"%s*:%s*"(%a+)"') do
         if chosen[name] and layouts[mode] then chosen[name] = mode end
     end
     file:close()
 end
 
--- The modes, and whether the windows of a strip can be given widths one by one, which MGEM's programs say when they
--- cannot. Written beside the file and moved over it, so that nobody reads half of it.
+-- The modes, and whether the windows of a strip can be given widths one by one and be put above each other, which
+-- MGEM's programs say when they cannot. Written beside the file and moved over it, so that nobody reads half of it.
 local function save()
     -- "Hyprland --verify-config" runs this as well, without screens or plugins, and is to leave what was found.
-    if #hl.get_monitors() > 0 then widths_set = strip.sets_widths() end
+    if #hl.get_monitors() > 0 then widths_set, rows_set = strip.sets_widths(), strip.sets_rows() end
     local rows = {}
     for workspace = 1, last do
         rows[workspace] = string.format('    "%d": "%s"', workspace, chosen[tostring(workspace)])
     end
     local file = io.open(path .. ".new", "w")
     if not file then return end
-    file:write("{\n", table.concat(rows, ",\n"), string.format(',\n    "widths": %s\n}\n', widths_set))
+    file:write("{\n", table.concat(rows, ",\n"),
+        string.format(',\n    "widths": %s,\n    "rows": %s\n}\n', widths_set, rows_set))
     file:close()
     os.rename(path .. ".new", path)
 end
@@ -205,6 +215,7 @@ end
 function modes.set(mode, workspace)
     local name = tostring(workspace or hl.get_active_workspace().name)
     if not layouts[mode] or not chosen[name] or chosen[name] == mode then return end
+    if chosen[name] == "strip" then strip.rows.away(name) end
     chosen[name] = mode
     places.drop(name)
     save()
@@ -232,6 +243,7 @@ end
 --- started.
 function modes.fill(workspace, wish)
     local name = tostring(workspace)
+    wish = strip.possible(wish)
     local free = chosen[name] ~= nil and not places.waits(name, wish) and is_free(name)
     if free then
         mgem.stacks.let_go(name)
@@ -247,7 +259,7 @@ modes.desktop_clicked = places.touch
 --- Gives the windows in the strip on a workspace, by default the one in use, the widths of its layout again, or
 --- without a layout the same width.
 function modes.share(workspace)
-    strip.lay(tostring(workspace or hl.get_active_workspace().name), true)
+    strip.follow(tostring(workspace or hl.get_active_workspace().name), true)
 end
 
 --- Has the windows of a program, by their class, float in every mode from the start.
@@ -361,6 +373,12 @@ function modes.start(file, values)
             strip.mark(window, { part = 1, whole = strip.count_for(window.monitor.name) })
         end
         places.open(window)
+        -- At once, so that it is not seen anywhere else and its program is told of one size only.
+        -- One that begins a stack again comes to the row of that, which stacks.lua does right after this.
+        if window.workspace and not window.floating and strip.sets_rows()
+            and not strip.rows.awaits(window.workspace.name) then
+            strip.follow(window.workspace.name)
+        end
         soon()
     end)
     hl.on("window.active", places.use)
@@ -383,6 +401,7 @@ function modes.start(file, values)
     end
     -- One that filled its screen goes back to its place only now.
     hl.on("window.fullscreen", function(window)
+        if window.workspace and (window.fullscreen or 0) > 0 then strip.rows.away(window.workspace.name, window) end
         hl.timer(function() if window.mapped and window.group then windows.bring_back(window) end end,
             { timeout = 1, type = "oneshot" })
         soon()
@@ -400,7 +419,7 @@ function modes.start(file, values)
             settle(window)
             -- It has the width that it opened with, which may be another screen's.
             strip.mark(window, nil)
-            if window.workspace and windows.in_front(window) then strip.lay(window.workspace.name, false, window) end
+            if window.workspace and windows.in_front(window) then strip.follow(window.workspace.name, false, window) end
             modes.follow()
         end, { timeout = 1, type = "oneshot" })
     end)

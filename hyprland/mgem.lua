@@ -19,6 +19,7 @@ local look = {
     corners = 9, gap = 10, shadow = 22,
     strip_titles = true, grid_titles = true, active_frame = true, frame_width = 3,
     strip_windows = 2, strip_screens = {}, strip_layouts = {}, -- the widths of a layout, by the name of the workspace
+    strip_rows = {}, -- the heights in its places with several windows, by that name and the number of the place
     stacks_stay = false, click_focus = true, dim_others = 0,
     pointer_speed = 0, pointer_acceleration = true, left_handed = false,
     hide_pointer = 0, hide_pointer_typing = false, mouse_natural = false,
@@ -51,6 +52,13 @@ if found and type(saved) == "table" then
     if not all_are("table", look.pointers) then look.pointers = {} end
     for name, widths in pairs(look.strip_layouts) do
         if type(widths) ~= "table" or #widths == 0 or not all_are("number", widths) then look.strip_layouts[name] = nil end
+    end
+    for name, places in pairs(look.strip_rows) do
+        local fine = type(places) == "table"
+        for _, heights in pairs(fine and places or {}) do
+            fine = fine and type(heights) == "table" and #heights > 0 and all_are("number", heights)
+        end
+        if not fine then look.strip_rows[name] = nil end
     end
 end
 local ink = "rgb(" .. look.ink .. ")"

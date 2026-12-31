@@ -44,6 +44,7 @@ function fullscreen.whole()
         windows.bring_back(window)
     elseif not window.pinned then
         -- Hyprland does not give a pinned one the screen, but would tell its program so.
+        if window.workspace then mgem.note(window.workspace.name) end
         windows.keep_before_whole(window)
         windows.fill(window, WHOLE, 2)
         tell_whole()

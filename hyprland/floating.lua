@@ -89,6 +89,7 @@ function floating.leaves(window)
         if window.mapped then windows.tag(window, tags[#tags]) end
     end
     take_beside(window)
+    mgem.note(workspace)
     local column = window.layout and window.layout.column and window.layout.column.index
     if column then
         local before, after
@@ -146,7 +147,9 @@ function floating.returns(window, workspace, lay_out)
     lay_out()
     -- In a strip it always comes to the right side.
     if near and side == "left" and near.layout and near.layout.column then
-        hl.dispatch(hl.dsp.window.swap({ target = near, window = window }))
+        -- With the whole column, as others can stand above or below that window.
+        hl.dispatch(hl.dsp.focus({ window = window }))
+        hl.dispatch(hl.dsp.layout("swapcol l"))
     end
 end
 
