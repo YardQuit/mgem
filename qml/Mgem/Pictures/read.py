@@ -13,6 +13,7 @@ alone: old files in it are taken away.
 It ends with 1 when the file cannot be read, 3 when glycin is missing and 4 when the picture is
 too large. There is no reading without the sandbox."""
 import contextlib
+import glob
 import hashlib
 import os
 import re
@@ -149,6 +150,13 @@ class Folder:
             raise
         return path
 
+    def drop(self, place):
+        """Takes away all PNGs of a file, by the half of their names that is its own."""
+        for name in self.names.values():
+            if name.startswith(place):
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(os.path.join(self.path, name))
+
     def tidy(self):
         """Takes away the oldest files, and what a reader that was stopped has left."""
         found = []
@@ -169,6 +177,17 @@ class Folder:
                     os.unlink(path)
 
 
+def half_key(text):
+    """Returns half of the name of a PNG."""
+    return hashlib.sha256(text.encode(errors="surrogateescape")).hexdigest()[:32]
+
+
+def place_key(source):
+    """Returns the half of the name that all PNGs of one file have, by whichever links it is reached."""
+    path = source.get_path()
+    return half_key(os.path.realpath(path) if path else source.get_uri())
+
+
 def main(uri, folder, width, height, way):
     signal.alarm(PATIENCE)
     resource.setrlimit(resource.RLIMIT_AS, (MOST_MEMORY, MOST_MEMORY))
@@ -177,9 +196,9 @@ def main(uri, folder, width, height, way):
                               Gio.FileQueryInfoFlags.NONE)
     if facts.get_file_type() != Gio.FileType.REGULAR:
         sys.exit(1)
-    asked = [uri, width, height, way, *(facts.get_attribute_as_string(name) for name in
+    asked = [width, height, way, *(facts.get_attribute_as_string(name) for name in
              ("standard::size", "time::modified", "time::modified-usec", "unix::inode"))]
-    name = hashlib.sha256("\0".join(map(str, asked)).encode()).hexdigest()
+    name = place_key(source) + half_key("\0".join(map(str, asked)))
     kept = Folder(folder)
     path = kept.find(name)
     if not path:
@@ -188,9 +207,27 @@ def main(uri, folder, width, height, way):
     print(path)
 
 
+def forget(folder, *uris):
+    """Takes away the small pictures of these files, MGEM's and those that other programs share."""
+    kept = Folder(folder)
+    shared = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "thumbnails")
+    for source in map(Gio.File.new_for_uri, uris):
+        kept.drop(place_key(source))
+        # The others go by the URI, and the one of a file can have been written with links in it or without.
+        path = source.get_path()
+        for uri in {source.get_uri(), *([Gio.File.new_for_path(os.path.realpath(path)).get_uri()] if path else [])}:
+            name = hashlib.md5(uri.encode(), usedforsecurity=False).hexdigest() + ".png"
+            for file in glob.glob(os.path.join(glob.escape(shared), "**", name), recursive=True):
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(file)
+
+
 if __name__ == "__main__":
     try:
-        main(*sys.argv[1:])
+        if sys.argv[1] == "--forget":
+            forget(*sys.argv[2:])
+        else:
+            main(*sys.argv[1:])
     except (GLib.GError, OSError) as error:
         print(error, file=sys.stderr)
         sys.exit(1)

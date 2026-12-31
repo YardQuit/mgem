@@ -2,3 +2,4 @@ module Mgem.Pictures
 internal PictureGrid PictureGrid.qml
 PictureReader 1.0 PictureReader.qml
 PictureWindow 1.0 PictureWindow.qml
+SmallPictures 1.0 SmallPictures.qml

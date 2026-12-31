@@ -80,6 +80,20 @@ print(*GdkPixbuf.Pixbuf.new_from_file(sys.argv[1]).get_pixels()[:3])' "$one")" "
     good="$(wc -l < "$work/good")"
     check "readers do not disturb one another" "$good" 60
 
+    # Those of one file can be taken away, by whichever way to it.
+    plain "$work/covered é.png" 300 200 1 2 3; ln -s "covered é.png" "$work/way.png"
+    one="$(get "covered%20%C3%A9.png" 50 50 fit)"; two="$(get way.png 60 60 cover)"
+    local kept_too shared="$work/cache/thumbnails" name
+    kept_too="$(get small.png 50 50 fit)"
+    mkdir -p "$shared/large" "$shared/fail/program"
+    for name in "covered%20%C3%A9" way small; do
+        name="$(printf 'file://%s' "$work/$name.png" | md5sum | cut -d' ' -f1)"
+        touch "$shared/large/$name.png" "$shared/fail/program/$name.png"
+    done
+    XDG_CACHE_HOME="$work/cache" python3 -I "$script" --forget "$kept" "file://$work/way.png"
+    check "forgotten, a file has no small pictures" "$? $(ls "$one" "$two" 2> /dev/null | wc -l)" "0 0"
+    check "nor in other programs, but another file has" "$(find "$shared" -name '*.png' | wc -l) $(ls "$kept_too" | wc -l)" "2 1"
+
     # GIO's words are translated where the system's language is another one.
     mkdir "$work/german"
     printf '%s\n' '#!/usr/bin/sh' '[ "$LC_ALL" = C.UTF-8 ] && u=uri t=type d=directory || u=Adresse t=Typ d=Ordner' \

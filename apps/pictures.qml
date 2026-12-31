@@ -12,6 +12,7 @@ import Mgem.Settings
 ShellRoot {
     Settings { id: settings }
     Places { id: places }
+    SmallPictures { id: small }
     WindowMode { id: mode; values: settings.values }
 
     PictureWindow {
@@ -24,7 +25,7 @@ ShellRoot {
         deep: !Quickshell.env("MGEM_PICTURE") && folder !== places.home
         oneClick: settings.values.oneClick
         work: Quickshell.env("MGEM_WORK")
-        smallWork: (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/mgem/pictures"
+        smallWork: small.folder
         onWallpaperChosen: path => notice = settings.save({ wallpaper: path })
         onFinished: Qt.quit()
     }
