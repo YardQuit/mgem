@@ -23,6 +23,8 @@ func made(t *testing.T) (folders, string) {
 	t.Helper()
 	root := t.TempDir()
 	t.Setenv("PATH", "/usr/bin:/bin")
+	// No test reaches the bus of a session: one that wants a store of permissions makes its own.
+	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+filepath.Join(root, "no-bus"))
 	f := folders{
 		autostart:    []string{filepath.Join(root, "own"), filepath.Join(root, "system")},
 		applications: []string{filepath.Join(root, "apps-own"), filepath.Join(root, "apps")},

@@ -8,7 +8,8 @@
 //	mgem-autostart add ID     an installed program, by the id of its .desktop file, is to start
 //
 // The files are those of the XDG autostart specification. Which of them start is asked of
-// systemd's generator, which makes units of them. Only the person's own folder is written to.
+// systemd's generator, which makes units of them. Only the person's own folder is written to. A
+// Flatpak that is switched off also has to ask the desktop portal's leave from then on.
 package main
 
 import (

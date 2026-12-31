@@ -18,8 +18,8 @@ Scope {
     required property ProgramList installed
     /*!
         The programs, each with its \c name, the file's, its \c title, its \c command, its \c icon and \c picture, as
-        Icon takes them, whether it is \c on, and in \c lost why it does not start all the same, or empty. Null until
-        they are read.
+        Icon takes them, whether it is \c on, in \c lost why it does not start all the same, or empty, and in
+        \c portal what mgem-autostart says of a Flatpak's leave to run in the background. Null until they are read.
     */
     property var found: null
     /*! The installed programs that do not start at login yet, in the form of the items of ProgramList. */

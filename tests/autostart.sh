@@ -347,6 +347,9 @@ END
 chmod +x ~/stand-in/systemctl ~/stand-in/busctl
 printf 'PATH\n\n\n' > "$XDG_RUNTIME_DIR/mgem-folders.before"
 export PATH="$HOME/stand-in:$PATH"
+# A bus of the session, where the portal's store of permissions is started. What the script runs is not given Hyprland's.
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+dbus-daemon --session --fork --address="$DBUS_SESSION_BUS_ADDRESS"
 entry() { # file, name, command, more lines
     printf '%s\n' '[Desktop Entry]' Type=Application "Name=$2" "Exec=$3" "${@:4}" > "$1"
 }
@@ -396,6 +399,24 @@ printf '%s\n' 'import QtQuick' 'import Quickshell' 'import Mgem.Launcher' 'Shell
     '}' > ~/probe/shell.qml
 QML_IMPORT_PATH=/usr/share/mgem/qml timeout 15 quickshell --path ~/probe/shell.qml > /tmp/probe.log 2>&1
 check "pictures are read when they are asked for later" "$(grep -o 'PICTURED [a-z]*' /tmp/probe.log)" "PICTURED true"
+# A Flatpak that is switched off has to ask the desktop portal from then on, with the portal's own store.
+store() { # method, signature, arguments...
+    busctl --user call org.freedesktop.impl.portal.PermissionStore /org/freedesktop/impl/portal/PermissionStore \
+        org.freedesktop.impl.portal.PermissionStore "$@"
+}
+leave() { store GetPermission sss background background org.mgem.MadeUp.Talk; }
+talk="$own/org.mgem.MadeUp.Talk.desktop"
+entry "$talk" "Talk" "/usr/bin/sleep 100" X-Flatpak=org.mgem.MadeUp.Talk
+sleep 1.5
+type -M ctrl f -m ctrl; type "talk at login"; type -k Return; sleep 0.5
+type -k Tab -k space; wait_for '[ "$(hidden "$talk")" = 1 ]'; sleep 1
+check "Off has a Flatpak ask from now on" "$(hidden "$talk") $(leave)" '1 as 1 "ask"'
+picture flatpak-off
+store SetPermission sbssas background true background org.mgem.MadeUp.Talk 1 no
+touch "$talk"; sleep 1.5
+picture flatpak-no
+type -M shift -k Tab -m shift -k space; wait_for '[ "$(hidden "$talk")" = 0 ]'; sleep 1
+check "On allows one that might not run in the background" "$(hidden "$talk") $(leave)" '0 as 1 "yes"'
 check "the page has no complaints" "$(grep -ciE 'typeerror|referenceerror|binding loop|is not a type|unavailable' /tmp/control.log)" 0
 }
 

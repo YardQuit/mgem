@@ -749,7 +749,7 @@ Item {
             const command = findChild(panel, "command-vault.desktop");
             compare(command.text, "vault <img src=x>");
             compare(command.textFormat, Text.PlainText);
-            const lost = findChild(panel, "lost-vault.desktop");
+            const lost = findChild(panel, "remark-vault.desktop");
             verify(!lost.visible);
             panel.logins = { found: [Object.assign({}, panel.logins.found[0], { lost: "program" }), panel.logins.found[1]],
                 busy: false, trouble: "" };
@@ -761,6 +761,33 @@ Item {
                     busy: false, trouble: "" };
                 verify(lost.visible && lost.text.includes(said), why);
             }
+            for (const [portal, said] of [["forbidden", "May not run"], ["open", "May switch itself on"],
+                    ["unasked", "May switch itself on"]]) {
+                panel.logins = { found: [Object.assign({}, panel.logins.found[0], { lost: "", portal: portal }),
+                    panel.logins.found[1]], busy: false, trouble: "" };
+                waitForPolish(panel.Window.window);
+                verify(lost.visible && lost.text.startsWith(said), portal);
+                verify(lost.parent.height >= lost.y + lost.height, "within its line");
+            }
+            for (const [on, said] of [[true, "Off, then On allows it."], [false, "On allows it again."]]) {
+                panel.logins = { found: [Object.assign({}, panel.logins.found[0], { lost: "", portal: "forbidden",
+                    on: on }), panel.logins.found[1]], busy: false, trouble: "" };
+                verify(lost.text.endsWith(said), lost.text);
+            }
+            for (const [portal, again] of [["open", true], ["unasked", false]]) {
+                panel.logins = { found: [Object.assign({}, panel.logins.found[0], { lost: "", portal: portal,
+                    on: false }), panel.logins.found[1]], busy: false, trouble: "" };
+                compare(lost.text.includes("Off again"), again, portal);
+            }
+            // Off can be pressed where it is chosen already, which is how it is tried again.
+            const asks = loginAsks.count;
+            press("login-vault.desktop-false");
+            compare(loginAsks.count, asks + 1);
+            compare(Array.from(loginAsks.signalArguments[asks]), ["vault.desktop", false]);
+            loginAsks.clear();
+            panel.logins = { found: [Object.assign({}, panel.logins.found[0], { lost: "program", portal: "open" }),
+                panel.logins.found[1]], busy: false, trouble: "" };
+            verify(lost.text.startsWith("Does not start"), "one line, and that comes first");
             press("login-vault.desktop-false");
             compare(Array.from(loginAsks.signalArguments[0]), ["vault.desktop", false]);
             press("login-kept.desktop-true");

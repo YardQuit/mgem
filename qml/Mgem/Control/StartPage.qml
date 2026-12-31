@@ -27,7 +27,7 @@ Page {
 
             required property int index
             readonly property var modelData: page.logins.found?.[index]
-                ?? ({ name: "", title: "", command: "", icon: "", picture: "", on: false, lost: "" })
+                ?? ({ name: "", title: "", command: "", icon: "", picture: "", on: false, lost: "", portal: "" })
 
             page: page
             setting: "login-" + modelData.name
@@ -37,7 +37,7 @@ Page {
             chosen: modelData.on
             ask: on => page.loginAsked(line.modelData.name, on)
 
-            height: run.y + run.height + (lost.visible ? lost.height : 0) + 2
+            height: run.y + run.height + (remark.visible ? remark.height : 0) + 2
 
             // Below the buttons and not beside them: what is run.
             Item {
@@ -68,17 +68,25 @@ Page {
                 }
             }
 
+            // What there is to say of this one, and most have nothing. That it does not start comes first.
             Label {
-                id: lost
-                objectName: "lost-" + line.modelData.name
+                id: remark
+                objectName: "remark-" + line.modelData.name
                 parent: line
-                visible: !!line.modelData.lost
+                visible: text !== ""
                 x: line.page.labelWidth
                 y: run.y + run.height
                 width: line.width - x
                 text: line.modelData.lost === "masked" ? qsTr("Does not start: it is masked in systemd.")
                     : line.modelData.lost === "refused" ? qsTr("Does not start: systemd refuses its unit.")
-                    : qsTr("Does not start: systemd does not find its program.")
+                    : line.modelData.lost ? qsTr("Does not start: systemd does not find its program.")
+                    : line.modelData.portal === "forbidden" ? (line.modelData.on
+                        ? qsTr("May not run in the background: it is ended when it has no window. Off, then On allows it.")
+                        : qsTr("May not run in the background. On allows it again."))
+                    : line.modelData.portal === "open"
+                        ? qsTr("May switch itself on again without asking. Off again has it ask.")
+                    : line.modelData.portal === "unasked" ? qsTr("May switch itself on again without asking.")
+                    : ""
                 wrapMode: Text.Wrap
                 color: Theme.error
             }

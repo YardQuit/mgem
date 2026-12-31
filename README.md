@@ -261,8 +261,20 @@ needed. A switch holds at once, Cancel does not take it back, and it counts from
 the next login. Off writes `Hidden=true` in a file of your own in
 `~/.config/autostart`, as other desktops do, and On takes just that back; the
 computer's files are left as they are. A file that is a link is replaced by a
-copy while it is off. One that is off in the file it leads to stays a copy. The
-page needs the package `mgem-helpers`. A session started with
+copy while it is off. One that is off in the file it leads to stays a copy.
+
+A Flatpak can have the desktop portal write its file anew, without asking. So
+Off also stores "ask" with the portal's permissions for that program: it then has
+to ask you before it starts itself again. On takes that back where it still knows
+that Off stored it. Where it does not, as after the program has asked and you have
+allowed it, "ask" stays and you are asked again. A line under the program says so
+if it may not run in the background at all, or if it may still switch itself on
+again; Off once more then tries again. A program that may not run has been set so
+by hand or by another desktop's settings. On allows it again; "Add a program..."
+leaves it so and says how to allow it. The portal asks only Flatpaks: another
+program that uses it can switch itself on again, and the page says so.
+
+The page needs the package `mgem-helpers`. A session started with
 `MGEM_SHELL_PLAIN=1`, which also leaves out applets, starts none of these
 programs.
 
@@ -1046,7 +1058,8 @@ time nothing is asked of you: the leave is given and noted.
 `flatpak permission-set background background ID no` takes the leave back from
 the program with that ID, such as `org.gnome.World.PikaBackup`. With `no` the
 program is ended when it runs without a window, and nothing else ends one. It
-may still be started at login, until its own setting for that is off. With `ask`
+may still be started at login, until it is switched off. `yes` in place of `no`
+gives the leave again, as On under "Start at login" does. With `ask`
 in place of `no` a window asks at its next request; "Don't allow" there stops
 that request, not a program that runs.
 

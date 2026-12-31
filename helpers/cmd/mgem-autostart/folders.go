@@ -31,6 +31,23 @@ const (
 // linked begins the line in which a file that took the place of a link says where that led.
 const linked = "# mgem-link: "
 
+// The line that begins the file of a Flatpak that is off says what Off found: storedAsk that
+// this program stored "ask", which On then takes back, and hadAsk that "ask" was there.
+const (
+	storedAsk = "# mgem-stored-ask\n"
+	hadAsk    = "# mgem-had-ask\n"
+)
+
+// unmarked returns the text of a file without such a line, and the line it had.
+func unmarked(text string) (string, string) {
+	for _, mark := range []string{storedAsk, hadAsk} {
+		if rest, found := strings.CutPrefix(text, mark); found {
+			return rest, mark
+		}
+	}
+	return text, ""
+}
+
 // deepest is how far down installed programs are looked for, since links can lead in a circle.
 const deepest = 5
 
@@ -152,6 +169,8 @@ type shownProgram struct {
 	Icon    string `json:"icon"`
 	On      bool   `json:"on"`
 	Lost    string `json:"lost"`
+	// Portal is what there is to say of a Flatpak's leave to run in the background, or empty.
+	Portal string `json:"portal"`
 }
 
 // handedOver returns a file name as it is listed and taken back. JSON holds only UTF-8, so
@@ -175,6 +194,7 @@ func (f folders) list() ([]shownProgram, error) {
 		return nil, err
 	}
 	f.refused(all)
+	said := portalSays(all)
 	list := []shownProgram{}
 	for stem, one := range all {
 		list = append(list, shownProgram{
@@ -184,6 +204,7 @@ func (f folders) list() ([]shownProgram, error) {
 			Icon:    shown.Text(one.file.value("Icon"), longestCommand, 1),
 			On:      one.on,
 			Lost:    one.lost,
+			Portal:  said[stem],
 		})
 	}
 	slices.SortFunc(list, func(a, b shownProgram) int {
@@ -235,7 +256,9 @@ func (f folders) write(name, text string) error {
 	return whole.Write(path, []byte(text), mode)
 }
 
-// off keeps a program from starting, by Hidden=true in a file of the person's own.
+// off keeps a program from starting, by Hidden=true in a file of the person's own. A Flatpak
+// could have the desktop portal write that file anew, so it also has to ask from now on. For
+// one that is off already, only that is left to do.
 func (f folders) off(given string) error {
 	unlock, err := f.lock()
 	if err != nil {
@@ -243,23 +266,33 @@ func (f folders) off(given string) error {
 	}
 	defer unlock()
 	one, err := f.named(given)
-	if err != nil || !one.on {
+	if err != nil {
 		return err
 	}
 	path := filepath.Join(f.autostart[0], one.name)
-	there := exists(path)
+	// Read before the file is written, which says what was there.
+	leave := leaveOf(flatpakID(one))
+	defer leave.close()
 	var text string
-	if !there {
-		// Only what says that it is off. The computer's file goes on to be the one that tells the rest.
-		text = "# Written by MGEM to keep this program from starting at login.\n" + group +
-			"\nType=Application\nName=" + cmp.Or(one.file.keys["Name"], shown.Text(stem(one.name), longestName, 1)) +
-			"\nHidden=true\n"
-	} else {
+	switch {
+	case !one.on:
 		own, err := read(path)
 		if err != nil {
 			return fmt.Errorf("%s cannot be read, so it is left as it is.", path)
 		}
-		if text, err = own.switchedOff(); err != nil {
+		text = own.text
+	case !exists(path):
+		// Only what says that it is off. The computer's file goes on to be the one that tells the rest.
+		text = "# Written by MGEM to keep this program from starting at login.\n" + group +
+			"\nType=Application\nName=" + cmp.Or(one.file.keys["Name"], shown.Text(stem(one.name), longestName, 1)) +
+			"\nHidden=true\n"
+	default:
+		own, err := read(path)
+		if err != nil {
+			return fmt.Errorf("%s cannot be read, so it is left as it is.", path)
+		}
+		rest, _ := unmarked(own.text)
+		if text, err = parse(rest).switchedOff(); err != nil {
 			return err
 		}
 		// A link is not written through: what it leads to may be a file of another program.
@@ -267,15 +300,38 @@ func (f folders) off(given string) error {
 			text = linked + target + "\n" + text
 		}
 	}
-	// Asked of systemd first, so that no file is left that does not do what was asked.
-	judged, err := f.judge(map[string]*string{one.name: &text})
-	if err != nil {
-		return err
+	if one.on {
+		// Asked of systemd first, so that no file is left that does not do what was asked.
+		judged, err := f.judge(map[string]*string{one.name: &text})
+		if err != nil {
+			return err
+		}
+		if _, still := judged[stem(one.name)]; still {
+			return fmt.Errorf("%s cannot be switched off here; its file is left as it is.",
+				shown.Text(one.name, longestName, 1))
+		}
+		if leave.value == "ask" {
+			text = hadAsk + text
+		}
+		if err := f.write(one.name, text); err != nil {
+			return err
+		}
 	}
-	if _, still := judged[stem(one.name)]; still {
-		return fmt.Errorf("%s cannot be switched off here; its file is left as it is.", shown.Text(one.name, longestName, 1))
+	// "no" is tighter, and also ends a program whose last window is closed: that stays the person's to say.
+	if leave.id != "" && leave.value != "no" && leave.value != "ask" {
+		leave.set("ask")
+		// A link is left as it is, without the line: its program then goes on to ask.
+		if _, err := os.Readlink(path); leave.err == nil && err != nil {
+			rest, _ := unmarked(text)
+			if err := f.write(one.name, storedAsk+rest); err != nil {
+				return err
+			}
+		}
 	}
-	return f.write(one.name, text)
+	if leave.err != nil {
+		return fmt.Errorf("%s is off, but may switch itself on again: %s", one.title(), leave.why())
+	}
+	return nil
 }
 
 // on takes back what keeps a program from starting.
@@ -289,13 +345,49 @@ func (f folders) on(given string) error {
 	if err != nil || one.on {
 		return err
 	}
+	id := flatpakID(one)
+	leave := leaveOf(id)
+	defer leave.close()
 	path := filepath.Join(f.autostart[0], one.name)
 	own, err := read(path)
 	if err != nil {
 		return err
 	}
+	rest, mark := unmarked(own.text)
+	own = parse(rest)
+	// What is to be stored, if anything. Another file of the program that is off needs it to ask.
+	var back string
+	switch {
+	case leave.value == "no":
+		// To switch it on is to allow it.
+		back = "yes"
+		if mark == hadAsk || f.otherOff(id, one.name) {
+			back = "ask"
+		}
+	case leave.value == "ask" && mark == storedAsk && !f.otherOff(id, one.name):
+		back = "yes"
+	}
+	if err := f.switchedOn(path, one.name, own); err != nil {
+		return err
+	}
+	// Where the permission could not be read, nothing is known that could be said of it.
+	if back == "" {
+		return nil
+	}
+	if leave.set(back); leave.err == nil {
+		return nil
+	}
+	if leave.value == "no" {
+		return fmt.Errorf("%s is on, but may still not run in the background: %s", one.title(), leave.why())
+	}
+	return fmt.Errorf("%s is on, but may have to ask before it starts itself: %s", one.title(), leave.why())
+}
+
+// switchedOn writes the person's own file of a name, which is at path, so that it no longer
+// keeps the program from starting.
+func (f folders) switchedOn(path, name string, own entry) error {
 	text := own.without("Hidden")
-	below := f.below(one.name)
+	below := f.below(name)
 	if rest, was := strings.CutPrefix(text, linked); was {
 		target, rest, _ := strings.Cut(rest, "\n")
 		at := target
@@ -306,14 +398,14 @@ func (f folders) on(given string) error {
 		if led, err := read(at); err == nil && led.without("Hidden") == rest && !led.saysOff() {
 			return whole.Link(target, path)
 		}
-		return f.write(one.name, rest)
+		return f.write(name, rest)
 	}
 	if below != "" {
 		if computers, err := read(below); own.onlyOff() || err == nil && text == computers.text {
 			return os.Remove(path)
 		}
 	}
-	return f.write(one.name, text)
+	return f.write(name, text)
 }
 
 // installed returns the .desktop file of the installed program with this id.
@@ -372,6 +464,10 @@ func (f folders) add(id string) error {
 		return err
 	}
 	if one := all[id]; one != nil {
+		if !one.on && forbidden(flatpakID(one)) {
+			return fmt.Errorf("%s may not run in the background, so it is left off: On on the page allows it.",
+				one.title())
+		}
 		return f.on(handedOver(one.name))
 	}
 	unlock, err := f.lock()
@@ -386,6 +482,10 @@ func (f folders) add(id string) error {
 	title := cmp.Or(shown.Text(file.value("Name"), longestName, 1), shown.Text(id, longestName, 1))
 	if terminal, _ := file.says("Terminal"); terminal {
 		return fmt.Errorf("%s runs in a terminal, and nothing would open one at login.", title)
+	}
+	if flatpak := appID(id, file); forbidden(flatpak) {
+		return fmt.Errorf("%s may not run in the background, so it is not added. This allows it: "+
+			"flatpak permission-set background background %s yes", title, flatpak)
 	}
 	// What the file says of other desktops and of systemd is not meant for one that is added here.
 	copied := parse(file.without("Hidden", "OnlyShowIn", "NotShowIn", "X-systemd-skip"))
