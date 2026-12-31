@@ -42,6 +42,39 @@ window() { # window TITLE COLOUR X Y WIDTH HEIGHT [OPTION...]: of one colour, th
         hl.dispatch(hl.dsp.window.move({ window = w, x = $3, y = $4 }))" > /dev/null
     sleep 0.5
 }
+# How many programs there are that let the screen stand still, and waiting until one can choose on it.
+capture() { processes apps/capture.qml | wc -l; }
+choosing() { wait_for 1 layer mgem-capture; sleep 0.4; }
+# The colour of a place in a picture.
+colour() {
+    python3 -I - "$@" <<'P'
+import cairo, sys
+picture = cairo.ImageSurface.create_from_png(sys.argv[1])
+at = int(sys.argv[3]) * picture.get_stride() + int(sys.argv[2]) * 4
+blue, green, red = picture.get_data()[at:at + 3]
+print(f"{red:02x}{green:02x}{blue:02x}")
+P
+}
+one() { window one "#204060" 200 150 500 300 -o hide_window_decorations=yes; }
+place() { hyprctl -j clients | jq -r --arg title "$1" '.[] | select(.title == $title) | (.at + .size) | join(",")'; }
+# A question for a password is only a layer to all but mgem-shell, as is what it shows while the screens go off.
+question() { # question [NAME]
+    export LAYER="${1:-mgem-password}"
+    cat > /tmp/question.qml <<'Q'
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+ShellRoot {
+    PanelWindow {
+        implicitWidth: 300; implicitHeight: 200; color: "#ff00ff"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.namespace: Quickshell.env("LAYER")
+    }
+}
+Q
+    quickshell --path /tmp/question.qml > /dev/null 2>&1 & question=$!
+    wait_for 1 layer "$LAYER"; sleep 0.3
+}
 # What Quickshell has to say about the program that is in a file.
 complaints() { grep -E 'WARN|ERROR' "$1" | grep -v locale; }
 

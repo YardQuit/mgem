@@ -23,8 +23,6 @@ set -uo pipefail
 folder=~/Pictures/Screenshots
 count() { find "$folder" -maxdepth 1 -name '*.png' 2> /dev/null | wc -l; }
 newest() { find "$folder" -maxdepth 1 -name '*.png' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-; }
-capture() { processes apps/capture.qml | wc -l; }
-choosing() { wait_for 1 layer mgem-capture; sleep 0.4; }
 # Compares a picture with a part of another, "left,top,width,height", and says how large it is and how many pixels
 # differ.
 compare() {
@@ -42,36 +40,6 @@ differ = sum(one != other for y in range(height)
     for one, other in zip(points(mine, y * step), points(theirs, (y + top) * stride + left * 4)))
 print(f"{wide}x{high}, {differ} differ")
 P
-}
-# The colour of a place in a picture.
-colour() {
-    python3 -I - "$@" <<'P'
-import cairo, sys
-picture = cairo.ImageSurface.create_from_png(sys.argv[1])
-at = int(sys.argv[3]) * picture.get_stride() + int(sys.argv[2]) * 4
-blue, green, red = picture.get_data()[at:at + 3]
-print(f"{red:02x}{green:02x}{blue:02x}")
-P
-}
-one() { window one "#204060" 200 150 500 300 -o hide_window_decorations=yes; }
-place() { hyprctl -j clients | jq -r --arg title "$1" '.[] | select(.title == $title) | (.at + .size) | join(",")'; }
-# A question for a password is only a layer to all but mgem-shell, as is what it shows while the screens go off.
-question() { # question [NAME]
-    export LAYER="${1:-mgem-password}"
-    cat > /tmp/question.qml <<'Q'
-import QtQuick
-import Quickshell
-import Quickshell.Wayland
-ShellRoot {
-    PanelWindow {
-        implicitWidth: 300; implicitHeight: 200; color: "#ff00ff"
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.namespace: Quickshell.env("LAYER")
-    }
-}
-Q
-    quickshell --path /tmp/question.qml > /dev/null 2>&1 & question=$!
-    wait_for 1 layer "$LAYER"; sleep 0.3
 }
 # Makes a picture of 400 x 300 in one colour, in which "secret" is written.
 picture() {
