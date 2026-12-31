@@ -6,7 +6,8 @@
 # so it runs only in a container that is thrown away: "dev network /mgem/tests/safe_start.sh".
 set -uo pipefail
 SESSION="$(cd "$(dirname "$0")/.." && pwd)/bin/mgem-session"
-[ -e /run/.containerenv ] && [ "$(id -u)" = 0 ] || { echo "This runs only as the root of a container." >&2; exit 2; }
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
+[ "$(id -u)" = 0 ] || { echo "This is for the root of a container." >&2; exit 2; }
 WORK="$(mktemp -d)"
 export WORK HOME="$WORK/home" XDG_RUNTIME_DIR="$WORK/run" PATH="$WORK/bin:$PATH" MGEM_MINUTE=2
 unset XDG_STATE_HOME XDG_CONFIG_HOME XDG_CACHE_HOME WAYLAND_DISPLAY DISPLAY XDG_SESSION_ID
