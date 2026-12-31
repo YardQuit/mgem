@@ -36,7 +36,10 @@ Item {
         stands first at the right.
     */
     property var cells: []
-    /*! Makes the applet with the folder \c name, as Applets has it. */
+    /*!
+        Makes the applet with the folder \c name, as Applets has it. What it has as \c applet, or else itself, is
+        given the room of the bar's parts around what it draws, as BarRules.drawn finds it.
+    */
     property Component applet: null
     /*!
         The programs that run in the background, as BackgroundPrograms has them. As many icons as there is room for are
@@ -86,7 +89,7 @@ Item {
         property string spoken: text
         property bool lit: false
         readonly property color ink: lit ? Theme.paper : Theme.ink
-        property real space: 10
+        property real space: bar.half
         property real iconSize: bar.pixels.snap(Theme.barFontSize + 6)
         // The most that it may be wide, or 0: a longer name is cut short.
         property real limit: 0
@@ -145,8 +148,7 @@ Item {
 
     Row {
         id: names
-        x: 6
-        spacing: 2
+        x: bar.pixels.snap(BarRules.margin)
 
         Repeater {
             id: titles
@@ -187,8 +189,10 @@ Item {
     // the inner end of the right zone, where nothing moves when it comes and goes.
     ListModel { id: order }
 
+    // What stands at each side of what a part draws.
+    readonly property real half: pixels.snap(BarRules.room / 2)
     readonly property real iconSign: pixels.snap(Theme.barFontSize + 5)
-    readonly property real iconCell: pixels.snap(iconSign + 12)
+    readonly property real iconCell: iconSign + 2 * half
 
     // What there is room for, as BarRules.fit returns it, and where each part stands. They are worked out by settle and
     // not by bindings: a text measures itself only when it is asked, in the middle of working them out.
@@ -214,13 +218,12 @@ Item {
             const menus = [];
             for (let place = 0; place < titles.count; place++)
                 menus.push(titles.itemAt(place)?.natural ?? 0);
-            fit = BarRules.fit(width, menus, pixels.snap(20 + 1.5 * Theme.barFontSize), measured({}, false), iconCell);
+            fit = BarRules.fit(width, menus, pixels.snap(2 * half + 1.5 * Theme.barFontSize), measured({}, false),
+                iconCell);
             const limit = pixels.snap(fit.limit);
-            const wide = menus.reduce((sum, one, place) => sum + (place > 0 && limit > 0 ? Math.min(one, limit) : one),
-                2 * Math.max(0, menus.length - 1));
+            const wide = menus.reduce((sum, one, place) => sum + (place > 0 && limit > 0 ? Math.min(one, limit) : one), 0);
             places = BarRules.places(width, wide, measured(fit.dropped, true), length => pixels.snap(length));
-            needed = BarRules.needed(menus.reduce((sum, one) => sum + one, 2 * Math.max(0, menus.length - 1)),
-                measured({}, true));
+            needed = BarRules.needed(menus.reduce((sum, one) => sum + one, 0), measured({}, true));
             if (!unsettled)
                 break;
         }
@@ -245,17 +248,18 @@ Item {
         settle();
     }
 
-    // The parts of each zone with their widths, those that are dropped left out. Without real widths the icons of
+    // The parts of each zone with their widths, none for those that are dropped. Without real widths the icons of
     // programs count with their arrow alone, so that how many there is room for does not hang on how many are shown.
     function measured(dropped: var, real: bool): var {
         const found = { left: [], centre: [], right: [] };
         for (let place = 0; place < parts.count; place++) {
             const part = parts.itemAt(place);
-            if (!part || dropped[part.name])
+            if (!part)
                 continue;
             const zone = zones.left.includes(part.name) ? found.left
                 : zones.centre.includes(part.name) ? found.centre : found.right;
-            zone.push({ name: part.name, width: part.name !== "background" || real ? part.wanted
+            zone.push({ name: part.name, width: dropped[part.name] ? 0
+                : part.name !== "background" || real ? part.wanted
                 : BackgroundRules.split(background, 0).rest.length > 0 ? iconCell : 0 });
         }
         return found;
@@ -268,7 +272,7 @@ Item {
     Component.onCompleted: arrange()
 
     component Dot: Rectangle {
-        x: bar.pixels.snap(bar.iconCell - width - 3)
+        x: bar.pixels.snap(parent.width - bar.half - 4)
         y: bar.pixels.snap(3)
         width: bar.pixels.snap(7)
         height: width
@@ -283,8 +287,6 @@ Item {
         // One that wants attention where it cannot be seen.
         readonly property bool calls: bar.split.rest.some(program => program.attention)
 
-        spacing: 2
-
         Cell {
             id: arrow
             objectName: "background-more"
@@ -296,10 +298,12 @@ Item {
             onClicked: bar.backgroundListRequested(arrow)
 
             Shape {
+                id: arrowShape
                 x: bar.pixels.snap((parent.width - width) / 2)
                 y: bar.pixels.snap((parent.height - height) / 2)
-                width: 10
-                height: 6
+                // Nearly as wide as an icon, so that it has the same room beside it as one.
+                width: bar.iconSign - 2
+                height: width / 2
                 preferredRendererType: Shape.CurveRenderer
                 ShapePath {
                     strokeColor: arrow.ink
@@ -307,7 +311,10 @@ Item {
                     fillColor: "transparent"
                     capStyle: ShapePath.RoundCap
                     joinStyle: ShapePath.RoundJoin
-                    PathSvg { path: "M1 1L5 5L9 1" }
+                    startX: 1
+                    startY: 1
+                    PathLine { x: arrowShape.width / 2; y: arrowShape.height - 1 }
+                    PathLine { x: arrowShape.width - 1; y: 1 }
                 }
             }
             Dot { visible: programs.calls }
@@ -351,8 +358,6 @@ Item {
     }
 
     component WorkspaceRow: Row {
-        spacing: 2
-
         Repeater {
             // By number: the list is made anew when anything in it changes, and a press on a cell is not to be lost.
             model: bar.workspaces.length
@@ -363,7 +368,6 @@ Item {
                 objectName: "workspace" + told.name
                 text: told.name
                 lit: told.active
-                space: 8
                 onClicked: bar.workspaceRequested(told.name)
 
                 MouseArea {
@@ -402,14 +406,47 @@ Item {
         readonly property var told: bar.cells.find(cell => cell.id === name && (cell.text || cell.icon)) ?? null
         readonly property bool isText: !["workspaces", "background"].includes(name) && !name.startsWith("applet:")
         property Item made: null
+        readonly property Item applet: made?.applet !== undefined ? made.applet : made
+        // Whether the applet has been made wider than it says, and whether that is being done.
+        property bool widened: false
+        property bool fitting: false
         // How wide it is when there is room. It is not bound: reading a width can change it.
         property real wanted: 0
 
         function read(): real {
-            return made ? bar.pixels.snap(made.width) : isText && !told ? 0 : content.item?.implicitWidth ?? 0;
+            return isText && !told ? 0 : content.item?.implicitWidth ?? 0;
+        }
+
+        // Returns how wide the applet's part is, and puts it there with its drawing where a sign would be. One that
+        // keeps even room around its drawing is made as wide as the part, to be clicked up to its neighbours.
+        function fitApplet(): real {
+            if (!applet)
+                return 0;
+            if (widened)
+                applet.width = applet.implicitWidth;
+            widened = false;
+            if (applet.width <= 0)
+                return 0;
+            const seen = BarRules.drawn(applet), wide = bar.pixels.snap(seen.width + 2 * bar.half);
+            let start = seen.x;
+            if (seen.centred && applet.implicitWidth > 0) {
+                applet.width = wide;
+                widened = true;
+                start = BarRules.drawn(applet).x;
+            }
+            made.x = bar.pixels.snap(bar.half - start);
+            return wide;
         }
 
         function measure() {
+            if (made) {
+                if (!fitting) {
+                    fitting = true;
+                    wanted = fitApplet();
+                    fitting = false;
+                }
+                return;
+            }
             read();
             wanted = read();
         }
@@ -426,6 +463,14 @@ Item {
         Connections {
             target: part.made
             function onWidthChanged() { part.measure(); }
+        }
+        Connections {
+            target: part.applet
+            function onImplicitWidthChanged() { part.measure(); }
+        }
+        Connections {
+            target: bar
+            function onHalfChanged() { if (part.made) part.measure(); }
         }
         Loader {
             id: content

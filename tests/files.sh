@@ -192,7 +192,7 @@ if [ "$1" = search ]; then
     type -M ctrl -k f -m ctrl; type "q"; sleep 0.5; picture search-nothing
     type -k BackSpace -k BackSpace; sleep 1
     check "emptied it closes, and Backspace goes up" "$(titles)" Home/work/
-    point 145 14; click; sleep 0.3; type -k Down -k Return; sleep 0.8; picture search-menu
+    point 140 14; click; sleep 0.3; type -k Down -k Return; sleep 0.8; picture search-menu
     type "mud" -k Down -k Delete
     soon "the View menu opens the box" "letter.txt,mud.txt,ñu.txt" trashed
     exit "$failed"

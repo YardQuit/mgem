@@ -59,6 +59,8 @@ Scope {
             id: applet
 
             required property string name
+            /*! What the folder's BarWidget.qml makes, or null. */
+            readonly property Item applet: loader.item
 
             width: loader.status === Loader.Ready ? loader.width : 0
             height: applets.barHeight

@@ -4,6 +4,7 @@ import QtTest
 import Mgem.Settings
 import Mgem.Shell
 import Mgem.Toolkit
+import "../qml/Mgem/Shell/BarRules.js" as BarRules
 
 Item {
     id: scene
@@ -39,6 +40,34 @@ Item {
             objectName: "applet-" + name
             width: 30
             height: 28
+        }
+    }
+
+    // Applets as they are made elsewhere: a drawing with even room around it and a mouse area that fills it, and one
+    // that paints itself.
+    Component {
+        id: roomy
+        Item {
+            required property string name
+            property int clicks: 0
+            objectName: "applet-" + name
+            implicitWidth: drawing.width + (name === "wide" ? 40 : 4)
+            width: implicitWidth
+            height: 28
+            Item { id: drawing; objectName: "drawing"; anchors.centerIn: parent; width: 16; height: 16 }
+            MouseArea { anchors.fill: parent; onClicked: parent.clicks++ }
+        }
+    }
+
+    Component {
+        id: painted
+        Rectangle {
+            required property string name
+            objectName: "applet-" + name
+            width: 30
+            height: 28
+            color: "red"
+            Item { width: 10; height: 10; x: 10 }
         }
     }
 
@@ -332,8 +361,94 @@ Item {
                 "workspace1", "workspace2", "applet-one", "applet-two", "cell-awake", "cell-vpn", "cell-layout",
                 "cell-volume", "cell-battery", "cell-clock"]);
             const all = shown(), gaps = all.slice(4).map((one, place) => start(one) - end(all[place + 3]));
-            compare(end(all[all.length - 1]), bar.width - 6);
-            compare(gaps, [2, 2, 8, 2, 2, 2, 0, 2, 2, 2, 2, 2, 2]);
+            compare(end(all[all.length - 1]), bar.width - 8);
+            // An applet that keeps no room of its own stands in the middle of its part.
+            compare(gaps, [0, 0, 0, 0, 0, 8, 16, 8, 0, 0, 0, 0, 0], "one can be clicked up to the next");
+        }
+
+        // Where what an item draws begins and ends in the bar.
+        function seen(item) {
+            if (item.objectName.startsWith("applet-")) {
+                const drawing = findChild(item, "drawing");
+                return drawing ? [start(drawing), end(drawing)] : [start(item), end(item)];
+            }
+            const drawn = [], search = from => {
+                for (const child of from.children)
+                    if (child.visible && child.width > 0 && (child.text || child.sign !== undefined
+                            || child.name !== undefined && child.size !== undefined
+                            || child.preferredRendererType !== undefined))
+                        drawn.push(child);
+            };
+            search(item);
+            verify(drawn.length > 0, item.objectName);
+            return [Math.min(...drawn.map(start)), Math.max(...drawn.map(end))];
+        }
+
+        function rooms() {
+            const all = shown().map(seen);
+            // Those within a zone and between zones that meet, not what is left empty between the zones.
+            return all.slice(1).map((one, place) => Math.round(one[0] - all[place][1])).filter(one => one < 100);
+        }
+
+        function test_the_same_room_everywhere_data() {
+            return [{ tag: "12", size: 12 }, { tag: "14", size: 14 }, { tag: "20", size: 20 }];
+        }
+
+        function test_the_same_room_everywhere(row) {
+            Theme.barFontSize = row.size;
+            bar.width = 1600;
+            bar.applet = roomy;
+            bar.cells = texts;
+            bar.background = programs(6);
+            arranged({ left: ["workspaces", "applet:narrow"], centre: ["clock", "applet:wide"],
+                right: ["background", "notices", "vpn", "layout", "volume", "battery"] });
+            const found = rooms();
+            // A label is as wide as its text rounded up.
+            verify(found.every(one => Math.abs(one - 16) <= 1), found.join());
+            const all = shown();
+            compare(seen(all[0])[0], 16, "at the left edge");
+            verify(Math.abs(bar.width - seen(all[all.length - 1])[1] - 16) <= 1, "and at the right one");
+            for (const name of ["applet-narrow", "applet-wide"]) {
+                const applet = findChild(bar, name);
+                compare(applet.width, 32, name + " is as wide as its part, to be clicked up to its neighbours");
+                applet.clicks = 0;
+                mouseClick(applet, 1, 10);
+                mouseClick(applet, applet.width - 1, 10);
+                compare(applet.clicks, 2);
+            }
+        }
+
+        function test_an_applet_that_paints_itself() {
+            bar.applet = painted;
+            bar.cells = texts;
+            arranged({ right: ["vpn", "applet:red", "layout"] });
+            const applet = findChild(bar, "applet-red");
+            compare(applet.width, 30, "it keeps its width");
+            compare(rooms().slice(-2).map(one => Math.abs(one - 16) <= 1), [true, true], rooms().join());
+        }
+
+        function test_an_applet_whose_size_changes() {
+            bar.applet = roomy;
+            bar.cells = texts;
+            arranged({ right: ["vpn", "applet:one", "layout"] });
+            const applet = findChild(bar, "applet-one"), drawing = findChild(bar, "drawing");
+            drawing.width = 24;
+            waitForPolish(bar.Window.window);
+            compare(applet.width, 24 + 16);
+            verify(rooms().slice(-2).every(one => Math.abs(one - 16) <= 1), rooms().join());
+        }
+
+        // BarRules.drawn, which says what is seen of an applet.
+        function test_what_is_seen_of_an_applet() {
+            const child = (x, width) => ({ x: x, width: width });
+            const seen = (width, children, color) => BarRules.drawn({ width: width, children: children, color: color });
+            compare(seen(30, [child(7, 16), child(0, 30)]), { x: 7, width: 16, centred: true });
+            compare(seen(30, [child(2, 16)]), { x: 2, width: 16, centred: false }, "not even");
+            compare(seen(30, [child(0, 14), child(16, 14)]), { x: 0, width: 30, centred: false }, "a row");
+            compare(seen(30, [child(0, 30)]), { x: 0, width: 30, centred: false });
+            compare(seen(30, []), { x: 0, width: 30, centred: false });
+            compare(seen(30, [child(7, 16)], Qt.color("red")).width, 30);
+            compare(seen(30, [child(7, 16)], Qt.color("transparent")).width, 16);
         }
 
         function test_three_zones() {
@@ -342,10 +457,10 @@ Item {
             compare(names(), ["menu0", "menu1", "menu2", "workspace1", "workspace2", "applet-one", "cell-clock",
                 "cell-volume", "cell-notices"]);
             compare(inOrder(), names(), "the items stand in that order too");
-            compare(start(findChild(bar, "workspace1")), end(findChild(bar, "menu2")) + 8);
+            compare(start(findChild(bar, "workspace1")), end(findChild(bar, "menu2")));
             const clock = findChild(bar, "cell-clock");
             verify(Math.abs(start(clock) + clock.width / 2 - bar.width / 2) <= 1, "in the middle");
-            compare(end(findChild(bar, "cell-notices")), bar.width - 6);
+            compare(end(findChild(bar, "cell-notices")), bar.width - 8);
             compare(findChild(bar, "cell-battery"), null, "what is in no zone is not shown");
         }
 
@@ -369,14 +484,14 @@ Item {
             bar.menus = ["Desk", "File", "Edit", "A very long name", "Another long name", "And one more"];
             waitForPolish(bar.Window.window);
             const clock = findChild(bar, "cell-clock");
-            compare(start(clock), end(findChild(bar, "menu5")) + 8, "after the menus");
+            compare(start(clock), end(findChild(bar, "menu5")), "after the menus");
             verify(start(clock) > bar.width / 2 - clock.width / 2);
             apart("centre");
             bar.menus = ["Desk"];
             arranged({ centre: ["clock"], right: ["volume", "battery", "vpn", "layout", "awake", "workspaces"] });
             bar.width = 420;
             waitForPolish(bar.Window.window);
-            compare(end(clock), start(findChild(bar, "cell-volume")) - 8, "and before a wide right side");
+            compare(end(clock), start(findChild(bar, "cell-volume")), "and before a wide right side");
             apart("centre");
         }
 

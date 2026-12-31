@@ -830,6 +830,13 @@ window. Close the window to answer, or lock the screen, which refuses what was a
 The account that you let control Tailscale can change its settings without a password, and so can every
 program you run.
 
+Between what is seen of two neighbours in the menu bar there is the same room, whatever they are. For an applet
+that means: give the item an `implicitWidth`, draw in the middle of it, and keep what is drawn in children that are
+narrower than the item. A `MouseArea` that fills the item then does not count, and MGEM makes the item as wide as
+its drawing and the room around it, so that it can be clicked up to its neighbours. The room you leave yourself does
+not matter. An item that paints itself, or whose drawing is not in the middle, keeps its width and gets the room
+around it.
+
 ## The parts of the menu bar
 
 "Menu bar", under Appearance in the Control Panel, says where each part of the bar stands: at the left

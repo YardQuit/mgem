@@ -11,6 +11,7 @@
 #   bar.sh zones       the parts at the left, in the centre and at the right, and what hangs from them
 #   bar.sh choices     what can be chosen, and logging out
 #   bar.sh low         a menu that is longer than the screen is high
+#   bar.sh room        the room between parts, and clicks beside what an applet draws
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 failed=0
@@ -28,7 +29,8 @@ gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import GdkPixbuf
 picture = GdkPixbuf.Pixbuf.new_from_file("/tmp/bar.png")
 row, step, data = 14 * picture.get_rowstride(), picture.get_n_channels(), picture.get_pixels()
-print(*[name for name, x in (("Desk", 9), ("File", 57), ("View", 111)) if data[row + x * step] < 60])
+# In the field beside each name, where no letter is.
+print(*[name for name, x in (("Desk", 10), ("File", 51), ("View", 99)) if data[row + x * step] < 60])
 PY
 }
 picture() { grim "/mgem/.project/tools/check/tmp-bar-$1.png" 2> /dev/null; }
@@ -257,8 +259,61 @@ low() {
     check "the keys lead while the mouse lies still on the menu" "$(jq .dark ~/.config/mgem/settings.json)" false
 }
 
+# Prints where what is inked at the right of the bar begins and ends, a part to a line.
+inked() {
+    point 700 600; sleep 0.8
+    grim -g "700,3 580x20" -t ppm - | python3 -I -c '
+import sys
+data = sys.stdin.buffer.read()[-580 * 20 * 3:]
+groups = []
+for x in range(580):
+    if min(data[(y * 580 + x) * 3] for y in range(20)) < 128:
+        if groups and x - groups[-1][1] < 11:
+            groups[-1][1] = x + 1
+        else:
+            groups.append([x, x + 1])
+for first, end in groups:
+    print(700 + first, 700 + end)'
+}
+# Whether the number is within 2 of the other.
+near() { [ $(($1 - $2)) -ge -2 ] && [ $(($1 - $2)) -le 2 ] && echo yes || echo "$1"; }
+
+room() {
+    hyprctl dismissnotify > /dev/null
+    mkdir -p /tmp/roomy/roomy
+    cat > /tmp/roomy/roomy/BarWidget.qml <<'QML'
+import QtQuick
+import Quickshell
+Item {
+    property var theme
+    property var barWindow
+    implicitWidth: 20
+    implicitHeight: theme.barHeight
+    Rectangle { anchors.centerIn: parent; width: 16; height: 16; color: "black" }
+    MouseArea { anchors.fill: parent; onClicked: Quickshell.execDetached(["sh", "-c", "echo yes >> /tmp/roomy.log"]) }
+}
+QML
+    end_shell
+    hyprctl eval "hl.exec_cmd('env MGEM_APPLETS=/tmp/roomy mgem-shell > /tmp/shell.log 2>&1')" > /dev/null; sleep 2.5
+    local bell applet clock parts
+    parts='{"name": "notices", "zone": "right"}, {"name": "applet:roomy", "zone": "right"}'
+    echo "{\"barHidden\": \"vpn,layout,volume,battery,awake,background,workspaces\", \"barParts\": [$parts]}" \
+        > ~/.config/mgem/settings.json; sleep 1
+    mapfile -t all < <(inked)
+    read -ra bell <<< "${all[0]}"; read -ra applet <<< "${all[1]}"; read -ra clock <<< "${all[2]}"
+    picture room
+    # The bell's drawing is narrower than its square.
+    check "the same room after the bell" "$(near $((applet[0] - bell[1])) 18)" yes
+    check "and after an applet" "$(near $((clock[0] - applet[1])) 16)" yes
+    check "and at the edge" "$(near $((1280 - ${all[-1]#* })) 16)" yes
+    point $((applet[1] + 6)) 14; click; sleep 0.5
+    point $((applet[0] - 6)) 14; click; sleep 0.5
+    check "an applet is clicked up to its neighbours" "$(grep -c yes /tmp/roomy.log 2> /dev/null)" 2
+
+}
+
 case "${1:-}" in
-    menus | applets | hidden | zones | choices | low) "$1" ;;
+    menus | applets | hidden | zones | choices | low | room) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"
