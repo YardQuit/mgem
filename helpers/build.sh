@@ -19,5 +19,5 @@ export XDG_CONFIG_HOME="$SCRATCH" GOCACHE="${GOCACHE:-$SCRATCH/cache}"
 go telemetry off
 
 mkdir -p "$OUT"
-# mgem-NAME from cmd/mgem-NAME, position independent and with its addresses filled in at the start.
+# Each program from its folder in cmd, position independent and with its addresses filled in at the start.
 go build -trimpath -buildvcs=false -buildmode=pie -ldflags=-bindnow -o "$OUT/" ./cmd/...

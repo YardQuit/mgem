@@ -22,12 +22,12 @@ volume of each program that plays, and how much a step of the wheel over the vol
 menu bar changes. A click there opens a slider, and the right button mutes. Power has the
 battery, the power profile, and when the screens go off, the computer sleeps and the
 screen is locked. Stay awake in the Desk menu holds all of that off until it is switched
-off or you log out. Where [Homeport](https://github.com/YardQuit/homeport) is installed,
+off or you log out. Where the package `homeport` is installed,
 Drives shows the computer's drives and where they are mounted. Where
 [Gliff](https://github.com/omacom/gliff) is installed, it opens the desktop of another
 computer with Hyprland, over SSH. [uri](https://github.com/YardQuit/uri) is a Fedora image
 with MGEM installed, for testing. `packaging/build-rpm.sh` builds the package, and
-`packaging/build-helpers-rpm.sh` that of the programs written in Go.
+`packaging/build-helpers-rpm.sh` those of the programs written in Go.
 
 ## Modes
 
@@ -506,6 +506,12 @@ Pairing is done by `mgem-pair`, from the package `mgem-helpers`. It is written i
 library and nothing else. `packaging/build-helpers-rpm.sh` builds the package on Fedora 45 without
 a network. Without a package, `helpers/build.sh FOLDER` puts the program in a folder; MGEM looks
 for it in `/usr/libexec`.
+
+## Drives
+
+`homeport list` shows the drives of the computer, what is on them and where they are mounted, and
+`homeport list --json` gives the same to other programs. It only reads. It needs UDisks and nothing
+of MGEM, so it has a package of its own, `homeport`, built together with `mgem-helpers`.
 
 ## VPN
 

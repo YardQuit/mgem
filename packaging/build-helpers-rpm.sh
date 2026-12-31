@@ -1,10 +1,10 @@
 #!/usr/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Builds the mgem-helpers RPM from the last commit; changes not committed are left out.
+# Builds the mgem-helpers and homeport RPMs from the last commit; changes not committed are left out.
 # Needs git, rpmbuild and Go, and no network.
 #
-#   packaging/build-helpers-rpm.sh [folder]     where the RPM goes, dist/ by default
+#   packaging/build-helpers-rpm.sh [folder]     where the RPMs go, dist/ by default
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -19,4 +19,4 @@ rpmbuild -bb --quiet --define "_topdir $WORK" --define "_sourcedir $WORK" --defi
     "$WORK/mgem-helpers.spec"
 mkdir -p "$OUT"
 find "$WORK/RPMS" -name '*.rpm' ! -name '*-debug*' -exec cp -t "$OUT" {} +
-ls "$OUT"/mgem-helpers-*.rpm
+ls "$OUT"/mgem-helpers-*.rpm "$OUT"/homeport-*.rpm

@@ -24,6 +24,15 @@ BuildRequires:  dbus-daemon
 The programs that MGEM's windows start to speak with the system. mgem-pair pairs with a
 Bluetooth device, and mgem-keep-notices takes the notices of programs.
 
+# A package of its own, so that it can be had without MGEM.
+%package -n homeport
+Summary:        Lists the drives of a computer and where they are mounted
+Requires:       udisks2
+
+%description -n homeport
+homeport shows the drives of a computer, what is on them and the places they are mounted,
+as text or as JSON for other programs. It only reads.
+
 %prep
 %autosetup -c
 
@@ -36,8 +45,13 @@ CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=readonly go test ./...
 
 %install
 install -Dpm 0755 -t %{buildroot}%{_libexecdir} built/mgem-*
+install -Dpm 0755 -t %{buildroot}%{_bindir} built/homeport
 
 %files
 %license LICENSE
 %{_libexecdir}/mgem-keep-notices
 %{_libexecdir}/mgem-pair
+
+%files -n homeport
+%license LICENSE
+%{_bindir}/homeport
