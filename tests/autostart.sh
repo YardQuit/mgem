@@ -115,6 +115,13 @@ ln -s /usr/local/bin/stays /home/dev/env-bin/told
 ln -s /usr/local/bin/stays /home/dev/login-bin/unseen
 entry /etc/xdg/autostart told "Exec=told told"
 entry /etc/xdg/autostart unseen "Exec=unseen unseen"
+# One that the person masks, one whose name brings lines of its own into its unit, which systemd then
+# refuses, and one for which the person has set something in systemd.
+everyones masked
+entry /etc/xdg/autostart broken 'Exec=/usr/local/bin/stays broken'
+sed -i 's|^Name=broken$|Name=broken\\n[Service]\\nExecStart=/bin/true|' /etc/xdg/autostart/broken.desktop
+mkdir -p '/home/dev/.config/systemd/user/app-plain@autostart.service.d'
+printf '%s\n' '[Service]' Environment=MINE=1 > '/home/dev/.config/systemd/user/app-plain@autostart.service.d/mine.conf'
 chown -R dev:dev /home/dev/env-bin /home/dev/login-bin /home/dev/.config
 
 # The person's systemd then lasts from one session to the next, as it can.
@@ -155,6 +162,8 @@ print(",".join(sorted(one["name"].removesuffix(".desktop") for one in json.load(
 }
 
 stays="added,for-hyprland,hangs,not-kde,phase,plain,saves,told,with space"
+user daemon-reload
+user mask 'app-masked@autostart.service' 2> /dev/null
 start
 check "the session does not wait for them" "$(user is-active mgem-session.target) $(wc -l < /tmp/started)" "active 0"
 check "what is for this desktop runs" "$(become "$stays")" "$stays"
@@ -171,15 +180,30 @@ with_alarm() {
         env HOME=/home/dev XDG_RUNTIME_DIR="/run/user/$id" XDG_CURRENT_DESKTOP=MGEM:Hyprland "$@"
 }
 reads() { "$@" head -c 1 "/proc/$manager/environ" > /dev/null 2>&1 && echo reads || echo refused; }
+refused() {
+    as_dev "$HELPER" list | python3 -c 'import json, sys
+print(",".join(sorted(one["name"].removesuffix(".desktop") + ":" + one["lost"]
+    for one in json.load(sys.stdin)["programs"] if one["lost"] in ("masked", "refused"))))'
+}
+check "one that is masked and one that systemd refuses are said not to start" "$(refused)" \
+    "broken:refused,masked:masked"
+of() { user show -p "$1" --value 'app-plain@mgem.service'; }
+check "a copy has no tie to the session" "$(echo "$(of PartOf) $(of After)" | tr ' ' '\n' | grep -cx graphical-session.target)" 0
+check "and a time to save, and a short one after it" "$(of TimeoutStopUSec) $(of TimeoutAbortUSec)" "30s 5s"
+check "what the person has set in systemd holds for it" "$(of Environment)" "MINE=1"
 check "one of the two ways may read it" "$(reads as_dev) $(reads with_alarm)" "refused reads"
 lost() {
     "$@" env PATH=/home/dev/login-bin:/usr/bin "$HELPER" list | python3 -c 'import json, sys
-print(",".join(sorted(one["name"] for one in json.load(sys.stdin)["programs"] if one["lost"])))'
+print(",".join(sorted(one["name"] for one in json.load(sys.stdin)["programs"] if one["lost"] == "program")))'
 }
 for way in as_dev with_alarm; do
     check "says of one that only the login finds that it does not start ($way)" "$(lost "$way")" \
         "no-program.desktop,unseen.desktop"
 done
+mv "/run/user/$id/mgem-folders.before" /tmp/folders.before
+check "without the note of what systemd had it says that it cannot tell" \
+    "$(as_dev "$HELPER" list 2>&1 > /dev/null | grep -c 'cannot say')" 1
+mv /tmp/folders.before "/run/user/$id/mgem-folders.before"
 check "the one that failed holds nothing up" \
     "$(user show -P Result 'app-crashes@mgem.service') $(user is-active mgem-login-programs.service)" "exit-code active"
 since=$(date +%s%N)
@@ -196,7 +220,8 @@ others="added,for-hyprland,not-kde,phase,plain,saves,told,with space"
 check "and starts anew once it has saved" "$(become "$others") $(cat /tmp/saved | paste -sd ,)" "$others saving,saved"
 check "the one that never answers is ended at last, and starts anew" "$(become "$stays" 400)" "$stays"
 # The rest goes on without the two that are slow to end.
-rm /etc/xdg/autostart/hangs.desktop /etc/xdg/autostart/saves.desktop
+rm /etc/xdg/autostart/hangs.desktop /etc/xdg/autostart/saves.desktop /etc/xdg/autostart/broken.desktop \
+    /etc/xdg/autostart/masked.desktop
 since=$(date +%s)
 stop
 left() { for _ in $(seq 450); do pgrep -f 'usr/local/bin/[s]tays' > /dev/null || break; sleep 0.1; done; pgrep -fc 'usr/local/bin/[s]tays'; }
@@ -305,6 +330,7 @@ case "$*" in
 esac
 END
 chmod +x ~/stand-in/systemctl ~/stand-in/busctl
+printf 'PATH\n\n\n' > "$XDG_RUNTIME_DIR/mgem-folders.before"
 export PATH="$HOME/stand-in:$PATH"
 entry() { # file, name, command, more lines
     printf '%s\n' '[Desktop Entry]' Type=Application "Name=$2" "Exec=$3" "${@:4}" > "$1"

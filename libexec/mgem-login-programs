@@ -27,7 +27,7 @@ case "${1:-}" in
         ending=$(systemctl --user list-units --plain --no-legend --full --state=active,activating,deactivating \
             'app-*@mgem.service' | awk '{ print $1 }')
         for copy in "$copies"/app-*@mgem.service; do
-            printf '%s\n' "$ending" | grep -qxF -e "${copy##*/}" || rm -f "$copy"
+            printf '%s\n' "$ending" | grep -qxF -e "${copy##*/}" || rm -f "$copy" "$copy.d"
         done
         # systemd's own units are made anew: its part of the login can last from one session to the next.
         systemctl --user daemon-reload
@@ -37,16 +37,28 @@ case "${1:-}" in
             awk '$1 ~ /^app-.*@autostart\.service$/ { print $1 }'); do
             # What another desktop of the same person runs is not started a second time.
             ! printf '%s\n' "$theirs" | grep -qxF -e "$unit" || continue
+            # One that the person has masked, or that its .desktop file has made invalid.
+            [ "$(systemctl --user show --property=LoadState --value "$unit")" = loaded ] || continue
             from=$(systemctl --user show --property=FragmentPath --value "$unit")
             copy="${unit%@autostart.service}@mgem.service"
-            # A program gets 30 seconds to save what it has, where systemd's unit gives it 5.
+            # A program gets 30 seconds to save what it has, where systemd's unit gives it 5. One that never
+            # answers is gone 5 seconds after that.
             sed -e '/^PartOf=graphical-session\.target$/d' -e '/^After=graphical-session\.target$/d' \
-                -e 's/^TimeoutStopSec=.*/TimeoutStopSec=30/' "$from" > "$copies/$copy" && new="$new $copy"
+                -e '/^TimeoutStopSec=/d' -e '/^\[Service\]$/a TimeoutStopSec=30\nTimeoutAbortSec=5' \
+                "$from" > "$copies/$copy" || continue
+            # What the person has added to systemd's unit holds for the copy too.
+            added="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$unit.d"
+            [ ! -d "$added" ] || ln -sfn "$added" "$copies/$copy.d"
+            new="$new $copy"
         done
         [ -n "$new" ] || exit 0
         systemctl --user daemon-reload
         # A program that is still ending from the last session is waited for by its own copy alone.
-        exec systemctl --user start --no-block $new ;;
+        # One command for each: systemd starts none of those in a command where it refuses one.
+        for copy in $new; do
+            systemctl --user start --no-block "$copy"
+        done
+        exit 0 ;;
     stop)
         # The programs take their time to end, and nobody waits for them.
         exec systemctl --user stop --no-block 'app-*@mgem.service' ;;
