@@ -765,6 +765,80 @@ func TestComingIsALink(t *testing.T) {
 	same(t, "with a link", files(t, h), want)
 }
 
+// namesIn returns the names of what is in a folder.
+func namesIn(folder string) (names []string) {
+	entries, _ := os.ReadDir(folder)
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	return names
+}
+
+// powerCut does what a power cut can do where the drive of what is put aside is behind the other one: a copy from there
+// has its first name again, if its name is not in settled, which has those that are on the disk for each folder.
+// It returns the items of which nothing else is left.
+func powerCut(t *testing.T, h homes, settled map[string][]string) (only []string) {
+	t.Helper()
+	for _, run := range h.folders() {
+		folder := filepath.Join(h.aside(), run)
+		for name, p := range h.places() {
+			kept := filepath.Join(folder, name)
+			// What MGEM makes itself is on the same drive, which keeps the order.
+			if !there(kept) || strings.HasPrefix(p.path, h.state) || slices.Contains(settled[folder], name) {
+				continue
+			}
+			if err := os.Rename(kept, partOf(kept)); err != nil {
+				t.Fatal(err)
+			}
+			if there(p.path) {
+				continue
+			}
+			only = append(only, name)
+		}
+	}
+	return only
+}
+
+// Whatever is gone from its place is on the other drive by its own name. If that drive has not kept its word, the copy
+// has its first name yet, and comes back from there.
+func TestPowerCutOnTwoDrives(t *testing.T) {
+	defer func(was func(*os.File) error) { flush = was }(flush)
+	link := map[string]string{settingsPath: "->../../dotfiles/settings.json", luaPath: "x", "dotfiles/settings.json": "{}"}
+	for _, made := range []map[string]string{messy(), link} {
+		for _, wished := range []string{"all", "--undo"} {
+			for _, honest := range []bool{true, false} {
+				for step := 0; ; step++ {
+					flush = func(*os.File) error { return nil }
+					h, now := elsewhere(t, made)
+					if wished == "--undo" {
+						do(t, h, "", "all", "--yes")
+						lay(t, filepath.Join(h.home, settingsPath), "since")
+						lay(t, filepath.Join(h.home, luaPath), "since")
+					}
+					before, runs, settled := now(), h.folders(), map[string][]string{}
+					for _, run := range runs {
+						settled[filepath.Join(h.aside(), run)] = namesIn(filepath.Join(h.aside(), run))
+					}
+					if honest {
+						flush = func(open *os.File) error { settled[open.Name()] = namesIn(open.Name()); return nil }
+					}
+					if !cutAt(t, h, step, wished, "--yes") {
+						break
+					}
+					where := fmt.Sprintf("%s, honest %v, cut at %d", wished, honest, step)
+					if only := powerCut(t, h, settled); honest && len(only) > 0 {
+						t.Errorf("%s: the names of the copies of %v are not on the disk", where, only)
+					}
+					if _, err := h.mend(); err != nil {
+						t.Errorf("%s: %v", where, err)
+					}
+					same(t, where, now(), before)
+				}
+			}
+		}
+	}
+}
+
 // Where an undo has taken things from is such a name as well.
 func TestCutOffRecordsOfOthers(t *testing.T) {
 	for _, of := range []string{"../../../../..", "/etc", "..", "", "2099-01-01_000000", "2098-01-01_000000"} {

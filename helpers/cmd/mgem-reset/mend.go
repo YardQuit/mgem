@@ -3,7 +3,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -41,11 +43,8 @@ func (h homes) mend() (bool, error) {
 		}
 		one, cut := h.cutRun(name)
 		if !cut {
-			// Cut off before anything was moved, or not ours: only what is empty goes.
-			if os.Remove(filepath.Join(folder, comingName)) == nil {
-				os.Remove(filepath.Join(folder, recordName))
-				os.Remove(folder)
-			}
+			// Cut off before anything was moved, or not ours: only what is empty goes, and the rest does not matter.
+			finish(folder)
 			continue
 		}
 		done, err := h.takeBack(one)
@@ -62,7 +61,12 @@ func (h homes) mend() (bool, error) {
 
 // takeBack does that for one run.
 func (h homes) takeBack(one past) (bool, error) {
-	folder := filepath.Join(h.aside(), one.name)
+	folder, places := filepath.Join(h.aside(), one.name), h.places()
+	for _, i := range one.Items {
+		if err := rescue(places[i.Name].path, filepath.Join(folder, i.Name), i); err != nil {
+			return false, err
+		}
+	}
 	steps, possible := h.stepsBack(one)
 	for _, step := range steps {
 		between()
@@ -72,28 +76,42 @@ func (h homes) takeBack(one past) (bool, error) {
 	}
 	// What else was to come are copies.
 	for _, i := range one.Items {
-		if coming := filepath.Join(folder, comingName, filepath.Base(i.Name)); isFolder(coming) {
+		path, kept, coming := places[i.Name].path, filepath.Join(folder, i.Name), filepath.Join(folder, comingName, i.Name)
+		if isFolder(coming) {
 			if err := move(coming, h.source(one, i)); err != nil {
 				return false, err
 			}
 		} else {
 			os.Remove(coming)
 		}
-		os.RemoveAll(partOf(filepath.Join(folder, comingName, filepath.Base(i.Name))))
-		os.RemoveAll(partOf(filepath.Join(folder, filepath.Base(i.Name))))
-		if p, known := h.places()[i.Name]; known {
-			os.RemoveAll(partOf(p.path))
+		// A copy that is not whole goes, but not when there is nothing else of what was there.
+		if !i.Had || there(path) || there(kept) {
+			os.RemoveAll(partOf(coming))
+			os.RemoveAll(partOf(kept))
+			os.RemoveAll(partOf(path))
+		}
+		if err := settle(filepath.Dir(path)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return false, err
 		}
 	}
 	between()
-	if err := os.Remove(filepath.Join(folder, comingName)); err != nil {
+	if err := finish(folder); err != nil {
 		return false, err
 	}
-	if entries, err := os.ReadDir(folder); err == nil && len(entries) == 1 {
-		os.Remove(filepath.Join(folder, recordName))
-	}
-	os.Remove(folder)
 	return possible, nil
+}
+
+// rescue gives a copy of what was put aside its name, when it is whole and the only one. A drive that says that a name
+// is on the disk before it is can leave it so after a power cut.
+func rescue(path, kept string, i item) error {
+	part := partOf(kept)
+	if !i.Had || i.Was == "" || there(kept) || isFolder(part) || fingerprint(part) != i.Was || fingerprint(path) == i.Was {
+		return nil
+	}
+	if err := os.Rename(part, kept); err != nil {
+		return err
+	}
+	return settle(filepath.Dir(kept))
 }
 
 // source returns where an undo has taken this from.
@@ -103,7 +121,7 @@ func (h homes) source(one past, i item) string {
 		// Not a name of ours. It stays with its own run.
 		of = one.name
 	}
-	return filepath.Join(h.aside(), of, filepath.Base(i.Name))
+	return filepath.Join(h.aside(), of, i.Name)
 }
 
 // stepsBack returns what is to be done to take back a run that was cut off, or that this is not possible without
@@ -112,20 +130,19 @@ func (h homes) stepsBack(one past) (steps []func() error, possible bool) {
 	places, folder := h.places(), filepath.Join(h.aside(), one.name)
 	var touched []change
 	for _, i := range slices.Backward(one.Items) {
-		p, known := places[i.Name]
-		if !known {
-			return nil, false
-		}
+		p := places[i.Name]
 		kept := filepath.Join(folder, i.Name)
 		coming, source := filepath.Join(folder, comingName, i.Name), h.source(one, i)
 		came := i.Came != "" && fingerprint(p.path) == i.Came
 		away := func() error { return os.Remove(p.path) }
 		if came && isFolder(p.path) {
-			// On its way to another drive it can be in both places.
-			if away = func() error { return move(p.path, source) }; there(coming) {
-				came, away = alike(p.path, coming), func() error { return discard(p.path) }
-			} else if there(source) {
-				came = false
+			// On its way to another drive, or back, it can be in both places.
+			away = func() error { return move(p.path, source) }
+			for _, other := range []string{coming, source} {
+				if there(other) {
+					came, away = alike(p.path, other), func() error { return discardFor(p.path, other) }
+					break
+				}
 			}
 		}
 		switch {
@@ -143,7 +160,7 @@ func (h homes) stepsBack(one past) (steps []func() error, possible bool) {
 		case !there(p.path):
 			steps = append(steps, func() error { return move(kept, p.path) })
 		case alike(kept, p.path):
-			steps = append(steps, func() error { return os.RemoveAll(kept) })
+			steps = append(steps, func() error { return discardFor(kept, p.path) })
 		case came && !isFolder(kept) && !isFolder(p.path):
 			steps = append(steps, func() error { return move(kept, p.path) })
 		case came:
@@ -160,4 +177,15 @@ func (h homes) stepsBack(one past) (steps []func() error, possible bool) {
 		return nil, false
 	}
 	return steps, true
+}
+
+// discardFor deletes one of two that are alike, once the other is on the disk by its name.
+func discardFor(path, other string) error {
+	if err := settle(filepath.Dir(other)); err != nil {
+		return err
+	}
+	if isFolder(path) {
+		return discard(path)
+	}
+	return os.Remove(path)
 }

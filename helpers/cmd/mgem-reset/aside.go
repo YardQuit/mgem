@@ -29,6 +29,21 @@ import (
 // has changed. Then each place has at any moment either what it had or what it is to have. A
 // folder that still has .coming is of a run that was cut off, and what was moved until then is in it.
 // The next run takes that one back first: see mend.
+//
+// The places and these folders can be on two drives, which write in an order of their own. A power cut can then undo
+// a step on the one and not a later step on the other. So nothing is deleted, or replaced, on one drive before what
+// takes over from it is on the other one's disk under its last name:
+//
+//	prepare      The record and the copies of what is to come are on the disk. The places are as they were.
+//	keep, bring  A second one of what was there is on the disk, by its own name. The place still has the first.
+//	move         The first is deleted, or what is to come replaces it. The place has either, and the first is kept.
+//	             What has come is on the disk before it goes from .coming.
+//	put          All places are on the disk. Only then .coming goes, and the run is done.
+//
+// An undo is the same with an earlier folder as where things come from. Its files are copied, so they stay there too.
+// A folder is moved: it is in the earlier folder, then in .coming, then in its place, and bring has the next one on
+// the disk before the last one goes. To take back a run goes by move as well, and .coming goes last.
+// On one drive the names change in the order in which this is done.
 const (
 	recordName = ".record.json"
 	comingName = ".coming"
@@ -51,6 +66,8 @@ type item struct {
 	Name string `json:"name"`
 	// Had says whether something was there.
 	Had bool `json:"had"`
+	// Was is the fingerprint of that, or empty.
+	Was string `json:"was,omitempty"`
 	// Came is the fingerprint of what was to come in its place, or empty.
 	Came string `json:"came,omitempty"`
 }
@@ -160,7 +177,7 @@ func (h homes) prepare(folder string, r record, changes []change) error {
 		} else if c.from != "" {
 			came, r.Of = fingerprint(c.from), filepath.Base(filepath.Dir(c.from))
 		}
-		r.Items = append(r.Items, item{Name: c.name, Had: c.had, Came: came})
+		r.Items = append(r.Items, item{Name: c.name, Had: c.had, Was: fingerprint(places[c.name].path), Came: came})
 	}
 	text, err := json.MarshalIndent(r, "", "    ")
 	if err == nil {
@@ -200,11 +217,20 @@ func (h homes) clear(folder string, changes []change) {
 			os.Remove(coming)
 		}
 	}
-	os.Remove(filepath.Join(folder, comingName))
+	finish(folder)
+}
+
+// finish marks the run of a folder as done, if nothing is to come any more, and deletes the folder if the run has put
+// nothing aside.
+func finish(folder string) error {
+	if err := os.Remove(filepath.Join(folder, comingName)); err != nil {
+		return err
+	}
 	if entries, err := os.ReadDir(folder); err == nil && len(entries) == 1 {
 		os.Remove(filepath.Join(folder, recordName))
 	}
 	os.Remove(folder)
+	return nil
 }
 
 // swap puts aside what is at a path, and brings there what is to come. A file whose place another
@@ -227,14 +253,32 @@ func swap(path, folder string, c change) error {
 			return err
 		}
 	}
-	if !c.comes() {
+	if c.comes() {
+		between()
+		if err := makeFolder(filepath.Dir(path)); err != nil {
+			return err
+		}
+		if err := move(coming, path); err != nil {
+			return err
+		}
+	} else if !c.had {
 		return nil
 	}
-	between()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	return settle(filepath.Dir(path))
+}
+
+// makeFolder makes a folder and those that it is in, down to the disk.
+func makeFolder(path string) error {
+	if facts, err := os.Stat(path); err == nil && facts.IsDir() {
+		return nil
+	}
+	if err := makeFolder(filepath.Dir(path)); err != nil {
 		return err
 	}
-	return move(coming, path)
+	if err := os.Mkdir(path, 0o755); err != nil {
+		return err
+	}
+	return settle(filepath.Dir(path))
 }
 
 // swapBack undoes swap, also one that has done only a part of it.
@@ -247,7 +291,7 @@ func swapBack(path, folder string, c change) error {
 				return err
 			}
 		}
-	} else if c.comes() && !isFolder(coming) && there(path) && !isFolder(kept) {
+	} else if c.comes() && !isFolder(coming) && there(path) && (!there(kept) || !isFolder(kept) && alike(kept, path)) {
 		// Its place was not given to another yet.
 		return ignoreMissing(os.Remove(kept))
 	}
@@ -310,7 +354,8 @@ func partOf(path string) string {
 	return filepath.Join(filepath.Dir(path), ".mgem-reset-"+filepath.Base(path))
 }
 
-// bring makes a copy that has its name only once it is whole.
+// bring makes a copy that has its name only once it is whole. Without an error the copy is on the disk by that name,
+// so that the first one may go. With one there is no copy.
 func bring(from, to string) error {
 	part := partOf(to)
 	// One of a run that was cut off.
@@ -321,6 +366,10 @@ func bring(from, to string) error {
 	}
 	if err != nil {
 		os.RemoveAll(part)
+		return err
+	}
+	if err = settle(filepath.Dir(to)); err != nil {
+		os.RemoveAll(to)
 	}
 	return err
 }
@@ -428,14 +477,20 @@ func writeNew(path string, text []byte, mode fs.FileMode) error {
 	return errors.Join(err, out.Chmod(mode), out.Sync(), out.Close())
 }
 
-// settle has a folder's names written to the disk.
+// flush has what is written to a file or folder brought to the disk. The tests look at when that is.
+var flush = (*os.File).Sync
+
+// settle has a folder's names written to the disk. Some network drives cannot be asked for that.
 func settle(folder string) error {
 	open, err := os.Open(folder)
 	if err != nil {
 		return err
 	}
 	defer open.Close()
-	return open.Sync()
+	if err := flush(open); !errors.Is(err, syscall.EINVAL) && !errors.Is(err, errors.ErrUnsupported) {
+		return err
+	}
+	return nil
 }
 
 // past is one of the folders, as it can be taken back.
