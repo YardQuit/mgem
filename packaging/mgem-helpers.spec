@@ -19,10 +19,12 @@ ExclusiveArch:  x86_64 aarch64
 BuildRequires:  golang >= 1.25
 # For the tests.
 BuildRequires:  dbus-daemon
+BuildRequires:  git-core
 
 %description
 The programs that MGEM's windows start to speak with the system. mgem-pair pairs with a
-Bluetooth device, and mgem-keep-notices takes the notices of programs.
+Bluetooth device, mgem-keep-notices takes the notices of programs, and mgem-prompt draws the prompt
+of Bash, which every interactive shell then has unless it sets one of its own.
 
 # A package of its own, so that it can be had without MGEM.
 %package -n homeport
@@ -46,11 +48,16 @@ CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=readonly go test ./...
 %install
 install -Dpm 0755 -t %{buildroot}%{_libexecdir} built/mgem-*
 install -Dpm 0755 -t %{buildroot}%{_bindir} built/homeport
+# After the other files there, which set the system's prompt.
+install -Dpm 0644 helpers/cmd/mgem-prompt/mgem-prompt.sh %{buildroot}%{_sysconfdir}/profile.d/zz-mgem-prompt.sh
 
 %files
 %license LICENSE
 %{_libexecdir}/mgem-keep-notices
 %{_libexecdir}/mgem-pair
+%{_libexecdir}/mgem-prompt
+# Not noreplace: it has to match the program.
+%config %{_sysconfdir}/profile.d/zz-mgem-prompt.sh
 
 %files -n homeport
 %license LICENSE

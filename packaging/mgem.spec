@@ -73,7 +73,7 @@ Recommends:     gliff
 Recommends:     (gnome-keyring-pam if gnome-keyring)
 Recommends:     homeport
 Recommends:     mgem-frame
-# Pairs with Bluetooth devices, and takes the notices of programs.
+# Pairs with Bluetooth devices, takes the notices of programs and draws the prompt in terminals.
 Recommends:     mgem-helpers
 Recommends:     mgem-terminal
 Recommends:     kf6-syntax-highlighting

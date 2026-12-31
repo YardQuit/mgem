@@ -292,6 +292,29 @@ dark red-faint #342025
 The names are `paper`, `ink`, `desk`, `accent`, `accentInk`, `dim`, `frame` and those of the palette.
 It works outside an MGEM session too.
 
+## The prompt in terminals
+
+Bash, in every terminal and also over SSH, has a prompt of MGEM's: tags for what is out of the
+ordinary (sudo works without a password, a shell on another computer, a container and its name), the
+folder, what git says of it, how long a command took when it was 2 s or more, and a sign that is red
+after a command that failed. It comes with the package `mgem-helpers`.
+
+A prompt that you set yourself in `~/.bashrc`, such as Starship, is left alone. So are root's shell
+and a terminal without colours. "Terminal prompt", under Programs in the Control Panel, switches it
+off or leaves parts out, sets how many folders are shown and whether it takes one line or two, and
+shows how it will look. Open terminals follow at their next Enter.
+
+git is given 0.6 s; after that the branch is shown with `...` for the counts. Nothing that a
+repository names is run for the prompt, since you enter a folder before you trust it: no monitor,
+filter or hook of its own, and no submodule is looked into. A file that only a repository's own
+filter would leave unchanged can therefore be counted as changed. With "Git counts" off, git is not
+run at all.
+
+A toolbox or a Distrobox does not read the computer's `/etc/profile.d`. "Also in toolboxes" puts one
+line into `~/.bashrc` that loads the prompt from `/run/host` when the shell is in a container; "Off"
+takes that line away. It works in containers with Bash 5.1 or newer. A Distrobox with a home of its
+own has its own `~/.bashrc`, where the line has to be put by hand.
+
 ## Files
 
 The View menu shows files as icons, as a list, or as a detailed list with their size and the
