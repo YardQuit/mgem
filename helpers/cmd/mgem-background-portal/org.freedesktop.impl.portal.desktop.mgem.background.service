@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.freedesktop.impl.portal.desktop.mgem.background
+Exec=/usr/libexec/mgem-background-portal

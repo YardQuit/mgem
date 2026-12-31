@@ -21,11 +21,15 @@ BuildRequires:  golang >= 1.25
 BuildRequires:  dbus-daemon
 BuildRequires:  git-core
 
+# mgem-background-portal answers the desktop portal, which from 1.20 writes the autostart files itself.
+Requires:       xdg-desktop-portal >= 1.20
+
 %description
 The programs that MGEM's windows start to speak with the system. mgem-pair pairs with a
-Bluetooth device, mgem-keep-notices takes the notices of programs, mgem-polkit-agent asks for a
-password or a finger when polkit wants one, and mgem-prompt draws the prompt of Bash, which every
-interactive shell then has unless it sets one of its own.
+Bluetooth device, mgem-keep-notices takes the notices of programs, mgem-background-portal lets
+programs go on without a window, mgem-polkit-agent asks for a password or a finger when polkit
+wants one, and mgem-prompt draws the prompt of Bash, which every interactive shell then has unless
+it sets one of its own.
 
 # A package of its own, so that it can be had without MGEM.
 %package -n homeport
@@ -49,11 +53,18 @@ CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=readonly go test ./...
 %install
 install -Dpm 0755 -t %{buildroot}%{_libexecdir} built/mgem-*
 install -Dpm 0755 -t %{buildroot}%{_bindir} built/homeport
+# MGEM's part of the desktop portal, which D-Bus starts and session/mgem-portals.conf names.
+install -Dpm 0644 -t %{buildroot}%{_datadir}/xdg-desktop-portal/portals helpers/cmd/mgem-background-portal/mgem-background.portal
+install -Dpm 0644 -t %{buildroot}%{_datadir}/dbus-1/services \
+    helpers/cmd/mgem-background-portal/org.freedesktop.impl.portal.desktop.mgem.background.service
 # After the other files there, which set the system's prompt.
 install -Dpm 0644 helpers/cmd/mgem-prompt/mgem-prompt.sh %{buildroot}%{_sysconfdir}/profile.d/zz-mgem-prompt.sh
 
 %files
 %license LICENSE
+%{_libexecdir}/mgem-background-portal
+%{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.mgem.background.service
+%{_datadir}/xdg-desktop-portal/portals/mgem-background.portal
 %{_libexecdir}/mgem-keep-notices
 %{_libexecdir}/mgem-pair
 # Not readable, so that the kernel keeps its memory, where a password is, from the person's other programs.

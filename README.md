@@ -970,6 +970,17 @@ opens with the password that you log in with. KDE Wallet needs the package `pam-
 that. A login by a finger gives no password, so the store stays shut until you type its
 password, which it asks for when a program first needs it.
 
+A program from Flatpak that goes on without a window and starts at login, such
+as Pika Backup with its schedule, asks the desktop for leave to do so. The first
+time nothing is asked of you: the leave is given and noted.
+`flatpak permissions background` lists what is noted, and
+`flatpak permission-set background background ID no` takes the leave back from
+the program with that ID, such as `org.gnome.World.PikaBackup`. With `no` the
+program is ended when it runs without a window, and nothing else ends one. It
+may still be started at login, until its own setting for that is off. With `ask`
+in place of `no` a window asks at its next request; "Don't allow" there stops
+that request, not a program that runs.
+
 ## A terminal of its own
 
 `mgem-terminal` is MGEM's terminal, built on [libghostty-vt](https://github.com/ghostty-org/ghostty).
