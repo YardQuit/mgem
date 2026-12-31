@@ -34,10 +34,10 @@ var parts = []part{
 		"iconSize", "sheets", "wallpaper", "wallpaperToned", "prompt", "promptSudo", "promptRemote", "promptContainer",
 		"promptGit", "promptCounts", "promptTime", "promptFolders", "promptLines",
 	}, []string{"green.json", "hyprland-look.lua"}},
-	{"windows", "gaps, title bars, frames, the number of windows in Strip, and how a window gets the keyboard", []string{
+	{"windows", "gaps, title bars, frames, sizes, the windows in Strip, and how a window gets the keyboard", []string{
 		"gap", "stripTitles", "gridTitles", "stripWindows", "stripScreens", "stripUses", "titleStyle", "tiledTitleStyle",
 		"activeFrame", "frameColour", "otherFrames", "stackActive", "stackOther", "frameWidth", "clickFocus",
-		"dimOthers", "browserTitle", "ownClose",
+		"dimOthers", "browserTitle", "ownClose", "windowSizes", "sizeFramed",
 	}, []string{"hyprland-look.lua"}},
 	{"shortcuts", "the keys of the whole desktop, and those of your own", nil,
 		[]string{"shortcuts.json", "hyprland-keys.lua"}},
