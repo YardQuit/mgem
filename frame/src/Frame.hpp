@@ -72,6 +72,9 @@ class Frame : public IHyprWindowDecoration {
     /// The room the frame takes, with the window, in units of length on the monitor.
     CBox place(const Render::SWindowRenderPresentation& presentation, const PHLMONITOR& monitor) const;
 
+    /// Whether the window gets its frame from here. A program that draws its own does not, but for one in a stack.
+    bool wanted() const;
+
   private:
     struct Name {
         std::string          text;
@@ -149,3 +152,6 @@ inline UP<Shared> g_state;
 
 /// Returns the frame of a window, or nullptr.
 SP<Frame> frameOf(const PHLWINDOW& window);
+
+/// Returns the open window with this address, written as Hyprland's Lua has it, or nullptr.
+PHLWINDOW windowAt(const std::string& address);

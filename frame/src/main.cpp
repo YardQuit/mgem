@@ -16,6 +16,8 @@
 #include "Mouse.hpp"
 #include "Strip.hpp"
 
+#include <lua.hpp>
+
 static void addFrame(const PHLWINDOW& window) {
     if (!validMapped(window) || frameOf(window))
         return;
@@ -36,6 +38,15 @@ static void refresh(const PHLWINDOW& window) {
 static void damage(const PHLWINDOW& window) {
     if (const auto FRAME = window ? frameOf(window) : nullptr)
         FRAME->damageEntire();
+}
+
+/// What Lua calls as hl.plugin.mgem_frame.draws(address): whether the window with this address gets its frame from
+/// here, and not from its program. For the size of a window with its frame.
+static int draws(lua_State* lua) {
+    const auto WINDOW = lua_type(lua, 1) == LUA_TSTRING ? windowAt(lua_tostring(lua, 1)) : nullptr;
+    const auto FRAME  = WINDOW ? frameOf(WINDOW) : nullptr;
+    lua_pushboolean(lua, FRAME && FRAME->wanted());
+    return 1;
 }
 
 static void listen() {
@@ -112,6 +123,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     listen();
     Mouse::start();
     Strip::start();
+    HyprlandAPI::addLuaFunction(handle, "mgem_frame", "draws", draws);
     for (const auto& window : Desktop::windowState()->windows())
         addFrame(window);
     return {"mgem-frame", "MGEM's window frame on other programs", "MGEM", "0.1"};

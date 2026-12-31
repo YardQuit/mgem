@@ -5,6 +5,8 @@
 #include "Decorations.hpp"
 #include "Drawing.hpp"
 
+#include <format>
+
 using Measures::Box;
 using Measures::Form;
 using Measures::Pixels;
@@ -172,6 +174,14 @@ SP<Frame> frameOf(const PHLWINDOW& window) {
     return nullptr;
 }
 
+PHLWINDOW windowAt(const std::string& address) {
+    for (const auto& window : Desktop::windowState()->windows()) {
+        if (validMapped(window) && std::format("0x{:x}", reinterpret_cast<uintptr_t>(window.get())) == address)
+            return window;
+    }
+    return nullptr;
+}
+
 Frame::Frame(PHLWINDOW window) : IHyprWindowDecoration(window), m_ours(!drawsOwnOverX11(window)) {}
 
 const std::string* Frame::ruled(Desktop::Rule::CWindowRuleEffectContainer::storageType rule) const {
@@ -180,20 +190,25 @@ const std::string* Frame::ruled(Desktop::Rule::CWindowRuleEffectContainer::stora
     return RULE == RULES.end() ? nullptr : &RULE->second->effect;
 }
 
+bool Frame::wanted() const {
+    const auto WINDOW = window();
+    if (!validMapped(WINDOW) || !WINDOW->m_ruleApplicator->decorate().valueOrDefault())
+        return false;
+    // A stack has its title also over windows that draw their own.
+    if (WINDOW->grouping().group())
+        return true;
+    const auto* ALWAYS = ruled(g_state->alwaysRule);
+    return m_ours && ((ALWAYS && truthy(*ALWAYS)) || leavesFrameToUs(WINDOW));
+}
+
 Form Frame::wantedForm() const {
     const auto WINDOW = window();
-    if (!validMapped(WINDOW) || !WINDOW->m_ruleApplicator->decorate().valueOrDefault()
-        || Fullscreen::controller()->getFullscreenModes(WINDOW).internal == Fullscreen::FSMODE_FULLSCREEN)
-        return Form::None;
-    // A stack has its title also over windows that draw their own.
-    const bool  STACKED = WINDOW->grouping().group() != nullptr;
-    const auto* ALWAYS  = ruled(g_state->alwaysRule);
-    if (!STACKED && (!m_ours || (!(ALWAYS && truthy(*ALWAYS)) && !leavesFrameToUs(WINDOW))))
+    if (!wanted() || Fullscreen::controller()->getFullscreenModes(WINDOW).internal == Fullscreen::FSMODE_FULLSCREEN)
         return Form::None;
 
     if (const auto* RULE = ruled(g_state->formRule)) {
         if (const auto FORM = Measures::formFrom(*RULE))
-            return STACKED && *FORM == Form::None ? Form::Ruler : *FORM;
+            return WINDOW->grouping().group() && *FORM == Form::None ? Form::Ruler : *FORM;
     }
     return WINDOW->isFloating() ? Form::Accessory : Form::Thin;
 }

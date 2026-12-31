@@ -8,7 +8,6 @@
 #include <hyprland/src/layout/target/Target.hpp>
 
 #include <cmath>
-#include <format>
 #include <lua.hpp>
 
 using Layout::Tiled::CScrollingAlgorithm;
@@ -16,18 +15,14 @@ using Layout::Tiled::SColumnData;
 
 /// Returns the column that the window with an address, as Lua has it, stands in, or nullptr.
 static SP<SColumnData> columnOf(const std::string& address) {
-    for (const auto& window : Desktop::windowState()->windows()) {
-        if (!validMapped(window) || std::format("0x{:x}", reinterpret_cast<uintptr_t>(window.get())) != address)
-            continue;
-        // For a window in a stack this is the target of the stack.
-        const auto TARGET    = window->layoutTarget();
-        const auto SPACE     = TARGET ? TARGET->space() : nullptr;
-        const auto ALGORITHM = SPACE ? SPACE->algorithm() : nullptr;
-        const auto STRIP     = ALGORITHM ? dynamic_cast<CScrollingAlgorithm*>(ALGORITHM->tiledAlgo().get()) : nullptr;
-        const auto DATA      = STRIP ? STRIP->dataFor(TARGET) : nullptr;
-        return DATA ? DATA->column.lock() : nullptr;
-    }
-    return nullptr;
+    const auto WINDOW = windowAt(address);
+    // For a window in a stack this is the target of the stack.
+    const auto TARGET    = WINDOW ? WINDOW->layoutTarget() : nullptr;
+    const auto SPACE     = TARGET ? TARGET->space() : nullptr;
+    const auto ALGORITHM = SPACE ? SPACE->algorithm() : nullptr;
+    const auto STRIP     = ALGORITHM ? dynamic_cast<CScrollingAlgorithm*>(ALGORITHM->tiledAlgo().get()) : nullptr;
+    const auto DATA      = STRIP ? STRIP->dataFor(TARGET) : nullptr;
+    return DATA ? DATA->column.lock() : nullptr;
 }
 
 static bool lay(const std::vector<std::pair<std::string, float>>& widths, const std::string& seen, bool stay) {
