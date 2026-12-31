@@ -48,9 +48,17 @@ echo "\$*" >> "$state/told"
 [ -e "$state/refuse" ] && exit 126
 case "\$2" in
 user-groups) [ -e "$state/slow" ] && sleep 2; [ -e "$state/no-groups" ] && exit 126; shift 2; exec regroup "\$@" ;;
+user-password) cat > "$state/typed" ;;
+user-picture) [ -e "$state/swap" ] && echo "no picture" > "\$XDG_RUNTIME_DIR/mgem-face.png"; cat > "$state/their.png"; keep-face "\$([ -s "$state/their.png" ] && echo "$state/their.png")" "\$3" ;;
+user-add) cat > "$state/typed"; [ -e "$state/slow" ] && sleep 2; name="\$3" ;;
+esac
+case "\$2" in
 user-*) [ -e "$state/last" ] && { echo "No other administrator can log in" >&2; exit 2; }
-    shift; exec busctl --address="$DBUS_SYSTEM_BUS_ADDRESS" call org.freedesktop.Accounts /org/freedesktop/Accounts \
-        org.freedesktop.Accounts AsRoot as "\$#" "\$@" ;;
+    shift; busctl --address="$DBUS_SYSTEM_BUS_ADDRESS" call -- org.freedesktop.Accounts /org/freedesktop/Accounts \
+        org.freedesktop.Accounts AsRoot as "\$#" "\$@" || exit
+    [ "\$1" = user-add ] && [ "\$4" != -- ] || exit 0
+    [ -e "$state/no-groups" ] && { echo "The account is made, but was not put in the groups" >&2; exit 2; }
+    shift 3; groups=""; while [ "\$1" != -- ]; do groups="\$groups \$1"; shift; done; exec regroup "\$name" 0 \$groups ;;
 esac
 case "\$*" in
 *ssh-root-off) echo "PermitRootLogin no" > /etc/mgem/ssh; exit 0 ;;
@@ -186,33 +194,28 @@ users)
     main; sleep 0.4; type "dial" -k Return; picture users-groups
     check "nothing is done before the last step" "$(all)" ""
     main
-    soon "an account is made" "CreateUser anna Anna Lind 0" eval 'head -n 1 "$state/told"'
-    soon "and put in the group" "/usr/libexec/mgem-service user-groups anna 1002 dialout" eval 'tail -n 1 "$state/told"'
-    set_to() { sed -n 's/^SetPassword \([^ ]*\) .*/\1/p' "$state/told"; }
-    is_stored() { python3 -c 'import ctypes, sys
-library = ctypes.CDLL("libcrypt.so.2"); library.crypt.restype = ctypes.c_char_p
-print(library.crypt(b"long enough", sys.argv[1].encode()).decode() == sys.argv[1])' "$(set_to)"; }
-    soon "it is given in its stored form" True is_stored
-    check "and is in no log" "$(grep -c "long eno" "$state/window" "$state/told" | cut -d: -f2 | xargs)" "0 0"
+    soon "an account is made, by one question for all of it" "/usr/libexec/mgem-service user-add anna standard dialout -- Anna Lind" all
+    soon "and put in the group" anna sed -n 's/^dialout:.*://p' "$state/group"
+    check "its password goes to the input alone" "$(cat "$state/typed") $(cat "$state/window" "$state/told" | grep -c "long eno")" "long enough 0"
     rm "$state/told"; sleep 0.4; picture users-done
     # It is lit. Return opens its page, which begins with the full name.
     type -k Return; sleep 0.4; picture users-page; type -k Down -k Down -k Down -k Down -k Down; picture users-admin; type -k Return; sleep 0.6
     check "an administrator is made only after a question" "$(titles) $(all)" "Users,Users "
     type -k Return
-    soon "and then" "SetAccountType 1" all
-    rm "$state/told"; sleep 0.6; touch "$state/last"; type -k Return; sleep 0.6; type -k Return; sleep 1; picture users-last
+    soon "and then" "/usr/libexec/mgem-service user-admin anna 1002" all
+    rm "$state/told"; sleep 1.2; touch "$state/last"; type -k Return; sleep 0.6; type -k Return; sleep 1; picture users-last
     check "why somebody stays one is told" "$(all) $(red)" "/usr/libexec/mgem-service user-standard anna 1002 1"
     rm "$state/last" "$state/told"; type -k Return; sleep 0.6; type -k Return; sleep 0.3
     check "and with another one there is" "$(all) $(red)" "/usr/libexec/mgem-service user-standard anna 1002 0"
     rm "$state/told"; sleep 1.2; picture users-standard
     # What the page says follows, though the service for accounts notices it late.
     type -k Return; sleep 0.6; type -k Return
-    soon "what the page offers is what holds then" "SetAccountType 1" all
+    soon "what the page offers is what holds then" "/usr/libexec/mgem-service user-admin anna 1002" all
     # Another one, whose groups are refused at the prompt.
-    rm "$state/told"; sleep 0.6; touch "$state/no-groups"; type -k Escape; sleep 0.4; row 3; main; sleep 0.4
+    rm "$state/told"; sleep 1.2; touch "$state/no-groups"; type -k Escape; sleep 0.4; row 3; main; sleep 0.4
     type "Bo" -k Return; type -k Return; type "long enough" -k Return; type "long enough" -k Return
     main; sleep 0.4; type "dial" -k Return; main; sleep 1; picture users-refused
-    check "groups that were refused are asked for once" "$(grep -c user-groups "$state/told")" 1
+    check "groups that were refused are asked for once" "$(wc -l < "$state/told")" 1
     check "and the window says so" "$(red)" 1
     rm "$state/told"; sleep 0.4; at 250 $((height - 31)); sleep 0.6; picture users-remove
     check "an account is removed after a question" "$(titles) $(all)" "Users,Users "
@@ -277,7 +280,11 @@ print(face.get_width(), *(face.get_pixels()[y * face.get_rowstride() + 60 * face
     soon "another account gets one too" cat their child
     type -k Escape; sleep 0.5; picture face-list
     touch "$state/refuse"; type -k Return -k Down -k Return; sleep 0.4; type -k Right -k Return; sleep 1.5; picture face-refused
-    check "without the password nothing changes" "$(their child) $(red)" "cat 1" ;;
+    check "without the password nothing changes" "$(their child) $(red)" "cat 1"
+    # Another program writes to the file while the password is asked for.
+    rm "$state/refuse" "$state/told"; touch "$state/swap"; type -k Return; sleep 0.4; type -k Right -k Right -k Return
+    soon "what another account gets goes through mgem-service" "/usr/libexec/mgem-service user-picture child 1001" all
+    soon "and is there, whatever the file has by then" fox their child ;;
 password)
     top=45
     opens() { su dev -c 'echo opens' <<< "$1" 2> /dev/null; }
@@ -364,7 +371,7 @@ names)
     rm "$state/in-use"; to_list; rename 0; type -k BackSpace -k Return
     soon "a name can be taken away" "SetRealName " all
     rm "$state/told"; sleep 0.4; to_list; rename 1; picture names-other; type "Lo Berg" -k Return
-    soon "also of another account" "SetRealName Lo Berg" all
+    soon "also of another account" "/usr/libexec/mgem-service user-name child 1001 Lo Berg" all
     sleep 0.6; picture names-other-changed
     rm "$state/told"; type -k Return -M ctrl -k a -m ctrl "No"; type -k Escape; sleep 0.4
     check "Escape leaves a name as it is, and the page open" "$(titles) $(all)" "Users "

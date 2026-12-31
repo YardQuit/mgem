@@ -56,11 +56,11 @@ said="$(groups_for_anna -kept 2>&1)"
 check "one that it cannot be taken out of is told" "$? $said" "2 The account could not be taken out of kept"
 unset -f id; unset -f getent
 getent() { case "$2" in empower) echo "empower:x:958:" ;; *) command getent "$@" ;; esac; }; export -f getent
-groupadd -g 1300 shared; useradd -u 1235 -g shared bo
+groupadd sudo; groupadd -g 1300 shared; useradd -u 1235 -g shared bo
 
 before="$(md5sum /etc/group)"
 for wrong in "root 0 audio" "helper $(id -u helper) audio" "nobody 65534 audio" "none 1234 audio" "--root 1234 audio" "anna 1234 wheel" "anna 1234 root" \
-        "anna 1234 empower" "anna 1234 boss" "anna 1234 none" "anna 1234 audio,wheel" "anna 1234 0" "anna 1234 audio wheel" "anna 1234" "anna" \
+        "anna 1234 empower" "anna 1234 sudo" "anna 1234 boss" "anna 1234 none" "anna 1234 audio,wheel" "anna 1234 0" "anna 1234 audio wheel" "anna 1234" "anna" \
         "anna 1234 audio audio" "anna 1234 audio -audio" "anna 1235 audio" "anna audio" "anna 1234 -wheel" "anna 1234 -boss" "anna 1234 --audio" \
         "anna 1234 -" "anna 1234 -G" "anna 1234 lp -wheel" "anna 1234 -anna" "bo 1235 -shared" "anna 1234 anna" "bo 1235 shared" \
         "anna 1234 adm audio cdrom dialout disk floppy games input kvm lock tape users video"; do

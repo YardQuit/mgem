@@ -1256,14 +1256,25 @@ What is on the page of an account:
 - Your own password is changed with the present one, by the system's `passwd`, and needs no
   administrator. The window says why a new one is refused.
 - An account that is locked cannot log in with its password. Keys for SSH still work, and what is
-  running goes on.
+  running goes on. Giving it a new password unlocks it.
 - The username, the number and the home folder are shown but cannot be changed: files and settings go
   by them.
 
-As Fedora sets it up, anyone changes their own full name and picture without a password, and the rest
-takes an administrator's. Groups and shells count from the next login. Your own account cannot be
-removed or locked here, and neither can the last administrator who can log in. The files of an account
-that is removed stay.
+As Fedora sets it up, anyone changes their own full name and picture without a password, and the
+rest takes an administrator's, which is asked for at each change and not remembered. Groups and
+shells count from the next login. Your own account cannot be removed or locked here, and neither can
+the last administrator who can log in. A new account cannot have the name of a group that gives power
+over the computer, such as `docker` or `mock`: a package that is installed later would take the
+account's own group for that one.
+
+The files of an account that is removed stay. Files belong to a number, and when the account with the
+highest number is removed, the next new one gets that number and owns what was left. Move or delete the
+home folder first if that is not to be.
+
+A program that runs as you can see and change what you type into a window of yours, and so also a
+password that you give to somebody else's account here. The question for the administrator's password
+shows what is to be done to which account, but not that password. Do not make accounts or give
+passwords while something that you do not trust is running.
 
 ## Your keys
 

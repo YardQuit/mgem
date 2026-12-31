@@ -136,6 +136,13 @@ TestCase {
             compare(UserRules.fits(text), fits, text);
     }
 
+    readonly property var powers: UserRules.powers("root wheel sudo empower\ndisk input mock\n")
+
+    function test_powers() {
+        compare(powers, { closed: ["root", "wheel", "sudo", "empower"], strong: ["disk", "input", "mock"] });
+        compare(UserRules.powers(""), { closed: [], strong: [] }, "before they are known");
+    }
+
     function test_accounts() {
         const user = (name, admin, changes) => Object.assign(UserRules.account("/" + name, { Uid: 1000, UserName: name, Shell: "/bin/bash", AccountType: admin ? 1 : 0 }), { groups: [] }, changes);
         const me = user("me", true), other = user("other", true), child = user("child", false);
@@ -148,8 +155,9 @@ TestCase {
             compare(kept(other, [user("gone", true, change), other]), true, "one who cannot log in does not count: " + JSON.stringify(change));
         compare(UserRules.sorted([child, me, other], "me").map(one => one.name), ["me", "child", "other"]);
         compare(UserRules.detail(me, "me"), "You, Administrator");
-        for (const [name, wrong] of [["anna", false], ["anna_2", false], ["Anna", true], ["", true], ["-x", true], ["a b", true], ["me", true], ["a".repeat(32), true]])
-            compare(UserRules.wrongName(name, [me]) !== "", wrong, name);
+        for (const [name, wrong] of [["anna", false], ["anna_2", false], ["Anna", true], ["", true], ["-x", true], ["a b", true], ["me", true],
+                ["a".repeat(32), true], ["mock", true], ["sudo", true], ["mocker", false]])
+            compare(UserRules.wrongName(name, [me], powers) !== "", wrong, name);
     }
 
     function test_facts() {
@@ -172,6 +180,8 @@ TestCase {
             [null, "No other administrator can log in. Make somebody else one first."]);
         compare(said(me, [me], "real").words.includes("yourself"), true);
         compare(said(child, [me, child], "real").words.includes("administrator's password"), true);
+        compare([child, user("gone", { locked: true })].map(one => said(one, [me, one], "password").words.includes("unlocks")),
+            [false, true], "what a new password does to a lock");
     }
 
     function test_shells() {
@@ -234,15 +244,16 @@ TestCase {
     }
 
     function test_new_names() {
-        for (const [real, name] of [["Anna Lind", "anna"], ["Zo\u00eb", "zoe"], ["  Me Too ", "me2"], ["\u65e5\u672c", ""], ["", ""], ["3 Pio", ""]])
-            compare(UserRules.nameFor(real, [{ name: "me" }]), name, real);
+        for (const [real, name] of [["Anna Lind", "anna"], ["Zo\u00eb", "zoe"], ["  Me Too ", "me2"], ["\u65e5\u672c", ""], ["", ""], ["3 Pio", ""],
+                ["Mock Lind", "mock2"], ["Wheel", "wheel2"]])
+            compare(UserRules.nameFor(real, [{ name: "me" }], powers), name, real);
         for (const [real, wrong] of [["", false], ["Anna Lind", false], ["a:b", true], ["Lind, Anna", true], ["a\nb", true], ["a".repeat(101), true]])
             compare(UserRules.wrongReal(real) !== "", wrong, real);
     }
 
     function test_groups() {
         const found = UserRules.groups("root:x:0:\nwheel:x:10:me\ndialout:x:18:me,you,me\ndisk:x:6:\ndisk:x:6:\ninput:x:104:\npolkitd:x:114:\nme:x:1000:\n-x:x:7:\nempower:x:958:\n",
-            "root:x:0:0::/root:/bin/sh\npolkitd:x:114:114::/:/sbin/nologin\nme:x:1000:1000::/home/me:/bin/bash\n");
+            "root:x:0:0::/root:/bin/sh\npolkitd:x:114:114::/:/sbin/nologin\nme:x:1000:1000::/home/me:/bin/bash\n", powers);
         compare(found, [{ name: "dialout", strong: false, members: ["me", "you"] }, { name: "disk", strong: true, members: [] },
             { name: "input", strong: true, members: [] }]);
     }

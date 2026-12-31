@@ -4,31 +4,12 @@
 an "id", "service", "path", "interface", "method", the "signature" of the arguments and
 "arguments", a list. For each it prints a line with the id and the "result", a list, or an
 "error" with its "name" and "message". polkit may ask the person for a password; it remembers
-that for this process for some minutes, so one of these serves a window as long as it is open.
-
-An argument {"crypt": text} stands for the text in the form in which passwords are stored. So
-no password is in the arguments of a program or in an answer."""
-import ctypes
+that for this process for some minutes, so one of these serves a window as long as it is open."""
 import json
 
 from gi.repository import Gio, GLib
 
 loop = GLib.MainLoop()
-
-
-def crypted(text):
-    if "\0" in text:
-        raise ValueError("The password cannot be stored")
-    library = ctypes.CDLL("libcrypt.so.2")
-    library.crypt_gensalt.restype = library.crypt.restype = ctypes.c_char_p
-    library.crypt_gensalt.argtypes = [ctypes.c_char_p, ctypes.c_ulong, ctypes.c_char_p, ctypes.c_int]
-    library.crypt.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
-    # The library's own choice of method, as passwd has it.
-    salt = library.crypt_gensalt(None, 0, None, 0)
-    stored = library.crypt(text.encode(), salt) if salt else None
-    if not stored or stored.startswith(b"*"):
-        raise ValueError("The password cannot be stored")
-    return stored.decode()
 
 
 def say(answer):
@@ -46,10 +27,8 @@ def call(asked):
             message = error.message.removeprefix(f"GDBus.Error:{name}: ")
             say({"id": asked["id"], "error": {"name": name, "message": message}})
 
-    arguments = [crypted(one["crypt"]) if isinstance(one, dict) and "crypt" in one else one for one in asked["arguments"]]
-    # Five minutes, for a person may be looking for the password.
     bus.call(asked["service"], asked["path"], asked["interface"], asked["method"],
-             GLib.Variant(f"({asked['signature']})", tuple(arguments)), None,
+             GLib.Variant(f"({asked['signature']})", tuple(asked["arguments"])), None,
              Gio.DBusCallFlags.ALLOW_INTERACTIVE_AUTHORIZATION, 300000, None, done)
 
 
@@ -58,7 +37,6 @@ def heard(line):
     try:
         call(asked)
     except (GLib.Error, KeyError, TypeError, ValueError) as error:
-        # Without the arguments, which could have a password in them.
         say({"id": asked.get("id"), "error": {"name": type(error).__name__, "message": "The request was not understood"}})
 
 

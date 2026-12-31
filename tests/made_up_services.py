@@ -1,10 +1,12 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A firewalld, an AccountsService, a timedated and a localed that do not exist, for the tests. They write what
-they are told to do to the file told, and refuse while there is a file called refuse. What the made-up pkexec did to an
-account is told to AccountsService by its method AsRoot, and noticed half a second later, as by the real one. localed keeps what is
-set in the file locale.conf, a line for each, which another may write too. While there is a file called
-in-use, a full name is not changed, as when usermod fails."""
+they are told to do to the file told, and refuse while there is a file called refuse. While there is a file called
+in-use, a full name is not changed, as when usermod fails.
+
+The made-up pkexec changes an account by the method AsRoot of AccountsService, which the real one does not have. A
+change that mgem-service makes without the real AccountsService shows half a second later here too. localed keeps what
+is set in the file locale.conf, a line for each, which another may write too."""
 import os
 import subprocess
 import sys
@@ -28,8 +30,8 @@ XML = f"""<node><interface name="{FIREWALL}">{method("getDefaultZone", "", "s")}
 {method("removePort", "s s s", "s")}{method("getZones", "", "as")}</interface>
 <interface name="{FIREWALL}.config">{method("getZoneByName", "s", "o")}</interface>
 <interface name="{FIREWALL}.config.zone">{method("getSettings2", "", "a{sv}")}{method("addService", "s")}{method("removeService", "s")}{method("removePort", "s s")}</interface>
-<interface name="{ACCOUNTS}">{method("ListCachedUsers", "", "ao")}{method("CreateUser", "s s i", "o")}{method("AsRoot", "as")}</interface>
-<interface name="{ACCOUNTS}.User">{method("SetPassword", "s s")}{method("SetAccountType", "i")}{method("SetRealName", "s")}{method("SetIconFile", "s")}</interface>
+<interface name="{ACCOUNTS}">{method("ListCachedUsers", "", "ao")}{method("AsRoot", "as")}</interface>
+<interface name="{ACCOUNTS}.User">{method("SetRealName", "s")}{method("SetIconFile", "s")}</interface>
 <interface name="{TIME}">{method("SetTimezone", "s b")}{method("SetNTP", "b b")}{method("SetTime", "x b b")}</interface>
 <interface name="{LOCALE}">{method("SetLocale", "as b")}</interface>
 <interface name="org.freedesktop.DBus.Properties">{method("GetAll", "s", "a{sv}")}</interface></node>"""
@@ -53,11 +55,16 @@ def add_user(number, name, admin, real=""):
 
 
 def as_root(what, name, *more):
+    if what == "user-add":
+        add_user(1000 + len(users), name, int(more[0] == "admin"), more[-1])
+        return False
     path = next(path for path, facts in users.items() if facts["UserName"].unpack() == name)
     if what == "user-remove":
         users.pop(path)
-    elif what == "user-standard":
-        users[path]["AccountType"] = GLib.Variant("i", 0)
+    elif what in ("user-admin", "user-standard"):
+        users[path]["AccountType"] = GLib.Variant("i", int(what == "user-admin"))
+    elif what == "user-name":
+        users[path]["RealName"] = GLib.Variant("s", more[1])
     elif what in ("user-lock", "user-unlock"):
         users[path]["Locked"] = GLib.Variant("b", what == "user-lock")
     elif what == "user-shell":
@@ -110,7 +117,10 @@ def called(_bus, _sender, path, interface, name, given, invocation):
         invocation.return_value(GLib.Variant(f"({kind})", (value,)))
         return
     if name == "AsRoot":
-        GLib.timeout_add(500, as_root, *given[0])
+        if given[0][0] in ("user-add", "user-name"):
+            as_root(*given[0])
+        else:
+            GLib.timeout_add(500, as_root, *given[0])
         invocation.return_value(None)
         return
     if os.path.exists(f"{STATE}/refuse"):
@@ -141,8 +151,6 @@ def called(_bus, _sender, path, interface, name, given, invocation):
             later_services.remove(given[0])
         else:
             later_ports.clear()
-    elif name == "CreateUser":
-        result = GLib.Variant("(o)", (add_user(1000 + len(users), given[0], given[2], given[1]),))
     elif name == "SetLocale":
         with open(f"{STATE}/locale.conf", "w") as file:
             file.writelines(f"{line}\n" for line in given[0])
@@ -154,8 +162,6 @@ def called(_bus, _sender, path, interface, name, given, invocation):
         users[path]["RealName"] = GLib.Variant("s", given[0])
     elif name == "SetIconFile":
         subprocess.run(["keep-face", given[0], users[path]["UserName"].get_string()], check=True)
-    elif name == "SetAccountType":
-        users[path]["AccountType"] = GLib.Variant("i", given[0])
     invocation.return_value(result)
 
 

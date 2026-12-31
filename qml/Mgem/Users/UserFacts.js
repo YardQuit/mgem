@@ -80,7 +80,7 @@ function facts(account, known, moment) {
         fact("groups", "Groups", account.groups.join(", ") || "None", "What else the account may use. " + byAdministrator, {}),
         fact("shell", "Shell", account.shell.split("/").pop(), byAdministrator, {}),
         fact("password", "Password", account.locked ? "None that works" : ["Set", "To be chosen at the next login"][account.password] ?? "None",
-            mine, {}),
+            (account.locked && !own ? "A new one also unlocks the account. " : "") + mine, {}),
         fact("last", "Last login", known.active.includes(account.id) ? "Logged in now"
             : account.lastLogin > 0 ? moment(account.lastLogin) : "Not known", "When the person last logged in to this computer."),
         fact("locked", "Locked", account.locked ? "Yes" : "No", ...lock(account, known))

@@ -2,27 +2,45 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Switches a service of the system on or off, now and for later, says who may log in by SSH and
-# with what, or changes a person's account. The windows for the firewall, SSH and users run it as root through pkexec, whose
-# prompt has its words for each of these from org.mgem.service.policy. It takes nothing else.
+# with what, or changes a person's account. The windows for the firewall, SSH and users run it as root
+# through pkexec, whose prompt has its words for each of these from org.mgem.service.policy, and which
+# asks each time. The prompt shows these words as they are given here, so what can be long comes last.
+# It takes nothing else.
 #   mgem-service ssh-on | ssh-off | firewall-on | firewall-off
 #   mgem-service ssh-root-off | ssh-root-on              root never, or with a key only
 #   mgem-service ssh-passwords-off | ssh-passwords-on    keys only, or passwords too
 #   mgem-service user-groups ACCOUNT NUMBER [-]GROUP...        into these groups, and out of those with a -
-#   mgem-service user-standard | user-remove ACCOUNT NUMBER    no administrator any more, or no account
+#   mgem-service user-admin | user-standard ACCOUNT NUMBER     an administrator, or none any more
+#   mgem-service user-remove ACCOUNT NUMBER                    no account any more
+#   mgem-service user-add ACCOUNT admin|standard [GROUP...] -- FULL-NAME    a new one, with the password from the input
+#   mgem-service user-name ACCOUNT NUMBER FULL-NAME            another full name, or none with an empty one
+#   mgem-service user-password ACCOUNT NUMBER                  the password that is the first line of the input
+#   mgem-service user-picture ACCOUNT NUMBER                   the PNG in the input, or none when that is empty
 #   mgem-service user-lock | user-unlock ACCOUNT NUMBER        its password works no longer, or again
 #   mgem-service user-shell ACCOUNT NUMBER SHELL               one of /etc/shells
+#   mgem-service groups        prints, on a line each, the groups that it puts nobody in and those that are as good
+#                              as being an administrator, and needs no rights
 # An account that is there is named with its number, so that another one that has come to its name is left alone.
 # One's own account and the last administrator who can log in are neither removed nor made less than they are.
 set -u
 PATH=/usr/bin
 LC_ALL=C
+# Administrators are made by a command of their own, whose prompt says so. polkit lets those in empower do
+# everything without a password.
+closed=(root wheel sudo empower)
+# Whoever is in one of these can become an administrator with it: those in "input" can read every key that is typed.
+strong=(disk docker dockerroot incus-admin input kmem libvirt lxd mem mock shadow)
 refuse() { echo "$1" >&2; exit 2; }
 number_of() { getent group "$1" | cut -d: -f3; }
-account() { # finds a person's account by its name and number, and lets no other of these commands change one meanwhile
+alone() { # lets no other of these commands change an account meanwhile
     umask 077
     exec 8> /run/mgem-accounts.lock && flock --timeout 15 8 || refuse "Another account is being changed"
+}
+account() { # finds a person's account by its name and number
+    alone
     [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9._-]{0,31}$ && "$2" =~ ^[1-9][0-9]{3,4}$ ]] && (($2 >= 1000 && $2 < 60000)) \
-        && IFS=: read -r user _ id _ < <(getent passwd "$1") && [ "$user:$id" = "$1:$2" ] || refuse "There is no such account"
+        && IFS=: read -r user _ id _ < <(getent passwd "$1") && [ "$user:$id" = "$1:$2" ] \
+        || refuse "There is no such account"
 }
 is_shell() { # whether somebody can log in with it
     [[ "$1" == /* && "${1##*/}" != nologin && "${1##*/}" != false ]] && grep -qxF -- "$1" /etc/shells && [ -f "$1" ] && [ -x "$1" ]
@@ -60,26 +78,29 @@ make_standard() {
 }
 remove() { # by the service for accounts, which takes its picture and settings along and leaves the files
     account "$@"; spare
-    busctl --quiet call org.freedesktop.Accounts /org/freedesktop/Accounts org.freedesktop.Accounts DeleteUser xb "$id" false \
-        || refuse "The account could not be removed"
+    accounts /org/freedesktop/Accounts "" DeleteUser xb "$id" false || refuse "The account could not be removed"
+}
+for_people() { # refuses unless a group is there and gives no more than it seems to
+    local other number
+    [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_-]{0,31}$ ]] && number="$(number_of "$1")" \
+        && [[ "$number" =~ ^[0-9]+$ ]] || refuse "There is no such group"
+    # A group can have two names.
+    for other in "${closed[@]}"; do
+        [ "$1" != "$other" ] && [ "$number" != "$(number_of "$other")" ] || refuse "This group is not for a person"
+    done
+}
+few() { # refuses more groups than a person reads through in the prompt, and one that is there twice
+    (($# <= 12)) && [ -z "$(printf '%s\n' "${@#-}" | sort | uniq -d)" ] || refuse "These are too many groups"
 }
 regroup() { # an account, and the groups that it comes into or leaves; it stays in all others
-    local group number other come=() leave=()
+    local group come=() leave=()
     account "$1" "$2"
     shift 2
-    # The prompt shows them all, which it could not with a long list.
-    (($# <= 12)) && [ -z "$(printf '%s\n' "${@#-}" | sort | uniq -d)" ] || refuse "These are too many groups"
+    few "$@"
     for group; do
         [[ "$group" == -* ]] && leave+=("${group#-}") || come+=("$group")
-        group="${group#-}"
-        # Administrators are made by AccountsService, which asks for that by its name. polkit
-        # lets those in empower do everything without a password. A group can have two names.
-        [[ "$group" =~ ^[A-Za-z_][A-Za-z0-9_-]{0,31}$ ]] && number="$(number_of "$group")" \
-            && [[ "$number" =~ ^[0-9]+$ ]] || refuse "There is no such group"
-        for other in root wheel sudo empower; do
-            [ "$group" != "$other" ] && [ "$number" != "$(number_of "$other")" ] || refuse "This group is not for a person"
-        done
-        [ "$number" != "$(id -g "$user")" ] || refuse "This is the account's own group"
+        for_people "${group#-}"
+        [ "$(number_of "${group#-}")" != "$(id -g "$user")" ] || refuse "This is the account's own group"
     done
     if [ ${#leave[@]} -gt 0 ]; then
         usermod --remove --groups "$(IFS=,; echo "${leave[*]}")" "$user" || refuse "The groups could not be changed"
@@ -88,11 +109,18 @@ regroup() { # an account, and the groups that it comes into or leaves; it stays 
             [[ " $(id -nG "$user") " != *" $group "* ]] || refuse "The account could not be taken out of $group"
         done
     fi
-    [ ${#come[@]} -gt 0 ] || exit 0
+    [ ${#come[@]} -gt 0 ] || return 0
+    (join "$user" "${come[@]}") && return
+    [ ${#leave[@]} -eq 0 ] || refuse "The account was taken out of ${leave[*]}, but could not be put in ${come[*]}"
+    refuse "The account could not be put in ${come[*]}"
+}
+join() { # puts an account in groups, which stays in all others
+    local user="$1" group number
+    shift
     # Under the lock that usermod and useradd take, which usermod below then gets.
     (
         flock --fcntl --timeout 15 9 || refuse "The list of groups is in use"
-        for group in "${come[@]}"; do
+        for group; do
             # An image has its groups in /usr/lib/group, and usermod passes over those that are only there.
             cut -d: -f1 /etc/group | grep -qxF "$group" && continue
             number="$(number_of "$group")"
@@ -101,7 +129,69 @@ regroup() { # an account, and the groups that it comes into or leaves; it stays 
             echo "$group:x:$number:" >> /etc/group || refuse "The group cannot be written"
         done
     ) 9>> /etc/.pwd.lock || exit
-    exec usermod --append --groups "$(IFS=,; echo "${come[*]}")" "$user"
+    usermod --append --groups "$(IFS=,; echo "$*")" "$user"
+}
+accounts() { # has the service for accounts do something, which notices that at once
+    busctl --quiet call -- org.freedesktop.Accounts "$1" "org.freedesktop.Accounts$2" "${@:3}"
+}
+right_name() { # refuses a full name that would not be one line, or one part of a line of /etc/passwd
+    [[ "$1" != *[[:cntrl:]:,]* ]] && ((${#1} <= 400)) || refuse "This cannot be a full name"
+}
+rename() {
+    account "$1" "$2"; right_name "$3"
+    accounts "/org/freedesktop/Accounts/User$id" .User SetRealName s "$3" \
+        || refuse "The full name could not be changed"
+}
+hear_password() { # the first line of the input, into "password"
+    IFS= read -r -t 15 password && [[ -n "$password" && "$password" != *[[:cntrl:]]* ]] && ((${#password} <= 500)) \
+        || refuse "This cannot be a password"
+}
+give_password() { # to an account; it is in no argument, which others could read
+    printf '%s:%s\n' "$1" "$password" | chpasswd
+}
+set_password() {
+    local password
+    account "$@"; hear_password
+    give_password "$user" || refuse "The password could not be changed"
+}
+add() { # an account with its password, and the groups that it is in from the start
+    local name="$1" kind="$2" real="${*: -1}" password group type
+    # The sign says where the groups end, also to who reads this in the prompt.
+    [ "${*: -2:1}" = -- ] || refuse "The full name is missing"
+    set -- "${@:3:$#-4}"
+    alone
+    [[ "$name" =~ ^[a-z_][a-z0-9_-]{0,30}$ ]] || refuse "This cannot be a username"
+    # It gets a group with its name, which a package that comes later would take for its own.
+    [[ " ${closed[*]} ${strong[*]} " != *" $name "* ]] || refuse "This name is kept for a group of the system"
+    case "$kind" in standard) type=0 ;; admin) type=1 ;; *) refuse "This is no kind of account" ;; esac
+    right_name "$real"; few "$@"
+    for group; do for_people "$group"; done
+    hear_password
+    ! getent passwd "$name" > /dev/null || refuse "There is an account with that name"
+    accounts /org/freedesktop/Accounts "" CreateUser ssi "$name" "$real" "$type" \
+        || refuse "The account could not be made"
+    give_password "$name" \
+        || refuse "The account is made, but has no password yet${1:+ and is not in the groups}"
+    [ $# = 0 ] || (join "$name" "$@") || refuse "The account is made, but was not put in the groups"
+}
+make_admin() {
+    account "$@"
+    (join "$user" wheel) && administrators | grep -qxF "$user" || refuse "The account could not be changed"
+}
+set_picture() { # a picture that the login screen takes
+    local picture=""
+    account "$@"
+    # The file is root's own, so that nobody can have another one read.
+    work="$(mktemp -d)" && trap 'rm -rf "$work"' EXIT && timeout 15 head -c 204801 > "$work/picture" \
+        || refuse "The picture cannot be read"
+    if [ -s "$work/picture" ]; then
+        picture="$work/picture"
+        # A PNG begins like this, and then says that it is 192 wide and 192 high.
+        [ "$(stat -c %s "$picture")" -le 204800 ] && [ "$(head -c 24 "$picture" | od -An -v -tx1 | tr -d ' \n')" = \
+            89504e470d0a1a0a0000000d49484452000000c0000000c0 ] || refuse "This cannot be the picture of an account"
+    fi
+    accounts "/org/freedesktop/Accounts/User$id" .User SetIconFile s "$picture" \
+        || refuse "The picture could not be changed"
 }
 lock() { # the password; keys for SSH and what runs are not touched
     account "$@"; spare
@@ -214,9 +304,16 @@ ssh_rule() { # "root" and "no" or "prohibit-password", or "passwords" and "yes" 
     [ -z "$problem" ] || refuse "$problem"
     exit 0
 }
-[ "${1:-}" = user-groups ] && (($# > 3)) && regroup "${@:2}"
+work=""
+[ "${1:-}" = user-groups ] && (($# > 3)) && { regroup "${@:2}"; exit; }
+[ "${1:-}" = user-add ] && (($# > 4)) && { add "${@:2}"; exit; }
 case "$#:${1:-}" in
 3:user-standard) make_standard "$2" "$3"; exit ;;
+3:user-admin) make_admin "$2" "$3"; exit ;;
+4:user-name) rename "$2" "$3" "$4"; exit ;;
+3:user-password) set_password "$2" "$3"; exit ;;
+3:user-picture) set_picture "$2" "$3"; exit ;;
+1:groups) printf '%s\n' "${closed[*]}" "${strong[*]}"; exit ;;
 3:user-remove) remove "$2" "$3"; exit ;;
 3:user-lock) lock "$2" "$3" ;;
 3:user-unlock) unlock "$2" "$3" ;;

@@ -161,7 +161,7 @@ ListWindow {
         case "next":
             if (step === "real") {
                 learn({ real: panel.entry.trim() }, "name");
-                panel.entry = Rules.nameFor(person.real, accounts.list);
+                panel.entry = Rules.nameFor(person.real, accounts.list, accounts.powers);
             } else {
                 learn({ name: panel.entry }, "password");
             }
@@ -247,7 +247,7 @@ ListWindow {
     }
 
     readonly property string wrong: step === "real" || step === "rename" ? Rules.wrongReal(panel.entry.trim())
-        : step === "name" ? Rules.wrongName(panel.entry, accounts.list) : ""
+        : step === "name" ? Rules.wrongName(panel.entry, accounts.list, accounts.powers) : ""
 
     // Why an account is to have a full name.
     readonly property string unnamed: qsTr("Some login screens, MGEM's among them, list only accounts that have a full name.")
@@ -261,7 +261,8 @@ ListWindow {
         cut: { asked: "", words: qsTr("Arrows move the square, + and - change its size.") },
         name: { asked: qsTr("Username"), words: qsTr("The username, to log in with.") },
         password: { asked: qsTr("New password"),
-            words: qsTr("A new password for %1, of 8 letters or more.").arg(Listing.shown(person?.name ?? chosen?.name ?? "")) },
+            words: qsTr("A new password for %1, of 8 letters or more.").arg(Listing.shown(person?.name ?? chosen?.name ?? ""))
+                + (!adding && chosen?.locked ? " " + qsTr("It also unlocks the account.") : "") },
         present: { asked: qsTr("Present password"), words: qsTr("The password that you have now, before you choose a new one.") },
         again: { asked: qsTr("Password once more"), words: qsTr("Type the same password once more.") },
         shell: { asked: "", words: accounts.active.includes(chosen?.id)

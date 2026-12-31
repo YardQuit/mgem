@@ -103,6 +103,61 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mgem-service</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">user-groups</annotate>
   </action>
+  <action id="org.mgem.service.user-add">
+    <description>Make an account</description>
+    <message>An administrator's password is needed to make an account. Some groups let it do as much as an administrator. Username, kind, groups, and after -- the full name: $(command_line)</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mgem-service</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">user-add</annotate>
+  </action>
+  <action id="org.mgem.service.user-admin">
+    <description>Make an account an administrator</description>
+    <message>An administrator's password is needed to make an account an administrator, who can change everything on this computer. The account and its number: $(command_line)</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mgem-service</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">user-admin</annotate>
+  </action>
+  <action id="org.mgem.service.user-name">
+    <description>Change the full name of an account</description>
+    <message>An administrator's password is needed to change the full name of an account. The account, its number and the name: $(command_line)</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mgem-service</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">user-name</annotate>
+  </action>
+  <action id="org.mgem.service.user-password">
+    <description>Change the password of an account</description>
+    <message>An administrator's password is needed to give an account another password. This also unlocks an account that is locked. The account and its number: $(command_line)</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mgem-service</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">user-password</annotate>
+  </action>
+  <action id="org.mgem.service.user-picture">
+    <description>Change the picture of an account</description>
+    <message>An administrator's password is needed to change the picture of an account. The account and its number: $(command_line)</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mgem-service</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">user-picture</annotate>
+  </action>
   <action id="org.mgem.service.user-standard">
     <description>Make an account no administrator</description>
     <message>An administrator's password is needed so that an account is no administrator any more. The account and its number: $(command_line)</message>

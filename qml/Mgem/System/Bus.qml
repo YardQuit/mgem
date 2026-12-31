@@ -20,7 +20,7 @@ Scope {
     /*!
         Calls a method with a list of arguments of this D-Bus \a signature, and then
         \a then with a list of results and null, or with null and an error, which has a \c name
-        and a \c message. An argument \c {{crypt: text}} is a password in its stored form.
+        and a \c message.
     */
     function call(service: string, path: string, iface: string, method: string, signature: string, given: var, then: var) {
         const id = ++count;

@@ -41,10 +41,17 @@ function sorted(accounts, own) {
     return accounts.slice().sort((a, b) => (b.name === own) - (a.name === own) || (a.name < b.name ? -1 : 1));
 }
 
-/** Returns why this cannot be the name of a new account, or an empty text. */
-function wrongName(name, accounts) {
+/** Returns the groups that give power over the computer, from what "mgem-service groups" says. */
+function powers(said) {
+    const [closed, strong] = said.split("\n").map(line => line.split(" ").filter(name => name !== ""));
+    return { closed: closed, strong: strong ?? [] };
+}
+
+/** Returns why this cannot be the name of a new account, or an empty text. The \a powers are those of \l powers. */
+function wrongName(name, accounts, powers) {
     return !/^[a-z_][a-z0-9_-]{0,30}$/.test(name) ? "A name has small letters, digits, - and _, and begins with a letter."
-        : accounts.some(one => one.name === name) ? "There is an account with that name." : "";
+        : accounts.some(one => one.name === name) ? "There is an account with that name."
+        : powers.closed.concat(powers.strong).includes(name) ? "That name is kept for a group of the system." : "";
 }
 
 /** Returns why this cannot be a full name, or an empty text. It may be left out. */
@@ -54,32 +61,28 @@ function wrongReal(real) {
 }
 
 /** Returns a name to log in with for somebody's full name: the first name, with a number where it is taken. */
-function nameFor(real, accounts) {
+function nameFor(real, accounts, powers) {
     const first = real.trim().split(/\s+/)[0].normalize("NFD").toLowerCase().replace(/[^a-z0-9_-]/g, "").replace(/^[^a-z]+/, "").slice(0, 28);
     if (first === "")
         return "";
     let name = first;
-    for (let count = 2; wrongName(name, accounts) !== ""; count++)
+    for (let count = 2; wrongName(name, accounts, powers) !== ""; count++)
         name = first + count;
     return name;
 }
 
-// Whoever is in one of these can become an administrator with it: those in "input" can read every key that is typed.
-const strong = ["disk", "docker", "dockerroot", "incus-admin", "input", "kmem", "libvirt", "lxd", "mem", "mock", "shadow"];
-
 /**
  * Returns the groups that a person can be put in, each with a \c name, its \c members and whether it is
- * \c strong, from \a groups and \a accounts, what getent says of both. Left out are those
- * that belong to one account, those that make an administrator, which is asked for by itself,
- * and empower, whose members polkit never asks for a password.
+ * \c strong, from \a groups and \a accounts, what getent says of both, and \a powers, as \l powers returns them. Left
+ * out are those that belong to one account and those that mgem-service puts nobody in.
  */
-function groups(groups, accounts) {
+function groups(groups, accounts, powers) {
     const names = text => text.split("\n").map(line => line.split(":")[0]).filter(name => name !== "");
-    const own = new Set(names(accounts).concat("root", "wheel", "sudo", "empower"));
+    const own = new Set(names(accounts).concat(powers.closed));
     const members = name => groups.split("\n").map(line => line.split(":")).filter(parts => parts[0] === name)
         .map(parts => parts[3] ?? "").join(",").split(",").filter((member, at, all) => member !== "" && all.indexOf(member) === at);
     return [...new Set(names(groups))].filter(name => !own.has(name) && /^[A-Za-z_][A-Za-z0-9_-]{0,31}$/.test(name)).sort()
-        .map(name => ({ name: name, strong: strong.includes(name), members: members(name) }));
+        .map(name => ({ name: name, strong: powers.strong.includes(name), members: members(name) }));
 }
 
 // What each group is for, as far as it is known.
