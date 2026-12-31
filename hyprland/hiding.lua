@@ -153,15 +153,18 @@ end
 --- there was none in use, one that has come back is.
 function hiding.bring_back_all()
     windows.when_free(function()
-        local workspace, used = hl.get_active_workspace(), hl.get_active_window()
+        local workspace, used, back = hl.get_active_workspace(), hl.get_active_window(), nil
         mgem.switching.passing(function()
             for _, window in ipairs(hl.get_workspace_windows(WORKSPACE)) do
-                if windows.in_front(window) then hiding.bring_back(window) end
+                if windows.in_front(window) then
+                    hiding.bring_back(window)
+                    if window.workspace.id == workspace.id then back = window end
+                end
             end
             hl.dispatch(hl.dsp.focus({ workspace = workspace }))
         end)
-        -- With all hidden there was none in use.
-        used = used or workspace.last_window
+        -- With all hidden there was none in use, and Hyprland may know of no last one.
+        used = used or workspace.last_window or back
         if used then mgem.switching.go(used.address) end
     end)
 end

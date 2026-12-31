@@ -410,6 +410,14 @@ to() { act "focus({ window = 'title:^$1\$' })"; }
 hide_key() { type -M logo -k n -m logo; sleep 0.5; }
 show_key() { type -M logo -M shift -k n -m shift -m logo; sleep 0.6; }
 
+# Asks to log out, by the line at the lower end of the first menu.
+leave() { point 30 14; click; type -k Up -k Return; sleep 1.5; }
+# Has that question show the hidden windows.
+show_hidden() {
+    local x y; read -r x y < <(hyprctl -j activewindow | jq -r '"\(.at[0] + 60) \(.at[1] + .size[1] - 30)"')
+    point "$x" "$y"; click; sleep 0.8
+}
+
 hide() {
     sign; choice 0
     check "without a window none can be hidden" "$(shown) $(hidden)" "yes "
@@ -439,12 +447,12 @@ hide() {
     hide_key
     check "from there the key hides none" "$(hidden)" ""
     to b; hide_key; to a; hide_key
-    # The line at the lower end of the first menu.
-    point 30 14; click; type -k Up -k Return; sleep 1.5; picture logout
+    leave; picture logout
     check "logging out asks first" "$(used | cut -d' ' -f1-2)" "Log out"
-    local x y; read -r x y < <(hyprctl -j activewindow | jq -r '"\(.at[0] + 60) \(.at[1] + .size[1] - 30)"')
-    point "$x" "$y"; click; sleep 0.8
+    show_hidden
     check "and shows the hidden windows when asked to" "$(hidden) $(hyprctl -j clients | jq length)" " 3"
+    act 'focus({ workspace = 5 })'; open d; hide_key; leave; show_hidden
+    check "one that was alone has the keyboard then" "$(used) $(typing)" "d on 5 d"
 }
 
 modes() {
