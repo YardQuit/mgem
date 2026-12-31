@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtTest
+import Mgem.Capture
+import Mgem.Hyprland
+import Mgem.Screenshot
+import Mgem.Toolkit
+
+Item {
+    id: page
+    width: 640
+    height: 360
+
+    readonly property var size: [800, 450]
+
+    // A window with a title bar, as pictures.seen has it, and one in front of it on the same screen and on another.
+    readonly property var windows: [
+        { screen: "ONE", used: true, place: [200, 100, 100, 50], around: [0, 0, 0, 0] },
+        { screen: "TWO", used: false, place: [0, 0, 640, 360], around: [0, 0, 0, 0] },
+        { screen: "ONE", used: false, place: [21, 49, 400, 200], around: [1, 29, 1, 18] },
+        { screen: "ONE", used: false, place: [600, 300, 200, 200], around: [1, 1, 1, 1] },
+        { screen: "ONE", used: false, place: [900, 300, 200, 200], around: [1, 1, 1, 1] }
+    ]
+
+    SignalSpy { id: chosen; target: chooser; signalName: "chosen" }
+    SignalSpy { id: abandoned; target: chooser; signalName: "abandoned" }
+
+    PartChooser {
+        id: chooser
+        anchors.fill: parent
+        screenName: "ONE"
+        size: page.size
+        windows: page.windows
+        pixels: PixelGrid { ratio: 1.25 }
+    }
+
+    TestCase {
+        name: "Parts"
+
+        function test_between() {
+            compare(Parts.between({ x: 10, y: 10 }, { x: 30.4, y: 50 }, 1.25, page.size), [13, 13, 25, 50]);
+            compare(Parts.between({ x: 30.4, y: 50 }, { x: 10, y: 10 }, 1.25, page.size), [13, 13, 25, 50]);
+            compare(Parts.between({ x: 5, y: 5 }, { x: 5, y: 5 }, 1, page.size), [5, 5, 1, 1]);
+            compare(Parts.between({ x: -50, y: -9 }, { x: 5000, y: 5000 }, 1.25, page.size), [0, 0, 800, 450]);
+            compare(Parts.between({ x: 640, y: 360 }, { x: 640, y: 360 }, 1.25, page.size), [799, 449, 1, 1]);
+            // Whatever the places, the part is of whole pixels on the screen.
+            for (let i = 0; i < 2000; i++) {
+                const place = () => ({ x: Math.random() * 900 - 130, y: Math.random() * 600 - 120 });
+                const part = Parts.between(place(), place(), [1, 1.25, 1.6, 2][i % 4], page.size);
+                verify(part.every(Number.isInteger) && part[0] >= 0 && part[1] >= 0 && part[2] > 0 && part[3] > 0
+                    && part[0] + part[2] <= 800 && part[1] + part[3] <= 450, part.join());
+            }
+        }
+
+        function test_windows() {
+            compare(Parts.ofWindow(page.windows[2], true, 1, page.size), [20, 20, 402, 247]);
+            compare(Parts.ofWindow(page.windows[2], false, 1, page.size), [21, 49, 400, 200]);
+            compare(Parts.ofWindow(page.windows[2], true, 2, [1280, 720]), [40, 40, 804, 494]);
+            compare(Parts.ofWindow(page.windows[3], true, 1, page.size), [599, 299, 201, 151], "cut at the edge");
+            compare(Parts.ofWindow(page.windows[4], true, 1, page.size), null);
+            compare(Parts.windowAt(page.windows, "ONE", { x: 210, y: 110 }), page.windows[0]);
+            compare(Parts.windowAt(page.windows, "ONE", { x: 25, y: 25 }), page.windows[2], "by its title bar");
+            compare(Parts.windowAt(page.windows, "TWO", { x: 25, y: 25 }), page.windows[1]);
+            compare(Parts.windowAt(page.windows, "ONE", { x: 5, y: 5 }), null);
+        }
+
+        function test_moving() {
+            compare(Parts.moved([5, 5, 100, 100], -10, 10, page.size), [0, 15, 100, 100]);
+            compare(Parts.moved([690, 5, 100, 100], 50, 0, page.size), [700, 5, 100, 100]);
+            compare(Parts.sized([5, 5, 10, 10], -20, 9999, page.size), [5, 5, 1, 445]);
+            compare(Parts.pressed(null, Qt.Key_Up, 0, page.size), [200, 112, 400, 225]);
+            compare(Parts.pressed([5, 5, 10, 10], Qt.Key_Tab, 0, page.size), undefined);
+        }
+    }
+
+    TestCase {
+        name: "WhatHyprlandSays"
+
+        function test_open_data() {
+            const open = '{    "locked": false}\n';
+            return [
+                { tag: "open", text: open + '{"closed": false, "screen": "ONE", "windows": []}\n', open: true },
+                { tag: "locked", text: '{"locked": true}\n{"closed": false, "windows": []}' },
+                { tag: "a password is asked for", text: open + '{"closed": true, "windows": []}' },
+                { tag: "nothing", text: "" },
+                { tag: "no lock", text: '\n{"closed": false, "windows": []}' },
+                { tag: "another form", text: '{"locked": "false"}\n{"closed": false, "windows": []}' },
+                { tag: "an error", text: open + "error: attempt to index a nil value" },
+                { tag: "no word on it", text: open + '{"windows": []}' },
+                { tag: "no windows", text: open + '{"closed": false}' },
+                { tag: "null", text: "null\nnull" }
+            ];
+        }
+        function test_open(data) {
+            compare(PictureRules.read(data.text) !== null, data.open === true);
+        }
+
+        function test_windows() {
+            const good = { screen: "ONE", used: true, place: [1, 2, 3, 4], around: [0, 0, 0, 0] };
+            const text = '{"locked": false}\n' + JSON.stringify({ closed: false, screen: "ONE", windows:
+                [good, null, { screen: "ONE", place: [1, 2, 3], around: [0, 0, 0, 0] }, { screen: 4 }] });
+            compare(PictureRules.read(text), { screen: "ONE", windows: [good] });
+        }
+    }
+
+    TestCase {
+        name: "PartChooser"
+        when: windowShown
+
+        function init() {
+            mouseMove(chooser, 5, 5);
+            chooser.part = null;
+            chooser.tabbed = -1;
+            chooser.forceActiveFocus();
+            chosen.clear();
+            abandoned.clear();
+        }
+
+        function test_drawing() {
+            mousePress(chooser, 100, 100);
+            mouseMove(chooser, 60, 80);
+            verify(!findChild(chooser, "hint").visible);
+            compare(findChild(chooser, "size").text, "50 x 25");
+            mouseMove(chooser, 20, 40);
+            mouseRelease(chooser, 20, 40);
+            compare(chosen.count, 1);
+            compare(chosen.signalArguments[0][0], [25, 50, 100, 75]);
+        }
+
+        function test_a_click_takes_a_window() {
+            mouseMove(chooser, 250, 120);
+            compare(chooser.lit, [250, 125, 125, 63]);
+            mouseClick(chooser, 250, 120);
+            compare(chosen.signalArguments[0][0], [250, 125, 125, 63]);
+            // A hand that shakes draws nothing.
+            chosen.clear();
+            chooser.part = null;
+            mousePress(chooser, 30, 60);
+            mouseMove(chooser, 32, 61);
+            mouseRelease(chooser, 32, 61);
+            compare(chosen.signalArguments[0][0], Parts.ofWindow(page.windows[2], true, 1.25, page.size));
+        }
+
+        function test_a_click_beside_all_takes_nothing() {
+            mouseClick(chooser, 5, 5);
+            compare(chosen.count, 0);
+            mouseClick(chooser, 5, 5, Qt.RightButton);
+            compare(abandoned.count, 1);
+        }
+
+        function test_keys() {
+            keyClick(Qt.Key_Right);
+            compare(chooser.part, [200, 112, 400, 225]);
+            keyClick(Qt.Key_Right);
+            keyClick(Qt.Key_Down, Qt.ControlModifier);
+            compare(chooser.part, [210, 113, 400, 225]);
+            keyClick(Qt.Key_Left, Qt.ShiftModifier);
+            keyClick(Qt.Key_Up, Qt.ShiftModifier | Qt.ControlModifier);
+            compare(chooser.part, [210, 113, 390, 224]);
+            keyClick(Qt.Key_Return);
+            compare(chosen.signalArguments[0][0], [210, 113, 390, 224]);
+            keyClick(Qt.Key_Escape);
+            compare(abandoned.count, 1);
+        }
+
+        function test_tab_goes_through_the_windows() {
+            const parts = [0, 2, 3].map(index => Parts.ofWindow(page.windows[index], true, 1.25, page.size));
+            for (const part of parts.concat([parts[0]])) {
+                keyClick(Qt.Key_Tab);
+                compare(chooser.part, part);
+            }
+            keyClick(Qt.Key_Backtab);
+            compare(chooser.part, parts[2]);
+        }
+
+        function test_return_alone_takes_the_screen() {
+            keyClick(Qt.Key_Return);
+            compare(chosen.signalArguments[0][0], [0, 0, 800, 450]);
+        }
+    }
+}

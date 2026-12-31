@@ -65,6 +65,10 @@ QtObject {
             name: qsTr("Programs"), icon: "applications-other",
             sentence: qsTr("Shows the programs of this computer and starts them.")
         },
+        "mgem-screenshot": {
+            name: qsTr("Screenshot"), icon: "mgem-screenshot",
+            sentence: qsTr("Takes pictures of the screen.")
+        },
         "mgem-shortcuts": {
             name: qsTr("Shortcuts"), icon: "preferences-desktop-keyboard-shortcuts",
             sentence: qsTr("The keys that start programs and move windows.")

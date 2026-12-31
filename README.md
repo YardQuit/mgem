@@ -178,6 +178,9 @@ end
 | Super+D             | Light or dark mode              |
 | Super+Space         | Start a program by its name     |
 | Super+A             | Show all programs in a window   |
+| Print               | Picture of a part of the screen |
+| Shift+Print         | Picture of the window           |
+| Super+Print         | Picture of the screen           |
 | Super+Escape        | Lock the screen                 |
 
 H, J, K and L do the same as the arrows: left, down, up and right.
@@ -498,6 +501,32 @@ JPEG, PNG, WebP, GIF, SVG, HEIF, AVIF, JPEG XL and some older kinds are read, al
 wallpaper. A picture can come from anywhere, so each is read by
 [glycin](https://gitlab.gnome.org/GNOME/glycin) in a sandbox, without the network and without
 sight of your files. If the sandbox cannot be made, the picture is not shown.
+
+## Pictures of the screen
+
+Print lets the screen stand still and takes a picture of a part of it. Draw the part with the mouse, or
+click a window to take that. With the keyboard, Tab goes from window to window, the arrows move the
+part and with Shift change its size, by ten pixels or with Ctrl by one, and Return takes it. Return
+alone takes the whole screen, and Escape or the right button leaves. Shift+Print takes the window in
+use and Super+Print the whole screen in use. The Shortcuts window changes these keys.
+
+A picture is saved in the folder Screenshots in your Pictures folder, under the date and the time, and
+is copied at once, so that it can be pasted. Only you can read the file, and no older one is ever
+written over. A notice says where it is; a click on that within ten minutes opens the picture.
+
+`mgem-screenshot`, or Screenshot among the programs, asks in a small window what is wanted. There you
+also choose whether to wait 3, 5 or 10 seconds, such as to open a menu first, whether the pointer is in
+the pictures, and whether a window has its frame. The frame is there unless you switch it off, the
+shadow never, as what lies behind the window would be seen in it. In a terminal it is
+`mgem-screenshot part`, `window` or `screen`, with `--delay` and a number of seconds up to 60.
+
+There is no picture while the screen is locked or a password is asked for, and one that you are choosing
+ends when that comes. The question for a password is black in the pictures and recordings of all
+programs. So is each window that has a rule for it in `~/.config/mgem/hyprland.lua`:
+
+```lua
+hl.window_rule({ match = { class = "^org.keepassxc.KeePassXC$" }, no_screen_share = true })
+```
 
 ## PDFs
 

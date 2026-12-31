@@ -15,6 +15,7 @@ for name, wanted in pairs({
     dark = "SUPER + D", float = "SUPER + G",
     whole_screen = "SUPER + F11", in_window = "SUPER + SHIFT + F11",
     stack = "SUPER + S", stack_previous = "ALT + H", stack_next = "ALT + L",
+    picture_part = "Print", picture_window = "SHIFT + Print", picture_screen = "SUPER + Print",
     lock = "SUPER + Escape", leave = "SUPER + SHIFT + E",
     louder = "XF86AudioRaiseVolume", quieter = "XF86AudioLowerVolume", mute = "XF86AudioMute",
     microphone = "XF86AudioMicMute", brighter = "XF86MonBrightnessUp", darker = "XF86MonBrightnessDown",
@@ -47,6 +48,9 @@ local actions = {
     stack = { function() mgem.stacks.toggle() end },
     stack_previous = { function() return mgem.stacks.turn(false) end },
     stack_next = { function() return mgem.stacks.turn(true) end },
+    picture_part = { run("mgem-screenshot part") },
+    picture_window = { run("mgem-screenshot window") },
+    picture_screen = { run("mgem-screenshot screen") },
     leave = { hl.dsp.exit() },
     -- On a locked screen too: it brings back a lock screen that has gone.
     lock = { run("mgem-lock"), { locked = true } },

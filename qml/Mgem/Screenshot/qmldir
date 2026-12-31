@@ -1,0 +1,3 @@
+module Mgem.Screenshot
+PartChooser 1.0 PartChooser.qml
+StartWindow 1.0 StartWindow.qml

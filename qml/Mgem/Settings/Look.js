@@ -131,6 +131,10 @@ const settingRules = {
     fileView: { value: "icons", form: /^(icons|list|details)$/ },
     fileOrder: { value: "name", form: /^(name|date|size|type)$/ },
     oneClick: { value: false },
+    // Pictures of the screen: whether the pointer is in them, whether a window has its frame, and after how many seconds.
+    screenshotPointer: { value: false },
+    screenshotFrame: { value: true },
+    screenshotDelay: { value: 0, from: 0, to: 60 },
     textWrap: { value: true },
     textNumbers: { value: true },
     clickFocus: { value: true },

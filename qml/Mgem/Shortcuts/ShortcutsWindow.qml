@@ -54,6 +54,8 @@ ListWindow {
         whole_screen: qsTr("Full screen"), in_window: qsTr("Full screen in window"),
         stack: qsTr("Make a stack or take it apart"),
         stack_previous: qsTr("Window before in the stack"), stack_next: qsTr("Next window in the stack"),
+        picture_part: qsTr("Picture of a part of the screen"), picture_window: qsTr("Picture of the window"),
+        picture_screen: qsTr("Picture of the screen"),
         lock: qsTr("Lock the screen"), leave: qsTr("Leave the session at once"),
         louder: qsTr("Volume up"), quieter: qsTr("Volume down"), mute: qsTr("Sound off or on"),
         microphone: qsTr("Microphone off or on"), brighter: qsTr("Screen brighter"), darker: qsTr("Screen darker"),

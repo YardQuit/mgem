@@ -1,0 +1,70 @@
+#!/usr/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Takes a picture of the screen, saves it in Screenshots in the folder for pictures and copies it:
+#   mgem-screenshot                            a small window that asks for all of this
+#   mgem-screenshot part [--delay SECONDS]     a part that is drawn, or a window that is clicked, while the screen stands still
+#   mgem-screenshot window [--delay SECONDS]   the window in use
+#   mgem-screenshot screen [--delay SECONDS]   the whole screen in use
+#   mgem-screenshot FILE                       shows a picture
+[ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
+
+usage() {
+    sed -n '4,/^\[/s/^# \{0,1\}//p' "$0" >&2
+    exit 2
+}
+# A folder in memory that only this person can read, which goes with this script.
+work() {
+    MGEM_WORK="$1"
+    trap 'rm -rf "$MGEM_WORK"' EXIT
+    trap 'exit 1' HUP INT TERM
+    export MGEM_WORK
+}
+
+export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+# The screen can have anything on it, which must not end up in what a crash leaves on the disk.
+export QS_DISABLE_CRASH_HANDLER=1
+ulimit -c 0
+umask 077
+: "${XDG_RUNTIME_DIR:?}"
+
+wanted="${1:-}" MGEM_DELAY=0
+case "$wanted" in
+part | window | screen)
+    if [ $# -gt 1 ]; then
+        [ $# = 3 ] && [ "$2" = --delay ] || usage
+        case "$3" in [0-9] | [1-5][0-9] | 60) MGEM_DELAY=$3 ;; *) usage ;; esac
+    fi ;;
+-*) usage ;;
+"")
+    folder=$(mktemp -d "$XDG_RUNTIME_DIR/mgem-screenshot.XXXXXX") || exit 1
+    work "$folder"
+    quickshell --path /usr/share/mgem/apps/screenshot.qml >&2
+    [ -s "$MGEM_WORK/wanted" ] || exit 0
+    read -r wanted MGEM_DELAY < "$MGEM_WORK/wanted"
+    rm -rf "$MGEM_WORK" ;;
+*) exec mgem-pictures "$wanted" ;;
+esac
+
+# One at a time: a second press of the key does nothing.
+exec 9>> "$XDG_RUNTIME_DIR/mgem-capture.lock"
+flock -n 9 || exit 0
+work "$XDG_RUNTIME_DIR/mgem-capture"
+# What one that was killed has left goes first.
+rm -rf "$MGEM_WORK" && mkdir "$MGEM_WORK" || exit 1
+
+export MGEM_CAPTURE="$wanted" MGEM_DELAY
+quickshell --path /usr/share/mgem/apps/capture.qml 9>&- >&2 ||
+    [ -s "$MGEM_WORK/problem" ] || echo "The program for pictures of the screen has failed" > "$MGEM_WORK/problem"
+if [ -s "$MGEM_WORK/problem" ]; then
+    set -- say "$(cat "$MGEM_WORK/problem")"
+elif [ -s "$MGEM_WORK/part" ]; then
+    set -- --tell new "$(sed 1q "$MGEM_WORK/part")" "$(sed 1d "$MGEM_WORK/part")"
+    exec < "$MGEM_WORK/pixels.ppm"
+else
+    exit 0
+fi
+# The pixels are gone when the helper has read them, and the next picture need not wait for a click on the notice.
+rm -rf "$MGEM_WORK"
+exec 9>&-
+exec /usr/libexec/mgem-keep-picture "$@"
