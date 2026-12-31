@@ -249,7 +249,11 @@ tap)
     taps "nor when the button is let go last" 0 pulled
     moved() { on_mouse wlrctl pointer move 5 5; }
     taps "but a mouse that only moves is no matter" 1 beside moved
-    taps "and after all that a tap counts" 1 hold_super 60 ;;
+    taps "and after all that a tap counts" 1 hold_super 60
+    # Not a command, but something that Hyprland does by itself.
+    echo '{ "keys": { "mode": ["SUPER"] } }' > $saved; sleep 1.2
+    before="$(mgem mode)"; hold_super 60; sleep 0.4
+    check "a tap can change the mode" "$before,$(mgem mode)" "desktop,strip" ;;
 tapped)
     launcher() { hyprctl -j layers | grep -c '"namespace": "mgem-launcher"'; }
     check "from the start a tap does nothing" "$(hold_super 60; sleep 0.6; launcher)" 0
