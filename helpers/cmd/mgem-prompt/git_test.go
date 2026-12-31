@@ -165,6 +165,31 @@ func TestAFilteredFileIsKnownByItsTime(t *testing.T) {
 }
 
 // A git that PATH finds first may be a script that runs what a repository says.
+func TestALibraryInTheRepositoryIsNotLoaded(t *testing.T) {
+	p := newPlace(t)
+	// It has the names that git looks for in the real one.
+	p.sh(oneCommit + `lib=$(ldd /usr/bin/git | sed -n 's/^\s*\(libpcre2-8[^ ]*\) .*/\1/p'); test "$lib"
+		{ nm -D /usr/bin/git | sed -n 's/^ *U \(pcre2_[a-z0-9_]*\).*/int \1(void) { return 0; }/p'
+			printf '#include <fcntl.h>\n__attribute__((constructor)) void f(void) { creat("%s", 0600); }' \
+				"${mark#touch }"; } > ../l.c; cc -shared -fPIC -o "$lib" ../l.c`)
+	// What "$LD_LIBRARY_PATH:/opt/lib" gives where nothing was set: the empty part is the current folder.
+	t.Setenv("LD_LIBRARY_PATH", ":/opt/lib")
+	plain := exec.Command("/usr/bin/git", "status")
+	plain.Dir = p.path("repo")
+	out, _ := plain.CombinedOutput()
+	if !p.marked() {
+		t.Fatalf("plain git does not load it here, so nothing is shown:\n%s", out)
+	}
+	os.Remove(p.marker)
+	r := readRepository(p.path("repo"), true)
+	if p.marked() {
+		t.Fatal("the library was loaded")
+	}
+	if r == nil || !r.counted || r.untracked != 1 {
+		t.Fatalf("not read: %+v", r)
+	}
+}
+
 func TestAnotherGitInPATHIsNotRun(t *testing.T) {
 	p := newPlace(t)
 	p.sh(oneCommit + `mkdir ../bin; printf '#!/bin/sh\n%s\nexec /usr/bin/git "$@"\n' "$mark" > ../bin/git

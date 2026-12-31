@@ -309,18 +309,19 @@ git is given 0.6 s; after that the branch is shown with `...` for the counts. Th
 alone for half a minute. With "Git counts" off, git is not run at all.
 
 You enter a folder before you trust it, so the git that is run, `/usr/bin/git`, is kept from starting
-other programs: the kernel forbids it where it has Landlock (Linux 5.13 and later), and monitors,
-hooks, filters, submodules and fetching are switched off as well. On a kernel without Landlock only
-that switching off is left.
+other programs: monitors, hooks, filters, submodules and fetching are switched off, and where the
+kernel has Landlock (Linux 5.13 and later) git may execute no file but itself and the system's
+loader. Libraries that `LD_LIBRARY_PATH` or another `LD_` variable names are not used for it.
 
 No filter runs, your own and git-lfs included. git knows a file that has not been touched by its size
 and time, without reading it, so a git-lfs folder is counted right as a rule. A large file that was
 touched or copied without being changed is counted as changed until you run `git status` yourself.
 
 "sudo privileges" comes after a command with sudo in it, when sudo then works without a password, and
-goes when it no longer does. sudo is asked without running anything and without being made to
-remember longer. A command that the history leaves out is not seen, and a sudo too old to be asked in
-this way, as on Ubuntu 22.04, gives no tag.
+goes within a minute when it no longer does. sudo is asked without running anything and without being
+made to remember longer. A command that the history leaves out, or keeps in place of the same one
+from before (`HISTCONTROL=erasedups`), is not seen, and a sudo too old to be asked in this way, as on
+Ubuntu 22.04, gives no tag.
 
 A toolbox or a Distrobox does not read the computer's `/etc/profile.d`. "Also in toolboxes" puts one
 line into `~/.bashrc` that loads the prompt from `/run/host` when the shell is in a container; "Off"

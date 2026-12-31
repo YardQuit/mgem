@@ -226,13 +226,15 @@ func gitCommand(ctx context.Context, path, top string, environment, arguments []
 	return command
 }
 
-// gitEnvironment is the environment without what would point git to another repository, and with what keeps it from
-// writing, asking or fetching.
+// gitEnvironment is the environment without what would point git to another repository or its loader to other
+// libraries, and with what keeps it from writing, asking or fetching.
 func gitEnvironment() []string {
 	environment := slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		name, _, _ := strings.Cut(entry, "=")
-		return slices.Contains([]string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
-			"GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE", "GIT_CONFIG_PARAMETERS", "GIT_CEILING_DIRECTORIES", "PWD"}, name)
+		// An empty part of LD_LIBRARY_PATH is the current folder, which for git is the repository.
+		return strings.HasPrefix(name, "LD_") || slices.Contains([]string{"GIT_DIR", "GIT_WORK_TREE",
+			"GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE", "GIT_CONFIG_PARAMETERS",
+			"GIT_CEILING_DIRECTORIES", "PWD"}, name)
 	})
 	// A clone that has only a part of its objects would fetch the rest, by a command that its settings name.
 	return append(environment, "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=",
