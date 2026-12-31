@@ -47,7 +47,7 @@ print(*parts or ["nothing"])'
 }
 
 # MGEM's programs that are large, or have no window of their own. Any other in apps/ is a small one.
-others=" capture colours files lock pdf pictures programs shell text usual "
+others=" capture colours files greeter lock pdf pictures programs shell text usual "
 small() {
     local file name
     for file in /mgem/apps/*.qml; do
