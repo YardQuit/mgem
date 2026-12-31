@@ -1208,12 +1208,13 @@ For SSH keys:
 - A key that is in `~/.ssh` or a folder below it is here already, and "Take in" says under which name instead of
   making a copy. A file from elsewhere is copied into `~/.ssh`, under the name that is told before, and stays where
   it was.
-- "Take in" and "Make an SSH key..." show the name that the key's file would get, which can be changed, and the folder:
-  `~/.ssh` or one below it. Up to eight folders are offered, those with keys first. A name that is in use, or that
-  OpenSSH or a public part needs, is refused, such as `config`, `known_hosts.old` or `NAME-cert`. No key, public part
-  or backup goes where an `Include` of `~/.ssh/config` would read it, as `ssh` would then not start. When `ssh` would
-  not find the key by itself, the line that `~/.ssh/config` needs is shown. The step answers nothing for its first
-  half second.
+- "Take in" and "Make an SSH key..." show the name that the key's file would get, which can be changed, and the
+  folder: `~/.ssh` or one below it. Up to eight folders are offered, those with keys first. A name that is in use, or
+  that OpenSSH or a public part needs, is refused, such as `config`, `known_hosts.old` or `NAME-cert`. No key, public
+  part or backup goes where an `Include` of `~/.ssh/config` or of the computer's settings would read it, as `ssh`
+  would then not start. When those cannot be read, or are over 1 MB, no folder below `~/.ssh` takes a key. When `ssh`
+  would not find the key by itself, the line that `~/.ssh/config` needs is shown. The step answers nothing for its
+  first half second.
 - "Take in an SSH key from a file..." shows which key is in the file, read in a sandbox, and then asks for its
   password. When it has none, the window offers to give it one.
 - "Give it to ssh-agent" is there when the session has one. The agent of gpg asks for a password of its own, and keeps

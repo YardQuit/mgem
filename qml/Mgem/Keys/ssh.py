@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "../Files")]
 sys.dont_write_bytecode = True
 import sandbox  # noqa: E402
-from keeping import (LONG_PATIENCE, SSH_FOLDER as FOLDER, Refused, clear, confirm, ending, plain,  # noqa: E402
+from keeping import (LONG_PATIENCE, SSH_FOLDER as FOLDER, WRITTEN, Refused, clear, confirm, ending, plain,  # noqa: E402
                      read, rewrite, run, save, seen, serve, shortened, typed, vacant, workplace)
 from pinentry import ask  # noqa: E402
 from sshkey import KEYGEN, MOST_KEY, SECRET, Public, examined, lent, opened, public, tool  # noqa: E402
@@ -52,7 +52,9 @@ RESERVED = {"config", "authorized_keys", "authorized_keys2", "known_hosts", "kno
             "allowed_signers", "authorized_principals", "revoked_keys", "ssh_config", "sshd_config", "ssh_known_hosts",
             "ssh_known_hosts2"}
 # A file that a key was written to before it got its name, and how old it is when nothing writes it any more.
-LEFTOVER, LEFT_AFTER = re.compile(r"\.mgem-[a-z0-9_]{8}"), 60
+LEFTOVER, LEFT_AFTER = re.compile(re.escape(WRITTEN) + r"[a-z0-9_]{8}"), 60
+# How the text of a key begins, a secret or a public one.
+KEY_BEGINS = (b"-----BEGIN", b"ssh-", b"ecdsa-", b"sk-")
 # What is done to a file as a whole, so that all else in it would be lost or kept without a word.
 WHOLE = ("password", "backup", "delete")
 # The bytes of the file that was looked at last, and what was told of it, by its id.
@@ -88,16 +90,9 @@ def kept(path):
 def examined_once(data):
     """Returns what examined() tells of the bytes of a secret key, which is asked once for the same bytes."""
     mark = hashlib.sha256(data).digest()
+    # A refusal is not kept, as ssh-keygen can fail for a while.
     if mark not in shows:
-        try:
-            shows[mark] = examined(data)
-        except Refused as refused:
-            # What a tool that could not be run said holds only this time.
-            if str(refused) != "unreadable":
-                raise
-            shows[mark] = None
-    if not shows[mark]:
-        raise Refused("unreadable")
+        shows[mark] = examined(data)
     found, locked, alone = shows[mark]
     # A comment can be given to it afterwards.
     return found and Public(found.kind, found.blob, found.comment), locked, alone
@@ -263,10 +258,21 @@ def names():
 
 
 def unwelcome():
-    """Returns a function that says whether the settings of SSH would read a new key under a name in ~/.ssh, or its
-    public part, as settings."""
+    """Returns a function that says why a new key cannot have a name in ~/.ssh, by what the settings of SSH read of it
+    or of its public part, or nothing. settings_read() has the reasons."""
     reads = settings_read(FOLDER)
-    return lambda name: any(reads(os.path.join(FOLDER, name) + rest) for rest in ("", ".pub"))
+
+    def why(name):
+        path = os.path.join(FOLDER, name)
+        return reads(path) or reads(path + ".pub")
+
+    return why
+
+
+def shut():
+    """Returns why no folder below ~/.ssh takes a key at all, or nothing."""
+    why = settings_read(FOLDER)(os.path.join(FOLDER, "any", "key"))
+    return why if why == "untold" else ""
 
 
 def offered(keep=""):
@@ -460,14 +466,14 @@ def taken(name):
 
 def free_name(kind, label, folder=""):
     """Returns the name that a new file for a key gets, in a folder below ~/.ssh or in that one."""
-    read_as_settings, held_back = unwelcome(), False
+    read_as_settings, held_back = unwelcome(), ""
     for stem in stems(kind, label):
         name = os.path.join(folder, stem)
-        if read_as_settings(name):
-            held_back = True
+        if why := read_as_settings(name):
+            held_back = why
         elif not taken(name):
             return name
-    raise Refused("included" if held_back else "unwritten")
+    raise Refused(held_back or "unwritten")
 
 
 def unfit(file):
@@ -492,8 +498,8 @@ def chosen_name(folder, file):
     name = os.path.join(folder, file)
     if problem := unfit(file):
         raise Refused(problem)
-    if unwelcome()(name):
-        raise Refused("included")
+    if why := unwelcome()(name):
+        raise Refused(why)
     if taken(name):
         raise Refused("inuse")
     return name
@@ -562,7 +568,8 @@ def placed(name):
 def propose(label):
     """Answers "propose": the name that a new key would get, and the folders that it can go to."""
     folders = offered()
-    return {"name": free_name("ssh-ed25519", label.strip(), folders[0] if folders else ""), "folders": folders}
+    return {"name": free_name("ssh-ed25519", label.strip(), folders[0] if folders else ""), "folders": folders,
+            "shut": shut()}
 
 
 def make(name, file="", folder=""):
@@ -714,7 +721,7 @@ def look(path):
         "ends": None, "secret": "none", "own": False, "fingerprint": told["print"], "make": told["make"],
         "state": "good", "trusted": False, "comparable": True, "weak": told["weak"], "locked": told["locked"],
         "known": bool(found) and any(pair.public and pair.public.blob == found.blob for pair in pairs),
-        "here": shortened(there.name) if there else "", "copy": copy, "folders": folders,
+        "here": shortened(there.name) if there else "", "copy": copy, "folders": folders, "shut": shut(),
         "private": True, "changes": None}]}
 
 
@@ -788,17 +795,23 @@ def delete(id, typed):
 
 
 def sweep():
-    """Takes away the files that a script that was killed has left in ~/.ssh, with what it was writing."""
+    """Takes away the files that a script that was killed has left in ~/.ssh, with what it was writing. It is deleted
+    only when it has the name of one, is the person's own, and is empty or begins as a key does."""
     with contextlib.suppress(Refused):
         for name in names():
             if not LEFTOVER.fullmatch(os.path.basename(name)):
                 continue
             with contextlib.suppress(OSError):
-                with open(os.open(os.path.join(FOLDER, name), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)) as file:
+                how = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+                with open(os.open(os.path.join(FOLDER, name), how), "rb") as file:
                     # One that is being written is locked.
                     fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     facts = os.fstat(file.fileno())
-                    if stat.S_ISREG(facts.st_mode) and time.time() - facts.st_mtime > LEFT_AFTER:
+                    if not stat.S_ISREG(facts.st_mode) or facts.st_uid != os.getuid() \
+                            or time.time() - facts.st_mtime <= LEFT_AFTER:
+                        continue
+                    begins = file.read(16)
+                    if not begins or begins.startswith(KEY_BEGINS):
                         os.unlink(os.path.join(FOLDER, name))
 
 

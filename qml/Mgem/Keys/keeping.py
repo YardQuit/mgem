@@ -314,8 +314,8 @@ def vacant(path, replace):
         raise Refused("unwritten")
     # Not at the top, as that file imports this one.
     from sshplaces import settings_read
-    if settings_read(SSH_FOLDER)(path):
-        raise Refused("included")
+    if why := settings_read(SSH_FOLDER)(path):
+        raise Refused(why)
     if not os.path.lexists(path):
         return
     if precious(path):
@@ -341,14 +341,19 @@ def rewrite(path, data, was):
     put(path, data, True, True, unchanged)
 
 
+# How a file is named while it is written, before letters that are made up for it.
+WRITTEN = ".mgem-written-"
+
+
 def put(path, data, secret, replace, look):
     """Writes a file beside its place and moves it there. "look" is called just before that, to refuse the place."""
     new = None
     try:
-        handle, new = tempfile.mkstemp(prefix=".mgem-", dir=os.path.dirname(path))
+        handle, new = tempfile.mkstemp(prefix=WRITTEN, dir=os.path.dirname(path))
         with open(handle, "wb") as file:
-            # Held while the file is under this name, so that it is known to be in use.
-            fcntl.flock(handle, fcntl.LOCK_EX)
+            # Held while the file is under this name, so that it is known to be in use. Not every drive can lock.
+            with contextlib.suppress(OSError):
+                fcntl.flock(handle, fcntl.LOCK_EX)
             file.write(data)
             if not secret:
                 mask = os.umask(0o077)

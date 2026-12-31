@@ -391,6 +391,8 @@ const problems = {
     odd: qsTr("A name has no \"\\\" and no \"${\"."),
     included: qsTr("The settings of SSH read files there as more settings, and ssh would then not start. Choose " +
         "another name or folder."),
+    untold: qsTr("The settings of SSH, or a file that they include, are too large to be read here or cannot be, so " +
+        "it is not known what they read. No key goes into a folder below ~/.ssh."),
     keyless: qsTr("There is no key in that file."),
     many: qsTr("There are too many keys in that file."),
     unimported: qsTr("It could not be taken in. A key without a name is not."),

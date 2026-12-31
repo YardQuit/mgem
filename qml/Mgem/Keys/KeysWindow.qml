@@ -361,10 +361,11 @@ ListWindow {
         find: { asked: qsTr("Mail address or fingerprint"),
             words: qsTr("%1 is asked, and learns what you look for and from where. Nothing is taken in before you " +
                 "say so.").arg(serverName) },
-        file: { asked: qsTr("File name"), words: filing?.key ? Rules.news(filing.key, date) + " " + qsTr("A copy is " +
+        file: { asked: qsTr("File name"), words: (filing?.shut ? Rules.refusal(filing.shut) + " " : "")
+            + (filing?.key ? Rules.news(filing.key, date) + " " + qsTr("A copy is " +
             "made under this name in the folder that is marked. The file that you chose stays where it is.")
             : qsTr("The name of the key's file, in the folder that is marked. ssh finds only some names by itself, " +
-                "such as id_ed25519 in ~/.ssh.") }
+                "such as id_ed25519 in ~/.ssh.")) }
     })
 
     // What waits for the name of its file: { key, the one found in a file, or label, that of a new one; folders }.
@@ -603,7 +604,8 @@ ListWindow {
                 make(false);
             } else if (id === "label") {
                 const label = panel.entry.trim();
-                ask("ssh", { do: "propose", label: label }, answer => askName({ label: label, folders: answer.folders },
+                ask("ssh", { do: "propose", label: label }, answer => askName(
+                    { label: label, folders: answer.folders, shut: answer.shut },
                     answer.name));
             } else if (id === "file") {
                 const where = { file: panel.entry.trim(), folder: filing.folders[panel.choice] ?? "" };
@@ -618,7 +620,7 @@ ListWindow {
             } else if (id === "take") {
                 // A file of an SSH key is asked about with the name of its copy.
                 if (chosen.kind === "ssh" && chosen.private && !chosen.here)
-                    askName({ key: chosen, folders: chosen.folders }, chosen.copy);
+                    askName({ key: chosen, folders: chosen.folders, shut: chosen.shut }, chosen.copy);
                 else
                     taking.about(place === "" ? [chosen, ...found.filter(key => key !== chosen)] : [chosen]);
             }

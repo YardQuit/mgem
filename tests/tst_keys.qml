@@ -278,7 +278,7 @@ TestCase {
         const told = KeyRules.folderName("a-folder-with-a-long-name/and-one-below");
         compare(told.length, 18);
         verify(told.startsWith("\u2026") && told.endsWith("and-one-below"), told);
-        for (const problem of ["certname", "odd", "included"])
+        for (const problem of ["certname", "odd", "included", "untold"])
             verify(KeyRules.refusal(problem) !== KeyRules.refusal("failed"), problem);
     }
 

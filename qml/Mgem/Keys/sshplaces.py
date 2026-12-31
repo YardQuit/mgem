@@ -5,7 +5,6 @@ import fnmatch
 import glob
 import os
 import re
-import shlex
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../Files"))
@@ -16,7 +15,10 @@ from keeping import Refused, read, seen, shortened  # noqa: E402
 MOST_FILES, MOST_SETTINGS, MOST_HOSTS = 50, 1_000_000, 20
 # How deep OpenSSH follows one file of settings into another, and files that are looked into for that.
 MOST_INCLUDES, MOST_INCLUDED = 16, 1000
-WORD = re.compile(r"([A-Za-z]+)(?:[ \t]*=|[ \t])[ \t]*")
+# The settings of the whole computer, which can name files of a person's own.
+SYSTEM_SETTINGS = "/etc/ssh/ssh_config"
+# The word at the beginning of a line, which can stand in quotes.
+WORD = re.compile(r'"?([A-Za-z]+)"?(?:[ \t]*=[ \t]*|[ \t]+|(?="))')
 
 
 def whole(path, folder):
@@ -30,17 +32,17 @@ def identities(path, folder, seen_files, host="*"):
     if path in seen_files or len(seen_files) >= MOST_FILES:
         return
     seen_files.add(path)
-    for word, rest in lines(path):
+    try:
+        found = list(lines(path))
+    except Refused:
+        return
+    for word, rest in found:
         if word in ("host", "match"):
             host = rest if word == "host" else "Match " + rest
             continue
         if word not in ("identityfile", "include"):
             continue
-        try:
-            named = [whole(one, folder) for one in shlex.split(rest)]
-        except ValueError:
-            continue
-        for one in named:
+        for one in (whole(one, folder) for one in words(rest)):
             if word == "identityfile":
                 yield host, one
             else:
@@ -49,17 +51,51 @@ def identities(path, folder, seen_files, host="*"):
 
 
 def lines(path):
-    """Yields the word and the rest of each line of a file of settings, or nothing when it cannot be read."""
+    """Yields the word and the rest of each line of a file of settings, or nothing when there is no such file. One that
+    is there and cannot be read, or is too large to be, is refused as "untold": what it says is not known."""
     try:
         data = read(path)
-    except Refused:
+    except Refused as refused:
+        if os.path.isfile(path):
+            raise Refused("untold") from refused
         return
     if len(data) > MOST_SETTINGS:
-        return
+        raise Refused("untold")
     for line in map(str.strip, os.fsdecode(data).split("\n")):
         found = WORD.match(line)
         if found:
             yield found[1].lower(), line[found.end():]
+
+
+def words(text):
+    """Returns the words that follow the first one of a line of settings, cut as OpenSSH does: at blanks, with quotes,
+    and a "#" at the beginning of a word ends the line. Of a line that cannot be cut, all that stands between blanks
+    counts, without its quotes: too much is better here than too little."""
+    found, word, quote, at = [], None, "", 0
+    while at < len(text):
+        letter, after = text[at], text[at + 1:at + 2]
+        if letter == "\\" and (after in ("\\", '"', "'") or after == " " and not quote):
+            word, at = (word or "") + after, at + 2
+            continue
+        if quote:
+            if letter == quote:
+                quote = ""
+            else:
+                word += letter
+        elif letter in " \t":
+            if word is not None:
+                found.append(word)
+            word = None
+        elif letter == "#" and word is None:
+            break
+        elif letter in "\"'":
+            word, quote = word or "", letter
+        else:
+            word = (word or "") + letter
+        at += 1
+    if quote:
+        return text.replace('"', "").replace("'", "").split()
+    return found if word is None else [*found, word]
 
 
 def pattern(word, folder):
@@ -68,45 +104,54 @@ def pattern(word, folder):
     home = os.path.expanduser("~")
     word = re.sub(r"\$\{([^}]*)\}", lambda found: os.environ.get(found[1], "*"), word)
     word = re.sub(r"%(.)", lambda found: {"%": "%", "d": home}.get(found[1], "*"), word)
-    # glob(3) takes a letter after a backslash for itself, and "[^" as "[!".
-    word = re.sub(r"\\(.)", r"[\1]", word).replace("[^", "[!")
+    # glob(3) takes a letter after a backslash for itself.
+    word = re.sub(r"\\(.)", r"[\1]", word)
+    # A class of letters, such as "[[:alpha:]]", is not known to fnmatch: any letter stands for it. ssh takes "^" in
+    # brackets for itself, as fnmatch does.
+    word = re.sub(r"\[!?\]?(?:\[[:=.][^]]*\]|[^]])*\]",
+                  lambda found: "?" if re.search(r"\[[:=.]", found[0][1:]) else found[0], word)
     return os.path.join(folder, os.path.expanduser(word))
 
 
 def includes(folder):
-    """Returns the patterns of the files that the settings in a folder read as more settings, as OpenSSH finds them."""
-    found, seen_files, files = [], set(), [os.path.join(folder, "config")]
-    for _ in range(MOST_INCLUDES + 1):
-        following = []
-        for file in files:
-            if file in seen_files or len(seen_files) >= MOST_INCLUDED:
-                continue
-            seen_files.add(file)
-            for word, rest in lines(file):
-                if word != "include":
+    """Returns the patterns of the files that are read as more settings, by those in a folder and those of the whole
+    computer, as OpenSSH finds them. Where that cannot be known, it is refused as "untold"."""
+    found, seen_files = [], set()
+    for first, base in ((os.path.join(folder, "config"), folder), (SYSTEM_SETTINGS, os.path.dirname(SYSTEM_SETTINGS))):
+        files = [first]
+        for _ in range(MOST_INCLUDES + 1):
+            following = []
+            for file in files:
+                if file in seen_files:
                     continue
-                try:
-                    named = shlex.split(rest)
-                except ValueError:
-                    continue
-                for one in named:
-                    if one.startswith("#"):
-                        break
-                    found.append(pattern(one, folder))
-                    following += sorted(glob.glob(found[-1]))
-        files = following
+                if len(seen_files) >= MOST_INCLUDED:
+                    raise Refused("untold")
+                seen_files.add(file)
+                for word, rest in lines(file):
+                    if word != "include":
+                        continue
+                    for one in words(rest):
+                        found.append(pattern(one, base))
+                        following += sorted(glob.glob(found[-1]))
+            files = following
     return found
 
 
 def settings_read(folder):
-    """Returns a function that says of a path whether ssh would read a file there as more of its settings, by those in
-    a folder. A key there stops ssh altogether."""
-    patterns = [os.path.split(one) for one in includes(folder)]
+    """Returns a function that says of a path why no key is to be there, or nothing: "included" where ssh would read a
+    file there as more of its settings, which stops it altogether, and "untold" in a folder below the one given, when it
+    cannot be known what the settings read."""
+    try:
+        patterns = [os.path.split(one) for one in includes(folder)]
+    except Refused as refused:
+        why, below = str(refused), os.path.join(os.path.realpath(folder), "")
+        return lambda path: why if os.path.realpath(os.path.dirname(path)).startswith(below) else ""
 
     def reads(path):
         where, name = os.path.realpath(os.path.dirname(path)), os.path.basename(path)
-        return any((last.startswith(".") or not name.startswith(".")) and fnmatch.fnmatchcase(name, last)
-                   and any(os.path.realpath(one) == where for one in glob.glob(head)) for head, last in patterns)
+        found = any((last.startswith(".") or not name.startswith(".")) and fnmatch.fnmatchcase(name, last)
+                    and any(os.path.realpath(one) == where for one in glob.glob(head)) for head, last in patterns)
+        return "included" if found else ""
 
     return reads
 

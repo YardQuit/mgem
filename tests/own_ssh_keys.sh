@@ -580,7 +580,7 @@ guards)
     offered_now() { ask '" ".join(a["folders"])' '{"do": "propose", "label": "Kim"}'; }
     mkdir -p -m 700 "$S/config.d" "$S/work" "$S/deep" "$S/star"
     printf '%s\n' 'Include config.d/* # not *' "Include ${S}/more" > "$S/config"
-    printf '%s\n' 'Include=deep/*.conf' 'Include st?r/[^x]*' > "$S/more"
+    printf '%s\n' 'Include=deep/*.conf' 'Include st?r/[!x]*' > "$S/more"
     words "one word"
     check "no folder that the settings read is offered" "$(offered_now)" " deep work"
     check "nor taken, with a name or without one, and no password is asked for" \
@@ -690,13 +690,20 @@ except FileExistsError:
     print("there")
 PY
 ) $(cat "$S/new" "$S/other") $(ls -A "$S" | grep -c '^\.mgem')" "[] ['replace'] there all of itall of it 0"
-    printf x > "$S/.mgem-aaaa1111"; printf x > "$S/u/.mgem-bbbb2222"; printf x > "$S/.mgem-cccc3333"
-    printf x > "$S/.mgem-dddd4444"; printf x > "$S/.mgem-notes"
-    touch -d '2 minutes ago' "$S/.mgem-aaaa1111" "$S/u/.mgem-bbbb2222" "$S/.mgem-dddd4444" "$S/.mgem-notes"
-    flock "$S/.mgem-dddd4444" sleep 20 & holding=$!; sleep 0.3
+    # What a killed script leaves: empty, or the beginning of a key.
+    : > "$S/.mgem-written-aaaa1111"; printf -- '-----BEGIN X' > "$S/u/.mgem-written-bbbb2222"
+    echo 'ssh-ed25519 AAAA' > "$S/.mgem-written-eeee5555"
+    : > "$S/.mgem-written-cccc3333"; : > "$S/.mgem-written-dddd4444"
+    # A person's own files, by names that are alike.
+    for name in .mgem-settings .mgem-written-settings; do echo "my own notes" > "$S/$name"; done
+    printf -- '-----BEGIN X' > "$S/.mgem-aaaa1111"
+    touch -d '2 minutes ago' "$S"/.mgem-written-{aaaa1111,dddd4444,eeee5555,settings} "$S"/.mgem-{settings,aaaa1111} \
+        "$S/u/.mgem-written-bbbb2222"
+    flock "$S/.mgem-written-dddd4444" sleep 20 & holding=$!; sleep 0.3
     ask 'len(a["keys"]) > 0' '{"do": "list"}' > /dev/null
-    check "what a killed script left is taken away, not what is new, in use or of another name" \
-        "$(cd "$S" && ls -A . u | grep '^\.mgem' | sort | paste -sd' ')" ".mgem-cccc3333 .mgem-dddd4444 .mgem-notes"
+    check "what a killed script left is taken away, not what is new, in use, another's text or of another name" \
+        "$(cd "$S" && ls -A . u | grep '^\.mgem' | sort | paste -sd' ')" \
+        ".mgem-aaaa1111 .mgem-settings .mgem-written-cccc3333 .mgem-written-dddd4444 .mgem-written-settings"
     kill "$holding" 2> /dev/null; wait "$holding" 2> /dev/null
     afresh; new_ssh_key k Kim; rm "$S/k.pub"; n=0
     for name in 'q"q' 'b\b' 'd${x}' "$(printf 'o\u202eld')"; do
@@ -712,7 +719,7 @@ import sshplaces
 for word in ("~/a", "%d/a", "${HOME}/a", "${NOT_SET_HERE}/a", "%h/a", "100%%", r"a\*", "[^a]", "b"):
     print(sshplaces.pattern(word, "/s").replace(home, "H"), end=" ")
 PY
-)" 'H/a H/a H/a /s/*/a /s/*/a /s/100% /s/a[*] /s/[!a] /s/b '
+)" 'H/a H/a H/a /s/*/a /s/*/a /s/100% /s/a[*] /s/[^a] /s/b '
     mkdir "$S"/{a,b,c,d,e,f,g,h,i,j,deep}
     for n in a b c d e f g h i j; do echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOther $n" > "$S/$n/one.pub"; done
     check "the folder that is proposed is offered, however many have keys" "$(inside <<'PY'
@@ -725,7 +732,88 @@ PY
 pairs = ssh.everything()
 print(ssh.lone(next(one.public for one in pairs if one.name == "deep/y.conf.pub"), pairs))
 PY
-)" None ;;
+)" None
+    # Lines of settings that ssh reads, though they do not look like the usual ones.
+    afresh; mkdir "$S/config.d" "$S/work"; new_ssh_key k Kim
+    read_there() { # what the settings of a folder say of a key in config.d
+        inside <<'PY'
+import sshplaces
+print(sshplaces.settings_read(ssh.FOLDER)(ssh.FOLDER + "/config.d/mine") or "free")
+PY
+    }
+    for line in "Include $S/config.d/* # Anna's hosts" "Include $S/config.d/* # a \"quote" \
+        "\"Include\" $S/config.d/*" "Include\"$S/config.d/*\"" "Include $S/config.d/[[:alpha:]]*" \
+        "Include $S/config.d/[^m]*"; do
+        printf '%s\n' "$line" > "$S/config"; cp "$S/k" "$S/config.d/mine"
+        check "no key goes where ssh reads by the line ${line#*"$HOME"/}" \
+            "$(read_there) $(ssh -G -F "$S/config" host > /dev/null 2>&1 || echo stops)" "included stops"
+        rm "$S/config.d/mine"
+    done
+    printf '%s\n' "Include $S/config.d/* \"and no end" > "$S/config"
+    check "a line that cannot be cut counts by its words" "$(read_there)" included
+    printf '%s\n' "IdentityFile $S/k # Anna's" > "$S/config"
+    check "a key is found by a line with such a comment" "$(of k 'k["hosts"]')" "['*']"
+    { printf '# %01000d\n' $(seq 1100); echo "Include $S/config.d/*"; } > "$S/config"
+    words "one word"
+    check "where the settings are too large to be read, no folder below ~/.ssh is offered, and it is told why" \
+        "[$(offered_now)] $(ask 'a["shut"]' '{"do": "propose", "label": "Kim"}')" "[] untold"
+    check "nor taken, while ~/.ssh itself is" "$(make_as x work) $(make_as x)" "untold done"
+    rm "$S/config"; echo "Include $HOME/more" > "$HOME/system"; echo "Include $S/config.d/*" > "$HOME/more"
+    check "what the settings of the computer include counts too" "$(inside <<'PY'
+import sshplaces
+sshplaces.SYSTEM_SETTINGS = os.path.expanduser("~/system")
+print(sshplaces.settings_read(ssh.FOLDER)(ssh.FOLDER + "/config.d/mine"))
+PY
+)" included
+    check "what ssh-keygen could not tell once is asked again" "$(inside <<'PY'
+examined, failed = ssh.examined, []
+def once(data):
+    if not failed:
+        failed.append(1)
+        raise keeping.Refused("unreadable")
+    return examined(data)
+ssh.examined = once
+for _ in (1, 2):
+    print(next(pair.odd for pair in ssh.everything() if pair.name == "k"), end=" ")
+PY
+)" "True False "
+    check "a drive that cannot lock takes a file all the same" "$(inside <<'PY'
+import fcntl
+def none(*_):
+    raise OSError(37, "no locks here")
+fcntl.flock = none
+keeping.save(ssh.FOLDER + "/unlocked", b"all of it", False)
+PY
+) $(cat "$S/unlocked")" " all of it"
+    check "a file is locked while it is written" "$(inside <<'PY'
+import fcntl, glob
+def look():
+    with open(glob.glob(ssh.FOLDER + "/" + keeping.WRITTEN + "*")[0], "rb") as file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            print("free")
+        except BlockingIOError:
+            print("locked")
+keeping.put(ssh.FOLDER + "/held", b"x", True, False, look)
+PY
+)" locked
+    size="$(stat -c %s "$S/k")"; head -c "$size" /dev/zero > "$S/later"
+    check "a key that is written in place of other text of the same size is seen" "$(inside <<'PY'
+import time
+first = "later" in ssh.key_files()
+time.sleep(0.1)
+with open(ssh.FOLDER + "/k", "rb") as key, open(ssh.FOLDER + "/later", "r+b") as other:
+    other.write(key.read())
+print(first, "later" in ssh.key_files())
+PY
+)" "False True"
+    check "a comment that is given to a key that was kept does not stay with what is kept" "$(inside <<'PY'
+data = ssh.kept(ssh.FOLDER + "/k")
+ssh.examined = lambda data: (ssh.Public("ssh-ed25519", "AAAA"), True, True)
+ssh.examined_once(data)[0].comment = "given"
+print(repr(ssh.examined_once(data)[0].comment))
+PY
+)" "''" ;;
 delete)
     typed() { echo "\"typed\": \"$1\""; }
     new_ssh_key k Kim; new_ssh_key other Other; new_ssh_key other2 Kim; before="$(sums 'other*')"
