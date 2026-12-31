@@ -52,7 +52,7 @@ type Message struct {
 	// strings as map[string]string and a list of kinds with their details, a(sa{sv}), as []Detailed.
 	// It is nil when one of them is of another type, so look at Signature before taking one.
 	//
-	// Those that can be sent are string, ObjectPath, uint32, uint16, []string and Detailed.
+	// Those that can be sent are string, ObjectPath, uint32, uint16, []string, Dict and Detailed.
 	Body []any
 }
 
@@ -212,14 +212,10 @@ func (e *encoder) value(v any) (string, error) {
 		e.uint32(uint32(list.Len()))
 		e.Write(list.Bytes())
 		return "as", nil
-	case Detailed:
-		e.align(8)
-		if _, err := e.value(v.Kind); err != nil {
-			return "", err
-		}
+	case Dict:
 		// What is in it begins at a multiple of 8, as it will in e.
 		var entries encoder
-		for name, one := range v.Details {
+		for name, one := range v {
 			entries.align(8)
 			if _, err := entries.value(name); err != nil {
 				return "", err
@@ -231,6 +227,15 @@ func (e *encoder) value(v any) (string, error) {
 		e.uint32(uint32(entries.Len()))
 		e.align(8)
 		e.Write(entries.Bytes())
+		return "a{sv}", nil
+	case Detailed:
+		e.align(8)
+		if _, err := e.value(v.Kind); err != nil {
+			return "", err
+		}
+		if _, err := e.value(v.Details); err != nil {
+			return "", err
+		}
 		return "(sa{sv})", nil
 	}
 	return "", fmt.Errorf("no way to send a %T", v)

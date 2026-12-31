@@ -32,6 +32,8 @@ func TestRoundTrip(t *testing.T) {
 		{Type: MethodReturn, Serial: 1, replySerial: 9},
 		{Type: Error, Serial: 2, replySerial: 9, ErrorName: "a.b.C", Body: []any{"no, räksmörgås"}},
 		{Type: MethodReturn, Serial: 3, Body: []any{"before", []string{"a", "", "bcdef"}, uint32(1)}},
+		{Type: MethodReturn, Serial: 4, Body: []any{uint32(0), Dict{"result": uint32(2), "name": "a"}}},
+		{Type: MethodReturn, Serial: 5, Body: []any{Dict{}, "after"}},
 	} {
 		got, err := readMessage(bytes.NewReader(marshalled(t, m)), maxBody, nil, nil)
 		if err != nil {
@@ -389,7 +391,7 @@ func TestTypesOfPolkit(t *testing.T) {
 	if m, err = after(raw(data, path, member, signed("a(sa{sv})"))); err != nil || !reflect.DeepEqual(m.Body, []any{[]Detailed{person}}) {
 		t.Errorf("got %+v, %v", m, err)
 	}
-	for _, value := range []any{"a\x00", 1, Dict{}} {
+	for _, value := range []any{"a\x00", 1, Objects{}} {
 		if err := new(encoder).variant(value); err == nil {
 			t.Errorf("%q was written", value)
 		}
