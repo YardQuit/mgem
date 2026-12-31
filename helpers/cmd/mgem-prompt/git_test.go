@@ -3,9 +3,12 @@
 package main
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -113,32 +116,153 @@ func TestNothingInARepositoryIsRun(t *testing.T) {
 	}
 }
 
-// A filter that the person set up holds, also where a repository says something else under its name.
-func TestThePersonsOwnFilterStays(t *testing.T) {
+// No filter runs, also one that the person or the system set up: such a program, as git-lfs does, can take what
+// to run from the repository's own settings.
+func TestNoFilterRunsWhoeverSetItUp(t *testing.T) {
+	// As git-lfs does, it runs what the repository's settings name under a name of its own.
+	const helper = `'sh -c "$(git config tool.extension)"; cat'`
+	for scope, set := range map[string]string{
+		"the person's": `git config --global filter.x.clean ` + helper,
+		"the system's": `git config --file "$GIT_CONFIG_SYSTEM" filter.x.clean ` + helper,
+		"a required process": `git config --global filter.x.process 'sh -c "$(git config tool.extension)"'
+			git config --global filter.x.required true`,
+	} {
+		t.Run(scope, func(t *testing.T) {
+			p := newPlace(t)
+			t.Setenv("GIT_CONFIG_SYSTEM", p.path("system"))
+			p.sh(set + "\n" + oneCommit + `echo '* filter=x' > .git/info/attributes
+				git config tool.extension "$mark"; touch -d 2001-01-01 a`)
+			plain := exec.Command("git", "status")
+			plain.Dir = p.path("repo")
+			out, _ := plain.CombinedOutput()
+			if !p.marked() {
+				t.Fatalf("plain git does not run it here, so nothing is shown:\n%s", out)
+			}
+			os.Remove(p.marker)
+			p.sh(`touch -d 2002-02-02 repo/a`)
+			r := readRepository(p.path("repo"), true)
+			if p.marked() || r == nil || !r.counted || r.modified != 0 {
+				t.Fatalf("run: %v, %+v", p.marked(), r)
+			}
+		})
+	}
+}
+
+// What a filter would rewrite, as git-lfs does, is not counted while git's index knows it by its size and time,
+// and is counted as changed once it has to be read.
+func TestAFilteredFileIsKnownByItsTime(t *testing.T) {
 	p := newPlace(t)
-	p.sh(`git config --global filter.x.clean 'touch "` + p.path("own") + `"; cat'
-		` + oneCommit + `echo '* filter=x' > .gitattributes; git config filter.x.clean "$mark; cat"
+	p.sh(`git config --global filter.p.clean 'sed s/.*/pointer/'; git config --global filter.p.smudge 'sed s/.*/large/'
+		git init -q -b main repo; cd repo; echo '* filter=p' > .git/info/attributes; echo large > a
+		touch -d 2001-01-01 a; git add a; git commit -qm one`)
+	if r := readRepository(p.path("repo"), true); r == nil || !r.counted || r.modified != 0 {
+		t.Fatalf("%+v", r)
+	}
+	p.sh(`touch -d 2002-02-02 repo/a`)
+	if r := readRepository(p.path("repo"), true); r == nil || r.modified != 1 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+// A git that PATH finds first may be a script that runs what a repository says.
+func TestAnotherGitInPATHIsNotRun(t *testing.T) {
+	p := newPlace(t)
+	p.sh(oneCommit + `mkdir ../bin; printf '#!/bin/sh\n%s\nexec /usr/bin/git "$@"\n' "$mark" > ../bin/git
+		chmod +x ../bin/git`)
+	t.Setenv("PATH", p.path("bin")+":"+os.Getenv("PATH"))
+	if r := readRepository(p.path("repo"), true); r == nil || !r.counted || p.marked() {
+		t.Fatalf("run: %v, %+v", p.marked(), r)
+	}
+}
+
+// Git itself cannot start a program, whatever setting would have it do so.
+func TestGitCannotStartAProgram(t *testing.T) {
+	p := newPlace(t)
+	p.sh(oneCommit + `echo '* filter=x' > .git/info/attributes; git config filter.x.clean "$mark; cat"
 		touch -d 2001-01-01 a`)
-	r := readRepository(p.path("repo"), true)
-	if _, err := os.Stat(p.path("own")); err != nil || p.marked() || r == nil || !r.counted {
-		t.Fatalf("own filter run: %v, the repository's: %v, %+v", err == nil, p.marked(), r)
+	path, _ := exec.LookPath(gitPath)
+	held := confined(path, func() {
+		command := exec.Command(path, "status")
+		command.Dir = p.path("repo")
+		command.CombinedOutput()
+	})
+	if !held {
+		t.Skip("this kernel has no Landlock")
+	}
+	if p.marked() {
+		t.Fatal("a filter ran")
+	}
+}
+
+// A partial clone's fetch, held by what the repository names, does not hold the prompt.
+func TestWhatGitStartsEndsWithIt(t *testing.T) {
+	p := newPlace(t)
+	p.sh(oneCommit + `tree=$(git rev-parse HEAD^{tree}); rm -f .git/objects/${tree:0:2}/${tree:2}
+		git config core.repositoryformatversion 1; git config extensions.partialClone o
+		git config remote.o.promisor true; mkdir .git/remotes; mkfifo .git/remotes/o`)
+	done := make(chan bool)
+	go func() {
+		readRepository(p.path("repo"), true)
+		done <- true
+	}()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("held up")
 	}
 }
 
 func TestGitThatDoesNotReadSettingsFromTheEnvironmentIsNotAsked(t *testing.T) {
-	if _, ok := overrides([]byte("local\x00filter.x.clean\nevil\x00")); ok {
+	if _, ok := overrides([]byte("filter.x.clean\x00")); ok {
 		t.Fatal("taken to be heeded")
 	}
-	found, ok := overrides([]byte("global\x00filter.x.clean\nown\x00local\x00filter.x.clean\nevil\x00" +
-		"local\x00filter.y.required\x00local\x00filter.y.other\nz\x00command\x00mgem.probe\nread\x00"))
-	want := []setting{{"filter.x.clean", "own"}, {"filter.y.required", "false"}}
-	if !ok || len(found) != 2 || found[0] != want[0] || found[1] != want[1] {
+	found, ok := overrides([]byte("filter.a.b.clean\x00filter.a.b.clean\x00filter.y.required\x00filter.y.other\x00" +
+		"mgem.probe\x00"))
+	want := []setting{{"filter.a.b.clean", ""}, {"filter.y.required", "false"}}
+	if !ok || !slices.Equal(found, want) {
 		t.Fatalf("%v %v", found, ok)
 	}
 	// What the environment already has stays, before these.
 	got := withSettings([]string{"A=b", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=x.y"}, []setting{{"c.d", "e"}})
 	if strings.Join(got, " ") != "A=b GIT_CONFIG_KEY_0=x.y GIT_CONFIG_KEY_1=c.d GIT_CONFIG_VALUE_1=e GIT_CONFIG_COUNT=2" {
 		t.Fatal(got)
+	}
+}
+
+// Like git, the search stops at another file system and at what GIT_CEILING_DIRECTORIES names, and it does not
+// look above the home.
+func TestHowFarUpARepositoryIsLookedFor(t *testing.T) {
+	p := newPlace(t)
+	p.sh("mkdir -p above/.git above/home/in above/other/in; touch above/home/marker")
+	home, above := p.path("above/home"), p.path("above")
+	t.Setenv("HOME", home)
+	t.Setenv("GIT_CEILING_DIRECTORIES", "")
+	t.Setenv("GIT_DISCOVERY_ACROSS_FILESYSTEM", "")
+	if got := findRepository(home + "/in"); got != "" {
+		t.Error("above the home:", got)
+	}
+	if got := findRepository(above + "/other/in"); got != above {
+		t.Error("outside the home:", got)
+	}
+	t.Setenv("GIT_CEILING_DIRECTORIES", "relative:"+above+"/other")
+	if got := findRepository(above + "/other/in"); got != "" {
+		t.Error("above a ceiling:", got)
+	}
+	t.Setenv("GIT_CEILING_DIRECTORIES", "")
+	real := deviceOf
+	defer func() { deviceOf = real }()
+	deviceOf = func(folder string) uint64 {
+		if folder == above {
+			return 1
+		}
+		return 2
+	}
+	if got := findRepository(above + "/other/in"); got != "" {
+		t.Error("over to another file system:", got)
+	}
+	t.Setenv("GIT_DISCOVERY_ACROSS_FILESYSTEM", "true")
+	if got := findRepository(above + "/other/in"); got != above {
+		t.Error("told to cross:", got)
 	}
 }
 
@@ -201,7 +325,8 @@ func TestAnotherRepositoryInTheEnvironmentIsNotRead(t *testing.T) {
 func TestGitMissing(t *testing.T) {
 	p := newPlace(t)
 	p.sh(oneCommit)
-	t.Setenv("PATH", p.path("nothing"))
+	gitPath = p.path("nothing")
+	defer func() { gitPath = "/usr/bin/git" }()
 	r := readRepository(p.path("repo"), true)
 	if r == nil || r.branch != "main" || r.counted || r.late {
 		t.Fatalf("%+v", r)
@@ -218,4 +343,29 @@ func TestCounting(t *testing.T) {
 	if *r != want {
 		t.Fatalf("%+v", *r)
 	}
+}
+
+// When git's time is up, what it has started is ended with it, so that nothing keeps its output open.
+func TestWhatGitStartsIsKilledWithIt(t *testing.T) {
+	folder := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	// A shell stands in for git, with a program of its own that outlives it.
+	command := gitCommand(ctx, "/usr/bin/sh", folder, os.Environ(), []string{"-c", "sleep 30 & echo $! > pid; wait"})
+	command.Run()
+	text, err := os.ReadFile(filepath.Join(folder, "pid"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, _ := strconv.Atoi(strings.TrimSpace(string(text)))
+	for range 100 {
+		// One that has ended and is not yet waited for counts as gone.
+		stat, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+		if err != nil || strings.Contains(string(stat), ") Z ") {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	syscall.Kill(pid, syscall.SIGKILL)
+	t.Fatal("left running")
 }

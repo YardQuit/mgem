@@ -30,9 +30,11 @@ program = root + "/usr/libexec/mgem-prompt"
 shutil.copy(here + "/helpers/cmd/mgem-prompt/mgem-prompt.sh", script)
 run_folder = work + "/run"
 os.makedirs(run_folder)
-subprocess.run(["go", "build", "-ldflags", "-X main.runFolder=" + run_folder, "-o", program, "./cmd/mgem-prompt"],
-               cwd=here + "/helpers", env=dict(os.environ, CGO_ENABLED="0", GOCACHE=work + "/cache",
-                                              XDG_CONFIG_HOME=work + "/go"), check=True, timeout=300)
+git = work + "/git"
+os.symlink("/usr/bin/git", git)
+building = dict(os.environ, CGO_ENABLED="0", GOCACHE=work + "/cache", XDG_CONFIG_HOME=work + "/go")
+subprocess.run(["go", "build", "-ldflags", f"-X main.runFolder={run_folder} -X main.gitPath={git}", "-o", program,
+                "./cmd/mgem-prompt"], cwd=here + "/helpers", env=building, check=True, timeout=300)
 env = {"HOME": home, "PATH": home + "/bin:/usr/bin:/bin", "TERM": "xterm-256color", "LANG": "C.UTF-8",
        "GIT_CONFIG_SYSTEM": "/dev/null", "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@b",
        "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@b"}
@@ -289,7 +291,9 @@ for lines in (2, 1):
 os.remove(home + "/.config/mgem/settings.json")
 
 # Git that takes too long.
-write(home + "/bin/git", "#!/bin/sh\nexec sleep 20.75\n", 0o755)
+write(work + "/slow.go", 'package main\nimport "time"\nfunc main() { time.Sleep(20 * time.Second) }\n')
+os.remove(git)
+subprocess.run(["go", "build", "-o", git, work + "/slow.go"], cwd=work, env=building, check=True, timeout=300)
 g = Shell()
 g.run("cd ~/clean", quiet=1)
 start = time.time()
@@ -304,9 +308,8 @@ g.read()
 left = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout if shutil.which("ps") else \
     " ".join(open(f"/proc/{p}/cmdline").read() for p in os.listdir("/proc") if p.isdigit() and
              os.path.exists(f"/proc/{p}/cmdline"))
-check("and is not left running", "20.75" in left, False)
+check("and is not left running", git + " " in left.replace("\0", " "), False)
 g.close()
-os.remove(home + "/bin/git")
 
 shutil.rmtree(work)
 sys.exit(made_up_terminal.failed > 0)

@@ -4,7 +4,6 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"io"
 	"os"
@@ -14,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -32,14 +32,47 @@ type repository struct {
 // How long git may take.
 var gitTime = 600 * time.Millisecond
 
-// findRepository returns the folder at or above this one that has a ".git", or an empty text.
+// The git that is run: the system's, and not one that PATH finds, which may be a script that reads what a
+// repository says. A test sets another.
+var gitPath = "/usr/bin/git"
+
+// deviceOf returns the number of the file system that a folder is on, or zero. A test sets another.
+var deviceOf = func(folder string) uint64 {
+	var found syscall.Stat_t
+	if syscall.Stat(folder, &found) != nil {
+		return 0
+	}
+	return uint64(found.Dev)
+}
+
+// findRepository returns the folder at or above this one that has a ".git", or an empty text. Like git it stops
+// at another file system and below the folders of GIT_CEILING_DIRECTORIES. It does not look above the home either:
+// where homes are mounted as they are asked for, that asks for a person called ".git".
 func findRepository(folder string) string {
+	real := func(path string) string {
+		if found, err := filepath.EvalSymlinks(path); err == nil {
+			return found
+		}
+		return filepath.Clean(path)
+	}
+	home := ""
+	if given := os.Getenv("HOME"); filepath.IsAbs(given) {
+		home = real(given)
+	}
+	ceilings := map[string]bool{}
+	for _, given := range filepath.SplitList(os.Getenv("GIT_CEILING_DIRECTORIES")) {
+		if filepath.IsAbs(given) {
+			ceilings[real(given)] = true
+		}
+	}
+	across := slices.Contains([]string{"1", "true", "yes", "on"},
+		strings.ToLower(os.Getenv("GIT_DISCOVERY_ACROSS_FILESYSTEM")))
 	for {
 		if _, err := os.Lstat(filepath.Join(folder, ".git")); err == nil {
 			return folder
 		}
 		above := filepath.Dir(folder)
-		if above == folder {
+		if above == folder || folder == home || ceilings[above] || !across && deviceOf(above) != deviceOf(folder) {
 			return ""
 		}
 		folder = above
@@ -143,23 +176,31 @@ func state(folder string) string {
 	return ""
 }
 
-// What makes git run a program while it looks at a repository, put out of the way. A repository's own settings can
-// name such programs, and a folder is entered before it is trusted.
+// What makes git run a program or write while it looks at a repository, put out of the way. A repository's own
+// settings can name such programs, and a folder is entered before it is trusted. Where the kernel has Landlock, git
+// cannot start any other program in the first place.
 var harmless = []string{
 	"-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "status.submoduleSummary=false",
 	"-c", "safe.bareRepository=explicit",
 }
 
-// count asks git, which has gitTime for it. Where it cannot be made sure that git will run nothing, it is not asked.
+// count asks git, which has gitTime for it. Where git would not heed what is put out of the way, it is not asked.
 func (r *repository) count(top string) {
-	path, err := exec.LookPath("git")
+	path, err := exec.LookPath(gitPath)
 	if err != nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), gitTime)
 	defer cancel()
-	defer func() { r.late = ctx.Err() != nil }()
-	environment := gitEnvironment()
+	// The thread that starts git stays until it ends, so that git is ended when this program is.
+	confined(path, func() { r.ask(ctx, path, top) })
+	r.late = ctx.Err() != nil
+}
+
+// ask runs git twice: for what the settings say of filters, and then for the counts.
+func (r *repository) ask(ctx context.Context, path, top string) {
+	// Git does not look above the top for another repository.
+	environment := append(gitEnvironment(), "GIT_CEILING_DIRECTORIES="+filepath.Dir(top))
 	overrides, ok := filterOverrides(ctx, path, top, environment)
 	if !ok {
 		return
@@ -175,10 +216,12 @@ func (r *repository) count(top string) {
 	r.counted = command.Wait() == nil && ctx.Err() == nil
 }
 
-// gitCommand prepares git in the top of a repository, to end with the context.
+// gitCommand prepares git in the top of a repository. When the context ends, it is killed with all that it started.
 func gitCommand(ctx context.Context, path, top string, environment, arguments []string) *exec.Cmd {
 	command := exec.CommandContext(ctx, path, arguments...)
 	command.Dir, command.Env = top, environment
+	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
+	command.Cancel = func() error { return syscall.Kill(-command.Process.Pid, syscall.SIGKILL) }
 	command.WaitDelay = 100 * time.Millisecond
 	return command
 }
@@ -189,7 +232,7 @@ func gitEnvironment() []string {
 	environment := slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		name, _, _ := strings.Cut(entry, "=")
 		return slices.Contains([]string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
-			"GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE", "PWD"}, name)
+			"GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE", "GIT_CONFIG_PARAMETERS", "GIT_CEILING_DIRECTORIES", "PWD"}, name)
 	})
 	// A clone that has only a part of its objects would fetch the rest, by a command that its settings name.
 	return append(environment, "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=",
@@ -217,15 +260,14 @@ func withSettings(environment []string, settings []setting) []string {
 	return append(found, "GIT_CONFIG_COUNT="+strconv.Itoa(count+len(settings)))
 }
 
-// A setting that is asked for only to see that git reads the settings in the environment, which it does from 2.31.
+// A setting that is given only to see that git reads the settings in the environment, which it does from 2.31.
 var probe = setting{"mgem.probe", "read"}
 
-// filterOverrides returns the settings that undo what a repository itself says of filters, which are programs that
-// git runs to compare a file. What the person's and the computer's own settings say stays. It reports false when it
-// cannot be told, or git would not heed it.
+// filterOverrides returns the settings that switch every filter off, whoever has set it up: a filter is a program
+// that git runs to compare a file, and one that the person trusts, such as git-lfs, reads the repository's settings
+// and runs what they name. It reports false when the filters cannot be told, or git would not heed this.
 func filterOverrides(ctx context.Context, path, top string, environment []string) ([]setting, bool) {
-	arguments := append(slices.Clone(harmless), "config", "--show-scope", "--null", "--get-regexp",
-		`^(filter|mgem)\.`)
+	arguments := append(slices.Clone(harmless), "config", "--null", "--name-only", "--get-regexp", `^(filter|mgem)\.`)
 	command := gitCommand(ctx, path, top, withSettings(environment, []setting{probe}), arguments)
 	out, err := command.StdoutPipe()
 	if err != nil || command.Start() != nil {
@@ -233,7 +275,7 @@ func filterOverrides(ctx context.Context, path, top string, environment []string
 	}
 	text, readErr := io.ReadAll(io.LimitReader(out, maxInput+1))
 	if len(text) > maxInput {
-		command.Process.Kill()
+		command.Cancel()
 		command.Wait()
 		return nil, false
 	}
@@ -243,40 +285,32 @@ func filterOverrides(ctx context.Context, path, top string, environment []string
 	return overrides(text)
 }
 
-// overrides reads what "git config --show-scope --null" prints: a scope, then a name and its value.
+// overrides reads what "git config --null --name-only" prints, and undoes each filter that it names.
 func overrides(text []byte) ([]setting, bool) {
-	trusted := map[string]string{}
-	var untrusted []string
-	heeded := false
-	fields := bytes.Split(text, []byte{0})
-	for i := 0; i+1 < len(fields); i += 2 {
-		scope := string(fields[i])
-		name, value, given := strings.Cut(string(fields[i+1]), "\n")
-		if !given {
-			// A name alone is a yes.
-			value = "true"
-		}
-		switch {
-		case name == probe.name:
-			heeded = heeded || value == probe.value
-		case !strings.HasPrefix(name, "filter."):
-		case scope == "system" || scope == "global" || scope == "command":
-			trusted[name] = value
-		default:
-			untrusted = append(untrusted, name)
-		}
-	}
 	var found []setting
-	for _, name := range untrusted {
-		kind := name[strings.LastIndexByte(name, '.')+1:]
-		if !slices.Contains([]string{"clean", "smudge", "process", "required"}, kind) {
+	heeded := false
+	for _, name := range strings.Split(string(text), "\x00") {
+		if name == probe.name {
+			heeded = true
 			continue
 		}
-		value, ok := trusted[name]
-		if !ok && kind == "required" {
-			value = "false"
+		rest, ok := strings.CutPrefix(name, "filter.")
+		// The name of a filter may have dots in it.
+		at := strings.LastIndexByte(rest, '.')
+		if !ok || at < 0 {
+			continue
 		}
-		found = append(found, setting{name, value})
+		var value string
+		switch rest[at+1:] {
+		case "clean", "smudge", "process":
+		case "required":
+			value = "false"
+		default:
+			continue
+		}
+		if s := (setting{name, value}); !slices.Contains(found, s) {
+			found = append(found, s)
+		}
 	}
 	return found, heeded
 }
