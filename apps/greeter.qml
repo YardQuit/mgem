@@ -1,6 +1,6 @@
 //@ pragma AppId mgem-greeter
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The login screen. libexec/mgem-greeter starts it, in a Hyprland with nothing else. It is a session lock as the
+// The login screen. greeter/window starts it, in a Hyprland with nothing else. It is a session lock as the
 // lock screen is, so each screen has its window and nothing can lie over it. It ends with 10 when a session is to
 // begin, and with anything else when a new one is to take its place, such as after it has lost the keyboard.
 import QtQuick
@@ -31,6 +31,9 @@ ShellRoot {
     property string wanted
     // What is said while the computer goes down, from the yes on.
     property string ending
+    // Started by "mgem-greeter try" on somebody's desktop: nothing that is chosen is done.
+    readonly property bool trial: Quickshell.env("MGEM_GREETER_TRY") === "1"
+    readonly property string onlyTrial: qsTr("This is a trial. Nothing is done here.")
 
     function ask(next: string) {
         typed = "";
@@ -44,6 +47,13 @@ ShellRoot {
         ask(id === 0 ? "login" : "password");
     }
 
+    // The box for a name is never where a password was asked for: whoever types that again would have it on the screen.
+    function back() {
+        const typedName = step === "password" && person === 0;
+        account = "";
+        ask(typedName ? "login" : "person");
+    }
+
     function submit() {
         const text = typed;
         // Return alone would count as a wrong password.
@@ -51,7 +61,9 @@ ShellRoot {
             return;
         typed = "";
         message = "";
-        if (step === "password") {
+        if (step === "password" && trial) {
+            message = onlyTrial;
+        } else if (step === "password") {
             login.begin(person || account, session, text);
         } else {
             account = text;
@@ -80,11 +92,6 @@ ShellRoot {
             })[trouble];
             if (said)
                 root.message = said;
-            // What was typed for the name may have been wrong too.
-            if (trouble === "refused" && root.person === 0) {
-                root.account = "";
-                root.step = "login";
-            }
         }
         onStartedChanged: if (started) Qt.exit(10)
     }
@@ -111,6 +118,15 @@ ShellRoot {
                 root.message = qsTr("The computer is not suspended.");
         }
     }
+
+    // greeter/start takes the text login when this does not come.
+    FileView {
+        id: sign
+        path: Quickshell.env("MGEM_GREETER_RUN") + "/shown"
+        printErrors: false
+    }
+    readonly property bool shown: lock.secure && login.known
+    onShownChanged: if (shown) sign.setText("shown\n")
 
     WlSessionLock {
         id: lock
@@ -142,13 +158,17 @@ ShellRoot {
                 onAccepted: root.submit()
                 onLayoutRequested: layouts.next()
                 onPersonPicked: id => root.pick(id)
-                onListRequested: root.ask("person")
+                onBackRequested: root.back()
+                onStopped: login.stop()
+                checking: login.checking && !root.ending
                 onSessionPicked: id => {
                     root.session = id;
                     root.message = "";
                 }
                 onPowerPicked: what => {
-                    root.message = "";
+                    root.message = root.trial ? root.onlyTrial : "";
+                    if (root.trial)
+                        return;
                     if (what === "suspend")
                         computer.suspend();
                     else
@@ -174,6 +194,13 @@ ShellRoot {
     KeyboardLoss {
         free: lock.secure && !login.checking && !login.started
         onTriggered: Qt.exit(20)
+    }
+
+    // The window of the trial was closed. Hyprland has a screen by another name then, which nobody sees.
+    Timer {
+        interval: 1000
+        running: root.trial && !Quickshell.screens.some(screen => screen.name.startsWith("WAYLAND"))
+        onTriggered: Qt.exit(10)
     }
 
     // Hyprland does not answer.

@@ -18,12 +18,29 @@ Item {
     property bool others: false
     /*! What is typed in the box, for screen readers. */
     property string asked: qsTr("Password")
+    /*!
+        What the box is for, in any words. For something else there is another box, so that nothing that was typed in
+        one can come back in the other.
+    */
+    property string purpose
     /*! What the button beside the box says. */
     property string action: qsTr("Unlock")
-    /*! What there is in place of the name, the box and the message, or null. It is as wide as they are, and a FocusScope. */
+    /*! Whether that button is there to give up what is under way, although nothing can be typed. */
+    property bool stoppable: false
+    /*!
+        What there is in place of the name, the box and the message, or null. It is as wide as they are, and a
+        FocusScope.
+    */
     property Component instead: null
     /*! What stands at the foot of the window, or null. */
     property Component foot: null
+    /*! How high \l instead can be in a window of this \a height. */
+    function room(height: real): real {
+        const below = foot ? foundation.height + 3 * column.spacing : column.spacing;
+        return height - bare - time.height - day.height - below;
+    }
+    // What the frame takes and what is left free above and below.
+    readonly property real bare: Theme.fontSize + 14 + 44
     /*! The pixels of the screen it is on. */
     readonly property alias pixels: frame.pixels
     /*! The keyboard layout in use, or empty when there is only one. */
@@ -48,19 +65,24 @@ Item {
     signal layoutRequested
     /*! Another person was asked for. */
     signal personRequested
+    /*! What is under way is to be given up. */
+    signal stopped
 
-    /*! Gives the keyboard to the box, or to what is in its place. */
+    /*! Gives the keyboard to the box, to what is in its place, or to the button while only that can be used. */
     function takeFocus() {
         if (substitute.item)
             substitute.item.forceActiveFocus();
+        else if (stoppable)
+            unlock.forceActiveFocus();
         else
-            box.takeFocus();
+            places.itemAt(0)?.takeFocus();
     }
 
     implicitWidth: frame.pixels.snap(Theme.fontSize * 28)
-    implicitHeight: frame.pixels.snap(column.implicitHeight + Theme.fontSize + 14 + 44)
+    implicitHeight: frame.pixels.snap(column.implicitHeight + bare)
 
     onReadyChanged: if (ready) takeFocus()
+    onStoppableChanged: takeFocus()
     Component.onCompleted: takeFocus()
 
     Frame {
@@ -79,6 +101,7 @@ Item {
             spacing: 14
 
             Label {
+                id: time
                 objectName: "time"
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
@@ -87,6 +110,7 @@ Item {
                 font.weight: Font.DemiBold
             }
             Label {
+                id: day
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 text: dialog.date
@@ -127,23 +151,31 @@ Item {
                 width: parent.width
                 spacing: 12
 
-                TextBox {
+                Item {
                     id: box
-                    objectName: "password"
                     width: parent.width - unlock.width - 15 - (layout.visible ? layout.width + 12 : 0)
                     height: unlock.height
-                    label: dialog.asked
-                    secret: dialog.secret
-                    enabled: dialog.ready
-                    pixels: frame.pixels
-                    onEdited: dialog.edited(text)
-                    onAccepted: dialog.accepted()
-                    // Typing breaks a plain binding.
-                    Binding on text { value: dialog.typed }
-                    // In an empty box it is for whoever uses this.
-                    Keys.onEscapePressed: event => {
-                        event.accepted = text !== "";
-                        dialog.edited("");
+                    Repeater {
+                        id: places
+                        model: [dialog.purpose]
+                        onItemAdded: if (dialog.ready) dialog.takeFocus()
+                        TextBox {
+                            objectName: "password"
+                            anchors.fill: parent
+                            label: dialog.asked
+                            secret: dialog.secret
+                            enabled: dialog.ready
+                            pixels: frame.pixels
+                            onEdited: dialog.edited(text)
+                            onAccepted: dialog.accepted()
+                            // Typing breaks a plain binding.
+                            Binding on text { value: dialog.typed }
+                            // In an empty box it is for whoever uses this.
+                            Keys.onEscapePressed: event => {
+                                event.accepted = text !== "";
+                                dialog.edited("");
+                            }
+                        }
                     }
                 }
                 Button {
@@ -154,7 +186,7 @@ Item {
                     pixels: frame.pixels
                     onClicked: {
                         dialog.layoutRequested();
-                        box.takeFocus();
+                        dialog.takeFocus();
                     }
                 }
                 Button {
@@ -162,9 +194,9 @@ Item {
                     objectName: "unlock"
                     text: dialog.action
                     primary: true
-                    enabled: dialog.ready
+                    enabled: dialog.ready || dialog.stoppable
                     pixels: frame.pixels
-                    onClicked: dialog.accepted()
+                    onClicked: dialog.stoppable ? dialog.stopped() : dialog.accepted()
                 }
             }
             // Its place is kept, so that nothing moves when there is something to say.
@@ -189,6 +221,7 @@ Item {
                 opacity: 0.25
             }
             Loader {
+                id: foundation
                 objectName: "foot"
                 width: parent.width
                 active: dialog.foot !== null

@@ -46,6 +46,14 @@ Scope {
         program.write(JSON.stringify(asked) + "\n");
     }
 
+    /*! Gives up the check that is under way. The program starts anew and drops what greetd still has of it. */
+    function stop() {
+        given = checking;
+        program.running = false;
+    }
+    // Whether the end of the program is no trouble.
+    property bool given: false
+
     Process {
         id: program
         command: ["/usr/libexec/mgem-greeter-login", login.folder]
@@ -62,7 +70,8 @@ Scope {
         }
         onExited: {
             login.known = false;
-            const trouble = login.said.checking ? "greetd" : "";
+            const trouble = login.said.checking && !login.given ? "greetd" : "";
+            login.given = false;
             login.said = Object.assign({}, login.said, { checking: false, trouble: trouble });
             if (!login.started)
                 again.start();

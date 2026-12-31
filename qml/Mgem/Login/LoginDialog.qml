@@ -37,6 +37,17 @@ Item {
     property string typed
     /*! Whether something can be typed or chosen now. */
     property bool ready: true
+    /*! Whether a password is being checked. The computer can be shut down meanwhile. */
+    property bool checking: false
+    /*! After how many milliseconds a check can be given up. PAM's own pause after a wrong password is over by then. */
+    property int patience: 6000
+    property bool slow: false
+    onCheckingChanged: slow = false
+    Timer {
+        interval: login.patience
+        running: login.checking
+        onTriggered: login.slow = true
+    }
     property real ratio: 1
 
     signal edited(text: string)
@@ -45,8 +56,10 @@ Item {
     signal layoutRequested
     /*! A person was chosen, or 0 for somebody who is not in the list. */
     signal personPicked(id: int)
-    /*! The list is wanted again. */
-    signal listRequested
+    /*! Whoever was chosen is not meant: the list is wanted again, or the box for a login name. */
+    signal backRequested
+    /*! The check is to be given up. */
+    signal stopped
     signal sessionPicked(id: string)
     /*! "suspend", "reboot" or "poweroff" was chosen. */
     signal powerPicked(what: string)
@@ -56,6 +69,12 @@ Item {
     // Which menu is open: "session", "power" or none.
     property string open
     readonly property string somebody: qsTr("Someone else")
+    // Without anyone whose name is that of the last line. Such a person types the login name.
+    readonly property var listed: people.filter(one => bare(one.name) !== bare(somebody))
+
+    function bare(name: string): string {
+        return name.toLowerCase().replace(/[\s.…()0-9]/g, "");
+    }
 
     function takeFocus() {
         if (open)
@@ -68,7 +87,7 @@ Item {
     onStepChanged: Qt.callLater(takeFocus)
     onWantedChanged: Qt.callLater(takeFocus)
     onPeopleChanged: Qt.callLater(takeFocus)
-    onReadyChanged: if (!ready) open = ""; else Qt.callLater(takeFocus)
+    onReadyChanged: if (ready) Qt.callLater(takeFocus); else if (!checking) open = ""
     onOpenChanged: {
         menu.reset();
         Qt.callLater(takeFocus);
@@ -92,13 +111,15 @@ Item {
         height: implicitHeight
         ratio: login.ratio
         title: qsTr("Log in")
-        action: login.step === "login" ? qsTr("Next") : qsTr("Log in")
+        action: stoppable ? qsTr("Cancel") : login.step === "login" ? qsTr("Next") : qsTr("Log in")
+        stoppable: login.checking && login.slow
+        purpose: login.step + login.person
         asked: login.step === "login" ? qsTr("Login name") : qsTr("Password")
         time: login.time
         date: login.date
         layout: login.layout
         name: login.people.find(one => one.id === login.person)?.name ?? login.somebody
-        others: login.ready && login.people.length > 0
+        others: login.ready && (login.listed.length > 0 || login.step === "password" && login.person === 0)
         message: login.message || (login.step === "login" ? qsTr("Type your login name. The password comes next.") : "")
         wrong: login.wrong
         secret: login.step !== "login"
@@ -109,13 +130,16 @@ Item {
         onEdited: text => login.edited(text)
         onAccepted: login.accepted()
         onLayoutRequested: login.layoutRequested()
-        onPersonRequested: login.listRequested()
+        onPersonRequested: login.backRequested()
+        onStopped: login.stopped()
         // The box empties itself with it first.
         Keys.onEscapePressed: {
             if (login.wanted)
                 login.answered(false);
+            else if (stoppable)
+                login.stopped();
             else if (others && login.step !== "person")
-                login.listRequested();
+                login.backRequested();
         }
     }
 
@@ -136,20 +160,28 @@ Item {
                 x: parent.edge
                 y: parent.edge
                 width: parent.width - 2 * parent.edge
-                height: Math.min(count, 7) * rowHeight
+                readonly property int fitting: (dialog.room(login.height - 24) - 2 * parent.edge) / rowHeight
+                height: Math.min(count, 7, Math.max(2, fitting)) * rowHeight
                 clip: true
                 focus: true
                 pixels: dialog.pixels
-                items: login.people.map(one => ({ name: one.name, value: String(one.id) }))
+                parting: login.listed.length
+                items: login.listed.map(one => ({ name: one.name, value: String(one.id) }))
                     .concat({ name: login.somebody + "...", value: "0" })
                 enabled: login.ready
                 onChosen: value => login.personPicked(Number(value))
                 Component.onCompleted: {
-                    current = String(login.person || login.people[0]?.id || 0);
+                    current = String(login.person || login.listed[0]?.id || 0);
                     showCurrent();
                     // No mark: nobody is logged in here.
                     current = "";
                 }
+            }
+            ScrollBar {
+                anchors { right: rows.right; top: rows.top; bottom: rows.bottom }
+                overlay: true
+                flickable: rows
+                pixels: dialog.pixels
             }
         }
     }
@@ -198,7 +230,7 @@ Item {
         objectName: opens
         implicitWidth: pixels.snap(words.implicitWidth + 44)
         checked: login.open === opens
-        enabled: login.ready
+        enabled: login.ready || login.checking && opens === "power"
         pixels: dialog.pixels
         Accessible.name: title
         onClicked: {
