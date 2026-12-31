@@ -12,8 +12,8 @@
 // printed. With --tell a notice says what came of it, and mgem-screenshot opens the picture when
 // that is clicked; the program waits for that, until there is a newer picture.
 //
-// With "over", FILE is replaced only when it truly lies in FOLDER, wherever links lead. Any other
-// file stays, and the picture is a new one in the folder.
+// With "over", FILE is replaced only when it is a PNG or a JPEG that truly lies in FOLDER, wherever
+// links lead. Any other file stays, and the picture is a new one. FILE can be gone or empty.
 //
 // It ends with 1 when the picture could not be saved. It is copied all the same where that can be
 // done, and the reason is on standard error.
@@ -41,21 +41,25 @@ func main() {
 		return
 	}
 	tells := len(arguments) > 0 && arguments[0] == "--tell"
+	var wrong error
 	if tells {
 		arguments = arguments[1:]
 	}
 	if len(arguments) == 4 && arguments[0] == "new" {
 		arguments = append(arguments, "")
-	} else if len(arguments) != 5 || arguments[0] != "over" || arguments[4] == "" {
+	} else if len(arguments) != 5 || arguments[0] != "over" {
+		wrong = errors.New("no such command")
+	}
+	if wrong != nil {
 		fmt.Fprintln(os.Stderr, "mgem-keep-picture [--tell] new SIZE PART FOLDER, or over SIZE PART FOLDER FILE,",
 			"or say TITLE TEXT")
 		os.Exit(2)
 	}
-	kept := keep(os.Stdin, arguments[1], arguments[2], arguments[3], arguments[4])
+	kept := keep(arguments[0], os.Stdin, arguments[1], arguments[2], arguments[3], arguments[4])
 	if kept.path != "" {
 		fmt.Println(kept.path)
 	}
-	for _, problem := range []error{kept.unsaved, kept.uncopied} {
+	for _, problem := range []error{kept.unsaved, kept.uncopied, kept.stays} {
 		if problem != nil {
 			fmt.Fprintln(os.Stderr, problem)
 		}
@@ -82,11 +86,12 @@ type outcome struct {
 	path string
 	// unsaved and uncopied say why it is not, or are nil.
 	unsaved, uncopied error
+	// stays says that the picture as it was is there still, or is nil.
+	stays error
 }
 
-// keep does all but telling the person. The picture takes the place of the one that is named, or is a
-// new one when that is empty.
-func keep(pixels io.Reader, size, part, folder, old string) outcome {
+// keep does all but telling the person. The way is "new", or "over" for the place of the old picture.
+func keep(way string, pixels io.Reader, size, part, folder, old string) outcome {
 	picture, err := cut(pixels, size, part)
 	if err != nil {
 		return outcome{unsaved: err, uncopied: err}
@@ -95,12 +100,12 @@ func keep(pixels io.Reader, size, part, folder, old string) outcome {
 	// The disk can take longer than the person who pastes.
 	go func() { copied <- copyPicture(picture) }()
 	var kept outcome
-	if old == "" {
+	if way == "new" {
 		kept.path, kept.unsaved = saveNew(folder, picture, time.Now())
 	} else {
-		kept.path, kept.unsaved = saveOver(folder, old, picture, time.Now())
+		kept.path, kept.stays, kept.unsaved = saveOver(folder, old, picture, time.Now())
 	}
-	if kept.uncopied = <-copied; kept.uncopied != nil && old != "" {
+	if kept.uncopied = <-copied; kept.uncopied != nil && way == "over" {
 		// What is copied is most likely the picture as it was, with all that is covered now.
 		kept.uncopied = emptyClipboard()
 	}

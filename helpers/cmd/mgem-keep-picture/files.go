@@ -31,40 +31,41 @@ func saveNew(folder string, picture []byte, now time.Time) (string, error) {
 	return saveAs(folder, now.Format("screenshot_2006-01-02_15-04-05"), picture)
 }
 
-// saveOver writes a picture in the place of the one at path when that is one of the folder, and
-// otherwise as a new one there, since the other may be the only copy. It returns where the picture is.
+// errStays says that the picture as it was could not be replaced.
+var errStays = errors.New("The old picture is still there, with nothing covered.")
+
+// saveOver writes a picture in the place of the one at path when that is a PNG or a JPEG in the folder,
+// and otherwise as a new one, since the other may be the only copy or have more in it than one picture.
+// There may be none at path. It returns where the picture is, and errStays when the old one is in the
+// folder still.
+//
 // Where links lead decides, not the text of the paths: a link in the folder can point to a picture
 // elsewhere, and the folder can be a link. What a link points to is replaced, not the link, as what is
 // covered up in the new picture is not to stay in the old.
-func saveOver(folder, path string, picture []byte, now time.Time) (string, error) {
-	real, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return "", reason(path, err)
-	}
-	if facts, err := os.Lstat(real); err != nil || !facts.Mode().IsRegular() {
-		return "", fmt.Errorf("%s is no file", path)
-	}
-	home, err := filepath.EvalSymlinks(folder)
-	if err != nil || !strings.HasPrefix(real, home+"/") {
-		return saveNew(folder, picture, now)
+func saveOver(folder, path string, picture []byte, now time.Time) (saved string, stays, err error) {
+	real, _ := filepath.EvalSymlinks(path)
+	home, _ := filepath.EvalSymlinks(folder)
+	facts, err := os.Lstat(real)
+	if err != nil || !facts.Mode().IsRegular() || home == "" || !strings.HasPrefix(real, home+"/") {
+		saved, err = saveNew(folder, picture, now)
+		return saved, nil, err
 	}
 	kind := filepath.Ext(real)
 	if strings.EqualFold(kind, ".png") {
 		if err := whole.Write(real, picture, private); err != nil {
-			return "", reason(real, err)
+			return "", nil, reason(real, err)
 		}
-		return real, nil
+		return real, nil, nil
 	}
-	// A JPEG, such as one that was put there, becomes a PNG with the name of one.
-	saved, err := saveAs(filepath.Dir(real), strings.TrimSuffix(filepath.Base(real), kind), picture)
+	saved, err = saveAs(filepath.Dir(real), strings.TrimSuffix(filepath.Base(real), kind), picture)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	if err := os.Remove(real); err != nil {
-		os.Remove(saved)
-		return "", reason(real, err)
+	isJPEG := strings.EqualFold(kind, ".jpg") || strings.EqualFold(kind, ".jpeg")
+	if !isJPEG || os.Remove(real) != nil {
+		stays = errStays
 	}
-	return saved, nil
+	return saved, stays, nil
 }
 
 // saveAs writes a picture into a folder under a name, or with a number after it where there is one.

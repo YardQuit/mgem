@@ -31,14 +31,15 @@ Item {
     readonly property bool busy: stage.active || keeping.running || cleaning
 
     /*!
-        It is saved with these \a marks. \a words say so to the person, and \a well whether all else went well too: it is
-        copied, and nothing is left of the picture as it was.
+        It is saved with these \a marks. \a words say so to the person, and \a well whether all else went well too: it
+        is copied, and nothing is left of the picture as it was.
     */
     signal saved(marks: var, words: string, well: bool)
     /*! It is not, and the file is as it was. \a words say why. */
     signal failed(words: string)
 
-    // The path that is replaced where that may be: after the first time, what was made then.
+    // The path that is replaced where that may be: after the first time, what was made then. One in the
+    // trash has none.
     property string place: Listing.pathOf(picture)
     property bool cleaning: false
 
@@ -113,7 +114,7 @@ Item {
         stderr: StdioCollector { id: problem }
         onExited: code => {
             stage.active = false;
-            const told = problem.text.trim().split("\n")[0];
+            const told = problem.text.trim().replace(/\n/g, " ");
             if (code) {
                 saver.failed(qsTr("Not saved: %1").arg(told));
                 return;
@@ -125,8 +126,8 @@ Item {
             copied = !told;
             saver.place = now;
             saver.cleaning = true;
-            // By each way in which a file window can have come to it.
-            small.forget([saver.picture].concat([before, now, saver.folder + "/" + name].map(Listing.uriOf)));
+            // The folder can be a link, and other programs have come to the file through that.
+            small.forget(now, [before, saver.folder + "/" + name]);
         }
     }
 

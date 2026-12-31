@@ -207,17 +207,21 @@ def main(uri, folder, width, height, way):
     print(path)
 
 
-def forget(folder, *uris):
-    """Takes away the small pictures of these files, MGEM's and those that other programs share."""
+def forget(folder, path, *names):
+    """Takes away the small pictures of the file at a path, MGEM's and those that other programs share.
+
+    The names are paths that led to it, or did before it was replaced. One of another file is left out."""
     kept = Folder(folder)
     shared = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "thumbnails")
-    for source in map(Gio.File.new_for_uri, uris):
-        kept.drop(place_key(source))
-        # The others go by the URI, and the one of a file can have been written with links in it or without.
-        path = source.get_path()
-        for uri in {source.get_uri(), *([Gio.File.new_for_path(os.path.realpath(path)).get_uri()] if path else [])}:
-            name = hashlib.md5(uri.encode(), usedforsecurity=False).hexdigest() + ".png"
-            for file in glob.glob(os.path.join(glob.escape(shared), "**", name), recursive=True):
+    for name in (path, *names):
+        if os.path.exists(name) and not os.path.samefile(name, path):
+            continue
+        kept.drop(place_key(Gio.File.new_for_path(name)))
+        # The others go by the URI, which can have links in it or not.
+        for way in {name, os.path.realpath(name)}:
+            uri = Gio.File.new_for_path(way).get_uri()
+            small = hashlib.md5(uri.encode(), usedforsecurity=False).hexdigest() + ".png"
+            for file in glob.glob(os.path.join(glob.escape(shared), "**", small), recursive=True):
                 with contextlib.suppress(FileNotFoundError):
                     os.unlink(file)
 

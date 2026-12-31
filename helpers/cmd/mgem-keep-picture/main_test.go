@@ -10,6 +10,7 @@ import (
 	"image/png"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -41,7 +42,7 @@ func withClipboard(t *testing.T, script string) string {
 func TestAPartKeepsItsVeryPixels(t *testing.T) {
 	clipboard := withClipboard(t, `echo "$@" > asked; cat > pasted`)
 	folder := filepath.Join(t.TempDir(), "Pictures", "Screenshots")
-	kept := keep(bytes.NewReader(ppm(200, 100)), "200,100", "33,5,121,95", folder, "")
+	kept := keep("new", bytes.NewReader(ppm(200, 100)), "200,100", "33,5,121,95", folder, "")
 	if kept.unsaved != nil || kept.uncopied != nil {
 		t.Fatal(kept)
 	}
@@ -196,7 +197,7 @@ func TestAFullDiskLeavesNothing(t *testing.T) {
 	if _, err := saveNew(folder, make([]byte, 5000), time.Now()); err == nil {
 		t.Error("no error")
 	}
-	if _, err := saveOver(folder, old, make([]byte, 5000), time.Now()); err == nil {
+	if _, _, err := saveOver(folder, old, make([]byte, 5000), time.Now()); err == nil {
 		t.Error("no error")
 	}
 	entries, _ := os.ReadDir(folder)
@@ -214,7 +215,7 @@ func TestOverAnOldPicture(t *testing.T) {
 	old, link := filepath.Join(folder, "old.png"), filepath.Join(folder, "link.png")
 	os.WriteFile(old, []byte("what was covered"), 0o644)
 	os.Symlink(old, link)
-	path, err := saveOver(folder, link, []byte("new"), time.Now())
+	path, _, err := saveOver(folder, link, []byte("new"), time.Now())
 	if err != nil || path != old {
 		t.Fatal(path, err)
 	}
@@ -225,9 +226,17 @@ func TestOverAnOldPicture(t *testing.T) {
 	if facts, _ := os.Lstat(link); facts.Mode()&os.ModeSymlink == 0 {
 		t.Error("the link is gone, and the old picture stays")
 	}
-	for _, name := range []string{"gone.png", "."} {
-		if _, err := saveOver(folder, filepath.Join(folder, name), nil, time.Now()); err == nil {
-			t.Error(name, "was written")
+}
+
+func TestWithoutAnOldPictureThereIsANewOne(t *testing.T) {
+	folder := filepath.Join(t.TempDir(), "shots")
+	for n, old := range []string{"", filepath.Join(folder, "gone.png"), "/none/gone.png", filepath.Dir(folder), folder} {
+		path, stays, err := saveOver(folder, old, []byte("new"), time.Now())
+		if err != nil || stays != nil || !strings.HasPrefix(path, folder+"/screenshot_") {
+			t.Errorf("%q: %q, %v, %v", old, path, stays, err)
+		}
+		if files, _ := os.ReadDir(folder); len(files) != n+1 {
+			t.Errorf("%q: there are %d files", old, len(files))
 		}
 	}
 }
@@ -262,8 +271,8 @@ func TestWhichPictureIsReplaced(t *testing.T) {
 			"linked": "shots", "shots/outer.png": "elsewhere/only.png", "shots/away": "elsewhere"} {
 			os.Symlink(at(to), at(link))
 		}
-		saved, err := saveOver(at(one.folder), at(one.path), []byte("covered"), time.Now())
-		if err != nil {
+		saved, stays, err := saveOver(at(one.folder), at(one.path), []byte("covered"), time.Now())
+		if err != nil || stays != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
@@ -281,20 +290,47 @@ func TestWhichPictureIsReplaced(t *testing.T) {
 func TestAnotherKindBecomesAPNG(t *testing.T) {
 	folder := t.TempDir()
 	at := func(name string) string { return filepath.Join(folder, name) }
-	for _, name := range []string{"a.jpg", "b.JPEG", "b.png", "c", "D.PNG"} {
-		os.WriteFile(at(name), []byte("old "+name), 0o600)
-	}
-	for name, want := range map[string]string{"a.jpg": "a.png", "b.JPEG": "b_2.png", "c": "c.png", "D.PNG": "D.PNG"} {
-		saved, err := saveOver(folder, at(name), []byte("new"), time.Now())
-		if err != nil || saved != at(want) {
-			t.Errorf("%s: %s, %v", name, saved, err)
+	for name, one := range map[string]struct {
+		saved string
+		goes  bool // whether the old one is taken away
+	}{
+		"a.jpg": {"a.png", true}, "b.JPEG": {"b_2.png", true}, "D.PNG": {"D.PNG", true},
+		// These can have more in them than one picture.
+		"moving.gif": {"moving.png", false}, "e.svg": {"e.png", false}, "f.tiff": {"f.png", false},
+		"g.webp": {"g.png", false}, "c": {"c.png", false},
+	} {
+		os.WriteFile(at("b.png"), []byte("another"), 0o600)
+		os.WriteFile(at(name), []byte("old"), 0o600)
+		saved, stays, err := saveOver(folder, at(name), []byte("new"), time.Now())
+		if err != nil || saved != at(one.saved) || (stays == nil) != one.goes {
+			t.Errorf("%s: %s, %v, %v", name, saved, stays, err)
 		}
-		if _, err := os.Lstat(at(name)); err == nil && name != want {
-			t.Errorf("%s with what was covered is still there", name)
+		if data, _ := os.ReadFile(saved); string(data) != "new" {
+			t.Errorf("%s: %q was saved", name, data)
+		}
+		if data, _ := os.ReadFile(at(name)); (string(data) == "old") == one.goes {
+			t.Errorf("%s: it is %q", name, data)
 		}
 	}
-	if data, _ := os.ReadFile(at("b.png")); string(data) != "old b.png" {
+	if data, _ := os.ReadFile(at("b.png")); string(data) != "another" {
 		t.Errorf("another picture was replaced: %q", data)
+	}
+}
+
+func TestAJPEGStaysWhenThereIsNoRoom(t *testing.T) {
+	folder := t.TempDir()
+	old := filepath.Join(folder, "old.jpg")
+	os.WriteFile(old, []byte("old"), 0o600)
+	var was syscall.Rlimit
+	syscall.Getrlimit(syscall.RLIMIT_FSIZE, &was)
+	signal.Ignore(syscall.SIGXFSZ)
+	defer signal.Reset(syscall.SIGXFSZ)
+	syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: 100, Max: was.Max})
+	_, _, err := saveOver(folder, old, make([]byte, 5000), time.Now())
+	syscall.Setrlimit(syscall.RLIMIT_FSIZE, &was)
+	files, _ := os.ReadDir(folder)
+	if data, _ := os.ReadFile(old); err == nil || string(data) != "old" || len(files) != 1 {
+		t.Errorf("%v, %q, %d files", err, data, len(files))
 	}
 }
 
@@ -312,7 +348,7 @@ func TestAnOldPictureDoesNotStayInTheClipboard(t *testing.T) {
 		os.WriteFile(old, []byte("as it was"), 0o600)
 		clipboard := withClipboard(t, one.script)
 		os.WriteFile(filepath.Join(clipboard, "pasted"), []byte("as it was"), 0o600)
-		kept := keep(bytes.NewReader(ppm(3, 3)), "3,3", "0,0,3,3", folder, old)
+		kept := keep("over", bytes.NewReader(ppm(3, 3)), "3,3", "0,0,3,3", folder, old)
 		if kept.path != old || kept.uncopied == nil || !strings.Contains(kept.uncopied.Error(), one.want) {
 			t.Errorf("%s: %+v", one.script, kept)
 		}
@@ -323,7 +359,7 @@ func TestAnOldPictureDoesNotStayInTheClipboard(t *testing.T) {
 	}
 	// A new picture covers nothing, and what was copied before it is none of its business.
 	clipboard := withClipboard(t, `echo "$1" >> asked; exit 1`)
-	keep(bytes.NewReader(ppm(3, 3)), "3,3", "0,0,3,3", folder, "")
+	keep("new", bytes.NewReader(ppm(3, 3)), "3,3", "0,0,3,3", folder, "")
 	if asked, _ := os.ReadFile(filepath.Join(clipboard, "asked")); string(asked) != "--type\n" {
 		t.Errorf("asked for %q", asked)
 	}
@@ -334,7 +370,7 @@ func TestADamagedPictureReplacesNothing(t *testing.T) {
 	folder := t.TempDir()
 	old := filepath.Join(folder, "old.png")
 	os.WriteFile(old, []byte("good"), 0o600)
-	kept := keep(bytes.NewReader(ppm(16, 4)), "17,4", "0,0,16,4", folder, old)
+	kept := keep("over", bytes.NewReader(ppm(16, 4)), "17,4", "0,0,16,4", folder, old)
 	if data, _ := os.ReadFile(old); kept.unsaved == nil || string(data) != "good" {
 		t.Errorf("%+v, and the file has %q", kept, data)
 	}
@@ -391,19 +427,19 @@ func TestWithoutAClipboard(t *testing.T) {
 	defer func() { patience = 5 * time.Second }()
 	for _, script := range []string{"exit 1", "exec sleep 20", "cat > /dev/null; exit 3"} {
 		withClipboard(t, script)
-		kept := keep(bytes.NewReader(ppm(300, 300)), "300,300", "0,0,300,300", folder, "")
+		kept := keep("new", bytes.NewReader(ppm(300, 300)), "300,300", "0,0,300,300", folder, "")
 		if kept.unsaved != nil || kept.uncopied == nil {
 			t.Errorf("%s: %+v", script, kept)
 		}
 	}
 	t.Setenv("PATH", t.TempDir())
-	kept := keep(bytes.NewReader(ppm(3, 3)), "3,3", "0,0,3,3", folder, "")
+	kept := keep("new", bytes.NewReader(ppm(3, 3)), "3,3", "0,0,3,3", folder, "")
 	if kept.unsaved != nil || kept.uncopied == nil {
 		t.Errorf("no wl-copy: %+v", kept)
 	}
 	// Without a folder it can still be pasted.
 	clipboard := withClipboard(t, "cat > pasted")
-	kept = keep(bytes.NewReader(ppm(3, 3)), "3,3", "0,0,3,3", "/proc/none", "")
+	kept = keep("new", bytes.NewReader(ppm(3, 3)), "3,3", "0,0,3,3", "/proc/none", "")
 	data, _ := os.ReadFile(filepath.Join(clipboard, "pasted"))
 	if kept.unsaved == nil || kept.uncopied != nil || len(data) == 0 {
 		t.Errorf("%+v, pasted %d bytes", kept, len(data))

@@ -15,10 +15,13 @@ Scope {
     /*! What \l forget was asked for is done. \a well says whether all of them are gone. */
     signal forgotten(well: bool)
 
-    /*! Takes away those of files that are not to be seen as they were, given as URIs: MGEM's and other programs'. */
-    function forget(uris: var) {
+    /*!
+        Takes away those of the file at a path, which is not to be seen as it was: MGEM's and other programs'. \a names
+        are other paths that led to it. One of them that is another file by now keeps its own.
+    */
+    function forget(path: string, names: var) {
         forgetting.command = ["/usr/bin/python3", "-I", Listing.pathOf(Qt.resolvedUrl("read.py").toString()),
-            "--forget", folder].concat(uris);
+            "--forget", folder, path].concat(names.filter(name => name));
         forgetting.running = true;
     }
 

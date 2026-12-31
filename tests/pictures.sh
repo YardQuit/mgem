@@ -90,7 +90,7 @@ print(*GdkPixbuf.Pixbuf.new_from_file(sys.argv[1]).get_pixels()[:3])' "$one")" "
         name="$(printf 'file://%s' "$work/$name.png" | md5sum | cut -d' ' -f1)"
         touch "$shared/large/$name.png" "$shared/fail/program/$name.png"
     done
-    XDG_CACHE_HOME="$work/cache" python3 -I "$script" --forget "$kept" "file://$work/way.png"
+    XDG_CACHE_HOME="$work/cache" python3 -I "$script" --forget "$kept" "$work/way.png" "$work/small.png" "$work/none.png"
     check "forgotten, a file has no small pictures" "$? $(ls "$one" "$two" 2> /dev/null | wc -l)" "0 0"
     check "nor in other programs, but another file has" "$(find "$shared" -name '*.png' | wc -l) $(ls "$kept_too" | wc -l)" "2 1"
 
