@@ -1252,7 +1252,7 @@ What is on the page of an account:
   had when you chose it.
 - The groups say what each gives. A key stands before those that are as good as being an
   administrator. Groups that are not shown stay as they are.
-- The shell is one of those in `/etc/shells`.
+- The shell is one of those in `/etc/shells` that the account can run.
 - Your own password is changed with the present one, by the system's `passwd`, and needs no
   administrator. The window says why a new one is refused.
 - An account that is locked cannot log in with its password. Keys for SSH still work, and what is

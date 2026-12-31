@@ -18,6 +18,7 @@
 #   mgem-service user-picture ACCOUNT NUMBER                   the PNG in the input, or none when that is empty
 #   mgem-service user-lock | user-unlock ACCOUNT NUMBER        its password works no longer, or again
 #   mgem-service user-shell ACCOUNT NUMBER SHELL               one of /etc/shells
+#   mgem-service shells        prints those that whoever runs it can log in with, and needs no rights
 #   mgem-service groups        prints, on a line each, the groups that it puts nobody in and those that are as good
 #                              as being an administrator, and needs no rights
 # An account that is there is named with its number, so that another one that has come to its name is left alone.
@@ -42,8 +43,22 @@ account() { # finds a person's account by its name and number
         && IFS=: read -r user _ id _ < <(getent passwd "$1") && [ "$user:$id" = "$1:$2" ] \
         || refuse "There is no such account"
 }
-is_shell() { # whether somebody can log in with it
-    [[ "$1" == /* && "${1##*/}" != nologin && "${1##*/}" != false ]] && grep -qxF -- "$1" /etc/shells && [ -f "$1" ] && [ -x "$1" ]
+is_shell() { # whether the account with this name can log in with it
+    local as=() number group
+    [[ "$2" == /* && "${2##*/}" != nologin && "${2##*/}" != false ]] && grep -qxF -- "$2" /etc/shells || return
+    if [ "$(id -u)" = 0 ]; then
+        # Root may run what others cannot.
+        IFS=: read -r _ _ number group _ < <(getent passwd "$1") || return
+        as=(setpriv --reuid "$number" --regid "$group" --init-groups)
+    fi
+    # Without the lock, which a program of that account could otherwise take from it and keep.
+    "${as[@]}" test -f "$2" -a -x "$2" 8>&-
+}
+shells() {
+    local shell name
+    name="$(id -un)"
+    while IFS= read -r shell; do is_shell "$name" "$shell" && echo "$shell"; done < /etc/shells
+    exit 0
 }
 can_log_in() { # whether an account has a password that works, a shell, and has not ended
     local password changed most idle ends shell today=$((EPOCHSECONDS / 86400))
@@ -53,7 +68,7 @@ can_log_in() { # whether an account has a password that works, a shell, and has 
     # A password that was not changed in time stops working some days later.
     [ -z "$idle" ] || [ -z "$most" ] || ((changed == 0 || changed + most + idle >= today)) || return
     shell="$(getent passwd "$1" | cut -d: -f7)"
-    is_shell "${shell:-/bin/sh}"
+    is_shell "$1" "${shell:-/bin/sh}"
 }
 administrators() { # the people who are one, a name on each line
     local number members name
@@ -207,7 +222,7 @@ unlock() {
 }
 set_shell() {
     account "$1" "$2"
-    is_shell "$3" || refuse "This shell is not in /etc/shells, or is gone"
+    is_shell "$user" "$3" || refuse "This shell is not in /etc/shells, or the account cannot run it"
     exec usermod --shell "$3" "$user"
 }
 present() { # those of the units that the computer has
@@ -313,6 +328,7 @@ case "$#:${1:-}" in
 4:user-name) rename "$2" "$3" "$4"; exit ;;
 3:user-password) set_password "$2" "$3"; exit ;;
 3:user-picture) set_picture "$2" "$3"; exit ;;
+1:shells) shells ;;
 1:groups) printf '%s\n' "${closed[*]}" "${strong[*]}"; exit ;;
 3:user-remove) remove "$2" "$3"; exit ;;
 3:user-lock) lock "$2" "$3" ;;

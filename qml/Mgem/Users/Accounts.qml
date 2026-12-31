@@ -285,7 +285,7 @@ Scope {
         // A sign that is in none of these parts them.
         command: ["sh", "-c", `part() { printf '\\036'; }
             getent group; part; getent passwd; part
-            while IFS= read -r shell; do [ -f "$shell" ] && [ -x "$shell" ] && echo "$shell"; done < /etc/shells; part
+            /usr/libexec/mgem-service shells; part
             /usr/libexec/mgem-service groups; part
             loginctl list-users --no-legend 2> /dev/null; part; id -un`]
         stdout: StdioCollector {
@@ -293,7 +293,7 @@ Scope {
                 const [groups, people, shells, powers, active, own] = text.split("\x1e");
                 accounts.powers = Rules.powers(powers);
                 accounts.groups = Rules.groups(groups, people, accounts.powers);
-                accounts.shells = shells.trim().split("\n");
+                accounts.shells = shells.split("\n").filter(shell => shell !== "");
                 accounts.active = active.split("\n").map(line => parseInt(line));
                 accounts.own = own.trim();
                 accounts.readList();

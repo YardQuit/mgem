@@ -51,7 +51,7 @@ for action in tree.parse(root / "packaging/polkit/org.mgem.service.policy").iter
     assert marks["path"] == "/usr/libexec/mgem-service" and action.get("id") == "org.mgem.service." + marks["argv1"]
 print(sorted(wanted ^ set(known)), {tuple(one) for one in known.values()}, len(known) > 15)
 PY
-)" "['groups'] {('auth_admin', 'auth_admin', 'auth_admin')} True"
+)" "['groups', 'shells'] {('auth_admin', 'auth_admin', 'auth_admin')} True"
 check "programs that hear a password cannot be read, and so neither what they know" \
     "$(grep -cE '^%attr\(0711, root, root\) .*/mgem-(password|polkit-agent|greeter-login)$' "$(dirname "$0")/../packaging/mgem-helpers.spec")" 3
 # An account that the image has.
@@ -70,7 +70,9 @@ check "one without a password does not count as another" "$(by "$cy" user-standa
 check "nor is the last one removed" "$(by "$cy" user-remove anna "$anna") $(id -un anna)" "$last anna"
 
 usermod -aG wheel bo
-for state in "usermod -L bo" "usermod -e 2020-01-01 bo" "usermod -s /usr/sbin/nologin bo" "usermod -s /opt/gone bo" \
+# A shell that only root can run.
+install -m 700 /usr/bin/true /opt/closed; echo /opt/closed >> /etc/shells
+for state in "usermod -L bo" "usermod -e 2020-01-01 bo" "usermod -s /usr/sbin/nologin bo" "usermod -s /opt/gone bo" "usermod -s /opt/closed bo" \
         "chage -d 2020-01-01 -M 30 -I 5 bo" "passwd -d bo"; do
     kept="$(getent shadow bo)" shell="$(getent passwd bo | cut -d: -f7)"
     $state > /dev/null 2>&1
@@ -98,10 +100,28 @@ check "a shell is changed, also one's own" "$(by "$anna" user-shell anna "$anna"
 install -m 755 /usr/bin/true /opt/unlisted
 install -m 644 /usr/bin/true /opt/unable
 printf '%s\n' /opt/gone /opt/unable /opt /usr/sbin/nologin "# /opt/unlisted" "/opt/unlisted here" >> /etc/shells
-for wrong in /opt/unlisted /opt/gone /opt/unable /opt /usr/sbin/nologin /usr/bin/bas '/usr/bin/.*' bash "" $'/usr/bin/bash\n/opt/unlisted'; do
+for wrong in /opt/unlisted /opt/closed /opt/gone /opt/unable /opt /usr/sbin/nologin /usr/bin/bas '/usr/bin/.*' bash "" $'/usr/bin/bash\n/opt/unlisted'; do
     check "refused as a shell: ${wrong@Q}" "$(by "$anna" user-shell cy "$cy" "$wrong") $(shell_of cy)" \
-        "2 This shell is not in /etc/shells, or is gone /bin/bash"
+        "2 This shell is not in /etc/shells, or the account cannot run it /bin/bash"
 done
+
+can_choose="$(setpriv --reuid "$cy" --regid "$cy" --clear-groups bash "$service" shells)"
+check "those that can be chosen are told to anybody" "$(grep -cx /usr/bin/bash <<< "$can_choose") $(grep -cE '^/opt|nologin' <<< "$can_choose")" "1 0"
+
+# What runs as the account gets no hold of the lock, and is in the account's other groups.
+groupadd allowed; usermod -aG allowed cy
+install -m 750 -g allowed /usr/bin/true /opt/allowed; echo /opt/allowed >> /etc/shells
+mv /usr/bin/test /usr/bin/real-test
+cat > /usr/bin/test <<'SH'
+#!/usr/bin/bash
+[ "$(id -u)" = 0 ] || ls -l /proc/self/fd | grep mgem-accounts.lock >> /tmp/held
+exec /usr/bin/real-test "$@"
+SH
+chmod 755 /usr/bin/test; install -m 666 /dev/null /tmp/held
+check "a shell that only a group may run is one for who is in it" "$(by "$anna" user-shell cy "$cy" /opt/allowed) $(shell_of cy)" "done /opt/allowed"
+check "and for nobody else" "$(by "$anna" user-shell di "$di" /opt/allowed | cut -c1)" 2
+check "a program of the account does not get the lock" "$(cat /tmp/held)" ""
+mv /usr/bin/real-test /usr/bin/test; usermod -s /bin/bash cy
 
 for wrong in "root 0" "nobody 65534" "none 1001" "cy $anna" "cy 0$cy" "cy" "cy $cy more" "--root $cy" "cy $cy;id" ; do
     # The words are apart.
