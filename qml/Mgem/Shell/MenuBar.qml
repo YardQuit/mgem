@@ -15,12 +15,12 @@ Item {
     id: bar
 
     /*!
-        The names of the menus. The first is the desk's: MGEM's stone stands for it, and the name is only said by a
-        screen reader, unless \l deskWord is set.
+        The names of the menus. The first is the desk's, and \l firstMenu says what is seen of it. A screen reader
+        always says the name.
     */
     property list<string> menus
-    /*! Whether the desk's menu has its name instead of the stone. */
-    property bool deskWord: false
+    /*! What stands for the desk's menu: MGEM's stone, "logo", its "name", or "both". */
+    property string firstMenu: "logo"
     /*! Position of the menu that is open, or -1. */
     property int open: -1
     /*!
@@ -160,10 +160,10 @@ Item {
                 id: title
                 required property int index
                 required property string modelData
-                readonly property bool stone: index === 0 && !bar.deskWord
+                readonly property string shows: index === 0 ? bar.firstMenu : "name"
                 objectName: "menu" + index
-                text: stone ? "" : modelData
-                icon: stone ? "mgem-symbolic" : ""
+                text: shows === "logo" ? "" : modelData
+                icon: shows === "name" ? "" : "mgem-symbolic"
                 // The stone is mostly room between its lines, so it is drawn larger than other signs.
                 iconSize: bar.pixels.snap(Theme.barFontSize + 10)
                 limit: index > 0 ? bar.fit.limit : 0

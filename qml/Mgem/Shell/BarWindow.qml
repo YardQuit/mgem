@@ -179,7 +179,7 @@ PanelWindow {
             : windowMenu.visible ? [windowMenu.keyTarget] : []
         pixels: win.pixels
         menus: JSON.parse(win.titles)
-        deskWord: win.settings.values.deskWord
+        firstMenu: win.settings.values.firstMenu
         open: win.popups.findIndex(popup => popup.visible)
         openCell: volumePopup.visible ? "volume" : noticeMenu.visible ? "notices"
             : windowMenu.visible ? "windows" : ""

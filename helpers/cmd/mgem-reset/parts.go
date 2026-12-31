@@ -45,7 +45,8 @@ var parts = []part{
 	{"screens", "resolution, scale, place and which screens are on", nil,
 		[]string{"screens.json", "screens-before.json", "hyprland-screens.lua"}},
 	{"bar", "what the menu bar shows, and its font", []string{
-		"barParts", "barHidden", "background", "deskWord", "barFont", "barFontSize",
+		"barParts", "barHidden", "background", "firstMenu", "deskWord", "barFont",
+		"barFontSize",
 	}, nil},
 	{"keyboard", "layouts, special keys and repeating, and the mouse and the touchpad", []string{
 		"layouts", "layoutSwitch", "capsLock", "composeKey", "repeatDelay", "repeatRate", "pointerSpeed",

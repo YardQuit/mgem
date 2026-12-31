@@ -288,9 +288,11 @@ Item {
             panel.applets = ["tailscale"];
             panel.values = Look.settings("{}").values;
             const places = menuBar();
-            verify(findChild(panel, "deskWord-false").checked, "the logo is the usual one");
-            press("deskWord-true");
-            compare(scene.asked, { deskWord: true });
+            verify(findChild(panel, "firstMenu-logo").checked, "the logo is the usual one");
+            for (const shown of ["both", "name"]) {
+                press("firstMenu-" + shown);
+                compare(scene.asked, { firstMenu: shown });
+            }
             compare(places.columns, 4, "the boxes are side by side");
             compare(places.selected, "clock");
             press("to-centre");

@@ -92,8 +92,12 @@ const settingRules = {
     // Without a font here, programs keep the one for documents that they had before MGEM, and its size.
     documentFont: { value: "", form: ownFont },
     documentFontSize: ownSize,
-    // Whether the first menu of the bar has its name, Desk, instead of MGEM's logo.
-    deskWord: { value: false },
+    // What stands for the first menu of the bar: MGEM's logo, its name, Desk, or both. Older settings have only whether
+    // it is the name.
+    firstMenu: {
+        value: "logo", form: /^(logo|name|both)$/,
+        older: found => found?.deskWord === true ? "name" : undefined
+    },
     // Where the parts of the menu bar are. Those of one zone stand in the order they have here. A part that is not
     // named is at the right, such as an applet that is new. A gap is empty room, and is there only where it is named.
     barParts: {
@@ -306,7 +310,7 @@ function wrong(key, given, value) {
 function check(found, rules) {
     const values = {}, problems = [];
     for (const key of Object.keys(rules)) {
-        const rule = rules[key], given = found?.[key];
+        const rule = rules[key], given = found?.[key] === undefined ? rule.older?.(found) : found[key];
         values[key] = rule.value;
         if (given === undefined)
             continue;

@@ -250,14 +250,23 @@ Item {
 
         function test_the_word() {
             const desk = findChild(bar, "menu0"), icon = desk.children.find(child => child.name === "mgem-symbolic");
-            bar.deskWord = true;
+            bar.firstMenu = "name";
             compare(desk.text, "Desk");
             verify(!icon?.visible, "no stone beside it");
             compare(desk.Accessible.name, "Desk");
             mouseClick(desk);
             // Another menu is open: the pointer asks for this one as it comes, and the click once more.
             compare(scene.log.join(), "menu0 menu0");
-            bar.deskWord = false;
+            const word = desk.width;
+            bar.firstMenu = "both";
+            compare(desk.text, "Desk");
+            compare(desk.icon, "mgem-symbolic");
+            waitForPolish(bar.Window.window);
+            const both = desk.width, name = desk.children.find(child => child.text === "Desk");
+            verify(icon.visible && name.x > icon.x + icon.size && name.x + name.width <= both, "side by side");
+            compare(findChild(bar, "menu1").x, both, "the next menu begins after them");
+            bar.firstMenu = "logo";
+            verify(desk.width < both && word < both);
             compare(desk.text, "");
             compare(desk.icon, "mgem-symbolic");
         }

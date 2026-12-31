@@ -87,7 +87,7 @@ Page {
             pixels: page.pixels
             zones: page.barLayout
             menus: [qsTr("Desk"), qsTr("File"), qsTr("View")]
-            deskWord: page.values.deskWord
+            firstMenu: page.values.firstMenu
             workspaces: [{ name: "1", active: true }, { name: "2", active: false }, { name: "3", active: false }]
             background: [{ number: 1, key: "sample", name: page.background[0]?.name ?? qsTr("Program"), place: "bar",
                 passive: false, attention: false, sign: { drawing: "", picture: "" } }]
@@ -194,10 +194,14 @@ Page {
 
     SettingChoice {
         page: page
-        setting: "deskWord"
+        setting: "firstMenu"
         label: qsTr("First menu")
         words: qsTr("logo icon stone desk word retro")
-        choices: [{ name: qsTr("Logo"), value: false }, { name: qsTr("Desk"), value: true }]
+        choices: [
+            { name: qsTr("Logo and Desk"), value: "both" },
+            { name: qsTr("Logo"), value: "logo" },
+            { name: qsTr("Desk"), value: "name" }
+        ]
 
         Item {
             width: 14

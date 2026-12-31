@@ -13,7 +13,7 @@ TestCase {
     function test_empty_settings_are_the_usual_ones() {
         const found = Look.settings("{}");
         compare(found.values, { theme: "green", dark: false, font: "Cascadia Mono NF", fontSize: 14, barFont: "", barFontSize: 0, terminalFont: "",
-            terminalFontSize: 0, fixedFont: "", fixedFontSize: 0, documentFont: "", documentFontSize: 0, deskWord: false, barParts: [], barHidden: "", background: [], notDisturbed: false, notices: [], corners: 9, shadow: 22,
+            terminalFontSize: 0, fixedFont: "", fixedFontSize: 0, documentFont: "", documentFontSize: 0, firstMenu: "logo", barParts: [], barHidden: "", background: [], notDisturbed: false, notices: [], corners: 9, shadow: 22,
             stripLayouts: [], stripUses: [], windowSizes: [], sizeFramed: false, programList: true, collections: [], programCategories: [],
             iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, stripWindows: 2, stripScreens: [], titleStyle: "lines", tiledTitleStyle: "ink", activeFrame: true, frameColour: "theme", otherFrames: "theme", stackActive: "theme", stackOther: "theme", deskColour: "theme", accentColour: "theme",
             screenshotPointer: false, screenshotFrame: true, screenshotDelay: 0, recordPointer: true, pickerForm: "hex", textWrap: true, textNumbers: true,
@@ -58,8 +58,10 @@ TestCase {
         const known = Object.keys(Look.settings("{}").values), quoted = text.match(/"[A-Za-z]+"/g).map(name => name.slice(1, -1));
         for (const name of known)
             verify(quoted.includes(name) !== rest.includes(name), name);
+        // What older settings have in place of a newer one goes with that.
+        const older = ["deskWord"];
         for (const name of quoted)
-            verify(known.includes(name), name);
+            verify(known.includes(name) || older.includes(name), name);
         verify(request.responseText.includes(`"${Look.settings("{}").values.theme}.json"`));
     }
 
@@ -70,6 +72,15 @@ TestCase {
         compare(found.values.gap, 0);
         compare(found.values.corners, 9);
         compare(found.problems.length, 0);
+    }
+
+    function test_the_first_menu_of_older_settings() {
+        const menu = given => Look.settings(JSON.stringify(given)).values.firstMenu;
+        compare(menu({ deskWord: true }), "name");
+        compare(menu({ deskWord: false }), "logo");
+        compare(menu({ deskWord: true, firstMenu: "both" }), "both", "what is chosen now goes before it");
+        compare(menu({ deskWord: "yes", firstMenu: "none" }), "logo");
+        compare(Look.settings('{ "firstMenu": "none" }').problems.length, 1);
     }
 
     function test_a_size_can_be_left_to_the_system() {
