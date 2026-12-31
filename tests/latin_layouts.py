@@ -5,15 +5,18 @@
     latin_layouts.py         check
     latin_layouts.py make    write the list again, after a new version of xkeyboard-config
 
-Needs no screen: "dev run tests/latin_layouts.py".
+The layouts that were asked about are in tests/known_layouts.txt. Those that another version has added are told of,
+and those that it no longer has are passed over. Needs no screen: "dev run tests/latin_layouts.py".
 """
 import ctypes
+import re
 import string
 import sys
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 LIST = Path(__file__).resolve().parent.parent / "qml/Mgem/Settings/NoLatin.js"
+KNOWN = Path(__file__).resolve().parent / "known_layouts.txt"
 RULES = Path("/usr/share/X11/xkb/rules")
 
 xkb = ctypes.CDLL("libxkbcommon.so.0")
@@ -83,15 +86,22 @@ const names = new Set(("{joined}").split(" "));
 
 def main():
     """Checks the list or writes it."""
-    known = {f"{layout}({variant})" if variant else layout: lacks_latin(layout, variant)
-             for layout, variant in layouts()}
-    wanted = text(name for name, found in known.items() if found)
+    lacking = {f"{layout}({variant})" if variant else layout: lacks_latin(layout, variant)
+               for layout, variant in layouts()}
     if sys.argv[1:] == ["make"]:
-        LIST.write_text(wanted)
-    elif len(known) > 500 and LIST.read_text() == wanted:
-        print(f"PASS the list fits all {len(known)} layouts")
+        LIST.write_text(text(name for name, lacks in lacking.items() if lacks))
+        KNOWN.write_text("\n".join(sorted(lacking)) + "\n")
+        return
+    known = set(KNOWN.read_text().split())
+    listed = set(" ".join(re.findall('"([^"]+)"', LIST.read_text())).split())
+    both = known & set(lacking)
+    wrong = sorted(name for name in both if lacking[name] != (name in listed))
+    for name in sorted(set(lacking) - known):
+        print(f"New: {name}" + (", without Latin letters" if lacking[name] else ""))
+    if len(both) > 500 and not wrong and listed <= known:
+        print(f"PASS the list fits the {len(both)} layouts that it is made from and that are here")
     else:
-        print(f"FAIL {LIST.name} does not fit the {len(known)} layouts: run latin_layouts.py make")
+        print(f"FAIL {LIST.name} does not fit the {len(both)} layouts: {' '.join(wrong)}. Run latin_layouts.py make")
         sys.exit(1)
 
 
