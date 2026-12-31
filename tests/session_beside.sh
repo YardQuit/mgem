@@ -36,7 +36,7 @@ unit other-shell '[Unit]' PartOf=graphical-session.target
 printf '%s\n' '[Unit]' PartOf=graphical-session.target '[Service]' Type=oneshot \
     'ExecStart=/usr/bin/sh -c "echo $${PAM_KWALLET5_LOGIN:-nothing} > /tmp/wallet"' > "$units/plasma-kwallet-pam.service"
 printf '%s\n' '[Unit]' BindsTo=graphical-session.target Wants=other-shell.service > "$units/other.target"
-cat > "$OWN/start-hyprland" <<'EOF'
+cat > "$OWN/Hyprland" <<'EOF'
 #!/usr/bin/sh
 systemctl --user start mgem-session.target
 systemctl --user start xdg-desktop-portal xdg-desktop-portal-gtk mgem-portal
@@ -44,7 +44,7 @@ touch /tmp/runs
 while [ -e /tmp/runs ]; do sleep 0.1; done
 EOF
 [ -e /usr/bin/gsettings ] || printf '#!/usr/bin/sh\n' > /usr/bin/gsettings
-chmod +x "$OWN/start-hyprland" /usr/bin/gsettings
+chmod +x "$OWN/Hyprland" /usr/bin/gsettings
 systemctl start systemd-logind "user@$id"
 user daemon-reload
 # A login with a screen, as a login screen makes it.

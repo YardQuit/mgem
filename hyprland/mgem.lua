@@ -27,7 +27,10 @@ local look = {
     layouts = "us", variants = "", key_options = "",
 }
 local FRAME = "/usr/lib64/mgem/mgem-frame.so"
-local state = (os.getenv("XDG_STATE_HOME") or os.getenv("HOME") .. "/.local/state") .. "/mgem"
+-- Set when this session has the usual settings: see bin/mgem-session. It is a folder for what would else be the
+-- person's.
+local usual_only = os.getenv("MGEM_USUAL")
+local state = usual_only or (os.getenv("XDG_STATE_HOME") or os.getenv("HOME") .. "/.local/state") .. "/mgem"
 
 -- An error here would leave a desktop without keys and menu bar. So of a file that is damaged, or from another
 -- version of MGEM, only what is of the kind that is asked for below is taken.
@@ -177,6 +180,7 @@ hl.config({
         disable_splash_rendering = true,
         background_color = "rgb(" .. look.desk .. ")",
         disable_xdg_env_checks = true, -- the desktop's name above is meant
+        disable_watchdog_warning = true, -- bin/mgem-session sees to a crash in place of start-hyprland
         -- mgem-shell switches the screens on again. This is for the case that it has ended.
         key_press_enables_dpms = true,
         mouse_move_enables_dpms = true,
@@ -262,6 +266,14 @@ hl.window_rule({ name = "shell-floats", match = { class = "^mgem-shell$" }, floa
 mgem = dofile("/usr/share/mgem/hypr/modes.lua")
 mgem.start(state .. "/modes.json", look)
 mgem.fit = fit
+
+-- Ends the session because the person wants that. bin/mgem-session looks for the file, as an end without it soon
+-- after the start is a fault.
+function mgem.leave()
+    local file = io.open((os.getenv("XDG_RUNTIME_DIR") or "") .. "/mgem-leaves", "w")
+    if file then file:close() end
+    hl.dispatch(hl.dsp.exit())
+end
 
 -- Lets a program come to the front for two seconds. Otherwise its window is only marked when it wants that.
 local letting, usual = 0, nil
@@ -351,10 +363,11 @@ hl.on("hyprland.start", function()
         -- The programs that start at login.
         .. "&& systemctl --user start --no-block mgem-login-programs.service")
     hl.exec_cmd("mgem-shell")
+    if usual_only then hl.exec_cmd("mgem-control --usual") end
 end)
 
 local own = (os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/mgem/hyprland.lua"
-local file = io.open(own, "r")
+local file = not usual_only and io.open(own, "r")
 local fine, problem = true, nil
 if file then
     file:close()

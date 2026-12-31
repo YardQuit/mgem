@@ -8,6 +8,55 @@
 export PATH="/usr/lib64/mgem/hyprland/bin:$PATH"
 own="${PATH%%:*}"
 state="${XDG_STATE_HOME:-$HOME/.local/state}/mgem"
+runtime="${XDG_RUNTIME_DIR:-/nowhere}"
+
+# Two sessions in a row that end by a fault within a minute may have the person's own settings to blame. The third then
+# has the usual ones, in a folder of its own that MGEM_USUAL names: hyprland/mgem.lua and qml/Mgem/Settings/Folders.qml
+# look there, and the person's files stay as they are. The ends are counted in a file, or where the home folder is full
+# or cannot be written to, in one that lasts as long as the login, and is read before the other. They count for ten
+# minutes, and until a session goes well.
+noted() { cat "$runtime/mgem-$1" 2> /dev/null || cat "$state/$1" 2> /dev/null; }
+# Writes standard input to a file with this name, wherever that can be.
+note() {
+    umask 077
+    text=$(cat)
+    for file in "$state/$1" "$runtime/mgem-$1"; do
+        if { printf '%s\n' "$text" > "$file.new" && mv -f "$file.new" "$file"; } 2> /dev/null; then
+            [ "$file" != "$state/$1" ] || rm -f "$runtime/mgem-$1" 2> /dev/null
+            return
+        fi
+        rm -f "$file.new" 2> /dev/null
+    done
+}
+faults() { # prints when the last ones were, one a line
+    now=$(date +%s)
+    noted faults | awk -v now="$now" '/^[0-9]+$/ && $1 <= now && $1 > now - 600'
+}
+forget_faults() {
+    rm -f "$runtime/mgem-faults" 2> /dev/null
+    rm -f "$state/faults" 2> /dev/null || { : > "$runtime/mgem-faults"; } 2> /dev/null
+}
+# Tells what is known of the end of the last Hyprland, for the window that says why the usual settings are there.
+what_went_wrong() { # its number, its status and how many seconds it ran
+    echo "MGEM ended on $(date '+%Y-%m-%d at %H:%M'). It had run for $3 s."
+    if [ "$2" -gt 128 ]; then echo "Hyprland was ended by the signal $(kill -l "$2" 2> /dev/null || echo "$(($2 - 128))")."
+    else echo "Hyprland ended with the status $2, and nobody had logged out."; fi
+    printf '\n%s\n' "Your own settings, the one that was changed last first:"
+    ls -lt "${XDG_CONFIG_HOME:-$HOME/.config}/mgem/" 2> /dev/null | sed 1d
+    log=$(ls -t "$runtime"/hypr/*/hyprland.log 2> /dev/null | head -n 1)
+    [ -z "$log" ] || { printf '\n%s\n' "The last that Hyprland wrote:"; grep -v '^DEBUG from aquamarine' "$log" | tail -n 30; }
+    report="${XDG_CACHE_HOME:-$HOME/.cache}/hyprland/hyprlandCrashReport$1.txt"
+    [ ! -f "$report" ] || { printf '\n%s\n' "From $report:"; head -n 60 "$report"; }
+}
+unset MGEM_USUAL
+if [ "$(faults | wc -l)" -ge 2 ]; then
+    forget_faults
+    # Without room for a folder all is as usual too, and no change is kept.
+    MGEM_USUAL=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/mgem-usual.XXXXXX" 2> /dev/null) || MGEM_USUAL=/nowhere
+    export MGEM_USUAL
+    noted fault.txt > "$MGEM_USUAL/fault.txt" 2> /dev/null
+    logger -t mgem-session "Two sessions have ended by a fault, so this one has the usual settings" 2> /dev/null
+fi
 # The folders are there from the start, so that a file made in them is noticed.
 mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/mgem" "$state"
 
@@ -39,7 +88,7 @@ put_back() {
 
 # The region for dates, numbers and money that was chosen in the Control Panel; the language stays. One
 # that is not installed would take the whole locale from many programs, so it is left out.
-region=$(cat "$state/region" 2>/dev/null)
+region=$([ -n "${MGEM_USUAL:-}" ] || cat "$state/region" 2>/dev/null)
 parts="LC_TIME LC_NUMERIC LC_MONETARY LC_MEASUREMENT LC_PAPER"
 # systemd's part of the login can last longer than the session. What it had is kept beside it, also for the
 # next session when this one is cut off.
@@ -147,13 +196,32 @@ folders_give
 # For a safe start: the programs that start at login are left out, as applets are. Their unit looks for this.
 [ "${MGEM_SHELL_PLAIN:-}" != 1 ] || systemctl --user set-environment MGEM_SHELL_PLAIN=1
 
-# Told to stop, the shell still waits for Hyprland to end.
-trap 'kill "$hyprland" 2>/dev/null' TERM HUP INT
+# Told to stop, as when the computer is switched off, the shell still waits for Hyprland to end.
+stopped=no
+trap 'stopped=yes; kill "$hyprland" 2>/dev/null' TERM HUP INT
+# mgem.leave() in hyprland/mgem.lua makes this file when the person logs out.
+leaves="$runtime/mgem-leaves"
+rm -f "$leaves" 2> /dev/null
+# In seconds since the computer has started, which no change of the clock moves.
+uptime() { sed 's/[. ].*//' /proc/uptime; }
+began=$(uptime)
 # Without this Hyprland gives systemd the PATH and XDG_DATA_DIRS of the login alone. hyprland/mgem.lua gives what is needed.
 export HYPRLAND_NO_SD_VARS=1
-start-hyprland -- --config /usr/share/mgem/hypr/mgem.lua &
+# Not by start-hyprland: that starts Hyprland again after a crash, without a word to this script, without MGEM, and
+# without asking for a password. Here a crash leads to the login screen.
+Hyprland --config /usr/share/mgem/hypr/mgem.lua &
 hyprland=$!
-while kill -0 "$hyprland" 2>/dev/null; do wait "$hyprland"; done
+while wait "$hyprland"; code=$?; kill -0 "$hyprland" 2>/dev/null; do :; done
+lasted=$(($(uptime) - began))
+# With the usual ones the person's settings are not to blame.
+if [ -z "${MGEM_USUAL:-}" ] && [ "$stopped" = no ] && [ ! -e "$leaves" ] && [ "$lasted" -lt "${MGEM_MINUTE:-60}" ]; then
+    what_went_wrong "$hyprland" "$code" "$lasted" | note fault.txt
+    { faults | tail -n 1; date +%s; } | note faults
+else
+    forget_faults
+fi
+rm -f "$leaves" 2> /dev/null
+case "${MGEM_USUAL:-/nowhere}" in /nowhere) ;; *) rm -rf -- "$MGEM_USUAL" ;; esac
 services_end --no-block
 screen_gone
 folders_back

@@ -10,7 +10,8 @@ SESSION="$(cd "$(dirname "$0")/.." && pwd)/bin/mgem-session"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 export HOME="$WORK" CHOSEN="$WORK/chosen" PATH="$WORK/bin:$PATH"
-unset XDG_STATE_HOME XDG_CONFIG_HOME XDG_RUNTIME_DIR
+export XDG_RUNTIME_DIR="$WORK/run"
+unset XDG_STATE_HOME XDG_CONFIG_HOME
 SAVED="$WORK/.local/state/mgem/interface.before"
 failed=0
 # The folder that the package mgem-hyprland has.
@@ -18,7 +19,7 @@ OWN=/usr/lib64/mgem/hyprland/bin
 . "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 [ "$(id -u)" = 0 ] || { echo "This runs only as the root of a container." >&2; exit 2; }
 
-mkdir "$WORK/bin" "$CHOSEN"
+mkdir "$WORK/bin" "$CHOSEN" "$XDG_RUNTIME_DIR"
 mkdir -p "$OWN"
 # A file for each key that was chosen; without one the key has its usual value.
 cat > "$WORK/bin/gsettings" <<'EOF'
@@ -34,7 +35,7 @@ case "$1" in
 esac
 EOF
 # Changes the look as mgem-shell would, then runs until the time is up or it is stopped.
-cat > "$OWN/start-hyprland" <<'EOF'
+cat > "$OWN/Hyprland" <<'EOF'
 #!/usr/bin/sh
 command -v hyprctl > "$HOME/hyprctl"
 # As mgem-shell leaves it behind after giving documents a font.
@@ -47,10 +48,12 @@ gsettings set org.gnome.desktop.wm.preferences button-layout ":"
 trap 'sleep 0.2; echo ended > "$HOME/ended"; exit' TERM
 sleep "${LASTS:-0.1}" &
 wait
+# As someone who logs out: an end without this is a fault, see safe_start.sh.
+touch "$XDG_RUNTIME_DIR/mgem-leaves"
 EOF
 printf '#!/usr/bin/sh\n' > "$OWN/hyprctl"
 # Those of a Hyprland from elsewhere, which are the first in PATH.
-for name in Hyprland hyprctl start-hyprland; do
+for name in Hyprland hyprctl; do
     printf '#!/usr/bin/sh\necho "$0" >> "$HOME/foreign"\n' > "$WORK/bin/$name"
 done
 printf '#!/usr/bin/sh\nprintf "C\\nC.utf8\\nsv_SE\\nsv_SE.utf8\\n"\n' > "$WORK/bin/locale"
@@ -111,11 +114,11 @@ screen="$screen QT_QPA_PLATFORMTHEME PINENTRY_BINARY PAM_KWALLET5_LOGIN MGEM_SHE
 check "another desktop finds nothing of the screen" "$(tail -n 2 "$WORK/gone" 2>/dev/null)" "$screen, not ended
 $screen, ended"
 
-cp "$OWN/start-hyprland" "$WORK/working"
-sed -i 's/^wait$/exit 1/' "$OWN/start-hyprland"
+cp "$OWN/Hyprland" "$WORK/working"
+sed -i 's/^wait$/exit 1/' "$OWN/Hyprland"
 "$SESSION"
 check "also when Hyprland ended with one" "$?" 0
-cp "$WORK/working" "$OWN/start-hyprland"
+cp "$WORK/working" "$OWN/Hyprland"
 
 # Killed, so that nothing is put back; the next session does it.
 LASTS=1 "$SESSION" & session=$!

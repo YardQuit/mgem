@@ -134,7 +134,7 @@ case "$answer" in
         # hangs takes no password and ends no trial, though its window for the password keeps the keyboard.
         if [ "$answer" = "$unknown" ]; then
             ! hyprctl -j layers | grep -q '"namespace": *"mgem-password"' || refuse "$password"
-            [ ! -s "${XDG_STATE_HOME:-$HOME/.local/state}/mgem/screens-before.json" ] || refuse "$trial"
+            [ ! -s "${MGEM_USUAL:-${XDG_STATE_HOME:-$HOME/.local/state}/mgem}/screens-before.json" ] || refuse "$trial"
         fi
         copies="$([ -z "$shell" ] || copying "${shell%%$'\n'*}")"
         if [ -n "$copies" ] && [ "$now" = no ]; then

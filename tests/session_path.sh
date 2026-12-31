@@ -21,7 +21,7 @@ seen() { as_dev systemd-run --user --quiet --pipe --wait sh -c 'echo "$PATH $(co
 mkdir -p "$OWN"
 printf '#!/usr/bin/sh\n' > "$OWN/hyprctl"
 # Hyprland gives systemd the PATH it has, unless told not to, when it starts and again when it ends.
-printf '#!/usr/bin/sh\ngive() { [ -n "$HYPRLAND_NO_SD_VARS" ] || systemctl --user import-environment PATH; }\ngive\ntouch /tmp/runs\nwhile [ -e /tmp/runs ]; do sleep 0.1; done\ngive\n' > "$OWN/start-hyprland"
+printf '#!/usr/bin/sh\ngive() { [ -n "$HYPRLAND_NO_SD_VARS" ] || systemctl --user import-environment PATH; }\ngive\ntouch /tmp/runs\nwhile [ -e /tmp/runs ]; do sleep 0.1; done\ngive\n' > "$OWN/Hyprland"
 [ -e /usr/bin/gsettings ] || printf '#!/usr/bin/sh\n' > /usr/bin/gsettings
 chmod +x "$OWN"/* /usr/bin/gsettings
 as_dev mkdir -p /home/dev/.config/environment.d

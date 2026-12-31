@@ -47,7 +47,7 @@ local actions = {
     stack = { function() mgem.stacks.toggle() end },
     stack_previous = { function() return mgem.stacks.turn(false) end },
     stack_next = { function() return mgem.stacks.turn(true) end },
-    leave = { hl.dsp.exit() },
+    leave = { function() mgem.leave() end },
     -- On a locked screen too: it brings back a lock screen that has gone.
     lock = { run("mgem-lock"), { locked = true } },
     -- The keys for sound and brightness work on a locked screen too.

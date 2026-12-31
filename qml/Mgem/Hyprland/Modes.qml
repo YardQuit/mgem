@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
+import Mgem.Settings
 import "Modes.js" as Rules
 
 /*!
@@ -65,8 +66,9 @@ Scope {
 
     /*! Ends the session. */
     function logOut() {
+        // A session from before an update does not have the function yet.
         if (running)
-            Hyprland.dispatch("hl.dsp.exit()");
+            Hyprland.dispatch("function() if mgem.leave then mgem.leave() else hl.dispatch(hl.dsp.exit()) end end");
     }
 
     // Waits for the file: a second change while it is still being read would be missed.
@@ -86,10 +88,12 @@ Scope {
         }
     }
 
+    Folders { id: folders }
+
     FileView {
         id: file
         path: modes.running
-            ? (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/mgem/modes.json" : ""
+            ? folders.state + "/modes.json" : ""
         // Read before the first window is drawn, so that it opens in the right form.
         blockAllReads: true
         printErrors: false

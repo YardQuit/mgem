@@ -10,5 +10,5 @@ case "${1:-}" in
 esac
 export MGEM_TEXT="$file" QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
 # Where apps/text.qml writes the colours of code.
-export XDG_DATA_DIRS="${XDG_STATE_HOME:-$HOME/.local/state}/mgem/code:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+export XDG_DATA_DIRS="${MGEM_USUAL:-${XDG_STATE_HOME:-$HOME/.local/state}/mgem}/code:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 exec quickshell --path /usr/share/mgem/apps/text.qml
