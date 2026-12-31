@@ -297,7 +297,7 @@ ShellRoot {
         cancellable: false
         answer: computer.committed ? qsTr("OK") : qsTr("Cancel")
         title: ComputerRules.title(computer.wanted) ?? ""
-        text: ComputerRules.asking(computer.wanted)
+        text: ComputerRules.asking(computer.wanted, computer.committed)
         onVisibleChanged: {
             if (visible)
                 root.told(title, text);

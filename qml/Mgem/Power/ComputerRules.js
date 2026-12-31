@@ -102,8 +102,16 @@ function question(what, copying, hidden, own) {
         + (own.length > 0 ? "\n\n" + qsTr("Also logged in as you: %1. That ends too.").arg(own.join(", ")) : "");
 }
 
-/** Returns what is said while logind has not answered. */
-function asking(what) {
+/**
+ * Returns what is said while logind has not answered. With `told` it has been asked to restart or shut down, which
+ * can no longer be let go of.
+ */
+function asking(what, told) {
+    if (told) {
+        const act = what === "reboot" ? qsTr("restart") : qsTr("shut down");
+        return qsTr("The system has been told to %1 the computer, and has not answered yet.").arg(act) + " "
+            + qsTr("Closing this window stops nothing.");
+    }
     return ({ suspend: qsTr("Asking the system whether the computer can be suspended..."),
         reboot: qsTr("Asking the system whether the computer can be restarted..."),
         poweroff: qsTr("Asking the system whether the computer can be shut down...") })[what] ?? "";

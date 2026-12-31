@@ -98,6 +98,13 @@ TestCase {
             "The computer is not shut down, and nothing was closed.\n\nlogind refuses: Access denied");
     }
 
+    function test_what_is_said_after_the_yes() {
+        const after = " the computer, and has not answered yet. Closing this window stops nothing.";
+        compare(Rules.asking("reboot", true), "The system has been told to restart" + after);
+        compare(Rules.asking("poweroff", true), "The system has been told to shut down" + after);
+        compare(Rules.asking("reboot", false), "Asking the system whether the computer can be restarted...");
+    }
+
     function test_what_was_asked_for_in_vain_data() {
         return [{ tag: "refused", denied: 1, said: "Not authorized.\n", why: "It was not allowed: Not authorized." },
             { tag: "without a word", denied: 2, said: "", why: "It was not allowed." },

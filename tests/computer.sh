@@ -283,8 +283,9 @@ answered() {
     touch "$STAND/hangs"
     ask reboot
     type -k Return; sleep 1.5
-    check "a wait after the yes is seen" "$(said)|$(cat "$STAND/limit")" \
-        "Restart: Asking the system whether the computer can be restarted...|5"
+    check "a wait after the yes is seen, and that it can no longer be stopped" "$(said)|$(cat "$STAND/limit")" \
+        "Restart: The system has been told to restart the computer, and has not answered yet. Closing this window \
+stops nothing.|5"
     sleep 5
     check "and ends after 5 seconds" "$(said)|$(running)" "Restart: $kept | logind does not answer.|1"
     type -k Return; sleep 0.5
