@@ -223,6 +223,16 @@ TestCase {
             .includes("Its public part is also in Kim.pub, which stays."));
     }
 
+    function test_taking_a_last_copy_from_the_agent_is_asked_about() {
+        const asked = more => KeyActions.question("unload", ssh("a", more), "", []);
+        compare(asked({}), "", "the key stays in its file");
+        for (const secret of ["none", "unsure", "unread"]) {
+            const told = asked({ secret: secret, own: false });
+            verify(told.includes("No file here has its secret part") && told.includes("last copy"), secret);
+            verify(!KeyActions.sentence("unload", ssh("a", { secret: secret }), "", []).includes("stays in its file"));
+        }
+    }
+
     function test_long_names_leave_room() {
         const long = "Anna " + "x".repeat(300) + " Lind";
         const evil = key("k", { name: long, address: long, others: Array(19).fill({ name: long, trusted: false }),
@@ -319,7 +329,9 @@ TestCase {
         for (const id of ["copy", "export", "load", "unload", "remake", "password", "backup", "delete"]) {
             verify(KeyActions.sentence(id, known, "", []).length > 20, id);
             verify(KeyActions.outcome(id, known, false).length > 10, id);
-            compare(KeyActions.question(id, known, "", []) !== "", Boolean(KeyActions.about(id, known).agrees), id);
+            // Taking a key from the agent is asked about only when the agent may have the last copy.
+            compare(KeyActions.question(id, known, "", []) !== "",
+                Boolean(KeyActions.about(id, known).agrees) && id !== "unload", id);
             // Nothing is said of an SSH key that holds for GPG alone.
             for (const text of [KeyActions.sentence(id, known, "", []), KeyActions.outcome(id, known, false),
                     KeyActions.question(id, known, "", [])])

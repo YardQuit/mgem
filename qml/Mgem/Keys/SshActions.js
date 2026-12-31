@@ -40,7 +40,13 @@ const all = {
     },
     unload: {
         name: qsTr("Take it out of ssh-agent"),
-        says: () => qsTr("The key stays in its file. The next time that it is used, its password is asked for."),
+        says: key => key.secret === "here"
+            ? qsTr("The key stays in its file. The next time that it is used, its password is asked for.")
+            : qsTr("No file here has its secret part, so ssh-agent may have the last copy of the key."),
+        asks: key => key.secret === "here" ? "" : Rules.fill(qsTr("Take %1 out of ssh-agent?\n\nNo file here has its " +
+            "secret part, so this may be the last copy of the key. It cannot be had back from the agent."),
+            Rules.wholeName(key)),
+        agrees: qsTr("Take it out"),
         done: () => qsTr("ssh-agent does not have the key any more.")
     },
     remake: {

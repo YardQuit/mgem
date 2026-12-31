@@ -1198,6 +1198,8 @@ For SSH keys:
 - A backup is the file with the secret part, locked with its password. A key without a password is not saved that way.
   A backup or a public part never replaces a file with a secret key, one that cannot be read, or one in `~/.ssh`,
   in GnuPG's folder or below them. That holds for GPG keys too: choose another name.
+- "Take it out of ssh-agent" asks first when no file here has the secret part, as the agent may then have the last
+  copy.
 - "Take in an SSH key from a file..." shows which key is in the file, read in a sandbox, and then asks for its
   password. When it has none, the window offers to give it one.
 - "Give it to ssh-agent" is there when the session has one. The agent of gpg asks for a password of its own, and keeps

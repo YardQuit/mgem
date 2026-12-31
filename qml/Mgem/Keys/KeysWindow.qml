@@ -305,7 +305,8 @@ ListWindow {
                 name: step === "name" ? qsTr("Next") : step === "find" ? qsTr("Look for it") : qsTr("Make key") }];
         if (view === "actions")
             return [back, { id: "do", primary: true, off: chosenAction === null,
-                name: chosenAction?.asks || chosenAction?.file || panel.chosen === "delete" ? qsTr("Go on...")
+                name: chosenAction && (Actions.question(panel.chosen, subject, serverName, keys) !== ""
+                        || chosenAction.file) || panel.chosen === "delete" ? qsTr("Go on...")
                     : qsTr("Do it") }];
         if (view === "found")
             return [back, { id: "take", primary: true, off: chosen === null,
