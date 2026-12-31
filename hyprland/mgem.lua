@@ -6,7 +6,7 @@
 --
 -- The global `mgem` has the modes: mgem.set("grid"), mgem.next() and what else is in
 -- modes.lua, mgem.stacks what is in stacks.lua, mgem.sizes what is in sizes.lua,
--- and mgem.fullscreen what is in fullscreen.lua. A key of your own can use them.
+-- mgem.fullscreen what is in fullscreen.lua, and mgem.pictures what is in pictures.lua. A key of your own can use them.
 
 -- mgem-shell keeps the look in this file, made from MGEM's settings. These are the
 -- usual values, for a first start.
@@ -297,6 +297,9 @@ mgem.sizes.start(look, mgem.float)
 
 mgem.fullscreen = dofile("/usr/share/mgem/hypr/fullscreen.lua")
 mgem.fullscreen.start(look)
+
+mgem.pictures = dofile("/usr/share/mgem/hypr/pictures.lua")
+mgem.pictures.start()
 
 mgem.stacks = dofile("/usr/share/mgem/hypr/stacks.lua")
 mgem.stacks.start(look, mgem.follow)

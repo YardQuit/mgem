@@ -1,0 +1,68 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
+--
+-- What pictures of the screen may have in them, whichever program takes them, and where the windows are in one.
+-- ScreenFacts.qml asks for that.
+
+local pictures = {}
+
+-- What mgem-shell shows over all windows while a password is asked for, and while the screens go off.
+local closed = { ["mgem-password"] = true, ["mgem-password-cover"] = true, ["mgem-dim"] = true }
+
+--- Keeps the questions for a password out of every picture and recording: they are black there. A rule of a person's
+--- own can hide more windows in the same way.
+function pictures.start()
+    hl.layer_rule({ name = "password-unseen", match = { namespace = "^mgem-password$" }, no_screen_share = true })
+    hl.window_rule({ name = "pinentry-unseen", match = { class = "^(pinentry.*|gcr-prompter|org\\.gnupg\\.pinentry.*)$" },
+        no_screen_share = true })
+end
+
+-- Returns how much there is around what the program of a window draws: at the left, above, at the right and below.
+local function around(window)
+    local ask = hl.plugin and hl.plugin.mgem_frame and hl.plugin.mgem_frame.around
+    if ask then return ask(window.address) end
+    -- Without mgem-frame there is Hyprland's line alone, which MGEM's own windows have not.
+    local line = (window.class or ""):match("^mgem%-") and 0 or 1
+    return line, line, line, line
+end
+
+-- How far in front a window is, before those of its kind are compared: over one that fills the screen, that one,
+-- one that floats, and one that is laid out.
+local function layer_of(window)
+    if (window.fullscreen or 0) > 0 then return 3 end
+    if window.pinned or window.allowed_over_fullscreen then return 4 end
+    return window.floating and 2 or 1
+end
+
+--- Returns what is on the screens, as a line of JSON: whether they are `closed`, as a password is asked for or they go
+--- off, the name of the `screen` in use, and the `windows` that can be seen, those in front first. Each has the name of its `screen`, whether it is the
+--- one in `use`, its `place` there, {left, top, width, height} in units, and what is `around` it, {left, above, right,
+--- below}. A window can lie partly outside its screen.
+function pictures.seen()
+    local shut = false
+    for _, layer in ipairs(hl.get_layers()) do shut = shut or closed[layer.namespace] == true end
+    local found, used = {}, hl.get_active_window()
+    for order, window in ipairs(hl.get_windows()) do
+        local workspace, monitor = window.workspace, window.monitor
+        if window.mapped and not window.hidden and monitor and (window.pinned or workspace and workspace.visible) then
+            found[#found + 1] = { window = window, layer = layer_of(window), order = order }
+        end
+    end
+    -- Hyprland lists those further in front later.
+    table.sort(found, function(one, other)
+        if one.layer ~= other.layer then return one.layer > other.layer end
+        return one.order > other.order
+    end)
+    local told = {}
+    for _, one in ipairs(found) do
+        local window = one.window
+        local monitor = window.monitor
+        told[#told + 1] = string.format('{"screen": %q, "used": %s, "place": [%.2f, %.2f, %.2f, %.2f], '
+            .. '"around": [%.2f, %.2f, %.2f, %.2f]}', monitor.name, window == used, window.at.x - monitor.x,
+            window.at.y - monitor.y, window.size.x, window.size.y, around(window))
+    end
+    local screen = hl.get_active_monitor()
+    return string.format('{"closed": %s, "screen": %q, "windows": [%s]}', shut, screen and screen.name or "",
+        table.concat(told, ", "))
+end
+
+return pictures

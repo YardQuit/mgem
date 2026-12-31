@@ -51,6 +51,16 @@ static int draws(lua_State* lua) {
     return 1;
 }
 
+/// What Lua calls as hl.plugin.mgem_frame.around(address): how much there is around what the program draws, of the frame
+/// and Hyprland's line together: at the left, above, at the right and below, in units of length. Shadows do not count.
+static int around(lua_State* lua) {
+    const auto WINDOW  = lua_type(lua, 1) == LUA_TSTRING ? windowAt(lua_tostring(lua, 1)) : nullptr;
+    const auto EXTENTS = WINDOW ? WINDOW->getFullWindowReservedArea() : SBoxExtents{};
+    for (const double side : {EXTENTS.topLeft.x, EXTENTS.topLeft.y, EXTENTS.bottomRight.x, EXTENTS.bottomRight.y})
+        lua_pushnumber(lua, side);
+    return 4;
+}
+
 static void listen() {
     auto& events = Event::bus()->m_events;
     auto& kept   = g_state->listeners;
@@ -127,6 +137,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     Requests::start();
     Strip::start();
     HyprlandAPI::addLuaFunction(handle, "mgem_frame", "draws", draws);
+    HyprlandAPI::addLuaFunction(handle, "mgem_frame", "around", around);
     for (const auto& window : Desktop::windowState()->windows())
         addFrame(window);
     return {"mgem-frame", "MGEM's window frame on other programs", "MGEM", "0.1"};
