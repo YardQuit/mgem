@@ -350,7 +350,8 @@ local function keep_keyboard()
         end
     end, { timeout = 250, type = "oneshot" })
 end
-keep_keyboard()
+-- "Hyprland --verify-config" comes here too and crashes on a timer. It has no windows.
+if in_use then keep_keyboard() end
 hl.on("layer.opened", keep_keyboard)
 
 -- Hyprland leaves the keyboard with the desktop when a window is opened from there, and
