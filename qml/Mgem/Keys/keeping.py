@@ -77,6 +77,15 @@ WORKPLACE = "mgem-keys-"
 WORKPLACES = re.compile(WORKPLACE + "[a-z0-9_]{8}")
 # Letters by their kind that cannot be seen, beside those that say so themselves.
 UNSEEN = "\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0"
+# Where the keys are. Nothing in these folders or below them is written over by a file that is saved.
+GNUPG_HOME = os.environ.get("GNUPGHOME") or os.path.expanduser("~/.gnupg")
+SSH_FOLDER = os.path.expanduser("~/.ssh")
+# What a file with a secret key has when it is text: PEM and OpenSSH, OpenPGP in armour, ssh.com, PuTTY and the files
+# of gpg-agent.
+PRECIOUS = re.compile(rb"-{4,5} ?BEGIN [A-Z0-9 ]*PRIVATE KEY|PuTTY-User-Key-File|\((?:\d+:)?(?:protected-|shadowed-)?"
+                      rb"private-key")
+# The kinds of OpenPGP packets with a secret key and with a secret part under one.
+SECRET_PACKETS = (5, 7)
 
 
 class Refused(Exception):
@@ -251,18 +260,77 @@ def clear():
                     os.close(hold)
 
 
+def secret_packets(data):
+    """Returns whether bytes are packets of OpenPGP, not in armour, with a secret key among them."""
+    at = 0
+
+    def number(size):
+        nonlocal at
+        at += size
+        return int.from_bytes(data[at - size:at], "big")
+
+    while at < len(data) and data[at] & 0x80:
+        head = number(1)
+        newer = head & 0x40
+        if (head & 0x3f if newer else head >> 2 & 0x0f) in SECRET_PACKETS:
+            return True
+        if not newer:
+            if head & 3 == 3:
+                # It goes on to the end.
+                return False
+            length = number(1 << (head & 3))
+            at += length
+            continue
+        while (first := number(1)) >= 224 and first != 255:
+            # A part, with its own length, and more of the packet follow.
+            at += 1 << (first & 0x1f)
+            if at >= len(data):
+                return False
+        length = first if first < 192 else number(4) if first == 255 else ((first - 192) << 8) + number(1) + 192
+        at += length
+    return False
+
+
+def precious(path):
+    """Returns whether the file at a place is one that is never written over: one in a folder with keys, one with a
+    secret key, or one that cannot be read, as that can be anything."""
+    folder = os.path.realpath(os.path.dirname(path))
+    if any(os.path.commonpath([root, folder]) == root for root in map(os.path.realpath, (GNUPG_HOME, SSH_FOLDER))):
+        return True
+    try:
+        there = read(path)
+    except Refused:
+        return True
+    return bool(PRECIOUS.search(there)) or secret_packets(there)
+
+
 def vacant(path, replace):
-    """Refuses a place where a file is already, unless that is to be replaced."""
+    """Refuses a place for a file: as "occupied" where there is a file that is never written over, and as "exists" where
+    there is another one that is not to be replaced."""
     if not os.path.isabs(path) or "\0" in path:
         raise Refused("unwritten")
-    if not replace and os.path.lexists(path):
+    if not os.path.lexists(path):
+        return
+    if precious(path):
+        raise Refused("occupied")
+    if not replace:
         raise Refused("exists")
 
 
 def save(path, data, replace, secret=True):
-    """Saves bytes as a file, whole or not at all. It is only for the person from the start, unless it is not secret.
-    Another file in its place is replaced only if that is wanted, and refused as "exists" otherwise."""
+    """Saves bytes as a new file, or in the place of another if that is wanted, whole or not at all. It is only for the
+    person from the start, unless it is not secret. vacant() says which places are refused."""
     vacant(path, replace)
+    put(path, data, secret, replace, lambda: vacant(path, replace))
+
+
+def rewrite(path, data):
+    """Puts a secret key in the place of its own file, whole or not at all. Nothing else may be written by this."""
+    put(path, data, True, True, lambda: None)
+
+
+def put(path, data, secret, replace, look):
+    """Writes a file beside its place and moves it there. "look" is called just before that, to refuse the place."""
     new = None
     try:
         handle, new = tempfile.mkstemp(prefix=".mgem-", dir=os.path.dirname(path))
@@ -274,6 +342,7 @@ def save(path, data, replace, secret=True):
                 os.fchmod(handle, 0o666 & ~mask)
             file.flush()
             os.fsync(handle)
+        look()
         if not replace:
             # Takes the place, or fails when somebody has it by now. Not every drive has another way.
             os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))

@@ -400,6 +400,14 @@ files)
             act export k "\"path\": \"$file\", \"replace\": true"; done | sort | uniq -c | xargs) $(
         sums '* more/*') $([ -L "$S/other" ] && [ -L "$S/config" ] && echo links) $(
         grep -c PRIVATE "$out/elsewhere" "$out/gpg.key" | cut -d: -f2 | xargs)" "10 occupied $before links 2 1"
+    # A secret key of gpg that is not text, and the folder of gpg.
+    printf '\x94\x05\x04aaaa' > "$out/binary"; mkdir -p "$GNUPGHOME"; echo mine > "$GNUPGHOME/notes"
+    before="$(md5sum "$out/binary" "$GNUPGHOME/notes" | md5sum)"
+    check "nor a binary secret key of gpg, nor what is in its folder" "$(
+        for file in "$out/binary" "$GNUPGHOME/notes"; do
+            act backup k "\"path\": \"$file\", \"replace\": true"
+            act export k "\"path\": \"$file\", \"replace\": true"; done | xargs) $(
+        md5sum "$out/binary" "$GNUPGHOME/notes" | md5sum)" "occupied occupied occupied occupied $before"
     new_ssh_key open Open ""
     check "one without a password is not saved" \
         "$(act backup open "\"path\": \"$out/open\"") $(ls "$out/open" 2> /dev/null)" "open "

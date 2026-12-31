@@ -1062,7 +1062,8 @@ For GPG keys:
   and away from the computer.
 - Renew gives a key two more years. Others see it once they have the public part again.
 - The public part is for others. A backup has the secret part, locked with the password of the key; a key
-  without a password is not saved that way.
+  without a password is not saved that way. A public part, a backup or a certificate never replaces a file with a
+  secret key, one that cannot be read, or one in `~/.ssh`, in GnuPG's folder or below them: choose another name.
 - "Take in GPG keys from a file..." shows what is in the file before anything is taken in. It asks first when that
   changes a key you have, such as its end, or brings a secret part.
 - A key that was made on this computer counts as yours. One from a backup or another computer is listed as "Not
@@ -1090,8 +1091,8 @@ For SSH keys:
 - "Change the password" also gives one to a key without. The key is then written in the present form of OpenSSH, for
   you alone to read.
 - A backup is the file with the secret part, locked with its password. A key without a password is not saved that way.
-  A backup or a public part never replaces a file with a secret key, one that cannot be read, or one in `~/.ssh` or
-  below it.
+  A backup or a public part never replaces a file with a secret key, one that cannot be read, or one in `~/.ssh`,
+  in GnuPG's folder or below them. That holds for GPG keys too: choose another name.
 - "Take in an SSH key from a file..." shows which key is in the file, read in a sandbox, and then asks for its
   password. When it has none, the window offers to give it one.
 - "Give it to ssh-agent" is there when the session has one. The agent of gpg asks for a password of its own, and keeps

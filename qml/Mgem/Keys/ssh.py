@@ -22,13 +22,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "../Files")]
 sys.dont_write_bytecode = True
 import sandbox  # noqa: E402
-from keeping import (LONG_PATIENCE, Refused, clear, confirm, ending, plain, read, run, save, serve,  # noqa: E402
-                     shortened, typed, vacant, workplace)
+from keeping import (LONG_PATIENCE, SSH_FOLDER as FOLDER, Refused, clear, confirm, ending, plain,  # noqa: E402
+                     read, rewrite, run, save, serve, shortened, typed, vacant, workplace)
 from pinentry import ask  # noqa: E402
 from sshkey import KEYGEN, MOST_KEY, SECRET, Public, examined, lent, opened, public, tool  # noqa: E402
 from sshplaces import admitted, hosts  # noqa: E402
 
-FOLDER = os.path.expanduser("~/.ssh")
 ADD = "/usr/bin/ssh-add"
 # Files in the folder that are looked at, letters of a name, and names that are tried for a new file.
 MOST_FILES, MOST_LABEL, MOST_TRIES = 1000, 100, 100
@@ -40,8 +39,6 @@ TOLD = {"make": r"[A-Za-z0-9 -]{0,40}", "print": r"(SHA256:[A-Za-z0-9+/]{43})?"}
 TRIES = ("", "That was not the password. Try again.", "That was not the password. This is the last try.")
 # Names in the folder that ssh gives a meaning, which no key is to get.
 RESERVED = {"config", "authorized_keys", "authorized_keys2", "known_hosts", "known_hosts2", "rc", "environment"}
-# What a file has that is not to be written over by a public part or a backup, of gpg too.
-PRECIOUS = re.compile(rb"-----BEGIN [A-Z0-9 ]*PRIVATE KEY")
 # What is done to a file as a whole, so that all else in it would be lost or kept without a word.
 WHOLE = ("password", "backup", "delete")
 # The bytes of the file that was looked at last, and what was told of it, by its id.
@@ -362,7 +359,7 @@ def password(id):
     data = locked_with(written, new, found.blob)
     if kept(path) != pair.data:
         raise Refused("changed")
-    save(path, data, True)
+    rewrite(path, data)
     return {}
 
 
@@ -371,28 +368,10 @@ def copy(id):
     return {"text": chosen(id, "copy").public.line}
 
 
-def outwards(path, replace):
-    """Refuses to write over anything in the folder with the keys or below it, and over a secret key, or what
-    cannot be read, anywhere."""
-    vacant(path, replace)
-    if not os.path.lexists(path):
-        return
-    root = os.path.realpath(FOLDER)
-    if os.path.commonpath([root, os.path.realpath(os.path.dirname(path))]) == root:
-        raise Refused("occupied")
-    try:
-        there = read(path)
-    except Refused as refused:
-        # It can be anything, a secret key too.
-        raise Refused("occupied") from refused
-    if PRECIOUS.search(there):
-        raise Refused("occupied")
-
-
 def export(id, path, replace=False):
     """Answers "export"."""
     pair = chosen(id, "export")
-    outwards(path, replace)
+    vacant(path, replace)
     save(path, (pair.public.line + "\n").encode(), replace, secret=False)
     return {}
 
@@ -400,7 +379,7 @@ def export(id, path, replace=False):
 def backup(id, path, replace=False):
     """Answers "backup". The file is as it lies here, so there has to be a password."""
     pair = chosen(id, "backup")
-    outwards(path, replace)
+    vacant(path, replace)
     if not pair.locked:
         raise Refused("open")
     save(path, pair.data, replace)

@@ -16,10 +16,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 from gpgkey import FINGERPRINT, TERM, changes, listed  # noqa: E402
-from keeping import (LONG_PATIENCE, PATIENCE, TOLD, Refused, clear, confirm, hush, plain, read, run,  # noqa: E402
-                     save, serve, vacant, workplace)
+from keeping import (GNUPG_HOME as HOME, LONG_PATIENCE, PATIENCE, TOLD, Refused, clear, confirm,  # noqa: E402
+                     hush, plain, read, run, save, serve, vacant, workplace)
 
-HOME = os.environ.get("GNUPGHOME") or os.path.expanduser("~/.gnupg")
 # Where gpg keeps the keys, unless its settings name another place by one of the lines after that.
 RINGS = ("pubring.kbx", "pubring.gpg", "public-keys.d/pubring.db")
 PLACES = re.compile(r"\s*(no-default-keyring|(?:primary-)?keyring|trustdb-name)(?:\s+(.*?))?\s*")

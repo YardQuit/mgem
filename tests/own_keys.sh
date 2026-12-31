@@ -312,7 +312,7 @@ files)
             "done 600 2"
     ln -s "$out/nowhere" "$out/link"
     check "a link is a file that is there" \
-        "$(act backup "$anna" "\"path\": \"$out/link\"") $(ls "$out/nowhere" 2> /dev/null)" "exists "
+        "$(act backup "$anna" "\"path\": \"$out/link\"") $(ls "$out/nowhere" 2> /dev/null)" "occupied "
     mkdir "$out/shut"; chmod 500 "$out/shut"
     check "a folder that cannot be written to is told of" \
         "$(act backup "$anna" "\"path\": \"$out/shut/a\"") $(act export "$anna" '"path": "a.asc"')" \
@@ -325,7 +325,78 @@ files)
     check "the certificate that takes it back is saved" \
         "$(act revocation "$anna" "\"path\": \"$out/anna.rev\"") $(mode "$out/anna.rev") $(grep -c '^:-----BEGIN' "$out/anna.rev")" \
             "done 600 1"
-    check "nothing is left over" "$(ls -A "$out" | grep -c '^\.mgem')" 0
+
+    # What holds a secret key is never written over, whatever is saved there, nor is what may hold one.
+    words "one word"; keys="$out/precious"; mkdir -p "$keys" "$HOME/.ssh"
+    quietly --armor --export-secret-keys -- "$anna" > "$keys/armoured"
+    words "one word"; quietly --export-secret-keys -- "$anna" > "$keys/binary"
+    words "one word"; quietly --export-secret-subkeys -- "$anna" > "$keys/subkeys"
+    { quietly --export -- "$anna"; cat "$keys/binary"; } > "$keys/behind"
+    # A secret key packet with the newer form of header.
+    printf '\xc5\x06\x04aaaaa' > "$keys/newer"
+    ssh-keygen -q -t ed25519 -N "" -f "$keys/ssh"
+    printf 'PuTTY-User-Key-File-3: ssh-ed25519\n' > "$keys/putty"
+    printf '(21:protected-private-key(3:ecc))' > "$keys/agent"
+    cp "$keys/binary" "$keys/unreadable"; chmod 000 "$keys/unreadable"
+    echo mine > "$GNUPGHOME/notes"; echo "Host x" > "$HOME/.ssh/config"
+    precious=("$keys"/{armoured,binary,subkeys,behind,newer,ssh,putty,agent,unreadable} "$GNUPGHOME/notes" "$HOME/.ssh/config")
+    contents() { chmod 600 "$keys/unreadable"; md5sum "${precious[@]}" | md5sum; chmod 000 "$keys/unreadable"; }
+    before="$(contents)"
+    for what in export backup revocation; do
+        words "one word"
+        check "$what writes over nothing that may hold a secret key" "$(for file in "${precious[@]}"; do
+            echo "${file##*/}=$(act "$what" "$anna" "\"path\": \"$file\", \"replace\": true")"
+            done | grep -v =occupied | xargs) $(asked)" " 0"
+        check "and $what leaves them as they were" "$(contents)" "$before"
+        check "$what does not ask whether to replace one" "$(act "$what" "$anna" "\"path\": \"$keys/binary\"")" occupied
+        words "one word"; quietly --armor --export -- "$anna" > "$keys/public"
+        check "$what replaces a public key" \
+            "$(act "$what" "$anna" "\"path\": \"$keys/public\", \"replace\": true")" done
+    done
+    # A secret key that comes to the place while the file is being written.
+    cat > "$HOME/late.py" <<'PY'
+import os, shutil, sys
+sys.path.insert(0, sys.argv[1])
+import keeping
+written = os.fsync
+for replace in (True, False):
+    path = os.path.join(sys.argv[2], f"late-{replace}")
+    if replace:
+        with open(path, "w") as file:
+            file.write("mine")
+
+    def late(handle):
+        written(handle)
+        shutil.copy(os.path.join(sys.argv[2], "binary"), path)
+
+    os.fsync = late
+    try:
+        keeping.save(path, b"over", replace)
+        print("written")
+    except keeping.Refused as refused:
+        print(refused)
+    with open(path, "rb") as file:
+        print(file.read() != b"over")
+PY
+    # Behind other packets, whichever way the header of those gives its length.
+    cat > "$HOME/lengths.py" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import keeping
+secret = b"\xc5\x02\x04a"
+before = {"one": b"\xc6\x03abc", "two": b"\xc6\xc0\x00" + bytes(192), "five": b"\xc6\xff\0\0\x01\x00" + bytes(256),
+          "parts": b"\xcb\xe1ab\x01c", "old-one": b"\x98\x03abc", "old-two": b"\x99\x01\x00" + bytes(256),
+          "old-four": b"\x9a\0\0\0\x03abc"}
+print(*(name for name, data in before.items()
+        if not keeping.secret_packets(data + secret) or keeping.secret_packets(data)))
+PY
+    check "a secret key is found behind packets of every form" \
+        "$(python3 -I -B "$HOME/lengths.py" "$(dirname "$script")")" ""
+    check "it is looked at again just before the file is put in place" \
+        "$(python3 -I -B "$HOME/late.py" "$(dirname "$script")" "$keys" | xargs)" "occupied True occupied True"
+    chmod 600 "$keys/unreadable"; rm "$GNUPGHOME/notes" "$HOME/.ssh/config"
+
+    check "nothing is left over" "$(ls -A "$out" "$keys" | grep -c '^\.mgem')" 0
     printf '\n' > "$HOME/words"; quietly --quick-generate-key -- "Open <open@example.org>" default default 2y
     check "without a password there is no backup" \
         "$(act backup "$(print_of open@)" "\"path\": \"$out/open\"") $(ls "$out/open" 2> /dev/null)" "open "

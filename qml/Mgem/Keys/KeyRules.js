@@ -307,8 +307,8 @@ const problems = {
     hardware: qsTr("That key belongs to a security key, and is of no use without it. Copy its files by hand."),
     crowded: qsTr("That file has more in it than one key, and this window keeps to files with one. Put each key in a " +
         "file of its own."),
-    occupied: qsTr("That place has a secret key or a file that cannot be read, or is in the folder of SSH. Choose " +
-        "another name."),
+    occupied: qsTr("That file is not written over: it holds a secret key or cannot be read, or it is in a folder " +
+        "where keys are kept. Choose another name."),
     placeless: qsTr("There is no folder in memory to work in (XDG_RUNTIME_DIR). Begin a new session."),
     present: qsTr("That key is here already."),
     keyless: qsTr("There is no key in that file."),
