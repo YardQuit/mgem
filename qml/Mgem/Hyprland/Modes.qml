@@ -66,9 +66,8 @@ Scope {
 
     /*! Ends the session. */
     function logOut() {
-        // A session from before an update does not have the function yet.
         if (running)
-            Hyprland.dispatch("function() if mgem.leave then mgem.leave() else hl.dispatch(hl.dsp.exit()) end end");
+            Hyprland.dispatch("hl.dsp.exit()");
     }
 
     // Waits for the file: a second change while it is still being read would be missed.

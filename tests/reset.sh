@@ -164,6 +164,7 @@ start)
     for _ in $(seq 60); do [ ! -S $XDG_RUNTIME_DIR/wayland-1 ] || break; sleep 0.2; done
     export WAYLAND_DISPLAY=wayland-1 HYPRLAND_INSTANCE_SIGNATURE="$(ls -t $XDG_RUNTIME_DIR/hypr | head -n 1)"
     for _ in $(seq 60); do [ -z "$(titles 2> /dev/null)" ] || break; sleep 0.3; done
+    for _ in $(seq 30); do [ "$(hyprctl layers | grep -c mgem-bar)" = 0 ] || break; sleep 0.3; done
     sleep 1.5
     check "the third stays, and says why" "$(titles)" "Control Panel/Usual settings/"
     check "with the usual look and the menu bar" \
@@ -181,9 +182,14 @@ start)
     mgem reset all --yes > /dev/null
     check "and are moved away when that is asked for" \
         "$(ls $config | wc -l) $(cat $state/reset/*/settings.json)" '0 {"theme":"night","gap":30}'
-    hyprctl dispatch 'function() mgem.leave() end' > /dev/null
+    hyprctl dispatch 'hl.dsp.exit()' > /dev/null
     wait $session
-    check "it ends as any other, and leaves nothing" "$(ls $state $XDG_RUNTIME_DIR | grep -cE '^faults|usual|leaves')" 0 ;;
+    check "it ends as any other, and leaves nothing" "$(ls $state $XDG_RUNTIME_DIR | grep -cE '^faults|usual|leaves')" 0
+    unset MGEM_USUAL MGEM_SHELL_PLAIN HYPRLAND_INSTANCE_SIGNATURE
+    mkdir -p $config; rm -rf $XDG_RUNTIME_DIR/hypr $XDG_RUNTIME_DIR/wayland-1*
+    echo 'hl.timer(function() hl.dispatch(hl.dsp.exit()) end, { timeout = 3000, type = "oneshot" })' > $config/hyprland.lua
+    WAYLAND_DISPLAY=wayland-0 timeout 30 mgem-session > /tmp/session-fourth.log 2>&1
+    check "who logs out by a key or program of their own makes no fault" "$(ls $state | grep -c '^faults$')" 0 ;;
 screens)
     unset HYPRLAND_INSTANCE_SIGNATURE
     # Starts a session with this in one's own file, and tells its screens and the menu bars on them.
@@ -194,7 +200,7 @@ screens)
         WAYLAND_DISPLAY=wayland-0 mgem-session > /tmp/session-$1.log 2>&1 & session=$!
         for _ in $(seq 60); do [ ! -S $XDG_RUNTIME_DIR/wayland-1 ] || break; sleep 0.2; done
         export HYPRLAND_INSTANCE_SIGNATURE="$(ls -t $XDG_RUNTIME_DIR/hypr | head -n 1)"
-        for _ in $(seq 40); do hyprctl layers | grep -q mgem-bar && break; sleep 0.3; done
+        for _ in $(seq 40); do [ "$(hyprctl layers | grep -c mgem-bar)" = 0 ] || break; sleep 0.3; done
         sleep 2; lit
     }
     lit() { echo "$(hyprctl -j monitors | jq -r '[.[].name] | sort | join(" ")'), $(hyprctl layers | grep -c mgem-bar)"; }

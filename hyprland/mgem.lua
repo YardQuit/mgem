@@ -273,13 +273,12 @@ mgem = dofile("/usr/share/mgem/hypr/modes.lua")
 mgem.start(state .. "/modes.json", look)
 mgem.fit = fit
 
--- Ends the session because the person wants that. bin/mgem-session looks for the file, as an end without it soon
--- after the start is a fault.
-function mgem.leave()
+-- Someone logs out, by MGEM or by a key or program of their own. bin/mgem-session looks for the file, as an end without
+-- it soon after the start is a fault. This does not come when Hyprland crashes or is told to stop from outside.
+hl.on("hyprland.shutdown", function()
     local file = io.open((os.getenv("XDG_RUNTIME_DIR") or "") .. "/mgem-leaves", "w")
     if file then file:close() end
-    hl.dispatch(hl.dsp.exit())
-end
+end)
 
 -- Lets a program come to the front for two seconds. Otherwise its window is only marked when it wants that.
 local letting, usual = 0, nil

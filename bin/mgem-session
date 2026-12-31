@@ -199,7 +199,7 @@ folders_give
 # Told to stop, as when the computer is switched off, the shell still waits for Hyprland to end.
 stopped=no
 trap 'stopped=yes; kill "$hyprland" 2>/dev/null' TERM HUP INT
-# mgem.leave() in hyprland/mgem.lua makes this file when the person logs out.
+# hyprland/mgem.lua makes this file when the person logs out.
 leaves="$runtime/mgem-leaves"
 rm -f "$leaves" 2> /dev/null
 # In seconds since the computer has started, which no change of the clock moves.
