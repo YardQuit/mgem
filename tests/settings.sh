@@ -107,8 +107,8 @@ ShellRoot {
     Settings { id: other }
     Timer { interval: 1; running: true; onTriggered: {
         const before = other.snapshot();
-        one.save(values => StripLayouts.added(values, "One", [40, 60]));
-        other.save(values => StripLayouts.added(values, "Other", [30, 70]));
+        one.save(values => StripLayouts.added(values, "One", { widths: [40, 60] }));
+        other.save(values => StripLayouts.added(values, "Other", { widths: [30, 70] }));
         console.info("saved", other.values.stripLayouts.map(layout => layout.name).join());
         other.save({ gap: 9 });
         one.save({ corners: 3 });
