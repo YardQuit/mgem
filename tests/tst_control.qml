@@ -38,7 +38,7 @@ Item {
         onChosen: value => scene.picked = value
     }
 
-    ColourPicker { id: colours; x: 700; width: 500; onChosen: colour => colours.colour = colour }
+    ColourPicker { id: colours; x: panel.width + 20; width: 500; onChosen: colour => colours.colour = colour }
 
     SignalSpy { id: colourAsks; target: panel; signalName: "colourRequested" }
     SignalSpy { id: computerAsks; target: panel; signalName: "computerRegionRequested" }

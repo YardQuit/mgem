@@ -1,13 +1,15 @@
 //@ pragma AppId mgem-capture
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Lets the screens stand still while something is chosen on them, and ends with that. bin/mgem-screenshot starts it, with
-// in MGEM_CAPTURE what is wanted: "part", "window" or "screen". What came of it is in files in the folder MGEM_WORK:
-// "pixels.ppm" has the whole screen, and "part" which part of it and on the next line the folder for it, or "problem" says why there is none. When it was left,
-// there is nothing.
+// in MGEM_CAPTURE what is wanted: "part", "window", "screen" or "colour". What came of it is in files in the folder MGEM_WORK:
+// "pixels.ppm" has the whole screen, and "part" which part of it and on the next line the folder for it. A colour is in
+// "colour": as #rrggbb, and on the next line in the form that is copied. With MGEM_KEEP it is kept too. "problem" says why
+// there is none, or why the colour could not be kept. When it was left, there is nothing.
 import QtQuick
 import Quickshell
 import Quickshell.Io
 import Mgem.Capture
+import Mgem.Picker
 import Mgem.Screenshot
 import Mgem.Settings
 import Mgem.Toolkit
@@ -30,6 +32,7 @@ ShellRoot {
         onSaveFailed: Qt.exit(1)
     }
     Answer { id: chosen; path: root.work + "/part" }
+    Answer { id: picked; path: root.work + "/colour" }
     Answer { id: problem; path: root.work + "/problem" }
 
     function fail(text: string) {
@@ -42,13 +45,24 @@ ShellRoot {
             return;
         screen.save(work + "/pixels.ppm", done => {
             if (!done) {
-                fail(qsTr("The pixels of the screen could not be read"));
+                fail(qsTr("The pixels of the screen could not be read."));
                 return;
             }
             chosen.setText(part.join(",") + "\n" + CaptureFolder.path + "\n");
             Qt.quit();
         });
     }
+
+    function takeColour(colour: string) {
+        if (Quickshell.env("MGEM_KEEP"))
+            keeping.active = true;
+        // One that cannot be kept is copied all the same.
+        problem.setText(keeping.item?.save(palettes => Palettes.withColour(palettes, 0, colour, "")) ?? "");
+        picked.setText(colour + "\n" + ColourForms.written(colour, settings.values.pickerForm) + "\n");
+        Qt.quit();
+    }
+
+    Loader { id: keeping; active: false; sourceComponent: KeptColours {} }
 
     LazyLoader {
         id: freezing
@@ -57,7 +71,7 @@ ShellRoot {
         FrozenScreens {
             id: screens
             pointer: settings.values.screenshotPointer
-            over: root.wanted === "part" ? chooser : null
+            over: ({ part: chooser, colour: magnifier })[root.wanted] ?? null
             onClosed: Qt.quit()
             onReady: {
                 if (root.wanted === "screen") {
@@ -69,7 +83,30 @@ ShellRoot {
                     if (part)
                         root.take(one, part);
                     else
-                        root.fail(qsTr("No window is in use on the screen"));
+                        root.fail(qsTr("No window is in use on the screen."));
+                }
+            }
+
+            readonly property Component magnifier: Component {
+                Magnifier {
+                    id: glass
+                    readonly property FrozenScreen frozenScreen: parent.frozen
+                    size: frozenScreen.size
+                    used: frozenScreen.used
+                    form: settings.values.pickerForm
+                    pixels: PixelGrid { ratio: frozenScreen.devicePixelRatio }
+                    onChosen: colour => root.takeColour(colour)
+                    onAbandoned: Qt.quit()
+                    // Its colours are read from the pixels as they are saved.
+                    Component.onCompleted: {
+                        const path = `${root.work}/${screens.begun.indexOf(frozenScreen.screen.name)}.ppm`;
+                        frozenScreen.save(path, done => {
+                            if (done)
+                                glass.file = path;
+                            else
+                                root.fail(qsTr("The pixels of the screen could not be read."));
+                        });
+                    }
                 }
             }
 

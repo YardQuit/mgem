@@ -542,6 +542,26 @@ programs. So is each window that has a rule for it in `~/.config/mgem/hyprland.l
 hl.window_rule({ match = { class = "^org.keepassxc.KeePassXC$" }, no_screen_share = true })
 ```
 
+## Colours
+
+`mgem-picker`, or Colours among the programs, keeps colours in palettes. Pick (`P`) shows a magnifier
+over the screen, which stands still meanwhile: a click takes the pixel in the middle, the arrows move it
+by one or with Shift by ten, Return takes it and Escape leaves. A colour that is copied as `#35a152` or
+`rgb(53, 161, 82)` can be pasted with Ctrl+V.
+
+The chosen colour is written in six forms: hex, decimal, HSL, HSV, OKLCH and as numbers from 0 to 1. A
+click on one copies it, and that form is then the one that Ctrl+C copies. Beside it is the name of the
+colour in MGEM's palette that looks most like it, and its contrast with another colour, by the rules for
+the web: 4.5 to 1 for text and 3 to 1 for large text. "Compare others with it" makes it that other colour.
+"Use as accent colour" makes it the accent of the desktop.
+
+What you pick is in the palette Picked. The menu Palette makes others, and writes one out as text or for
+GIMP, which Inkscape and Krita read too. They are in `~/.local/share/mgem/colours.json`.
+
+`mgem-picker pick` in a terminal keeps a colour and copies it without the window, and with `--print` it
+only prints it. The Shortcuts window can give that a key. The Control Panel has the magnifier and the
+colours that you have kept where it asks for a colour.
+
 ## PDFs
 
 A PDF opens in `mgem-pdf`, unless you have chosen another program for its kind. Its pages stand

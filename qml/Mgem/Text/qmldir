@@ -2,6 +2,6 @@ module Mgem.Text
 TextWindow 1.0 TextWindow.qml
 Editor 1.0 Editor.qml
 internal ReplaceBar ReplaceBar.qml
-internal TextFile TextFile.qml
+TextFile 1.0 TextFile.qml
 internal CodeColours CodeColours.qml
 CodeTheme 1.0 CodeTheme.js

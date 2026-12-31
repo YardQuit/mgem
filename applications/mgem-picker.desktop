@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Colours
+Comment=Takes colours from the screen, keeps them and compares them
+Keywords=colour;color;picker;palette;contrast;hex;
+Icon=mgem-picker
+Exec=mgem-picker
+TryExec=hyprctl
+OnlyShowIn=MGEM;
+Categories=Graphics;

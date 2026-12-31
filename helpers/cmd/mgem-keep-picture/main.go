@@ -5,7 +5,7 @@
 //
 //	mgem-keep-picture [--tell] new PART FOLDER   a new file in the folder, named after the time
 //	mgem-keep-picture over PART FILE             in the place of a file
-//	mgem-keep-picture say REASON                 a notice that there is no picture, and why
+//	mgem-keep-picture say TITLE TEXT             a notice of its own
 //
 // The pixels are read from the standard input, as a binary PPM. PART is what is kept of them,
 // "left,top,width,height" in pixels. The path of the file is printed. With --tell a notice says
@@ -29,8 +29,8 @@ import (
 
 func main() {
 	arguments := os.Args[1:]
-	if len(arguments) == 2 && arguments[0] == "say" {
-		if _, err := tell(outcome{unsaved: errors.New(arguments[1]), uncopied: errNone}); err != nil {
+	if len(arguments) == 3 && arguments[0] == "say" {
+		if _, err := tell(arguments[1], arguments[2], false); err != nil {
 			fmt.Fprintln(os.Stderr, "no notice:", err)
 			os.Exit(1)
 		}
@@ -41,7 +41,7 @@ func main() {
 		arguments = arguments[1:]
 	}
 	if len(arguments) != 3 || arguments[0] != "new" && arguments[0] != "over" {
-		fmt.Fprintln(os.Stderr, "mgem-keep-picture [--tell] new PART FOLDER, or over PART FILE, or say REASON")
+		fmt.Fprintln(os.Stderr, "mgem-keep-picture [--tell] new PART FOLDER, or over PART FILE, or say TITLE TEXT")
 		os.Exit(2)
 	}
 	kept := keep(arguments[0], os.Stdin, arguments[1], arguments[2])
@@ -57,9 +57,10 @@ func main() {
 		// What waits for a click has no use for the pixels.
 		os.Stdin.Close()
 		debug.FreeOSMemory()
-		if clicked, err := tell(kept); err != nil {
+		title, text := words(kept)
+		if clicked, err := tell(title, text, kept.path != ""); err != nil {
 			fmt.Fprintln(os.Stderr, "no notice:", err)
-		} else if clicked && kept.path != "" {
+		} else if clicked {
 			show(kept.path)
 		}
 	}
@@ -67,9 +68,6 @@ func main() {
 		os.Exit(1)
 	}
 }
-
-// errNone says that there was no picture to copy.
-var errNone = errors.New("no picture")
 
 // outcome is what came of a picture.
 type outcome struct {

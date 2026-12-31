@@ -51,6 +51,7 @@ local actions = {
     picture_part = { run("mgem-screenshot part") },
     picture_window = { run("mgem-screenshot window") },
     picture_screen = { run("mgem-screenshot screen") },
+    pick_colour = { run("mgem-picker pick") },
     leave = { hl.dsp.exit() },
     -- On a locked screen too: it brings back a lock screen that has gone.
     lock = { run("mgem-lock"), { locked = true } },
@@ -68,7 +69,7 @@ local actions = {
 }
 
 -- These have none until the person gives them one.
-keys.usual.notices, keys.usual.window_size = {}, {}
+keys.usual.notices, keys.usual.window_size, keys.usual.pick_colour = {}, {}, {}
 
 local steps = { left = { -40, 0 }, right = { 40, 0 }, up = { 0, -40 }, down = { 0, 40 } }
 -- Each has a letter beside its arrow, as in vi.

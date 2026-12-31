@@ -18,8 +18,8 @@ const (
 // for longer, and then only says where the picture is.
 const waits = 10 * time.Minute
 
-// tell shows a notice of what came of a picture, and returns whether it was clicked.
-func tell(kept outcome) (bool, error) {
+// tell shows a notice. With "opens" it can be clicked, and tell waits for that and returns whether it was.
+func tell(title, text string, opens bool) (bool, error) {
 	bus, err := dbus.Session()
 	if err != nil {
 		return false, err
@@ -29,9 +29,8 @@ func tell(kept outcome) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	title, text := words(kept)
 	actions := []string{}
-	if kept.path != "" {
+	if opens {
 		actions = []string{"default", "Open"}
 	}
 	reply, err := bus.Request(&dbus.Message{Destination: owner, Path: noticesPath, Interface: noticesName, Member: "Notify",

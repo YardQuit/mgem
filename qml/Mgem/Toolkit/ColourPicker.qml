@@ -16,6 +16,11 @@ Item {
     signal chosen(colour: string)
     /*! The person is done with it. */
     signal finished
+    /*! One is to be taken from the screen. */
+    signal pickAsked
+
+    /*! Colours to choose from besides, each as "#rrggbb". As many are shown as there is room for in one row. */
+    property var kept: []
 
     // Kept beside the colour: grey has no hue, and black no saturation, that could be read back.
     property int hue: 0
@@ -181,9 +186,57 @@ Item {
             }
         }
 
+        Row {
+            id: row
+            width: parent.width
+            visible: picker.kept.length > 0
+            Label {
+                width: picker.labelWidth
+                height: picker.pixels.snap(Theme.fontSize * 2.2)
+                verticalAlignment: Text.AlignVCenter
+                text: qsTr("Kept")
+            }
+            Repeater {
+                model: picker.kept.slice(0, Math.max(1, Math.floor((row.width - picker.labelWidth) / (Theme.fontSize * 2.2))))
+                Rectangle {
+                    id: swatch
+                    required property string modelData
+                    objectName: "kept"
+                    width: picker.pixels.snap(Theme.fontSize * 2.2)
+                    height: width
+                    radius: 6
+                    color: "transparent"
+                    border.width: activeFocus || modelData === picker.colour ? picker.pixels.line : 0
+                    border.color: Theme.ink
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: modelData
+                    Accessible.onPressAction: picker.chosen(modelData)
+                    Keys.onSpacePressed: picker.chosen(modelData)
+                    Keys.onReturnPressed: picker.chosen(modelData)
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: picker.pixels.snap(4)
+                        radius: 3
+                        color: swatch.modelData
+                        border.width: picker.pixels.line
+                        border.color: Theme.ink
+                    }
+                    MouseArea { anchors.fill: parent; onClicked: picker.chosen(swatch.modelData) }
+                }
+            }
+        }
+
         Item {
             width: parent.width
             height: ok.height + 4
+            Button {
+                objectName: "pick"
+                y: 4
+                text: qsTr("Pick from the screen")
+                pixels: picker.pixels
+                onClicked: picker.pickAsked()
+            }
             Button {
                 id: ok
                 objectName: "done"

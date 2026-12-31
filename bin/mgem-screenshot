@@ -6,6 +6,7 @@
 #   mgem-screenshot part [--delay SECONDS]     a part that is drawn, or a window that is clicked, while the screen stands still
 #   mgem-screenshot window [--delay SECONDS]   the window in use
 #   mgem-screenshot screen [--delay SECONDS]   the whole screen in use
+#   mgem-screenshot colour                     prints the colour of a point that is clicked, as #rrggbb; mgem-picker has more
 #   mgem-screenshot FILE                       a window to cut a picture, draw on it and cover parts of it
 [ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
 
@@ -34,13 +35,15 @@ ulimit -c 0
 umask 077
 : "${XDG_RUNTIME_DIR:?}"
 
-wanted="${1:-}" MGEM_DELAY=0
+wanted="${1:-}" MGEM_DELAY=0 MGEM_KEEP=
 case "$wanted" in
 part | window | screen)
     if [ $# -gt 1 ]; then
         [ $# = 3 ] && [ "$2" = --delay ] || usage
         case "$3" in [0-9] | [1-5][0-9] | 60) MGEM_DELAY=$3 ;; *) usage ;; esac
     fi ;;
+colour)
+    case "${2:-}" in "") ;; --keep) MGEM_KEEP=1 ;; *) usage ;; esac ;;
 -*) usage ;;
 *)
     [ $# -le 1 ] || usage
@@ -65,11 +68,21 @@ work "$XDG_RUNTIME_DIR/mgem-capture"
 # What one that was killed has left goes first.
 rm -rf "$MGEM_WORK" && mkdir "$MGEM_WORK" || exit 1
 
-export MGEM_CAPTURE="$wanted" MGEM_DELAY
+export MGEM_CAPTURE="$wanted" MGEM_DELAY MGEM_KEEP
 run capture.qml ||
-    [ -s "$MGEM_WORK/problem" ] || echo "The program for pictures of the screen has failed" > "$MGEM_WORK/problem"
-if [ -s "$MGEM_WORK/problem" ]; then
-    set -- say "$(cat "$MGEM_WORK/problem")"
+    [ -s "$MGEM_WORK/problem" ] || echo "The program for pictures of the screen has failed." > "$MGEM_WORK/problem"
+if [ -s "$MGEM_WORK/colour" ]; then
+    # As mgem-picker wants it: kept already, and to be copied as it is to be written.
+    if [ -n "$MGEM_KEEP" ]; then
+        sed 1d "$MGEM_WORK/colour" | timeout 5 wl-copy --trim-newline 9>&- > /dev/null
+    else
+        sed 1q "$MGEM_WORK/colour"
+    fi
+    [ -s "$MGEM_WORK/problem" ] || exit 0
+    set -- say "Colour copied but not kept" "$(cat "$MGEM_WORK/problem")"
+elif [ -s "$MGEM_WORK/problem" ]; then
+    [ "$wanted" = colour ] && title="No colour" || title="No picture"
+    set -- say "$title" "$(cat "$MGEM_WORK/problem")"
 elif [ -s "$MGEM_WORK/part" ]; then
     set -- --tell new "$(sed 1q "$MGEM_WORK/part")" "$(sed 1d "$MGEM_WORK/part")"
     exec < "$MGEM_WORK/pixels.ppm"

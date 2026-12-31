@@ -34,6 +34,19 @@ function lab(colour) {
         0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
 }
 
+/** Returns a colour as OKLCH has it: its lightness from 0 to 1, its strength, and its hue in degrees, 0 for a grey. */
+function lch(colour) {
+    const [light, a, b] = lab(colour), strength = Math.hypot(a, b);
+    return [light, strength, strength < 0.0005 ? 0 : (Math.atan2(b, a) * 180 / Math.PI + 360) % 360];
+}
+
+/** Returns the name of the colour that looks most like one, of `colours`, an object with colours by their names. */
+function nearest(colour, colours) {
+    const wanted = lab(colour);
+    const far = name => Math.hypot(...lab(colours[name]).map((value, i) => value - wanted[i]));
+    return Object.keys(colours).map(name => [far(name), name]).sort((one, other) => one[0] - other[0])[0]?.[1] ?? "";
+}
+
 // The colour of a lightness, a strength and a hue. One that no screen has is weakened until it has it.
 function fromLch(light, chroma, hue) {
     for (;; chroma *= 0.97) {

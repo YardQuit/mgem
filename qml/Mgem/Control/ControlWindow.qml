@@ -6,6 +6,7 @@ import Mgem.Background
 import Mgem.Fingers
 import Mgem.Hyprland
 import Mgem.Launcher
+import Mgem.Picker
 import Mgem.Power
 import Mgem.Programs
 import Mgem.Region
@@ -329,6 +330,22 @@ SmallWindow {
             pixels: win.pixels
             onChosen: colour => win.change({ [win.colouring]: colour })
             onFinished: win.choosing = ""
+            kept: keptColours.palettes.reduce((all, palette) => all.concat(palette.colours.map(one => one.colour)), [])
+            onPickAsked: picking.running = true
+
+            KeptColours { id: keptColours }
+            Process {
+                id: picking
+                command: ["mgem-picker", "pick", "--print"]
+                stdout: StdioCollector {
+                    onStreamFinished: {
+                        const colour = ColourForms.read(text);
+                        // The person can have gone on to something else meanwhile.
+                        if (colour && win.choosing === "colour")
+                            colours.chosen(colour);
+                    }
+                }
+            }
         }
     }
 

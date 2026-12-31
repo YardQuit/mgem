@@ -1,0 +1,16 @@
+#!/usr/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Takes colours from the screen and keeps them:
+#   mgem-picker                  a window with the kept colours
+#   mgem-picker pick             a magnifier: the colour that is clicked is kept and copied
+#   mgem-picker pick --print     the same, but it is printed as #rrggbb and neither kept nor copied
+[ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
+case "$*" in
+"")
+    export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+    exec quickshell --path /usr/share/mgem/apps/picker.qml ;;
+pick) exec mgem-screenshot colour --keep ;;
+"pick --print") exec mgem-screenshot colour ;;
+*) sed -n '4,/^\[/s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+esac

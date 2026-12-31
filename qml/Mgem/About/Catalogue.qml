@@ -57,6 +57,10 @@ QtObject {
             name: qsTr("PDF"), icon: "application-pdf", restsOn: "Poppler",
             sentence: qsTr("Shows PDF documents.")
         },
+        "mgem-picker": {
+            name: qsTr("Colours"), icon: "mgem-picker",
+            sentence: qsTr("Takes colours from the screen, keeps them and compares them.")
+        },
         "mgem-pictures": {
             name: qsTr("Pictures"), icon: "image-x-generic", restsOn: "glycin",
             sentence: qsTr("Shows pictures and goes through a folder of them.")

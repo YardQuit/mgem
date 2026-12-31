@@ -14,6 +14,8 @@ QtObject {
     readonly property string config: usual || (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/mgem"
     /*! The one with the files made from them. */
     readonly property string state: usual || (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/mgem"
+    /*! The one with what the person has made or kept. Also used with the usual settings, as none of it is one. */
+    readonly property string data: (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/mgem"
     /*! The one with the themes of the person's own. */
-    readonly property string themes: usual || (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/mgem/themes"
+    readonly property string themes: usual || data + "/themes"
 }
