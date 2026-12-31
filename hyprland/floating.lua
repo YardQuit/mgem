@@ -63,6 +63,8 @@ function floating.leaves(window)
     local workspace = window.workspace.name
     local tags = {}
     local function keep(side, other)
+        -- It can close together with this one.
+        if not other.mapped then return end
         table.insert(tags, string.format("mgem-beside_%s_%s", side, other.address))
         if window.mapped then windows.tag(window, tags[#tags]) end
     end

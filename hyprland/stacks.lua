@@ -125,7 +125,7 @@ end
 
 -- Returns a place a step further down and to the right, or to the other side where the screen ends.
 local function step(window, place)
-    local left, top, right, bottom = windows.area(window)
+    local left, top, right, bottom = windows.area(window.monitor)
     local function further(at, low, high)
         return at + STEP <= high and at + STEP or math.max(low, at - STEP)
     end
@@ -138,7 +138,7 @@ local function put_beside(window, from, side)
     local place = { x = from.x, y = from.y, width = from.width, height = from.height }
     local along, _, sign = table.unpack(ways[side])
     place[along] = place[along] + sign * ((along == "x" and place.width or place.height) + gap)
-    place = windows.fit(window, place)
+    place = windows.fit(window.monitor, place)
     -- With no room at all it would hide the stack.
     if math.abs(place.x - from.x) < STEP and math.abs(place.y - from.y) < STEP then place = step(window, from) end
     windows.put(window, place)
@@ -203,22 +203,47 @@ local remembered = {}
 local path = string.format("%s/hypr/%s/mgem-stacks.lua", os.getenv("XDG_RUNTIME_DIR") or "",
     os.getenv("HYPRLAND_INSTANCE_SIGNATURE") or "")
 
+-- Returns the place that a remembered stack gets on a workspace, or nil. The screen that it was on may be gone, or have
+-- less room by now.
+local function place_on(workspace, tags)
+    local place = windows.place_in(tags)
+    local monitor = workspace and workspace.monitor
+    return place and monitor and windows.fit(monitor, place) or place
+end
+
 --- Tells mgem-shell by an event which workspaces remember a stack, and the place on the screens where that floats:
 --- "mgem-kept-stacks 2 4:100,50,300,200".
 function stacks.tell()
     local words = { "mgem-kept-stacks" }
     for name, tags in pairs(remembered) do
-        local place = (mgem.of(name) == "desktop" or floating.wanted({ tags = tags })) and windows.place_in(tags)
-        table.insert(words, place and string.format("%s:%d,%d,%d,%d", name, place.x, place.y, place.width, place.height)
+        local place = (mgem.of(name) == "desktop" or floating.wanted({ tags = tags }))
+            and place_on(hl.get_workspace(name), tags)
+        table.insert(words, place and string.format("%s:%.0f,%.0f,%.0f,%.0f", name, place.x, place.y, place.width, place.height)
             or name)
     end
     hl.dispatch(hl.dsp.event(table.concat(words, " ")))
 end
 
+-- Tells it again after a while, in milliseconds, when screens or what they show have changed.
+local function tell_after(time)
+    if next(remembered) then hl.timer(stacks.tell, { timeout = time, type = "oneshot" }) end
+end
+
+-- Takes what the file has of stacks. In one that is damaged that is only what is of the right kind.
+local function read()
+    local found, saved = pcall(dofile, path)
+    for name, tags in pairs(found and type(saved) == "table" and saved or {}) do
+        local fine = type(name) == "string" and type(tags) == "table"
+        for _, tag in pairs(fine and tags or {}) do fine = fine and type(tag) == "string" end
+        if fine then remembered[name] = tags end
+    end
+end
+
 -- Has a workspace remember a stack in place of the one before, or with nil as its tags none.
 local function remember(name, tags)
     remembered[name] = tags
-    local file = io.open(path, "w")
+    -- Written beside the file and moved over it, so that it is never there by half.
+    local file = io.open(path .. ".new", "w")
     if file then
         file:write("return {\n")
         for workspace, kept in pairs(remembered) do
@@ -228,6 +253,7 @@ local function remember(name, tags)
         end
         file:write("}\n")
         file:close()
+        os.rename(path .. ".new", path)
     end
     stacks.tell()
 end
@@ -263,24 +289,41 @@ local function last_closes(window)
     end, { timeout = 1, type = "oneshot" })
 end
 
--- Has a window that opens begin the stack that its workspace remembers, at the place of that one.
+-- Has no stack stand beside a window that has closed: Hyprland can give its address to a new one.
+local function forget_neighbour(window)
+    for name, tags in pairs(remembered) do
+        local left = {}
+        for _, tag in ipairs(tags) do
+            if not tag:match("^mgem%-beside_%a+_" .. window.address .. "$") then table.insert(left, tag) end
+        end
+        if #left < #tags then remember(name, left) end
+    end
+end
+
+-- The windows that are to begin a stack once their workspace is in use, by its name.
+local waiting = {}
+
+-- Has a window that opens begin the stack that its workspace remembers, at the place of that one. To put it there
+-- takes the keyboard for a moment, so one that opens unseen waits.
 local function begin_again(window)
     local name = window.workspace and window.workspace.name
     local tags = remembered[name]
     if not tags or not can_stack(window) then return end
+    if hl.get_active_workspace().name ~= name then
+        if not waiting[name] or not waiting[name].mapped then waiting[name] = window end
+        return
+    end
     local used = hl.get_active_window()
     make(window)
-    -- A rule can keep it out of stacks.
-    if not window.group then return end
+    -- A rule with "deny" keeps it out of stacks. One with "barred" is only about those that have windows.
+    if not window.group or window.group.denied then return dissolve(window) end
     stacks.let_go(name)
     for _, tag in ipairs(tags) do windows.tag(window, tag) end
+    if floating.wanted(window) then mgem.float(window, true) end
     if window.floating then
-        local place = windows.take_place(window)
+        windows.take_place(window)
+        local place = place_on(window.workspace, tags)
         if place then windows.put(window, place) end
-        -- The screen that it had this place on may be gone.
-        windows.bring_back(window)
-    elseif floating.wanted(window) then
-        mgem.float(window, true)
     else
         mgem.switching.passing(function()
             hl.dispatch(hl.dsp.window.float({ action = "enable", window = window }))
@@ -293,12 +336,28 @@ local function begin_again(window)
     changed()
 end
 
---- Makes the window in use a stack, which others can come to, or takes its stack apart. Where none is in use, the
---- workspace no longer remembers a stack.
+-- To be called when another workspace comes into use. Hyprland gives a window there the keyboard right after.
+local function shown()
+    tell_after(1)
+    if not next(waiting) then return end
+    hl.timer(function()
+        local name = hl.get_active_workspace().name
+        local window = waiting[name]
+        waiting[name] = nil
+        if window and window.mapped and not window.group and window.workspace.name == name then begin_again(window) end
+    end, { timeout = 1, type = "oneshot" })
+end
+
+--- Makes the window in use a stack, which others can come to, or takes its stack apart. Where the desktop has the
+--- keyboard, its workspace no longer remembers a stack.
 function stacks.toggle()
-    local window, workspace = hl.get_active_window(), hl.get_active_workspace()
-    local elsewhere = not window or mgem.desktop_used or window.workspace.id ~= workspace.id
-    if elsewhere and stacks.let_go(workspace.name) then return end
+    local window = hl.get_active_window()
+    if not window or mgem.desktop_used then
+        -- The pointer alone makes the workspace under it the active one.
+        local screen = mgem.desktop_used and hl.get_monitor(mgem.desktop_used)
+        local workspace = screen and screen.active_workspace or hl.get_active_workspace()
+        if stacks.let_go(workspace.name) then return end
+    end
     if shared(window) then return take_apart(window) end
     if not can_stack(window) then return end
     windows.unfill(window)
@@ -377,16 +436,18 @@ end
 function stacks.start(look, after)
     windows.start(look)
     gap, follow, stay = look.gap, after, look.stacks_stay
-    if stay then
-        local found, saved = pcall(dofile, path)
-        remembered = found and type(saved) == "table" and saved or {}
-    else
-        os.remove(path)
-    end
+    if stay then read() else os.remove(path) end
     hl.on("window.open", function(window)
         if window.group then changed() else begin_again(window) end
     end)
     hl.on("window.close", close)
+    hl.on("window.close", forget_neighbour)
+    hl.on("workspace.active", shown)
+    hl.on("monitor.focused", shown)
+    -- Hyprland moves workspaces about for a moment then.
+    for _, event in ipairs({ "monitor.added", "monitor.removed", "monitor.layout_changed" }) do
+        hl.on(event, function() tell_after(200) end)
+    end
 end
 
 return stacks

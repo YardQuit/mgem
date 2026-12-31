@@ -251,24 +251,23 @@ function windows.new_place(window)
         local own_width, own_height = found:match(size_form)
         if own_width then
             place.width, place.height = tonumber(own_width), tonumber(own_height)
-            return windows.fit(window, place)
+            return windows.fit(monitor, place)
         end
     end
     return place
 end
 
---- Returns the left, top, right and bottom of the room that a floating window has on its screen.
-function windows.area(window)
-    local monitor = window.monitor
+--- Returns the left, top, right and bottom of the room that a floating window has on a monitor.
+function windows.area(monitor)
     local taken = monitor.reserved
     local width, height = seen_size(monitor)
     return monitor.x + taken.left, monitor.y + taken.top,
         monitor.x + width - taken.right, monitor.y + height - taken.bottom
 end
 
---- Returns the place nearest to one that is all in the room of the window's screen, smaller where it has to be.
-function windows.fit(window, place)
-    local left, top, right, bottom = windows.area(window)
+--- Returns the place nearest to one that is all in the room of a monitor, smaller where it has to be.
+function windows.fit(monitor, place)
+    local left, top, right, bottom = windows.area(monitor)
     local width, height = math.min(place.width, right - left), math.min(place.height, bottom - top)
     return { x = math.max(left, math.min(place.x, right - width)),
         y = math.max(top, math.min(place.y, bottom - height)), width = width, height = height }
@@ -280,11 +279,11 @@ local HOLD = 48
 --- Brings a floating window back into its screen, unless enough of its title is there to be dragged.
 function windows.bring_back(window)
     if not window.floating or not window.monitor or (window.fullscreen or 0) > 0 then return end
-    local left, top, right, bottom = windows.area(window)
+    local left, top, right, bottom = windows.area(window.monitor)
     local place = windows.place(window)
     local held = math.min(place.x + place.width, right) - math.max(place.x, left)
     if held < HOLD or place.y < top or place.y > bottom - look.font_size - 14 then
-        windows.put(window, windows.fit(window, place))
+        windows.put(window, windows.fit(window.monitor, place))
     end
 end
 
@@ -292,9 +291,9 @@ end
 --- one down that has its title under the menu bar, and makes it smaller where it does not fit.
 function windows.show_title(window)
     if not window.floating or not window.monitor or (window.fullscreen or 0) > 0 then return end
-    local _, top = windows.area(window)
+    local _, top = windows.area(window.monitor)
     local place = windows.place(window)
-    if place.y < top then windows.put(window, windows.fit(window, place)) end
+    if place.y < top then windows.put(window, windows.fit(window.monitor, place)) end
 end
 
 return windows

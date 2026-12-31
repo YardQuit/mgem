@@ -78,7 +78,7 @@ function sizes.set(selector, width, height, framed)
     if framed then above, below, around = title, edge, line end
     -- Where that can be. One that is too large for the screen shows its title, and contents as wide as the screen
     -- are seen whole, with the line beside them outside it.
-    local left, top, right, bottom = windows.area(window)
+    local left, top, right, bottom = windows.area(window.monitor)
     left, right = left + around, right - around
     top, bottom = top + title + line - above, bottom - edge - line + below
     local about_width, about_height = width / scale - 2 * around, height / scale - 2 * around
@@ -120,7 +120,7 @@ function sizes.of(selector, framed, wished_width, wished_height)
     if not window then return "null" end
     local scale = window.monitor.scale
     local title, edge, line = windows.frame(window)
-    local left, top, right, bottom = windows.area(window)
+    local left, top, right, bottom = windows.area(window.monitor)
     local monitor, room_height = window.monitor, bottom - top
     local width, height
     if framed and window.floating then

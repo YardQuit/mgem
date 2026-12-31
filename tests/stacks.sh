@@ -16,7 +16,7 @@
 #                        with programs of X11
 #   stacks.sh order      where a window that leaves comes to stand in a strip
 #   stacks.sh refused    windows that Hyprland keeps out of stacks
-#   stacks.sh stay strip|grid|desktop
+#   stacks.sh stay strip|grid|desktop|unseen|damaged|screens
 #                        with "Stacks stay", a stack whose windows go, and the place that is remembered
 #   stacks.sh ways       the same when windows are hidden, moved, floated or fill the screen, with two stacks, and
 #                        when the mode changes
@@ -349,10 +349,10 @@ refused() {
 
 # With "Stacks stay" on, or as the settings say.
 stay() { look "${1:-{\"stacksStay\": true, \"stripWindows\": 3\}}"; }
+kept="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/mgem-stacks.lua"
 # Prints the workspaces that remember a stack.
 remembered() {
-    grep -o '\["[^"]*"\]' "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/mgem-stacks.lua" 2> /dev/null \
-        | tr -d '[]"' | sort | paste -sd' '
+    grep -o '\["[^"]*"\]' "$kept" 2> /dev/null | tr -d '[]"' | sort | paste -sd' '
 }
 place() { hyprctl -j clients | jq -c --arg title "$1" '.[] | select(.title == $title) | [.at[], .size[]]'; }
 # Prints how many windows are in the stack of one, or 0 for one that is in none.
@@ -370,6 +370,13 @@ window.show_all()
 Gtk.main()
 PY
     act "exec_cmd('python3 /tmp/dialog.py $1')" 1.5
+}
+
+# Whether the label of an outline, in the paper's colour on the green desk, has its middle there: by default in that of
+# a screen without windows.
+seen() {
+    grim -g "$((${1:-640} - 10)),$((${2:-374} - 20)) 20x40" -t ppm - | tail -c +16 | od -An -v -tu1 -w3 \
+        | awk '$1 > 240 { n++ } END { print (n > 200 ? "yes" : "no") }'
 }
 
 stay_strip() {
@@ -456,6 +463,93 @@ stay_desktop() {
     check "one of X11 does" "$(place x), $(stacked x)" "$before, 1"
 }
 
+stay_unseen() {
+    stay
+    act 'focus({ workspace = 4 })'; lua 'mgem.set("strip")'
+    open a s; super s; to a; open b
+    # b has come after a, so the stack is between the two.
+    to a; act 'layout("swapcol l")' 0.2
+    check "a stack in a strip" "$(row 4 | tr ' ' '\n' | grep -c S)" 1
+    to s; before="$(row 4)"; end s
+    act 'focus({ workspace = 2 })'; open u
+    # Hyprland says once more that u is in use, also with the setting off.
+    lua "changes = ''
+        for _, event in ipairs({ 'workspace.active', 'window.active' }) do
+            hl.on(event, function(what)
+                local name = what and (what.title or what.name) or 'none'
+                if name ~= 'u' then changes = changes .. event .. ' ' .. name .. ' ' end
+            end)
+        end"
+    act "exec_cmd('kitty --title s', { workspace = '4 silent' })" 1.5
+    check "one that opens unseen changes neither the workspace nor the keyboard" \
+        "$(hyprctl repl 'return changes'), $(used), $(hyprctl -j activeworkspace | jq .id)" ", u, 2"
+    check "it waits" "$(stacked s), $(remembered)" "0, 4"
+    act 'focus({ workspace = 4 })'
+    check "and begins the stack when one goes there" "$(row 4), $(stacked s), $(remembered)" "$before, 1, "
+    # Neighbours that go, whose addresses Hyprland can give to others.
+    to s; end s
+    check "its neighbours are remembered" "$(grep -c mgem-beside "$kept")" 1
+    end a b
+    check "but not when they have closed" "$(grep -c mgem-beside "$kept"), $(remembered)" "0, 4"
+    lua 'mgem.stacks.let_go("4")'
+    open a s b; to s; [ "$(stacked s)" = 1 ] || super s
+    hyprctl -j clients | jq '.[] | select(.workspace.id == 4).pid' | xargs kill; sleep 1
+    check "nor when all close at once" "$(grep -c mgem-beside "$kept"), $(remembered)" "0, 4"
+}
+
+stay_damaged() {
+    stay
+    echo 'return { ["2"] = 5, ["3"] = { "mgem-floated", 3 }, [4] = {}, ["5"] = {} }' > "$kept"
+    hyprctl reload > /dev/null; sleep 0.5
+    for at in 2 3 4 5; do act "focus({ workspace = $at })"; open "w$at"; done
+    check "of a damaged file only what is right is used" \
+        "$(stacked w2) $(stacked w3) $(stacked w4) $(stacked w5), $(remembered)" "0 0 0 1, "
+    echo 'return {' > "$kept"; hyprctl reload > /dev/null; sleep 0.5
+    act 'focus({ workspace = 6 })'; open c; super s; end c
+    check "and what comes after it is kept" "$(remembered), $(ls "$kept.new" 2> /dev/null)" "6, "
+    echo 'hl.window_rule({ match = { title = "^no$" }, group = "deny" })' >> ~/.config/mgem/hyprland.lua
+    hyprctl reload > /dev/null; sleep 0.5
+    before="$(cat "$kept")"
+    open no
+    check "a window that a rule keeps out of stacks begins none" "$(stacked no), $(cat "$kept")" "0, $before"
+    end no; act 'workspace.toggle_special("own")'; open o; super s
+    check "Super+S is for a window over the workspace" "$(stacked o), $(remembered)" "1, 6"
+}
+
+stay_screens() {
+    stay
+    echo 'hl.monitor({ output = "SECOND", mode = "1280x720@60", position = "1280x0", scale = 1 })' >> ~/.config/mgem/hyprland.lua
+    hyprctl reload > /dev/null; sleep 0.5
+    act 'focus({ workspace = 1 })'; open w
+    hyprctl output create headless SECOND > /dev/null; sleep 1
+    act 'focus({ monitor = "SECOND" })'; act 'focus({ workspace = 4 })'
+    open a; super s
+    act 'window.resize({ x = 400, y = 300 })'; act 'window.move({ x = 1720, y = 100 })'
+    end a; sleep 0.5
+    check "the outline is on the second screen" "$(seen 1920 245), $(remembered)" "yes, 4"
+    to w; act 'cursor.move({ x = 1900, y = 600 })'; wlrctl pointer move 5 5; sleep 0.3
+    check "the pointer alone is there" "$(hyprctl -j activeworkspace | jq .id), $(used)" "4, w"
+    super s
+    check "Super+S is for the window in use" "$(stacked w), $(remembered)" "1, 4"
+    super s; act 'cursor.move({ x = 600, y = 400 })'
+    hyprctl output remove SECOND > /dev/null; sleep 1.5
+    act 'focus({ workspace = 4 })'; sleep 0.5
+    check "with the screen gone the outline is on the other" "$(seen 1079 245)" yes
+    open b
+    check "and the window comes there" "$(place b), $(stacked b)" "[879,100,400,300], 1"
+    end b
+    echo "hl.monitor({ output = '', mode = 'preferred', position = 'auto', scale = 1.6 })" >> ~/.config/mgem/hyprland.lua
+    hyprctl reload > /dev/null; sleep 1.5
+    check "on one that has less room it is seen whole" "$(seen 599 245)" yes
+    open c
+    check "and so is the window" "$(place c | jq -c '[.[0] > 390 and .[0] + .[2] < 800, .[1:]]'), $(stacked c)" "[true,[100,400,300]], 1"
+    end c
+    act 'focus({ workspace = 5 })'; super s
+    check "an empty workspace is not another" "$(remembered)" 4
+    act 'focus({ workspace = 4 })'; super s
+    check "gone to by key it lets go" "$(remembered)" ""
+}
+
 ways() {
     stay
     act 'focus({ workspace = 2 })'
@@ -479,7 +573,8 @@ ways() {
     check "one that is opened does" "$(stacked d), $(remembered)" "1, "
     act 'focus({ workspace = 4 })'; to d; before="$(row 4)"; end d; act 'focus({ workspace = 5 })'; open w
     act "exec_cmd('kitty --title d', { workspace = '4 silent' })" 1
-    check "also from another workspace, which stays in view" \
+    act 'focus({ workspace = 4 })'; act 'focus({ workspace = 5 })'
+    check "also from another workspace, once one has been there" \
         "$(stacked d), $(row 4), $(used), $(hyprctl -j activeworkspace | jq .id)" "1, $before, w, 5"
     end w
     act 'focus({ workspace = 4 })'
@@ -516,11 +611,6 @@ ways() {
 
 letgo() {
     stay
-    # The middle of the outline has a label in the paper's colour on the green desk.
-    seen() {
-        grim -g "480,350 20x40" -t ppm - | tail -c +16 | od -An -v -tu1 -w3 \
-            | awk '$1 > 240 { n++ } END { print (n > 200 ? "yes" : "no") }'
-    }
     act 'focus({ workspace = 2 })'
     check "nothing is on an empty workspace" "$(seen)" no
     open a; super s; end a; sleep 0.5
@@ -544,7 +634,10 @@ letgo() {
     open c; super s; stay '{"stacksStay": false}'
     check "a stack with a window is left as it is" "$(stacked c)" 1
     stay; end c
-    act 'focus({ workspace = 1 })'; open d; super s; end d; open e; super s; to e
+    act 'focus({ workspace = 1 })'; open d; super s
+    act 'window.resize({ x = 500, y = 300 })'; act 'window.move({ x = 700, y = 350 })'; end d
+    check "on a desktop it is where the stack was" "$(seen 950 495) $(seen)" "yes no"
+    open e; super s; to e
     check "each workspace has its own" "$(remembered)" 2
     end e; open f
     # It has the size of the one before, which left no desktop to click.

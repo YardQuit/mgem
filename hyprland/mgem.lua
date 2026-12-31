@@ -355,7 +355,8 @@ if in_use then keep_keyboard() end
 hl.on("layer.opened", keep_keyboard)
 
 -- Hyprland leaves the keyboard with the desktop when a window is opened from there, and
--- still calls the window used before the active one. mgem-shell sets desktop_used.
+-- still calls the window used before the active one. mgem-shell sets desktop_used, to the
+-- name of the screen, or to false.
 hl.on("window.open", function(window)
     if mgem.desktop_used or not hl.get_active_window() then hl.dispatch(hl.dsp.focus({ window = window })) end
 end)

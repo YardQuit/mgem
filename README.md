@@ -211,12 +211,15 @@ at first. With it on, a stack with one window left is still a stack, and when th
 too, the workspace remembers the place: the next window that opens there begins the stack again,
 with the same place and size, or beside the window that it stood beside. An empty workspace
 shows the outline of such a stack, and Desktop shows it beside other windows too. Super+S takes
-it away, after a click on the desktop if there are other windows. Super+S on the last window, or
-Super+Alt and an arrow, ends the stack as always.
+it away where the desktop has the keyboard: on an empty workspace, or after a click on the
+desktop. While a window has the keyboard the key is for that window, wherever the pointer is.
+Of several screens only the desktop with the icons takes the keyboard by a click. Super+S on the
+last window, or Super+Alt and an arrow, ends the stack as always.
 
 A workspace remembers one stack, the one that went last, until you log out or switch the setting
 off. Only a window that opens begins it, not a dialog and not one that comes from another
-workspace. A stack that is hidden or goes to another workspace takes its place along.
+workspace. One that opens on a workspace that is not in use begins it when you go there. A stack
+that is hidden or goes to another workspace takes its place along.
 
 The windows of a stack share one title, drawn by `mgem-frame`, with a part for each. A click
 on a part brings its window to the front, and the close mark in it closes that window alone.
