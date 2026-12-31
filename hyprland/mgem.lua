@@ -28,9 +28,26 @@ local look = {
 }
 local FRAME = "/usr/lib64/mgem/mgem-frame.so"
 local state = (os.getenv("XDG_STATE_HOME") or os.getenv("HOME") .. "/.local/state") .. "/mgem"
+
+-- An error here would leave a desktop without keys and menu bar. So of a file that is damaged, or from another
+-- version of MGEM, only what is of the kind that is asked for below is taken.
+local function all_are(kind, list)
+    for _, value in pairs(list) do
+        if type(value) ~= kind then return false end
+    end
+    return true
+end
 local found, saved = pcall(dofile, state .. "/hyprland-look.lua")
 if found and type(saved) == "table" then
-    for name, value in pairs(saved) do look[name] = value end
+    for name, value in pairs(saved) do
+        local wanted = look[name] == nil and "string" or type(look[name])
+        if type(value) == wanted then look[name] = value end
+    end
+    if not all_are("number", look.strip_screens) then look.strip_screens = {} end
+    if not all_are("table", look.pointers) then look.pointers = {} end
+    for name, widths in pairs(look.strip_layouts) do
+        if type(widths) ~= "table" or #widths == 0 or not all_are("number", widths) then look.strip_layouts[name] = nil end
+    end
 end
 local ink = "rgb(" .. look.ink .. ")"
 
@@ -53,31 +70,65 @@ local function fit()
     end
 end
 
--- The screens that have been set up in the Control Panel.
+-- The screens that are to be off. They are set as on here, and switch_off has the last word.
 local off = {}
+local function set_screen(rule, set)
+    if not rule.disabled then return set(rule) end
+    off[#off + 1] = rule
+    local lit = {}
+    for name, value in pairs(rule) do lit[name] = value end
+    lit.disabled = false
+    return set(lit)
+end
+-- Whether a rule for screens is the one for this screen.
+local function is_for(rule, monitor)
+    local output = rule.output or ""
+    if output == "" then return rules[monitor.name] == nil end
+    return monitor.name == output or ("desc:" .. (monitor.description or "")):sub(1, #output) == output
+end
+-- The screens that are on, without the one that Hyprland makes up when there is none.
+local function lit_ones()
+    local found = {}
+    for _, monitor in ipairs(hl.get_monitors()) do
+        if monitor.name ~= "FALLBACK" then found[#found + 1] = monitor end
+    end
+    return found
+end
+-- Switches off what is to be off, but not the last one. To light that again soon after would be too late: a Hyprland
+-- that starts without a screen lights none later, and an mgem-shell that does so stays without a menu bar.
+local function switch_off()
+    local lit = lit_ones()
+    local left = #lit
+    for _, screen in ipairs(off) do
+        local count = 0
+        for _, monitor in ipairs(lit) do
+            if is_for(screen, monitor) then count = count + 1 end
+        end
+        if rules[screen.output or ""] == screen and (count == 0 or count < left) then
+            hl.monitor(screen)
+            left = left - count
+        end
+    end
+end
+
+-- The screens that have been set up in the Control Panel.
 local known, screens = pcall(dofile, state .. "/hyprland-screens.lua")
 if known and type(screens) == "table" then
     for _, screen in ipairs(screens) do
-        rules[screen.output] = screen
-        hl.monitor(screen)
-        if screen.disabled then off[#off + 1] = screen end
+        if type(screen) == "table" and type(screen.output) == "string" and pcall(set_screen, screen, hl.monitor) then
+            rules[screen.output] = screen
+        end
     end
 end
 
 -- With the last screen gone, those that were switched off come on again: a laptop's own,
 -- say, when the big one is pulled out.
 local function light_one()
-    for _, monitor in ipairs(hl.get_monitors()) do
-        if monitor.name ~= "FALLBACK" then return end
-    end
+    if #lit_ones() > 0 then return end
     for _, screen in ipairs(off) do
         screen.disabled = false
         hl.monitor(screen)
     end
-end
-if #off > 0 then
-    hl.on("monitor.removed", function() hl.timer(light_one, { timeout = 200, type = "oneshot" }) end)
-    hl.on("hyprland.start", light_one)
 end
 
 hl.env("XDG_CURRENT_DESKTOP", "MGEM:Hyprland")
@@ -160,13 +211,15 @@ hl.config({
 
 -- The pointing devices with settings of their own. In all else they follow those above.
 for _, own in ipairs(look.pointers) do
-    hl.device({
-        name = own.name,
-        sensitivity = own.speed / 10,
-        accel_profile = own.acceleration and "adaptive" or "flat",
-        left_handed = own.left_handed,
-        natural_scroll = own.natural,
-    })
+    pcall(function()
+        hl.device({
+            name = own.name,
+            sensitivity = own.speed / 10,
+            accel_profile = own.acceleration and "adaptive" or "flat",
+            left_handed = own.left_handed,
+            natural_scroll = own.natural,
+        })
+    end)
 end
 
 -- mgem-frame, a plugin, puts MGEM's title and sizer on other programs. Hyprland loads it once
@@ -233,7 +286,8 @@ mgem.stacks.start(look, mgem.follow)
 
 -- The keys that were chosen in the Shortcuts window.
 local bound, chosen = pcall(dofile, state .. "/hyprland-keys.lua")
-dofile("/usr/share/mgem/hypr/keys.lua").start(bound and type(chosen) == "table" and chosen or {})
+local keys = dofile("/usr/share/mgem/hypr/keys.lua")
+keys.start(bound and type(chosen) == "table" and chosen or {})
 
 -- Hyprland learns how far a window's shadow reaches by drawing it, and has marked only the window
 -- itself to be drawn until then. One of the pictures that the screen goes through stays without the
@@ -301,14 +355,22 @@ end)
 
 local own = (os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/mgem/hyprland.lua"
 local file = io.open(own, "r")
+local fine, problem = true, nil
 if file then
     file:close()
     local set = hl.monitor
     hl.monitor = function(rule)
         rules[rule.output or ""] = rule
-        return set(rule)
+        return set_screen(rule, set)
     end
-    dofile(own)
+    fine, problem = pcall(dofile, own)
     hl.monitor = set
 end
+if #off > 0 then
+    hl.on("monitor.removed", function() hl.timer(light_one, { timeout = 200, type = "oneshot" }) end)
+    -- At the start no screen is known until then.
+    if #hl.get_monitors() > 0 then switch_off() else hl.on("hyprland.start", switch_off) end
+end
 fit()
+-- Hyprland shows it on the screen.
+if not fine then error(problem, 0) end

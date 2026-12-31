@@ -104,9 +104,30 @@ local function wantedFor(saved, name)
     return { texts[name] or usual[1], texts[name .. "_too"] or usual[2] }
 end
 
+-- Returns what is in a file of the form that keys.start wants, as an error would leave the desktop without keys.
+local function checked(saved)
+    local function entries(list) return pairs(type(list) == "table" and list or {}) end
+    local all = { keys = {}, lists = {}, own = {} }
+    for name, wanted in entries(saved.keys) do
+        if type(wanted) == "string" then all.keys[name] = wanted end
+    end
+    for name, list in entries(saved.lists) do
+        local texts = type(list) == "table"
+        for _, wanted in entries(list) do texts = texts and type(wanted) == "string" end
+        if texts then all.lists[name] = list end
+    end
+    for _, own in entries(saved.own) do
+        if type(own) == "table" and type(own.keys) == "string" and type(own.command) == "string" then
+            all.own[#all.own + 1] = own
+        end
+    end
+    return all
+end
+
 -- Binds everything. `saved` is what mgem-shell made from shortcuts.json: `lists` of keys by name,
 -- and `own`, one for each of its keys, with `keys` and `command`.
 function keys.start(saved)
+    saved = checked(saved)
     for name, action in pairs(actions) do
         -- The same keys twice would do it twice.
         local done = { [""] = true }
@@ -115,7 +136,7 @@ function keys.start(saved)
             done[wanted:lower()] = true
         end
     end
-    for _, own in ipairs(saved.own or {}) do
+    for _, own in ipairs(saved.own) do
         if own.keys ~= "" then bind("own", own.keys, run(own.command)) end
     end
     -- These stay as they are. What the power key does is set in the Control Panel. Without that
