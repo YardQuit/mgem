@@ -175,12 +175,14 @@ ShellRoot {
                 const parts = text.trim().split(":");
                 person.login = parts[0];
                 person.name = parts[4]?.split(",")[0].trim() || parts[0];
+                if (!root.plain)
+                    pictures.read([person.login]);
             }
         }
     }
 
     // It comes when it comes: the screen is locked with the letters until then.
-    FaceReader { id: pictures; names: root.plain || person.login === "" ? [] : [person.login] }
+    FaceReader { id: pictures }
 
     FileView {
         id: sign

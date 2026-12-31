@@ -6,19 +6,14 @@ import Quickshell.Io
 Process {
     id: reader
 
-    /*! The usernames of the accounts. */
-    property list<string> names
     /*! The pictures by username, as Faces.icon takes them. Who has none is not there. */
     property var faces: ({})
 
-    /*! Reads them again. */
-    function read() {
-        // It ends one that is under way, which may have read an older one.
-        if (names.length > 0)
-            exec(["/usr/libexec/mgem-faces", ...names]);
+    /*! Reads those of the accounts with these \a names. It ends a reading that is under way. */
+    function read(names: list<string>) {
+        exec(["/usr/libexec/mgem-faces", ...names]);
     }
 
-    onNamesChanged: read()
     stdout: StdioCollector {
         onStreamFinished: if (text !== "") reader.faces = JSON.parse(text)
     }

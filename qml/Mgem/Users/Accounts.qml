@@ -55,7 +55,7 @@ Scope {
             const done = () => {
                 list = Rules.sorted(found.filter(one => !one.system), own);
                 known = true;
-                pictures.read();
+                pictures.read(list.map(one => one.name));
                 for (const then of waiting)
                     then?.();
             };
@@ -204,7 +204,7 @@ Scope {
 
     Bus { id: bus }
 
-    FaceReader { id: pictures; names: accounts.list.map(one => one.name) }
+    FaceReader { id: pictures }
 
     FaceMaker {
         id: maker
