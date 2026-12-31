@@ -2,7 +2,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Mgem.Files
 import Mgem.Menus
 import Mgem.Settings
@@ -97,17 +96,7 @@ SmallWindow {
 
     KeptColours { id: kept }
 
-    Process {
-        id: picking
-        command: ["mgem-picker", "pick", "--print"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const colour = ColourForms.read(text);
-                if (colour)
-                    win.keep(colour);
-            }
-        }
-    }
+    ScreenPick { id: picking; onPicked: colour => win.keep(colour) }
 
     Shortcut { sequences: [StandardKey.Close, StandardKey.Cancel]; onActivated: win.finished() }
     Shortcut { sequence: "P"; onActivated: win.pickItem.triggered() }
@@ -125,7 +114,7 @@ SmallWindow {
         text: qsTr("Pick from the screen")
         keys: "P"
         enabled: !picking.running
-        onTriggered: { win.note = ""; picking.running = true; }
+        onTriggered: { win.note = ""; picking.start(); }
     }
     readonly property MenuItem copyItem: MenuItem {
         text: qsTr("Copy")

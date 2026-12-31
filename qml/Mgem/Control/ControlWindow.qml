@@ -331,19 +331,15 @@ SmallWindow {
             onChosen: colour => win.change({ [win.colouring]: colour })
             onFinished: win.choosing = ""
             kept: keptColours.palettes.reduce((all, palette) => all.concat(palette.colours.map(one => one.colour)), [])
-            onPickAsked: picking.running = true
+            onPickAsked: picking.start()
 
             KeptColours { id: keptColours }
-            Process {
+            ScreenPick {
                 id: picking
-                command: ["mgem-picker", "pick", "--print"]
-                stdout: StdioCollector {
-                    onStreamFinished: {
-                        const colour = ColourForms.read(text);
-                        // The person can have gone on to something else meanwhile.
-                        if (colour && win.choosing === "colour")
-                            colours.chosen(colour);
-                    }
+                // The person can have gone on to something else meanwhile.
+                onPicked: colour => {
+                    if (win.choosing === "colour")
+                        colours.chosen(colour);
                 }
             }
         }

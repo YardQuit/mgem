@@ -4,5 +4,6 @@ KeptColours 1.0 KeptColours.qml
 Magnifier 1.0 Magnifier.qml
 Palettes 1.0 Palettes.js
 PickerWindow 1.0 PickerWindow.qml
+ScreenPick 1.0 ScreenPick.qml
 internal ColourFacts ColourFacts.qml
 internal ColourGrid ColourGrid.qml
