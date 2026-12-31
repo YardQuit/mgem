@@ -32,8 +32,8 @@ Item {
     property var workspaces: []
     /*!
         Short texts, each with an \c id and a \c text. One can have an \c icon before the text, by its name, and is then
-        \c spoken of in words. Those with neither text nor icon are left out. "doing" is in no zone of the settings and
-        stands first at the right.
+        \c spoken of in words. Those with neither text nor icon are left out. "recording" and "doing" are in no
+        zone of the settings and stand first at the right.
     */
     property var cells: []
     /*!
@@ -233,7 +233,7 @@ Item {
     }
 
     function arrange() {
-        const names = [].concat(zones.left, zones.centre, ["doing"], zones.right);
+        const names = [].concat(zones.left, zones.centre, ["recording", "doing"], zones.right);
         for (let place = order.count - 1; place >= 0; place--)
             if (!names.includes(order.get(place).name))
                 order.remove(place);
@@ -256,8 +256,8 @@ Item {
         const found = { left: [], centre: [], right: [] };
         for (let place = 0; place < parts.count; place++) {
             const part = parts.itemAt(place);
-            // Without anything to say, what the desktop is doing is not a part that is missing beside a gap.
-            if (!part || part.name === "doing" && !part.wanted)
+            // Without anything to say, those that are in no zone of the settings are not missing beside a gap.
+            if (!part || ["recording", "doing"].includes(part.name) && !part.wanted)
                 continue;
             const zone = zones.left.includes(part.name) ? found.left
                 : zones.centre.includes(part.name) ? found.centre : found.right;

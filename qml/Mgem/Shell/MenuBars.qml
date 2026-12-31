@@ -66,6 +66,7 @@ Scope {
 
     Status { id: readings; values: root.settings.values }
     Layouts { id: keyboardLayouts }
+    Recording { id: screenRecording }
     BackgroundPrograms { id: backgroundPrograms; values: root.settings.values }
     MenuListener {
         id: listener
@@ -89,6 +90,7 @@ Scope {
             programs: listener
             status: readings
             layouts: keyboardLayouts
+            recording: screenRecording
             onCloseRequested: root.closeMenus()
             onAboutRequested: root.aboutRequested()
             onLauncherRequested: root.launcherRequested()

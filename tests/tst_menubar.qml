@@ -175,6 +175,31 @@ Item {
             bar.cells = cells;
         }
 
+        // Nobody is recorded without seeing it, whatever the settings and however little room there is.
+        function test_a_recording_is_always_shown() {
+            const cells = bar.cells, width = bar.width, zones = bar.zones;
+            bar.cells = [{ id: "recording", icon: "media-record-symbolic", text: "0:12", spoken: "Stop recording, 0:12" },
+                { id: "doing", text: "Copying" }].concat(cells);
+            const sign = findChild(bar, "cell-recording");
+            waitForPolish(bar.Window.window);
+            verify(sign.mapToItem(bar, 0, 0).x < findChild(bar, "cell-doing").mapToItem(bar, 0, 0).x);
+            compare(sign.Accessible.name, "Stop recording, 0:12");
+            mouseClick(sign);
+            compare(scene.log, ["click recording"]);
+            bar.zones = { left: [], centre: [], right: [] };
+            waitForPolish(bar.Window.window);
+            verify(findChild(bar, "cell-recording").visible, "with nothing in the bar");
+            bar.zones = zones;
+            for (let narrow = width; narrow >= 200; narrow -= 20) {
+                bar.width = narrow;
+                waitForPolish(bar.Window.window);
+                const shown = findChild(bar, "cell-recording"), x = shown.mapToItem(bar, 0, 0).x;
+                verify(shown.visible && x >= 0 && x + shown.width <= narrow, `at ${narrow}`);
+            }
+            bar.width = width;
+            bar.cells = cells;
+        }
+
         function test_a_font_of_its_own() {
             const height = bar.implicitHeight, size = Theme.barFontSize, family = Theme.barFontFamily;
             const clock = findChild(bar, "cell-clock"), width = clock.implicitWidth;
@@ -553,6 +578,9 @@ Item {
             bar.cells = texts;
             waitForPolish(bar.Window.window);
             compare(names().slice(3), ["cell-vpn", "gapa", "cell-battery"], "and it is back");
+            // These two are in no zone, and are not missing when they have nothing to say.
+            bar.cells = [{ id: "recording", text: "" }, { id: "doing", text: "" }].concat(texts);
+            compare(zones(["gapa", "vpn"]), ["gapa", "vpn"]);
         }
 
         function test_gaps_give_way_first() {

@@ -23,6 +23,8 @@ PanelWindow {
     required property StripWidths strips
     required property Status status
     required property Layouts layouts
+    /*! The recording of the screen that is made, if there is one. */
+    required property Recording recording
     /*! The menus of the programs. */
     required property MenuListener programs
     /*! The keys of the shortcuts, as Shortcuts has them \c spoken. */
@@ -186,6 +188,11 @@ PanelWindow {
         zones: Look.barLayout(win.settings.values, applets.found)
         workspaces: workspaces.list
         cells: [
+            { id: "recording", icon: win.recording.state ? "media-record-symbolic" : "", text: ({
+                    recording: win.recording.length, paused: qsTr("%1 paused").arg(win.recording.length),
+                    saving: qsTr("Saving...") })[win.recording.state] ?? "",
+                spoken: win.recording.state === "saving" ? qsTr("Break off saving the recording")
+                    : qsTr("Stop recording, %1").arg(win.recording.length) },
             { id: "doing", text: win.doing },
             { id: "notices", text: "", icon: !win.notices.serving ? ""
                     : win.notices.unread > 0 ? "mgem-bell-unread-symbolic" : "mgem-bell-symbolic",
@@ -230,6 +237,8 @@ PanelWindow {
                 win.awakeRequested(false);
             else if (id === "doing")
                 win.doingClicked();
+            else if (id === "recording")
+                win.recording.stop();
         }
         onCellRightClicked: id => { if (id === "volume") win.status.toggleMute(); }
         onBackgroundListRequested: item => win.openBackground(null, item)
