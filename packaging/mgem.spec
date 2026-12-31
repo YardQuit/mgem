@@ -22,8 +22,9 @@ Requires:       gvfs
 # Its folder holds the icons that Adwaita lacks.
 Requires:       hicolor-icon-theme
 Requires:       iproute
-Requires:       kitty
 Requires:       libseccomp
+# What Super+Return opens, and what programs without a window run in.
+Requires:       (mgem-terminal or kitty)
 # Asks for the passwords that polkit wants; without it all that needs an administrator is refused.
 # It also pairs with Bluetooth devices, takes the notices of programs, lists what starts at login,
 # draws the prompt in terminals and puts back usual settings. Of the same commit.
