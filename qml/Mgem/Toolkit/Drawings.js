@@ -25,6 +25,7 @@ const speaker = '<path d="M2.5 8.6h4l5-4.8v15l-5-4.8h-4z" fill="@ink"/>';
 const bell = '<path d="M3.5 17.3L6 14V9.5a6 6 0 0 1 12 0V14l2.5 3.3z" ';
 const clapper = '<path d="M9.5 19.2a2.5 2.5 0 0 0 5 0z" fill="@ink"';
 const barBell = bell + 'fill="none" stroke-width="1.8"/>' + clapper + ' stroke="none"/>';
+const frontWindow = '<path d="M2.5 9.5Q2.5 8 4 8h11.5Q17 8 17 9.5v9q0 1.5-1.5 1.5H4q-1.5 0-1.5-1.5zM2.5 11.8H17" fill="none" stroke-width="1.8"/>';
 const band = '<path d="M5.5 12.2h13v6.3h-13z" fill="@accent"/>';
 
 // The rod that turns a wheel, and a game pad with a face: each is drawn in colour and in ink alone.
@@ -144,6 +145,8 @@ const drawings = new Map(Object.entries({
     // With a dot for what is unread.
     "mgem-bell-unread-symbolic": barBell + '<circle cx="17.3" cy="6.2" r="5.6" fill="@paper" stroke="none"/>'
         + '<circle cx="17.3" cy="6.2" r="4" fill="@accent"/>',
+    // Two windows, one behind the other.
+    "mgem-windows-symbolic": '<path d="M7 7.5V5.5Q7 4 8.5 4H20q1.5 0 1.5 1.5v8q0 1.5-1.5 1.5h-1.5" fill="none" stroke-width="1.8"/>' + frontWindow,
     "mgem": stoneTile,
     "mgem-symbolic": pixels => stone("@ink", pixels, 1, 0)
 }));

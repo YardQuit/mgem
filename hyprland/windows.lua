@@ -43,6 +43,21 @@ function windows.together(window)
     return window.group and window.group.members or { window }
 end
 
+--- Calls a function as soon as a window can be given the keyboard, which is at once or when an open menu of the bar has
+--- let go of it. Hyprland refuses it before that. When that takes half a second it is not called.
+function windows.when_free(run, tries)
+    for _, layer in ipairs(hl.get_layers()) do
+        if layer.keyboard_interactivity == 1 then
+            tries = tries or 50
+            if tries > 0 then
+                hl.timer(function() windows.when_free(run, tries - 1) end, { timeout = 10, type = "oneshot" })
+            end
+            return
+        end
+    end
+    run()
+end
+
 --- Keeps what a window has of the full screen, see fullscreen.lua, as it is until its program leaves it: together
 --- with what the program was told, or apart from that, whatever the rule of its workspace says.
 function windows.hold_fullscreen(window)

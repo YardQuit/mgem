@@ -13,6 +13,7 @@ PopupWindow {
     default property alias items: menu.items
     property alias fontFamily: menu.fontFamily
     property alias fontSize: menu.fontSize
+    property alias maximumWidth: menu.maximumWidth
     /*! Whether the menu takes the pointer and closes for a click elsewhere. A menu bar does so itself. */
     property bool grabs: true
 

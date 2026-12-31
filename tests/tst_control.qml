@@ -316,12 +316,12 @@ Item {
             panel.applets = ["tailscale"];
             panel.values = Look.settings('{"barHidden": "vpn"}').values;
             const places = menuBar();
-            compare(zones().right.slice(0, 4), ["background", "notices", "workspaces", "applet:tailscale"]);
+            compare(zones().right.slice(0, 4), ["background", "notices", "windows", "workspaces"]);
             chip("notices").forceActiveFocus();
             compare(places.selected, "notices");
             keyClick(Qt.Key_Down);
-            compare(places.selected, "workspaces");
-            verify(chip("workspaces").activeFocus);
+            compare(places.selected, "windows");
+            verify(chip("windows").activeFocus);
             keyClick(Qt.Key_Up);
             keyClick(Qt.Key_Up);
             compare(places.selected, "background");

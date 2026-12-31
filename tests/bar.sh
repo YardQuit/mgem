@@ -127,7 +127,7 @@ hidden() {
     check "switched off, it is gone" "$(applet)" 0
     set_hidden ""
     check "and it comes back" "$(applet)" 30
-    set_hidden "workspaces,notices,vpn,layout,volume,battery,clock,awake,applet:probe"
+    set_hidden "workspaces,windows,notices,vpn,layout,volume,battery,clock,awake,applet:probe"
     check "all parts can be left out" "$(applet) $(at_right)" "0 nothing"
     point 30 14; click
     check "the menus stay" "$(lit)" Desk
@@ -156,7 +156,7 @@ paper() {
 }
 # Puts the bell in a zone, with all but it and the workspaces left out.
 arranged() {
-    echo "{\"barHidden\": \"vpn,layout,volume,battery,clock,awake,background\", \"barParts\": [$1]}" \
+    echo "{\"barHidden\": \"windows,vpn,layout,volume,battery,clock,awake,background\", \"barParts\": [$1]}" \
         > ~/.config/mgem/settings.json; sleep 1
 }
 

@@ -113,7 +113,7 @@ TestCase {
         return Look.settings(JSON.stringify(found)).values;
     }
 
-    readonly property var usual: ["background", "notices", "workspaces", "applet:a", "applet:b", "awake", "vpn",
+    readonly property var usual: ["background", "notices", "windows", "workspaces", "applet:a", "applet:b", "awake", "vpn",
         "layout", "volume", "battery", "clock"]
 
     function test_the_usual_places_of_the_menu_bar() {
@@ -141,7 +141,7 @@ TestCase {
         compare(layout.centre, []);
         compare(layout.hidden, ["battery"]);
         // What is not named comes to the right, before the first there that it usually stands before.
-        compare(layout.right, ["background", "notices", "applet:a", "awake", "vpn", "layout", "clock", "volume"]);
+        compare(layout.right, ["background", "notices", "windows", "applet:a", "awake", "vpn", "layout", "clock", "volume"]);
     }
 
     function test_a_damaged_list_of_the_menu_bar_data() {
@@ -178,7 +178,7 @@ TestCase {
         compare(layout.centre, ["clock"]);
         compare(layout.hidden, ["vpn"], "what was chosen before stays");
         layout = move("volume", "right", "notices");
-        compare(layout.right, ["background", "volume", "notices", "workspaces", "applet:a", "awake", "layout", "battery"]);
+        compare(layout.right, ["background", "volume", "notices", "windows", "workspaces", "applet:a", "awake", "layout", "battery"]);
         layout = move("vpn", "left", "");
         compare([layout.left, layout.hidden], [["vpn"], []]);
         layout = move("applet:a", "hidden", "");

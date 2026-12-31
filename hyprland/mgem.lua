@@ -6,7 +6,8 @@
 --
 -- The global `mgem` has the modes: mgem.set("grid"), mgem.next() and what else is in
 -- modes.lua, mgem.stacks what is in stacks.lua, mgem.sizes what is in sizes.lua,
--- mgem.fullscreen what is in fullscreen.lua, and mgem.pictures what is in pictures.lua. A key of your own can use them.
+-- mgem.fullscreen what is in fullscreen.lua, mgem.pictures what is in pictures.lua, and mgem.switching what is in
+-- switching.lua. A key of your own can use them.
 
 -- mgem-shell keeps the look in this file, made from MGEM's settings. These are the
 -- usual values, for a first start.
@@ -269,6 +270,7 @@ hl.window_rule({ name = "own-front", match = { class = "^mgem-.*" }, focus_on_ac
 -- What mgem-shell shows floats in every mode, as dialogs do, and does not open in the stack in use.
 hl.window_rule({ name = "shell-floats", match = { class = "^mgem-shell$" }, float = true, tag = "+mgem-small", group = "barred" })
 
+local windows = dofile("/usr/share/mgem/hypr/windows.lua")
 mgem = dofile("/usr/share/mgem/hypr/modes.lua")
 mgem.start(state .. "/modes.json", look)
 mgem.fit = fit
@@ -303,6 +305,8 @@ mgem.pictures.start()
 
 mgem.stacks = dofile("/usr/share/mgem/hypr/stacks.lua")
 mgem.stacks.start(look, mgem.follow)
+
+mgem.switching = dofile("/usr/share/mgem/hypr/switching.lua")
 
 -- The keys that were chosen in the Shortcuts window.
 local bound, chosen = pcall(dofile, state .. "/hyprland-keys.lua")
@@ -358,19 +362,13 @@ end
 
 -- A click in a menu of the bar gives the keyboard to the menu, and Hyprland leaves it with nobody when
 -- the menu goes, while it still calls the window used before the active one. The sheet under an open menu
--- goes with it. No window gets the keyboard before the bar has let go of it.
-local function give_back(tries)
-    for _, layer in ipairs(hl.get_layers()) do
-        if layer.namespace == "mgem-bar" and layer.keyboard_interactivity ~= 0 then
-            if tries > 0 then hl.timer(function() give_back(tries - 1) end, { timeout = 10, type = "oneshot" }) end
-            return
-        end
-    end
-    local window = hl.get_active_window()
-    if window and not mgem.desktop_used then hl.dispatch(hl.dsp.focus({ window = window })) end
-end
+-- goes with it.
 hl.on("layer.closed", function(layer)
-    if layer.namespace == "mgem-sheet" then give_back(50) end
+    if layer.namespace ~= "mgem-sheet" then return end
+    windows.when_free(function()
+        local window = hl.get_active_window()
+        if window and not mgem.desktop_used then hl.dispatch(hl.dsp.focus({ window = window })) end
+    end)
 end)
 
 hl.on("hyprland.start", function()

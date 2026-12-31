@@ -811,8 +811,8 @@ program you run.
 ## The parts of the menu bar
 
 "Menu bar", under Appearance in the Control Panel, says where each part of the bar stands: at the left
-after the menus, in the centre, at the right, or nowhere. The parts are the workspaces, the bell for
-notices, the icons of programs in the background, the sign that a VPN is up, the keyboard layout, the
+after the menus, in the centre, at the right, or nowhere. The parts are the workspaces, the list
+of open windows, the bell for notices, the icons of programs in the background, the sign that a VPN is up, the keyboard layout, the
 volume, the battery, the clock, the sign that the computer is kept awake, and each applet, by the name
 of its folder. There is a box for each place, with a picture of the bar above them that follows at
 once. Drag a part to another box or to another place in its own, or choose it and use the buttons under
@@ -826,21 +826,30 @@ installed comes to the right.
 Where there is too little room, such as for a program with many menus on a small screen, the centre
 moves aside and programs in the background go behind their arrow. After that, parts leave the bar until
 it fits: applets, the sign that the computer is kept awake, the keyboard layout, the VPN sign, the bell,
-the volume, the workspaces, the arrow, the progress of a copy and the battery. Then the menu names are
+the volume, the list of windows, the workspaces, the arrow, the progress of a copy and the battery. Then the menu names are
 cut short, and the clock goes only when they cannot be cut enough. All of it comes back when there is
 room.
 
 The setting is `barParts` in `~/.config/mgem/settings.json`, a list in the order of the bar, such as
 `[{"name": "clock", "zone": "centre"}, {"name": "vpn", "zone": "hidden"}]`, with the zones `left`,
-`centre`, `right` and `hidden`. The names are `workspaces`, `notices`, `background`, `vpn`, `layout`,
-`volume`, `battery`, `clock`, `awake` and `applet:` with the name of a folder. A part that is not named
+`centre`, `right` and `hidden`. The names are `workspaces`, `windows`, `notices`, `background`, `vpn`,
+`layout`, `volume`, `battery`, `clock`, `awake` and `applet:` with the name of a folder. A part that is not named
 is at the right. `barHidden` of earlier versions, a text such as `"volume,clock"`, still counts for the
 parts that `barParts` does not name.
+
+## The open windows
+
+The sign with two windows, beside the numbers of the workspaces, says how many windows are open. A click on
+it lists them by workspace, on all screens, with the one that was used last first and a mark at the one in
+use. Choose one, with the mouse or with the arrows and Return, and its workspace is shown, the window comes
+to the front, also of its stack, and has the keyboard. Long titles are cut short, and a window without a
+title has the name of its program. The list stays as it was when it was opened; a window that has closed
+since is grey.
 
 ## Programs in the background
 
 Programs such as Steam, Discord or Nextcloud go on in the background when their window is closed. Their
-icons are in the menu bar, at first left of the workspaces, and all in the colour of the text. At most four are
+icons are in the menu bar, at first left of the bell, and all in the colour of the text. At most four are
 shown, and fewer when the menus of the program in use need the room; the others are behind an arrow. A
 program that says it is not of interest now is there too. A dot means that a program wants attention.
 

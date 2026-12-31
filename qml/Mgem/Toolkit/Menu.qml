@@ -17,6 +17,8 @@ Item {
     /*! Hangs from a menu bar: no line and no round corners at the top. */
     property bool hanging: false
     property real minimumWidth: hanging ? 240 : 160
+    /*! A text that would make the menu wider than this is cut short. */
+    property real maximumWidth: Infinity
     /*! The pixels of the screen the menu is on. */
     property PixelGrid pixels: PixelGrid {}
     property string fontFamily: Theme.fontFamily
@@ -50,7 +52,8 @@ Item {
                 // Its text is bold while it is selected, and the menu is not to change its width then.
                 widest = Math.max(widest, textWidth(item.text, bold)
                     + (item.keys || item.more ? textWidth("  " + (item.more ? ">" : item.keys), metrics) : 0));
-        return pixels.snap(Math.max(minimumWidth, Math.ceil(widest + indent) + 9 + 2 * (padding + edge)));
+        return pixels.snap(Math.min(maximumWidth, Math.max(minimumWidth,
+            Math.ceil(widest + indent) + 9 + 2 * (padding + edge))));
     }
     implicitHeight: view.contentHeight + (hanging ? 1 : 2) * edge
     focus: true
@@ -291,6 +294,9 @@ Item {
                 Label {
                     x: row.item.heading ? 9 : menu.indent
                     y: menu.pixels.snap((parent.height - height) / 2)
+                    width: Math.min(implicitWidth, parent.width - x - 9 - (keys.text ? keys.width + 9 : 0))
+                    elide: Text.ElideRight
+                    clip: true // marks piled on a letter would reach into the other lines
                     visible: !row.item.line
                     text: row.item.text
                     font.bold: row.item.heading || row.lit && row.item.enabled
@@ -300,6 +306,7 @@ Item {
                 }
 
                 Label {
+                    id: keys
                     x: parent.width - width - 9
                     y: menu.pixels.snap((parent.height - height) / 2)
                     visible: !row.item.line

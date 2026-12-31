@@ -390,7 +390,7 @@ function hides(values, part) {
 
 // All parts that there can be, with the applets of these folders, in the order they have when nothing is said.
 function usualParts(applets) {
-    return ["background", "notices", "workspaces", ...applets.map(name => "applet:" + name), "awake", "vpn", "layout",
+    return ["background", "notices", "windows", "workspaces", ...applets.map(name => "applet:" + name), "awake", "vpn", "layout",
         "volume", "battery", "clock"];
 }
 

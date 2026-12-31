@@ -12,8 +12,8 @@ const narrowest = 24;
 
 // The parts that leave the bar where even so there is too little room, the first of them first. The clock leaves only
 // when the menu names cannot be cut short any more, and is not here.
-const givingWay = ["applet:", "awake", "layout", "vpn", "notices", "volume", "workspaces", "background", "doing",
-    "battery"];
+const givingWay = ["applet:", "awake", "layout", "vpn", "notices", "volume", "windows", "workspaces", "background",
+    "doing", "battery"];
 
 function between(one, other) {
     if (one.startsWith("applet:") && other.startsWith("applet:"))

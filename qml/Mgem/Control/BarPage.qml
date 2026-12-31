@@ -25,6 +25,7 @@ Page {
     // MGEM's own parts: what each is called on its chip and among what a search finds, and other words for it.
     readonly property var parts: ({
         workspaces: [qsTr("Workspaces"), qsTr("Workspaces"), qsTr("numbers desktops")],
+        windows: [qsTr("Windows"), qsTr("Windows in the menu bar"), qsTr("list of open windows switch taskbar")],
         notices: [qsTr("Notices"), qsTr("Notices in the menu bar"), qsTr("bell notifications unread")],
         layout: [qsTr("Keyboard layout"), qsTr("Keyboard layout"), qsTr("menu bar")],
         vpn: [qsTr("VPN"), qsTr("VPN in the menu bar"), qsTr("tunnel network")],
@@ -78,6 +79,7 @@ Page {
                 passive: false, attention: false, sign: { drawing: "", picture: "" } }]
             cells: [
                 { id: "notices", text: "", icon: "mgem-bell-unread-symbolic" },
+                { id: "windows", text: "3", icon: "mgem-windows-symbolic" },
                 { id: "awake", text: qsTr("Awake") },
                 { id: "vpn", text: qsTr("VPN") },
                 { id: "layout", text: "SE" },

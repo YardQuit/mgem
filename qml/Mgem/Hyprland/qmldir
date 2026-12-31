@@ -16,8 +16,10 @@ Screens 1.0 Screens.qml
 Settled 1.0 Settled.qml
 StripRules 1.0 StripRules.js
 StripWidths 1.0 StripWidths.qml
+WindowList 1.0 WindowList.qml
 WindowMode 1.0 WindowMode.qml
 ShortcutList 1.0 ShortcutList.qml
 ShortcutRules 1.0 ShortcutRules.js
 Shortcuts 1.0 Shortcuts.qml
+WindowRules 1.0 WindowRules.js
 Workspaces 1.0 Workspaces.qml

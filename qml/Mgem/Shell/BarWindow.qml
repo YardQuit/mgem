@@ -61,7 +61,7 @@ PanelWindow {
     signal closeRequested
 
     readonly property bool menuOpen: !quiet && (bar.open >= 0 || volumePopup.visible || backgroundMenu.visible
-        || noticeMenu.visible)
+        || noticeMenu.visible || windowMenu.visible)
     /*! Whether the pointer is in the bar. */
     readonly property alias hovered: pointer.hovered
     readonly property var program: programs.program
@@ -102,6 +102,7 @@ PanelWindow {
         volumePopup.close();
         backgroundMenu.close();
         noticeMenu.close();
+        windowMenu.close();
         // Nor does one open that a program was asked for.
         activatedAt = 0;
     }
@@ -149,6 +150,7 @@ PanelWindow {
     WlrLayershell.keyboardFocus: menuOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     Workspaces { id: workspaces; screen: win.screen }
+    WindowList { id: windows }
 
     Applets {
         id: applets
@@ -166,12 +168,14 @@ PanelWindow {
         Keys.forwardTo: open >= 0 ? [win.popups[open].keyTarget]
             : volumePopup.visible ? [volumePopup.keyTarget]
             : backgroundMenu.visible ? [backgroundMenu.keyTarget]
-            : noticeMenu.visible ? [noticeMenu.keyTarget] : []
+            : noticeMenu.visible ? [noticeMenu.keyTarget]
+            : windowMenu.visible ? [windowMenu.keyTarget] : []
         pixels: win.pixels
         menus: JSON.parse(win.titles)
         deskWord: win.settings.values.deskWord
         open: win.popups.findIndex(popup => popup.visible)
-        openCell: volumePopup.visible ? "volume" : noticeMenu.visible ? "notices" : ""
+        openCell: volumePopup.visible ? "volume" : noticeMenu.visible ? "notices"
+            : windowMenu.visible ? "windows" : ""
         background: win.background.programs
         openBackground: backgroundMenu.visible ? backgroundMenu.from : null
         zones: Look.barLayout(win.settings.values, applets.found)
@@ -181,6 +185,8 @@ PanelWindow {
             { id: "notices", text: "", icon: !win.notices.serving ? ""
                     : win.notices.unread > 0 ? "mgem-bell-unread-symbolic" : "mgem-bell-symbolic",
                 spoken: win.notices.unread > 0 ? qsTr("Notices, %1 unread").arg(win.notices.unread) : qsTr("Notices") },
+            { id: "windows", text: windows.count, icon: "mgem-windows-symbolic",
+                spoken: qsTr("Windows, %1 open").arg(windows.count) },
             { id: "awake", text: win.awake ? qsTr("Awake") : "" },
             { id: "vpn", text: win.status.vpn },
             { id: "layout", text: win.layouts.text },
@@ -202,6 +208,10 @@ PanelWindow {
             }
             if (id === "notices") {
                 win.hang(noticeMenu.visible, () => noticeMenu.openMenu(item));
+                return;
+            }
+            if (id === "windows") {
+                win.hang(windowMenu.visible, () => windowMenu.openMenu(item));
                 return;
             }
             win.closeRequested();
@@ -253,6 +263,13 @@ PanelWindow {
         id: noticeMenu
         keeper: win.notices
         settings: win.settings
+    }
+
+    WindowMenu {
+        id: windowMenu
+        windows: windows
+        quiet: win.quiet
+        maximumWidth: Math.min(win.screen.width - 40, Theme.barFontSize * 40)
     }
 
     component BarMenu: MenuPopup {

@@ -72,6 +72,25 @@ Item {
             compare(outline.y, 0, "under a dark bar the menu has its own");
         }
 
+        function test_widest() {
+            const long = own.createObject(menu, { text: "A name that is far too long for any menu", keys: "Enter", more: false });
+            const items = Array.from(menu.items), wide = menu.implicitWidth;
+            menu.items = [items[0], long];
+            verify(menu.implicitWidth > 260);
+            menu.maximumWidth = 260;
+            compare(menu.implicitWidth, 260);
+            waitForPolish(menu.Window.window);
+            const row = findChild(menu, "row1"), labels = Array.from(row.children).filter(item => item.text !== undefined);
+            const name = labels.find(label => label.text === long.text), keys = labels.find(label => label.text === "Enter");
+            verify(name.truncated, "a long name is cut short");
+            verify(name.x + name.width < keys.x, "and leaves room for the keys");
+            verify(!Array.from(findChild(menu, "row0").children).some(item => item.truncated === true));
+            menu.items = items;
+            menu.maximumWidth = Infinity;
+            compare(menu.implicitWidth, wide);
+            long.destroy();
+        }
+
         function test_width_follows_the_font() {
             const before = menu.width;
             Theme.fontSize = 20;
