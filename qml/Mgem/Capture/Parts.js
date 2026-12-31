@@ -25,10 +25,13 @@ function between(from, to, ratio, size) {
  * nothing of it is on the screen.
  */
 function ofWindow(window, framed, ratio, size) {
-    const [x, y, width, height] = window.place, around = framed ? window.around : [0, 0, 0, 0];
+    const [x, y, width, height] = window.place, [left, above, right, below] = framed ? window.around : [0, 0, 0, 0];
     const pixels = value => Math.round(value * ratio);
-    return within(pixels(x) - pixels(around[0]), pixels(y - around[1]), pixels(x + width) + pixels(around[2]),
-        pixels(y + height + around[3]), size);
+    // As they are drawn: the window and its frame as one box in whole pixels, and Hyprland's line in whole pixels around
+    // that. The frame has nothing at the sides, so what is there is the line, which is as wide on all four.
+    const line = pixels(left);
+    return within(pixels(x) - line, pixels(y - above + left) - line, pixels(x + width) + pixels(right),
+        pixels(y + height + below - right) + pixels(right), size);
 }
 
 /** Returns the window in front at a place on a screen, or null. Those that can be seen are listed from the front. */
@@ -47,12 +50,13 @@ function middle(size) {
 
 /** Returns a part moved by so many pixels, as far as it stays on the screen. */
 function moved(part, across, down, size) {
-    return [limited(part[0] + across, 0, size[0] - part[2]), limited(part[1] + down, 0, size[1] - part[3]), part[2], part[3]];
+    return [limited(part[0] + across, 0, size[0] - part[2]), limited(part[1] + down, 0, size[1] - part[3]),
+        part[2], part[3]];
 }
 
 /**
- * Returns what a key makes of a part, or of null for none yet: the arrows move it by ten pixels, with Shift they move its
- * lower right corner, and with Ctrl it is one pixel. It is undefined for any other key.
+ * Returns what a key makes of a part, or of null for none yet: the arrows move it by ten pixels, with Shift they move
+ * its lower right corner, and with Ctrl it is one pixel. It is undefined for any other key.
  */
 function pressed(part, key, held, size) {
     const way = { [Qt.Key_Left]: [-1, 0], [Qt.Key_Right]: [1, 0], [Qt.Key_Up]: [0, -1], [Qt.Key_Down]: [0, 1] }[key];
@@ -64,5 +68,6 @@ function pressed(part, key, held, size) {
 
 /** Returns a part with its lower right corner moved so, as far as that is on the screen. */
 function sized(part, across, down, size) {
-    return [part[0], part[1], limited(part[2] + across, 1, size[0] - part[0]), limited(part[3] + down, 1, size[1] - part[1])];
+    return [part[0], part[1], limited(part[2] + across, 1, size[0] - part[0]),
+        limited(part[3] + down, 1, size[1] - part[1])];
 }
