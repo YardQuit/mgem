@@ -1236,15 +1236,34 @@ are made at once, after an administrator's password.
   with a password. Everyone else can be let in with keys only, once your account has a key. It
   also lists the keys that may log in to your account. Add a key by pasting the line of the other computer's `.pub` file. Search
   finds a key by its name, kind or fingerprint; Ctrl+F goes there.
-- `mgem-users` makes and removes accounts, changes full names and passwords and says who is an
-  administrator.
-  For a new account it asks for the full name, the username, the password, whether it is an
-  administrator, and other groups.
-  The files of a removed account stay. It needs `accountsservice`.
-  The list says which accounts have no full name; some login screens, MGEM's among them, list only
-  those that have one. A full name has no colon and no comma. As Fedora sets it up, anyone changes
-  the full name of their own account without a password, and that of another account takes an
-  administrator's password.
+- `mgem-users` makes and removes accounts. For a new one it asks for the full name, the username, the
+  password, whether it is an administrator, and other groups. Open shows the page of an account, with
+  what is known of it and what can be changed. It needs `accountsservice`.
+
+What is on the page of an account:
+
+- The full name has no colon and no comma. MGEM's login screen, and some others, list only accounts
+  that have one, and the list says which do not.
+- The picture is the first letters of the name, one of twelve drawings, or a square of a picture of
+  your own, which the arrow keys or the mouse move and + and - size. Everyone on the computer can see
+  it, also on the lock screen and the login screen. A new, small picture is made of the square, so
+  nothing else of the file goes along, such as where it was taken. Letters and drawings have the
+  colours of whoever sees them. A login screen of another kind shows a drawing in the colours that you
+  had when you chose it.
+- The groups say what each gives. A key stands before those that are as good as being an
+  administrator. Groups that are not shown stay as they are.
+- The shell is one of those in `/etc/shells`.
+- Your own password is changed with the present one, by the system's `passwd`, and needs no
+  administrator. The window says why a new one is refused.
+- An account that is locked cannot log in with its password. Keys for SSH still work, and what is
+  running goes on.
+- The username, the number and the home folder are shown but cannot be changed: files and settings go
+  by them.
+
+As Fedora sets it up, anyone changes their own full name and picture without a password, and the rest
+takes an administrator's. Groups and shells count from the next login. Your own account cannot be
+removed or locked here, and neither can the last administrator who can log in. The files of an account
+that is removed stay.
 
 ## Your keys
 
@@ -1354,7 +1373,7 @@ outside GNOME, so the session sets `PINENTRY_BINARY` to the other, unless you ha
 
 Super+Escape, the Desk menu, `mgem-lock` and `loginctl lock-session` lock the screen. It is
 also locked before the computer sleeps and after 15 minutes without use; Power in the
-Control Panel changes both. Your password opens it, checked by the system through `/etc/pam.d/mgem-lock`.
+Control Panel changes both. It shows your name and your picture from Users. Your password opens it, checked by the system through `/etc/pam.d/mgem-lock`.
 
 When it locks by itself the screen is black until the lock screen is there, also if you are back
 before that. If the lock fails it stays black, says so and tries again. It says too how to get in
@@ -1376,9 +1395,9 @@ mgem-greeter on` puts it in the place of the one you have, from the next start o
 and `sudo mgem-greeter off` goes back, or to another that is installed when the earlier one cannot
 be switched on. `mgem-greeter` alone tells which one is in use.
 
-It lists people by their full names, which are in Users. Someone without a full name, or whose full
+It lists people by their full names and their pictures, which are in Users. Someone without a full name, or whose full
 name is a single word that looks like a login name on this computer, is not in the list: choose
-"Someone else..." and type the username. Someone whose shell is not in `/etc/shells` cannot log
+"Someone else..." and type the username, for which no picture is shown. Someone whose shell is not in `/etc/shells` cannot log
 in here; `mgem-greeter on` names them and the line to add. Login names are never shown. Escape or
 the arrow beside the name goes back to the list. Below are the desktops that are installed for
 Wayland, and Suspend, Restart and Shut down.
