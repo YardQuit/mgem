@@ -22,7 +22,8 @@ Instantiator {
     }
 
     model: lines.length
-    onObjectAdded: collect()
+    // Once for all of them: the menu makes its rows anew each time.
+    onObjectAdded: Qt.callLater(collect)
     onObjectRemoved: Qt.callLater(collect)
 
     delegate: MenuItem {
