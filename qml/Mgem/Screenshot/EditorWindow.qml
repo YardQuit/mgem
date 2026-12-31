@@ -2,7 +2,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Mgem.Capture
 import Mgem.Files
 import Mgem.Menus
@@ -12,8 +11,8 @@ import "Marks.js" as Marks
 
 /*!
     A window that cuts a picture, draws and writes on it, and covers up what is not to be seen. What is saved are the
-    pixels as they are shown, so nothing is left of what was under them. A picture of the screen is replaced by that; any
-    other stays as it is, and the new one goes to the pictures of the screen.
+    pixels as they are shown, so nothing is left of what was under them. A picture of the screen is replaced by that;
+    any other stays as it is, and the new one goes to the pictures of the screen.
 */
 FrameWindow {
     id: win
@@ -47,9 +46,9 @@ FrameWindow {
     readonly property int penWidth: Math.round([2, 4, 8][breadth - 1] * devicePixelRatio)
     readonly property int textSize: Math.round([14, 22, 36][breadth - 1] * devicePixelRatio)
 
-    // The longest side that a graphics card takes for sure, and the points that the reader hands on. A larger picture
-    // would come smaller than it is, and be saved so.
-    readonly property int mostSide: 16384
+    // Most graphics cards take 16384 pixels to a side, and what is saved is drawn on up to 120 units more than it has.
+    // The points are what the reader hands on. A larger picture would come smaller than it is.
+    readonly property int mostSide: 16000
     readonly property int mostPoints: 60000000
     readonly property var want: ({ uri: picture, width: mostSide, height: mostSide })
     readonly property var result: reader.result(want)
@@ -112,7 +111,8 @@ FrameWindow {
     }
 
     function press(key: int, held: int): bool {
-        const next = ["cut", "cover"].includes(tool) ? Parts.pressed(shifted(part, -1), key, held, [left[2], left[3]]) : undefined;
+        const next = ["cut", "cover"].includes(tool)
+            ? Parts.pressed(shifted(part, -1), key, held, [left[2], left[3]]) : undefined;
         if (next)
             part = shifted(next, 1);
         else if ((key === Qt.Key_Return || key === Qt.Key_Enter) && part)
@@ -138,21 +138,15 @@ FrameWindow {
     /*! Saves the picture, and copies it. */
     function save() {
         writing.end();
-        if (!ready || saving.active || keeping.running)
+        if (!ready || saver.busy)
             return;
         notice = qsTr("Saving...");
-        saving.active = true;
-    }
-
-    function fail(text: string) {
-        saving.active = false;
-        leaving = false;
-        notice = text;
+        saver.save();
     }
 
     function leave() {
         writing.end();
-        if (keeping.running || saving.active)
+        if (saver.busy)
             leaving = true;
         else if (changed)
             asking.visible = true;
@@ -162,6 +156,10 @@ FrameWindow {
 
     function enlarge(to: real) {
         zoom = to === 0 ? 0 : Math.max(Math.min(0.05, fitting), Math.min(16, to));
+    }
+
+    function closer(times: real) {
+        enlarge(enlarged * devicePixelRatio * times);
     }
 
     /*! The menus of the program, a list of AppMenu. */
@@ -263,7 +261,7 @@ FrameWindow {
         Button {
             objectName: "save"
             text: qsTr("Save")
-            enabled: win.ready && win.changed && !saving.active && !keeping.running
+            enabled: win.ready && win.changed && !saver.busy
             pixels: win.pixels
             onClicked: win.save()
         }
@@ -292,7 +290,7 @@ FrameWindow {
         WheelHandler {
             onWheel: event => {
                 if (event.modifiers & Qt.ControlModifier) {
-                    win.enlarge(win.enlarged * win.devicePixelRatio * Math.pow(1.25, event.angleDelta.y / 120));
+                    win.closer(Math.pow(1.25, event.angleDelta.y / 120));
                     return;
                 }
                 const by = (delta, angle) => delta || angle / 2;
@@ -363,7 +361,8 @@ FrameWindow {
                         place = null;
                         clear();
                         if (where && written.trim() !== "")
-                            win.add({ kind: "text", place: where, text: written, colour: win.colour, size: win.textSize });
+                            win.add({ kind: "text", place: where, text: written, colour: win.colour,
+                                size: win.textSize });
                         canvas.forceActiveFocus();
                     }
 
@@ -395,7 +394,8 @@ FrameWindow {
                     if (win.tool !== "cut" || !win.part)
                         return [];
                     const [x, y, width, height] = win.shifted(win.part, -1).map(value => value * win.enlarged);
-                    return [[0, 0, canvas.width, y], [0, y, x, height], [x + width, y, canvas.width - x - width, height],
+                    return [[0, 0, canvas.width, y], [0, y, x, height],
+                        [x + width, y, canvas.width - x - width, height],
                         [0, y + height, canvas.width, canvas.height - y - height]];
                 }
                 Rectangle {
@@ -415,7 +415,8 @@ FrameWindow {
                 preventStealing: true
 
                 function at(event: var): var {
-                    return win.inPicture([Math.max(0, Math.min(width, event.x)), Math.max(0, Math.min(height, event.y))]);
+                    return win.inPicture([Math.max(0, Math.min(width, event.x)),
+                        Math.max(0, Math.min(height, event.y))]);
                 }
 
                 onPressed: event => {
@@ -446,7 +447,8 @@ FrameWindow {
                     if (win.tool !== "arrow")
                         win.settle();
                     // A click is no arrow.
-                    else if (pull && Math.hypot(pull.to[0] - pull.from[0], pull.to[1] - pull.from[1]) * win.enlarged > 4)
+                    else if (pull && Math.hypot(pull.to[0] - pull.from[0],
+                            pull.to[1] - pull.from[1]) * win.enlarged > 4)
                         win.add(win.line(Marks.arrow(pull.from, pull.to, win.penWidth)));
                 }
                 onCanceled: {
@@ -474,73 +476,26 @@ FrameWindow {
         wrapMode: Text.Wrap
     }
 
-    // The picture with one of its pixels to one of the screen, unseen, for as long as it takes to save it.
-    Loader {
-        id: saving
-        active: false
-        opacity: 0
-
-        sourceComponent: Item {
-            id: stage
-            readonly property var marks: win.history.done
-            readonly property var part: win.left
-            // Hyprland's scales are parts of 120, so that this many units are a whole number of pixels.
-            function room(pixels: int): int {
-                return Math.ceil(pixels / win.devicePixelRatio / 120) * 120;
-            }
-
-            width: room(win.size[0])
-            height: room(win.size[1])
-
-            MarkedPicture {
-                source: shown.source
-                size: win.size
-                marks: stage.marks
-                enlarged: 1 / win.devicePixelRatio
-                onReadyChanged: if (ready) stage.take()
-                Component.onCompleted: if (ready) stage.take()
-            }
-
-            function take() {
-                const file = win.work + "/pixels.ppm";
-                const begun = grabToImage(result => {
-                    if (result.saveToFile(file))
-                        keeping.keep(file, stage.part, stage.marks);
-                    else
-                        win.fail(qsTr("The picture could not be written."));
-                }, Qt.size(width, height));
-                if (!begun)
-                    win.fail(qsTr("The picture could not be written."));
-            }
-        }
-    }
-
-    Process {
-        id: keeping
-        property var marks: []
-        readonly property bool own: Listing.pathOf(win.picture).startsWith(win.folder + "/")
-
-        function keep(file: string, part: var, now: var) {
-            marks = now;
-            command = ["/usr/bin/sh", "-c", 'pixels="$1"; shift; exec < "$pixels" && rm -f "$pixels" && exec "$@"', "sh", file,
-                "/usr/libexec/mgem-keep-picture", own ? "over" : "new", part.join(","), own ? Listing.pathOf(win.picture) : win.folder];
-            running = true;
-        }
-
-        stdout: StdioCollector { id: where }
-        stderr: StdioCollector { id: problem }
-        onExited: code => {
-            saving.active = false;
-            const told = problem.text.trim().split("\n")[0];
-            if (code) {
-                win.fail(qsTr("Not saved: %1").arg(told));
-                return;
-            }
+    PictureSaver {
+        id: saver
+        picture: win.picture
+        folder: win.folder
+        work: win.work
+        source: shown.source
+        size: win.size
+        marks: win.history.done
+        ratio: win.devicePixelRatio
+        onSaved: (marks, words, well) => {
             win.saved = marks;
-            win.notice = told ? qsTr("Saved. %1").arg(told)
-                : own ? qsTr("Saved and copied") : qsTr("Saved as %1 and copied").arg(Listing.nameOf(where.text.trim()));
-            if (win.leaving)
+            win.notice = words;
+            // Otherwise the person has to read that first.
+            if (win.leaving && well)
                 win.finished();
+            win.leaving = false;
+        }
+        onFailed: words => {
+            win.leaving = false;
+            win.notice = words;
         }
     }
 
@@ -563,8 +518,8 @@ FrameWindow {
     Letter { sequence: "A"; onActivated: win.use("arrow") }
     Letter { sequence: "T"; onActivated: win.use("text") }
     Letter { sequence: "U"; onActivated: win.use("cover") }
-    Letter { sequences: ["+", "=", "Ctrl++"]; onActivated: win.enlarge(win.enlarged * win.devicePixelRatio * 1.25) }
-    Letter { sequences: ["-", "Ctrl+-"]; onActivated: win.enlarge(win.enlarged * win.devicePixelRatio * 0.8) }
+    Letter { sequences: ["+", "=", "Ctrl++"]; onActivated: win.closer(1.25) }
+    Letter { sequences: ["-", "Ctrl+-"]; onActivated: win.closer(0.8) }
     Letter { sequences: ["0", "Ctrl+0"]; onActivated: win.enlarge(0) }
     Letter { sequence: "1"; onActivated: win.enlarge(1) }
     Letter { sequences: [StandardKey.Undo]; onActivated: win.undo() }
@@ -605,8 +560,8 @@ FrameWindow {
         id: viewMenu
         title: qsTr("View")
         role: "view"
-        MenuItem { text: qsTr("Zoom in"); keys: "+"; onTriggered: win.enlarge(win.enlarged * win.devicePixelRatio * 1.25) }
-        MenuItem { text: qsTr("Zoom out"); keys: "-"; onTriggered: win.enlarge(win.enlarged * win.devicePixelRatio * 0.8) }
+        MenuItem { text: qsTr("Zoom in"); keys: "+"; onTriggered: win.closer(1.25) }
+        MenuItem { text: qsTr("Zoom out"); keys: "-"; onTriggered: win.closer(0.8) }
         MenuItem { text: qsTr("Fit the window"); keys: "0"; checked: win.zoom === 0; onTriggered: win.enlarge(0) }
         MenuItem { text: qsTr("Its own size"); keys: "1"; checked: win.zoom === 1; onTriggered: win.enlarge(1) }
     }

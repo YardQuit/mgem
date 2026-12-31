@@ -29,8 +29,9 @@ func parsePart(text string) (image.Rectangle, error) {
 	return image.Rect(left, top, left+width, top+height), nil
 }
 
-// readPart returns a part of the picture that a binary PPM has, as Qt writes one.
-func readPart(in io.Reader, part image.Rectangle) (*image.RGBA, error) {
+// readPart returns a part of the picture that a binary PPM has, as Qt writes one. It has to have the
+// size: where a graphics card cannot draw one as large as it was to be, Qt makes it smaller and says nothing.
+func readPart(in io.Reader, size image.Point, part image.Rectangle) (*image.RGBA, error) {
 	reader := bufio.NewReaderSize(in, 1<<16)
 	var width, height, most int
 	if n, _ := fmt.Fscanf(reader, "P6\n%d %d\n%d\n", &width, &height, &most); n != 3 || most != 255 {
@@ -38,6 +39,9 @@ func readPart(in io.Reader, part image.Rectangle) (*image.RGBA, error) {
 	}
 	if width < 1 || height < 1 || width > mostSide || height > mostSide || width*height > mostPixels {
 		return nil, fmt.Errorf("%d x %d is no size for a picture", width, height)
+	}
+	if size != image.Pt(width, height) {
+		return nil, fmt.Errorf("the picture came out as %d x %d and not as %d x %d", width, height, size.X, size.Y)
 	}
 	if !part.In(image.Rect(0, 0, width, height)) {
 		return nil, fmt.Errorf("%v is not all in %d x %d", part, width, height)

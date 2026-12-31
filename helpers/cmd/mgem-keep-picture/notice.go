@@ -3,7 +3,11 @@
 package main
 
 import (
+	"fmt"
+	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"mgem/helpers/internal/dbus"
@@ -33,10 +37,16 @@ func tell(title, text string, opens bool) (bool, error) {
 	if opens {
 		actions = []string{"default", "Open"}
 	}
-	reply, err := bus.Request(&dbus.Message{Destination: owner, Path: noticesPath, Interface: noticesName, Member: "Notify",
-		Body: []any{"Screenshot", uint32(0), "mgem-screenshot", title, text, actions,
+	reply, err := bus.Request(&dbus.Message{Destination: owner, Path: noticesPath, Interface: noticesName,
+		Member: "Notify", Body: []any{"Screenshot", uint32(0), "mgem-screenshot", title, text, actions,
 			dbus.Dict{"desktop-entry": "mgem-screenshot"}, int32(-1)}})
 	if err != nil || reply.Signature != "u" || len(actions) == 0 {
+		return false, err
+	}
+	// It would be another program in memory for each picture.
+	newer := make(chan os.Signal, 1)
+	signal.Notify(newer, syscall.SIGTERM)
+	if err := takeOver(); err != nil {
 		return false, err
 	}
 	clicked := make(chan bool, 1)
@@ -44,9 +54,36 @@ func tell(title, text string, opens bool) (bool, error) {
 	select {
 	case found := <-clicked:
 		return found, nil
+	case <-newer:
+		return false, nil
 	case <-time.After(waits):
 		return false, nil
 	}
+}
+
+// takeOver ends the one of these programs that still waits for a click, and notes that this one does now.
+func takeOver() error {
+	path := filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "mgem-keep-picture.waits")
+	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, private)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
+		return err
+	}
+	var other int
+	fmt.Fscan(file, &other)
+	// Its number can belong to another program by now.
+	mine, _ := os.Readlink("/proc/self/exe")
+	if its, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", other)); err == nil && its == mine && other != os.Getpid() {
+		syscall.Kill(other, syscall.SIGTERM)
+	}
+	if err := file.Truncate(0); err != nil {
+		return err
+	}
+	_, err = file.WriteAt(fmt.Appendln(nil, os.Getpid()), 0)
+	return err
 }
 
 // reader is what wasClicked needs of a dbus.Conn.

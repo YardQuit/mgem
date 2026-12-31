@@ -3,20 +3,24 @@
 // Command mgem-keep-picture keeps a picture of the screen: it cuts it out of what the window
 // has written, saves it as a PNG that only the person can read, and copies it.
 //
-//	mgem-keep-picture [--tell] new PART FOLDER   a new file in the folder, named after the time
-//	mgem-keep-picture over PART FILE             in the place of a file
-//	mgem-keep-picture say TITLE TEXT             a notice of its own
+//	mgem-keep-picture [--tell] new SIZE PART FOLDER   a new file in the folder, named after the time
+//	mgem-keep-picture over SIZE PART FOLDER FILE      the same, but in the place of a file of the folder
+//	mgem-keep-picture say TITLE TEXT                  a notice of its own
 //
-// The pixels are read from the standard input, as a binary PPM. PART is what is kept of them,
-// "left,top,width,height" in pixels. The path of the file is printed. With --tell a notice says
-// what came of it, and mgem-screenshot opens the picture when that is clicked; the program waits
-// for that.
+// The pixels are read from the standard input, as a binary PPM. SIZE is what there has to be of
+// them, "width,height", and PART what is kept, "left,top,width,height". The path of the file is
+// printed. With --tell a notice says what came of it, and mgem-screenshot opens the picture when
+// that is clicked; the program waits for that, until there is a newer picture.
+//
+// With "over", FILE is replaced only when it truly lies in FOLDER, wherever links lead. Any other
+// file stays, and the picture is a new one in the folder.
 //
 // It ends with 1 when the picture could not be saved. It is copied all the same where that can be
 // done, and the reason is on standard error.
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -40,11 +44,14 @@ func main() {
 	if tells {
 		arguments = arguments[1:]
 	}
-	if len(arguments) != 3 || arguments[0] != "new" && arguments[0] != "over" {
-		fmt.Fprintln(os.Stderr, "mgem-keep-picture [--tell] new PART FOLDER, or over PART FILE, or say TITLE TEXT")
+	if len(arguments) == 4 && arguments[0] == "new" {
+		arguments = append(arguments, "")
+	} else if len(arguments) != 5 || arguments[0] != "over" || arguments[4] == "" {
+		fmt.Fprintln(os.Stderr, "mgem-keep-picture [--tell] new SIZE PART FOLDER, or over SIZE PART FOLDER FILE,",
+			"or say TITLE TEXT")
 		os.Exit(2)
 	}
-	kept := keep(arguments[0], os.Stdin, arguments[1], arguments[2])
+	kept := keep(os.Stdin, arguments[1], arguments[2], arguments[3], arguments[4])
 	if kept.path != "" {
 		fmt.Println(kept.path)
 	}
@@ -77,9 +84,10 @@ type outcome struct {
 	unsaved, uncopied error
 }
 
-// keep does all but telling the person.
-func keep(way string, pixels io.Reader, part, target string) outcome {
-	picture, err := cut(pixels, part)
+// keep does all but telling the person. The picture takes the place of the one that is named, or is a
+// new one when that is empty.
+func keep(pixels io.Reader, size, part, folder, old string) outcome {
+	picture, err := cut(pixels, size, part)
 	if err != nil {
 		return outcome{unsaved: err, uncopied: err}
 	}
@@ -87,12 +95,15 @@ func keep(way string, pixels io.Reader, part, target string) outcome {
 	// The disk can take longer than the person who pastes.
 	go func() { copied <- copyPicture(picture) }()
 	var kept outcome
-	if way == "new" {
-		kept.path, kept.unsaved = saveNew(target, picture, time.Now())
+	if old == "" {
+		kept.path, kept.unsaved = saveNew(folder, picture, time.Now())
 	} else {
-		kept.path, kept.unsaved = saveOver(target, picture)
+		kept.path, kept.unsaved = saveOver(folder, old, picture, time.Now())
 	}
-	kept.uncopied = <-copied
+	if kept.uncopied = <-copied; kept.uncopied != nil && old != "" {
+		// What is copied is most likely the picture as it was, with all that is covered now.
+		kept.uncopied = emptyClipboard()
+	}
 	return kept
 }
 
@@ -126,6 +137,16 @@ func copyPicture(picture []byte) error {
 	return nil
 }
 
+// emptyClipboard makes the clipboard forget what it has, and returns what is to be said of it.
+func emptyClipboard() error {
+	limited, cancel := context.WithTimeout(context.Background(), patience)
+	defer cancel()
+	if exec.CommandContext(limited, "wl-copy", "--clear").Run() != nil {
+		return errors.New("It could not be copied, and the clipboard may still have the picture as it was.")
+	}
+	return errors.New("It could not be copied, and the clipboard is empty now.")
+}
+
 // show becomes the window with the picture.
 func show(path string) {
 	program, err := exec.LookPath("mgem-screenshot")
@@ -135,13 +156,17 @@ func show(path string) {
 	fmt.Fprintln(os.Stderr, "the window does not open:", err)
 }
 
-// cut reads the pixels and returns the part of them as a PNG.
-func cut(pixels io.Reader, part string) ([]byte, error) {
+// cut reads the pixels, of which there are to be as many as size says, and returns a part of them as a PNG.
+func cut(pixels io.Reader, size, part string) ([]byte, error) {
+	whole, err := parsePart("0,0," + size)
+	if err != nil {
+		return nil, err
+	}
 	area, err := parsePart(part)
 	if err != nil {
 		return nil, err
 	}
-	picture, err := readPart(pixels, area)
+	picture, err := readPart(pixels, whole.Size(), area)
 	if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
 		return nil, errors.New("the pixels end too early")
 	}

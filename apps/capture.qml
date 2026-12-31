@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Lets the screens stand still while something is chosen on them, and ends with that. bin/mgem-screenshot starts it,
 // with in MGEM_CAPTURE what is wanted: "part", "window", "screen" or "colour". What came of it is in files in the folder
-// MGEM_WORK: "pixels.ppm" has the whole screen, and "part" on a line each which part of it is wanted and the folder
-// for that. A colour is in "colour": as #rrggbb, and on the next line in the form that is copied. With MGEM_KEEP
+// MGEM_WORK: "pixels.ppm" has the whole screen, and "part" on a line each its size, which part of it is wanted and the
+// folder for that. A colour is in "colour": as #rrggbb, and on the next line in the form that is copied. With MGEM_KEEP
 // it is kept too. "problem" says why there is none, or why the colour could not be kept. When it was left, there is
 // nothing.
 import QtQuick
@@ -63,7 +63,7 @@ ShellRoot {
                 fail(qsTr("The pixels of the screen could not be read."));
                 return;
             }
-            chosen.setText(part.join(",") + "\n" + CaptureFolder.path + "\n");
+            chosen.setText([screen.size.join(","), part.join(","), CaptureFolder.path].join("\n") + "\n");
             Qt.quit();
         });
     }

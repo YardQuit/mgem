@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/png"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -40,13 +41,14 @@ func withClipboard(t *testing.T, script string) string {
 func TestAPartKeepsItsVeryPixels(t *testing.T) {
 	clipboard := withClipboard(t, `echo "$@" > asked; cat > pasted`)
 	folder := filepath.Join(t.TempDir(), "Pictures", "Screenshots")
-	kept := keep("new", bytes.NewReader(ppm(200, 100)), "33,5,121,95", folder)
+	kept := keep(bytes.NewReader(ppm(200, 100)), "200,100", "33,5,121,95", folder, "")
 	if kept.unsaved != nil || kept.uncopied != nil {
 		t.Fatal(kept)
 	}
 	data, _ := os.ReadFile(kept.path)
 	pasted, _ := os.ReadFile(filepath.Join(clipboard, "pasted"))
-	if asked, _ := os.ReadFile(filepath.Join(clipboard, "asked")); string(asked) != "--type image/png\n" || !bytes.Equal(data, pasted) {
+	asked, _ := os.ReadFile(filepath.Join(clipboard, "asked"))
+	if string(asked) != "--type image/png\n" || !bytes.Equal(data, pasted) {
 		t.Errorf("copied with %q, %d bytes for %d", asked, len(pasted), len(data))
 	}
 	picture, err := png.Decode(bytes.NewReader(data))
@@ -81,24 +83,35 @@ func TestAPartKeepsItsVeryPixels(t *testing.T) {
 
 func TestWhatIsNoPicture(t *testing.T) {
 	good := string(ppm(20, 10))
-	for name, one := range map[string]struct{ data, part string }{
-		"empty":              {"", "0,0,1,1"},
-		"another kind":       {"P5" + good[2:], "0,0,1,1"},
-		"16 bits":            {strings.Replace(good, "255", "65535", 1), "0,0,1,1"},
-		"too short":          {good[:len(good)-1], "0,0,20,10"},
-		"no size":            {"P6\n0 10\n255\n", "0,0,1,1"},
-		"less than none":     {"P6\n-20 -10\n255\n", "0,0,1,1"},
-		"a size without it":  {"P6\n30000 8000\n255\nabc", "0,0,30000,8000"},
-		"too large":          {"P6\n32768 32768\n255\n", "0,0,1,1"},
-		"beyond the numbers": {"P6\n99999999999999999999 1\n255\n", "0,0,1,1"},
-		"a part outside":     {good, "10,0,11,10"},
-		"a part of nothing":  {good, "1,1,0,5"},
-		"a part before it":   {good, "-1,0,5,5"},
-		"more in the part":   {good, "0,0,5,5,5"},
-		"words in the part":  {good, "0,0,5,5 x"},
-		"no part":            {good, ""},
+	for name, one := range map[string]struct{ data, part, size string }{
+		"smaller than it was to be": {strings.Replace(good, "20 10", "20 9", 1), "0,0,5,5", "20,10"},
+		"larger":                    {good, "0,0,5,5", "20,9"},
+		"no word on the size":       {good, "0,0,5,5", " "},
+		"more words on the size":    {good, "0,0,5,5", "20,10,1"},
+
+		"empty":              {"", "0,0,1,1", ""},
+		"another kind":       {"P5" + good[2:], "0,0,1,1", ""},
+		"16 bits":            {strings.Replace(good, "255", "65535", 1), "0,0,1,1", ""},
+		"too short":          {good[:len(good)-1], "0,0,20,10", ""},
+		"no size":            {"P6\n0 10\n255\n", "0,0,1,1", ""},
+		"less than none":     {"P6\n-20 -10\n255\n", "0,0,1,1", ""},
+		"a size without it":  {"P6\n30000 8000\n255\nabc", "0,0,30000,8000", ""},
+		"too large":          {"P6\n32768 32768\n255\n", "0,0,1,1", ""},
+		"beyond the numbers": {"P6\n99999999999999999999 1\n255\n", "0,0,1,1", ""},
+		"a part outside":     {good, "10,0,11,10", ""},
+		"a part of nothing":  {good, "1,1,0,5", ""},
+		"a part before it":   {good, "-1,0,5,5", ""},
+		"more in the part":   {good, "0,0,5,5,5", ""},
+		"words in the part":  {good, "0,0,5,5 x", ""},
+		"no part":            {good, "", ""},
 	} {
-		if picture, err := cut(strings.NewReader(one.data), one.part); err == nil {
+		if one.size == "" {
+			// What the picture says itself.
+			var width, height int
+			fmt.Sscanf(one.data, "P6 %d %d", &width, &height)
+			one.size = fmt.Sprintf("%d,%d", width, height)
+		}
+		if picture, err := cut(strings.NewReader(one.data), one.size, one.part); err == nil {
 			t.Errorf("%s: a picture of %d bytes", name, len(picture))
 		}
 	}
@@ -149,11 +162,13 @@ func TestFoldersThatDoNotWork(t *testing.T) {
 	os.Symlink(place("nowhere"), place("dangling"))
 	os.WriteFile(place("file"), nil, 0o600)
 	os.Mkdir(place("closed"), 0o500)
-	if path, err := saveNew(place("link"), []byte("x"), time.Now()); err != nil || !strings.HasPrefix(path, place("link")) {
+	path, err := saveNew(place("link"), []byte("x"), time.Now())
+	if err != nil || !strings.HasPrefix(path, place("link")) {
 		t.Error("a link to a folder:", path, err)
 	}
-	for name, want := range map[string]string{"dangling": "is no folder", "file": "is no folder", "file/in": "is no folder",
-		"closed": "cannot be written to", "closed/in": "cannot be written to"} {
+	for name, want := range map[string]string{"dangling": "is no folder", "file": "is no folder",
+		"file/in": "is no folder",
+		"closed":  "cannot be written to", "closed/in": "cannot be written to"} {
 		if os.Getuid() == 0 && strings.HasPrefix(name, "closed") {
 			continue
 		}
@@ -181,14 +196,15 @@ func TestAFullDiskLeavesNothing(t *testing.T) {
 	if _, err := saveNew(folder, make([]byte, 5000), time.Now()); err == nil {
 		t.Error("no error")
 	}
-	if _, err := saveOver(old, make([]byte, 5000)); err == nil {
+	if _, err := saveOver(folder, old, make([]byte, 5000), time.Now()); err == nil {
 		t.Error("no error")
 	}
 	entries, _ := os.ReadDir(folder)
 	if data, _ := os.ReadFile(old); string(data) != "old" || len(entries) != 1 {
 		t.Errorf("%q, and %v", data, entries)
 	}
-	if err := reason("/x", &os.PathError{Op: "write", Path: "/x", Err: syscall.ENOSPC}); !strings.Contains(err.Error(), "no room left") {
+	full := &os.PathError{Op: "write", Path: "/x", Err: syscall.ENOSPC}
+	if err := reason("/x", full); !strings.Contains(err.Error(), "no room left") {
 		t.Error(err)
 	}
 }
@@ -198,7 +214,7 @@ func TestOverAnOldPicture(t *testing.T) {
 	old, link := filepath.Join(folder, "old.png"), filepath.Join(folder, "link.png")
 	os.WriteFile(old, []byte("what was covered"), 0o644)
 	os.Symlink(old, link)
-	path, err := saveOver(link, []byte("new"))
+	path, err := saveOver(folder, link, []byte("new"), time.Now())
 	if err != nil || path != old {
 		t.Fatal(path, err)
 	}
@@ -210,9 +226,162 @@ func TestOverAnOldPicture(t *testing.T) {
 		t.Error("the link is gone, and the old picture stays")
 	}
 	for _, name := range []string{"gone.png", "."} {
-		if _, err := saveOver(filepath.Join(folder, name), nil); err == nil {
+		if _, err := saveOver(folder, filepath.Join(folder, name), nil, time.Now()); err == nil {
 			t.Error(name, "was written")
 		}
+	}
+}
+
+func TestWhichPictureIsReplaced(t *testing.T) {
+	for name, one := range map[string]struct {
+		folder, path string // what mgem-screenshot is given
+		stays        bool   // whether the picture at the end of path is another one's
+	}{
+		"one of the folder":             {"shots", "shots/one.png", false},
+		"in a folder of it":             {"shots", "shots/in/two.png", false},
+		"a link to it in the folder":    {"shots", "shots/inner.png", false},
+		"a link to it from elsewhere":   {"shots", "elsewhere/into.png", false},
+		"the folder is a link":          {"linked", "shots/one.png", false},
+		"the folder is one, and used":   {"linked", "linked/one.png", false},
+		"elsewhere":                     {"shots", "elsewhere/only.png", true},
+		"a link in the folder to there": {"shots", "shots/outer.png", true},
+		"a linked folder in the folder": {"shots", "shots/away/only.png", true},
+		"up and out of the folder":      {"shots", "shots/../elsewhere/only.png", true},
+		"a folder with a longer name":   {"shots", "shots2/only.png", true},
+		"no folder yet":                 {"none", "elsewhere/only.png", true},
+	} {
+		top := t.TempDir()
+		at := func(name string) string { return top + "/" + name }
+		for _, folder := range []string{"shots/in", "shots2", "elsewhere"} {
+			os.MkdirAll(at(folder), 0o700)
+		}
+		for _, file := range []string{"shots/one.png", "shots/in/two.png", "shots2/only.png", "elsewhere/only.png"} {
+			os.WriteFile(at(file), []byte("as it was"), 0o600)
+		}
+		for link, to := range map[string]string{"shots/inner.png": "shots/one.png", "elsewhere/into.png": "shots/one.png",
+			"linked": "shots", "shots/outer.png": "elsewhere/only.png", "shots/away": "elsewhere"} {
+			os.Symlink(at(to), at(link))
+		}
+		saved, err := saveOver(at(one.folder), at(one.path), []byte("covered"), time.Now())
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		old, _ := os.ReadFile(at(one.path))
+		if stays := string(old) == "as it was"; stays != one.stays {
+			t.Errorf("%s: it is %q", name, old)
+		}
+		new, _ := os.ReadFile(saved)
+		if isNew := strings.HasPrefix(saved, at(one.folder)+"/screenshot_"); string(new) != "covered" || isNew != one.stays {
+			t.Errorf("%s: saved as %s with %q", name, saved, new)
+		}
+	}
+}
+
+func TestAnotherKindBecomesAPNG(t *testing.T) {
+	folder := t.TempDir()
+	at := func(name string) string { return filepath.Join(folder, name) }
+	for _, name := range []string{"a.jpg", "b.JPEG", "b.png", "c", "D.PNG"} {
+		os.WriteFile(at(name), []byte("old "+name), 0o600)
+	}
+	for name, want := range map[string]string{"a.jpg": "a.png", "b.JPEG": "b_2.png", "c": "c.png", "D.PNG": "D.PNG"} {
+		saved, err := saveOver(folder, at(name), []byte("new"), time.Now())
+		if err != nil || saved != at(want) {
+			t.Errorf("%s: %s, %v", name, saved, err)
+		}
+		if _, err := os.Lstat(at(name)); err == nil && name != want {
+			t.Errorf("%s with what was covered is still there", name)
+		}
+	}
+	if data, _ := os.ReadFile(at("b.png")); string(data) != "old b.png" {
+		t.Errorf("another picture was replaced: %q", data)
+	}
+}
+
+func TestAnOldPictureDoesNotStayInTheClipboard(t *testing.T) {
+	patience = 300 * time.Millisecond
+	defer func() { patience = 5 * time.Second }()
+	folder := t.TempDir()
+	old := filepath.Join(folder, "old.png")
+	for _, one := range []struct{ script, want string }{
+		{`[ "$1" = --clear ] && rm pasted`, "the clipboard is empty now"},
+		{`[ "$1" = --clear ] && exec rm pasted; exec sleep 20`, "the clipboard is empty now"},
+		{"exit 1", "may still have the picture as it was"},
+		{"exec sleep 20", "may still have the picture as it was"},
+	} {
+		os.WriteFile(old, []byte("as it was"), 0o600)
+		clipboard := withClipboard(t, one.script)
+		os.WriteFile(filepath.Join(clipboard, "pasted"), []byte("as it was"), 0o600)
+		kept := keep(bytes.NewReader(ppm(3, 3)), "3,3", "0,0,3,3", folder, old)
+		if kept.path != old || kept.uncopied == nil || !strings.Contains(kept.uncopied.Error(), one.want) {
+			t.Errorf("%s: %+v", one.script, kept)
+		}
+		_, err := os.Stat(filepath.Join(clipboard, "pasted"))
+		if emptied := err != nil; emptied != strings.Contains(one.want, "empty") {
+			t.Errorf("%s: emptied is %v", one.script, emptied)
+		}
+	}
+	// A new picture covers nothing, and what was copied before it is none of its business.
+	clipboard := withClipboard(t, `echo "$1" >> asked; exit 1`)
+	keep(bytes.NewReader(ppm(3, 3)), "3,3", "0,0,3,3", folder, "")
+	if asked, _ := os.ReadFile(filepath.Join(clipboard, "asked")); string(asked) != "--type\n" {
+		t.Errorf("asked for %q", asked)
+	}
+}
+
+func TestADamagedPictureReplacesNothing(t *testing.T) {
+	clipboard := withClipboard(t, "cat > pasted")
+	folder := t.TempDir()
+	old := filepath.Join(folder, "old.png")
+	os.WriteFile(old, []byte("good"), 0o600)
+	kept := keep(bytes.NewReader(ppm(16, 4)), "17,4", "0,0,16,4", folder, old)
+	if data, _ := os.ReadFile(old); kept.unsaved == nil || string(data) != "good" {
+		t.Errorf("%+v, and the file has %q", kept, data)
+	}
+	if _, err := os.Stat(filepath.Join(clipboard, "pasted")); err == nil {
+		t.Error("it was copied")
+	}
+}
+
+func TestOneWaitsAtATime(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	// Another run of this very program, and one of another.
+	mine, _ := os.Executable()
+	same := exec.Command(mine, "-test.run=^TestWaiting$")
+	same.Env = append(os.Environ(), "WAITS=1")
+	another := exec.Command("sleep", "20")
+	for command, ends := range map[*exec.Cmd]bool{same: true, another: false} {
+		if err := command.Start(); err != nil {
+			t.Fatal(err)
+		}
+		ended := make(chan bool, 1)
+		go func() { command.Wait(); ended <- true }()
+		waits := filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "mgem-keep-picture.waits")
+		os.WriteFile(waits, fmt.Append(nil, command.Process.Pid, " and more\n"), 0o600)
+		if err := takeOver(); err != nil {
+			t.Fatal(err)
+		}
+		if noted, _ := os.ReadFile(waits); string(noted) != fmt.Sprintln(os.Getpid()) {
+			t.Errorf("%q is noted", noted)
+		}
+		select {
+		case <-ended:
+			if !ends {
+				t.Error("another program was ended")
+			}
+		case <-time.After(700 * time.Millisecond):
+			if ends {
+				t.Error("the older one still waits")
+			}
+			command.Process.Kill()
+		}
+	}
+}
+
+// TestWaiting is the older one of TestOneWaitsAtATime.
+func TestWaiting(t *testing.T) {
+	if os.Getenv("WAITS") != "" {
+		time.Sleep(20 * time.Second)
 	}
 }
 
@@ -222,19 +391,21 @@ func TestWithoutAClipboard(t *testing.T) {
 	defer func() { patience = 5 * time.Second }()
 	for _, script := range []string{"exit 1", "exec sleep 20", "cat > /dev/null; exit 3"} {
 		withClipboard(t, script)
-		kept := keep("new", bytes.NewReader(ppm(300, 300)), "0,0,300,300", folder)
+		kept := keep(bytes.NewReader(ppm(300, 300)), "300,300", "0,0,300,300", folder, "")
 		if kept.unsaved != nil || kept.uncopied == nil {
 			t.Errorf("%s: %+v", script, kept)
 		}
 	}
 	t.Setenv("PATH", t.TempDir())
-	if kept := keep("new", bytes.NewReader(ppm(3, 3)), "0,0,3,3", folder); kept.unsaved != nil || kept.uncopied == nil {
+	kept := keep(bytes.NewReader(ppm(3, 3)), "3,3", "0,0,3,3", folder, "")
+	if kept.unsaved != nil || kept.uncopied == nil {
 		t.Errorf("no wl-copy: %+v", kept)
 	}
 	// Without a folder it can still be pasted.
 	clipboard := withClipboard(t, "cat > pasted")
-	kept := keep("new", bytes.NewReader(ppm(3, 3)), "0,0,3,3", "/proc/none")
-	if data, _ := os.ReadFile(filepath.Join(clipboard, "pasted")); kept.unsaved == nil || kept.uncopied != nil || len(data) == 0 {
+	kept = keep(bytes.NewReader(ppm(3, 3)), "3,3", "0,0,3,3", "/proc/none", "")
+	data, _ := os.ReadFile(filepath.Join(clipboard, "pasted"))
+	if kept.unsaved == nil || kept.uncopied != nil || len(data) == 0 {
 		t.Errorf("%+v, pasted %d bytes", kept, len(data))
 	}
 }
@@ -253,7 +424,8 @@ func (b *bus) Read() (*dbus.Message, error) {
 
 func TestOnlyTheClickOnItsNoticeOpensIt(t *testing.T) {
 	said := func(sender, member string, signature string, body ...any) *dbus.Message {
-		return &dbus.Message{Type: dbus.Signal, Sender: sender, Interface: noticesName, Member: member, Signature: signature, Body: body}
+		return &dbus.Message{Type: dbus.Signal, Sender: sender, Interface: noticesName, Member: member,
+			Signature: signature, Body: body}
 	}
 	click := said(":1.5", "ActionInvoked", "us", uint32(7), "default")
 	for name, one := range map[string]struct {
@@ -281,13 +453,21 @@ func TestWords(t *testing.T) {
 	}{
 		{outcome{path: "/p/a.png"}, "Picture saved and copied: a.png is in /p."},
 		{outcome{path: "/p/a.png", uncopied: no}, "Picture saved: a.png is in /p. It could not be copied."},
-		{outcome{unsaved: no}, "Picture not saved: there is no room left on the disk for /p. It is copied, and can be pasted."},
+		{outcome{unsaved: no}, "Picture not saved: there is no room left on the disk for /p. " +
+			"It is copied, and can be pasted."},
 		{outcome{unsaved: no, uncopied: no}, "No picture: there is no room left on the disk for /p."},
 	} {
 		if title, text := words(one.kept); title+": "+text != one.want {
 			t.Errorf("%s: %s", title, text)
 		}
 	}
+}
+
+// sizeOf returns the size that a PPM says it has.
+func sizeOf(data []byte) image.Point {
+	var size image.Point
+	fmt.Fscanf(bytes.NewReader(data), "P6\n%d %d\n", &size.X, &size.Y)
+	return size
 }
 
 func FuzzReadPart(f *testing.F) {
@@ -298,14 +478,15 @@ func FuzzReadPart(f *testing.F) {
 		if err != nil || area.Dx()*area.Dy() > 1<<22 {
 			return
 		}
-		if picture, err := readPart(bytes.NewReader(data), area); err == nil && picture.Bounds().Size() != area.Size() {
+		picture, err := readPart(bytes.NewReader(data), sizeOf(data), area)
+		if err == nil && picture.Bounds().Size() != area.Size() {
 			t.Error(picture.Bounds(), area)
 		}
 	})
 }
 
 func BenchmarkPacked(b *testing.B) {
-	picture, _ := readPart(bytes.NewReader(ppm(3840, 2160)), image.Rect(0, 0, 3840, 2160))
+	picture, _ := readPart(bytes.NewReader(ppm(3840, 2160)), image.Pt(3840, 2160), image.Rect(0, 0, 3840, 2160))
 	for b.Loop() {
 		packed(picture)
 	}

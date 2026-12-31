@@ -84,7 +84,8 @@ elif [ -s "$MGEM_WORK/problem" ]; then
     [ "$wanted" = colour ] && title="No colour" || title="No picture"
     set -- say "$title" "$(cat "$MGEM_WORK/problem")"
 elif [ -s "$MGEM_WORK/part" ]; then
-    set -- --tell new "$(sed 1q "$MGEM_WORK/part")" "$(sed 1d "$MGEM_WORK/part")"
+    { read -r size && read -r part && read -r folder; } < "$MGEM_WORK/part"
+    set -- --tell new "$size" "$part" "$folder"
     exec < "$MGEM_WORK/pixels.ppm"
 else
     exit 0

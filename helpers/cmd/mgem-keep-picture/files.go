@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -27,22 +28,15 @@ func saveNew(folder string, picture []byte, now time.Time) (string, error) {
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return "", reason(folder, err)
 	}
-	path, err := whole.Add(func(n int) string {
-		name := now.Format("screenshot_2006-01-02_15-04-05")
-		if n > 1 {
-			name += fmt.Sprintf("_%d", n)
-		}
-		return filepath.Join(folder, name+".png")
-	}, picture, private)
-	if err != nil {
-		return "", reason(folder, err)
-	}
-	return path, nil
+	return saveAs(folder, now.Format("screenshot_2006-01-02_15-04-05"), picture)
 }
 
-// saveOver writes a picture in the place of the one at path, and returns where that is. What a link
-// points to is replaced, not the link: what was covered up in the new picture is not to stay in the old.
-func saveOver(path string, picture []byte) (string, error) {
+// saveOver writes a picture in the place of the one at path when that is one of the folder, and
+// otherwise as a new one there, since the other may be the only copy. It returns where the picture is.
+// Where links lead decides, not the text of the paths: a link in the folder can point to a picture
+// elsewhere, and the folder can be a link. What a link points to is replaced, not the link, as what is
+// covered up in the new picture is not to stay in the old.
+func saveOver(folder, path string, picture []byte, now time.Time) (string, error) {
 	real, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return "", reason(path, err)
@@ -50,10 +44,41 @@ func saveOver(path string, picture []byte) (string, error) {
 	if facts, err := os.Lstat(real); err != nil || !facts.Mode().IsRegular() {
 		return "", fmt.Errorf("%s is no file", path)
 	}
-	if err := whole.Write(real, picture, private); err != nil {
+	home, err := filepath.EvalSymlinks(folder)
+	if err != nil || !strings.HasPrefix(real, home+"/") {
+		return saveNew(folder, picture, now)
+	}
+	kind := filepath.Ext(real)
+	if strings.EqualFold(kind, ".png") {
+		if err := whole.Write(real, picture, private); err != nil {
+			return "", reason(real, err)
+		}
+		return real, nil
+	}
+	// A JPEG, such as one that was put there, becomes a PNG with the name of one.
+	saved, err := saveAs(filepath.Dir(real), strings.TrimSuffix(filepath.Base(real), kind), picture)
+	if err != nil {
+		return "", err
+	}
+	if err := os.Remove(real); err != nil {
+		os.Remove(saved)
 		return "", reason(real, err)
 	}
-	return real, nil
+	return saved, nil
+}
+
+// saveAs writes a picture into a folder under a name, or with a number after it where there is one.
+func saveAs(folder, name string, picture []byte) (string, error) {
+	path, err := whole.Add(func(n int) string {
+		if n > 1 {
+			return filepath.Join(folder, fmt.Sprintf("%s_%d.png", name, n))
+		}
+		return filepath.Join(folder, name+".png")
+	}, picture, private)
+	if err != nil {
+		return "", reason(folder, err)
+	}
+	return path, nil
 }
 
 // reason puts an error about a place into words for the person.
