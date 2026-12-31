@@ -59,3 +59,11 @@ function look(values, colours, computer) {
     return "-- Made by MGEM from its settings. Changes made here are lost.\nreturn {\n"
         + rows.map(([name, value]) => `    ${name} = ${value},\n`).join("") + "}\n";
 }
+
+/** Returns the Lua that readies a workspace for the programs of a layout, as StripWidths.ready has them. */
+function filled(workspace, layout, programs) {
+    const places = programs.map((one, place) => one && `[${place + 1}] = { key = ${quoted(one.key)}, `
+        + `classes = { ${one.classes.map(quoted).join(", ")} } }`).filter(one => one);
+    return `return mgem.fill(${quoted(workspace)}, { layout = ${quoted(layout.name)}, `
+        + `widths = { ${layout.widths.join(", ")} }, programs = { ${places.join(", ")} } })`;
+}

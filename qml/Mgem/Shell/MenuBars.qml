@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Wayland
 import Mgem.Background
 import Mgem.Hyprland
+import Mgem.Layout
 import Mgem.Menus
 import Mgem.Notices
 import Mgem.Power
@@ -17,7 +18,7 @@ Scope {
 
     required property Settings settings
     required property Modes modes
-    required property StripWidths strips
+    required property LayoutUse layoutUse
     /*! The keys of the shortcuts, as Shortcuts has them \c spoken. */
     required property var keysOf
     required property NoticeKeeper notices
@@ -84,7 +85,7 @@ Scope {
             visible: !root.hidden
             settings: root.settings
             modes: root.modes
-            strips: root.strips
+            layoutUse: root.layoutUse
             onLayoutSaveRequested: workspace => root.layoutSaveRequested(workspace)
             keysOf: root.keysOf
             programs: listener

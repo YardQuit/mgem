@@ -10,6 +10,7 @@
 local windows = dofile("/usr/share/mgem/hypr/windows.lua")
 local floating = dofile("/usr/share/mgem/hypr/floating.lua")
 local fullscreen = dofile("/usr/share/mgem/hypr/fullscreen.lua")
+local places = dofile("/usr/share/mgem/hypr/places.lua")
 local has_tag, tag = windows.has_tag, windows.tag
 
 local modes = {}
@@ -80,19 +81,26 @@ local function count_for(screen)
     return look.strip_screens[screen] or look.strip_windows
 end
 
--- What decides how wide the windows of a strip are. Returns the width of each of `count` columns, as a `part` of a
+-- What decides how wide the windows of a strip are. Returns the width of each of its columns, as a `part` of a
 -- `whole`. The places are those of the workspace's layout, or as many equal ones as its screen is set to show. Fewer
 -- columns than places share the screen, by the parts of the first ones. More begin again with the first place, so
--- that as many as there are places fill the screen wherever the strip stands.
-local function widths_for(name, screen, count)
-    local places = lay_strip() and look.strip_layouts[name]
-    if not places then
-        places = {}
-        for place = 1, count_for(screen) do places[place] = 1 end
+-- that as many as there are places fill the screen wherever the strip stands. While places are kept for the programs
+-- of the layout, each column has the part of its own.
+local function widths_for(name, screen, columns)
+    local parts = lay_strip() and look.strip_layouts[name]
+    local kept = parts and places.of(name, columns, #parts)
+    if not parts then
+        parts = {}
+        for place = 1, count_for(screen) do parts[place] = 1 end
     end
-    local shown, whole, widths = math.min(count, #places), 0, {}
-    for place = 1, shown do whole = whole + places[place] end
-    for column = 1, count do widths[column] = { part = places[(column - 1) % shown + 1], whole = whole } end
+    local whole, counted, widths = 0, {}, {}
+    for column = 1, #columns do
+        local place = kept and kept[column] or (column - 1) % #parts + 1
+        if not counted[place] then whole = whole + parts[place] end
+        counted[place] = true
+        widths[column] = { part = parts[place] }
+    end
+    for _, width in ipairs(widths) do width.whole = whole end
     return widths
 end
 
@@ -149,7 +157,7 @@ local function lay(name, again, come)
     local workspace = columns[1] and columns[1][1].workspace
     -- A window that fills the screen would lose it to the others. They follow when it goes back.
     if not workspace or workspace.has_fullscreen then return end
-    local widths, wrong, new = widths_for(name, workspace.monitor.name, #columns), {}, {}
+    local widths, wrong, new = widths_for(name, workspace.monitor.name, columns), {}, {}
     for index, column in ipairs(columns) do
         for _, window in ipairs(column) do
             if again or not has_tag(window, mark_of(widths[index])) then wrong[index] = true end
@@ -185,7 +193,12 @@ end
 
 --- Gives new widths to the windows in strips that are to have others than they were given.
 function modes.follow()
-    for workspace = 1, last do lay(tostring(workspace)) end
+    for workspace = 1, last do
+        local name = tostring(workspace)
+        places.arrange(name, columns_of(name), look.strip_layouts[name], function(window) mark(window, nil) end)
+        lay(name)
+    end
+    places.finish()
 end
 
 -- Hyprland has given a window its place, or taken it out, right after it tells of it.
@@ -315,6 +328,7 @@ function modes.set(mode, workspace)
     local name = tostring(workspace or hl.get_active_workspace().name)
     if not layouts[mode] or not chosen[name] or chosen[name] == mode then return end
     chosen[name] = mode
+    places.drop(name)
     save()
     set_rules(name)
     hl.dispatch(hl.dsp.event("mgem-modes")) -- for Modes.qml, which reads the file again
@@ -324,6 +338,28 @@ function modes.set(mode, workspace)
         mark(window, nil)
     end
     soon()
+end
+
+-- Whether a workspace has no windows but dialogs, those of MGEM's small programs and pinned ones.
+local function is_free(name)
+    for _, window in ipairs(hl.get_workspace_windows(name)) do
+        local small = has_tag(window, "mgem-small") or windows.has_size(window)
+        if window.mapped and not window.pinned and not small then return false end
+    end
+    return true
+end
+
+--- Readies a workspace for the programs of a layout, if it has no windows and is not waiting for them already: it
+--- becomes a strip that keeps a place for each. `wish` is as places.begin has it. Returns whether they are to be
+--- started.
+function modes.fill(workspace, wish)
+    local name = tostring(workspace)
+    local free = chosen[name] ~= nil and not places.waits(name, wish.layout) and is_free(name)
+    if free then
+        modes.set("strip", name)
+        places.begin(name, wish)
+    end
+    return free
 end
 
 --- Gives the windows in the strip on a workspace, by default the one in use, the widths of its layout again, or
@@ -395,6 +431,7 @@ function modes.start(file, values)
     load()
     save()
 
+    places.start()
     for workspace = 1, last do set_rules(tostring(workspace)) end
     if windows.framed then
         hl.window_rule({ name = "frame-own", match = { class = "^mgem-.*", group = false },
@@ -413,6 +450,7 @@ function modes.start(file, values)
     hl.on("window.open_early", function(window)
         local numbered = window.workspace and chosen[window.workspace.name]
         if numbered and not has_tag(window, "mgem-laid-out") then tag(window, "mgem-small") end
+        places.open_early(window)
     end)
     hl.on("window.open", windows.show_title)
 
@@ -430,8 +468,12 @@ function modes.start(file, values)
             -- The width that it opens with.
             mark(window, { part = 1, whole = count_for(window.monitor.name) })
         end
+        places.open(window)
         soon()
     end)
+    hl.on("window.close", places.close)
+    -- Programs can have come to it meanwhile. Hyprland gives a window the keyboard right after this.
+    hl.on("workspace.active", function() hl.timer(places.finish, { timeout = 1, type = "oneshot" }) end)
     hl.on("window.close", soon)
     -- One was floated or laid out again, by a key or by dragging it to another place.
     hl.on("window.update_state", soon)

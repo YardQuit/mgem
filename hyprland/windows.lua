@@ -233,6 +233,14 @@ function windows.keep_size(window, width, height)
     windows.tag(window, wanted)
 end
 
+--- Whether a size was kept for a window, which only MGEM's small programs ask for.
+function windows.has_size(window)
+    for _, found in ipairs(window.tags or {}) do
+        if found:match(size_form) then return true end
+    end
+    return false
+end
+
 --- Returns a place for a window that was laid out from the start: a step away from the one before, and of
 --- the size that was kept for it. Without one it has only its tile's, and gets one smaller than the screen.
 local steps = 0

@@ -26,10 +26,11 @@ Scope {
     onPicturedChanged: picture()
 
     /*!
-        Starts the program with this id, in the usual terminal if it needs one, with the files \a uris if there are any.
-        Returns whether there is such a program and it takes files, if there are any.
+        Starts the program with this id, in the usual terminal if it needs one, with the files \a uris if there are any,
+        and with what \a environment has besides the usual. Returns whether there is such a program and it takes files,
+        if there are any.
     */
-    function start(id: string, uris: var): bool {
+    function start(id: string, uris: var, environment: var): bool {
         const entry = DesktopEntries.applications.values.find(entry => entry.id === id);
         if (!entry)
             return false;
@@ -37,10 +38,27 @@ Scope {
         for (const command of commands) {
             Quickshell.execDetached({
                 command: ["bash", script("start.sh"), ...(entry.runInTerminal ? ["mgem", "terminal", "--"] : []), ...command],
+                environment: environment ?? {},
                 workingDirectory: entry.workingDirectory
             });
         }
         return commands.length > 0;
+    }
+
+    /*!
+        Returns what is known of the program with this id, in the form of \l items, or null when it cannot be started.
+        One that is not listed, as its file says, is known too.
+    */
+    function known(id: string): var {
+        const listed = items.find(item => item.value === id);
+        const entry = listed ? null : entries().find(entry => entry.id === id);
+        return entry ? item(entry, new Set()) : listed ?? null;
+    }
+
+    /*! Returns the classes that the windows of the program with this id can have. */
+    function classesOf(id: string): var {
+        const own = DesktopEntries.applications.values.find(entry => entry.id === id)?.startupClass;
+        return own ? [id, own] : [id];
     }
 
     function script(name: string): string {

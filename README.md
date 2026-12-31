@@ -143,6 +143,22 @@ row of numbers at the bottom puts it to use on a workspace, or takes it away aga
 through the list, Tab to the borders, which Left and Right move, and to the numbers; Ctrl+N makes a
 layout, Ctrl+D copies one, F2 gives it another name and Ctrl+Delete deletes it, after asking.
 
+Each window of a layout can have a program: `programs` in its entry in `settings.json` is a list with
+the name of a `.desktop` file for each place, or an empty text for none. A layout with programs has a sign before its name in the
+View menu. Chosen there, by its key, in a terminal or in the window on a workspace without
+windows, it makes a strip of the workspace and starts its programs. Each comes to its own place,
+whichever is first, also when you have gone to another workspace meanwhile, and none takes the
+keyboard there. A place without a program is for the next window that you open. The first place has
+the keyboard afterwards, unless you have used another window. Where there are windows, nothing is
+started: they get the widths. Dialogs and MGEM's small programs, such as the Layouts window, do not
+count.
+
+A place waits 60 seconds for its program; a window that comes later opens like any other. A splash
+screen takes no place, and a second window of a program stands behind the others. A program that
+runs already and opens the window itself is known by the class of the window, which is the name of
+its .desktop file or its `StartupWMClass`. One that is not installed is shown as such, and a notice
+says that its place stays free.
+
 In a terminal, `mgem layout Code` uses the layout Code, `mgem layout --none` none, and `mgem layout`
 tells which one is in use. A key for a layout is made in the Shortcuts window with "Add a
 shortcut...", which has the layouts after the programs. They are kept in

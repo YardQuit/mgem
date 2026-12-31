@@ -1,0 +1,58 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""A made-up program for layout_programs.sh.
+
+made_up_program.py [--single] CLASS STEP...
+    Its windows have this class. The steps are taken one after the other: "wait SECONDS", "window TITLE", "dialog TITLE"
+    for a small window that floats, "close TITLE", and "fail" to end with an error. With --single a second start has
+    the first one take the steps, and ends.
+"""
+import sys
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gio, GLib
+
+single = sys.argv[1] == "--single"
+name, *steps = sys.argv[2 if single else 1:]
+GLib.set_prgname(name)
+from gi.repository import Gtk
+
+windows = {}
+
+
+def show(title, small):
+    """Opens a window, which a fixed size makes float."""
+    window = windows[title] = Gtk.Window(title=title)
+    window.add(Gtk.Label(label=title))
+    window.set_default_size(300, 200)
+    if small:
+        window.set_size_request(240, 120)
+        window.set_resizable(False)
+    program.hold()
+    window.connect("destroy", lambda _: program.release())
+    window.show_all()
+
+
+def take(rest):
+    """Takes the steps that are left."""
+    while rest:
+        step, *rest = rest
+        what, _, value = step.partition(" ")
+        if what == "wait":
+            program.hold()
+            GLib.timeout_add(int(float(value) * 1000), lambda: (take(rest), program.release()) and False)
+            return
+        if what == "fail":
+            sys.exit(1)
+        if what == "close":
+            windows.pop(value).destroy()
+        else:
+            show(value, what == "dialog")
+
+
+program = Gtk.Application(application_id="org.example." + name,
+                          flags=Gio.ApplicationFlags.FLAGS_NONE if single else Gio.ApplicationFlags.NON_UNIQUE)
+program.connect("activate", lambda _: take(steps))
+program.run([])

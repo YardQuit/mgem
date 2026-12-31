@@ -1,4 +1,5 @@
 module Mgem.Layout
+LayoutUse 1.0 LayoutUse.qml
 LayoutWindow 1.0 LayoutWindow.qml
 SaveLayout 1.0 SaveLayout.qml
 LayoutList 1.0 LayoutList.qml

@@ -7,6 +7,7 @@ import Mgem.Background
 import Mgem.Drives
 import Mgem.Files
 import Mgem.Hyprland
+import Mgem.Layout
 import Mgem.Menus
 import Mgem.Notices
 import Mgem.Power
@@ -20,7 +21,7 @@ PanelWindow {
     required property Settings settings
     required property Modes modes
     /*! What puts the layouts of Strip to use. */
-    required property StripWidths strips
+    required property LayoutUse layoutUse
     required property Status status
     required property Layouts layouts
     /*! The recording of the screen that is made, if there is one. */
@@ -443,7 +444,7 @@ PanelWindow {
             text: qsTr("Layouts")
             more: true
             stays: true
-            enabled: win.mode === "strip"
+            enabled: win.mode === "strip" || win.startable
             onTriggered: win.showLayouts(true)
             onMoreRequested: win.showLayouts(true)
         },
@@ -480,6 +481,8 @@ PanelWindow {
 
     // The layouts take the place of what is in the menu, with a line at the end that leads back.
     readonly property var layoutUsed: StripLayouts.usedOn(settings.values, workspaces.active)
+    // Whether a layout can be chosen for its programs here, which makes a strip of the workspace.
+    readonly property bool startable: !workspaces.hasWindow && settings.values.stripLayouts.some(StripLayouts.starts)
     property bool layoutsShown: false
     property var layoutItems: []
 
@@ -508,19 +511,32 @@ PanelWindow {
 
         delegate: MenuItem {
             required property int index
-            readonly property string name: win.settings.values.stripLayouts[index]?.name ?? ""
+            readonly property var layout: win.settings.values.stripLayouts[index] ?? { name: "", widths: [] }
+            readonly property string name: layout.name
             text: Listing.shown(name)
+            enabled: win.mode === "strip" || win.startable && StripLayouts.starts(layout)
+            sign: StripLayouts.starts(layout) && !checked ? starting : null
             keys: win.keysOf[StripLayouts.command(name)] ?? ""
             checked: win.layoutUsed?.name === name
-            onTriggered: if (!settling.running) win.strips.use(name, workspaces.active)
+            onTriggered: if (!settling.running) win.layoutUse.use(name, workspaces.active)
+        }
+    }
+    // Stands before a layout that has programs, unless it is marked as the one in use.
+    Component {
+        id: starting
+        Icon {
+            property PixelGrid pixels: PixelGrid {}
+            name: "application-x-executable"
+            ratio: pixels.ratio
         }
     }
     readonly property MenuItem layoutHeading: MenuItem { heading: true; text: qsTr("Layouts") }
     readonly property list<MenuItem> layoutEnd: [
         MenuItem {
             text: qsTr("None")
+            enabled: win.mode === "strip"
             checked: win.layoutUsed === null
-            onTriggered: if (!settling.running) win.strips.use("", workspaces.active)
+            onTriggered: if (!settling.running) win.layoutUse.use("", workspaces.active)
         },
         MenuItem { line: true },
         MenuItem {

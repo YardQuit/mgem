@@ -38,6 +38,31 @@ ShellRoot {
     Modes { id: workspaceModes }
     KeptStacks { id: keptStacks }
     StripWidths { id: stripWidths; settings: config; modes: workspaceModes }
+    LayoutUse {
+        id: layoutUse
+        settings: config
+        strips: stripWidths
+        modes: workspaceModes
+        programs: programs
+        onDone: (problem, started, missing) => {
+            layouts.outcome = problem || "ok";
+            if (missing.length > 0)
+                missed.tell(missingWords(missing));
+        }
+    }
+
+    // As a notice, which leaves the keyboard with the programs that are there.
+    Process {
+        id: missed
+        function tell(text: string) {
+            exec(["busctl", "--user", "call", "--", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+                "org.freedesktop.Notifications", "Notify", "susssasa{sv}i", "MGEM", "0", "preferences-system-windows",
+                qsTr("Layouts"), text, "0", "0", "-1"]);
+        }
+        // The number of the notice.
+        stdout: StdioCollector {}
+    }
+
     SaveLayout {
         id: saveLayout
         settings: config
@@ -162,7 +187,7 @@ ShellRoot {
         notices: noticeKeeper
         settings: config
         modes: workspaceModes
-        strips: stripWidths
+        layoutUse: layoutUse
         onLayoutSaveRequested: workspace => saveLayout.ask(workspace)
         keysOf: shortcuts.spoken
         onAboutRequested: about.visible = true
@@ -360,7 +385,10 @@ ShellRoot {
     }
 
     IpcHandler {
+        id: layouts
         target: "layout"
+        // What came of the last wish, empty until it is known: "ok" or why it was not done.
+        property string outcome
 
         function get(): string {
             return StripLayouts.usedOn(config.values, workspaceModes.workspace)?.name ?? "";
@@ -377,8 +405,14 @@ ShellRoot {
         }
 
         function change(name: string): string {
-            return workspaceModes.current === "strip" ? stripWidths.use(name, workspaceModes.workspace) || "ok"
-                : "Layouts are for a workspace in Strip.";
+            outcome = "";
+            layoutUse.use(name, workspaceModes.workspace);
+            return got();
+        }
+
+        // Asked for while the answer to another function is "waiting".
+        function got(): string {
+            return outcome || "waiting";
         }
     }
 

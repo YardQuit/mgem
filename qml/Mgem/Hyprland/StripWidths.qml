@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Mgem.Settings
+import "Config.js" as Config
 import "StripRules.js" as Rules
 
 /*! Puts the saved layouts to use on workspaces, and reads the widths that windows have in a strip. */
@@ -14,6 +15,8 @@ Scope {
 
     /*! What \l read was asked for: the \a widths on a \a workspace as a layout has them, or null for no windows. */
     signal told(workspace: string, widths: var)
+    /*! What \l ready was asked for: whether the \a workspace is free, so that the programs are to be started. */
+    signal readied(workspace: string, free: bool)
 
     /*! Returns why a layout's widths cannot be given to any window, or an empty text. */
     function lacking(): string {
@@ -42,6 +45,24 @@ Scope {
     function read(workspace: string) {
         reader.workspace = workspace;
         reader.running = true;
+    }
+
+    /*!
+        Readies a workspace for the programs of a layout, if it has no windows: it becomes a strip that keeps the place
+        of each for 60 seconds. \a programs has one entry for each place, null for none, with the \c key that the
+        program is given as MGEM_PLACE and the \c classes that its windows can have. The answer is \l readied.
+    */
+    function ready(workspace: string, layout: var, programs: var) {
+        asking.workspace = workspace;
+        asking.command = ["hyprctl", "repl", Config.filled(workspace, layout, programs)];
+        asking.running = true;
+    }
+
+    Process {
+        id: asking
+        property string workspace
+        stdout: StdioCollector { id: answer }
+        onExited: strip.readied(workspace, answer.text.trim() === "true")
     }
 
     Process {

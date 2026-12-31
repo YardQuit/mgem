@@ -178,6 +178,13 @@ TestCase {
         verify(!StripLayouts.starts(StripLayouts.named(values, "Code")), "the last one goes from the file too");
     }
 
+    function test_no_code_gets_into_the_lua_for_programs() {
+        const lua = Config.filled("2", { name: 'a"]] os.exit() --', widths: [60, 40] },
+            [null, { key: "k-1", classes: ['x" .. os.exit() .. "'] }]);
+        verify(lua.includes('layout = "a\\"]] os.exit() --"'), lua);
+        verify(lua.includes('programs = { [2] = { key = "k-1", classes = { "x\\" .. os.exit() .. \\"" } } }'), lua);
+    }
+
     function test_the_command_takes_any_name() {
         compare(StripLayouts.command("Code"), "mgem layout 'Code'");
         compare(StripLayouts.command("It's $(x)"), "mgem layout 'It'\\''s $(x)'");
