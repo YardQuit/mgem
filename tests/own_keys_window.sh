@@ -10,6 +10,8 @@
 #   own_keys_window.sh files      files that are there already, and taking in keys
 #   own_keys_window.sh secret     a file with the secret part of somebody's key
 #   own_keys_window.sh saved      that the key chosen before something is saved is the one chosen after it
+#   own_keys_window.sh ours       asking at once whether keys that came with a secret part are one's own
+#   own_keys_window.sh looks      pictures of that question and of the list, light and dark
 #   own_keys_window.sh ssh        making, copying, renewing and deleting an SSH key
 #   own_keys_window.sh sshtake    taking in one, and what is shown when gpg cannot be asked
 #   own_keys_window.sh close      closing the window while something is being done
@@ -153,7 +155,8 @@ secret)
     question="$(hyprctl -j clients | jq -r '.[] | select(.class == "mgem-keys" and .size[0] < 500) | .address')"
     at 510 543; sleep 0.4; picture secret-behind
     hyprctl eval "hl.dispatch(hl.dsp.focus({ window = 'address:$question' }))" > /dev/null; sleep 0.4; type -k Return
-    soon "it is with one, whatever the window shows by then" 2 secrets ;;
+    soon "it is with one, whatever the window shows by then" 2 secrets
+    soon "and then it is asked whether the key is one's own" "Keys,Keys" titles ;;
 saved)
     new_ssh_key kim Kim; new_ssh_key zed Zed; open_window
     # Into the folder of the keys, under another name than the key has.
@@ -167,6 +170,55 @@ saved)
     open_window; row 1; main; deed 2; main; sleep 1; type -k Return; sleep 1.2; picture saved-gpg
     main; deed 6; main; sleep 0.6; type "Bo" -k Return
     soon "so is a GPG key, which the name typed then deletes" "Anna Lind" names ;;
+ours|looks)
+    # One's own, two of one's own from another computer, and one of somebody else without a secret part, in one file.
+    # Their names give the order in which they are asked about.
+    new_key "Anna Lind <anna@example.org>" 2y; quietly --export-secret-keys > "$HOME/zzz.gpg"
+    ( . /mgem/tests/made_up_keys.sh; words "one word"; new_key "Bo <bo@example.org>" 2y
+        new_key "Eva <eva@example.org>" 2y; quietly --export-secret-keys > /tmp/two )
+    ( . /mgem/tests/made_up_keys.sh; new_key "Cecilia <c@example.org>" 2y; quietly --export > /tmp/public )
+    cat /tmp/two /tmp/public >> "$HOME/zzz.gpg"
+    mine() { quietly --with-colons --list-keys | awk -F: '/^pub/ { trust = $9 } /^uid/ && trust == "u" \
+        { sub(/ <.*/, "", $10); print $10; trust = "" }' | sort | paste -sd,; }
+    question() { hyprctl -j clients | jq -r '.[] | select(.class == "mgem-keys" and .size[0] < 500) | '"$1"; }
+    asking() { question .title | wc -l; }
+    # The button that agrees, at the right below.
+    agree() { local qx qy wide high; read -r qx qy wide high < <(question '"\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"')
+        point $((qx + wide - 60)) $((qy + high - 34)); click; }
+    take_in() {
+        open_window; row 2; main; sleep 1; type "zzz" -k Return; sleep 1.5; main; sleep 0.8; type -k Return; sleep 1.8
+    }
+    if [ "$1" = looks ]; then
+        for look in light dark; do
+            [ "$look" = light ] || jq -c '.dark = true' "$HOME/.config/mgem/settings.json" > "$HOME/s"
+            [ "$look" = light ] || mv "$HOME/s" "$HOME/.config/mgem/settings.json"
+            take_in; picture "$look-question"
+            type -k Escape; sleep 0.8; type -k Escape; sleep 0.8; picture "$look-list"
+            row 1; sleep 0.6; picture "$look-chosen"
+            check "$look: both questions were left, and nothing is one's own but Anna" "$(asking) $(mine)" "0 Anna Lind"
+            hyprctl eval "hl.dispatch(hl.dsp.window.close({ window = 'class:mgem-keys' }))" > /dev/null; sleep 1
+            for one in bo@ eva@ c@; do quietly --yes --delete-secret-and-public-key -- "$(print_of "$one")"; done
+        done
+        exit "$failed"
+    fi
+    take_in ours
+    soon "after taking in it is asked whether a key is one's own" 1 asking
+    check "which all that came with a secret part are not yet" "$(secrets) $(mine)" "3 Anna Lind"
+    sleep 0.7; type -k Return; sleep 1
+    check "a Return that was not meant for it says nothing" "$(asking) $(mine)" "1 Anna Lind"
+    agree
+    soon "yes does what \"This key is mine\" does" "Anna Lind,Bo" mine
+    sleep 1.5
+    soon "and the next one is asked about" 1 asking
+    type -k Escape; sleep 1.5
+    check "no leaves it, and there is no question for the public key or for one's own" "$(asking) $(mine)" \
+        "0 Anna Lind,Bo"
+    # The list: Anna, Bo, then Eva who is still to be said.
+    row 2; sleep 0.4; picture ours-chosen
+    main; sleep 0.8
+    check "the first button of such a key asks the same" "$(asking)" 1
+    type -k Return
+    soon "and there Return answers, as before" "Anna Lind,Bo,Eva" mine ;;
 ssh)
     there() { ls -A "$HOME/.ssh" 2> /dev/null | paste -sd,; }
     saved() { stat -c '%a %n' "$HOME"/*.key 2> /dev/null | sed "s|$HOME/||" | paste -sd,; }

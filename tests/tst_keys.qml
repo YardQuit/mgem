@@ -66,8 +66,8 @@ TestCase {
         compare(said({}), "GPG, yours");
         compare(said({ ends: now + 3 * day }), "GPG, ends in 3 days");
         compare(said({ secret: "none" }), "GPG, trusted");
-        compare(said({ own: false }), "GPG, not said to be yours", "a secret part does not say it");
-        compare(said({ own: false, secret: "part", trusted: false }), "GPG, not said to be yours");
+        compare(said({ own: false }), "GPG, yours? Say so", "a secret part does not say it");
+        compare(said({ own: false, secret: "part", trusted: false }), "GPG, yours? Say so");
         compare(said({ secret: "none", trusted: false }), "GPG, not verified");
         compare(said({ secret: "none", ends: now - 1 }), "GPG, ended day 20833");
         compare(said({ state: "revoked", ends: now - 1 }), "GPG, taken back");
@@ -104,7 +104,7 @@ TestCase {
         compare(told_of({ secret: "none", trusted: false, own: false, known: false }), [], "one that is not taken in");
         compare(told_of({ secret: "none", trusted: false, own: false, state: "revoked" }), []);
         const unsaid = KeyRules.facts(key("Anna", { own: false }), now, date);
-        verify(unsaid.includes("you have not said that the key is yours"), unsaid);
+        verify(unsaid.includes("your word that it is yours"), unsaid);
         verify(KeyRules.facts(key("a", { secret: "none", comparable: false }), now, date).includes("cannot be trusted"));
         verify(!KeyRules.facts(key("a", { secret: "none" }), now, date).includes("cannot be trusted"));
         // A certificate that takes back a key has less to tell.
@@ -177,6 +177,28 @@ TestCase {
         const long = KeyActions.question("own", key("new", { own: false, shared: many.map(one => one.id) }), "", many);
         verify(long.includes("your key ") && long.includes("MINE") && long.includes("28 more keys"), long);
         verify(long.length < 1000, long.length);
+    }
+
+    function test_what_is_missing_for_a_key_to_be_ones_own() {
+        const told = more => KeyRules.facts(key("a", Object.assign({ own: false }, more)), now, date);
+        verify(told().includes("Both parts are here. All that is missing is your word that it is yours."), told());
+        verify(told({ secret: "card" }).includes("on a card. All that is missing is your word"), told({ secret: "card" }));
+        const part = told({ secret: "part" });
+        verify(part.includes("not all of it") && !part.includes("Both parts"), part);
+        // Such a key is most likely somebody else's, so it is not made to sound like a formality.
+        const shared = told({ shared: ["ssh"] });
+        verify(shared.includes("also used elsewhere") && !shared.includes("All that is missing"), shared);
+    }
+
+    function test_which_keys_are_asked_about_after_taking_in() {
+        const found = id => ({ id: id, private: true });
+        const here = [key("unsaid", { own: false, actions: ["own", "delete"] }),
+            key("second", { own: false, secret: "part", actions: ["own", "delete"] }),
+            key("mine"), key("public", { secret: "none" }), key("older", { own: false, actions: ["own"] })];
+        compare(KeyRules.toBeAsked([found("second"), found("unsaid"), found("mine"), found("gone")], here),
+            ["second", "unsaid"]);
+        compare(KeyRules.toBeAsked([{ id: "older", private: false }, { id: "public", private: false }], here), [],
+            "only what came with a secret part");
     }
 
     function test_another_key_with_the_same_name() {

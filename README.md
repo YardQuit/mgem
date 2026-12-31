@@ -1163,10 +1163,12 @@ For GPG keys:
   secret key, one that cannot be read, or one in `~/.ssh`, in GnuPG's folder or below them: choose another name.
 - "Take in GPG keys from a file..." shows what is in the file before anything is taken in. It asks first when that
   changes a key you have, such as its end, or brings a secret part.
-- A key that was made on this computer counts as yours. One from a backup or another computer is listed as "GPG, not
-  said to be yours" until you choose "This key is mine". Before that it is not renewed or saved, and deleting it
-  leaves its secret part where it is. The question says when that part is also used by another key or by SSH:
-  then the key is most likely somebody else's. In gpg's words, a key of yours has ultimate trust.
+- A key that was made on this computer counts as yours. One from a backup or another computer does not until you say
+  so. The window asks as soon as its secret part is taken in, once for each key. Click "It is mine" if it is; Return
+  does not answer this question. After a no the key is listed as "GPG, yours? Say so", with a button "This key is mine".
+  Before that it is not renewed or saved, and deleting it leaves its secret part where it is. The question says when
+  that part is also used by another key or by SSH: then the key is most likely somebody else's. In gpg's words, a key
+  of yours has ultimate trust.
 - Trust is for others' keys. Compare the fingerprint with its owner, by telephone or face to face. It holds
   for the names that the key has then, on this computer only. A key with more than 20 names cannot be trusted here.
   Until then the key is listed as "GPG, not verified". If it is your own, only its public part is

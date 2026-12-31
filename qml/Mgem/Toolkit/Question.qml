@@ -3,7 +3,7 @@ import QtQuick
 
 /*!
     A small window with a text and up to three buttons, and a box to type in when it asks for
-    a name. Return gives the answer, Escape and the close box do not. It waits half a second with
+    a name. Return gives the answer, unless \l returnAnswers is off; Escape and the close box do not. It waits half a second with
     that and with the other answer, so that a key or a click that was meant for something else gives
     neither. A text that does not fit on the screen scrolls, so put first what has to be seen.
 */
@@ -18,6 +18,9 @@ FrameWindow {
 
     /*! Text of a button for another answer, or empty for none. */
     property string other: ""
+
+    /*! Whether Return gives the answer. Without it the button for it is pressed, or gets the keyboard by Tab. */
+    property bool returnAnswers: true
 
     /*! Whether something is to be typed. */
     property bool typing: false
@@ -74,7 +77,7 @@ FrameWindow {
     Shortcut {
         sequences: ["Return", "Enter"]
         autoRepeat: false
-        enabled: question.visible && ok.enabled && !cancel.activeFocus && !another.activeFocus
+        enabled: question.visible && question.returnAnswers && ok.enabled && !cancel.activeFocus && !another.activeFocus
         onActivated: question.give()
     }
 
@@ -161,7 +164,7 @@ FrameWindow {
         x: question.pixels.snap(parent.width - width - 21)
         y: question.pixels.snap(parent.height - height - 18)
         text: question.answer
-        primary: true
+        primary: question.returnAnswers
         enabled: !pause.running && (!question.typing || question.entry.trim() !== "")
         pixels: question.pixels
         onClicked: question.give()

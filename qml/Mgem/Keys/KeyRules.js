@@ -99,7 +99,7 @@ function standing(key, now, date) {
             : !key.own ? qsTr("Public part") : qsTr("Yours");
     if (isPressing(key, now) || daysLeft(key, now) < 0)
         return ending(key, now, date);
-    return key.own ? qsTr("Yours") : isUnsaid(key) ? qsTr("Not said to be yours")
+    return key.own ? qsTr("Yours") : isUnsaid(key) ? qsTr("Yours? Say so")
         : key.trusted ? qsTr("Trusted") : qsTr("Not verified");
 }
 
@@ -164,6 +164,17 @@ function sshFacts(key, date) {
     ].filter(line => line !== "").join("\n");
 }
 
+/** Returns what is told of a secret part that the person has not said to be theirs: what is missing. */
+function unsaidFacts(key) {
+    // Such a part is most likely somebody else's, so saying yes is not made to sound like a formality.
+    if (key.shared.length)
+        return qsTr("A secret part is here that is also used elsewhere. You have not said that the key is yours.");
+    if (key.secret === "part")
+        return qsTr("A secret part is here, but not all of it, and you have not said that the key is yours.");
+    return (key.secret === "card" ? qsTr("The secret part is on a card.") : qsTr("Both parts are here."))
+        + " " + qsTr("All that is missing is your word that it is yours.");
+}
+
 /** Returns what is told of a key that is chosen. What counts most comes first, as there may not be room for all. */
 function facts(key, now, date) {
     if (key.kind === "ssh")
@@ -178,7 +189,7 @@ function facts(key, now, date) {
             shown(key.make) ? shown(key.make) + "." : "",
             key.ends === undefined ? "" : ending(key, now, date) + "."].filter(part => part).join(" "),
         key.state === "revoked" ? qsTr("It was taken back and is not to be used any more.") : found ? ""
-            : isUnsaid(key) ? qsTr("A secret part is here, but you have not said that the key is yours.")
+            : isUnsaid(key) ? unsaidFacts(key)
             : secrets[key.secret] ?? "",
         shown(key.fingerprint),
         found ? news(key, date) : key.comparable || key.own ? ""
@@ -196,6 +207,15 @@ function foundAs(key) {
     if (key.private)
         return qsTr("With the secret part");
     return !key.known ? qsTr("New") : key.changes ? qsTr("Changes the one here") : qsTr("Here already");
+}
+
+/**
+ * Returns the ids of the keys to ask about after some that were found are taken in: those that brought a secret part
+ * and can be said to be one's own. `keys` are all that are here then.
+ */
+function toBeAsked(taken, keys) {
+    return taken.filter(one => one.private && keys.some(key => key.id === one.id && key.actions.includes("own")))
+        .map(one => one.id);
 }
 
 /** Returns what taking in a key that was found does beside adding it, as sentences, or an empty text. */

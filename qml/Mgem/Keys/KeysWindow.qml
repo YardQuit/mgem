@@ -33,6 +33,9 @@ ListWindow {
     property string place
     // The name of a key that is to be made.
     property string person
+    // Keys that were taken in with a secret part, and are still to be asked about, one after the other.
+    property var unasked: []
+    readonly property bool askable: unasked.length > 0 && !busy && !sure.visible && !leaving
     // What was done last and what comes after it, and why something was not done.
     property string note
     property string trouble
@@ -135,10 +138,31 @@ ListWindow {
         if (action === "delete")
             deleting.about(key);
         else if (Actions.question(action, key, serverName, keys) !== "")
-            sure.about(action, key);
+            sure.about(action, key, false);
         else
             goOn(action, key);
     }
+
+    // Asks whether the next of the keys that were just taken in is one's own, unless it has been said by now.
+    function askOwn() {
+        if (!askable)
+            return;
+        const waiting = [...unasked];
+        let key;
+        while (waiting.length > 0 && !key)
+            key = keys.find(one => one.id === waiting[0] && one.actions.includes("own")), waiting.shift();
+        unasked = waiting;
+        if (!key)
+            return;
+        if (view === "keys" && step === "") {
+            panel.chosen = key.id;
+            panel.reveal();
+        }
+        sure.about("own", key, true);
+    }
+
+    // Once what was being done is over, and the question before is gone.
+    onAskableChanged: if (askable) Qt.callLater(askOwn)
 
     function goOn(action: string, key: var) {
         if (Actions.about(action, key).file)
@@ -226,7 +250,8 @@ ListWindow {
             }
             read(answer.id ?? first, answer.left > 0 ? qsTr("%1 of the keys could not be taken in.").arg(answer.left)
                 : secret ? Actions.free[kind + ":look"].taken
-                : qsTr("It is taken in. Compare the fingerprint with its owner before you trust it."), null);
+                : qsTr("It is taken in. Compare the fingerprint with its owner before you trust it."),
+                () => unasked = unasked.concat(Rules.toBeAsked(taken, keys)));
         });
     }
 
@@ -287,7 +312,12 @@ ListWindow {
                 name: place === "" && found.length > 1 ? qsTr("Take in all") : qsTr("Take in") }];
         if (chosenFree?.button)
             return [{ id: "look", name: chosenFree.button, primary: true }];
-        return chosen?.actions.length ? [{ id: "choose", name: qsTr("What to do..."), primary: true }] : [];
+        if (!chosen?.actions.length)
+            return [];
+        // A key with a secret part that was not said to be one's own waits for that before all else.
+        const unsaid = chosen.actions.includes("own");
+        const choose = { id: "choose", name: qsTr("What to do..."), primary: !unsaid };
+        return unsaid ? [choose, { id: "own", name: Actions.about("own", chosen).name, primary: true }] : [choose];
     }
 
     title: qsTr("Keys")
@@ -333,9 +363,11 @@ ListWindow {
         id: sure
         property string action
         property var key: null
-        function about(action: string, key: var) {
+        // With "unbidden" nobody pressed anything for this question, so a Return may have been meant for something else.
+        function about(action: string, key: var, unbidden: bool) {
             sure.action = action;
             sure.key = key;
+            returnAnswers = !unbidden;
             visible = true;
         }
         title: qsTr("Keys")
@@ -452,6 +484,8 @@ ListWindow {
             } else if (id === "choose") {
                 subject = chosen;
                 show("actions", subject.actions[0]);
+            } else if (id === "own") {
+                begin(id, chosen);
             } else if (id === "do") {
                 begin(panel.chosen, subject);
             } else if (id === "look") {

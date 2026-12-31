@@ -124,8 +124,8 @@ const free = {
             "taken in before you say so."),
         button: qsTr("Choose a file..."),
         title: qsTr("File with keys"),
-        taken: qsTr("It is taken in, with the secret part. It does not count as yours before you say so under \"What " +
-            "to do\".")
+        taken: qsTr("It is taken in, with the secret part. It does not count as yours before you say so with \"This " +
+            "key is mine\".")
     },
     "gpg:find": {
         name: qsTr("Look for a GPG key at a server..."),
