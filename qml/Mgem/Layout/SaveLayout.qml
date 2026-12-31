@@ -2,17 +2,19 @@
 import QtQuick
 import Quickshell
 import Mgem.Hyprland
+import Mgem.Launcher
 import Mgem.Settings
 
 /*!
-    Saves the widths that the windows of a strip have as a new layout, after asking for its name. The strip then uses
-    it.
+    Saves the widths that the windows of a strip have as a new layout, after asking for its name, and with the other
+    answer their programs too, those that are known by the class of a window. The strip then uses it.
 */
 Scope {
     id: save
 
     required property Settings settings
     required property StripWidths strips
+    required property ProgramList programs
 
     /*! It was not done, with the reason. */
     signal failed(problem: string)
@@ -24,7 +26,7 @@ Scope {
 
     Connections {
         target: save.strips
-        function onTold(workspace: string, widths: var) {
+        function onTold(workspace: string, widths: var, classes: var) {
             if (!widths) {
                 save.failed(qsTr("No windows stand in a strip on this workspace."));
             } else if (save.settings.values.stripLayouts.length >= StripLayouts.most) {
@@ -32,6 +34,7 @@ Scope {
             } else {
                 question.workspace = workspace;
                 question.widths = widths;
+                question.programs = classes.map(one => save.programs.idOf(one));
                 question.ask(StripLayouts.freeName(save.settings.values, qsTr("Layout"), 1));
             }
         }
@@ -41,13 +44,16 @@ Scope {
         id: question
         property string workspace
         property var widths: []
+        property var programs: []
 
         title: qsTr("Save this layout")
         layouts: save.settings.values
         words: qsTr("A name for the layout %1:").arg(widths.join("/") + "%")
         answer: qsTr("Save")
-        onNamed: name => {
-            const failure = save.settings.save(values => Object.assign(StripLayouts.added(values, name, widths),
+        other: programs.some(one => one !== "") ? qsTr("Save with programs") : ""
+        onNamed: (name, withPrograms) => {
+            const failure = save.settings.save(values => Object.assign(
+                StripLayouts.added(values, name, widths, withPrograms ? programs : undefined),
                 StripLayouts.using(values, workspace, name)));
             if (failure)
                 save.failed(failure);

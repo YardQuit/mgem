@@ -67,6 +67,7 @@ ShellRoot {
         id: saveLayout
         settings: config
         strips: stripWidths
+        programs: programs
         onFailed: problem => message.say(qsTr("Layouts"), problem, "layout")
     }
     Screens {

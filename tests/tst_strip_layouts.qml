@@ -203,25 +203,40 @@ TestCase {
             floating: true, workspace: { name: "2" } })]);
     }
 
+    function widthsSeen(text, workspace, asking) {
+        return StripRules.seen(text, workspace, asking)?.widths ?? null;
+    }
+
+    function test_the_windows_are_told_with_the_widths() {
+        const clients = JSON.parse(told([5, 513, 830, 1275]));
+        clients[1].forEach((one, place) => one.class = "p" + place);
+        compare(StripRules.seen(JSON.stringify(clients), "2").classes, ["p0", "p1", "p2"]);
+        compare(StripRules.seen(JSON.stringify(clients), "2", 101).classes, ["p0", "p2"]);
+        // A stack: the one that is seen is told, wherever it is in the list.
+        clients[1][1].visible = false;
+        clients[1].push(Object.assign({}, clients[1][1], { pid: 200, class: "front", visible: true }));
+        compare(StripRules.seen(JSON.stringify(clients), "2").classes, ["p0", "front", "p2"]);
+    }
+
     function test_widths_on_the_screen() {
-        compare(StripRules.onScreen(told([5, 513, 830, 1275]), "2"), [40, 25, 35]);
-        compare(StripRules.onScreen(told([5, 1275]), "2"), [100]);
-        compare(StripRules.onScreen(told([-630, 5, 640, 1275, 1910]), "2"), [50, 50],
+        compare(widthsSeen(told([5, 513, 830, 1275]), "2"), [40, 25, 35]);
+        compare(widthsSeen(told([5, 1275]), "2"), [100]);
+        compare(widthsSeen(told([-630, 5, 640, 1275, 1910]), "2"), [50, 50],
             "what is not seen does not count");
-        compare(StripRules.onScreen(told([-300, 960, 2000]), "2"), [75, 25], "and one that is cut with what is seen");
-        compare(StripRules.onScreen(told([5, 1275]), "3"), null);
-        compare(StripRules.onScreen(told([5]), "2"), null, "a floating one alone");
-        compare(StripRules.onScreen("[", "2"), null);
-        compare(StripRules.onScreen(told([5, 365, 715], { transform: 1 }), "2"), [51, 49], "a turned screen");
-        compare(StripRules.onScreen(told([5, 429, 849], { width: 1280, scale: 1.5 }), "2"), [50, 50],
+        compare(widthsSeen(told([-300, 960, 2000]), "2"), [75, 25], "and one that is cut with what is seen");
+        compare(widthsSeen(told([5, 1275]), "3"), null);
+        compare(widthsSeen(told([5]), "2"), null, "a floating one alone");
+        compare(widthsSeen("[", "2"), null);
+        compare(widthsSeen(told([5, 365, 715], { transform: 1 }), "2"), [51, 49], "a turned screen");
+        compare(widthsSeen(told([5, 429, 849], { width: 1280, scale: 1.5 }), "2"), [50, 50],
             "and a scaled one");
     }
 
     function test_the_window_that_asks_is_left_out() {
-        compare(StripRules.onScreen(told([5, 767, 1275, 1783]), "2", 101), [60, 40], "the next one takes its place");
-        compare(StripRules.onScreen(told([-757, 5, 513, 1275]), "2", 102), [60, 40], "at the end the strip goes back");
-        compare(StripRules.onScreen(told([5, 640, 1275]), "2", 101), [100], "one is left");
-        compare(StripRules.onScreen(told([5, 1275]), "2", 100), null, "none is");
+        compare(widthsSeen(told([5, 767, 1275, 1783]), "2", 101), [60, 40], "the next one takes its place");
+        compare(widthsSeen(told([-757, 5, 513, 1275]), "2", 102), [60, 40], "at the end the strip goes back");
+        compare(widthsSeen(told([5, 640, 1275]), "2", 101), [100], "one is left");
+        compare(widthsSeen(told([5, 1275]), "2", 100), null, "none is");
     }
 
     function test_why_a_name_is_refused() {

@@ -158,7 +158,8 @@ A place waits 60 seconds for its program; a window that comes later opens like a
 screen takes no place, and a second window of a program stands behind the others. A program that
 runs already and opens the window itself is known by the class of the window, which is the name of
 its .desktop file or its `StartupWMClass`. One that is not installed is shown as such, and a notice
-says that its place stays free.
+says that its place stays free. "Save this layout..." can save the programs of the windows too,
+where they are known in that way.
 
 In a terminal, `mgem layout Code` uses the layout Code, `mgem layout --none` none, and `mgem layout`
 tells which one is in use. A key for a layout is made in the Shortcuts window with "Add a

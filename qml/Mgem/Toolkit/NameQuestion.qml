@@ -10,8 +10,8 @@ Question {
     /*! Returns why a name cannot be, as a sentence, or an empty text. The name has no blanks around it. */
     property var refuses: name => ""
 
-    /*! A name was given that can be. */
-    signal named(name: string)
+    /*! A name was given that can be, and perhaps the \a other answer with it. */
+    signal named(name: string, other: bool)
 
     // What was wrong with the name that was typed.
     property string problem
@@ -31,11 +31,14 @@ Question {
 
     typing: true
     text: (problem ? problem + "\n\n" : "") + words
-    onAnswered: {
+    onAnswered: take(false)
+    onOthered: take(true)
+
+    function take(other: bool) {
         const name = entry.trim();
         problem = refuses(name);
         if (problem === "")
-            named(name);
+            named(name, other);
         else
             again(name, problem);
     }

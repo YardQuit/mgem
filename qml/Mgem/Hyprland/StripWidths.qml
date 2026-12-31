@@ -13,8 +13,11 @@ Scope {
     required property Settings settings
     required property Modes modes
 
-    /*! What \l read was asked for: the \a widths on a \a workspace as a layout has them, or null for no windows. */
-    signal told(workspace: string, widths: var)
+    /*!
+        What \l read was asked for: the \a widths on a \a workspace as a layout has them, or null for no windows, and
+        the \a classes of the windows that have them.
+    */
+    signal told(workspace: string, widths: var, classes: var)
     /*! What \l ready was asked for: whether the \a workspace is free, so that the programs are to be started. */
     signal readied(workspace: string, free: bool)
 
@@ -70,8 +73,11 @@ Scope {
         property string workspace
         command: ["sh", "-c", "printf '['; hyprctl -j monitors; printf ','; hyprctl -j clients; printf ']'"]
         stdout: StdioCollector {
-            onStreamFinished: strip.told(reader.workspace, strip.modes.of(reader.workspace) === "strip"
-                ? Rules.onScreen(text, reader.workspace, Quickshell.processId) : null)
+            onStreamFinished: {
+                const seen = strip.modes.of(reader.workspace) === "strip"
+                    ? Rules.seen(text, reader.workspace, Quickshell.processId) : null;
+                strip.told(reader.workspace, seen?.widths ?? null, seen?.classes ?? []);
+            }
         }
     }
 }

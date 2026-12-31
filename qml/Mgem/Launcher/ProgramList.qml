@@ -61,6 +61,13 @@ Scope {
         return own ? [id, own] : [id];
     }
 
+    /*! Returns the id of the listed program whose windows have this class, or an empty text if that is not certain. */
+    function idOf(windowClass: string): string {
+        const isIt = one => one.toLowerCase() === windowClass.toLowerCase();
+        const found = items.filter(item => classesOf(item.value).some(isIt));
+        return (found.length === 1 ? found[0] : found.find(item => isIt(item.value)))?.value ?? "";
+    }
+
     function script(name: string): string {
         return Listing.pathOf(Qt.resolvedUrl(name).toString());
     }
