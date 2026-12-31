@@ -306,7 +306,8 @@ function checkEach(key, given, rule) {
 }
 
 function wrong(key, given, value) {
-    return `"${key}" cannot be ${JSON.stringify(given)}, so it is ${JSON.stringify(value)}`;
+    const now = value === undefined ? "left out" : JSON.stringify(value);
+    return `"${key}" cannot be ${JSON.stringify(given)}, so it is ${now}`;
 }
 
 function check(found, rules) {

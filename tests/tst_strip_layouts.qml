@@ -110,6 +110,9 @@ TestCase {
         verify(found.problems.length >= 5);
         const lua = Config.look(found.values, Look.theme("{}", false).values, Keyboard.computer("", ""));
         verify(lua.includes('strip_layouts = { ["3"] = { 54, 23, 23 } },'), lua);
+        const named = settings('{"stripLayouts": [{"name": "One", "widths": [100], "programs": 7}]}');
+        compare(named.values.stripLayouts, [{ name: "One", widths: [100] }]);
+        compare(named.problems, ['In "stripLayouts", "programs" cannot be 7, so it is left out']);
         compare(settings('{"stripLayouts": {"name": "One", "widths": [1]}}').values.stripLayouts,
             [{ name: "One", widths: [100] }]);
         const many = Array.from({ length: 60 }, (_, place) => ({ name: "L" + place, widths: [100] }));
