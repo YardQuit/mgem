@@ -254,6 +254,8 @@ back() {
     check "the size stays when the mode changes" "$(size b)" 700x400
     back_of b
     check "on a desktop it goes back to its place there" "$(place b), $(of b .floating)" "200 100 500 300, true"
+    mgem mode strip; sleep 0.8
+    check "and is laid out again in the next strip" "$(of b .floating) $(of b '.tags | index("mgem-floated")')" "false null"
 }
 
 case "${1:-}" in

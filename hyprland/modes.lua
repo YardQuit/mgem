@@ -331,12 +331,17 @@ function modes.share(workspace)
 end
 
 --- Floats a window in a strip or a grid, by default the one in use, or lays it out again where it stood. `on` says
---- which, by default the other of the two. On a desktop all windows float, and nothing is done.
+--- which, by default the other of the two. On a desktop all windows float, and with false it is laid out in the next
+--- strip or grid.
 function modes.float(window, on)
     window = window or hl.get_active_window()
     if not floating.can_change(window) then return end
     local name, used = window.workspace.name, hl.get_active_window()
-    if not chosen[name] or chosen[name] == "desktop" then return end
+    if not chosen[name] then return end
+    if chosen[name] == "desktop" then
+        if on == false then floating.want(window, false) end
+        return
+    end
     if on == nil then on = not window.floating end
     if window.floating == on then return end
     windows.unfill(window)
