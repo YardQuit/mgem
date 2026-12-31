@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Mgem.Launcher
+import Mgem.Settings
 import Mgem.Toolkit
 
 /*! A window to choose the program that starts in a place of a layout, or none. */
@@ -10,21 +11,26 @@ FrameWindow {
 
     /*! The programs, as ProgramList has them. */
     property var programs: []
-    /*! The id of the program that the place has now, which is marked. */
+    /*! What it was asked for: the name of the layout, the number of the place from 0, and the program there now. */
+    property string of
+    property int place
     property string current
 
     /*! The program with this id was chosen, or none with an empty text. */
     signal chosen(id: string)
 
-    /*! Shows the window with an empty box to type in. */
-    function ask() {
+    /*! Asks for the program of a \a place of a \a layout, which stays the one that is asked for until it is chosen. */
+    function ask(layout: var, place: int) {
+        choice.of = layout.name;
+        choice.place = place;
+        current = StripLayouts.programsOf(layout)[place] ?? "";
         finder.text = "";
         visible = true;
         finder.takeFocus();
     }
 
     visible: false
-    title: qsTr("Program")
+    title: qsTr("Program for place %1").arg(place + 1)
     form: Frame.Accessory
     implicitWidth: pixels.snap(Theme.fontSize * 34)
     implicitHeight: ok.y + ok.height + Theme.fontSize + 14 + 18

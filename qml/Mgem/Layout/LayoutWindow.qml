@@ -101,18 +101,12 @@ SmallWindow {
         trying = null;
     }
 
-    function setProgram(id: string) {
-        if (layout)
-            save(values => StripLayouts.given(values, chosen, place, id));
-    }
 
     // Moves the chosen place, with its width and its program, or takes it away with 0.
     function movePlace(by: int) {
-        const order = layout.widths.map((_, at) => at).filter(at => at !== place);
-        if (by !== 0)
-            order.splice(place + by, 0, place);
-        if (save(values => StripLayouts.arranged(values, chosen, order)))
-            place = by !== 0 ? place + by : Math.min(place, order.length - 1);
+        const from = place;
+        if (save(values => StripLayouts.moved(values, chosen, from, by)))
+            place = Math.max(0, Math.min(from + by, (layout?.widths.length ?? 1) - 1));
     }
 
     // Makes a layout with a free name, as StripLayouts.freeName finds it.
@@ -193,8 +187,7 @@ SmallWindow {
         id: programChoice
         parentWindow: win
         programs: installed.items
-        current: win.layout ? StripLayouts.programsOf(win.layout)[win.place] ?? "" : ""
-        onChosen: id => win.setProgram(id)
+        onChosen: id => win.save(values => StripLayouts.given(values, of, place, id))
     }
 
     Connections {
@@ -402,7 +395,7 @@ SmallWindow {
                 programs: win.programs
                 chosen: win.place
                 onPicked: place => win.place = place
-                onAsked: programChoice.ask()
+                onAsked: programChoice.ask(win.layout, win.place)
                 desk: win.settings.colours.desk
                 pixels: win.pixels
                 onTried: widths => win.trying = widths
@@ -419,7 +412,7 @@ SmallWindow {
                 count: win.layout?.widths.length ?? 1
                 program: win.programs[win.place] ?? null
                 pixels: win.pixels
-                onAsked: programChoice.ask()
+                onAsked: programChoice.ask(win.layout, win.place)
                 onMoved: by => win.movePlace(by)
                 onDeleted: win.movePlace(0)
             }

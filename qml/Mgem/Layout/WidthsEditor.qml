@@ -204,6 +204,7 @@ Item {
         Keys.onLeftPressed: editor.picked(Math.max(0, editor.chosen - 1))
         Keys.onRightPressed: editor.picked(Math.min(editor.widths.length - 1, editor.chosen + 1))
         Keys.onReturnPressed: editor.asked()
+        Keys.onEnterPressed: editor.asked()
         Keys.onSpacePressed: editor.asked()
 
         // Around the chosen window while the keyboard is here.

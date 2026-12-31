@@ -175,12 +175,14 @@ function given(values, name, place, program) {
 }
 
 /**
- * Returns the settings with the places of a layout in another order, each with its width and its program. `order` has
- * the numbers of the places as they were. One that is left out goes, and the others share its width.
+ * Returns the settings with a place of a layout, by its number from 0, so many places further `by`, together with its
+ * width and its program. With 0 the place goes, and the others share its width. The last one stays.
  */
-function arranged(values, name, order) {
+function moved(values, name, place, by) {
     return changed(values, name, one => {
-        const kept = order.filter(place => place < one.widths.length), programs = programsOf(one);
+        const kept = one.widths.map((_, at) => at).filter(at => at !== place), programs = programsOf(one);
+        if (by !== 0 && place < one.widths.length)
+            kept.splice(Math.max(0, place + by), 0, place);
         return kept.length === 0 ? one : made(name, shared(kept.map(place => one.widths[place])),
             kept.map(place => programs[place]));
     });

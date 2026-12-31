@@ -164,14 +164,20 @@ TestCase {
         compare(programs(), ["a", "b", "c"]);
         put(StripLayouts.edited(values, "Code", [30, 30, 40]));
         compare(programs(), ["a", "b", "c"], "other widths keep them");
-        put(StripLayouts.arranged(values, "Code", [2, 0, 1]));
+        put(StripLayouts.moved(values, "Code", 2, -2));
         compare(StripLayouts.named(values, "Code"), { name: "Code", widths: [40, 30, 30], programs: ["c", "a", "b"] });
         put(StripLayouts.renamed(values, "Code", "Other"));
         put(StripLayouts.renamed(values, "Other", "Code"));
         compare(programs(), ["c", "a", "b"], "so does another name");
-        put(StripLayouts.arranged(values, "Code", [0, 2]));
+        put(StripLayouts.moved(values, "Code", 1, 0));
         compare(StripLayouts.named(values, "Code"), { name: "Code", widths: [57, 43], programs: ["c", "b"] });
+        for (const place of [1, 2]) {
+            put(StripLayouts.moved(values, "Code", place, 3));
+            compare(StripLayouts.named(values, "Code").widths, [57, 43], "one that is gone, or the last, goes no further");
+        }
         put(StripLayouts.edited(values, "Code", [100]));
+        put(StripLayouts.moved(values, "Code", 0, 0));
+        compare(StripLayouts.named(values, "Code").widths, [100], "the only one stays");
         put(StripLayouts.edited(values, "Code", [50, 50]));
         compare(programs(), ["c", ""], "a place that went took its program along");
         put(StripLayouts.given(values, "Code", 0, ""));
