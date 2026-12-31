@@ -17,6 +17,9 @@ Scope {
     /*! Whether nothing may be shown over the windows now, such as while a password is asked for. */
     property bool quiet: false
 
+    /*! All windows, not only while someone steps. */
+    readonly property alias list: list
+
     property bool stepping: false
     property var windows: []
     property int at: -1

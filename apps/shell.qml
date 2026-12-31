@@ -189,7 +189,7 @@ ShellRoot {
 
     SizeWindow { id: sizeWindow; settings: config; quiet: root.quiet }
 
-    WindowStepper { quiet: root.quiet || idle.hiding }
+    WindowStepper { id: stepper; quiet: root.quiet || idle.hiding }
 
     Question {
         id: message
@@ -238,7 +238,12 @@ ShellRoot {
         property bool copying: false
         text: qsTr("Log out now? Programs are closed, and what is not saved in them is lost.")
             + (copying ? "\n\n" + qsTr("Files are still being copied. Logging out can break that off.") : "")
+            + (hidden === 0 ? "" : "\n\n" + (hidden === 1 ? qsTr("One window is hidden.")
+                : qsTr("%1 windows are hidden.").arg(hidden)))
+        readonly property int hidden: stepper.list.hidden
         answer: qsTr("Log out")
+        other: hidden > 0 ? qsTr("Show hidden") : ""
+        onOthered: stepper.list.showHidden()
         onAnswered: workspaceModes.logOut()
     }
 

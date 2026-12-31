@@ -866,7 +866,8 @@ Super+Shift+N, has all of them back and leaves you where you are. In a grid a wi
 the one that took its room, which can divide the screen in another way than before.
 
 A hidden window also comes back when its program brings it to the front, as MGEM's own do. A new dialog of
-a hidden window opens on the workspace in use, so that no question waits unseen.
+a hidden window opens on the workspace in use, so that no question waits unseen. The question before
+logging out says how many windows are hidden, and "Show hidden" there has them back first.
 
 ## Programs in the background
 
