@@ -31,7 +31,7 @@ const usual = Object.assign(single({
     control: "SUPER + C", notices: "",
     close: "SUPER + Q", mode: "SUPER + M", titles: "SUPER + B", share: "SUPER + W",
     dark: "SUPER + D", float: "SUPER + G", window_size: "",
-    whole_screen: "SUPER + F11", in_window: "SUPER + SHIFT + F11",
+    whole_screen: ["SUPER + Z", "SUPER + F11"], in_window: ["SUPER + SHIFT + Z", "SUPER + SHIFT + F11"],
     window_next: "SUPER + Tab", window_previous: "SUPER + SHIFT + Tab",
     window_hide: "SUPER + N", window_show_hidden: "SUPER + SHIFT + N",
     stack: "SUPER + S", stack_previous: "ALT + H", stack_next: "ALT + L",
@@ -47,7 +47,7 @@ const usual = Object.assign(single({
 
 function single(keys) {
     return Object.keys(keys).reduce((all, name) =>
-        Object.assign(all, { [name]: keys[name] === "" ? [] : [keys[name]] }), {});
+        Object.assign(all, { [name]: keys[name] === "" ? [] : [].concat(keys[name]) }), {});
 }
 
 // Shortcuts of one kind: `last` has the keys for the end of each name.

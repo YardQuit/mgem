@@ -144,6 +144,7 @@ TestCase {
         compare(Rules.usual.move_down, ["SUPER + SHIFT + down", "SUPER + SHIFT + J"]);
         const own = [{ keys: "SUPER + SHIFT + P", command: "mine" }];
         compare(Rules.read(JSON.stringify({ own })).keys, { record_part: ["SUPER + SHIFT + Print"] });
+        compare(Rules.read('{"own": [{"keys": "SUPER + Z", "command": "mine"}]}').keys, { whole_screen: ["SUPER + F11"] });
         compare(Rules.read('{"keys": {"focus_up_too": "SUPER + K"}, "own": [{"keys": "SUPER + K", "command": "x"}]}').keys, {},
             "but what the file says of both is left as it is");
     }

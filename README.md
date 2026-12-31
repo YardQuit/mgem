@@ -103,19 +103,19 @@ video with its button, stays in its place with its frame around it, and fills th
 names another screen. In Desktop it gets the whole screen. Two keys, also in the View menu, give
 either in every mode:
 
-- Super+F11 gives the window in use the whole screen. Pressed again it is as it was before, and
-  for three seconds the screen says so. A pinned window does not get it.
-- Super+Shift+F11 tells the program that it has the whole screen, while its window keeps its
-  place, its size and its frame. It can be moved, resized and given an exact size meanwhile, so
-  a browser can be recorded without its toolbars. The same key ends it, and so does the
-  program's own. A program that draws its own title bar leaves that out too: drag its window with
+- Super+Z, or Super+F11, gives the window in use the whole screen. Pressed again it is as it was
+  before, and for three seconds the screen says so. A pinned window does not get it.
+- Super+Shift+Z, or Super+Shift+F11, tells the program that it has the whole screen, while its
+  window keeps its place, its size and its frame. It can be moved, resized and given an exact size
+  meanwhile, so a browser can be recorded without its toolbars. The same key ends it, and so does
+  the program's own. A program that draws its own title bar leaves that out too: drag its window with
   Super and the left button.
 
 Escape is left to the program: a video that went to full screen by its button is ended by it. Where
-Chromium went there with F11, or by Super+F11, press F11, or hold Escape down for a moment.
+Chromium went there with F11, or by Super+Z, press F11, or hold Escape down for a moment.
 
 Games have the whole screen in every mode: those that Steam starts, `gamescope`, and those that
-tell Hyprland that they are games. For another one use Super+F11, or put this in
+tell Hyprland that they are games. For another one use Super+Z, or put this in
 `~/.config/mgem/hyprland.lua`, with the class that `hyprctl clients` shows:
 
 ```lua
@@ -220,8 +220,8 @@ end
 | Super+Q             | Close it                        |
 | Super+W             | Same width, or the layout's     |
 | Super+G             | Float it in Strip and Grid      |
-| Super+F11           | Full screen                     |
-| Super+Shift+F11     | Full screen in its window       |
+| Super+Z             | Full screen                     |
+| Super+Shift+Z       | Full screen in its window       |
 | Super+S             | Make a stack, or take it apart  |
 | Super+Alt+arrows    | Stack the window with the next  |
 | Alt+H, Alt+L        | Previous, next in the stack     |
@@ -234,8 +234,8 @@ end
 | Super+Shift+Print   | Record a part of it, or stop    |
 | Super+Escape        | Lock the screen                 |
 
-H, J, K and L do the same as the arrows: left, down, up and right. Super+Shift+P does the same as
-Super+Shift+Print, for a keyboard without Print.
+H, J, K and L do the same as the arrows: left, down, up and right. F11 does the same as Z, and
+Super+Shift+P the same as Super+Shift+Print, for a keyboard without Print.
 
 ### Stacks
 

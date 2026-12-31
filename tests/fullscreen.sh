@@ -180,6 +180,12 @@ keys() {
         press F11; press F11
         check "after which it is as at first" "$(all film)" "0 0 window $at"
     done
+    type -M logo -k z -m logo; sleep 0.8
+    check "Super+Z does the same as Super+F11" "$(all film)" "2 2 full 0 0 1280 720"
+    type -M logo -k z -m logo; sleep 0.8; type -M logo -M shift -k z -m shift -m logo; sleep 0.8
+    check "and Super+Shift+Z as Super+Shift+F11" "$(all film)" "0 2 full $at"
+    within
+    check "and one ends what the other began" "$(all film)" "0 0 window $at"
     check "nothing is left on the window" "$(of film '.tags | map(select(startswith("mgem-whole")))') $(hyprctl getprop 'title:^film$' sync_fullscreen)" "[] false"
     # A pinned one cannot have the whole screen.
     mode desktop; act 'window.pin()'
