@@ -609,7 +609,8 @@ this until you give it one in the Shortcuts window. While it records, a red butt
 menu bar. A click on that ends it, and so does the key or the command again. It ends by itself after 60
 seconds or at 50 MB. Then it is saved in Screenshots, copied as a file, and a notice says where it is and
 what ended it. A click on the notice plays it, as does `mgem-screenshot play` with the name of the file.
-While it is saved the button says so, and a click breaks that off, which leaves no file.
+While it is saved the button says so, and a click breaks that off, which leaves no file. When the disk is
+full while it records, the whole recording is lost, and a notice says so.
 
 A window is followed when it moves, and shows black where it is made smaller. While it is on another workspace or
 another screen the recording waits. It also waits while a password is asked for, and while the menu bar

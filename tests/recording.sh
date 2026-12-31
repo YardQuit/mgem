@@ -275,6 +275,21 @@ memory)
     check "Hyprland is there still" "$(hyprctl -j locked | jq .locked)" false
     check "it is told what is full" "$(grep -c '^there is no room left in /tmp/small, which is in memory$' /tmp/said)" 1
     check "in a notice too" "$(told | grep -c "^No recording there is no room left in /tmp/small")" 1
+    # Not a byte is left.
+    for what in "record part" part play; do
+        [ "$what" != play ] || what="play $folder/none.gif"
+        touch "$folder/none.gif"
+        unshare --user --map-current-user --keep-caps --mount sh -c '
+            mount -t tmpfs -o size=2m none /tmp/small && ln -s "$XDG_RUNTIME_DIR"/* /tmp/small/
+            head -c 3m /dev/zero > /tmp/small/full
+            XDG_RUNTIME_DIR=/tmp/small timeout 5 mgem-screenshot $1' sh "$what" 2>&1 |
+            grep -c "^There is no room left in /tmp/small, which is in memory.$"
+        sleep 2; told | cut -d' ' -f1-6 >> /tmp/notices
+    done > /tmp/said
+    check "not a word is lost where nothing fits" "$(tr '\n' ' ' < /tmp/said)" "1 1 1 "
+    check "in notices too" "$(sort /tmp/notices | uniq -c | tr -s ' \n' ' ')" \
+        " 1 No picture There is no room 2 No recording There is no room "
+    rm -f "$folder/none.gif"
     gone ;;
 unseen)
     changing; point 1270 710

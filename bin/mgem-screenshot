@@ -28,6 +28,22 @@ work() {
     trap 'stop; exit 1' HUP INT TERM
     export MGEM_WORK
 }
+# What it is called when nothing comes of it.
+nothing() {
+    case "$MGEM_RECORD$MGEM_PLAY:$wanted" in
+    1*) echo "No recording" ;;
+    *:colour) echo "No colour" ;;
+    *) echo "No picture" ;;
+    esac
+}
+# Ends the script where not even what is chosen could be written down. It says so, as the programs that write do not.
+need_room() {
+    head -c 100000 /dev/zero 2> /dev/null > "$MGEM_WORK/room" && rm "$MGEM_WORK/room" && return
+    set -- "There is no room left in $XDG_RUNTIME_DIR, which is in memory."
+    echo "$1" >&2
+    /usr/libexec/mgem-keep-picture say "$(nothing)" "$1"
+    exit 1
+}
 # No program that is started gets the locks, as each of them can live longer than the script.
 pause() { sleep 0.2 7>&- 8>&- 9>&-; }
 # Ends a program that this script has started, also when it hangs and does not hear of it.
@@ -111,6 +127,7 @@ colour)
     folder="$XDG_RUNTIME_DIR/${new##*/.}"
     mv -T "$new" "$folder" || exit 1
     work "$folder"
+    need_room
     # The shell acts on a signal only after a command, but at once in "wait".
     quickshell --no-detailed-logs --path /usr/share/mgem/apps/screenshot.qml >&2 & shown=$!
     wait "$shown"
@@ -141,6 +158,7 @@ fi
 work "$XDG_RUNTIME_DIR/mgem-capture"
 # What one that was killed has left goes first.
 rm -rf "$MGEM_WORK" && mkdir "$MGEM_WORK" || exit 1
+need_room
 
 export MGEM_CAPTURE="$wanted" MGEM_DELAY MGEM_KEEP MGEM_RECORD
 quickshell --no-detailed-logs --path /usr/share/mgem/apps/capture.qml >&2 7>&- 9>&- & shown=$!
@@ -164,10 +182,7 @@ if [ -s "$MGEM_WORK/colour" ]; then
     [ -s "$MGEM_WORK/problem" ] || exit 0
     set -- say "Colour copied but not kept" "$(cat "$MGEM_WORK/problem")"
 elif [ -s "$MGEM_WORK/problem" ]; then
-    title="No picture"
-    [ "$wanted" != colour ] || title="No colour"
-    [ -z "$MGEM_RECORD" ] || title="No recording"
-    set -- say "$title" "$(cat "$MGEM_WORK/problem")"
+    set -- say "$(nothing)" "$(cat "$MGEM_WORK/problem")"
 elif [ -s "$MGEM_WORK/part" ] && [ -n "$MGEM_RECORD" ]; then
     { read -r size && read -r part && read -r folder && read -r screen && read -r pointer; read -r window; } \
         < "$MGEM_WORK/part"
