@@ -64,6 +64,14 @@ function brief(text) {
         + letters.slice(1 - most + 35).join("");
 }
 
+/** Returns what a button for a folder below ~/.ssh says, short, so that several stand in a row. */
+function folderName(folder) {
+    const letters = Array.from(shown(folder)), most = 18;
+    if (folder === "")
+        return "~/.ssh";
+    return letters.length <= most ? letters.join("") : "\u2026" + letters.slice(1 - most).join("");
+}
+
 /** Returns a text with others in the place of its %1, %2 and so on, whatever stands in those. */
 function fill(text, ...others) {
     return text.replace(/%([1-9])/g, (mark, at) => others[at - 1] ?? mark);
@@ -379,6 +387,10 @@ const problems = {
     leading: qsTr("A name does not begin with \".\" or \"-\"."),
     control: qsTr("A name has only letters that can be seen."),
     long: qsTr("That name is too long."),
+    certname: qsTr("A name that ends in -cert is where the certificate of another key is looked for. Choose another."),
+    odd: qsTr("A name has no \"\\\" and no \"${\"."),
+    included: qsTr("The settings of SSH read files there as more settings, and ssh would then not start. Choose " +
+        "another name or folder."),
     keyless: qsTr("There is no key in that file."),
     many: qsTr("There are too many keys in that file."),
     unimported: qsTr("It could not be taken in. A key without a name is not."),

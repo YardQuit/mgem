@@ -272,6 +272,16 @@ TestCase {
             verify(KeyRules.refusal(problem) !== KeyRules.refusal("failed"), problem);
     }
 
+    function test_a_folder_has_a_short_button() {
+        compare(KeyRules.folderName(""), "~/.ssh");
+        compare(KeyRules.folderName("work"), "work");
+        const told = KeyRules.folderName("a-folder-with-a-long-name/and-one-below");
+        compare(told.length, 18);
+        verify(told.startsWith("\u2026") && told.endsWith("and-one-below"), told);
+        for (const problem of ["certname", "odd", "included"])
+            verify(KeyRules.refusal(problem) !== KeyRules.refusal("failed"), problem);
+    }
+
     function test_long_names_leave_room() {
         const long = "Anna " + "x".repeat(300) + " Lind";
         const evil = key("k", { name: long, address: long, others: Array(19).fill({ name: long, trusted: false }),

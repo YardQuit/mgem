@@ -9,6 +9,7 @@
 #   own_ssh_keys.sh files    what is written to files
 #   own_ssh_keys.sh agent    ssh-agent
 #   own_ssh_keys.sh delete   deleting
+#   own_ssh_keys.sh guards   places and names that are refused, what is remembered of a file, and what a kill leaves
 #   own_ssh_keys.sh take     what is read from files and taken in, in "dev session", as it needs the sandbox
 # The others run in "dev run". All of it happens in a home folder that is made for it.
 set -uo pipefail
@@ -69,6 +70,20 @@ stays() { # file, word
         "{\"do\": \"delete\", \"id\": \"$(of "$1" 'k["id"]')\", \"typed\": \"$2\"}"
 }
 words "one word"
+# Runs Python with the script at hand as the module "ssh", for what cannot be asked of it from outside.
+inside() {
+    python3 -B -I - "$scripts" "$@" 2>&1 <<PY
+import os, sys
+sys.path[:0] = [sys.argv[1] + "/Keys", sys.argv[1] + "/Files"]
+import keeping, ssh
+$(cat)
+PY
+}
+# While the next password is asked for, the folder "work" becomes a link to one elsewhere with the same in it.
+swapped_meanwhile() {
+    mkdir -p "$S/work"; rm -rf "$HOME/else" "$S/work-was"; cp -r "$S/work" "$HOME/else"
+    echo "mv '$S/work' '$S/work-was' && ln -s '$HOME/else' '$S/work'" > "$HOME/meanwhile"
+}
 
 case "$1" in
 list)
@@ -556,6 +571,161 @@ $S/o.pub"
     check "that it keeps one is told" "$(stays g Gerd)" agent
     chmod 644 "$S/k"
     check "one that others can read is not offered, as ssh-add refuses it" "$(act load k)" impossible ;;
+guards)
+    named() { ask 'a.get("problem", "done")' "$@"; }
+    make_as() { # file, folder
+        named "{\"do\": \"make\", \"name\": \"Kim\", \"file\": $(python3 -c \
+            'import json, sys; print(json.dumps(sys.argv[1]))' "$1"), \"folder\": \"${2-}\"}"
+    }
+    offered_now() { ask '" ".join(a["folders"])' '{"do": "propose", "label": "Kim"}'; }
+    mkdir -p -m 700 "$S/config.d" "$S/work" "$S/deep" "$S/star"
+    printf '%s\n' 'Include config.d/* # not *' "Include ${S}/more" > "$S/config"
+    printf '%s\n' 'Include=deep/*.conf' 'Include st?r/[^x]*' > "$S/more"
+    words "one word"
+    check "no folder that the settings read is offered" "$(offered_now)" " deep work"
+    check "nor taken, with a name or without one, and no password is asked for" \
+        "$(make_as mine config.d) $(make_as "" config.d) $(make_as mine star) $(asked) $(ls "$S/config.d" "$S/star" |
+        grep -c mine)" "included included included 0 0"
+    check "nor a name that they read in another folder" "$(make_as x.conf deep) $(asked)" "included 0"
+    check "where another name is fine" "$(make_as x deep) $(ls "$S/deep" | paste -sd' ')" "done x x.pub"
+    # As ssh reads it, with the paths written out: it takes relative ones from the home folder of the account.
+    sed "s|^Include config.d|Include $S/config.d|; s|=deep|=$S/deep|; s|st?r|$S/st?r|; s| # .*||" "$S/config" \
+        "$S/more" |
+        grep -v "Include $S/more" > "$HOME/as_ssh_reads"
+    check "and ssh still works" "$(ssh -G -F "$HOME/as_ssh_reads" host > /dev/null 2>&1 && echo works)" works
+    cp "$S/deep/x" "$S/config.d/stray"
+    check "which it would not with a key there" \
+        "$(ssh -G -F "$HOME/as_ssh_reads" host > /dev/null 2>&1 || echo stops)" stops
+    rm "$S/config.d/stray"
+    check "nor is a public part or a backup saved there" \
+        "$(act export deep/x "\"path\": \"$S/config.d/x\"") $(act backup deep/x "\"path\": \"$S/deep/y.conf\"")" \
+        "included included"
+    echo 'Include *' > "$S/config"
+    check "where all of ~/.ssh is read, it is not offered either" "$(offered_now | grep -c '^ ')" 0
+    afresh; mkdir -p "$S/.git/objects/00" "$S/.ctl"; new_ssh_key k Kim; cp "$S/k" "$S/.git/objects/00/k"
+    check "hidden folders are neither searched nor offered" \
+        "$(ask '" ".join(k["file"] for k in a["keys"])' '{"do": "list"}') [$(offered_now)] $(make_as x .git)" \
+        "k [] nofolder"
+    afresh; mkdir "$S"/{a,b,c,d,e,f,g,h,i,j,zz}; new_ssh_key k Kim; mv "$S/k" "$S/k.pub" "$S/zz/"
+    check "eight folders are offered, those with keys first" "$(offered_now)" " zz a b c d e f"
+    afresh; mkdir "$S/work"; words "one word"
+    for case in "known_hosts.old reserved" "allowed_signers reserved" "authorized_principals reserved" \
+        "x.old reserved" "x-cert certname" "x-cert.pub certname" 'a\b odd' 'a${HOME} odd'; do
+        check "the name ${case% *} is refused, in a folder too" \
+            "$(make_as "${case% *}") $(make_as "${case% *}" work)" "${case##* } ${case##* }"
+    done
+    check "half of a letter is no name" "$(named '{"do": "make", "name": "Kim", "file": "\ud800"}')" control
+    check "and nothing was asked or written" "$(asked) $(there) $(ls "$S/work" | wc -l)" "0 work 0"
+    # While the password is asked for, the folder becomes a link.
+    for file in mine ""; do
+        afresh; mkdir "$S/work"; words "one word"; swapped_meanwhile
+        check "nothing is made through a folder that became a link${file:+, under a name}" \
+            "$(make_as "$file" work) $(ls "$HOME/else" | wc -l)" "nofolder 0"
+    done
+    afresh; new_ssh_key k Kim; mkdir "$S/work"; mv "$S/k" "$S/k.pub" "$S/work/"
+    check "the password is not written through a folder that is a link by the time it is chosen" "$(inside <<'PY'
+chosen, folder = ssh.chosen, ssh.FOLDER
+def moved(*what):
+    pair = chosen(*what)
+    os.rename(folder + "/work", folder + "/work-was")
+    os.makedirs(folder + "/../else", exist_ok=True)
+    with open(folder + "/work-was/k", "rb") as old, open(folder + "/../else/k", "wb") as other:
+        other.write(old.read())
+    os.symlink(folder + "/../else", folder + "/work")
+    return pair
+ssh.chosen = moved
+pair = next(iter(ssh.everything()))
+try:
+    ssh.password(pair.id)
+    print("written")
+except keeping.Refused as refused:
+    print(refused)
+PY
+)" changed
+    afresh; new_ssh_key k Kim; mv "$S/k" "$HOME/one"; cp "$HOME/one" "$HOME/two"; ln -s "$HOME/one" "$S/k"
+    words "one word" "new word" "new word"
+    echo "ln -sfn '$HOME/two' '$S/k'" > "$HOME/meanwhile"
+    before="$(md5sum < "$HOME/two")"
+    check "nor to a link that leads to another file by then" \
+        "$(act password k) $([ "$(md5sum < "$HOME/two")" = "$before" ] && echo same)" "changed same"
+    afresh; new_ssh_key k Kim
+    check "a list that is read again asks ssh-keygen only of what has changed, and reads no file that is no key" "$(
+        echo notes > "$S/notes"; head -c 200000 /dev/zero > "$S/large"; inside <<'PY'
+asked, opened = [], []
+examined, read = ssh.examined, ssh.read
+ssh.examined = lambda data: asked.append(1) or examined(data)
+ssh.read = lambda path: opened.append(os.path.basename(path)) or read(path)
+for turn in (1, 2, 3):
+    if turn == 3:
+        with open(ssh.FOLDER + "/k", "ab") as file:
+            file.write(b"\n")
+    asked.clear()
+    opened.clear()
+    ssh.show_all()
+    print(len(asked), opened.count("notes"), opened.count("large"), end="; ")
+PY
+)" "1 1 0; 0 0 0; 1 0 0; "
+    afresh; new_ssh_key a A; for n in b c d e; do cp "$S/a" "$S/$n"; done; mkdir "$S"/{u,v,w,x,y}
+    check "no more than so many files and folders are looked at" "$(inside <<'PY'
+ssh.MOST_FILES = 3
+scanned, scandir = [], os.scandir
+os.scandir = lambda path: scanned.append(path) or scandir(path)
+files, folders = ssh.tree()
+print(len(files), len(folders), len(scanned))
+PY
+)" "3 3 1"
+    check "a file takes its name with all that is in it" "$(inside <<'PY'
+used, replace, link = [], os.replace, os.link
+os.replace = lambda *what: used.append("replace") or replace(*what)
+keeping.save(ssh.FOLDER + "/new", b"all of it", False)
+print(used, end=" ")
+def none(*_):
+    raise OSError(1, "no links here")
+os.link = none
+keeping.save(ssh.FOLDER + "/other", b"all of it", False)
+print(used, end=" ")
+try:
+    keeping.take_name(ssh.FOLDER + "/new", ssh.FOLDER + "/other")
+except FileExistsError:
+    print("there")
+PY
+) $(cat "$S/new" "$S/other") $(ls -A "$S" | grep -c '^\.mgem')" "[] ['replace'] there all of itall of it 0"
+    printf x > "$S/.mgem-aaaa1111"; printf x > "$S/u/.mgem-bbbb2222"; printf x > "$S/.mgem-cccc3333"
+    printf x > "$S/.mgem-dddd4444"; printf x > "$S/.mgem-notes"
+    touch -d '2 minutes ago' "$S/.mgem-aaaa1111" "$S/u/.mgem-bbbb2222" "$S/.mgem-dddd4444" "$S/.mgem-notes"
+    flock "$S/.mgem-dddd4444" sleep 20 & holding=$!; sleep 0.3
+    ask 'len(a["keys"]) > 0' '{"do": "list"}' > /dev/null
+    check "what a killed script left is taken away, not what is new, in use or of another name" \
+        "$(cd "$S" && ls -A . u | grep '^\.mgem' | sort | paste -sd' ')" ".mgem-cccc3333 .mgem-dddd4444 .mgem-notes"
+    kill "$holding" 2> /dev/null; wait "$holding" 2> /dev/null
+    afresh; new_ssh_key k Kim; rm "$S/k.pub"; n=0
+    for name in 'q"q' 'b\b' 'd${x}' "$(printf 'o\u202eld')"; do
+        cp "$S/k" "$S/$name"
+    done
+    rm "$S/k"
+    check "no line for the settings is proposed that ssh would read otherwise" \
+        "$(ask '[k["setting"] for k in a["keys"]]' '{"do": "list"}')" "['', '', '', '']"
+    afresh
+    check "what stands for something else in an Include is read so" "$(inside <<'PY'
+home = os.path.expanduser("~")
+import sshplaces
+for word in ("~/a", "%d/a", "${HOME}/a", "${NOT_SET_HERE}/a", "%h/a", "100%%", r"a\*", "[^a]", "b"):
+    print(sshplaces.pattern(word, "/s").replace(home, "H"), end=" ")
+PY
+)" 'H/a H/a H/a /s/*/a /s/*/a /s/100% /s/a[*] /s/[!a] /s/b '
+    mkdir "$S"/{a,b,c,d,e,f,g,h,i,j,deep}
+    for n in a b c d e f g h i j; do echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOther $n" > "$S/$n/one.pub"; done
+    check "the folder that is proposed is offered, however many have keys" "$(inside <<'PY'
+print(len(ssh.offered("j")), "j" in ssh.offered("j"), "j" in ssh.offered())
+PY
+)" "8 True False"
+    echo "Include $S/deep/*.conf" > "$S/config"
+    echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMore m" > "$S/deep/y.conf.pub"
+    check "no key goes beside a public part where the settings would read it" "$(inside <<'PY'
+pairs = ssh.everything()
+print(ssh.lone(next(one.public for one in pairs if one.name == "deep/y.conf.pub"), pairs))
+PY
+)" None ;;
 delete)
     typed() { echo "\"typed\": \"$1\""; }
     new_ssh_key k Kim; new_ssh_key other Other; new_ssh_key other2 Kim; before="$(sums 'other*')"
@@ -740,6 +910,26 @@ $(ls "$S/work/old" | paste -sd' ') $(cut -d' ' -f3 "$S/work/old/new.pub")" "work
     done
     check "and nothing was written by any of them" "$(find "$S" | sort | md5sum) $(ls "$out" | grep -c fine)" \
         "$before 0"
+    afresh; mkdir "$S/work"; cp "$out/k.pub" "$S/work/mine.pub"
+    # The guards of taking in.
+    afresh; mkdir "$S/work"; cp "$out/k.pub" "$S/work/mine.pub"
+    check "with the name emptied and ~/.ssh marked it goes there, not beside its public part" \
+        "$(take_as k "" "") $(ls "$S/work" | paste -sd' ')" "id_ed25519 mine.pub"
+    afresh; rm -f "$out"/id_* ; before="$(ls "$out" | md5sum)"
+    check "without a name too no key goes outside ~/.ssh" \
+        "$(take_as open "" ../out) $(take_as open "" ..) $(ls "$out" | md5sum) $(there)" "nofolder nofolder $before "
+    words "one word"
+    check "a name that will not do is told before the password is asked for" \
+        "$(take_as k config "") $(asked)" "reserved 0"
+    check "and so for a new key" "$(named '{"do": "make", "name": "Kim", "file": "config"}') $(asked)" "reserved 0"
+    afresh; mkdir "$S/work"; swapped_meanwhile; words "one word"
+    check "nothing is taken in through a folder that became a link while the password was asked for" \
+        "$(take_as k "" work) $(ls "$HOME/else" | wc -l)" "nofolder 0"
+    afresh; mkdir "$S/work"; cp "$out/k.pub" "$S/work/config.pub"; words "one word"
+    check "no key goes beside a public part whose name ssh needs" "$(take "$out/k") $(ls "$S/work" | paste -sd' ')" \
+        "id_ed25519 config.pub"
+    afresh; mkdir "$S/work"; cp "$out/k.pub" "$S/work/mine.pub"; echo notes > "$S/work/mine"; words "one word"
+    check "nor beside one whose name another file has" "$(take "$out/k") $(cat "$S/work/mine")" "id_ed25519 notes"
     afresh; mkdir "$S/work"; cp "$out/k.pub" "$S/work/mine.pub"
     check "beside its public part, under that name" "$(take_as k mine work) $(ls "$S/work" | paste -sd' ')" \
         "work/mine mine mine.pub"

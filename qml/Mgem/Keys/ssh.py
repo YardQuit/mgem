@@ -10,6 +10,8 @@ the file when it was seen to be the same key, locked with the password that was 
 not changed. Security keys and certificates are shown and left as they are. A public file whose secret part is here
 is told with that key, not as one of its own."""
 import base64
+import contextlib
+import fcntl
 import hashlib
 import os
 import re
@@ -27,7 +29,7 @@ from keeping import (LONG_PATIENCE, SSH_FOLDER as FOLDER, Refused, clear, confir
                      read, rewrite, run, save, seen, serve, shortened, typed, vacant, workplace)
 from pinentry import ask  # noqa: E402
 from sshkey import KEYGEN, MOST_KEY, SECRET, Public, examined, lent, opened, public, tool  # noqa: E402
-from sshplaces import admitted, hosts  # noqa: E402
+from sshplaces import admitted, hosts, settings_read  # noqa: E402
 
 ADD = "/usr/bin/ssh-add"
 # Files that are looked at, how deep in folders below ~/.ssh, letters of a name, and names that are tried for a new
@@ -35,6 +37,8 @@ ADD = "/usr/bin/ssh-add"
 MOST_FILES, MOST_DEPTH, MOST_LABEL, MOST_TRIES = 1000, 3, 100, 100
 # In bytes, so that a file system takes the name of a certificate for it too.
 MOST_NAME = 100
+# Folders that are offered for a new key.
+MOST_OFFERED = 8
 # The files that ssh tries without being told of them.
 USUAL = {"id_" + kind for kind in ("rsa", "ecdsa", "ecdsa_sk", "ed25519", "ed25519_sk", "xmss", "dsa")}
 # Seconds in which ssh-agent has to say what it has.
@@ -44,20 +48,69 @@ MOST_TOLD = 2 * MOST_KEY
 TOLD = {"make": r"[A-Za-z0-9 -]{0,40}", "print": r"(SHA256:[A-Za-z0-9+/]{43})?"}
 TRIES = ("", "That was not the password. Try again.", "That was not the password. This is the last try.")
 # Names in the folder that ssh gives a meaning, which no key is to get.
-RESERVED = {"config", "authorized_keys", "authorized_keys2", "known_hosts", "known_hosts2", "rc", "environment"}
+RESERVED = {"config", "authorized_keys", "authorized_keys2", "known_hosts", "known_hosts2", "rc", "environment",
+            "allowed_signers", "authorized_principals", "revoked_keys", "ssh_config", "sshd_config", "ssh_known_hosts",
+            "ssh_known_hosts2"}
+# A file that a key was written to before it got its name, and how old it is when nothing writes it any more.
+LEFTOVER, LEFT_AFTER = re.compile(r"\.mgem-[a-z0-9_]{8}"), 60
 # What is done to a file as a whole, so that all else in it would be lost or kept without a word.
 WHOLE = ("password", "backup", "delete")
 # The bytes of the file that was looked at last, and what was told of it, by its id.
 held = {}
+# What was found out, so that a list that is read again looks only at what has changed: the files that have no key, by
+# their path, with what tells a changed one; what a secret key shows, by the hash of its file; and how a public one is
+# told of.
+keyless, shows, makes = {}, {}, {}
+
+
+def stamp(path):
+    """Returns what tells whether a file has changed, or None for what is no file of the size of a key."""
+    try:
+        facts = os.stat(path)
+    except OSError:
+        return None
+    if not stat.S_ISREG(facts.st_mode) or facts.st_size > MOST_KEY:
+        return None
+    return facts.st_dev, facts.st_ino, facts.st_size, facts.st_ctime_ns
 
 
 def kept(path):
-    """Returns the bytes of a file of the size of a key, or None."""
+    """Returns the bytes of a file of the size of a key, or None. A larger one is not read."""
+    if not stamp(path):
+        return None
     try:
         data = read(path)
     except Refused:
         return None
     return data if len(data) <= MOST_KEY else None
+
+
+def examined_once(data):
+    """Returns what examined() tells of the bytes of a secret key, which is asked once for the same bytes."""
+    mark = hashlib.sha256(data).digest()
+    if mark not in shows:
+        try:
+            shows[mark] = examined(data)
+        except Refused as refused:
+            # What a tool that could not be run said holds only this time.
+            if str(refused) != "unreadable":
+                raise
+            shows[mark] = None
+    if not shows[mark]:
+        raise Refused("unreadable")
+    found, locked, alone = shows[mark]
+    # A comment can be given to it afterwards.
+    return found and Public(found.kind, found.blob, found.comment), locked, alone
+
+
+def told_once(key):
+    """Returns Public.told() of a key, which is asked once for the same key."""
+    if (key.kind, key.blob) not in makes:
+        told = key.told()
+        if not told["print"]:
+            return told
+        makes[key.kind, key.blob] = told
+    return dict(makes[key.kind, key.blob])
 
 
 def single(text):
@@ -81,7 +134,7 @@ class Pair:
             self.public, self.alone = public(files[name]), single(files[name])
         else:
             self.read(files.get(name + ".pub"))
-        self.about = self.public.told() if self.public else {"make": "", "print": "", "weak": False}
+        self.about = told_once(self.public) if self.public else {"make": "", "print": "", "weak": False}
         if self.data is not None and SECRET.search(self.data)[1] == b"DSA":
             self.about |= {"make": "DSA", "weak": True}
 
@@ -89,7 +142,7 @@ class Pair:
         """Finds out which key the secret part is, and whether a public file with this text is that of the same."""
         self.public = None
         try:
-            self.public, self.locked, self.alone = examined(self.data)
+            self.public, self.locked, self.alone = examined_once(self.data)
         except Refused:
             self.odd = True
         beside = public(text) if text else None
@@ -175,9 +228,10 @@ class Pair:
         usual = self.name in USUAL
         if self.secret not in ("here", "card") or usual or path in places or agent and agent.has(self):
             return ""
-        # A sign of percent stands for itself only when doubled, and no path can have a quote.
+        # A sign of percent stands for itself only when doubled, and no path can have a quote. ssh fills in "${...}",
+        # and takes a backslash for more than itself.
         name = self.name.replace("%", "%%")
-        if '"' in name or name != seen(name):
+        if '"' in name or "\\" in name or "${" in name or name != seen(name):
             return ""
         line = "~/.ssh/" + name
         return "IdentityFile " + (f'"{line}"' if set(line) & set(" #'=\\") else line)
@@ -208,9 +262,22 @@ def names():
     return tree()[0]
 
 
-def folders():
-    """Returns the names of the folders that a key can go to: "" for ~/.ssh, and those below it."""
-    return sorted(tree()[1])
+def unwelcome():
+    """Returns a function that says whether the settings of SSH would read a new key under a name in ~/.ssh, or its
+    public part, as settings."""
+    reads = settings_read(FOLDER)
+    return lambda name: any(reads(os.path.join(FOLDER, name) + rest) for rest in ("", ".pub"))
+
+
+def offered(keep=""):
+    """Returns the names of the folders that a key is offered to go to, "" for ~/.ssh: a few, those with keys first,
+    none that the settings read, and "keep", which is proposed."""
+    with_keys, read_as_settings = {os.path.dirname(pair.name) for pair in everything()}, unwelcome()
+    # A folder is read as a whole when a key of the usual name in it would be.
+    open_ones = [folder for folder in tree()[1] if not read_as_settings(os.path.join(folder, "id_ed25519"))]
+    order = lambda folder: (folder != "", folder not in with_keys, folder)
+    few = sorted(open_ones, key=lambda folder: (folder != keep, *order(folder)))[:MOST_OFFERED]
+    return sorted(few, key=order)
 
 
 def tree():
@@ -224,7 +291,8 @@ def tree():
                     name = os.path.join(folder, entry.name)
                     if not entry.is_dir(follow_symlinks=False):
                         found.append(name)
-                    elif name.count("/") < MOST_DEPTH and len(folders) < MOST_FILES:
+                    # What is hidden, such as that of git, is neither searched nor offered.
+                    elif not entry.name.startswith(".") and name.count("/") < MOST_DEPTH and len(folders) < MOST_FILES:
                         folders.append(name)
         except OSError as error:
             if not folder and not isinstance(error, FileNotFoundError):
@@ -234,9 +302,27 @@ def tree():
     return found[:MOST_FILES], folders
 
 
+def key_files():
+    """Returns the bytes of each file with a secret or a public key, by name."""
+    files = {}
+    for name in names():
+        path = os.path.join(FOLDER, name)
+        facts = stamp(path)
+        if not facts or keyless.get(path) == facts:
+            continue
+        data = kept(path)
+        if data is None:
+            continue
+        if SECRET.search(data) or public(data):
+            files[name] = data
+        else:
+            keyless[path] = facts
+    return files
+
+
 def everything():
     """Returns all keys in the folder."""
-    files = {name: data for name in names() if (data := kept(os.path.join(FOLDER, name))) is not None}
+    files = key_files()
     pairs = {name: Pair(name, files) for name, data in files.items() if SECRET.search(data)}
     proved = {name + ".pub" for name, pair in pairs.items()
               if name + ".pub" in files and pair.public and not pair.mismatched}
@@ -250,7 +336,7 @@ def everything():
             continue
         one = Pair(name, files, pairs.get(name.removesuffix(".pub")))
         # A file with more lines than one has more than this key in it.
-        whole = secrets.get(one.public.blob) if one.alone and not one.certificate else None
+        whole = secrets.get(one.public.blob) if one.alone else None
         for pair in whole or ():
             pair.also.append(name)
             # A locked key without its public file beside it does not tell its name.
@@ -374,23 +460,40 @@ def taken(name):
 
 def free_name(kind, label, folder=""):
     """Returns the name that a new file for a key gets, in a folder below ~/.ssh or in that one."""
+    read_as_settings, held_back = unwelcome(), False
     for stem in stems(kind, label):
         name = os.path.join(folder, stem)
-        if not taken(name):
+        if read_as_settings(name):
+            held_back = True
+        elif not taken(name):
             return name
-    raise Refused("unwritten")
+    raise Refused("included" if held_back else "unwritten")
+
+
+def unfit(file):
+    """Returns why a new key's file cannot have a name, whatever is there, or nothing."""
+    # The letters come before the length, as not all of them can be counted in bytes.
+    for problem, holds in (("slash", lambda: "/" in file), ("leading", lambda: file.startswith((".", "-"))),
+                           ("control", lambda: file != seen(file)), ("odd", lambda: "\\" in file or "${" in file),
+                           ("long", lambda: len(file.encode()) > MOST_NAME),
+                           ("certname", lambda: file.endswith(("-cert", "-cert.pub"))),
+                           ("pubname", lambda: file.endswith(".pub")),
+                           # ssh-keygen writes NAME.old anew.
+                           ("reserved", lambda: file in RESERVED or file.endswith(".old"))):
+        if holds():
+            return problem
+    return ""
 
 
 def chosen_name(folder, file):
     """Returns the name in ~/.ssh for a new key, from a folder and a file's name that somebody chose."""
-    if folder not in folders():
+    if folder not in tree()[1]:
         raise Refused("nofolder")
-    for problem, holds in (("slash", "/" in file), ("leading", file.startswith((".", "-"))),
-                           ("control", file != seen(file)), ("long", len(file.encode()) > MOST_NAME),
-                           ("pubname", file.endswith(".pub")), ("reserved", file in RESERVED)):
-        if holds:
-            raise Refused(problem)
     name = os.path.join(folder, file)
+    if problem := unfit(file):
+        raise Refused(problem)
+    if unwelcome()(name):
+        raise Refused("included")
     if taken(name):
         raise Refused("inuse")
     return name
@@ -405,8 +508,32 @@ def secret_here(data, key, pairs):
 def lone(key, pairs):
     """Returns the name that the secret part of a public one here gets beside it, or None."""
     stems = [pair.name.removesuffix(".pub") for pair in pairs if pair.public and pair.public.blob == key.blob]
-    return next((stem for stem in stems if os.path.basename(stem) not in RESERVED
+    read_as_settings = unwelcome()
+    return next((stem for stem in stems if not unfit(os.path.basename(stem)) and not read_as_settings(stem)
                  and not os.path.lexists(os.path.join(FOLDER, stem))), None)
+
+
+@contextlib.contextmanager
+def held_folder(name):
+    """Opens a folder below ~/.ssh, or that one, with no link on the way, and yields a path to it that keeps to what was
+    opened, whatever gets its name afterwards."""
+    how = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
+    try:
+        hold = os.open(FOLDER, how)
+        try:
+            for part in filter(None, name.split("/")):
+                below = os.open(part, how | os.O_NOFOLLOW, dir_fd=hold)
+                os.close(hold)
+                hold = below
+        except OSError:
+            os.close(hold)
+            raise
+    except OSError as error:
+        raise Refused("nofolder") from error
+    try:
+        yield f"/proc/self/fd/{hold}"
+    finally:
+        os.close(hold)
 
 
 def place(data, line, label, beside=None, folder="", name=""):
@@ -414,17 +541,16 @@ def place(data, line, label, beside=None, folder="", name=""):
     is the name of a public part that is here already and belongs to it, "folder" one below ~/.ssh, and "name" one that
     chosen_name() gave."""
     os.makedirs(FOLDER, mode=0o700, exist_ok=True)
-    if beside:
-        save(os.path.join(FOLDER, beside), data, False)
-        return beside
-    name = name or free_name(line.split(" ")[0], label, folder)
-    path = os.path.join(FOLDER, name)
-    save(path, data, False)
-    try:
-        save(path + ".pub", (line + "\n").encode(), False, secret=False)
-    except Refused:
-        os.unlink(path)
-        raise
+    name = beside or name or free_name(line.split(" ")[0], label, folder)
+    with held_folder(os.path.dirname(name)) as at:
+        path = os.path.join(at, os.path.basename(name))
+        save(path, data, False)
+        if not beside:
+            try:
+                save(path + ".pub", (line + "\n").encode(), False, secret=False)
+            except Refused:
+                os.unlink(path)
+                raise
     return name
 
 
@@ -435,7 +561,8 @@ def placed(name):
 
 def propose(label):
     """Answers "propose": the name that a new key would get, and the folders that it can go to."""
-    return {"name": free_name("ssh-ed25519", label.strip()), "folders": folders()}
+    folders = offered()
+    return {"name": free_name("ssh-ed25519", label.strip(), folders[0] if folders else ""), "folders": folders}
 
 
 def make(name, file="", folder=""):
@@ -449,8 +576,11 @@ def made_in(folder_of_it, name, file=""):
     name = name.strip()
     if not plain(name) or len(name) > MOST_LABEL:
         raise Refused("label")
-    # Before a password is asked for.
-    file = chosen_name(folder_of_it, file) if file else ""
+    # A place or a name that will not do is told of before a password is asked for.
+    if file:
+        file = chosen_name(folder_of_it, file)
+    else:
+        free_name("ssh-ed25519", name, folder_of_it)
     password = ask(f"A password for the new SSH key {name}", new=True)
     with workplace() as folder:
         path = os.path.join(folder, "key")
@@ -484,7 +614,8 @@ def password(id):
     if code != 0 or not written:
         raise Refused("failed")
     data = locked_with(written, new, found.blob)
-    if not reached(pair.name) or os.path.realpath(pair.path) != path or kept(path) != pair.data:
+    # rewrite() compares the bytes.
+    if not reached(pair.name) or os.path.realpath(pair.path) != path:
         raise Refused("changed")
     rewrite(path, data, pair.data)
     return {}
@@ -573,17 +704,21 @@ def look(path):
     held[id] = data, found, told["locked"], name
     pairs = everything()
     there = secret_here(data, found, pairs)
-    copy = "" if there or not found else lone(found, pairs) or free_name(found.kind, name)
+    copy, folders = "", offered()
+    if found and not there:
+        copy = lone(found, pairs) or free_name(found.kind, name, folders[0] if folders else "")
+        # The folder of the proposed name has to be among those offered.
+        folders = offered(os.path.dirname(copy))
     return {"keys": [{
         "kind": "ssh", "id": id, "name": shortened(name), "address": "", "others": [], "uses": ["login"],
         "ends": None, "secret": "none", "own": False, "fingerprint": told["print"], "make": told["make"],
         "state": "good", "trusted": False, "comparable": True, "weak": told["weak"], "locked": told["locked"],
         "known": bool(found) and any(pair.public and pair.public.blob == found.blob for pair in pairs),
-        "here": shortened(there.name) if there else "", "copy": copy, "folders": folders(),
+        "here": shortened(there.name) if there else "", "copy": copy, "folders": folders,
         "private": True, "changes": None}]}
 
 
-def take(ids, file="", folder=""):
+def take(ids, file="", folder=None):
     """Answers "import". A key with a password is taken in only when that is known, as it would be of no use."""
     if len(ids) != 1 or ids[0] not in held:
         raise Refused("gone")
@@ -601,9 +736,10 @@ def take(ids, file="", folder=""):
         """Returns the name that was chosen, or nothing when it is that of the public part or none was chosen."""
         if not file or os.path.join(folder, file) == beside:
             return ""
-        return chosen_name(folder, file)
+        return chosen_name(folder or "", file)
 
-    if folder not in folders():
+    # Without a name this is all that keeps the folder to ~/.ssh.
+    if folder is not None and folder not in tree()[1]:
         raise Refused("nofolder")
     # A name that will not do is told of before a password is asked for.
     wanted(here(found) if found else None)
@@ -613,10 +749,10 @@ def take(ids, file="", folder=""):
     beside = here(whole)
     new = wanted(beside)
     # Where a name or a folder was chosen, that of a public part counts only when it is the same.
-    if new or folder and beside and os.path.join(folder, file) != beside:
+    if new or folder is not None and beside and os.path.join(folder, file or os.path.basename(beside)) != beside:
         beside = None
     whole.comment = whole.comment or (found.comment if found else "")
-    stem = place(data, whole.line, whole.comment or name, beside, folder, new)
+    stem = place(data, whole.line, whole.comment or name, beside, folder or "", new)
     held.clear()
     return {"left": 0, "locked": locked, **placed(stem)}
 
@@ -651,7 +787,23 @@ def delete(id, typed):
     return {"stays": stays}
 
 
+def sweep():
+    """Takes away the files that a script that was killed has left in ~/.ssh, with what it was writing."""
+    with contextlib.suppress(Refused):
+        for name in names():
+            if not LEFTOVER.fullmatch(os.path.basename(name)):
+                continue
+            with contextlib.suppress(OSError):
+                with open(os.open(os.path.join(FOLDER, name), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)) as file:
+                    # One that is being written is locked.
+                    fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    facts = os.fstat(file.fileno())
+                    if stat.S_ISREG(facts.st_mode) and time.time() - facts.st_mtime > LEFT_AFTER:
+                        os.unlink(os.path.join(FOLDER, name))
+
+
 if __name__ == "__main__":
     clear()
+    sweep()
     serve({"list": show_all, "propose": propose, "make": make, "remake": remake, "password": password, "copy": copy,
            "export": export, "backup": backup, "load": load, "unload": unload, "look": look, "import": take, "delete": delete})

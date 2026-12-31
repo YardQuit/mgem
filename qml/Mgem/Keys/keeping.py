@@ -312,6 +312,10 @@ def vacant(path, replace):
     there is another one that is not to be replaced."""
     if not os.path.isabs(path) or "\0" in path:
         raise Refused("unwritten")
+    # Not at the top, as that file imports this one.
+    from sshplaces import settings_read
+    if settings_read(SSH_FOLDER)(path):
+        raise Refused("included")
     if not os.path.lexists(path):
         return
     if precious(path):
@@ -343,6 +347,8 @@ def put(path, data, secret, replace, look):
     try:
         handle, new = tempfile.mkstemp(prefix=".mgem-", dir=os.path.dirname(path))
         with open(handle, "wb") as file:
+            # Held while the file is under this name, so that it is known to be in use.
+            fcntl.flock(handle, fcntl.LOCK_EX)
             file.write(data)
             if not secret:
                 mask = os.umask(0o077)
@@ -350,17 +356,32 @@ def put(path, data, secret, replace, look):
                 os.fchmod(handle, 0o666 & ~mask)
             file.flush()
             os.fsync(handle)
-        look()
-        if not replace:
-            # Takes the place, or fails when somebody has it by now. Not every drive has another way.
-            os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
-        os.replace(new, path)
+            look()
+            if replace:
+                os.replace(new, path)
+            else:
+                take_name(new, path)
         new = None
     except OSError as error:
         raise Refused("exists" if isinstance(error, FileExistsError) else "unwritten") from error
     finally:
         if new:
             os.unlink(new)
+
+
+def take_name(new, path):
+    """Gives a written file a name that nothing has, or fails when somebody has it by now."""
+    try:
+        # The name gets the whole file at once.
+        os.link(new, path)
+    except FileExistsError:
+        raise
+    except OSError:
+        # Not every drive can do that: the name is taken first.
+        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+        os.replace(new, path)
+    else:
+        os.unlink(new)
 
 
 def shortened(text):

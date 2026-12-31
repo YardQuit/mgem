@@ -1151,7 +1151,8 @@ Your own that end within 30 days, or have ended, come first. Choose a key to see
 ends and whether its secret part is here, and press "What to do..." for the rest. Each choice says what it
 does, and what to do afterwards.
 
-The list is read again when you come back to the window, so a key that was moved or made elsewhere shows.
+The list is read again when you come back to the window, so a key that was moved or made elsewhere shows. What can
+be done with a key stays open only while its file is where it was.
 
 For GPG keys:
 
@@ -1181,10 +1182,11 @@ For GPG keys:
 
 For SSH keys:
 
-- Keys in folders such as `~/.ssh/keys` are listed by their path, `keys/work`, up to three folders down. A link to a
-  folder is not followed, and keys that `IdentityFile` names outside `~/.ssh` are not listed. ssh does not find a key
-  in a folder by itself. When nothing tells it of one, the window shows the line that `~/.ssh/config` needs, such as
-  `IdentityFile ~/.ssh/keys/work`; MGEM does not write that file.
+- Keys in folders such as `~/.ssh/keys` are listed by their path, `keys/work`, up to three folders down. Hidden
+  folders, such as `.git`, are not searched, a link to a folder is not followed, and keys that `IdentityFile` names
+  outside `~/.ssh` are not listed. ssh does not find a key in a folder by itself. When nothing tells it of one, the
+  window shows the line that `~/.ssh/config` needs, such as `IdentityFile ~/.ssh/keys/work`; MGEM does not write that
+  file.
 - A public part that is in another file than beside its key is not listed by itself: the key says which files have
   it, so a public part that you save stays one line in the list.
 - "Make an SSH key..." asks for a name, which stands in the public part, and for a password. The key is of the kind
@@ -1207,8 +1209,11 @@ For SSH keys:
   making a copy. A file from elsewhere is copied into `~/.ssh`, under the name that is told before, and stays where
   it was.
 - "Take in" and "Make an SSH key..." show the name that the key's file would get, which can be changed, and the folder:
-  `~/.ssh` or one below it. A name that is in use, or that `ssh` or a public part needs, is refused. When `ssh` would
-  not find the key by itself, the line that `~/.ssh/config` needs is shown.
+  `~/.ssh` or one below it. Up to eight folders are offered, those with keys first. A name that is in use, or that
+  OpenSSH or a public part needs, is refused, such as `config`, `known_hosts.old` or `NAME-cert`. No key, public part
+  or backup goes where an `Include` of `~/.ssh/config` would read it, as `ssh` would then not start. When `ssh` would
+  not find the key by itself, the line that `~/.ssh/config` needs is shown. The step answers nothing for its first
+  half second.
 - "Take in an SSH key from a file..." shows which key is in the file, read in a sandbox, and then asks for its
   password. When it has none, the window offers to give it one.
 - "Give it to ssh-agent" is there when the session has one. The agent of gpg asks for a password of its own, and keeps

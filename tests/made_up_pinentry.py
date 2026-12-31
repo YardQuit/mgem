@@ -3,8 +3,10 @@
 """A pinentry for the tests, which asks nobody. It answers each question with the next line of the file "words" in the
 folder it lies in, and the last line again when there are no more. The line "cancel" stands for the button of that name,
 "wait" for a person who does not answer, and "terminal" for a pinentry that has no window and finds no terminal. What
-it was asked goes to the file "asked" there."""
+it was asked goes to the file "asked" there. A file "meanwhile" there is run by bash, once, before a password is
+given, for what happens while somebody types it."""
 import os
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -47,6 +49,10 @@ def main():
             repeated = True
         if command in ("GETPIN", "CONFIRM"):
             note(" ".join([command, *(told.pop(name, "") for name in ("SETERROR", "SETDESC"))]))
+            meanwhile = os.path.join(HERE, "meanwhile")
+            if command == "GETPIN" and os.path.exists(meanwhile):
+                os.rename(meanwhile, meanwhile + ".done")
+                subprocess.run(["bash", meanwhile + ".done"], check=True, stdout=sys.stderr)
             answer = word() if command == "GETPIN" else "yes"
             if answer == "wait":
                 time.sleep(600)
