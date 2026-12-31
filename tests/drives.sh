@@ -25,6 +25,9 @@ cat > "$DRIVES/bin/busctl" <<'PY'
 import json, os, sys, time
 state = os.environ["DRIVES"]
 is_there = lambda name: os.path.exists(f"{state}/{name}")
+# The shell asks logind too, about suspending and shutting down.
+if "org.freedesktop.login1" in sys.argv:
+    sys.exit(1)
 service, base = "org.freedesktop.UDisks2.", "/org/freedesktop/UDisks2/"
 path, method = sys.argv[6], sys.argv[8]
 name = path.rsplit("/", 1)[-1]
