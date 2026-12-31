@@ -15,6 +15,10 @@ export MGEM_GREETER_STATE=/var/lib/greetd/mgem
 [ -z "${MGEM_GREETER_TRY:-}" ] || MGEM_GREETER_STATE="$run"
 unset QT_QPA_PLATFORMTHEME
 
+# As in "start".
+coproc log { exec logger -t mgem-greeter; }
+exec {log_to}>&"${log[1]}"
+
 # Five in a row, each within a minute, and it is given up.
 crashes=0
 while [ "$crashes" -lt 5 ]; do
@@ -22,7 +26,7 @@ while [ "$crashes" -lt 5 ]; do
     read -r hyprland 2> /dev/null < "$run/hyprland" && kill -0 "$hyprland" 2> /dev/null || exit
     begun=$SECONDS
     rm -f "$run/shown"
-    quickshell --no-detailed-logs --path /usr/share/mgem/apps/greeter.qml > >(exec logger -t mgem-greeter) 2>&1 &
+    quickshell --no-detailed-logs --path /usr/share/mgem/apps/greeter.qml >&"$log_to" 2>&1 &
     shown=$!
     # One that hangs before it shows itself would never end.
     (sleep 15; [ -e "$run/shown" ] || kill -KILL "$shown") 2> /dev/null &

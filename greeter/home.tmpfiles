@@ -1,5 +1,6 @@
 # The home of greetd's user, for systemd-tmpfiles as mgem-greeter.service runs it. greetd runs .profile there
-# and systemd what is in .config and .local, so whatever has got in once would stay.
+# and systemd what is in .config and .local, so whatever has got in once would stay. "start" does the
+# same for each login screen, but only when it is not killed.
 R! /var/lib/greetd/.*    -    -      -      -
 d  /var/lib/greetd       0750 greetd greetd -
 # Where the login screen keeps who was chosen last.

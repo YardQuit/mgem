@@ -9,6 +9,8 @@ export PATH=/usr/lib64/mgem/hyprland/bin:/usr/bin
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=MGEM:Hyprland
 # No service of D-Bus's starts by itself here, such as those that the toolkits ask for.
 export DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent GIO_USE_VFS=local
+# Hyprland would give its variables to the systemd of greetd's user, which SELinux refuses.
+export HYPRLAND_NO_SD_VARS=1
 # greetd gives nothing of the system's language.
 while IFS== read -r name value; do
     [[ $name =~ ^(LANG|LC_[A-Z]+)$ ]] && value="${value//[\"\']/}" \
@@ -18,16 +20,23 @@ done 2> /dev/null < /etc/locale.conf
 ulimit -c 0
 
 say() { logger -t mgem-greeter "$1"; }
+# Bash opens a >(...) in a way that SELinux refuses to a login screen, and says so in the journal each time.
+coproc log { exec logger -t mgem-greeter-hyprland; }
+exec {log_to}>&"${log[1]}"
 settings=/usr/share/mgem/greeter/greeter.lua
 # How many seconds the window has to be there in.
 patience=20
+# greetd has a shell run .profile in its user's home before it starts this. So whatever a login screen leaves there goes
+# at its end, and here for one that was killed. home.tmpfiles does it as root at each start of the service.
+clean() {
+    [ -n "${MGEM_GREETER_TRY:-}" ] || rm -rf /var/lib/greetd/.[!.]* /var/lib/greetd/..?* "${XDG_RUNTIME_DIR:?}"/mgem-greeter.*
+}
+clean
 # For what this, "window" and the window itself tell each other:
 #   hyprland  the number of Hyprland
 #   group     the number of "window", which is that of all it has started
 #   shown     there once the screen is locked with a window
 #   chosen    there once a session is to begin
-# One that was killed has left its own.
-[ -n "${MGEM_GREETER_TRY:-}" ] || rm -rf "${XDG_RUNTIME_DIR:?}"/mgem-greeter.*
 MGEM_GREETER_RUN="$(mktemp -d "${XDG_RUNTIME_DIR:?}/mgem-greeter.XXXXXX")" || exit 1
 export MGEM_GREETER_RUN
 number() { # the one in a file there, or 0
@@ -35,13 +44,13 @@ number() { # the one in a file there, or 0
     read -r found 2> /dev/null < "$MGEM_GREETER_RUN/$1"
     [[ ${found:-} =~ ^[1-9][0-9]*$ ]] && echo "$found" || echo 0
 }
-finish() { # ends what is left, which could still speak with greetd
+finish() { # ends what is left; the program that speaks with greetd ends with its window
     local one
     one="$(number group)"; [ "$one" = 0 ] || kill -KILL -- "-$one" 2> /dev/null
     one="$(number hyprland)"; [ "$one" = 0 ] || kill -KILL "$one" 2> /dev/null
 }
 
-trap 'finish; rm -rf "$MGEM_GREETER_RUN"' EXIT
+trap 'finish; clean; rm -rf "$MGEM_GREETER_RUN"' EXIT
 trap 'exit 130' INT TERM HUP
 
 # The second try has none of the computer's settings, which may be what is wrong.
@@ -61,7 +70,7 @@ for MGEM_GREETER_PLAIN in "" 1; do
     ) &
     watch=$!
     # Not in the foreground, so that this script can be ended meanwhile and takes the rest along.
-    Hyprland --config "$settings" <&0 > >(exec logger -t mgem-greeter-hyprland) 2>&1 &
+    Hyprland --config "$settings" <&0 >&"$log_to" 2>&1 &
     echo "$!" > "$MGEM_GREETER_RUN/hyprland"
     # What the shell says of one that was killed is not for the screen.
     { wait "$!"; } 2> /dev/null
@@ -74,7 +83,8 @@ for MGEM_GREETER_PLAIN in "" 1; do
 done
 [ -z "${MGEM_GREETER_TRY:-}" ] || { echo "It could not be shown: journalctl -b -t mgem-greeter" >&2; exit 1; }
 
-rm -rf "$MGEM_GREETER_RUN"
+clean
 trap - INT TERM HUP
 printf '\n%s\n\n' "The login screen could not be shown. Log in here; what you type for the password is not seen."
+exec {log_to}>&-
 exec agreety --cmd "/usr/bin/bash -l"
