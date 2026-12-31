@@ -541,8 +541,8 @@ well as a password is set up with `nmtui`. The windows need NetworkManager and B
 
 Pairing is done by `mgem-pair`, from the package `mgem-helpers`. It is written in Go with Go's own
 library and nothing else. `packaging/build-helpers-rpm.sh` builds the package on Fedora 45 without
-a network. Without a package, `helpers/build.sh FOLDER` puts the program in a folder; MGEM looks
-for it in `/usr/libexec`.
+a network. Without a package, `helpers/build.sh FOLDER` puts the programs in a folder; MGEM looks
+for them in `/usr/libexec`. MGEM needs them: `mgem-polkit-agent` among them asks for passwords.
 
 ## Drives
 
@@ -892,6 +892,9 @@ shows the question over everything else, with what is to be done and the system'
 it. Escape refuses. If "Somebody else" is there, another account can give its password.
 Where the system takes fingers (`with-fingerprint` of `authselect`), a stored finger does as
 well, at any time while the question is shown. Locking the screen refuses what is asked.
+`mgem-polkit-agent`, from the package `mgem-helpers`, passes on what is typed to polkit and keeps
+nothing. Without it MGEM says at login that it cannot ask, and what needs an administrator is
+refused; `sudo` in a terminal still works.
 
 ## A terminal of its own
 

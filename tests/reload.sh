@@ -134,7 +134,7 @@ password() {
     type "open sesame" -k Return
     check "which is still taken" "$(told done | sed 's/.*,right/right/')" "right,done Set the clock"
     check "a window says why" "$(titles)" "Reload MGEM"
-    hyprctl eval "hl.env('DBUS_SYSTEM_BUS_ADDRESS', '$DBUS_SYSTEM_BUS_ADDRESS'); hl.env('LD_PRELOAD', '$state/login.so')" > /dev/null
+    hyprctl eval "hl.env('DBUS_SYSTEM_BUS_ADDRESS', '$DBUS_SYSTEM_BUS_ADDRESS')" > /dev/null
     mgem reload
     check "then it reloads, and polkit has the new one" "$? $(renewed) $(told registered)" "0 1 1 1 registered"
     echo "Read a disk" > "$state/ask"; sleep 1.2

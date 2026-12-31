@@ -22,7 +22,13 @@ Scope {
     /*! Whether the screens are off. */
     property alias dark: requests.dark
 
-    PolkitRequests { id: requests }
+    /*! Nothing can be asked, so all that needs a password is refused. */
+    signal unable()
+
+    PolkitRequests {
+        id: requests
+        onUnable: prompt.unable()
+    }
 
     // Whether the window is there. It stays a moment after the answer: a menu that an applet asked for meanwhile opens
     // when the menu bar is back, and Hyprland closes it when a window that wants the keyboard alone comes after it.

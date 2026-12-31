@@ -24,6 +24,9 @@ Requires:       hicolor-icon-theme
 Requires:       iproute
 Requires:       kitty
 Requires:       libseccomp
+# Asks for the passwords that polkit wants; without it all that needs an administrator is refused.
+# It also pairs with Bluetooth devices and takes the notices of programs. Of the same commit.
+Requires:       mgem-helpers >= 0.1%{?snapshot}
 # A Hyprland in a folder of its own, beside any other. bin/mgem-session names the folder.
 Requires:       mgem-hyprland >= 0.57
 # ssh-keygen and ssh-add, for one's own keys and those that may log in.
@@ -73,8 +76,6 @@ Recommends:     gliff
 Recommends:     (gnome-keyring-pam if gnome-keyring)
 Recommends:     homeport
 Recommends:     mgem-frame
-# Pairs with Bluetooth devices, takes the notices of programs and draws the prompt in terminals.
-Recommends:     mgem-helpers
 Recommends:     mgem-terminal
 Recommends:     kf6-syntax-highlighting
 Recommends:     openssh-server

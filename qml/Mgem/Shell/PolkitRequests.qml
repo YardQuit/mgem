@@ -6,18 +6,21 @@ import Mgem.System
 
 /*!
     What polkit wants to have allowed, one request after the other. A finger or the password
-    allows it, whichever comes first. agent.py speaks with polkit; when it ends, what was asked
-    is refused.
+    allows it, whichever comes first. mgem-polkit-agent, of the package mgem-helpers, speaks with
+    polkit; when it ends, what was asked is refused.
 */
 Scope {
     id: requests
 
-    /*! The request that is shown, as agent.py describes it, or null. */
+    /*! The request that is shown, as mgem-polkit-agent describes it, or null. */
     property var current: null
 
     /*! Whether the screens are off. No finger is taken then, since it may be meant to light them. */
     property bool dark: false
     onDarkChanged: tellDark()
+
+    /*! Nothing can be asked: the program is missing, or ends each time it is started. */
+    signal unable()
 
     /*! Passes on an answer to what is asked. */
     function answer(text: string) {
@@ -46,7 +49,7 @@ Scope {
             agent.write(JSON.stringify(Object.assign({ id: current.id }, what)) + "\n");
     }
 
-    // A script that hangs must not keep the prompt, which has the keyboard, on the screen.
+    // A program that hangs must not keep the prompt, which has the keyboard, on the screen.
     property int refused: 0
     Timer {
         id: late
@@ -56,8 +59,16 @@ Scope {
 
     Kept {
         id: agent
-        onStarted: requests.tellDark()
-        command: ["/usr/bin/python3", "-I", Qt.resolvedUrl("agent.py").toString().replace("file://", "")]
+        onStarted: {
+            started = true;
+            requests.tellDark();
+        }
+        property bool started: false
+        property int code: 0
+        onExited: code => agent.code = code
+        command: ["/usr/libexec/mgem-polkit-agent"]
+        // Go would write its registers into the journal in a crash.
+        environment: ({ GOTRACEBACK: "none" })
         stdinEnabled: true
         stdout: SplitParser {
             onRead: line => {
@@ -66,6 +77,15 @@ Scope {
             }
         }
         stderr: SplitParser { onRead: line => console.warn("Password prompt: " + line) }
-        onRunningChanged: if (!running) requests.current = null
+        onRunningChanged: {
+            if (running)
+                return;
+            requests.current = null;
+            // One that is missing does not exit. The pause grows when it ends at once, and is this long at the fourth
+            // time. With 3 it says that there is no system bus, and then nobody asks for a password.
+            if (!started || pause.interval === 8000 && code !== 3)
+                requests.unable();
+            started = false;
+        }
     }
 }

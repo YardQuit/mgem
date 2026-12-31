@@ -1,9 +1,11 @@
 #!/usr/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Tests qml/Mgem/Shell/agent.py with the real polkit, its helper, fprintd with a reader that
-# libfprint makes up, and pam_faillock. Run by "dev root", as the root of a container that is
-# thrown away.
+# Tests mgem-polkit-agent, as helpers/build.sh leaves it in dist/helpers, with the real polkit, its
+# helper, fprintd with a reader that libfprint makes up, and pam_faillock. Run by "dev root", as
+# the root of a container that is thrown away.
+#   agent.sh            polkit's helper on its socket, as systemd has it
+#   agent.sh program    the helper as a program that runs as root, where there is no socket
 set -uo pipefail
 [ -e /run/.containerenv ] || { echo "This is for the container: it changes accounts and PAM." >&2; exit 2; }
 mkdir -p /run/dbus /run/polkit /run/faillock /run/systemd/sessions /run/user/1000 /tmp/prints
@@ -37,7 +39,7 @@ LD_PRELOAD=/tmp/login.so /usr/lib/polkit-1/polkitd --no-debug > /tmp/polkitd.log
 FP_VIRTUAL_DEVICE=/tmp/reader STATE_DIRECTORY=/tmp/prints /usr/libexec/fprintd -t > /tmp/fprintd.log 2>&1 &
 sleep 1.5
 # As systemd's polkit-agent-helper.socket does it.
-python3 -I - > /tmp/helper.log 2>&1 <<'P' &
+[ "${1:-}" = program ] || python3 -I - > /tmp/helper.log 2>&1 <<'P' &
 import os, socket, subprocess
 server = socket.socket(socket.AF_UNIX)
 server.bind("/run/polkit/agent-helper.socket")
@@ -65,8 +67,9 @@ import fcntl, json, os, queue, subprocess, sys, threading, time
 
 failed = False
 lines = queue.Queue()
-agent = subprocess.Popen(["/usr/bin/python3", "-I", "/mgem/qml/Mgem/Shell/agent.py"], stdin=subprocess.PIPE,
-                         stdout=subprocess.PIPE, text=True, env=os.environ | {"LD_PRELOAD": "/tmp/login.so"})
+# There is no logind to ask, so the login is told of as logind's own PAM module does.
+agent = subprocess.Popen(["/mgem/dist/helpers/mgem-polkit-agent"], stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, text=True, env=os.environ | {"XDG_SESSION_ID": "1"})
 threading.Thread(target=lambda: [lines.put(json.loads(line)) for line in agent.stdout], daemon=True).start()
 
 

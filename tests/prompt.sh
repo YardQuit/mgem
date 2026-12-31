@@ -176,7 +176,7 @@ fi
 
 agents() {
     for process in /proc/[0-9]*; do
-        case "$(tr '\0' ' ' < "$process/cmdline" 2> /dev/null)" in *python3*Shell/agent.py*) echo "${process#/proc/}" ;; esac
+        case "$(tr '\0' ' ' < "$process/cmdline" 2> /dev/null)" in */mgem-polkit-agent*) echo "${process#/proc/}" ;; esac
     done
 }
 if [ "${1:-}" = taken ]; then

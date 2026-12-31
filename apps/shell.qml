@@ -167,6 +167,9 @@ ShellRoot {
         id: passwords
         dark: idle.black
         hidden: idle.hiding
+        onUnable: message.say(qsTr("Passwords"),
+            qsTr("MGEM cannot ask for passwords, so what needs an administrator is refused. See that the package mgem-helpers is installed, "
+                + "then reload MGEM. sudo in a terminal still works."), "polkit")
     }
 
     ProgramList { id: programs }

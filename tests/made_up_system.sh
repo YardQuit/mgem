@@ -14,9 +14,6 @@ dbus-daemon --session --nofork --print-address=3 3> "$state/address" > "$state/b
 for _ in $(seq 30); do [ -s "$state/address" ] && break; sleep 0.1; done
 DBUS_SYSTEM_BUS_ADDRESS="$(cat "$state/address")"
 export DBUS_SYSTEM_BUS_ADDRESS
-# polkit wants to know the login that the prompt belongs to, and a container has none.
-echo 'int sd_pid_get_session(int pid, char **name) { extern char *strdup(const char *); *name = strdup("1"); return 0; }' \
-    | gcc -shared -fPIC -x c -o "$state/login.so" - || exit 2
 /mgem/tests/made_up_polkit.py "$state" > "$state/polkit.log" 2>&1 &
 
 # The session's own mgem-shell knows nothing of it.
@@ -27,4 +24,4 @@ for process in /proc/[0-9]*; do
     case "$(tr '\0' ' ' < "$process/cmdline" 2> /dev/null)" in quickshell*apps/shell.qml*) kill "${process#/proc/}" ;; esac
 done
 sleep 0.5
-LD_PRELOAD="$state/login.so" mgem-shell > "$state/shell.log" 2>&1 &
+mgem-shell > "$state/shell.log" 2>&1 &
