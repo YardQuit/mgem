@@ -70,7 +70,7 @@ END
 command -v dbus-update-activation-environment > /dev/null ||
     printf '#!/usr/bin/sh\nshift\nexec systemctl --user import-environment "$@" 2> /dev/null\n' \
         > /usr/local/bin/dbus-update-activation-environment
-cat > "$OWN/start-hyprland" <<'END'
+cat > "$OWN/Hyprland" <<'END'
 #!/usr/bin/sh
 export XDG_CURRENT_DESKTOP=MGEM:Hyprland
 sh /usr/local/bin/hyprland-is-there
@@ -78,10 +78,12 @@ rm -f /tmp/bar
 [ -e /tmp/no-bar ] || systemd-run --user --quiet --collect --unit=bar /usr/local/bin/bar
 touch /tmp/runs
 while [ -e /tmp/runs ]; do sleep 0.1; done
+# As hyprland/mgem.lua says that the person logs out. Else it would count as a crash.
+[ -e /tmp/crashes ] || touch "$XDG_RUNTIME_DIR/mgem-leaves"
 systemctl --user stop bar 2>/dev/null
 END
 [ -e /usr/bin/gsettings ] || printf '#!/usr/bin/sh\n' > /usr/bin/gsettings
-chmod +x "$OWN/start-hyprland" /usr/bin/gsettings /usr/local/bin/stays /usr/local/bin/bar
+chmod +x "$OWN/Hyprland" /usr/bin/gsettings /usr/local/bin/stays /usr/local/bin/bar
 chmod +x /usr/local/bin/dbus-update-activation-environment 2> /dev/null
 
 entry() { # folder, name, more lines
@@ -306,6 +308,19 @@ check "a safe start leaves them out" "$(user is-active mgem-session.target) $(ru
 stop
 start
 check "and the next one does not" "$(become "$stays")" "$stays"
+touch /tmp/crashes
+stop
+start
+stop
+become "" 400 > /dev/null
+: > /tmp/started
+rm /tmp/crashes
+start
+sleep 5
+check "after two crashes they are left out too" "$(user is-active mgem-session.target) $(running) $(wc -l < /tmp/started)" "active  0"
+stop
+start
+check "and are there again after that" "$(become "$stays")" "$stays"
 stop
 }
 
