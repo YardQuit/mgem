@@ -488,6 +488,13 @@ stay_unseen() {
     check "and begins the stack when one goes there" "$(row 4), $(stacked s), $(remembered)" "$before, 1, "
     # Neighbours that go, whose addresses Hyprland can give to others.
     to s; end s
+    act 'focus({ workspace = 2 })'
+    act "exec_cmd('kitty --title f', { workspace = '4 silent' })" 1.5
+    act "window.fullscreen_state({ internal = 2, client = 2, window = 'title:^f\$' })"
+    act 'focus({ workspace = 4 })' 0.8
+    check "one that fills the screen by then is left alone" \
+        "$(hyprctl -j clients | jq '.[] | select(.title == "f").fullscreen'), $(stacked f), $(remembered)" "2, 0, 4"
+    end f
     check "its neighbours are remembered" "$(grep -c mgem-beside "$kept")" 1
     end a b
     check "but not when they have closed" "$(grep -c mgem-beside "$kept"), $(remembered)" "0, 4"
@@ -514,6 +521,13 @@ stay_damaged() {
     check "a window that a rule keeps out of stacks begins none" "$(stacked no), $(cat "$kept")" "0, $before"
     end no; act 'workspace.toggle_special("own")'; open o; super s
     check "Super+S is for a window over the workspace" "$(stacked o), $(remembered)" "1, 6"
+    end o
+    # As an mgem-shell from before an update has it.
+    toggled() { hyprctl repl 'mgem.desktop_used = true; return tostring(pcall(mgem.stacks.toggle))'; sleep 0.4; }
+    act 'focus({ workspace = 6 })'
+    check "a shell that does not name the screen will do" "$(toggled), $(remembered)" "true, "
+    stay '{"stacksStay": false}'; open p
+    check "also with the setting off" "$(toggled), $(stacked p)" "true, 1"
 }
 
 stay_screens() {
@@ -531,7 +545,16 @@ stay_screens() {
     check "the pointer alone is there" "$(hyprctl -j activeworkspace | jq .id), $(used)" "4, w"
     super s
     check "Super+S is for the window in use" "$(stacked w), $(remembered)" "1, 4"
-    super s; act 'cursor.move({ x = 600, y = 400 })'
+    super s; act 'focus({ workspace = 1 })'; sleep 0.3
+    act "exec_cmd('kitty --title s', { workspace = '4 silent' })" 1.5
+    check "one that opens there unseen waits" \
+        "$(hyprctl -j activeworkspace | jq .id), $(used), $(stacked s), $(remembered)" "1, w, 0, 4"
+    to w; act 'cursor.move({ x = 1300, y = 700 })'; wlrctl pointer move 5 5; sleep 0.3
+    check "nor does it begin the stack of a window that waits there" \
+        "$(hyprctl -j activeworkspace | jq .id), $(used), $(stacked s), $(remembered)" "4, w, 0, 4"
+    to s; sleep 0.3
+    check "which the keyboard does" "$(place s), $(stacked s)" "[1720,100,400,300], 1"
+    end s; act 'cursor.move({ x = 600, y = 400 })'
     hyprctl output remove SECOND > /dev/null; sleep 1.5
     act 'focus({ workspace = 4 })'; sleep 0.5
     check "with the screen gone the outline is on the other" "$(seen 1079 245)" yes

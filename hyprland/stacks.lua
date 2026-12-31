@@ -218,8 +218,8 @@ function stacks.tell()
     for name, tags in pairs(remembered) do
         local place = (mgem.of(name) == "desktop" or floating.wanted({ tags = tags }))
             and place_on(hl.get_workspace(name), tags)
-        table.insert(words, place and string.format("%s:%.0f,%.0f,%.0f,%.0f", name, place.x, place.y, place.width, place.height)
-            or name)
+        local at = place and string.format(":%.0f,%.0f,%.0f,%.0f", place.x, place.y, place.width, place.height) or ""
+        table.insert(words, name .. at)
     end
     hl.dispatch(hl.dsp.event(table.concat(words, " ")))
 end
@@ -303,16 +303,25 @@ end
 -- The windows that are to begin a stack once their workspace is in use, by its name.
 local waiting = {}
 
+-- Whether a workspace is in use. The pointer alone makes that of another screen Hyprland's active one, while the window
+-- in use stays that.
+local function in_use(name)
+    local used = hl.get_active_window()
+    return hl.get_active_workspace().name == name and (not used or used.workspace.name == name)
+end
+
 -- Has a window that opens begin the stack that its workspace remembers, at the place of that one. To put it there
 -- takes the keyboard for a moment, so one that opens unseen waits.
 local function begin_again(window)
     local name = window.workspace and window.workspace.name
     local tags = remembered[name]
     if not tags or not can_stack(window) then return end
-    if hl.get_active_workspace().name ~= name then
+    if not in_use(name) then
         if not waiting[name] or not waiting[name].mapped then waiting[name] = window end
         return
     end
+    -- It would lose the screen. The next window begins the stack.
+    if window.fullscreen > 0 then return end
     local used = hl.get_active_window()
     make(window)
     -- A rule with "deny" keeps it out of stacks. One with "barred" is only about those that have windows.
@@ -336,12 +345,13 @@ local function begin_again(window)
     changed()
 end
 
--- To be called when another workspace comes into use. Hyprland gives a window there the keyboard right after.
-local function shown()
-    tell_after(1)
+-- To be called when another workspace or window may have come into use. Hyprland gives a window the keyboard right
+-- after that.
+local function look_for_waiting()
     if not next(waiting) then return end
     hl.timer(function()
         local name = hl.get_active_workspace().name
+        if not in_use(name) then return end
         local window = waiting[name]
         waiting[name] = nil
         if window and window.mapped and not window.group and window.workspace.name == name then begin_again(window) end
@@ -354,7 +364,8 @@ function stacks.toggle()
     local window = hl.get_active_window()
     if not window or mgem.desktop_used then
         -- The pointer alone makes the workspace under it the active one.
-        local screen = mgem.desktop_used and hl.get_monitor(mgem.desktop_used)
+        -- An mgem-shell from before an update says only true.
+        local screen = type(mgem.desktop_used) == "string" and hl.get_monitor(mgem.desktop_used)
         local workspace = screen and screen.active_workspace or hl.get_active_workspace()
         if stacks.let_go(workspace.name) then return end
     end
@@ -442,8 +453,10 @@ function stacks.start(look, after)
     end)
     hl.on("window.close", close)
     hl.on("window.close", forget_neighbour)
-    hl.on("workspace.active", shown)
-    hl.on("monitor.focused", shown)
+    for _, event in ipairs({ "workspace.active", "monitor.focused", "window.active" }) do
+        hl.on(event, look_for_waiting)
+    end
+    hl.on("workspace.active", function() tell_after(1) end)
     -- Hyprland moves workspaces about for a moment then.
     for _, event in ipairs({ "monitor.added", "monitor.removed", "monitor.layout_changed" }) do
         hl.on(event, function() tell_after(200) end)

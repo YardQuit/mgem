@@ -217,9 +217,9 @@ Of several screens only the desktop with the icons takes the keyboard by a click
 last window, or Super+Alt and an arrow, ends the stack as always.
 
 A workspace remembers one stack, the one that went last, until you log out or switch the setting
-off. Only a window that opens begins it, not a dialog and not one that comes from another
-workspace. One that opens on a workspace that is not in use begins it when you go there. A stack
-that is hidden or goes to another workspace takes its place along.
+off. Only a window that opens begins it, not a dialog, not one that fills the screen and not one
+that comes from another workspace. One that opens on a workspace that is not in use begins it
+when you go there. A stack that is hidden or goes to another workspace takes its place along.
 
 The windows of a stack share one title, drawn by `mgem-frame`, with a part for each. A click
 on a part brings its window to the front, and the close mark in it closes that window alone.
