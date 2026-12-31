@@ -502,9 +502,9 @@ SmallWindow {
                 Button {
                     id: keys
                     objectName: "keys"
-                    text: qsTr("Shortcuts...")
+                    text: win.keysOf.length > 0 ? qsTr("Change the key...") : qsTr("Set a key...")
                     pixels: win.pixels
-                    onClicked: Quickshell.execDetached(["mgem-shortcuts"])
+                    onClicked: Quickshell.execDetached(["mgem-shortcuts", "--layout", win.chosen])
                 }
             }
             Rectangle {

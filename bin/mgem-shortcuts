@@ -1,7 +1,19 @@
 #!/usr/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Shows the keyboard shortcuts, and changes them.
+# Shows the keyboard shortcuts, and changes them:
+#   mgem-shortcuts                       opens with all of them
+#   mgem-shortcuts --layout LAYOUT       opens at the key of this layout of Strip, or waits for one to be pressed
+# With a layout, a window that is there already comes to the front.
 [ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
-export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
-exec quickshell --no-detailed-logs --path /usr/share/mgem/apps/shortcuts.qml
+export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" MGEM_KEY_LAYOUT=""
+window=/usr/share/mgem/apps/shortcuts.qml
+case "$#:${1:-}" in
+    0:) ;;
+    2:--layout)
+        export MGEM_KEY_LAYOUT="$2"
+        answer="$(timeout 3 quickshell ipc --path "$window" call window layout "$2" 2> /dev/null)" &&
+            [ "$(echo "$answer" | tail -n 1)" = ok ] && exit ;;
+    *) echo "mgem-shortcuts [--layout LAYOUT]" >&2; exit 2 ;;
+esac
+exec quickshell --no-detailed-logs --path "$window"

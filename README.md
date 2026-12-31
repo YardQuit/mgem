@@ -162,9 +162,10 @@ says that its place stays free. "Save this layout..." can save the programs of t
 where they are known in that way.
 
 In a terminal, `mgem layout Code` uses the layout Code, `mgem layout --none` none, and `mgem layout`
-tells which one is in use. A key for a layout is made in the Shortcuts window with "Add a
-shortcut...", which has the layouts after the programs. They are kept in
-`~/.config/mgem/settings.json`, as `stripLayouts` and `stripUses`.
+tells which one is in use. "Set a key..." in the Layouts window opens Shortcuts, which waits for the
+keys for this layout; when it has a key, "Change the key..." shows it there. In a terminal that is
+`mgem-shortcuts --layout Code`. "Add a shortcut..." has the layouts too, after the programs. They
+are kept in `~/.config/mgem/settings.json`, as `stripLayouts` and `stripUses`.
 
 The widths of a layout are set by `mgem-frame`, the plugin described below. Without it, and after an
 update that brings it anew until the next login, windows in Strip have the same width, and a strip

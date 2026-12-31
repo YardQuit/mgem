@@ -95,6 +95,28 @@ ListWindow {
         return programs.items.find(item => item.value === id)?.name ?? Listing.shown(command);
     }
 
+    /*! Comes to the front at the key of the layout with this name, or waits for one to be pressed if it has none. */
+    function showLayout(name: string) {
+        if (step !== "")
+            stepBack();
+        panel.endSearch();
+        list.refresh();
+        const wanted = StripLayouts.command(name), own = list.items.find(one => one.command === wanted) ?? null;
+        panel.chosen = own?.value ?? "";
+        note = "";
+        if (!layouts.some(one => one.name === name)) {
+            note = qsTr("There is no layout \"%1\".").arg(Listing.shown(name));
+        } else if (own?.keys.length > 0) {
+            Qt.callLater(panel.reveal);
+        } else {
+            target = own;
+            place = -1;
+            command = own ? "" : wanted;
+            press("");
+        }
+        panel.Window.window?.requestActivate();
+    }
+
     function layoutName(layout: var): string {
         return qsTr("Layout %1").arg(Listing.shown(layout.name));
     }

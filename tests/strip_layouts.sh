@@ -10,6 +10,7 @@
 #   strip_layouts.sh hand      widths made by hand, windows that change places, one that fills the screen
 #   strip_layouts.sh edit      the window: a border, a number, places, a new name, a copy, deleting
 #   strip_layouts.sh keyboard  the window without the mouse
+#   strip_layouts.sh key       the button that leads to the key of a layout
 #   strip_layouts.sh delete    a layout goes, with its key
 #   strip_layouts.sh save      what is on the screen as a new layout, from the menu and from the window
 #   strip_layouts.sh view      the View menu
@@ -240,6 +241,37 @@ keyboard() {
     check "Tab takes a number that was typed" "$(saved '.stripLayouts[-1].widths')" "[60,40]"
     type -k Escape; sleep 0.8
     check "Escape closes the window" "$(titles)" ""
+}
+
+key() {
+    press() { type -M logo -M alt -k "$1" -m alt -m logo; }
+    begin
+    window
+    type -k End; sleep 0.4
+    at 434 490 3
+    check "for a layout without a key Shortcuts opens" "$(hyprctl -j activewindow | jq -r .class)" mgem-shortcuts
+    grim /mgem/.project/tools/check/tmp-layout-key-wait.png
+    press 8; sleep 1
+    own() { jq -c '.own | map(.keys)' ~/.config/mgem/shortcuts.json; }
+    check "and takes the keys at once" "$(own)" '[["SUPER + ALT + 8"]]'
+    check "for this layout, whatever is in its name" "$(jq -r '.own[0].command' ~/.config/mgem/shortcuts.json)" \
+        "mgem layout 'It'\\''s \"one\" \$x'"
+    act "focus({ window = 'class:mgem-layout' })" 0.8
+    grim /mgem/.project/tools/check/tmp-layout-key.png
+    at 454 490 2
+    check "the next time the window that is open comes to the front" "$(hyprctl -j clients |
+        jq '[.[] | select(.class == "mgem-shortcuts")] | length') $(hyprctl -j activewindow | jq -r .class)" "1 mgem-shortcuts"
+    press 9; sleep 0.8
+    check "one that has a key is only shown" "$(own)" '[["SUPER + ALT + 8"]]'
+    grim /mgem/.project/tools/check/tmp-layout-key-there.png
+    mgem-shortcuts --layout Gone; sleep 0.8
+    grim /mgem/.project/tools/check/tmp-layout-key-gone.png
+    press 9; sleep 0.8
+    check "one that is not there takes none" "$(own)" '[["SUPER + ALT + 8"]]'
+    mgem-shortcuts --layout Code; sleep 0.8; press 9; sleep 1
+    check "another one has its own" "$(own)" '[["SUPER + ALT + 8"],["SUPER + ALT + 9"]]'
+    check "what is no option is refused" "$(mgem-shortcuts Code 2>&1; echo $?)" "mgem-shortcuts [--layout LAYOUT]
+2"
 }
 
 delete() {
@@ -526,8 +558,8 @@ frame() {
 }
 
 case "${1:-}" in
-    use | more | fewer | hand | edit | keyboard | delete | save | view | none | gone | sizes | quiet | busy | keep | \
-        screens | stacks | frame) "$1" ;;
+    use | more | fewer | hand | edit | keyboard | key | delete | save | view | none | gone | sizes | quiet | busy | \
+        keep | screens | stacks | frame) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 touch /tmp/layout.log
