@@ -963,6 +963,13 @@ well, at any time while the question is shown. Locking the screen refuses what i
 nothing. Without it MGEM says at login that it cannot ask, and what needs an administrator is
 refused; `sudo` in a terminal still works.
 
+## Passwords that programs keep
+
+Programs keep passwords in the store of the computer, GNOME Keyring or Plasma's KDE Wallet. It
+opens with the password that you log in with. KDE Wallet needs the package `pam-kwallet` for
+that. A login by a finger gives no password, so the store stays shut until you type its
+password, which it asks for when a program first needs it.
+
 ## A terminal of its own
 
 `mgem-terminal` is MGEM's terminal, built on [libghostty-vt](https://github.com/ghostty-org/ghostty).

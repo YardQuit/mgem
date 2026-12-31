@@ -75,6 +75,7 @@ Recommends:     glibc-all-langpacks
 Recommends:     gliff
 # Unlocks the store for passwords at login.
 Recommends:     (gnome-keyring-pam if gnome-keyring)
+Recommends:     (pam-kwallet if kf6-kwallet)
 Recommends:     homeport
 Recommends:     mgem-frame
 Recommends:     mgem-terminal

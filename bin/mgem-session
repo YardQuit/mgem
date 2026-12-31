@@ -64,7 +64,7 @@ fi
 # take itself for a window on that screen and not start. What the person has set in environment.d stays.
 screen_gone() {
     systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY HYPRLAND_INSTANCE_SIGNATURE \
-        XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP QT_QPA_PLATFORMTHEME PINENTRY_BINARY
+        XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP QT_QPA_PLATFORMTHEME PINENTRY_BINARY PAM_KWALLET5_LOGIN
 }
 
 # Programs that systemd starts for the session, and those that D-Bus does, get MGEM's folder with hyprctl, then what
@@ -140,6 +140,9 @@ services_end
 screen_gone
 folders_back
 folders_give
+# Plasma's password store is started by PAM at login, and opens once it is handed this, with the screen's
+# environment. mgem-session.target asks pam-kwallet's unit to do that.
+[ -z "${PAM_KWALLET5_LOGIN:-}" ] || systemctl --user set-environment "PAM_KWALLET5_LOGIN=$PAM_KWALLET5_LOGIN"
 
 # Told to stop, the shell still waits for Hyprland to end.
 trap 'kill "$hyprland" 2>/dev/null' TERM HUP INT

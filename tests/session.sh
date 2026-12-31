@@ -106,7 +106,7 @@ check "services end before a session and after it" "$(tail -n 2 "$WORK/stopped")
 --user stop --no-block mgem-session.target mgem-portal.service, ended"
 
 screen="WAYLAND_DISPLAY DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP QT_QPA_PLATFORMTHEME"
-screen="$screen PINENTRY_BINARY"
+screen="$screen PINENTRY_BINARY PAM_KWALLET5_LOGIN"
 check "another desktop finds nothing of the screen" "$(tail -n 2 "$WORK/gone" 2>/dev/null)" "$screen, not ended
 $screen, ended"
 

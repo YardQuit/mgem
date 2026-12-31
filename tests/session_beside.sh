@@ -31,6 +31,9 @@ unit xdg-desktop-portal '[Unit]' PartOf=graphical-session.target Requisite=graph
 unit xdg-desktop-portal-gtk '[Unit]' PartOf=graphical-session.target After=graphical-session.target
 unit mgem-portal '[Unit]' PartOf=graphical-session.target After=graphical-session.target
 unit other-shell '[Unit]' PartOf=graphical-session.target
+# As pam-kwallet has it: hands the waiting password store what PAM left in the environment of the login.
+printf '%s\n' '[Unit]' PartOf=graphical-session.target '[Service]' Type=oneshot \
+    'ExecStart=/usr/bin/sh -c "echo $${PAM_KWALLET5_LOGIN:-nothing} > /tmp/wallet"' > "$units/plasma-kwallet-pam.service"
 printf '%s\n' '[Unit]' BindsTo=graphical-session.target Wants=other-shell.service > "$units/other.target"
 cat > "$OWN/start-hyprland" <<'EOF'
 #!/usr/bin/sh
@@ -50,7 +53,7 @@ login() { # name, command
 }
 start() {
     rm -f /tmp/runs
-    login mgem /mgem/bin/mgem-session
+    login mgem --setenv=PAM_KWALLET5_LOGIN=/made/up.socket /mgem/bin/mgem-session
     for _ in $(seq 100); do [ -e /tmp/runs ] && return; sleep 0.1; done
     echo "FAIL the session does not start"; journalctl -u mgem --no-pager | tail; exit 1
 }
@@ -63,8 +66,11 @@ mine=(mgem-session.target "${portals[@]}" graphical-session.target)
 all="mgem-session xdg-desktop-portal xdg-desktop-portal-gtk mgem-portal graphical-session "
 start
 check "alone: the portals run" "$(become "$all" "${mine[@]}")" "$all"
+for _ in $(seq 50); do [ -s /tmp/wallet ] && break; sleep 0.1; done
+check "alone: the password store gets what PAM left for it" "$(cat /tmp/wallet 2>&1)" /made/up.socket
 stop
 check "alone: all of it ends with the session" "$(become "" "${mine[@]}")" ""
+check "and systemd keeps nothing of what PAM left" "$(user show-environment | grep PAM_KWALLET)" ""
 start
 cut_off
 shell="$(user show -P MainPID mgem-portal.service)"
