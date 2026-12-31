@@ -375,4 +375,4 @@ _mgem_complete() {
     ((!${#plain[@]})) || _mgem_offer "${plain[@]}"
 }
 
-complete -F _mgem_complete mgem mgem-control mgem-reload mgem-lock mgem-open-terminal mgem-terminal
+complete -F _mgem_complete mgem mgem-control mgem-greeter mgem-reload mgem-lock mgem-open-terminal mgem-terminal

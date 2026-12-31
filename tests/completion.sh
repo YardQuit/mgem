@@ -128,8 +128,8 @@ check "the modes are those there are" "$(offers 'mgem mode ' | sorted)" \
     "$(sed -n 's/^const names = \[\(.*\)\];$/\1/p' "$project/qml/Mgem/Hyprland/Modes.js" | tr -d '",' | sorted)"
 
 check "the other programs" \
-    "$(offers 'mgem-control '); $(offers 'mgem-shortcuts '); $(offers 'mgem-reload '); $(offers 'mgem-lock '); $(offers 'mgem-open-terminal ')" \
-    "--usual --version; --layout --version; --now --version; --version wait; -- --print-id --version"
+    "$(offers 'mgem-control '); $(offers 'mgem-shortcuts '); $(offers 'mgem-reload '); $(offers 'mgem-lock '); $(offers 'mgem-open-terminal '); $(offers 'mgem-greeter ')" \
+    "--usual --version; --layout --version; --now --version; --version wait; -- --print-id --version; --version off on try"
 check "nothing after all of it" "$(offers 'mgem-control --usual ')$(offers 'mgem light ')$(offers 'mgem reload --now ')" ""
 options="$(sed -n '/^while /,/^done/s/^        \(-[-a-z| ]*\)).*/\1/p' "$project/terminal/bin/mgem-terminal" |
     tr '|' ' ' | sorted)"

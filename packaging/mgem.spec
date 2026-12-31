@@ -101,6 +101,21 @@ strip or share the screen. It has a menu bar, a desktop with icons, a file
 window, a Control Panel, and small programs for text, pictures, PDF files, keys,
 users, drives and networks.
 
+%package -n mgem-greeter
+Summary:        A login screen for MGEM
+Requires:       mgem = %{version}-%{release}
+# Asks PAM and starts the session.
+Requires:       greetd
+Requires:       (greetd-selinux if selinux-policy-targeted)
+Requires:       glibc-common
+Requires:       systemd
+Requires:       util-linux
+
+%description -n mgem-greeter
+The window of MGEM's lock screen as the login screen of the computer. It starts any desktop for
+Wayland. Installing it changes nothing: "sudo mgem-greeter on" puts it in the place of the login
+screen in use from the next start on, and "sudo mgem-greeter off" goes back.
+
 %prep
 %autosetup -c
 
@@ -122,17 +137,39 @@ install -Dpm 0644 -t %{buildroot}%{_prefix}/lib/systemd/user session/mgem-sessio
 install -Dpm 0755 -t %{buildroot}%{_bindir} bin/mgem bin/mgem-*
 # bash-completion loads the file that has the name of the command.
 install -Dpm 0644 -t %{buildroot}%{bash_completions_dir} completions/mgem
-for name in mgem-control mgem-lock mgem-open-terminal mgem-reload mgem-terminal; do
+for name in mgem-control mgem-greeter mgem-lock mgem-open-terminal mgem-reload mgem-terminal; do
     ln -s mgem %{buildroot}%{bash_completions_dir}/$name
 done
 install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/apps apps/*.qml
 install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/themes themes/*.json
+install -Dpm 0755 -t %{buildroot}%{_datadir}/mgem/greeter greeter/start greeter/window
+install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/greeter greeter/greeter.lua greeter/greetd.toml greeter/home.tmpfiles
+install -Dpm 0644 -t %{buildroot}%{_prefix}/lib/systemd/system greeter/mgem-greeter.service
+install -Dpm 0644 greeter/mgem-greeter.pam %{buildroot}%{_prefix}/lib/pam.d/mgem-greeter
 # What About and --version read.
 printf '%%s\n' '# Written by packaging/mgem.spec.' 'version=%{release_version}' 'build=%{?build_number}' \
     'commit=%{?build_commit}' 'date=%{?build_date}' > %{buildroot}%{_datadir}/mgem/release
 
+# No preset and no restart: only its command switches it on, and a login screen must not end under somebody's session.
+%preun -n mgem-greeter
+if [ "$1" = 0 ]; then
+    %{_bindir}/mgem-greeter off > /dev/null || :
+fi
+
+%files -n mgem-greeter
+%license LICENSE
+%{_bindir}/mgem-greeter
+%{_datadir}/mgem/apps/greeter.qml
+%{_datadir}/mgem/greeter/
+%{_datadir}/mgem/qml/Mgem/Login/
+%{_prefix}/lib/systemd/system/mgem-greeter.service
+%{_prefix}/lib/pam.d/mgem-greeter
+
 %files
 %license LICENSE
+%exclude %{_datadir}/mgem/apps/greeter.qml
+%exclude %{_datadir}/mgem/greeter
+%exclude %{_datadir}/mgem/qml/Mgem/Login
 %doc README.md
 %{_bindir}/mgem
 %{_bindir}/mgem-bluetooth

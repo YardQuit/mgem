@@ -1,0 +1,97 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# MGEM's own login screen, in place of the one the computer has:
+#   mgem-greeter          tell which login screen is in use
+#   mgem-greeter try      show it in a window; nobody can log in there and nothing is done
+#   mgem-greeter on       use it from the next start of the computer on
+#   mgem-greeter off      go back to the one that was used before, from the next start on
+#
+# "on" and "off" need an administrator, as with sudo. If nothing else helps, Ctrl+Alt+F3 has a text login, where
+# "sudo mgem-greeter off" can be typed. "on" stops at the first thing that is missing and changes nothing then.
+[ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
+set -u
+PATH=/usr/bin:/usr/sbin
+unit=mgem-greeter.service
+link=/etc/systemd/system/display-manager.service
+noted=/etc/mgem/login-screen-before
+files=/usr/share/mgem/greeter
+units=/usr/lib/systemd/system
+hyprland=/usr/lib64/mgem/hyprland/bin/Hyprland
+
+fail() { echo "mgem-greeter: $1" >&2; exit 1; }
+as_root() { [ "$(id -u)" = 0 ] || fail "This needs an administrator: sudo mgem-greeter $1"; }
+in_use() { # the unit of the login screen in use, or nothing
+    local unit
+    unit="$(readlink "$link")" && echo "${unit##*/}"
+}
+is_there() { [ -n "$1" ] && { [ -f "$units/$1" ] || [ -f "/etc/systemd/system/$1" ]; }; }
+# Says what is wrong with Hyprland's settings, which it checks without starting. As root it would leave a socket in /
+# and crash, so greetd's user does it, as at each start. It wants a folder of its own.
+settings_hold() {
+    local folder said code
+    folder="$(mktemp -d)" && chown greetd "$folder" || return 1
+    said="$(cd / && setpriv --reuid=greetd --regid=greetd --clear-groups env XDG_RUNTIME_DIR="$folder" HOME="$folder" \
+        timeout 20 "$hyprland" --verify-config --config "$files/greeter.lua" 2>&1)"
+    code=$?
+    rm -rf "$folder"
+    [ "$code" = 0 ] || { tail -n 3 <<< "$said" >&2; return 1; }
+}
+
+case "${1:-}" in
+    "")
+        now="$(in_use)"
+        case "$now" in
+            "$unit") echo "MGEM's own login screen is in use." ;;
+            "") echo "There is no login screen, only the text login." ;;
+            *) echo "The login screen in use is ${now%.service}." ;;
+        esac ;;
+    try)
+        [ -n "${WAYLAND_DISPLAY:-}" ] || fail "This works on a desktop only"
+        [ "$(id -u)" != 0 ] || fail "Try it as yourself, not as an administrator"
+        echo "Press Ctrl+C here to end it."
+        MGEM_GREETER_TRY=1 exec "$files/start" ;;
+    on)
+        as_root on
+        [ "$(in_use)" != "$unit" ] || { echo "MGEM's own login screen is in use already."; exit 0; }
+        for file in /usr/bin/greetd /usr/bin/agreety /usr/bin/quickshell "$hyprland" /usr/libexec/mgem-greeter-login \
+            /usr/lib/pam.d/mgem-greeter "$units/$unit" "$files/start" "$files/window" "$files/greetd.toml"; do
+            [ -e "$file" ] || fail "$file is missing, so nothing was changed"
+        done
+        getent passwd greetd > /dev/null || fail "There is no account greetd, so nothing was changed"
+        compgen -G "/usr/share/wayland-sessions/*.desktop" > /dev/null \
+            || compgen -G "/usr/local/share/wayland-sessions/*.desktop" > /dev/null \
+            || fail "There is no desktop to log in to, so nothing was changed"
+        settings_hold || fail "Hyprland does not take the settings of the login screen, so nothing was changed"
+        before="$(in_use)"
+        mkdir -p "${noted%/*}" && printf '%s\n' "$before" > "$noted" \
+            || fail "$noted cannot be written, so nothing was changed"
+        systemctl --quiet enable --force "$unit" || fail "systemd has not switched it on"
+        [ "$(in_use)" = "$unit" ] || fail "systemd has not switched it on"
+        echo "MGEM's own login screen comes at the next start. To go back: sudo mgem-greeter off"
+        [ "$(systemctl get-default)" = graphical.target ] \
+            || echo "This computer starts without a login screen. To change that:" \
+                "sudo systemctl set-default graphical.target"
+        [ ! -e /usr/share/wayland-sessions/gnome.desktop ] \
+            || echo "GNOME's own lock screen works only with GDM: under this login screen GNOME cannot lock." ;;
+    off)
+        as_root off
+        [ "$(in_use)" = "$unit" ] || { echo "MGEM's own login screen is not in use."; exit 0; }
+        read -r before 2> /dev/null < "$noted"
+        if [ ! -e "$noted" ] || { [ -n "$before" ] && ! is_there "$before"; }; then
+            before=""
+            for one in gdm sddm plasmalogin lightdm; do
+                is_there "$one.service" && { before="$one.service"; break; }
+            done
+        fi
+        if [ -n "$before" ]; then
+            [[ $before =~ ^[A-Za-z0-9@_.-]+\.service$ ]] && systemctl --quiet enable --force "$before" \
+                && [ "$(in_use)" = "$before" ] || fail "systemd has not switched to $before. MGEM's own is still in use"
+            echo "The login screen of ${before%.service} comes at the next start."
+        else
+            systemctl --quiet disable "$unit" && [ -z "$(in_use)" ] || fail "systemd has not switched it off"
+            echo "The text login comes at the next start, as there is no other login screen."
+        fi
+        rm -f "$noted" ;;
+    *) sed -n '4,/^$/s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+esac
