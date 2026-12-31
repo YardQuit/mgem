@@ -156,11 +156,11 @@ TestCase {
         const user = (name, changes) => Object.assign(UserRules.account("/" + name, { Uid: 1001, UserName: name, RealName: "Me Too", HomeDirectory: "/home/" + name,
             Shell: "/bin/bash" }), { groups: ["audio", "video"] }, changes);
         const me = user("me", { admin: true }), child = user("child"), last = user("last", { admin: true, id: 1002, lastLogin: 5 });
-        const facts = (account, list) => UserFacts.facts(account, { list: list, own: "me", shells: ["/bin/bash"], active: [1001] }, time => "at " + time);
+        const facts = (account, list) => UserFacts.facts(account, { list: list, own: "me", shells: ["/bin/bash"], active: [1001], faces: {} }, time => "at " + time);
         const said = (account, list, value) => facts(account, list).find(one => one.value === value);
         const details = (account, list) => facts(account, list).map(one => one.detail);
-        compare(details(child, [me, child]), ["Me Too", "child", "1001", "/home/child", "No", "audio, video", "bash", "Set", "Logged in now", "No"]);
-        compare(details(user("child", { real: " ", groups: [], locked: true, password: 2, id: 5 }), [me]).filter((_, at) => [0, 5, 7, 8, 9].includes(at)),
+        compare(details(child, [me, child]), ["Me Too", "Letters", "child", "1001", "/home/child", "No", "audio, video", "bash", "Set", "Logged in now", "No"]);
+        compare(details(user("child", { real: " ", groups: [], locked: true, password: 2, id: 5 }), [me]).filter((_, at) => [0, 6, 8, 9, 10].includes(at)),
             ["None", "None", "None that works", "Not known", "Yes"]);
         compare(said(last, [last], "last").detail, "at 5");
         compare(facts(child, [me, child]).filter(one => !one.action).map(one => one.value).slice(0, 3), ["name", "number", "home"]);
@@ -188,11 +188,35 @@ TestCase {
     function test_locking() {
         const user = (name, changes) => Object.assign({ name: name, shell: "/bin/bash", password: 0, admin: false, locked: false, real: "", groups: [] }, changes);
         const me = user("me", { admin: true }), last = user("last", { admin: true }), child = user("child"), gone = user("gone", { locked: true });
-        const lock = (account, list) => UserFacts.facts(account, { list: list, own: "me", shells: [], active: [] }, String).find(one => one.value === "locked");
+        const lock = (account, list) => UserFacts.facts(account, { list: list, own: "me", shells: [], active: [], faces: {} }, String).find(one => one.value === "locked");
         compare(lock(child, [me, child]).action.id, "lock");
         compare(lock(gone, [me, gone]).action.id, "unlock");
         compare([lock(me, [me, last]).action, lock(me, [me, last]).words], [null, "You cannot lock your own account."]);
         compare([lock(last, [child, last]).action, lock(last, [child, last]).words], [null, "No other administrator can log in. Make somebody else one first."]);
+    }
+
+    function test_the_square_of_a_picture() {
+        const near = (found, x, y, side) => [[found.x, x], [found.y, y], [found.side, side]].forEach(([one, other]) => fuzzyCompare(one, other, 1e-9));
+        const wide = Square.whole(0.5), high = Square.whole(2);
+        near(wide, 0.25, 0, 0.5);
+        near(high, 0, 0.5, 1);
+        near(Square.placed(wide, 0.9, 0.3), 0.5, 0, 0.5);
+        near(Square.placed(high, -1, 9), 0, 1, 1);
+        const small = Square.sized(high, 0.5);
+        near(small, 0.25, 0.75, 0.5);
+        near(Square.sized(small, 2), 0, 0.5, 1);
+        near(Square.sized(small, 100), 0, 0.5, 1);
+        near(Square.sized(Square.placed(small, 0, 0), 1.5), 0, 0, 0.75);
+        compare(Square.sized(small, 0.001).side, 0.04);
+        compare(Square.sized(Square.whole(0.01), 0.5).side, 0.01, "a very flat one");
+    }
+
+    function test_the_picture_of_an_account() {
+        const user = { name: "bo", shell: "/bin/bash", password: 0, admin: false, locked: false, real: "", groups: [] };
+        const detail = face => UserFacts.facts(user, { list: [user], own: "me", shells: [], active: [], faces: face ? { bo: face } : {} }, String)
+            .find(one => one.value === "picture").detail;
+        compare([detail(null), detail({ drawing: "fox", picture: "x" }), detail({ drawing: "", picture: "x" }), detail({ drawing: "dragon", picture: "x" })],
+            ["Letters", "Fox", "Own picture", "Own picture"]);
     }
 
     function test_full_names() {

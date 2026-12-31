@@ -11,6 +11,7 @@
 #   system.sh names       the Users window, changing full names
 #   system.sh groups      the Users window, the groups of an account
 #   system.sh password    the Users window, one's own password with the real passwd
+#   system.sh face        the Users window, the picture of an account
 #   system.sh shell       the Users window, the shell of an account and locking it
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click" and "type".
@@ -82,7 +83,7 @@ SH
 chmod +x "$state"/bin/*
 told registered > /dev/null; rm -f "$state/told"
 all() { paste -sd, "$state/told" 2> /dev/null; }
-program="$1"; case "$1" in leaving|names|shell|groups|password) program=users ;; zone) program=firewall ;; esac
+program="$1"; case "$1" in leaving|names|shell|groups|password|face) program=users ;; zone) program=firewall ;; esac
 PATH="$state/bin:$PATH" "mgem-$program" > "$state/window" 2>&1 &
 sleep 2.3; picture "$1"
 read -r x y height < <(hyprctl -j clients | jq -r '.[] | select(.class | startswith("mgem-")) | .at + [.size[1]] | join(" ")')
@@ -194,7 +195,7 @@ print(library.crypt(b"long enough", sys.argv[1].encode()).decode() == sys.argv[1
     check "and is in no log" "$(grep -c "long eno" "$state/window" "$state/told" | cut -d: -f2 | xargs)" "0 0"
     rm "$state/told"; sleep 0.4; picture users-done
     # It is lit. Return opens its page, which begins with the full name.
-    type -k Return; sleep 0.4; picture users-page; type -k Down -k Down -k Down -k Down; picture users-admin; type -k Return; sleep 0.6
+    type -k Return; sleep 0.4; picture users-page; type -k Down -k Down -k Down -k Down -k Down; picture users-admin; type -k Return; sleep 0.6
     check "an administrator is made only after a question" "$(titles) $(all)" "Users,Users "
     type -k Return
     soon "and then" "SetAccountType 1" all
@@ -222,7 +223,7 @@ groups)
     sed -i 's/^audio:.*/&child,helper/; s/^video:.*/&child/; s/^wheel:.*/&child/' "$state/group"
     members() { sed -n "s/^$1:[^:]*:[^:]*://p" "$state/group"; }
     ask="/usr/libexec/mgem-service user-groups child 1001"
-    row 1; type -k Return; type -k Down -k Down -k Down -k Down -k Down; sleep 0.8; picture groups-page
+    row 1; type -k Return; type -k Down -k Down -k Down -k Down -k Down -k Down; sleep 0.8; picture groups-page
     type -k Return; sleep 0.5; picture groups-list
     # The first one that it is in is lit.
     type " "; type "dial" ; sleep 1.2; type " "; picture groups-marked; type -k Escape; sleep 0.4
@@ -241,13 +242,48 @@ groups)
     type -k Return; sleep 0.4; for _ in {1..13}; do type -k Down -k space; done; picture groups-many
     at 450 $((height - 31)); sleep 0.6
     check "no more than twelve are changed at once" "$(all | wc -w)" 16 ;;
+face)
+    top=45
+    their() { /usr/libexec/mgem-faces "$1" 2> /dev/null | jq -r ".$1 | if . then (if .drawing == \"\" then \"own\" else .drawing end) else \"none\" end"; }
+    # The colours in a few places of a picture of one's own.
+    colours() { /usr/libexec/mgem-faces "$1" | jq -r ".$1.picture" | cut -d, -f2 | base64 -d > /tmp/their.png; python3 -I -c 'import gi
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+face = GdkPixbuf.Pixbuf.new_from_file("/tmp/their.png")
+print(face.get_width(), *(face.get_pixels()[y * face.get_rowstride() + 60 * face.get_n_channels():][:3].hex() for y in (20, 170)))'; }
+    # Four fields: red and green above, blue and yellow below, twice as wide as high.
+    echo '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400"><rect width="400" height="200" fill="#f00"/><rect x="400" width="400" height="200" fill="#0f0"/><rect y="200" width="400" height="200" fill="#00f"/><rect x="400" y="200" width="400" height="200" fill="#ff0"/></svg>' > ~/fields.svg
+    echo "no picture" > ~/broken.png
+    row 0; type -k Return -k Down; picture face-letters; type -k Return; sleep 0.4; picture face-tiles
+    type -k Right -k Right -k Right; picture face-fox; type -k Escape; sleep 0.4
+    check "Escape leaves it as it is" "$(titles) $(all)" "Users "
+    type -k Return; sleep 0.4; type -k Right -k Right -k Right -k Return
+    soon "a drawing is one's picture, and known by its name" fox their dev
+    sleep 0.6; picture face-changed
+    check "with no administrator asked" "$(grep -vc SetIconFile "$state/told")" 0
+    # Down three rows is the end, where a file can be chosen.
+    type -k Return; sleep 0.4; type -k Down -k Down -k Down; sleep 0.3; picture face-file; type -k Return; sleep 1.2; picture face-picker
+    type "fields"; sleep 1.2; type -k Return; sleep 2; picture face-cut
+    type -k Left -k Left -k Left -k Left -k Left -k Left -k Left -k Left -k Left -k Left -k Left -k Left; sleep 0.3; picture face-moved; type -k Return
+    soon "a square of a file is" own their dev
+    sleep 0.6; picture face-own
+    check "the one that was chosen, in its own colours" "$(colours dev)" "192 ff0000 0000ff"
+    type -k Return; sleep 0.4; type -k Return; sleep 1.2; type "broken"; sleep 1.2; type -k Return; sleep 2; picture face-broken
+    check "what is no picture is told" "$(red) $(colours dev)" "1 192 ff0000 0000ff"
+    type -k Escape; sleep 0.4; type -k Up -k Up -k Up -k Left -k Left -k Left; sleep 0.3; picture face-back; type -k Return
+    soon "and the letters are had again" none their dev
+    rm "$state/told"; type -k Escape; sleep 0.4; row 1; type -k Return -k Down -k Return; sleep 0.4; type -k Right -k Return
+    soon "another account gets one too" cat their child
+    type -k Escape; sleep 0.5; picture face-list
+    touch "$state/refuse"; type -k Return -k Down -k Return; sleep 0.4; type -k Right -k Return; sleep 1.5; picture face-refused
+    check "without the password nothing changes" "$(their child) $(red)" "cat 1" ;;
 password)
     top=45
     opens() { su dev -c 'echo opens' <<< "$1" 2> /dev/null; }
     at_work() { cat /proc/[0-9]*/comm 2> /dev/null | grep -Ecx "passwd|mgem-password"; }
     # Asks for one's own password to be changed, from its page.
     change() { type -k Return; soon "$1" 2 at_work; sleep 0.5; }
-    row 0; type -k Return; for _ in {1..7}; do type -k Down; done; picture password-page
+    row 0; type -k Return; for _ in {1..8}; do type -k Down; done; picture password-page
     change "passwd is asked"
     picture password-present; type "not it" -k Return; sleep 0.6; picture password-looking
     sleep 3; picture password-wrong
@@ -274,7 +310,7 @@ shell)
     top=45
     down() { local all=(); for _ in $(seq "$1"); do all+=(-k Down); done; type "${all[@]}"; }
     ask="/usr/libexec/mgem-service"
-    row 1; type -k Return; down 6; picture shell-page; type -k Return; sleep 0.4; picture shell-list
+    row 1; type -k Return; down 7; picture shell-page; type -k Return; sleep 0.4; picture shell-list
     check "the shell in use is lit first, and is no change" "$(type -k Return; sleep 0.5; titles) $(all)" "Users "
     type -k Return; sleep 0.4; down 1; picture shell-other; type -k Escape; sleep 0.4
     check "Escape leaves it" "$(titles) $(all)" "Users "
@@ -293,7 +329,7 @@ shell)
     type -k Return
     soon "and unlocked again" "$ask user-unlock child 1001" all
     sleep 1.2; rm "$state/told"
-    type -k Escape; sleep 0.4; row 0; type -k Return; down 9; picture shell-own; type -k Return; sleep 0.6
+    type -k Escape; sleep 0.4; row 0; type -k Return; down 10; picture shell-own; type -k Return; sleep 0.6
     check "one's own account cannot be locked" "$(titles) $(all)" "Users " ;;
 names)
     top=45
@@ -326,7 +362,7 @@ names)
     sleep 0.6; picture names-other-changed
     rm "$state/told"; type -k Return -M ctrl -k a -m ctrl "No"; type -k Escape; sleep 0.4
     check "Escape leaves a name as it is, and the page open" "$(titles) $(all)" "Users "
-    to_list; type -k Return; type -k Down; type -k Return; sleep 0.4; picture names-fixed
+    to_list; type -k Return; type -k Down -k Down; type -k Return; sleep 0.4; picture names-fixed
     check "a username is not to be changed" "$(titles) $(all)" "Users "
     type -k Escape; sleep 0.4; type -k Escape; sleep 0.4
     check "Escape closes it from the list" "$(titles)" "" ;;

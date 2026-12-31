@@ -3,6 +3,7 @@ import QtQuick
 import Mgem.Files
 import Mgem.Toolkit
 import "UserFacts.js" as Facts
+import "Square.js" as Square
 import "UserRules.js" as Rules
 
 /*!
@@ -33,6 +34,7 @@ ListWindow {
     // /etc/shells, from a list. "groups" is for the groups of one that is there too. A new account has the steps "real",
     // "name", "password", "again", "admin" and "groups", and is made after the last one. A password is typed twice, since
     // it cannot be seen. One's own is changed with "present" before those two, and then "own" follows what is typed.
+    // "picture" is to choose one of the pictures that an account can have, and "cut" for the square of a file.
     property string step: ""
     readonly property bool mine: chosen !== null && chosen.name === accounts.own && !adding
     // What is known of the new account, or null when none is being made.
@@ -46,6 +48,10 @@ ListWindow {
     property var before: []
     // Those that the list shows, as others can come meanwhile.
     property var shownGroups: []
+    // The picture that is lit, as FaceTiles has it, and the square that is cut out of the file at a URI.
+    property string tile
+    property string file
+    property var square: null
     property string note: ""
 
     function begin(what: string) {
@@ -73,12 +79,24 @@ ListWindow {
         light(subject);
     }
 
+    function pictureOf(account: var): var {
+        return Faces.icon(accounts.faces[account?.name], account?.real.trim() || account?.name || "");
+    }
+
+    // The picture that an account has now, as FaceTiles has it.
+    function tileOf(account: var): string {
+        const face = accounts.faces[account.name];
+        return !face ? "" : Faces.has(face.drawing) ? face.drawing : "file";
+    }
+
     function back(): bool {
         // What is under way goes on without the window.
         if (busy)
             return false;
         own.stop();
-        if (step !== "" && !adding)
+        if (step === "cut")
+            begin("picture");
+        else if (step !== "" && !adding)
             showPage(choosing ? step : panel.chosen);
         else if (adding || open)
             showList();
@@ -167,6 +185,27 @@ ListWindow {
                 accounts.setGroups(chosen, changes);
             break;
         }
+        case "picture":
+            tile = tileOf(chosen);
+            begin("picture");
+            break;
+        case "take":
+            if (tile === "file") {
+                opening.open("");
+                break;
+            }
+            showPage("picture");
+            if (tile !== tileOf(chosen))
+                accounts.setDrawing(chosen, tile);
+            break;
+        case "cut":
+            showPage("picture");
+            accounts.setPicture(chosen, file, square);
+            break;
+        case "smaller":
+        case "larger":
+            square = Square.sized(square, id === "larger" ? 1.1 : 1 / 1.1);
+            break;
         case "back":
             back();
             break;
@@ -217,6 +256,9 @@ ListWindow {
         real: { asked: qsTr("Full name"), words: qsTr("It can be left empty.") + " " + unnamed },
         rename: { asked: qsTr("Full name"),
             words: qsTr("The full name of %1.").arg(Listing.shown(chosen?.name ?? "")) + " " + unnamed },
+        picture: { asked: "", words: tile === "file" ? qsTr("A square of a picture of your own.") : tile === "" ? qsTr("The first letters of the name.")
+            : qsTr("In the colours of whoever sees it.") },
+        cut: { asked: "", words: qsTr("Arrows move the square, + and - change its size.") },
         name: { asked: qsTr("Username"), words: qsTr("The username, to log in with.") },
         password: { asked: qsTr("New password"),
             words: qsTr("A new password for %1, of 8 letters or more.").arg(Listing.shown(person?.name ?? chosen?.name ?? "")) },
@@ -249,6 +291,11 @@ ListWindow {
             return [cancel, Object.assign(next(!Rules.fits(panel.entry)), { id: "type" }, adding ? {} : { name: qsTr("Change") })];
         case "admin":
             return [cancel, { id: "yes", name: qsTr("Administrator") }, { id: "no", name: qsTr("No administrator"), primary: true }];
+        case "picture":
+            return [cancel, { id: "take", name: tile === "file" ? qsTr("Choose...") : qsTr("Use"), primary: true, off: busy }];
+        case "cut":
+            return [{ id: "smaller", name: qsTr("Smaller"), off: !square }, { id: "larger", name: qsTr("Larger"), off: !square },
+                cancel, { id: "cut", name: qsTr("Use"), primary: true, off: !square || busy }];
         case "shell":
             return [cancel, { id: "use", name: qsTr("Change"), primary: true }];
         case "groups":
@@ -276,6 +323,7 @@ ListWindow {
 
     implicitHeight: Theme.fontSize * 46
     title: step === "groups" ? qsTr("Users: groups of %1").arg(Listing.shown(person?.name ?? chosen?.name ?? ""))
+        : step === "picture" || step === "cut" ? qsTr("Users: picture of %1").arg(Listing.shown(chosen?.name ?? ""))
         : step === "shell" ? qsTr("Users: shell of %1").arg(Listing.shown(chosen?.name ?? "")) : qsTr("Users")
 
     Accounts {
@@ -334,18 +382,66 @@ ListWindow {
     // Who the page is about.
     Component {
         id: about
-        Column {
-            Label {
-                width: parent.width
-                elide: Text.ElideRight
-                text: Listing.shown(win.chosen?.real.trim() || win.chosen?.name || "")
-                font.bold: true
+        Item {
+            height: face.height
+            Icon {
+                id: face
+                readonly property var shown: win.pictureOf(win.chosen)
+                size: win.pixels.snap(Theme.fontSize * 2 + 16)
+                name: shown.icon
+                picture: shown.picture
+                ratio: win.pixels.ratio
             }
-            Label {
-                width: parent.width
-                elide: Text.ElideRight
-                text: Listing.shown(win.chosen?.name ?? "") + (win.chosen?.name === accounts.own ? qsTr(", this is you") : "")
+            Column {
+                x: face.width + 14
+                y: win.pixels.snap((parent.height - height) / 2)
+                width: parent.width - x
+                Label {
+                    width: parent.width
+                    elide: Text.ElideRight
+                    text: Listing.shown(win.chosen?.real.trim() || win.chosen?.name || "")
+                    font.bold: true
+                }
+                Label {
+                    width: parent.width
+                    elide: Text.ElideRight
+                    text: Listing.shown(win.chosen?.name ?? "") + (win.chosen?.name === accounts.own ? qsTr(", this is you") : "")
+                }
             }
+        }
+    }
+
+    Component {
+        id: tiles
+        FaceTiles {
+            chosen: win.tile
+            name: win.chosen?.real.trim() || win.chosen?.name || ""
+            face: accounts.faces[win.chosen?.name] ?? null
+            pixels: win.pixels
+            onPicked: value => win.tile = value
+            onUsed: panel.answer()
+        }
+    }
+    Component {
+        id: cutting
+        FaceCut {
+            uri: win.file
+            square: win.square
+            pixels: win.pixels
+            onChanged: square => win.square = square
+            onUsed: panel.answer()
+            onFailed: words => accounts.trouble = words
+        }
+    }
+
+    FilePicker {
+        id: opening
+        parentWindow: win
+        title: qsTr("Picture for the account")
+        onChosen: uri => {
+            win.square = null;
+            win.file = uri;
+            win.begin("cut");
         }
     }
 
@@ -353,14 +449,15 @@ ListWindow {
         // While only buttons answer, the list has the keyboard, and Return there is not to begin anything.
         follows: win.step !== "admin"
         atOnce: win.step === "groups"
-        header: win.open && win.chosen && !win.choosing ? about : null
+        instead: win.step === "picture" ? tiles : win.step === "cut" ? cutting : null
+        header: win.open && win.chosen && !win.choosing && !win.panel.instead ? about : null
         lines: win.step === "groups" ? [{ name: qsTr("* member"), detail: qsTr("A key: like an administrator") }] : []
         items: win.step === "groups" ? Rules.groupItems(win.shownGroups, win.marks)
             : win.step === "shell" ? Facts.shellItems(win.chosen, accounts)
             : win.open ? win.facts.map(one => Object.assign({}, one, { detail: Listing.shown(one.detail) }))
-            : accounts.list.map(one => ({ name: Listing.shown(Rules.title(one)), value: one.path,
-                detail: Rules.detail(one, accounts.own), marked: false }))
-        deeds: win.step !== "groups" && !win.open && win.administers ? [{ name: qsTr("New account..."), value: win.fresh, marked: false }] : []
+            : accounts.list.map(one => Object.assign({ name: Listing.shown(Rules.title(one)), value: one.path,
+                detail: Rules.detail(one, accounts.own), marked: false }, win.pictureOf(one)))
+        deeds: win.step !== "groups" && !win.open && win.administers ? [{ name: qsTr("New account..."), value: win.fresh, marked: false, icon: "" }] : []
         empty: win.step === "groups" ? qsTr("There are no other groups.") : accounts.trouble || qsTr("Reading...")
         wrong: (accounts.trouble || !win.note && panel.entry !== "" && win.wrong || "") !== ""
         words: accounts.trouble || win.note || (own.busy ? qsTr("Looking at it...") : "") || (panel.entry !== "" && win.wrong) || (win.questions[win.step]?.words

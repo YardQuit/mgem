@@ -2,6 +2,7 @@
 // What the page of an account says of it, and which of that can be changed. "known" is what Accounts knows: the "list"
 // of accounts, the name of the "own" one, the "shells" that can be chosen, and the numbers of who is "active" now.
 .pragma library
+.import "../Toolkit/Faces.js" as Faces
 
 /** Returns whether somebody can log in with the password of this account, as far as that can be seen from here. */
 function canLogIn(account, known) {
@@ -63,13 +64,15 @@ function lock(account, known) {
  * "words" about it, and the "action" that changes it, or null. "moment" writes a time in seconds as text.
  */
 function facts(account, known, moment) {
-    const own = account.name === known.own;
+    const own = account.name === known.own, face = known.faces[account.name];
     const mine = own ? "You can change this yourself." : byAdministrator;
     const fixed = "Cannot be changed here: files, settings and running programs go by it.";
     const fact = (value, name, detail, words, action) => ({ value: value, name: name, detail: detail, words: words, marked: false,
         action: action ? Object.assign({}, change, { id: value }, action) : null });
     return [
         fact("real", "Full name", account.real.trim() || "None", "It is shown on the login screen. " + mine, {}),
+        fact("picture", "Picture", !face ? Faces.title("") : Faces.has(face.drawing) ? Faces.title(face.drawing) : "Own picture",
+            "It is shown on the lock screen and the login screen. " + mine, {}),
         fact("name", "Username", account.name, fixed),
         fact("number", "Number", String(account.id), fixed),
         fact("home", "Home folder", account.home, fixed),

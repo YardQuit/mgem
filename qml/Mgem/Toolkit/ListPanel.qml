@@ -67,6 +67,8 @@ LeastHeight {
     property bool secret: false
     /*! Whether something can be pasted in the box. */
     property bool pasting: !secret
+    /*! What stands in place of the list, or null. It is a FocusScope, and has the keyboard first. */
+    property Component instead: null
     /*! What is typed. */
     property alias entry: box.text
     /*! The buttons, each with its \c name, its \c id, and whether it is \c primary or \c off. */
@@ -270,6 +272,7 @@ LeastHeight {
         height: Math.max(0, foot.y - y)
         clip: true
         focus: true
+        visible: panel.instead === null
         items: panel.deeds.length === 0 ? panel.foundItems
             : panel.foundItems.map(item => Object.assign({ bold: true }, item)).concat(Search.found(panel.deeds, panel.search))
         parting: panel.deeds.length === 0 ? 0 : panel.foundItems.length
@@ -305,6 +308,15 @@ LeastHeight {
             color: panel.wrong && panel.items.length === 0 ? Theme.error : Theme.ink
             wrapMode: Text.Wrap
         }
+    }
+
+    Loader {
+        y: list.y
+        width: list.width
+        height: list.height
+        active: panel.instead !== null
+        sourceComponent: panel.instead
+        onLoaded: item.forceActiveFocus()
     }
 
     ScrollBar {

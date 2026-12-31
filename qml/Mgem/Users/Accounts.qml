@@ -2,7 +2,9 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Mgem.Pictures
 import Mgem.System
+import Mgem.Toolkit
 import "UserRules.js" as Rules
 
 /*! The accounts of the people who use the computer, through AccountsService. */
@@ -13,13 +15,15 @@ Scope {
     property var list: []
     /*! The name of the account in use. */
     property string own
-    readonly property bool busy: bus.busy || system.running || root.running || seen.running
+    readonly property bool busy: bus.busy || maker.running || system.running || root.running || seen.running
     /*! The groups a person can be put in, as UserRules.groups returns them. */
     property var groups: []
     /*! The shells that can be logged in with. */
     property var shells: []
     /*! The numbers of the accounts that are logged in now. */
     property var active: []
+    /*! The pictures by login name, as Faces.icon takes them. They come after the list. */
+    readonly property alias faces: pictures.faces
     /*! Whether the accounts were read. */
     property bool known: false
     /*! Why something was not done, or empty. */
@@ -51,6 +55,7 @@ Scope {
             const done = () => {
                 list = Rules.sorted(found.filter(one => !one.system), own);
                 known = true;
+                pictures.read();
                 for (const then of waiting)
                     then?.();
             };
@@ -126,6 +131,31 @@ Scope {
             () => changed(qsTr("The groups are changed, from the next login on.")));
     }
 
+    /*! Gives an account one of the drawings of Faces.js as its picture, or the letters with an empty \a name. */
+    function setDrawing(account: var, name: string) {
+        trouble = "";
+        maker.account = account;
+        if (name === "")
+            setIcon("");
+        else
+            maker.draw(name, Drawings.svg("face-" + name, 192, 1, "", { ink: Theme.ink, paper: Theme.paper, accent: Theme.accent,
+                onaccent: Theme.accentInk }));
+    }
+
+    /*! Gives an account a \a square of the picture at \a uri, as FaceMaker takes it. */
+    function setPicture(account: var, uri: string, square: var) {
+        trouble = "";
+        maker.account = account;
+        maker.cut(uri, square);
+    }
+
+    function setIcon(path: string) {
+        ask(maker.account.path, name + ".User", "SetIconFile", "s", [path], () => {
+            changed(qsTr("The picture is changed."));
+            read(null);
+        });
+    }
+
     // Has mgem-service change an account as root, and calls "then" once "seen" says that it is so. AccountsService notices
     // what others change after half a second.
     function change(what: string, account: var, more: var, isSo: var, then: var) {
@@ -173,6 +203,15 @@ Scope {
     Component.onCompleted: read(null)
 
     Bus { id: bus }
+
+    FaceReader { id: pictures; names: accounts.list.map(one => one.name) }
+
+    FaceMaker {
+        id: maker
+        property var account
+        onMade: path => accounts.setIcon(path)
+        onFailed: words => accounts.trouble = words
+    }
 
     // mgem-service, after an administrator's password.
     Process {

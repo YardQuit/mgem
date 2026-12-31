@@ -4,3 +4,6 @@ UserRules 1.0 UserRules.js
 UsersWindow 1.0 UsersWindow.qml
 internal Accounts Accounts.qml
 internal OwnPassword OwnPassword.qml
+Square 1.0 Square.js
+internal FaceCut FaceCut.qml
+internal FaceTiles FaceTiles.qml

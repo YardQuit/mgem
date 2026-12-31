@@ -1,4 +1,5 @@
 module Mgem.Pictures
+FaceMaker 1.0 FaceMaker.qml
 internal PictureGrid PictureGrid.qml
 PictureReader 1.0 PictureReader.qml
 PictureWindow 1.0 PictureWindow.qml

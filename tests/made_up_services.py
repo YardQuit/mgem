@@ -6,6 +6,7 @@ account is told to AccountsService by its method AsRoot, and noticed half a seco
 set in the file locale.conf, a line for each, which another may write too. While there is a file called
 in-use, a full name is not changed, as when usermod fails."""
 import os
+import subprocess
 import sys
 
 from gi.repository import Gio, GLib
@@ -28,7 +29,7 @@ XML = f"""<node><interface name="{FIREWALL}">{method("getDefaultZone", "", "s")}
 <interface name="{FIREWALL}.config">{method("getZoneByName", "s", "o")}</interface>
 <interface name="{FIREWALL}.config.zone">{method("getSettings2", "", "a{sv}")}{method("addService", "s")}{method("removeService", "s")}{method("removePort", "s s")}</interface>
 <interface name="{ACCOUNTS}">{method("ListCachedUsers", "", "ao")}{method("CreateUser", "s s i", "o")}{method("AsRoot", "as")}</interface>
-<interface name="{ACCOUNTS}.User">{method("SetPassword", "s s")}{method("SetAccountType", "i")}{method("SetRealName", "s")}</interface>
+<interface name="{ACCOUNTS}.User">{method("SetPassword", "s s")}{method("SetAccountType", "i")}{method("SetRealName", "s")}{method("SetIconFile", "s")}</interface>
 <interface name="{TIME}">{method("SetTimezone", "s b")}{method("SetNTP", "b b")}{method("SetTime", "x b b")}</interface>
 <interface name="{LOCALE}">{method("SetLocale", "as b")}</interface>
 <interface name="org.freedesktop.DBus.Properties">{method("GetAll", "s", "a{sv}")}</interface></node>"""
@@ -151,6 +152,8 @@ def called(_bus, _sender, path, interface, name, given, invocation):
         time["NTP"] = GLib.Variant("b", given[0])
     elif name == "SetRealName":
         users[path]["RealName"] = GLib.Variant("s", given[0])
+    elif name == "SetIconFile":
+        subprocess.run(["keep-face", given[0], users[path]["UserName"].get_string()], check=True)
     elif name == "SetAccountType":
         users[path]["AccountType"] = GLib.Variant("i", given[0])
     invocation.return_value(result)
