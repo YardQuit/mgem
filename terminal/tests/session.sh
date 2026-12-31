@@ -4,7 +4,7 @@
 # Checks the terminal's window: typing, what is shown, its size, copying and pasting, and that the window and its
 # shell end together. Runs inside a session on a screen of 1280 x 720 at scale 1, started by "terminal/dev session",
 # which gives it "point", "click", "drag" and "type".
-#   session.sh [item-test]     with the test of what is drawn, which the build makes
+#   session.sh [item-test...]  with the test of what is drawn, which each build makes
 set -uo pipefail
 failed=0
 [ -e /run/.containerenv ] || { echo "This types into windows, so it runs only in the container." >&2; exit 2; }
@@ -212,10 +212,16 @@ check "and runs what was given, once" "$(cat /tmp/once)" x
 
 check "an option that is none is told of" "$(mgem-terminal --nothing 2>&1 | grep -c 'no option --nothing')" 1
 
-[ $# -eq 0 ] || { "$1" > /tmp/item.log; check "what is drawn is right" $? 0; grep -A3 'FAIL!' /tmp/item.log; }
-for scale in 1.25 1.5 1.6 2; do
-    [ $# -eq 0 ] || { QT_SCALE_FACTOR=$scale "$1" lettersAreAsStrongAsThoseOfWindows > /tmp/item.log 2>&1
-        check "letters are as strong as those of the windows at $scale" $? 0; grep -A3 'FAIL!' /tmp/item.log; }
+# The graphics driver and the fonts keep memory to the end, which a build with sanitizers would call leaks.
+export ASAN_OPTIONS=detect_leaks=0
+for test in "$@"; do
+    "$test" > /tmp/item.log 2>&1; check "what is drawn is right ($test)" $? 0
+    grep -A3 -E 'FAIL!|ERROR: |runtime error' /tmp/item.log
+    for scale in 1.25 1.5 1.6 2; do
+        QT_SCALE_FACTOR=$scale "$test" lettersAreAsStrongAsThoseOfWindows > /tmp/item.log 2>&1
+        check "letters are as strong as those of the windows at $scale ($test)" $? 0
+        grep -A3 -E 'FAIL!|ERROR: |runtime error' /tmp/item.log
+    done
 done
 # Qt complains itself of the order in which two windows pass on the text input.
 check "nothing complained" \

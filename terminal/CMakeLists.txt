@@ -11,6 +11,13 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 add_compile_options(-Wall -Wextra)
 
+# For a build of its own that only the tests use.
+option(CHECKED "Stop at faults with memory and numbers; needs libasan and libubsan" OFF)
+if(CHECKED)
+    add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=address,undefined)
+endif()
+
 find_package(Qt6 6.8 REQUIRED COMPONENTS Quick Test)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(keyboard REQUIRED IMPORTED_TARGET wayland-client xkbcommon)

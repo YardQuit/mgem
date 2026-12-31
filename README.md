@@ -940,6 +940,9 @@ cmake -G Ninja -S terminal -B build -DCMAKE_PREFIX_PATH=$PWD/library && ninja -C
 `ctest --test-dir build` tests the part that needs no window, and
 `terminal/tests/session.sh build/item-test` the window, inside a session.
 
+For looking for faults with memory, configure a second build with `-DCHECKED=ON`: it has the address
+and undefined behaviour sanitizers.
+
 ## Beside another Hyprland
 
 MGEM runs a Hyprland of its own, from the package `mgem-hyprland` in
