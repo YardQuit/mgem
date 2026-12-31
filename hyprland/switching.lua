@@ -12,19 +12,29 @@ local MOST = 64
 -- When each window was used last, by its address: a higher number is later. Hyprland's own order will not do: on the
 -- way to a window of another workspace it gives the keyboard to the one used last there, which then seems to be used.
 local uses, latest = {}, 0
--- The address of the window that is being gone to, for that time.
-local going = nil
+-- Whether the keyboard only passes through windows now.
+local passing = false
 
 local function use(window)
-    if not window or going and window.address ~= going then return end
+    if not window or passing then return end
     latest = latest + 1
     uses[window.address] = latest
 end
 
--- Returns all windows, the last used first. Those that have not been used yet are the last.
+--- Calls a function that may give the keyboard to windows on the way to something else, which is not to count as use.
+function switching.passing(run)
+    passing = true
+    run()
+    passing = false
+end
+
+-- Returns all windows, the last used first. Those that have not been used yet are the last, and after them come the
+-- hidden ones, which were put out of the way.
 local function by_use()
     local found = hl.get_windows()
     table.sort(found, function(one, other)
+        local hidden = mgem.hiding.is_hidden(one)
+        if hidden ~= mgem.hiding.is_hidden(other) then return not hidden end
         local first, second = uses[one.address] or 0, uses[other.address] or 0
         if first == second then return one.focus_history_id < other.focus_history_id end
         return first > second
@@ -45,18 +55,18 @@ function switching.tell()
     hl.dispatch(hl.dsp.event("mgem-order " .. addresses(by_use())))
 end
 
---- Shows the workspace of a window, brings the window to the front, also of its stack, and gives it the keyboard. It is
---- named by its address. One that is gone is left out.
+--- Has a window come back if it is hidden, shows its workspace, brings the window to the front, also of its stack, and
+--- gives it the keyboard. It is named by its address. One that is gone is left out.
 function switching.go(address)
     windows.when_free(function()
         local window = hl.get_window("address:" .. address)
         if not window or not window.mapped then return end
+        switching.passing(function() mgem.hiding.bring_back(window) end)
         -- In this order, since after a change of what lies on top Hyprland gives the keyboard to the desktop again if
         -- the pointer is there.
         hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = window }))
-        going = window.address
-        hl.dispatch(hl.dsp.focus({ window = window }))
-        going = nil
+        switching.passing(function() hl.dispatch(hl.dsp.focus({ window = window })) end)
+        use(window)
     end)
 end
 
@@ -70,8 +80,8 @@ local function held()
     return false
 end
 
--- What one steps through now: the windows in their `list`, the place `at` in it, and what `hears` of the keys. It is nil
--- when nobody does. The list stays in its order meanwhile.
+-- What one steps through now: the windows in their `list`, the place `at` in it, and what `hears` of the keys. It is
+-- nil when nobody does. The list stays in its order meanwhile.
 local stepping = nil
 
 -- Goes to the window that was stepped to.
@@ -105,7 +115,8 @@ function switching.step(forward)
         if stepping.list[stepping.at].mapped then break end
     end
     if not held() then return choose() end
-    hl.dispatch(hl.dsp.event("mgem-step " .. addresses({ stepping.list[stepping.at] }) .. " " .. addresses(stepping.list)))
+    local at = addresses({ stepping.list[stepping.at] })
+    hl.dispatch(hl.dsp.event("mgem-step " .. at .. " " .. addresses(stepping.list)))
 end
 
 -- When the files are read anew there are windows already, and Hyprland's order is what is left of theirs.

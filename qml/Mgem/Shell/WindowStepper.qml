@@ -88,7 +88,7 @@ Scope {
             WindowLines {
                 id: lines
                 windows: list
-                lines: stepper.windows.map(window => Object.assign({ keys: window.workspace }, window))
+                lines: stepper.windows.map(window => Object.assign({ keys: list.nameOf(window.workspace) }, window))
             }
         }
     }

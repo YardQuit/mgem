@@ -55,18 +55,19 @@ local function take_beside(window)
     return found
 end
 
--- Returns the windows that are laid out on the workspace of one, without it: of a stack the one in front.
-local function others(window)
+-- Returns the windows that are laid out on a workspace, without the given one: of a stack the one in front.
+local function others(window, workspace)
     local found = {}
-    for _, other in ipairs(hl.get_workspace_windows(window.workspace.name)) do
+    for _, other in ipairs(hl.get_workspace_windows(workspace)) do
         if other ~= window and not other.floating and windows.in_front(other) then table.insert(found, other) end
     end
     return found
 end
 
---- Looks where a window stands that is laid out. Returns a function to call when it floats and the others have
---- closed up, which remembers what it stood beside.
+--- Looks where a window stands that is laid out. Returns a function to call when it floats or is on another workspace
+--- and the others have closed up, which remembers what it stood beside.
 function floating.leaves(window)
+    local workspace = window.workspace.name
     local function keep(side, other)
         windows.tag(window, string.format("mgem-beside_%s_%s", side, other.address))
     end
@@ -74,7 +75,7 @@ function floating.leaves(window)
     local column = window.layout and window.layout.column and window.layout.column.index
     if column then
         local before, after
-        for _, other in ipairs(others(window)) do
+        for _, other in ipairs(others(window, workspace)) do
             local index = other.layout and other.layout.column and other.layout.column.index
             if index == column or index == column - 1 then before = other end
             if index == column + 1 then after = other end
@@ -88,13 +89,13 @@ function floating.leaves(window)
     local x, y = window.at.x + window.size.x / 2, window.at.y + window.size.y / 2
     local left, top, right, bottom = window.at.x, window.at.y, window.at.x + window.size.x, window.at.y + window.size.y
     local sides = {}
-    for _, other in ipairs(others(window)) do
+    for _, other in ipairs(others(window, workspace)) do
         sides[other.address] = left >= other.at.x + other.size.x and "right" or right <= other.at.x and "left"
             or top >= other.at.y + other.size.y and "down" or bottom <= other.at.y and "up"
     end
     return function()
         local nearest, least
-        for _, other in ipairs(others(window)) do
+        for _, other in ipairs(others(window, workspace)) do
             local far = math.max(other.at.x - x, x - other.at.x - other.size.x, 0)
                 + math.max(other.at.y - y, y - other.at.y - other.size.y, 0)
             if sides[other.address] and (not least or far < least) then nearest, least = other, far end
@@ -103,12 +104,12 @@ function floating.leaves(window)
     end
 end
 
---- Has a window that is to be laid out come to where it stood, if one that it stood beside is still there. `lay_out` is
---- called to do it, since Hyprland puts a window beside the one that has the keyboard.
-function floating.returns(window, lay_out)
+--- Has a window that is to be laid out come to where it stood on a workspace, if one that it stood beside is still
+--- there. `lay_out` is called to do it, since Hyprland puts a window beside the one that has the keyboard.
+function floating.returns(window, workspace, lay_out)
     local near, side
     for _, kept in ipairs(take_beside(window)) do
-        for _, other in ipairs(others(window)) do
+        for _, other in ipairs(others(window, workspace)) do
             for _, one in ipairs(windows.together(other)) do
                 -- Before the one at its left comes the other, as it was.
                 if one.address == kept.address and (not near or kept.side == "right") then

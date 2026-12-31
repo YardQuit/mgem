@@ -147,6 +147,9 @@ const drawings = new Map(Object.entries({
         + '<circle cx="17.3" cy="6.2" r="4" fill="@accent"/>',
     // Two windows, one behind the other.
     "mgem-windows-symbolic": '<path d="M7 7.5V5.5Q7 4 8.5 4H20q1.5 0 1.5 1.5v8q0 1.5-1.5 1.5h-1.5" fill="none" stroke-width="1.8"/>' + frontWindow,
+    // The same while some are hidden: the one behind is only dots.
+    "mgem-windows-hidden-symbolic": '<path d="M7 7.5V5.5Q7 4 8.5 4H20q1.5 0 1.5 1.5v8q0 1.5-1.5 1.5h-1.5" fill="none" stroke-width="1.8" stroke-dasharray="1.2 3.2"/>'
+        + frontWindow,
     "mgem": stoneTile,
     "mgem-symbolic": pixels => stone("@ink", pixels, 1, 0)
 }));

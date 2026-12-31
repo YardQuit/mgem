@@ -6,8 +6,8 @@
 --
 -- The global `mgem` has the modes: mgem.set("grid"), mgem.next() and what else is in
 -- modes.lua, mgem.stacks what is in stacks.lua, mgem.sizes what is in sizes.lua,
--- mgem.fullscreen what is in fullscreen.lua, mgem.pictures what is in pictures.lua, and mgem.switching what is in
--- switching.lua. A key of your own can use them.
+-- mgem.fullscreen what is in fullscreen.lua, mgem.pictures what is in pictures.lua, mgem.hiding what is in hiding.lua,
+-- and mgem.switching what is in switching.lua. A key of your own can use them.
 
 -- mgem-shell keeps the look in this file, made from MGEM's settings. These are the
 -- usual values, for a first start.
@@ -306,6 +306,8 @@ mgem.pictures.start()
 mgem.stacks = dofile("/usr/share/mgem/hypr/stacks.lua")
 mgem.stacks.start(look, mgem.follow)
 
+mgem.hiding = dofile("/usr/share/mgem/hypr/hiding.lua")
+mgem.hiding.start(look)
 mgem.switching = dofile("/usr/share/mgem/hypr/switching.lua")
 
 -- The keys that were chosen in the Shortcuts window.

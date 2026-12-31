@@ -32,9 +32,10 @@ TestCase {
     }
 
     function test_workspaces() {
-        const windows = ["10", "2", "mail", "2", "", "1", "special:notes"].map((workspace, place) =>
+        const windows = ["10", "2", "mail", "2", "", "1", Rules.HIDDEN, "special:notes"].map((workspace, place) =>
             ({ workspace: workspace, address: String(place) }));
-        compare(Rules.byWorkspace(windows).map(group => group.workspace), ["1", "2", "10", "", "mail", "special:notes"]);
+        compare(Rules.byWorkspace(windows).map(group => group.workspace), ["1", "2", "10", "", "mail", "special:notes",
+            Rules.HIDDEN]);
         compare(Rules.byWorkspace(windows)[1].windows.map(one => one.address), ["1", "3"]);
         compare(Rules.byWorkspace([]), []);
     }

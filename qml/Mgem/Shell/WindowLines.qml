@@ -10,8 +10,8 @@ Instantiator {
 
     required property WindowList windows
     /*!
-        What is in the menu, in order: windows as WindowList tells of them, each with the \c keys to be shown at the right
-        if there are any, and between them objects with only a \c heading.
+        What is in the menu, in order: windows as WindowList tells of them, each with the \c keys to be shown at the
+        right if there are any, and between them objects with only a \c heading.
     */
     property var lines: []
     /*! The lines, for the menu. */

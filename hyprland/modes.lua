@@ -360,7 +360,7 @@ function modes.float(window, on)
         end
     else
         floating.want(window, false)
-        floating.returns(window, function() settle(window) end)
+        floating.returns(window, name, function() settle(window) end)
         if used then hl.dispatch(hl.dsp.focus({ window = used })) end
     end
     mark(window, nil)

@@ -4,7 +4,10 @@ import Quickshell
 import Quickshell.Hyprland
 import "WindowRules.js" as Rules
 
-/*! The windows that are open on all workspaces, and going to one. hyprland/switching.lua does the latter. */
+/*!
+    The windows that are open on all workspaces, going to one, and hiding. hyprland/switching.lua and hiding.lua do the
+    last two.
+*/
 Scope {
     id: list
 
@@ -12,6 +15,11 @@ Scope {
     readonly property var open: Hyprland.toplevels.values.filter(window => window.wayland !== null)
     /*! How many there are. */
     readonly property int count: open.length
+    /*! How many of them are hidden. */
+    readonly property int hidden: open.filter(window => window.workspace?.name === Rules.HIDDEN).length
+    /*! Whether there is a window that \l hide would hide. */
+    readonly property bool canHide: open.includes(Hyprland.activeToplevel)
+        && Hyprland.activeToplevel.workspace?.name !== Rules.HIDDEN
 
     /*!
         The answer to \l look: the windows as they are now, the last used first. Each has an \c address, a \c name to
@@ -21,8 +29,8 @@ Scope {
     signal told(windows: var)
 
     /*!
-        Someone steps through the \a windows, in the form that \l told has them, and is \a at the one with this position. It
-        comes again with each step, until \l stepped. Only a list that \l followsSteps says so.
+        Someone steps through the \a windows, in the form that \l told has them, and is at the one with the position
+        \a at. It comes again with each step, until \l stepped. Only a list that \l followsSteps says so.
     */
     signal steps(windows: var, at: int)
     /*! The key is let go, and Hyprland goes to the window. */
@@ -46,6 +54,22 @@ Scope {
     function go(address: string) {
         if (Rules.isAddress(address))
             Hyprland.dispatch(`function() mgem.switching.go("0x${address}") end`);
+    }
+
+    /*! Hides the window in use. It comes back with \l go. */
+    function hide() {
+        Hyprland.dispatch("function() mgem.hiding.hide() end");
+    }
+
+    /*! Has all hidden windows come back to where they were. */
+    function showHidden() {
+        Hyprland.dispatch("function() mgem.hiding.bring_back_all() end");
+    }
+
+    /*! Returns what to call a \a workspace, whose name Hyprland has given. */
+    function nameOf(workspace: string): string {
+        // One of a person's own that is shown over the others has "special:" before its name.
+        return workspace === Rules.HIDDEN ? qsTr("Hidden") : workspace.replace(/^special:/, "");
     }
 
     // Returns all windows as they are now, by the order that Hyprland has told of.

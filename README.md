@@ -171,6 +171,8 @@ end
 | Super+arrows        | Go to the window on that side   |
 | Super+Tab           | Go to the window used before    |
 | Super+Shift+Tab     | The same the other way round    |
+| Super+N             | Hide the window                 |
+| Super+Shift+N       | Show all hidden windows         |
 | Super+Shift+arrows  | Move the window                 |
 | Super+Ctrl+arrows   | Change its size                 |
 | Super+Q             | Close it                        |
@@ -853,6 +855,17 @@ and press Tab several times to go further back; Super+Shift+Tab goes the other w
 are, with the workspace of each window, and the window comes when Super is let go. Nothing changes before
 that, so stepping on to the first line leaves all as it was. Other keys can be chosen in the Shortcuts
 window. A key without Super, Alt or Ctrl goes to the window used before at once.
+
+"Hide this window" at the top of the menu, or Super+N, puts the window in use out of the way. Its program
+goes on, and the others in Strip and Grid close the gap. A stack is hidden as one, and a window with its
+dialogs. While windows are hidden the one behind in the sign is dotted, and the menu has them at the end,
+under "Hidden". Choose one there and it comes back to its workspace, place and size, or step on to it with
+Super+Tab, where they come last. "Show all hidden", or Super+Shift+N, has all of them back and leaves you
+where you are. In a grid a window comes back beside the one that took its room, which can divide the screen
+in another way than before.
+
+A hidden window also comes back when its program brings it to the front, as MGEM's own do. A new dialog of
+a hidden window opens on the workspace in use, so that no question waits unseen.
 
 ## Programs in the background
 

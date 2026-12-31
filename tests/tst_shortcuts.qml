@@ -86,8 +86,8 @@ TestCase {
 
     function test_one_without_usual_keys() {
         compare(Rules.usual.notices, []);
-        const saved = Rules.assigned(Rules.read(""), "notices", ["SUPER + N"]);
-        compare(saved.keys, { notices: ["SUPER + N"] });
+        const saved = Rules.assigned(Rules.read(""), "notices", ["SUPER + I"]);
+        compare(saved.keys, { notices: ["SUPER + I"] });
         compare(Rules.assigned(saved, "notices", []).keys, {});
     }
 

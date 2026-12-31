@@ -185,8 +185,10 @@ PanelWindow {
             { id: "notices", text: "", icon: !win.notices.serving ? ""
                     : win.notices.unread > 0 ? "mgem-bell-unread-symbolic" : "mgem-bell-symbolic",
                 spoken: win.notices.unread > 0 ? qsTr("Notices, %1 unread").arg(win.notices.unread) : qsTr("Notices") },
-            { id: "windows", text: windows.count, icon: "mgem-windows-symbolic",
-                spoken: qsTr("Windows, %1 open").arg(windows.count) },
+            { id: "windows", text: windows.count,
+                icon: windows.hidden > 0 ? "mgem-windows-hidden-symbolic" : "mgem-windows-symbolic",
+                spoken: windows.hidden > 0 ? qsTr("Windows, %1 open, %2 hidden").arg(windows.count).arg(windows.hidden)
+                    : qsTr("Windows, %1 open").arg(windows.count) },
             { id: "awake", text: win.awake ? qsTr("Awake") : "" },
             { id: "vpn", text: win.status.vpn },
             { id: "layout", text: win.layouts.text },
@@ -268,6 +270,7 @@ PanelWindow {
     WindowMenu {
         id: windowMenu
         windows: windows
+        keysOf: win.keysOf
         quiet: win.quiet
         maximumWidth: Math.min(win.screen.width - 40, Theme.barFontSize * 40)
     }

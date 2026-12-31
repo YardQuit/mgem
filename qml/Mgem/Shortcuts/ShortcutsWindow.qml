@@ -52,6 +52,7 @@ ListWindow {
         dark: qsTr("Light or dark mode"),
         float: qsTr("Float the window in Strip and Grid"), window_size: qsTr("Give the window an exact size"),
         window_next: qsTr("Next window, the last used first"), window_previous: qsTr("Window before in that order"),
+        window_hide: qsTr("Hide the window"), window_show_hidden: qsTr("Show all hidden windows"),
         whole_screen: qsTr("Full screen"), in_window: qsTr("Full screen in window"),
         stack: qsTr("Make a stack or take it apart"),
         stack_previous: qsTr("Window before in the stack"), stack_next: qsTr("Next window in the stack"),
