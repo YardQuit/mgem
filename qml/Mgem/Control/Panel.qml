@@ -352,7 +352,7 @@ Item {
     implicitWidth: Math.max(leastWidth, Math.ceil(beside + Math.max(widest, menuBar.wanted) + margin + 6))
     // All sections have room in the list where the screen lets the window be as high as that.
     implicitHeight: pixels.snap(Math.max(Theme.fontSize * 36, list.y + finder.height + list.spacing
-        + sections.length * (Theme.fontSize + 14) + (sections.length - 1) * buttons.spacing + 10 + save.height + 4 + 14))
+        + sections.length * (Theme.fontSize + 14) + (sections.length - 1) * buttons.spacing + 16 + save.height + 4 + 14))
 
     Column {
         id: list
@@ -380,7 +380,8 @@ Item {
             width: parent.width
             height: Math.max(0, Math.min(contentHeight, pane.height - list.y - finder.height - list.spacing))
             contentWidth: width
-            contentHeight: buttons.height
+            // With room for the line under the last button.
+            contentHeight: buttons.height + panel.pixels.snap(6)
             acceptedButtons: Qt.NoButton
             boundsBehavior: Flickable.StopAtBounds
             clip: true

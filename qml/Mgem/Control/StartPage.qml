@@ -44,7 +44,8 @@ Page {
                 id: run
                 parent: line
                 x: line.page.labelWidth
-                y: line.page.lineHeight + 2
+                // Clear of the line under a button.
+                y: line.page.lineHeight + 6
                 width: line.width - x
                 height: Math.max(picture.height, command.height)
 

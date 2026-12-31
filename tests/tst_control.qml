@@ -136,6 +136,85 @@ Item {
             }));
         }
 
+        // The part of an item that is seen, in the places of root: what is scrolled out of view lies behind what is
+        // around it.
+        function seen(item: Item, root: Item): var {
+            const at = item.mapToItem(root, 0, 0);
+            const box = { left: at.x, right: at.x + item.width, top: at.y, bottom: at.y + item.height };
+            for (let around = item.parent; around && around !== root.parent; around = around.parent) {
+                if (around.clip) {
+                    const edge = around.mapToItem(root, 0, 0);
+                    box.top = Math.max(box.top, edge.y);
+                    box.bottom = Math.min(box.bottom, edge.y + around.height);
+                }
+            }
+            return box;
+        }
+
+        // Where a line under something of this would be cut off, or lie on a text or on what can be pressed.
+        function crowded(root: Item): var {
+            const drawn = [], lined = [], found = [];
+            const walk = item => {
+                if (!item.visible || item.opacity === 0)
+                    return;
+                if (item.lined === true && item.enabled)
+                    lined.push(item);
+                if (item.lined !== undefined || item.text !== undefined && item.contentWidth > 0)
+                    drawn.push(item);
+                Array.from(item.children).forEach(walk);
+            };
+            walk(root);
+            const holds = (outer, item) => {
+                while (item && item !== outer)
+                    item = item.parent;
+                return item !== null;
+            };
+            for (const item of lined) {
+                const line = findChild(item, "underline");
+                const name = item.objectName || item.text || String(item);
+                for (let around = item.parent; around && around !== root.parent; around = around.parent) {
+                    // What is scrolled can be scrolled to, so it is the whole of it that counts there.
+                    const whole = around.parent?.contentItem === around ? around.parent : null;
+                    const box = whole ? around : around.clip && around.contentItem === undefined ? around : null;
+                    if (!box)
+                        continue;
+                    const at = item.mapToItem(box, line.x, line.y);
+                    const height = whole ? Math.max(whole.contentHeight + whole.bottomMargin, whole.height)
+                        : box.height;
+                    if (at.y + line.height > height + 0.01)
+                        found.push(`${name} is cut off by ${box}: ${at.y + line.height} > ${height}`);
+                }
+                const under = seen(line, root);
+                for (const other of drawn) {
+                    if (holds(item, other) || holds(other, item))
+                        continue;
+                    const place = seen(other, root);
+                    if (under.left < place.right && under.right > place.left && under.top < place.bottom
+                            && under.bottom > place.top)
+                        found.push(`${name} lies on ${other.objectName || other.text || other}`);
+                }
+            }
+            return found;
+        }
+
+        function test_every_line_has_room() {
+            panel.applets = ["tailscale"];
+            panel.screens = twoScreens;
+            const found = new Set();
+            for (const width of [panel.implicitWidth, 600, 400]) {
+                panel.width = width;
+                for (let section = 0; section < panel.sections.length; section++) {
+                    panel.current = section;
+                    waitForPolish(panel.Window.window);
+                    wait(0);
+                    crowded(panel).forEach(one => found.add(`${panel.sections[section].title} at ${width}: ${one}`));
+                }
+            }
+            panel.width = Qt.binding(() => panel.implicitWidth);
+            panel.applets = [];
+            compare([...found], []);
+        }
+
         function test_slider_keys() {
             slider.forceActiveFocus();
             keyClick(Qt.Key_Right);
