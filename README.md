@@ -504,15 +504,17 @@ sight of your files. If the sandbox cannot be made, the picture is not shown.
 
 ## Pictures of the screen
 
-Print lets the screen stand still and takes a picture of a part of it. Draw the part with the mouse, or
-click a window to take that. With the keyboard, Tab goes from window to window, the arrows move the
-part and with Shift change its size, by ten pixels or with Ctrl by one, and Return takes it. Return
-alone takes the whole screen, and Escape or the right button leaves. Shift+Print takes the window in
-use and Super+Print the whole screen in use. The Shortcuts window changes these keys.
+Print lets the screen stand still and takes a picture of a part of it. Draw the part with the mouse,
+or click a window to take that. With the keyboard, Tab goes from window to window, the arrows move
+the part and with Shift change its size, by ten pixels or with Ctrl by one, and Return takes it.
+Return alone takes the whole screen. Escape, the right button or Print once more leaves. Shift+Print
+takes the window in use and Super+Print the whole screen in use. The Shortcuts window changes these
+keys.
 
 A picture is saved in the folder Screenshots in your Pictures folder, under the date and the time, and
 is copied at once, so that it can be pasted. Only you can read the file, and no older one is ever
-written over. A notice says where it is; a click on that within ten minutes opens the picture.
+written over. A notice says where it is; a click on that within ten minutes opens the picture, until
+you take the next one.
 
 `mgem-screenshot`, or Screenshot among the programs, asks in a small window what is wanted. There you
 also choose whether to wait 3, 5 or 10 seconds, such as to open a menu first, whether the pointer is in
@@ -530,13 +532,17 @@ The window that the notice opens, as does `mgem-screenshot` with the name of a p
 
 A part for Cut and Cover up can be made with the arrows too, as above. Ctrl+Z undoes and Ctrl+Y does it
 again, `+`, `-`, `0` and `1` zoom, and Ctrl+S saves and copies. A picture in Screenshots is then
-replaced, so that the one with nothing covered is gone. Any other stays as it is, and what you made
-of it is saved in Screenshots. What can be seen through in it becomes white. Copies made earlier, such as
-the small pictures that a file window keeps, are not changed.
+replaced, so that the one with nothing covered is gone, and so are the small pictures of it that file
+windows keep. If the new one cannot be copied, the clipboard is emptied. A JPEG there becomes a PNG. Any
+other picture stays as it is, also one that a link in Screenshots leads to, and what you made of it is
+saved in Screenshots. What can be seen through in it becomes white. Copies that you have made or sent
+yourself are not changed. A picture of more than 16000 pixels to a side cannot be changed here.
 
-There is no picture while the screen is locked or a password is asked for, and one that you are choosing
-ends when that comes. The question for a password is black in the pictures and recordings of all
-programs. So is each window that has a rule for it in `~/.config/mgem/hyprland.lua`:
+There is no picture while the screen is locked, a password is asked for or the screens go off, and
+one that you are choosing ends when that comes. The question for a password is black in the pictures
+and recordings of all programs. So are the windows in which GnuPG, SSH, the keyring of GNOME and
+that of KDE, and the usual agents of polkit ask for one, which are known by their class. So is each
+window that has a rule for it in `~/.config/mgem/hyprland.lua`:
 
 ```lua
 hl.window_rule({ match = { class = "^org.keepassxc.KeePassXC$" }, no_screen_share = true })
