@@ -49,7 +49,7 @@ Scope {
 
     SystemClock {
         id: time
-        precision: status.values.clockSeconds && Format.timed(status.values) ? SystemClock.Seconds : SystemClock.Minutes
+        precision: Format.everySecond(status.values) ? SystemClock.Seconds : SystemClock.Minutes
     }
     Sound { id: sound }
     Power { id: power }

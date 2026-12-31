@@ -45,6 +45,11 @@ QtObject {
         return values.clockTime || !values.clockDate;
     }
 
+    /*! Whether that clock changes every second, by the settings \a values. */
+    function everySecond(values: var): bool {
+        return values.clockSeconds && timed(values);
+    }
+
     /*! Returns a date and its time, both short. */
     function moment(date: date): string {
         return date.toLocaleDateString(locale, Locale.ShortFormat) + " " + time(date);

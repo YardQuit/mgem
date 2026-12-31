@@ -67,6 +67,18 @@ TestCase {
         Format.region = "";
     }
 
+    function test_how_often_the_clock_changes() {
+        const every = (seconds, date, time) =>
+            Format.everySecond({ clockSeconds: seconds, clockDate: date, clockTime: time });
+        compare([every(true, true, true), every(true, false, false), every(true, true, false), every(false, true, true)],
+            [true, true, false, false]);
+        // The bar's clock goes by it. What shows it needs Quickshell, so its source is read.
+        const source = new XMLHttpRequest();
+        source.open("GET", Qt.resolvedUrl("../qml/Mgem/Shell/Status.qml"), false);
+        source.send();
+        verify(source.responseText.includes("precision: Format.everySecond(status.values) ?"));
+    }
+
     function test_files_follow_the_clock() {
         const seconds = afternoon.getTime() / 1000;
         Format.hours = "24";

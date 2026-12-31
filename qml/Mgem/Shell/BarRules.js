@@ -92,7 +92,7 @@ function fit(width, menus, least, zones, cell) {
     const drop = part => {
         dropped[part.name] = true;
         for (const zone of ["left", "centre", "right"])
-            left[zone] = left[zone].map(other => other.name === part.name ? Object.assign({}, other, { width: 0 }) : other);
+            left[zone] = left[zone].map(one => one.name === part.name ? Object.assign({}, one, { width: 0 }) : one);
     };
     // Those for which `wanted` holds, the last first, for as long as there is too little room.
     const give = wanted => {
@@ -150,16 +150,13 @@ function places(width, menus, zones, snap) {
 }
 
 /**
- * Returns what is seen of an applet, as `x` and `width` in it, and `centred` where it keeps empty room evenly at both
- * sides. What it draws are its children that are narrower than itself, so that a mouse area that fills it does not
- * count. One that paints itself, or has no such child, is seen whole.
+ * Returns the item that is all an applet draws, where that can be told without guessing, or null: the one child that is
+ * narrower than the applet and centred in it by its anchors. The applet has an implicit width and paints nothing
+ * itself. A child that fills it, such as a mouse area, does not count.
  */
-function drawn(applet) {
-    const width = applet.width;
-    const found = Array.from(applet.children).filter(child => child.width > 0 && child.width < width - 0.5);
-    if (applet.color !== undefined && applet.color.a > 0 || found.length === 0)
-        return { x: 0, width: width, centred: false };
-    const left = Math.min(...found.map(child => child.x));
-    const right = Math.max(...found.map(child => child.x + child.width));
-    return { x: left, width: right - left, centred: left > 0 && Math.abs(width - right - left) <= 1 };
+function drawing(applet) {
+    if (applet.implicitWidth <= 0 || applet.color !== undefined && applet.color.a > 0)
+        return null;
+    const found = Array.from(applet.children).filter(child => child.width > 0 && child.width < applet.width - 0.5);
+    return found.length === 1 && found[0].anchors.centerIn === applet ? found[0] : null;
 }

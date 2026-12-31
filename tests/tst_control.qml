@@ -345,6 +345,7 @@ Item {
         }
 
         function test_gaps_in_the_menu_bar() {
+            failOnWarning(/activeFocusOnTab/);
             panel.values = Look.settings("{}").values;
             const places = menuBar();
             press("add-gap");
@@ -374,6 +375,28 @@ Item {
             places.select("clock");
         }
 
+        // A chip that keeps the keyboard passes it to the new gap.
+        function test_a_gap_added_from_a_chip() {
+            failOnWarning(/activeFocusOnTab/);
+            panel.values = Look.settings('{"barHidden": "vpn"}').values;
+            const places = menuBar();
+            chip("vpn").forceActiveFocus();
+            press("add-gap");
+            compare(places.selected, "gapa");
+            verify(chip("gapa").activeFocus);
+            places.select("clock");
+        }
+
+        function test_a_chosen_gap_that_is_taken_away() {
+            panel.values = Look.settings("{}").values;
+            const places = menuBar();
+            press("add-gap");
+            compare(places.selected, "gapa");
+            press("usual");
+            compare(places.selected, "clock");
+            verify(chip("clock").activeFocusOnTab, "Tab comes to the boxes");
+        }
+
         function test_the_clock_from_the_menu_bar() {
             panel.values = Look.settings("{}").values;
             const places = menuBar();
@@ -398,6 +421,8 @@ Item {
             verify(findChild(panel, "clockDate-false").enabled);
             panel.values = Look.settings('{"clockDate": false, "clockTime": false}').values;
             verify(findChild(panel, "clockTime-true").checked, "without the date the time is there");
+            press("clockDate-true");
+            compare(scene.asked, { clockDate: true, clockTime: true }, "and stays as the date comes");
         }
 
         function drag(part, item, x, y) {

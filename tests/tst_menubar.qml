@@ -59,6 +59,74 @@ Item {
         }
     }
 
+    // Applets that the bar cannot read: one with its drawing at a side, one that fills itself but for a margin, one
+    // with a hidden child besides its drawing, and one whose centred drawing is as wide as it lets it be.
+    Component {
+        id: aside
+        Item {
+            required property string name
+            objectName: "applet-" + name
+            implicitWidth: 80
+            height: 28
+            Item { x: 2; width: 16; height: 16 }
+        }
+    }
+
+    Component {
+        id: margined
+        Item {
+            required property string name
+            objectName: "applet-" + name
+            implicitWidth: 60
+            height: 28
+            Item { objectName: "drawing"; anchors.fill: parent; anchors.margins: 2 }
+        }
+    }
+
+    Component {
+        id: hiding
+        Item {
+            required property string name
+            objectName: "applet-" + name
+            implicitWidth: 30
+            height: 28
+            Item { anchors.centerIn: parent; width: 16; height: 16 }
+            Item { visible: false; width: 8; height: 8 }
+        }
+    }
+
+    Component {
+        id: following
+        Item {
+            required property string name
+            objectName: "applet-" + name
+            implicitWidth: 30
+            height: 28
+            Item { objectName: "drawing"; anchors.centerIn: parent; width: parent.width - 4; height: 16 }
+        }
+    }
+
+    // What Applets makes, around an applet that says one width whatever it draws.
+    Component {
+        id: wrapped
+        Item {
+            id: wrapper
+            required property string name
+            readonly property Item loaded: inner
+            objectName: "applet-" + name
+            width: inner.width
+            height: 28
+            Item {
+                id: inner
+                width: 60
+                implicitWidth: 60
+                height: 28
+                Item { objectName: "drawing"; anchors.centerIn: parent; width: 16; height: 16 }
+                MouseArea { anchors.fill: parent }
+            }
+        }
+    }
+
     Component {
         id: painted
         Rectangle {
@@ -459,6 +527,8 @@ Item {
             compare(zones(["vpn", "gapa", "gapb", "battery", "gapc", "clock"]), ["vpn", "gapa", "gapb", "clock"],
                 "the double one");
             compare(zones(["vpn", "gapa", "gapb", "clock"]), ["vpn", "gapa", "gapb", "clock"]);
+            compare(zones(["vpn", "gapa", "battery", "gapb", "gapc", "clock"]), ["vpn", "gapb", "gapc", "clock"],
+                "the longer of two");
             compare(zones(["vpn", "gapa", "battery"]), ["vpn"], "none at the end");
             compare(zones(["battery", "gapa", "vpn"]), ["vpn"], "nor at the start");
             compare(zones(["vpn", "battery", "gapa"]), ["vpn", "gapa"], "one that was put at the end stays");
@@ -486,17 +556,48 @@ Item {
             compare(gone, ["gapb", "gapa", "applet-one"]);
         }
 
-        // BarRules.drawn, which says what is seen of an applet.
-        function test_what_is_seen_of_an_applet() {
-            const child = (x, width) => ({ x: x, width: width });
-            const seen = (width, children, color) => BarRules.drawn({ width: width, children: children, color: color });
-            compare(seen(30, [child(7, 16), child(0, 30)]), { x: 7, width: 16, centred: true });
-            compare(seen(30, [child(2, 16)]), { x: 2, width: 16, centred: false }, "not even");
-            compare(seen(30, [child(0, 14), child(16, 14)]), { x: 0, width: 30, centred: false }, "a row");
-            compare(seen(30, [child(0, 30)]), { x: 0, width: 30, centred: false });
-            compare(seen(30, []), { x: 0, width: 30, centred: false });
-            compare(seen(30, [child(7, 16)], Qt.color("red")).width, 30);
-            compare(seen(30, [child(7, 16)], Qt.color("transparent")).width, 16);
+        // An applet that the bar cannot read keeps its width, and the room is around that.
+        function kept(component, width) {
+            bar.applet = component;
+            bar.cells = texts;
+            arranged({ right: ["vpn", "applet:one", "layout"] });
+            const applet = findChild(bar, "applet-one");
+            compare(applet.width, width);
+            compare(applet.mapToItem(applet.parent, 0, 0).x, 8);
+            compare(applet.parent.width, width + 16);
+            return applet;
+        }
+
+        function test_an_applet_that_is_not_centred() {
+            kept(aside, 80);
+        }
+
+        function test_an_applet_with_a_margin_to_fill() {
+            const applet = kept(margined, 60);
+            compare(findChild(applet, "drawing").width, 56, "and draws what it did");
+        }
+
+        function test_an_applet_with_a_hidden_child() {
+            kept(hiding, 30);
+        }
+
+        function test_an_applet_that_follows_its_width() {
+            const applet = kept(following, 30);
+            compare(findChild(applet, "drawing").width, 26);
+        }
+
+        // As Applets has them, which hands the applet on as what it loaded.
+        function test_an_applet_whose_drawing_grows() {
+            bar.applet = wrapped;
+            bar.cells = texts;
+            arranged({ right: ["vpn", "applet:one", "layout"] });
+            const drawing = findChild(bar, "drawing"), applet = drawing.parent;
+            compare(applet.width, 32);
+            drawing.width = 50;
+            waitForPolish(bar.Window.window);
+            compare(applet.width, 66);
+            compare(findChild(bar, "applet-one").parent.width, 66);
+            verify(findChild(bar, "applet-one").parent.clip, "nothing lies over the neighbours");
         }
 
         function test_three_zones() {

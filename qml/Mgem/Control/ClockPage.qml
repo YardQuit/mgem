@@ -41,6 +41,9 @@ Page {
         fullName: qsTr("Date in the clock")
         words: qsTr("day hide menu bar")
         setting: "clockDate"
+        // With both off in the file the time is there, and is written so, or it would go as the date comes.
+        ask: value => page.changed(page.values.clockDate || page.values.clockTime ? { clockDate: value }
+            : { clockDate: value, clockTime: true })
         choices: [{ name: qsTr("On"), value: true }, { name: qsTr("Off"), value: false, off: !page.values.clockTime }]
     }
     SettingChoice { page: page; label: qsTr("Week number"); words: qsTr("calendar"); setting: "clockWeek" }

@@ -830,12 +830,12 @@ window. Close the window to answer, or lock the screen, which refuses what was a
 The account that you let control Tailscale can change its settings without a password, and so can every
 program you run.
 
-Between what is seen of two neighbours in the menu bar there is the same room, whatever they are. For an applet
-that means: give the item an `implicitWidth`, draw in the middle of it, and keep what is drawn in children that are
-narrower than the item. A `MouseArea` that fills the item then does not count, and MGEM makes the item as wide as
-its drawing and the room around it, so that it can be clicked up to its neighbours. The room you leave yourself does
-not matter. An item that paints itself, or whose drawing is not in the middle, keeps its width and gets the room
-around it.
+Between what is seen of two neighbours in the menu bar there is the same room, whatever they are. An applet gets
+that by drawing one item, centred with `anchors.centerIn: parent`, and by giving itself an `implicitWidth`. MGEM
+then makes it as wide as that item and the room around it, so that it can be clicked up to its neighbours. A
+`MouseArea` that fills the applet may be there too, but no other child that is narrower than it, also not a hidden
+one. Every other applet, and one that paints itself, keeps the width it says and gets the room at both sides of
+that, so it should leave no margin of its own. What it draws outside its part is cut off.
 
 ## The parts of the menu bar
 

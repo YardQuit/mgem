@@ -51,22 +51,27 @@ Item {
 
     implicitHeight: boxes.height
 
-    /*! Chooses \a part. */
+    /*! Chooses \a part. Where a chip has the keyboard, it goes to the chip of that part. */
     function select(part: string) {
+        if (zones.some(zone => layout[zone].some(other => chipOf(other)?.activeFocus)))
+            chipOf(part)?.forceActiveFocus();
         selected = part;
     }
 
+    // The chosen part can be taken away from outside, as a gap is by the usual places.
+    onLayoutChanged: if (!zones.some(zone => layout[zone].includes(selected))) selected = "clock"
+
     /*! Moves the chosen part to \a zone, at \a place in it. */
     function send(zone: string, place: int) {
-        const others = layout[zone].filter(part => part !== selected);
-        // A gap that is deleted leaves the one that stood beside it chosen.
-        const gone = zone === "hidden" && Look.isGap(selected);
-        const beside = gone ? layout[places.zone][places.place + 1] ?? layout[places.zone][places.place - 1] : undefined;
+        const part = selected, others = layout[zone].filter(other => other !== part);
+        // A gap that is deleted leaves the one beside it chosen, before its chip is gone.
+        if (zone === "hidden" && Look.isGap(part)) {
+            const around = layout[places.zone];
+            choose(around[places.place + 1] ?? around[places.place - 1] ?? "clock");
+        }
         keeps = chipOf(selected)?.activeFocus ?? false;
-        moved(selected, zone, others[Math.max(0, place)] ?? "");
+        moved(part, zone, others[Math.max(0, place)] ?? "");
         keeps = false;
-        if (gone)
-            choose(beside ?? "clock");
     }
 
     function chipOf(part: string): Item {

@@ -37,8 +37,9 @@ Item {
     */
     property var cells: []
     /*!
-        Makes the applet with the folder \c name, as Applets has it. What it has as \c applet, or else itself, is
-        given the room of the bar's parts around what it draws, as BarRules.drawn finds it.
+        Makes the applet with the folder \c name, as Applets has it. What it has as \c loaded, or else itself, is
+        the applet. One whose drawing BarRules.drawing can tell gets the room of the bar's parts around that, and
+        every other around the width it says.
     */
     property Component applet: null
     /*!
@@ -221,7 +222,8 @@ Item {
             fit = BarRules.fit(width, menus, pixels.snap(2 * half + 1.5 * Theme.barFontSize), measured({}, false),
                 iconCell);
             const limit = pixels.snap(fit.limit);
-            const wide = menus.reduce((sum, one, place) => sum + (place > 0 && limit > 0 ? Math.min(one, limit) : one), 0);
+            const wide = menus.reduce((sum, one, place) =>
+                sum + (place > 0 && limit > 0 ? Math.min(one, limit) : one), 0);
             places = BarRules.places(width, wide, measured(fit.dropped, true), length => pixels.snap(length));
             needed = BarRules.needed(menus.reduce((sum, one) => sum + one, 0), measured({}, true));
             if (!unsettled)
@@ -409,9 +411,11 @@ Item {
         readonly property bool isText: !isGap && !["workspaces", "background"].includes(name)
             && !name.startsWith("applet:")
         property Item made: null
-        readonly property Item applet: made?.applet !== undefined ? made.applet : made
-        // Whether the applet has been made wider than it says, and whether that is being done.
-        property bool widened: false
+        readonly property Item applet: made?.loaded !== undefined ? made.loaded : made
+        // What of the applet stands for it, whether it has been made wider or narrower than it says, and whether that
+        // is being done.
+        property Item drawing: null
+        property bool resized: false
         property bool fitting: false
         // How wide it is when there is room. It is not bound: reading a width can change it.
         property real wanted: 0
@@ -420,25 +424,27 @@ Item {
             return isText && !told ? 0 : content.item?.implicitWidth ?? 0;
         }
 
-        // Returns how wide the applet's part is, and puts it there with its drawing where a sign would be. One that
-        // keeps even room around its drawing is made as wide as the part, to be clicked up to its neighbours.
+        // Returns how wide the applet's part is, and puts the applet in it. One whose drawing can be told is made as
+        // wide as the part, to be clicked up to its neighbours, where the drawing stays the same by that.
         function fitApplet(): real {
             if (!applet)
                 return 0;
-            if (widened)
+            if (resized)
                 applet.width = applet.implicitWidth;
-            widened = false;
-            if (applet.width <= 0)
-                return 0;
-            const seen = BarRules.drawn(applet), wide = bar.pixels.snap(seen.width + 2 * bar.half);
-            let start = seen.x;
-            if (seen.centred && applet.implicitWidth > 0) {
+            resized = false;
+            drawing = BarRules.drawing(applet);
+            if (drawing) {
+                const seen = drawing.width, wide = bar.pixels.snap(seen + 2 * bar.half);
                 applet.width = wide;
-                widened = true;
-                start = BarRules.drawn(applet).x;
+                if (drawing.width === seen) {
+                    resized = true;
+                    made.x = 0;
+                    return wide;
+                }
+                applet.width = applet.implicitWidth;
             }
-            made.x = bar.pixels.snap(bar.half - start);
-            return wide;
+            made.x = bar.half;
+            return applet.width > 0 ? bar.pixels.snap(applet.width + 2 * bar.half) : 0;
         }
 
         function measure() {
@@ -463,6 +469,8 @@ Item {
         width: wanted
         height: bar.lineHeight - bar.pixels.line
         objectName: isGap ? name : ""
+        // Nothing of an applet lies over its neighbours.
+        clip: made !== null
 
         Connections {
             target: part.made
@@ -471,6 +479,10 @@ Item {
         Connections {
             target: part.applet
             function onImplicitWidthChanged() { part.measure(); }
+        }
+        Connections {
+            target: part.drawing
+            function onWidthChanged() { part.measure(); }
         }
         Connections {
             target: bar
