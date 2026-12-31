@@ -256,8 +256,15 @@ func TestNotAsked(t *testing.T) {
 	w.enter("wrong")
 	w.in.Write([]byte("{\"answer\":\"other\"}\nnonsense\n{\"other\":1}\n"))
 	w.expect(state{Asks: "present", Trouble: "present"})
-	w.enter("old")
-	w.expect(state{Asks: "new"})
+
+	c := change{answer: make([]byte, maxAnswer+1), typed: make(chan int, 2)}
+	c.told([]byte(`{"answer":"early"}`))
+	c.asked = true
+	c.told([]byte(`{"answer":"first"}`))
+	c.told([]byte(`{"answer":"other"}`))
+	if got := string(c.answer[:5]); len(c.typed) != 1 || got != "first" {
+		t.Errorf("%d answers, %q", len(c.typed), got)
+	}
 }
 
 func TestKindOf(t *testing.T) {
