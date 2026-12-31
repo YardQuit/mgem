@@ -346,8 +346,10 @@ Item {
     readonly property real beside: list.x + sideWidth + 20
     readonly property real sideWidth: pixels.snap(Theme.fontSize * 12)
 
+    /*! The width that all pages can be used in. */
+    readonly property real leastWidth: Theme.fontSize * 50
     // The menu bar's boxes stand side by side where the screen has room for that.
-    implicitWidth: Math.max(Theme.fontSize * 50, Math.ceil(beside + Math.max(widest, menuBar.wanted) + margin + 6))
+    implicitWidth: Math.max(leastWidth, Math.ceil(beside + Math.max(widest, menuBar.wanted) + margin + 6))
     // All sections have room in the list where the screen lets the window be as high as that.
     implicitHeight: pixels.snap(Math.max(Theme.fontSize * 36, list.y + finder.height + list.spacing
         + sections.length * (Theme.fontSize + 14) + (sections.length - 1) * buttons.spacing + 10 + save.height + 4 + 14))

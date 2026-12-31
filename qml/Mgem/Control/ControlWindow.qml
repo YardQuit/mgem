@@ -193,6 +193,7 @@ SmallWindow {
     flickable: choosing === "colour" ? colourPage : choosing !== "" ? picker : panel.view
     implicitWidth: Math.min(panel.implicitWidth, room.width)
     implicitHeight: Math.min(panel.implicitHeight + Theme.fontSize + 16, room.height)
+    least: Qt.size(Math.min(panel.leastWidth, implicitWidth), implicitHeight)
     onCloseRequested: entirely => entirely ? finish(false) : back()
     onClosed: finish(false)
 
