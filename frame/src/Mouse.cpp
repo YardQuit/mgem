@@ -5,6 +5,7 @@
 #include "Frame.hpp"
 
 #include <linux/input-event-codes.h>
+#include <lua.hpp>
 
 namespace {
 
@@ -17,6 +18,17 @@ struct Press {
 };
 std::optional<Press> held;
 bool                 overSizer = false;
+uint32_t             touched   = 0; ///< How often a button was pressed or let go, or something was scrolled.
+
+/// What Lua calls as hl.plugin.mgem_frame.touches(). Returns a number that is another one after each click and each
+/// scrolling, or nil while a button is held.
+int touches(lua_State* lua) {
+    if (held || g_pInputManager->hasHeldButtons())
+        lua_pushnil(lua);
+    else
+        lua_pushinteger(lua, touched);
+    return 1;
+}
 
 /// Whether a menu of X11 is at this place. Hyprland says that the window in use is there.
 bool onX11Menu(const Vector2D& place) {
@@ -153,6 +165,7 @@ void showSizer(const Vector2D& place) {
 void Mouse::start() {
     auto& events = Event::bus()->m_events.input.mouse;
     g_state->listeners.push_back(events.button.listen([](IPointer::SButtonEvent event, Event::SCallbackInfo& info) {
+        ++touched;
         if (event.state == WL_POINTER_BUTTON_STATE_PRESSED)
             down(event, info);
         else
@@ -164,6 +177,12 @@ void Mouse::start() {
         else
             showSizer(place);
     }));
+    g_state->listeners.push_back(events.axis.listen([](IPointer::SAxisEvent event, Event::SCallbackInfo&) {
+        // Fingers that are lifted after scrolling send one without a distance.
+        if (event.delta != 0)
+            ++touched;
+    }));
+    HyprlandAPI::addLuaFunction(g_state->handle, "mgem_frame", "touches", touches);
 }
 
 void Mouse::stop() {

@@ -230,6 +230,12 @@ those keys. "Usual keys" gives a line its usual ones back, and "The usual keys f
 does so for all of MGEM's. "Add a shortcut..." makes one for a program or a command of your
 own. They are kept in `~/.config/mgem/shortcuts.json`, a list of keys for each name.
 
+A tap of Super alone can be a key too, and is shown as "Super alone". To open the box that
+starts programs with it, choose "Start a program by its name" and "Add a key...", and tap Super;
+another tap closes the box. Nothing else may be pressed, clicked or scrolled during the tap, and
+holding Super for more than 0.4 seconds is no tap. The program in use gets the key as well. A
+program that takes all keys, such as a virtual machine, has the tap to itself.
+
 The keys for volume, mute, the microphone and brightness work too. Super+Ctrl+Shift+Backspace opens
 [the window that puts back usual settings](#when-settings-are-messed-up), and cannot be changed or
 given to something else.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The shortcuts: what is in shortcuts.json, what Hyprland tells of its own, and how keys are written.
-// Keys have the form that Hyprland takes, "SUPER + SHIFT + E", with the modifiers in one order.
+// Keys have the form that Hyprland takes, "SUPER + SHIFT + E", with the modifiers in one order. One tap of Super alone
+// is "SUPER", which hyprland/tap.lua sees to.
 .pragma library
 .import "Config.js" as Config
 
@@ -12,6 +13,11 @@ const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9].reduce((all, one) => Object.assign(a
 const older = /^(focus|move|size)_(left|right|up|down)$/;
 // Those that hyprland/keys.lua binds besides, whose keys stay as they are.
 const fixedNames = ["power", "drag", "stretch", "usual"];
+
+/** One tap of Super alone, among the keys of a shortcut. */
+const tap = "SUPER";
+/** How long Super can be held for that, in milliseconds. hyprland/tap.lua has the same. */
+const tapTime = 400;
 
 /** How many keys one shortcut can be given. */
 const limit = 6;
@@ -55,6 +61,9 @@ function canonical(text) {
     if (text.trim() === "")
         return "";
     const parts = text.split("+").map(part => part.trim()), key = parts.pop(), held = parts.map(part => part.toUpperCase());
+    // Either side, also as Hyprland's own config has it: "SUPER + Super_L".
+    if (/^super(_[lr])?$/i.test(key) && held.every(one => one === "SUPER"))
+        return tap;
     if (!/^([A-Za-z0-9_]{1,40}|code:[0-9]{1,3})$/.test(key) || held.some(one => !modifiers.some(([name]) => name === one)))
         return null;
     return modifiers.map(([name]) => name).filter(name => held.includes(name)).concat(key.length === 1 ? key.toUpperCase() : key).join(" + ");
@@ -71,6 +80,7 @@ function same(one, other) {
 }
 
 const plainNames = {
+    super: "Super alone",
     return: "Return", space: "Space", escape: "Escape", left: "Left", right: "Right", up: "Up", down: "Down",
     prior: "Page Up", next: "Page Down", backspace: "Backspace", kp_enter: "Keypad Enter", print: "Print",
     comma: ",", period: ".", minus: "-", equal: "=", plus: "+", slash: "/", backslash: "\\", semicolon: ";",
@@ -231,7 +241,8 @@ function all(saved, binds) {
         if (name !== undefined && !fixedNames.includes(name) || bind.submap)
             return;
         const key = bind.key || (bind.keycode ? "code:" + bind.keycode : "");
-        const keys = [modifiers.filter(([, bit]) => bind.modmask & bit).map(([held]) => held).concat(key).join(" + ")];
+        const said = modifiers.filter(([, bit]) => bind.modmask & bit).map(([held]) => held).concat(key).join(" + ");
+        const keys = [canonical(said) === tap ? tap : said];
         list.push(name ? { value: "fixed:" + name, kind: "fixed", name: name, keys: keys }
             : { value: "file:" + place, kind: "file", keys: keys, said: bind.description });
     });
@@ -366,12 +377,18 @@ function pressed(key, held, place) {
     return down.filter(([bit]) => held & bit).map(([, modifier]) => modifier).concat(name).join(" + ");
 }
 
+/** Whether Qt's `key`, pressed with the `held` modifiers, is Super with no other modifier: a tap can begin with it. */
+function isSuperAlone(key, held) {
+    return (key === 0x01000053 || key === 0x01000054 || key === 0x01000022) && (held & 0x0e000000) === 0;
+}
+
 /** Whether these keys are needed for typing and for moving about, so that no shortcut can have them. */
 function isTyping(keys) {
-    return !/^(SUPER|CTRL|ALT) /.test(keys) && !/^(SHIFT \+ )?(F[0-9]+|XF86.*|Print|Pause|Menu)$/.test(keys);
+    return keys !== tap && !/^(SUPER|CTRL|ALT) /.test(keys)
+        && !/^(SHIFT \+ )?(F[0-9]+|XF86.*|Print|Pause|Menu)$/.test(keys);
 }
 
 /** Whether these keys are among those that programs have for themselves. */
 function isOfPrograms(keys) {
-    return !/^SUPER /.test(keys) && !/XF86|Print|Pause/.test(keys);
+    return keys !== tap && !/^SUPER /.test(keys) && !/XF86|Print|Pause/.test(keys);
 }

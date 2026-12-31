@@ -132,11 +132,12 @@ ListWindow {
     function press(again: string) {
         note = again;
         wanted = "";
+        catcher.since = 0;
         step = "keys";
         Qt.callLater(() => catcher.forceActiveFocus());
     }
 
-    // Keys were pressed.
+    // Keys were pressed, or Super was tapped.
     function take(keys: string) {
         const other = ShortcutRules.holder(list.items, keys, target?.value ?? "");
         const had = target?.keys.findIndex(one => ShortcutRules.same(one, keys)) ?? -1;
@@ -230,6 +231,8 @@ ListWindow {
     Item {
         id: catcher
         objectName: "catcher"
+        /*! When Super was pressed that is still held alone, or 0. */
+        property real since: 0
         // Someone who goes to another window does not want this any more.
         onActiveFocusChanged: if (!activeFocus && win.step === "keys") Qt.callLater(() => {
             if (!activeFocus && win.step === "keys")
@@ -241,6 +244,7 @@ ListWindow {
             event.accepted = win.step === "keys";
             if (!event.accepted || event.isAutoRepeat)
                 return;
+            since = since === 0 && ShortcutRules.isSuperAlone(event.key, event.modifiers) ? Date.now() : 0;
             const keys = ShortcutRules.pressed(event.key, event.modifiers, event.nativeScanCode);
             if (keys === "Escape")
                 win.stepBack();
@@ -248,6 +252,18 @@ ListWindow {
                 win.press(qsTr("This key has no name. Press another."));
             else if (keys !== "")
                 win.take(keys);
+        }
+        Keys.onReleased: event => {
+            event.accepted = win.step === "keys";
+            if (!event.accepted || event.isAutoRepeat || since === 0
+                    || !ShortcutRules.isSuperAlone(event.key, event.modifiers))
+                return;
+            const quick = Date.now() - since <= ShortcutRules.tapTime;
+            since = 0;
+            if (quick)
+                win.take(ShortcutRules.tap);
+            else
+                win.press(qsTr("For Super alone, tap it. Or hold it and press another key."));
         }
     }
 
@@ -267,7 +283,7 @@ ListWindow {
                     words: one.command ?? "", marked: one.changed ?? false, bold: false }))
         deeds: step === "program" ? [] : [{ name: qsTr("Add a shortcut..."), value: fresh, marked: false },
             { name: qsTr("The usual keys for all..."), value: every, marked: false }]
-        words: step === "keys" ? note || qsTr("Press the keys for \"%1\". Escape leaves it.")
+        words: step === "keys" ? note || qsTr("Press the keys for \"%1\", or tap Super alone. Escape leaves it.")
                 .arg(command !== "" ? nameOf(command) : titleOf(target))
             : step === "taken" ? qsTr("%1 is used for \"%2\". Used here, it goes from there.")
                 .arg(ShortcutRules.spoken(wanted)).arg(other ? titleOf(other) : "")

@@ -11,6 +11,9 @@
 #   shortcuts.sh older     files from before a shortcut had a list of keys
 #   shortcuts.sh dark      the one for light and dark mode, held down and beside an open Control Panel
 #   shortcuts.sh files     what is written in the files by hand
+#   shortcuts.sh tap       Super tapped alone, and what is no tap: other keys, two keyboards, the mouse, holding it
+#   shortcuts.sh tapped    the same for the launcher, a program that takes all keys, a locked screen
+#   shortcuts.sh recorded  a tap of Super recorded in the window
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click" and "type".
 set -uo pipefail
@@ -39,6 +42,28 @@ at() { point $((x + $1)) $((y + $2)); click; sleep 0.3; }
 main() { at 544 501; }
 # Finds a shortcut by its words and chooses it.
 choose() { type -M ctrl f -m ctrl; type -M ctrl a -m ctrl; type "$1" -k Return -k Return; sleep 0.3; }
+
+# Holds Super, or the key $holder, for so many milliseconds, with what else "wtype" is told in the middle.
+holder=Super_L
+hold_super() {
+    local half=$(($1 / 2)); shift
+    wtype -s 200 -P $holder -M logo -s $half "$@" -s $half -m logo -p $holder -s 200
+}
+# Runs a command, which taps or not, and checks how often the shortcut for one tap of Super was used.
+taps() {
+    local words="$1" wanted="$2"; shift 2
+    rm -f /tmp/taps; "$@"; [ -z "$other" ] || wait "$other"; other=; sleep 0.3
+    check "$words" "$(cat /tmp/taps 2> /dev/null | wc -l)" "$wanted"
+}
+other=
+# Holds Super for 300 ms while something else goes on, begun a little before.
+beside() { "$@" & other=$!; hold_super 300; }
+on_mouse() { WAYLAND_DISPLAY=wayland-0 "$@"; }
+clicks() { for _ in 1 2 3 4 5 6 7 8; do on_mouse wlrctl pointer click "$1"; sleep 0.05; done; }
+tap_command() {
+    echo '{ "own": [{ "keys": ["SUPER"], "command": "echo tap >> /tmp/taps" },
+        { "keys": ["SUPER + P"], "command": "echo other > /tmp/other" }] }' > $saved; sleep 1.2
+}
 
 case "$1" in
 change)
@@ -186,6 +211,116 @@ files)
     open; choose "mine"; picture shortcuts-mine
     choose "file window"; main; super j; picture shortcuts-stays
     check "a key of one's own config is not given away" "$(bound files)" "64 F" ;;
+tap)
+    tap_command
+    taps "a tap of Super counts" 1 hold_super 60
+    taps "one of 300 ms too" 1 hold_super 300
+    holder=Super_R; taps "and one of the right Super" 1 hold_super 60; holder=Super_L
+    twice() { hold_super 60; hold_super 60; }
+    taps "two taps count twice" 2 twice
+    taps "Super held for long does not" 0 hold_super 900
+    taps "nor with a key that nothing has" 0 hold_super 100 -k j
+    taps "nor with one that is a shortcut" 0 hold_super 100 -k p
+    check "which does its own" "$(cat /tmp/other)" other
+    taps "nor when that key is let go last" 0 \
+        wtype -s 200 -P Super_L -M logo -s 40 -P p -s 40 -m logo -p Super_L -s 40 -p p -s 200
+    taps "nor when it is one that nothing has" 0 \
+        wtype -s 200 -P Super_L -M logo -s 40 -P j -s 40 -m logo -p Super_L -s 40 -p j -s 200
+    taps "nor with a key that was down before" 0 \
+        wtype -s 200 -P j -s 40 -P Super_L -M logo -s 40 -p j -s 40 -m logo -p Super_L -s 200
+    taps "nor with Shift" 0 hold_super 100 -P Shift_L -M shift -s 20 -m shift -p Shift_L
+    taps "nor with Shift let go last" 0 \
+        wtype -s 200 -P Super_L -M logo -s 40 -P Shift_L -M shift -s 40 -m logo -p Super_L -s 40 \
+        -m shift -p Shift_L -s 200
+    taps "nor with Ctrl held before" 0 \
+        wtype -s 200 -P Control_L -M ctrl -s 40 -P Super_L -M logo -s 40 -m logo -p Super_L -s 40 \
+        -m ctrl -p Control_L -s 200
+    taps "nor with Tab" 0 hold_super 100 -k Tab
+    taps "nor with a key of another keyboard" 0 beside wtype -s 300 -k j
+    taps "nor with Super of another keyboard" 0 beside wtype -s 300 -P Super_L -M logo -s 300 -m logo -p Super_L
+    point 700 600
+    taps "nor with a click" 0 beside clicks left
+    taps "nor with one of the middle button" 0 beside clicks middle
+    taps "nor with the wheel" 0 beside on_mouse hold wheel 6
+    taps "nor with two fingers on a touchpad" 0 beside on_mouse hold fingers 6
+    dragged() { on_mouse hold 100 0 & other=$!; sleep 0.3; hold_super 100; }
+    taps "nor while a button is held that was pressed before" 0 dragged
+    pulled() { hold_super 300 & other=$!; sleep 0.3; on_mouse hold 60 0; }
+    taps "nor when the button is let go last" 0 pulled
+    moved() { on_mouse wlrctl pointer move 5 5; }
+    taps "but a mouse that only moves is no matter" 1 beside moved
+    taps "and after all that a tap counts" 1 hold_super 60 ;;
+tapped)
+    launcher() { hyprctl -j layers | grep -c '"namespace": "mgem-launcher"'; }
+    check "from the start a tap does nothing" "$(hold_super 60; sleep 0.6; launcher)" 0
+    echo '{ "keys": { "launch": ["SUPER + Space", "SUPER"] } }' > $saved; sleep 1.2
+    hold_super 60; sleep 0.6; picture shortcuts-tapped
+    check "a tap opens the launcher" "$(launcher)" 1
+    hold_super 60; sleep 0.6
+    check "and another one closes it" "$(launcher)" 0
+    super space
+    check "its usual key works too" "$(launcher)" 1
+    hold_super 60; sleep 0.6
+    check "and a tap closes it then" "$(launcher)" 0
+    hold_super 60; sleep 0.6; type "termi"; sleep 0.3; hold_super 60; sleep 0.6
+    check "also when something was typed" "$(launcher)" 0
+    # A program that has all keys for as long as its window has the keyboard, as a virtual machine does.
+    cat > /tmp/taking.py <<'PY'
+import gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gdk, Gtk
+def start(app):
+    window = Gtk.ApplicationWindow(application=app, title="taking")
+    keys = Gtk.EventControllerKey()
+    keys.connect("key-pressed", lambda _, key, *rest: print("down", Gdk.keyval_name(key), file=heard, flush=True))
+    keys.connect("key-released", lambda _, key, *rest: print("up", Gdk.keyval_name(key), file=heard, flush=True))
+    window.add_controller(keys)
+    window.connect("map", lambda _: window.get_surface().inhibit_system_shortcuts(None))
+    window.present()
+heard = open("/tmp/heard", "w")
+app = Gtk.Application()
+app.connect("activate", start)
+app.run()
+PY
+    tap_command
+    python3 -I /tmp/taking.py > /tmp/taking.log 2>&1 & taking=$!; sleep 2.5
+    check "the program has the keyboard" "$(hyprctl -j activewindow | jq -r .title)" taking
+    taps "in a program that takes all keys a tap does nothing" 0 hold_super 60
+    check "and goes to that" "$(paste -sd, /tmp/heard)" "down Super_L,up Super_L"
+    kill $taking; sleep 0.8
+    taps "after it a tap counts again" 1 hold_super 60
+    held_over() { hold_super 300 & other=$!; sleep 0.3; hyprctl reload > /dev/null; }
+    taps "one during which Hyprland reads its files is none" 0 held_over
+    sleep 1; taps "but the next is" 1 hold_super 60
+    hyprctl eval "hl.exec_cmd('mgem-lock')" > /dev/null; sleep 3
+    check "the screen is locked" "$(hyprctl -j locked | jq .locked)" true
+    taps "a tap does nothing there" 0 hold_super 60 ;;
+recorded)
+    open
+    choose "by its name"; at 417 501; hold_super 60; sleep 0.8; picture shortcuts-tap
+    check "a tap of Super is recorded as one more key" "$(jq -c .keys.launch $saved)" '["SUPER + Space","SUPER"]'
+    check "and bound, for both sides" "$(bound launch)" "64 Space,64 Super_L,64 Super_R"
+    choose "file window"; main; hold_super 900; sleep 0.3; picture shortcuts-tap-long
+    check "Super held for long is not taken" "$(bound files)" "64 F"
+    # J goes up while Super is down, which is no tap yet.
+    wtype -s 200 -P j -s 60 -P Super_L -M logo -s 60 -p j -s 60 -k p -m logo -p Super_L -s 200; sleep 0.6
+    check "a key pressed after that with Super is" "$(bound files)" "64 P"
+    main; hold_super 60; sleep 0.4; picture shortcuts-tap-taken
+    check "a tap is not taken from another unasked" "$(bound files)" "64 P"
+    main; sleep 0.8
+    check "but may be" "$(bound files) $(jq -c .keys.launch $saved)" '64 Super_L,64 Super_R null'
+    choose "add a shortcut"; type -M ctrl f -m ctrl; type "a command" -k Return -k Return; sleep 0.4
+    type 'echo tap >> /tmp/taps' -k Return; sleep 0.4; hold_super 60; sleep 0.4; main; sleep 0.8
+    check "a command of one's own gets it too" "$(jq -c '[.own[].keys, .keys.files]' $saved)" '[["SUPER"],[]]'
+    taps "and is run by it" 1 hold_super 60
+    choose "echo tap"; main; hold_super 60; sleep 0.4; picture shortcuts-tap-again
+    check "while keys are recorded the old one does nothing" "$(wc -l < /tmp/taps)" 1
+    type -M ctrl w -m ctrl; sleep 0.5; echo '{}' > $saved
+    echo 'hl.bind("SUPER + Super_L", hl.dsp.exec_cmd("true"), { release = true, description = "Mine" })' \
+        >> ~/.config/mgem/hyprland.lua
+    hyprctl reload > /dev/null; sleep 0.8
+    open; choose "file window"; main; hold_super 60; sleep 0.4; picture shortcuts-tap-stays
+    check "one of one's own config is not given away" "$(bound files)" "64 F" ;;
 esac
 touch /tmp/shortcuts.log
 check "there are no complaints" "$(grep -E 'WARN|ERROR' /tmp/shortcuts.log | grep -vE 'locale|textinput')" ""

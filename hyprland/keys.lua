@@ -3,6 +3,8 @@
 -- The shortcuts of MGEM. Each has a name, by which the Shortcuts window changes its keys, and
 -- which Hyprland tells of it: "mgem: files". A shortcut without that is one of your own.
 
+local tap = dofile("/usr/share/mgem/hypr/tap.lua")
+
 local keys = {}
 
 -- The usual keys, a list for each name, for a first start. ShortcutRules.js has the same.
@@ -99,10 +101,11 @@ for workspace = 1, 9 do
     actions["send_" .. workspace] = { hl.dsp.window.move({ workspace = workspace }) }
 end
 
--- A key that Hyprland does not know leaves the others as they are.
+-- A key that Hyprland does not know leaves the others as they are. "SUPER" is one tap of Super alone.
 local function bind(name, wanted, action, options)
     local given = { description = "mgem: " .. name }
     for option, value in pairs(options or {}) do given[option] = value end
+    if wanted == "SUPER" then return tap.bind(action, given.description) end
     if not pcall(hl.bind, wanted, action, given) then print("mgem: there is no key " .. wanted) end
 end
 

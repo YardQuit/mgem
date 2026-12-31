@@ -17,6 +17,53 @@ TestCase {
         compare(Rules.canonical(row.tag), row.found);
     }
 
+    function test_a_tap_of_super_data() {
+        return [{ tag: "SUPER" }, { tag: " super " }, { tag: "SUPER + Super_L" }, { tag: "Super_R" }];
+    }
+
+    function test_a_tap_of_super(row) {
+        compare(Rules.canonical(row.tag), Rules.tap);
+    }
+
+    function test_a_tap_among_other_keys() {
+        compare(Rules.canonical("SHIFT + Super_L"), "SHIFT + Super_L", "with another key it is none");
+        compare(Rules.spoken(Rules.tap), "Super alone");
+        verify(!Rules.isTyping(Rules.tap));
+        verify(!Rules.isOfPrograms(Rules.tap));
+        for (const name of Object.keys(Rules.usual))
+            verify(!Rules.usual[name].includes(Rules.tap), "it is not on from the start");
+        let saved = Rules.assigned(none, "launch", ["SUPER + Space", Rules.tap]);
+        compare(Rules.read(Rules.written(saved)).keys, { launch: ["SUPER + Space", "SUPER"] });
+        verify(Rules.lua(saved).includes('launch = { "SUPER + Space", "SUPER" },'));
+        saved = Rules.added(saved, "mine", Rules.tap);
+        compare([saved.keys, saved.own], [{}, [{ keys: ["SUPER"], command: "mine" }]], "only one thing has it");
+        const bind = (said, key) => ({ description: said, modmask: 64, key: key, keycode: 0, submap: "" });
+        const holder = binds => Rules.holder(Rules.all(none, JSON.stringify(binds)), Rules.tap, "");
+        compare(holder([bind("Mine", "Super_L")]).said, "Mine", "nor is it taken from one's own config");
+        compare(holder([bind("mgem: tap", "Super_L"), bind("mgem: launch", "Super_R")]), null);
+    }
+
+    function test_what_a_tap_begins_with_data() {
+        return [{ tag: "left", key: Qt.Key_Super_L, held: 0, found: true },
+            { tag: "right", key: Qt.Key_Super_R, held: 0, found: true },
+            { tag: "as Meta, which it is itself", key: Qt.Key_Meta, held: Qt.MetaModifier, found: true },
+            { tag: "with Shift", key: Qt.Key_Super_L, held: Qt.ShiftModifier, found: false },
+            { tag: "with Ctrl", key: Qt.Key_Super_L, held: Qt.ControlModifier, found: false },
+            { tag: "with Alt", key: Qt.Key_Super_L, held: Qt.AltModifier, found: false },
+            { tag: "Ctrl", key: Qt.Key_Control, held: 0, found: false }];
+    }
+
+    function test_what_a_tap_begins_with(row) {
+        compare(Rules.isSuperAlone(row.key, row.held), row.found);
+    }
+
+    function test_a_tap_is_as_short_for_hyprland() {
+        const request = new XMLHttpRequest();
+        request.open("GET", Qt.resolvedUrl("../hyprland/tap.lua"), false);
+        request.send();
+        compare(Number(/^local LONGEST = ([0-9]+)$/m.exec(request.responseText)[1]), Rules.tapTime);
+    }
+
     function test_the_usual_ones_have_that_form() {
         for (const name of Object.keys(Rules.usual))
             compare(Rules.usual[name].map(Rules.canonical), Rules.usual[name], name);
