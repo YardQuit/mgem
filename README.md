@@ -1018,9 +1018,11 @@ press Ctrl+Alt+F3 and log in there.
 Several parts can be named at once. It says what it will do and asks, unless `--yes` is given.
 Nothing is deleted: the files go to a folder with the date in `~/.local/state/mgem/reset`, and stay
 there. If it is cut off, by a power cut for instance, `--list` says so, and `--undo` or the next
-reset first puts that right. Where a file of settings is a link, into a folder of dotfiles for
-instance, the link is moved and what it points to is not touched. If all of `~/.config/mgem` is a
-link, only `all` can be put back. Documents, networks, keys, users and the firewall are never touched.
+reset first puts that right. A copy that is like nothing else and may not be whole stays in that
+folder as `copy-1-settings.json` or the like, and you are told. Where a file of settings is a link,
+into a folder of dotfiles for instance, the link is moved and what it points to is not touched. If
+all of `~/.config/mgem` is a link, only `all` can be put back. Documents, networks, keys, users and
+the firewall are never touched.
 
 If MGEM ends by a fault twice in a row, each time within a minute of its start, the next login has
 the usual settings, no applets and not your own `hyprland.lua`. A window says so, shows what went

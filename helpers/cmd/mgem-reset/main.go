@@ -167,6 +167,7 @@ func (h homes) reset(w wish, in io.Reader, out io.Writer) error {
 	}
 	fmt.Fprintf(out, "The usual settings are back. What was there is in %s/%s,\nand \"mgem reset --undo\" puts it back.\n",
 		h.shown(h.aside()), name)
+	h.tellCopies(out, name)
 	h.follow(out, changes)
 	return nil
 }
@@ -237,12 +238,21 @@ func (h homes) undo(w wish, in io.Reader, out io.Writer) error {
 	if last, err = h.last(); err != nil {
 		return err
 	}
-	if _, err := h.put("undo", last.Parts, last.back, time.Now()); err != nil {
+	name, err := h.put("undo", last.Parts, last.back, time.Now())
+	if err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "The %s of %s is taken back.\n", last.Doing, last.moment())
+	h.tellCopies(out, name)
 	h.follow(out, last.back)
 	return nil
+}
+
+// tellCopies says where copies are that a run has found beside the places and that are like nothing else.
+func (h homes) tellCopies(out io.Writer, run string) {
+	for _, path := range h.copies(run) {
+		fmt.Fprintf(out, "A copy that is like nothing else, and may not be whole, was found and is kept as\n%s\n", path)
+	}
 }
 
 // moment returns when it was, as people write it.

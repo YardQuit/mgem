@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -48,6 +49,9 @@ const (
 	recordName = ".record.json"
 	comingName = ".coming"
 	lockName   = ".lock"
+	// partMark begins the name of what is not whole or not wanted, and copyMark that of a copy that is like nothing else.
+	partMark = ".mgem-reset-"
+	copyMark = "copy-"
 )
 
 // record says what was done.
@@ -66,8 +70,6 @@ type item struct {
 	Name string `json:"name"`
 	// Had says whether something was there.
 	Had bool `json:"had"`
-	// Was is the fingerprint of that, or empty.
-	Was string `json:"was,omitempty"`
 	// Came is the fingerprint of what was to come in its place, or empty.
 	Came string `json:"came,omitempty"`
 }
@@ -177,7 +179,7 @@ func (h homes) prepare(folder string, r record, changes []change) error {
 		} else if c.from != "" {
 			came, r.Of = fingerprint(c.from), filepath.Base(filepath.Dir(c.from))
 		}
-		r.Items = append(r.Items, item{Name: c.name, Had: c.had, Was: fingerprint(places[c.name].path), Came: came})
+		r.Items = append(r.Items, item{Name: c.name, Had: c.had, Came: came})
 	}
 	text, err := json.MarshalIndent(r, "", "    ")
 	if err == nil {
@@ -187,6 +189,10 @@ func (h homes) prepare(folder string, r record, changes []change) error {
 		return err
 	}
 	for _, c := range changes {
+		path := places[c.name].path
+		if err := spare(partOf(path), folder, path, c.from); err != nil {
+			return err
+		}
 		between()
 		var err error
 		if isFolder(c.from) {
@@ -195,7 +201,7 @@ func (h homes) prepare(folder string, r record, changes []change) error {
 			err = copyOf(c.from, filepath.Join(coming, c.name))
 		} else if c.text != nil {
 			mode := fs.FileMode(0o644)
-			if facts, err := os.Stat(places[c.name].path); err == nil {
+			if facts, err := os.Stat(path); err == nil {
 				mode = facts.Mode().Perm()
 			}
 			err = writeNew(filepath.Join(coming, c.name), c.text, mode)
@@ -246,10 +252,6 @@ func swap(path, folder string, c change) error {
 			err = move(path, kept)
 		}
 		if err != nil {
-			// It is still in its place, and this is at most a second name or a copy.
-			if !isFolder(kept) {
-				os.Remove(kept)
-			}
 			return err
 		}
 	}
@@ -284,16 +286,18 @@ func makeFolder(path string) error {
 // swapBack undoes swap, also one that has done only a part of it.
 func swapBack(path, folder string, c change) error {
 	kept, coming := filepath.Join(folder, c.name), filepath.Join(folder, comingName, c.name)
-	if c.comes() && !there(coming) {
+	switch arrived := c.comes() && !there(coming); {
+	case !arrived && alike(kept, path):
+		// It has not left its place.
+		return spare(kept, folder, path)
+	case !arrived && !c.had && alike(coming, path):
+		// It has come, but could not be deleted from where it waited.
+		return spare(path, folder, coming)
+	case arrived && (!there(kept) || isFolder(kept) || isFolder(path)):
 		// A file goes over it below. Anything else has to make way first.
-		if !there(kept) || isFolder(kept) || isFolder(path) {
-			if err := move(path, coming); err != nil {
-				return err
-			}
+		if err := move(path, coming); err != nil {
+			return err
 		}
-	} else if c.comes() && !isFolder(coming) && there(path) && (!there(kept) || !isFolder(kept) && alike(kept, path)) {
-		// Its place was not given to another yet.
-		return ignoreMissing(os.Remove(kept))
 	}
 	return ignoreMissing(move(kept, path))
 }
@@ -339,27 +343,30 @@ func move(from, to string) error {
 	return nil
 }
 
-// discard deletes a folder of which there is a copy. It is out of its place in one step, and at no moment there in
-// part.
-func discard(folder string) error {
-	if err := os.Rename(folder, partOf(folder)); err != nil {
-		return err
+// discard deletes what there is a copy of. It is out of its place in one step, and at no moment there in part.
+func discard(path string) error {
+	if part := partOf(path); part != path {
+		if err := os.Rename(path, part); err != nil {
+			return err
+		}
+		between()
 	}
-	os.RemoveAll(partOf(folder))
+	os.RemoveAll(partOf(path))
 	return nil
 }
 
 // partOf returns the name beside a path for a copy that is not whole, or that is no longer wanted.
 func partOf(path string) string {
-	return filepath.Join(filepath.Dir(path), ".mgem-reset-"+filepath.Base(path))
+	return filepath.Join(filepath.Dir(path), partMark+strings.TrimPrefix(filepath.Base(path), partMark))
 }
 
 // bring makes a copy that has its name only once it is whole. Without an error the copy is on the disk by that name,
 // so that the first one may go. With one there is no copy.
 func bring(from, to string) error {
 	part := partOf(to)
-	// One of a run that was cut off.
-	os.RemoveAll(part)
+	if there(part) {
+		return fmt.Errorf("%s is in the way", part)
+	}
 	err := copyOf(from, part)
 	if err == nil {
 		err = os.Rename(part, to)
@@ -427,23 +434,64 @@ func copyOfFolder(from, to string, facts fs.FileInfo) error {
 }
 
 // alike says whether the same is at two paths: a file, a link, or a folder with all in it.
-func alike(one, other string) bool {
-	if !isFolder(one) || !isFolder(other) {
-		print := fingerprint(one)
-		return print != "" && print == fingerprint(other)
+func alike(one, other string) bool { return within(one, other) && within(other, one) }
+
+// within says whether all that is at a path is at another too. A file can be the beginning of the other one, and a
+// folder can have less in it, as a copy that was cut off. What cannot be read, or is larger than readFile takes, is not.
+func within(copy, whole string) bool {
+	one, err := os.Lstat(copy)
+	other, missing := os.Lstat(whole)
+	if err != nil || missing != nil || one.Mode().Type() != other.Mode().Type() {
+		return false
 	}
-	names := func(folder string) []string {
-		var found []string
-		entries, _ := os.ReadDir(folder)
-		for _, entry := range entries {
-			found = append(found, entry.Name())
+	switch {
+	case one.Mode()&fs.ModeSymlink != 0:
+		target, err := os.Readlink(copy)
+		same, missing := os.Readlink(whole)
+		return err == nil && missing == nil && target == same
+	case one.IsDir():
+		entries, err := os.ReadDir(copy)
+		return err == nil && !slices.ContainsFunc(entries, func(entry fs.DirEntry) bool {
+			return !within(filepath.Join(copy, entry.Name()), filepath.Join(whole, entry.Name()))
+		})
+	case one.Mode().IsRegular():
+		start, err := readFile(copy)
+		all, missing := readFile(whole)
+		return err == nil && missing == nil && bytes.HasPrefix(all, start)
+	}
+	return false
+}
+
+// spare deletes a copy, whole or not, if all of it is at one of the other paths too. Else it stays, with a name of its
+// own in the folder of a run, of which copies tells. Nothing else here deletes a copy that this run has not just made.
+func spare(copy, folder string, others ...string) error {
+	if !there(copy) {
+		return nil
+	}
+	between()
+	for _, other := range others {
+		if other != copy && within(copy, other) {
+			if err := settle(filepath.Dir(other)); err != nil {
+				return err
+			}
+			return discard(copy)
 		}
-		return found
 	}
-	inside := names(one)
-	return slices.Equal(inside, names(other)) && !slices.ContainsFunc(inside, func(name string) bool {
-		return !alike(filepath.Join(one, name), filepath.Join(other, name))
-	})
+	name := strings.TrimPrefix(filepath.Base(copy), partMark)
+	for number := 1; ; number++ {
+		if to := filepath.Join(folder, fmt.Sprintf("%s%d-%s", copyMark, number, name)); !there(to) {
+			return move(copy, to)
+		}
+	}
+}
+
+// copies returns the copies in the folder of a run that are like nothing else, for the person to look at.
+func (h homes) copies(run string) (shown []string) {
+	found, _ := filepath.Glob(filepath.Join(h.aside(), run, copyMark+"*"))
+	for _, path := range found {
+		shown = append(shown, h.shown(path))
+	}
+	return shown
 }
 
 // fingerprint returns what tells a file by what is in it, or a link by where it leads. Folders are all alike.

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"slices"
@@ -799,8 +800,25 @@ func powerCut(t *testing.T, h homes, settled map[string][]string) (only []string
 	return only
 }
 
+// contents returns every text that a file has, and whether one of them is where the person can have it back from: not
+// under the name of a copy that is not whole, nor among what is to come.
+func contents(h homes) map[string]bool {
+	found := map[string]bool{}
+	for _, root := range []string{h.home, h.state} {
+		filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err == nil && entry.Type().IsRegular() {
+				text, _ := os.ReadFile(path)
+				hidden := strings.Contains(path, partMark) || strings.Contains(path, comingName)
+				found[string(text)] = found[string(text)] || !hidden
+			}
+			return nil
+		})
+	}
+	return found
+}
+
 // Whatever is gone from its place is on the other drive by its own name. If that drive has not kept its word, the copy
-// has its first name yet, and comes back from there.
+// has its first name yet, and is kept.
 func TestPowerCutOnTwoDrives(t *testing.T) {
 	defer func(was func(*os.File) error) { flush = was }(flush)
 	link := map[string]string{settingsPath: "->../../dotfiles/settings.json", luaPath: "x", "dotfiles/settings.json": "{}"}
@@ -815,7 +833,7 @@ func TestPowerCutOnTwoDrives(t *testing.T) {
 						lay(t, filepath.Join(h.home, settingsPath), "since")
 						lay(t, filepath.Join(h.home, luaPath), "since")
 					}
-					before, runs, settled := now(), h.folders(), map[string][]string{}
+					before, had, runs, settled := now(), contents(h), h.folders(), map[string][]string{}
 					for _, run := range runs {
 						settled[filepath.Join(h.aside(), run)] = namesIn(filepath.Join(h.aside(), run))
 					}
@@ -826,14 +844,230 @@ func TestPowerCutOnTwoDrives(t *testing.T) {
 						break
 					}
 					where := fmt.Sprintf("%s, honest %v, cut at %d", wished, honest, step)
-					if only := powerCut(t, h, settled); honest && len(only) > 0 {
-						t.Errorf("%s: the names of the copies of %v are not on the disk", where, only)
+					only := powerCut(t, h, settled)
+					if _, err := h.mend(); honest && err != nil || !honest && len(only) > 0 && err == nil {
+						t.Errorf("%s: %v, only a copy of %v", where, err, only)
 					}
-					if _, err := h.mend(); err != nil {
-						t.Errorf("%s: %v", where, err)
+					if honest {
+						same(t, where, now(), before)
 					}
-					same(t, where, now(), before)
+					for text := range had {
+						if !contents(h)[text] {
+							t.Errorf("%s: %.40q is lost", where, text)
+						}
+					}
 				}
+			}
+		}
+	}
+}
+
+// A copy that is like nothing else is kept and told of, wherever it lies, and whatever is in its place stays there.
+func TestOnlyACopy(t *testing.T) {
+	for size, text := range map[string]string{"small": "mine", "large": strings.Repeat("mine", 2<<20), "folder": "mine"} {
+		for _, beside := range []string{"what is put aside", "the place"} {
+			for _, replaced := range []bool{false, true} {
+				h, _ := elsewhere(t, nil)
+				where := fmt.Sprintf("%s, beside %s, replaced %v", size, beside, replaced)
+				folder, name, inside := filepath.Join(h.aside(), "2099-01-01_000000"), "settings.json", ""
+				if size == "folder" {
+					name, inside = configFolder, "settings.json"
+				}
+				place := h.places()[name].path
+				lay(t, filepath.Join(folder, recordName), fmt.Sprintf(`{"doing":"reset","items":[{"name":%q,"had":true}]}`, name))
+				os.Mkdir(filepath.Join(folder, comingName), 0o700)
+				os.MkdirAll(filepath.Dir(place), 0o755)
+				lay(t, filepath.Join(map[string]string{"the place": partOf(place), "what is put aside": partOf(filepath.Join(folder, name))}[beside],
+					inside), text)
+				if replaced {
+					lay(t, filepath.Join(place, inside), "new")
+				}
+				code, said := do(t, h, "", "--undo", "--yes")
+				kept := filepath.Join(folder, "copy-1-"+name)
+				if code == 0 || strings.Contains(said, "is taken back") || !strings.Contains(said, h.shown(kept)) {
+					t.Errorf("%s: %d, %s", where, code, said)
+				}
+				do(t, h, "", "--undo", "--yes")
+				if got, _ := os.ReadFile(filepath.Join(kept, inside)); string(got) != text {
+					t.Errorf("%s: the copy is lost", where)
+				}
+				if got, _ := os.ReadFile(filepath.Join(place, inside)); replaced && string(got) != "new" {
+					t.Errorf("%s: now %.20q is in the place", where, got)
+				}
+			}
+		}
+	}
+}
+
+// A copy that was being deleted, as all of it is in the place again, is not taken for the only one.
+func TestCopyHalfDeleted(t *testing.T) {
+	h, _ := elsewhere(t, map[string]string{settingsPath: "whole", luaPath: "whole too"})
+	folder, earlier := filepath.Join(h.aside(), "2099-01-01_000000"), filepath.Join(h.aside(), "2098-01-01_000000")
+	lay(t, filepath.Join(folder, recordName),
+		`{"doing":"undo","of":"2098-01-01_000000","items":[{"name":"mgem","had":true,"came":"folder"}]}`)
+	os.Mkdir(filepath.Join(folder, comingName), 0o700)
+	lay(t, filepath.Join(partOf(filepath.Join(folder, configFolder)), "settings.json"), "whole")
+	lay(t, filepath.Join(earlier, recordName), `{"doing":"reset","items":[{"name":"mgem","had":true}]}`)
+	lay(t, filepath.Join(earlier, configFolder, "settings.json"), "earlier")
+	if taken, err := h.mend(); !taken || err != nil {
+		t.Error(taken, err)
+	}
+	same(t, "as before", files(t, h), map[string]string{settingsPath: "whole", luaPath: "whole too"})
+	if left := contents(h); !left["earlier"] || there(folder) {
+		t.Error("left over:", left)
+	}
+}
+
+// Beside a place a copy can lie of which no run is known. A reset goes on, keeps it and says where.
+func TestCopyOfNoRun(t *testing.T) {
+	h := person(t, messy())
+	lay(t, partOf(filepath.Join(h.home, settingsPath)), "mine")
+	code, said := do(t, h, "", "look", "--yes")
+	if code != 0 || !strings.Contains(said, "copy-1-settings.json") || !contents(h)["mine"] {
+		t.Error(code, said)
+	}
+}
+
+// Whatever a person does, and wherever it is cut off, also by a drive that loses a name, each thing they had is there
+// after the next command, and what is under a name of a copy is told of.
+func TestRandomRuns(t *testing.T) {
+	for seed := range int64(400) {
+		random := rand.New(rand.NewSource(seed))
+		h, count, done := person(t, nil), 0, []string{}
+		if seed%2 == 0 {
+			h, _ = elsewhere(t, nil)
+		}
+		write := func() {
+			count++
+			text := fmt.Sprintf(`{"font": "mine %d"}`, count)
+			if random.Intn(60) == 0 {
+				text += strings.Repeat(" ", maxFile)
+			}
+			place := h.places()[[]string{"settings.json", "hyprland.lua", "screens.json", "green.json"}[random.Intn(4)]].path
+			os.MkdirAll(filepath.Dir(place), 0o755)
+			os.WriteFile(place, []byte(text), 0o644)
+		}
+		for range 12 {
+			act := random.Intn(10)
+			if act < 3 {
+				write()
+				done = append(done, "write")
+				continue
+			}
+			if act == 3 && isFolder(h.config) {
+				count++
+				store := filepath.Join(h.home, fmt.Sprintf("dotfiles%d", count))
+				os.Rename(h.config, store)
+				os.Symlink(store, h.config)
+				done = append(done, "link")
+				continue
+			}
+			before := contents(h)
+			wished := []string{"all", "look", "screens", "--undo", "--undo", "--undo"}[random.Intn(6)]
+			step := random.Intn(60)
+			ended, said := false, ""
+			func() {
+				at := 0
+				between = func() {
+					if at++; at > step {
+						panic(cut{})
+					}
+				}
+				defer func() {
+					between = func() {}
+					if problem := recover(); problem != nil {
+						ended = problem == any(cut{})
+						if !ended {
+							panic(problem)
+						}
+					}
+				}()
+				_, said = do(t, h, "", wished, "--yes")
+			}()
+			done = append(done, fmt.Sprintf("%s cut %v", wished, ended))
+			if one, some := h.cutOff(); some && ended && seed%2 == 0 && random.Intn(2) == 0 {
+				// The name of a copy that has gone to the other drive is lost.
+				name := one.Items[random.Intn(len(one.Items))].Name
+				path := h.places()[name].path
+				lose := []string{path, filepath.Join(h.aside(), one.name, name)}[random.Intn(2)]
+				if !strings.HasPrefix(path, h.state) && there(lose) && !there(partOf(lose)) {
+					os.Rename(lose, partOf(lose))
+					done = append(done, "lost "+lose)
+				}
+			}
+			after := contents(h)
+			// A command that refuses, as with a link that it does not touch, leaves that to the next.
+			_, waits := h.cutOff()
+			for text := range before {
+				named, some := after[text]
+				if strings.Contains(text, "mine") && (!some || !waits && !named) {
+					t.Fatalf("seed %d: %.24q is lost after\n%s\n%s", seed, text, strings.Join(done, "\n"), said)
+				}
+			}
+			for _, run := range h.folders() {
+				for _, path := range h.copies(run) {
+					if !waits && !slices.Contains(done, path) {
+						if done = append(done, path); !strings.Contains(said, path) {
+							t.Fatalf("seed %d: %s is not told of after\n%s\n%s", seed, path, strings.Join(done, "\n"), said)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// A step that fails with an error, at any time, leaves all as it was, also when what comes is in its place already.
+func TestFailingStepOnTwoDrives(t *testing.T) {
+	noRoot(t)
+	defer func(was func(*os.File) error) { flush, between = was, func() {} }(flush)
+	for _, wished := range []string{"all", "look", "--undo"} {
+		for _, fault := range []string{"write", "delete"} {
+			failed := false
+			for step := 0; ; step++ {
+				h, now := elsewhere(t, messy())
+				if wished == "--undo" {
+					do(t, h, "", "all", "--yes")
+					lay(t, filepath.Join(h.home, settingsPath), "since")
+				}
+				before, runs, count, shut := now(), len(h.folders()), 0, ""
+				if fault == "write" {
+					flush = func(*os.File) error {
+						if count++; count == step+1 {
+							return syscall.EIO
+						}
+						return nil
+					}
+				} else {
+					// What has come cannot be deleted from where it waited.
+					between = func() {
+						if count++; count == step+1 && len(h.folders()) > runs {
+							shut = filepath.Join(h.aside(), h.folders()[0], comingName)
+							os.Chmod(shut, 0o500)
+						}
+					}
+				}
+				code, said := do(t, h, "", wished, "--yes")
+				flush, between = func(*os.File) error { return nil }, func() {}
+				if shut != "" {
+					os.Chmod(shut, 0o700)
+				}
+				if count <= step {
+					break
+				}
+				if code != 0 {
+					failed = true
+					if strings.Contains(said, "Not all of it") {
+						if _, err := h.mend(); err != nil {
+							t.Error(err)
+						}
+					}
+					same(t, fmt.Sprintf("%s, %s fails at %d: %s", wished, fault, step, said), now(), before)
+				}
+			}
+			// Nothing comes in a reset of all.
+			if !failed && (wished != "all" || fault != "delete") {
+				t.Errorf("%s: no %s has failed", wished, fault)
 			}
 		}
 	}
