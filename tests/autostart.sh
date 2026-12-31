@@ -37,13 +37,16 @@ printf '%s\n' '[Service]' 'ExecStart=/usr/bin/sleep infinity' > /etc/systemd/use
 mkdir -p "$OWN" /etc/xdg/autostart /usr/share/applications
 install -d -o dev -g dev /home/dev/.config /home/dev/.config/autostart
 : > /tmp/started
-chmod 666 /tmp/started
+: > /tmp/saved
+chmod 666 /tmp/started /tmp/saved
 
 # A program says that it has started, and whether the menu bar was there, and stays.
 cat > /usr/local/bin/stays <<'END'
 #!/usr/bin/sh
 echo "$1 $([ -e /tmp/bar ] && echo with-bar || echo early)" >> /tmp/started
 [ "$1" != hangs ] || trap '' TERM HUP INT
+# One that needs six seconds to save.
+[ "$1" != saves ] || trap 'echo saving >> /tmp/saved; sleep 6; echo saved >> /tmp/saved; exit 0' TERM
 while :; do sleep 100; done
 END
 # The menu bar: it takes the name of the place for icons two seconds after the session has begun.
@@ -88,6 +91,7 @@ everyones() { entry /etc/xdg/autostart "$1" "Exec=/usr/local/bin/stays \"$1\"" "
 everyones plain
 everyones "with space"
 everyones hangs
+everyones saves
 everyones not-here "NotShowIn=MGEM;"
 everyones not-kde "NotShowIn=KDE;GNOME;"
 everyones for-hyprland "OnlyShowIn=GNOME;Hyprland;"
@@ -134,8 +138,8 @@ over() { for _ in $(seq 120); do systemctl -q is-active mgem || break; sleep 0.1
 stop() { rm -f /tmp/runs; over; }
 # The autostart programs that run, by name.
 running() {
-    user list-units --plain --no-legend --full --state=active 'app-*@autostart.service' |
-        awk '{ print $1 }' | sed 's/^app-//; s/@autostart\.service$//; s/\\x2d/-/g; s/\\x20/ /g' |
+    user list-units --plain --no-legend --full --state=active 'app-*@autostart.service' 'app-*@mgem.service' |
+        awk '{ print $1 }' | sed 's/^app-//; s/@[a-z]*\.service$//; s/\\x2d/-/g; s/\\x20/ /g' |
         LC_ALL=C sort | paste -sd , -
 }
 # Waits until just these run, and prints which do.
@@ -150,15 +154,15 @@ print(",".join(sorted(one["name"].removesuffix(".desktop") for one in json.load(
     if one["on"] and not one["lost"])))'
 }
 
-stays="added,for-hyprland,hangs,not-kde,phase,plain,told,with space"
+stays="added,for-hyprland,hangs,not-kde,phase,plain,saves,told,with space"
 start
 check "the session does not wait for them" "$(user is-active mgem-session.target) $(wc -l < /tmp/started)" "active 0"
 check "what is for this desktop runs" "$(become "$stays")" "$stays"
 check "and was started when the menu bar took icons" "$(started)" \
-    "added with-bar,for-hyprland with-bar,hangs with-bar,not-kde with-bar,phase with-bar,plain with-bar,told with-bar,with space with-bar"
+    "added with-bar,for-hyprland with-bar,hangs with-bar,not-kde with-bar,phase with-bar,plain with-bar,saves with-bar,told with-bar,with space with-bar"
 # The one that fails is on too, and has ended.
 check "mgem-autostart lists just what systemd starts" "$(listed)" \
-    "added,crashes,for-hyprland,hangs,not-kde,phase,plain,told,with space"
+    "added,crashes,for-hyprland,hangs,not-kde,phase,plain,saves,told,with space"
 # systemd's own process has CAP_WAKE_ALARM, so what has not got that may not read its environment. A
 # program that comes down from a login at a seat has it, one that systemd or SSH started has not.
 manager="$(systemctl show -P MainPID "user@$id")"
@@ -177,37 +181,47 @@ for way in as_dev with_alarm; do
         "no-program.desktop,unseen.desktop"
 done
 check "the one that failed holds nothing up" \
-    "$(user show -P Result 'app-crashes@autostart.service') $(user is-active mgem-login-programs.service)" "exit-code active"
+    "$(user show -P Result 'app-crashes@mgem.service') $(user is-active mgem-login-programs.service)" "exit-code active"
+since=$(date +%s%N)
 stop
-# The one that does not answer is killed soon, so a login right after does not wait long for it.
+check "logging out does not wait for them" "$(( ($(date +%s%N) - since) / 1000000 < 4000 ))" 1
+# One saves for six seconds and one never answers. A login right after waits for neither.
 since=$(date +%s%N)
 start
-check "the next login is not held up by it" "$(( ($(date +%s%N) - since) / 1000000 < 4000 ))" 1
-become "$stays" > /dev/null
+check "nor does the next login" "$(( ($(date +%s%N) - since) / 1000000 < 4000 ))" 1
+others="added,for-hyprland,not-kde,phase,plain,told,with space"
+check "and the other programs start while those two end" "$(become "$others")" "$others"
+check "the one that saves gets the time it needs" "$(cat /tmp/saved | paste -sd ,)" "saving"
+others="added,for-hyprland,not-kde,phase,plain,saves,told,with space"
+check "and starts anew once it has saved" "$(become "$others") $(cat /tmp/saved | paste -sd ,)" "$others saving,saved"
+check "the one that never answers is ended at last, and starts anew" "$(become "$stays" 400)" "$stays"
+# The rest goes on without the two that are slow to end.
+rm /etc/xdg/autostart/hangs.desktop /etc/xdg/autostart/saves.desktop
+since=$(date +%s)
 stop
-left() { for _ in $(seq 80); do pgrep -f 'usr/local/bin/[s]tays' > /dev/null || break; sleep 0.1; done; pgrep -fc 'usr/local/bin/[s]tays'; }
-check "all of them end with the session, also the one that does not answer" "$(become "") $(left)" " 0"
+left() { for _ in $(seq 450); do pgrep -f 'usr/local/bin/[s]tays' > /dev/null || break; sleep 0.1; done; pgrep -fc 'usr/local/bin/[s]tays'; }
+check "all of them end with the session" "$(left) $(become "")" "0 "
 
 # One that a program adds by itself, between two logins.
 entry /home/dev/.config/autostart by-itself "Exec=/usr/local/bin/stays by-itself"
 autostart off plain.desktop || echo "FAIL off"
 autostart on switched-off.desktop || echo "FAIL on"
-stays="added,by-itself,for-hyprland,hangs,not-kde,phase,switched-off,told,with space"
+stays="added,by-itself,for-hyprland,not-kde,phase,switched-off,told,with space"
 : > /tmp/started
 start
 check "the next login starts them anew, with what was changed" "$(become "$stays")" "$stays"
 stop
 autostart on plain.desktop || echo "FAIL on"
 
-stays="added,by-itself,for-hyprland,hangs,not-kde,phase,plain,switched-off,told,with space"
+stays="added,by-itself,for-hyprland,not-kde,phase,plain,switched-off,told,with space"
 start
 become "$stays" > /dev/null
-first="$(user show -P MainPID 'app-plain@autostart.service')"
+first="$(user show -P MainPID 'app-plain@mgem.service')"
 systemctl kill --signal=KILL mgem
 over
 start
 check "after a session that was cut off too" "$(become "$stays")" "$stays"
-now="$(user show -P MainPID 'app-plain@autostart.service')"
+now="$(user show -P MainPID 'app-plain@mgem.service')"
 check "as new processes" "$([ "$now" != "$first" ] && [ "$now" != 0 ] && echo new)" new
 stop
 become "" > /dev/null
@@ -225,13 +239,13 @@ user daemon-reload
 user set-environment XDG_CURRENT_DESKTOP=KDE
 user start other.target
 # Those of them that are for KDE, and what it has of its own.
-theirs="added,by-itself,for-kde,hangs,not-here,phase,plain,switched-off,theirs,told,with space"
+theirs="added,by-itself,for-kde,not-here,phase,plain,switched-off,theirs,told,with space"
 become "$theirs" > /dev/null
 # One of its own has ended before ours begin.
 user stop 'app-for\x2dkde@autostart.service'
 start
 check "it has brought in systemd's target" "$(user is-active xdg-desktop-autostart.target)" active
-both="added,by-itself,for-hyprland,hangs,not-here,not-kde,phase,plain,switched-off,theirs,told,with space"
+both="added,by-itself,for-hyprland,not-here,not-kde,phase,plain,switched-off,theirs,told,with space"
 check "beside another desktop ours start too" "$(become "$both")" "$both"
 # It starts one of its own from the autostart folders while ours runs.
 user set-environment XDG_CURRENT_DESKTOP=KDE

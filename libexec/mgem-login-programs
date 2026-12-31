@@ -5,45 +5,50 @@
 # unit of each and judges which are for this desktop. mgem-login-programs.service runs this:
 #
 #   mgem-login-programs start|stop
+#
+# What is started is a copy of each unit, app-NAME@mgem.service, which is MGEM's alone. systemd ties
+# its own units to graphical-session.target, whose end and so the next login would wait for every
+# program that is still saving, and a drop-in cannot take a tie away.
 [ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
-# The units that this session started, and so ends. Another desktop of the same person shares them.
-ours="${XDG_RUNTIME_DIR:?}/mgem-login-programs.started"
 running() {
     systemctl --user list-units --plain --no-legend --full --state=active,activating,reloading \
         'app-*@autostart.service' | awk '{ print $1 }'
 }
-# Keeps the lines of the first list that are not in the second.
-without() {
-    printf '%s\n' "$1" | grep -vxF -e "$2"
-}
 
 # The names of units have no spaces, and their backslashes stay, so they are passed as words.
-# shellcheck disable=SC2046,SC2086
+# shellcheck disable=SC2086
 case "${1:-}" in
     start)
+        copies="${XDG_RUNTIME_DIR:?}/systemd/user"
         # For programs with an icon in the menu bar. Without the bar's place for those they start all the same.
         gdbus wait --session --timeout=10 org.kde.StatusNotifierWatcher
-        # The units are made anew: systemd's part of the login can last from one session to the next.
+        mkdir -p "$copies"
+        # Those of the last session go, but not that of a program which is still ending.
+        ending=$(systemctl --user list-units --plain --no-legend --full --state=active,activating,deactivating \
+            'app-*@mgem.service' | awk '{ print $1 }')
+        for copy in "$copies"/app-*@mgem.service; do
+            printf '%s\n' "$ending" | grep -qxF -e "${copy##*/}" || rm -f "$copy"
+        done
+        # systemd's own units are made anew: its part of the login can last from one session to the next.
         systemctl --user daemon-reload
-        before=$(running)
-        # By their names: systemd does not go through them again where another desktop has brought them in.
-        all=$(systemctl --user list-dependencies --plain xdg-desktop-autostart.target |
-            awk '$1 ~ /^app-.*@autostart\.service$/ { print $1 }')
-        new=$(without "$all" "$before")
+        theirs=$(running)
+        new=
+        for unit in $(systemctl --user list-dependencies --plain xdg-desktop-autostart.target |
+            awk '$1 ~ /^app-.*@autostart\.service$/ { print $1 }'); do
+            # What another desktop of the same person runs is not started a second time.
+            ! printf '%s\n' "$theirs" | grep -qxF -e "$unit" || continue
+            from=$(systemctl --user show --property=FragmentPath --value "$unit")
+            copy="${unit%@autostart.service}@mgem.service"
+            # A program gets 30 seconds to save what it has, where systemd's unit gives it 5.
+            sed -e '/^PartOf=graphical-session\.target$/d' -e '/^After=graphical-session\.target$/d' \
+                -e 's/^TimeoutStopSec=.*/TimeoutStopSec=30/' "$from" > "$copies/$copy" && new="$new $copy"
+        done
         [ -n "$new" ] || exit 0
-        # Said first, for a session that ends while they start.
-        printf '%s\n' $new > "$ours"
-        # One that fails holds nothing up.
-        systemctl --user start $new
-        # Only those that run: what was passed over may later be started by another desktop.
-        printf '%s\n' $new | grep -xF -e "$(running)" > "$ours"
-        exit 0 ;;
+        systemctl --user daemon-reload
+        # A program that is still ending from the last session is waited for by its own copy alone.
+        exec systemctl --user start --no-block $new ;;
     stop)
-        [ -s "$ours" ] || exit 0
-        # One that does not answer is killed soon, so that the next login is not held up by it.
-        # The job to stop it goes on after timeout. No second one is asked for: it would cancel what
-        # another desktop may be starting by then.
-        timeout 2 systemctl --user stop $(cat "$ours") || systemctl --user kill --signal=KILL $(cat "$ours")
-        rm -f "$ours" ;;
+        # The programs take their time to end, and nobody waits for them.
+        exec systemctl --user stop --no-block 'app-*@mgem.service' ;;
     *) echo "usage: mgem-login-programs start|stop" >&2; exit 2 ;;
 esac

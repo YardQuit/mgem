@@ -244,8 +244,10 @@ Programs that have a `.desktop` file in `~/.config/autostart` or
 `/etc/xdg/autostart` start when you log in, once the menu bar is there for their
 icons. A program that offers "Start at login" puts its file there. systemd
 starts them, and what says that it is for KDE or GNOME alone stays out. When you
-log out, MGEM ends those that it started, and one that does not answer is killed
-after two seconds. Those of another desktop that you are also logged in to stay.
+log out, MGEM ends those that it started. Each gets 30 seconds to save what it
+has, and neither the logout nor the next login waits for that; only a program
+that is still ending is started again when it has. Those of another desktop that
+you are also logged in to stay, and are not started a second time.
 
 The Control Panel, under Programs, "Start at login", lists what starts, with On
 and Off for each and the command that is run. It says so of one that does not
