@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtCore
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Mgem.Files
+import Mgem.Toolkit
+
+/*!
+    The programs that start at login, and switching them. mgem-autostart reads and writes the files of the autostart
+    folders. They are watched, so a program that adds itself is there at once.
+*/
+Scope {
+    id: root
+
+    /*! Whether they are read, and followed while this is true. */
+    property bool whole: false
+    /*!
+        The programs, each with its \c name, the file's, its \c title, its \c command, its \c icon and \c picture, as
+        Icon takes them, and whether it is \c on. Null until they are read.
+    */
+    property var found: null
+    /*! The installed programs that do not start at login yet, in the form of the items of ProgramList. */
+    readonly property var others: {
+        const on = new Set((found ?? []).filter(one => one.on).map(one => one.name));
+        return list.items.filter(item => !on.has(item.value + ".desktop"));
+    }
+    /*! Whether a change is being made. */
+    readonly property bool busy: change.running
+    /*! Why something could not be read or changed, or empty. */
+    property string trouble
+
+    // What the helper said last, before the pictures are put beside it.
+    property var told: null
+
+    /*! Switches the program with this file \a name on or off. */
+    function set(name: string, on: bool) {
+        run([on ? "on" : "off", name]);
+    }
+
+    /*! Has the installed program with this \a id start at login. */
+    function add(id: string) {
+        run(["add", id]);
+    }
+
+    function run(words: var) {
+        if (busy)
+            return;
+        trouble = "";
+        change.exec(command(words));
+    }
+
+    // Through a shell, which says that the program is not there where this is all that would be said.
+    function command(words: var): var {
+        const script = '[ -x "$0" ] || { echo "This needs the package mgem-helpers." >&2; exit 127; }; '
+            + 'exec "$0" "$@"';
+        return ["sh", "-c", script, "/usr/libexec/mgem-autostart", ...words];
+    }
+
+    function read() {
+        if (!whole)
+            return;
+        reader.running = false;
+        reader.running = true;
+    }
+
+    onWholeChanged: read()
+    onToldChanged: {
+        pictures.wanted = [...new Set((told ?? []).map(one => one.icon).filter(icon => icon && !Drawings.has(icon)))];
+        show();
+    }
+
+    function show() {
+        found = told && told.map(one => {
+            const drawn = Drawings.has(one.icon);
+            return Object.assign({}, one, { icon: drawn ? one.icon : "application-x-executable",
+                picture: drawn ? "" : pictures.found.get(one.icon) ?? "" });
+        });
+    }
+
+    ProgramPictures { id: pictures; onFoundChanged: root.show() }
+    ProgramList { id: list; pictured: root.whole }
+
+    Process {
+        id: reader
+        command: root.command(["list"])
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    root.told = JSON.parse(text);
+                } catch (error) {
+                    // It has failed and said why.
+                }
+            }
+        }
+        stderr: StdioCollector { onStreamFinished: if (text.trim() !== "") root.trouble = Listing.shown(text.trim()) }
+    }
+
+    Process {
+        id: change
+        stderr: StdioCollector { onStreamFinished: if (text.trim() !== "") root.trouble = Listing.shown(text.trim()) }
+        onExited: root.read()
+    }
+
+    // The person's folder and those of the computer.
+    readonly property string own: Listing.pathOf(
+        StandardPaths.writableLocation(StandardPaths.GenericConfigLocation).toString())
+    readonly property var folders: [own]
+        .concat((Quickshell.env("XDG_CONFIG_DIRS") || "/etc/xdg").split(":").filter(folder => folder.startsWith("/")))
+        .map(folder => folder + "/autostart")
+
+    Watcher {
+        id: watch
+        watching: ["gio", "monitor", ...root.folders.map(folder => "--dir=" + folder)]
+        running: root.whole
+        onNoticed: soon.restart()
+    }
+
+    // A file is written in more than one step.
+    Timer { id: soon; interval: 100; onTriggered: root.read() }
+}

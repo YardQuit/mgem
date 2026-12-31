@@ -55,6 +55,8 @@ Item {
     SignalSpy { id: stripAsks; target: panel; signalName: "stripScreenRequested" }
     SignalSpy { id: pointerAsks; target: panel; signalName: "pointerRequested" }
     SignalSpy { id: programAsks; target: panel; signalName: "programRequested" }
+    SignalSpy { id: loginAsks; target: panel; signalName: "loginAsked" }
+    SignalSpy { id: addAsks; target: panel; signalName: "loginRequested" }
     SignalSpy { id: toolboxAsks; target: panel; signalName: "toolboxesAsked" }
     SignalSpy { id: toolAsks; target: panel; signalName: "toolAsked" }
     SignalSpy { id: fontAsks; target: panel; signalName: "fontRequested" }
@@ -730,6 +732,42 @@ Item {
             verify(!findChild(panel, "program-web").enabled);
             verify(findChild(panel, "programsTrouble").visible);
             panel.programs = {};
+        }
+
+        function test_start_at_login() {
+            const one = (name, title, on, command) => ({ name: name, title: title, on: on, command: command,
+                icon: "application-x-executable", picture: "" });
+            panel.current = 7;
+            const add = findChild(panel, "addLogin");
+            verify(!add.enabled, "nothing to add to before it is known");
+            panel.logins = { found: [one("vault.desktop", "<b>Vault</b>", true, "vault <img src=x>"),
+                one("kept.desktop", "Kept off", false, "kept")], busy: false, trouble: "" };
+            waitForPolish(panel.Window.window);
+            verify(findChild(panel, "login-vault.desktop-true").checked);
+            verify(findChild(panel, "login-kept.desktop-false").checked);
+            const command = findChild(panel, "command-vault.desktop");
+            compare(command.text, "vault <img src=x>");
+            compare(command.textFormat, Text.PlainText);
+            press("login-vault.desktop-false");
+            compare(Array.from(loginAsks.signalArguments[0]), ["vault.desktop", false]);
+            press("login-kept.desktop-true");
+            compare(Array.from(loginAsks.signalArguments[1]), ["kept.desktop", true]);
+            const off = findChild(panel, "login-vault.desktop-false");
+            off.forceActiveFocus();
+            panel.logins = { found: [one("vault.desktop", "<b>Vault</b>", false, "vault"), panel.logins.found[1]],
+                busy: false, trouble: "" };
+            waitForPolish(panel.Window.window);
+            verify(off.activeFocus && off.checked, "the keyboard stays where it was");
+            press("addLogin");
+            compare(addAsks.count, 1);
+            verify(searched("autostart").some(name => name.includes("Start at login")), searched("autostart"));
+            compare(searched("kept off"), ["Kept off at login: Programs, Start at login"]);
+            panel.stopFinding();
+            panel.logins = { found: [], busy: true, trouble: "It could not be saved." };
+            waitForPolish(panel.Window.window);
+            verify(!add.enabled);
+            verify(findChild(panel, "loginTrouble").visible);
+            panel.logins = {};
         }
 
         function test_terminal_prompt() {

@@ -37,7 +37,8 @@ SmallWindow {
     property string problem: ""
     /*!
         What is being chosen in place of the pages: "font", "layout", "mode", "output", "input", "pointer", "stripScreen",
-        "program", "zone", "region" or "computerRegion" from a list, or the "colour" for the setting \l colouring, or empty.
+        "program", "login", "zone", "region" or "computerRegion" from a list, or the "colour" for the setting
+        \l colouring, or empty.
     */
     property string choosing: ""
     property string colouring: "frameColour"
@@ -60,9 +61,9 @@ SmallWindow {
     readonly property bool choosingDevice: choosing === "output" || choosing === "input"
     readonly property var layouts: Keyboard.known(rules.text())
     /*! Whether the list is a long one that is searched. */
-    readonly property bool searching: ["zone", "region", "computerRegion"].includes(choosing)
+    readonly property bool searching: ["login", "zone", "region", "computerRegion"].includes(choosing)
     /*! What such a list has. */
-    readonly property var searched: choosing === "zone" ? time.zones
+    readonly property var searched: choosing === "login" ? logins.others : choosing === "zone" ? time.zones
         : choosing === "region" ? Regions.forAccount(regions, computerRegion.region)
         : Regions.forComputer(regions)
     /*! The regions there are, as Regions.known returns them. */
@@ -102,6 +103,11 @@ SmallWindow {
         }
         if (choosing === "program") {
             defaults.set(purpose, value);
+            choosing = "";
+            return;
+        }
+        if (choosing === "login") {
+            logins.add(value);
             choosing = "";
             return;
         }
@@ -179,6 +185,7 @@ SmallWindow {
         : choosing === "pointer" ? qsTr("Control Panel/Pointing device/")
         : choosing === "stripScreen" ? qsTr("Control Panel/Screen/")
         : choosing === "program" ? qsTr("Control Panel/Default program/")
+        : choosing === "login" ? qsTr("Control Panel/Start at login/")
         : choosing === "region" ? qsTr("Control Panel/Region/")
         : choosing === "computerRegion" ? qsTr("Control Panel/Region of the computer/")
         : choosing === "zone" ? qsTr("Control Panel/Time zone/")
@@ -253,6 +260,9 @@ SmallWindow {
             win.purpose = purpose;
             win.choose("program");
         }
+        logins: logins
+        onLoginAsked: (name, on) => logins.set(name, on)
+        onLoginRequested: win.choose("login")
         onScreensApplied: text => trial.exec(["quickshell", "ipc", "--path", "/usr/share/mgem/apps/shell.qml",
             "call", "screens", "attempt", text])
         onPicturesRequested: Quickshell.execDetached(["mgem-pictures"])
@@ -356,6 +366,7 @@ SmallWindow {
     DefaultPrograms { id: defaults; whole: panel.programsShown || panel.finding }
     TerminalPrompt { id: terminalPrompt; whole: panel.promptShown || panel.finding; values: panel.values }
     Fingers { id: fingers; whole: win.visible }
+    LoginPrograms { id: logins; whole: panel.loginsShown || panel.finding || win.choosing === "login" }
 
     // Asks mgem-shell, which outlasts this window. Its answer is in the last line.
     Process {

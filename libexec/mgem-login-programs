@@ -1,0 +1,33 @@
+#!/usr/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Starts and ends the programs that start at login, those of the autostart folders. systemd makes a
+# unit of each and judges which are for this desktop. mgem-login-programs.service runs this:
+#
+#   mgem-login-programs start|stop
+[ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
+# What ran before this session started anything. Another desktop of the same person shares the units.
+before="${XDG_RUNTIME_DIR:?}/mgem-login-programs.before"
+running() {
+    systemctl --user list-units --plain --no-legend --full --state=active,activating,reloading \
+        'app-*@autostart.service' | awk '{ print $1 }'
+}
+
+case "${1:-}" in
+    start)
+        # For programs with an icon in the menu bar. Without the bar's place for those they start all the same.
+        gdbus wait --session --timeout=10 org.kde.StatusNotifierWatcher
+        # The units are made anew: systemd's part of the login can last from one session to the next.
+        systemctl --user daemon-reload
+        running > "$before"
+        # A program that hangs or fails holds nothing up.
+        exec systemctl --user start --no-block mgem-login-programs.target ;;
+    stop)
+        [ -e "$before" ] || exit 0
+        # The names have no spaces, and their backslashes stay.
+        ours=$(running | grep -vxF -f "$before")
+        # shellcheck disable=SC2086
+        [ -z "$ours" ] || systemctl --user stop $ours
+        rm -f "$before" ;;
+    *) echo "usage: mgem-login-programs start|stop" >&2; exit 2 ;;
+esac

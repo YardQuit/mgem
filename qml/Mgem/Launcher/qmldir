@@ -1,6 +1,7 @@
 module Mgem.Launcher
 DefaultPrograms 1.0 DefaultPrograms.qml
 Launcher 1.0 Launcher.qml
+LoginPrograms 1.0 LoginPrograms.qml
 OpenWith 1.0 OpenWith.qml
 ProgramList 1.0 ProgramList.qml
 ProgramRules 1.0 ProgramRules.js

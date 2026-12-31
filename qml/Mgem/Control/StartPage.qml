@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
+import QtQuick
+import Mgem.Toolkit
+
+/*! The programs that start at login. They are not among the settings: a switch is made at once and stays. */
+Page {
+    id: page
+
+    /*! The programs, in the form of the properties of LoginPrograms. */
+    property var logins: ({})
+
+    /*! A program is to be switched on or off. */
+    signal loginAsked(name: string, on: bool)
+    /*! A program to add is to be chosen from the list. */
+    signal addRequested
+
+    title: qsTr("Start at login")
+    words: qsTr("autostart startup programs run automatically background")
+
+    // By their places, so that a line stays, with the keyboard on it, when its program is switched.
+    Repeater {
+        model: page.logins.found?.length ?? 0
+
+        SettingChoice {
+            id: line
+
+            required property int index
+            readonly property var modelData: page.logins.found?.[index]
+                ?? ({ name: "", title: "", command: "", icon: "", picture: "", on: false })
+
+            page: page
+            setting: "login-" + modelData.name
+            label: modelData.title
+            fullName: qsTr("%1 at login").arg(modelData.title)
+            words: qsTr("start autostart")
+            chosen: modelData.on
+            ask: on => page.loginAsked(line.modelData.name, on)
+
+            height: run.y + run.height + 2
+
+            // Below the buttons and not beside them: what is run.
+            Item {
+                id: run
+                parent: line
+                x: line.page.labelWidth
+                y: line.page.lineHeight + 2
+                width: line.width - x
+                height: Math.max(picture.height, command.height)
+
+                Icon {
+                    id: picture
+                    y: line.page.pixels.snap((parent.height - height) / 2)
+                    size: 16
+                    name: line.modelData.icon
+                    picture: line.modelData.picture
+                    ratio: line.page.pixels.ratio
+                }
+
+                Label {
+                    id: command
+                    objectName: "command-" + line.modelData.name
+                    x: picture.width + 6
+                    width: parent.width - x
+                    text: line.modelData.command
+                    elide: Text.ElideRight
+                    color: Theme.dim
+                }
+            }
+        }
+    }
+
+    Label {
+        width: page.width
+        visible: (page.logins.found?.length ?? -1) === 0
+        text: qsTr("No program starts at login.")
+    }
+
+    Button {
+        objectName: "addLogin"
+        text: qsTr("Add a program...")
+        enabled: !!page.logins.found && !page.logins.busy
+        pixels: page.pixels
+        onClicked: page.addRequested()
+    }
+
+    Label {
+        objectName: "loginTrouble"
+        width: page.width
+        visible: text !== ""
+        text: page.logins.trouble ?? ""
+        color: Theme.error
+        wrapMode: Text.Wrap
+    }
+
+    Label {
+        width: page.width
+        text: qsTr("A switch holds at once, and Cancel does not take it back. It counts from the next login.")
+        wrapMode: Text.Wrap
+    }
+}

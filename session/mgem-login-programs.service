@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The programs that start at login. hyprland/mgem.lua starts this when the session is there, and
+# it ends with mgem-session.target.
+[Unit]
+Description=Programs that start at login
+PartOf=mgem-session.target
+After=mgem-session.target
+# Left out of a safe start, which bin/mgem-session tells systemd of.
+ConditionEnvironment=!MGEM_SHELL_PLAIN=1
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/mgem-login-programs start
+ExecStop=/usr/libexec/mgem-login-programs stop

@@ -292,8 +292,10 @@ end)
 
 hl.on("hyprland.start", function()
     hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP "
-        .. "XDG_SESSION_DESKTOP HYPRLAND_INSTANCE_SIGNATURE QT_QPA_PLATFORMTHEME PINENTRY_BINARY "
-        .. "&& systemctl --user start mgem-session.target")
+        .. "XDG_SESSION_DESKTOP XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE QT_QPA_PLATFORMTHEME PINENTRY_BINARY "
+        .. "&& systemctl --user start mgem-session.target "
+        -- The programs that start at login.
+        .. "&& systemctl --user start --no-block mgem-login-programs.service")
     hl.exec_cmd("mgem-shell")
 end)
 

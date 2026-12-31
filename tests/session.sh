@@ -105,8 +105,8 @@ check "services end before a session and after it" "$(tail -n 2 "$WORK/stopped")
     "--user stop mgem-session.target mgem-portal.service, not ended
 --user stop --no-block mgem-session.target mgem-portal.service, ended"
 
-screen="WAYLAND_DISPLAY DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP QT_QPA_PLATFORMTHEME"
-screen="$screen PINENTRY_BINARY PAM_KWALLET5_LOGIN"
+screen="WAYLAND_DISPLAY DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE"
+screen="$screen QT_QPA_PLATFORMTHEME PINENTRY_BINARY PAM_KWALLET5_LOGIN MGEM_SHELL_PLAIN"
 check "another desktop finds nothing of the screen" "$(tail -n 2 "$WORK/gone" 2>/dev/null)" "$screen, not ended
 $screen, ended"
 
@@ -127,6 +127,9 @@ check "after a session that was cut off" "$(chosen)" "$before"
 
 region() { cat "$WORK/region"; }
 told() { cat "$WORK/told" 2>/dev/null; }
+MGEM_SHELL_PLAIN=1 "$SESSION"
+check "a safe start is told to systemd" "$(told)" "systemd set-environment MGEM_SHELL_PLAIN=1"
+rm "$WORK/told"
 export LANG=C.UTF-8
 unset LC_ALL LC_TIME LC_NUMERIC LC_MONETARY LC_MEASUREMENT LC_PAPER
 "$SESSION"

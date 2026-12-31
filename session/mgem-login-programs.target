@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Brings in systemd's target for the autostart folders, which cannot be started by itself. It is
+# stopped with the session, so that the next one brings it in again.
+[Unit]
+Description=Programs that start at login in MGEM
+PartOf=mgem-session.target
+Wants=xdg-desktop-autostart.target

@@ -25,8 +25,8 @@ Requires:       iproute
 Requires:       kitty
 Requires:       libseccomp
 # Asks for the passwords that polkit wants; without it all that needs an administrator is refused.
-# It also pairs with Bluetooth devices, takes the notices of programs and draws the prompt in
-# terminals. Of the same commit.
+# It also pairs with Bluetooth devices, takes the notices of programs, lists what starts at login
+# and draws the prompt in terminals. Of the same commit.
 Requires:       mgem-helpers >= 0.1%{?snapshot}
 # A Hyprland in a folder of its own, beside any other. bin/mgem-session names the folder.
 Requires:       mgem-hyprland >= 0.57
@@ -111,13 +111,13 @@ cp -r qml/Mgem %{buildroot}%{_datadir}/mgem/qml/
 install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/hypr hyprland/*.lua
 install -Dpm 0644 -t %{buildroot}%{_sysconfdir}/pam.d packaging/pam/*
 install -Dpm 0644 -t %{buildroot}%{_datadir}/polkit-1/actions packaging/polkit/*.policy
-install -Dpm 0755 -t %{buildroot}%{_libexecdir} libexec/mgem-service
+install -Dpm 0755 -t %{buildroot}%{_libexecdir} libexec/mgem-service libexec/mgem-login-programs
 install -Dpm 0644 -t %{buildroot}%{_datadir}/applications applications/*.desktop applications/mgem-mimeapps.list
 install -Dpm 0644 -t %{buildroot}%{_datadir}/icons/hicolor/scalable/apps applications/icons/*.svg
 install -Dpm 0644 session/mgem.desktop %{buildroot}%{_datadir}/wayland-sessions/mgem.desktop
 install -Dpm 0644 session/mgem-portals.conf %{buildroot}%{_datadir}/xdg-desktop-portal/mgem-portals.conf
 install -Dpm 0644 -t %{buildroot}%{_datadir}/xdg-terminal-exec session/mgem-xdg-terminals.list
-install -Dpm 0644 -t %{buildroot}%{_prefix}/lib/systemd/user session/mgem-session.target
+install -Dpm 0644 -t %{buildroot}%{_prefix}/lib/systemd/user session/mgem-session.target session/mgem-login-programs.*
 install -Dpm 0755 -t %{buildroot}%{_bindir} bin/mgem bin/mgem-*
 install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/apps apps/*.qml
 install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/themes themes/*.json
@@ -153,6 +153,7 @@ printf '%%s\n' '# Written by packaging/mgem.spec.' 'version=%{release_version}' 
 %{_bindir}/mgem-vpn
 %config(noreplace) %{_sysconfdir}/pam.d/mgem-lock
 %config(noreplace) %{_sysconfdir}/pam.d/mgem-lock-finger
+%{_libexecdir}/mgem-login-programs
 %{_libexecdir}/mgem-service
 %{_datadir}/polkit-1/actions/org.mgem.service.policy
 %{_datadir}/applications/mgem-*.desktop
@@ -163,3 +164,5 @@ printf '%%s\n' '# Written by packaging/mgem.spec.' 'version=%{release_version}' 
 %{_datadir}/xdg-desktop-portal/mgem-portals.conf
 %{_datadir}/xdg-terminal-exec/mgem-xdg-terminals.list
 %{_prefix}/lib/systemd/user/mgem-session.target
+%{_prefix}/lib/systemd/user/mgem-login-programs.service
+%{_prefix}/lib/systemd/user/mgem-login-programs.target

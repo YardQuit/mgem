@@ -1,0 +1,276 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The programs that start at login, one part at a time:
+#
+#   system   with a real systemd and logind: those that mgem-autostart lists as on start, once the menu
+#            bar takes icons, end with the session, start anew at the next login and leave those of another
+#            desktop alone. Hyprland and the menu bar are stand-ins. "dev network /mgem/tests/autostart.sh system"
+#   page     in an MGEM session: the Control Panel's page shows them, switches them off and on, follows a
+#            program that adds itself and adds an installed one. "dev session x.png '/mgem/tests/autostart.sh page'"
+#
+# Both need the helpers first: "go/run helpers/build.sh dist/helpers". It runs only in a container that is
+# thrown away.
+set -uo pipefail
+[ -e /run/.containerenv ] || { echo "This changes what starts at login, so it runs only in the container." >&2; exit 2; }
+failed=0
+check() {
+    if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi
+}
+
+system_part() {
+[ "$(id -u)" = 0 ] || { echo "This part runs as the root of a container." >&2; exit 2; }
+OWN=/usr/lib64/mgem/hyprland/bin
+HELPER=/mgem/dist/helpers/mgem-autostart
+[ -x "$HELPER" ] || { echo "Build the helpers first: go/run helpers/build.sh dist/helpers" >&2; exit 2; }
+id="$(id -u dev)"
+as_dev() {
+    runuser -u dev -- env HOME=/home/dev XDG_RUNTIME_DIR="/run/user/$id" XDG_CURRENT_DESKTOP=MGEM:Hyprland "$@"
+}
+user() { as_dev systemctl --user "$@"; }
+autostart() { as_dev "$HELPER" "$@"; }
+
+cp /mgem/libexec/mgem-login-programs /usr/libexec/
+cp /mgem/session/mgem-session.target /mgem/session/mgem-login-programs.* /etc/systemd/user/
+# MGEM's portal, which bin/mgem-session stops in one command with the target.
+printf '%s\n' '[Service]' 'ExecStart=/usr/bin/sleep infinity' > /etc/systemd/user/mgem-portal.service
+mkdir -p "$OWN" /etc/xdg/autostart /usr/share/applications
+install -d -o dev -g dev /home/dev/.config /home/dev/.config/autostart
+: > /tmp/started
+chmod 666 /tmp/started
+
+# A program says that it has started, and whether the menu bar was there, and stays.
+cat > /usr/local/bin/stays <<'END'
+#!/usr/bin/sh
+echo "$1 $([ -e /tmp/bar ] && echo with-bar || echo early)" >> /tmp/started
+[ "$1" != hangs ] || trap '' TERM HUP INT
+while :; do sleep 100; done
+END
+# The menu bar: it takes the name of the place for icons two seconds after the session has begun.
+cat > /usr/local/bin/bar <<'END'
+#!/usr/bin/python3
+import time
+from gi.repository import Gio, GLib
+time.sleep(2)
+open("/tmp/bar", "w").close()
+Gio.bus_own_name(Gio.BusType.SESSION, "org.kde.StatusNotifierWatcher", 0, None, None, None)
+GLib.MainLoop().run()
+END
+# What hyprland/mgem.lua does when Hyprland is there, taken from it.
+python3 - <<'END' > /usr/local/bin/hyprland-is-there
+import re
+lua = open("/mgem/hyprland/mgem.lua").read()
+told = lua[lua.index('hl.on("hyprland.start", function()\n    hl.exec_cmd("dbus'):]
+print("".join(re.findall(r'"([^"]*)"', told[:told.index('")\n') + 1])[1:]))
+END
+# Where the image lacks it: what dbus-update-activation-environment --systemd does for systemd.
+command -v dbus-update-activation-environment > /dev/null ||
+    printf '#!/usr/bin/sh\nshift\nexec systemctl --user import-environment "$@" 2> /dev/null\n' \
+        > /usr/local/bin/dbus-update-activation-environment
+cat > "$OWN/start-hyprland" <<'END'
+#!/usr/bin/sh
+export XDG_CURRENT_DESKTOP=MGEM:Hyprland
+sh /usr/local/bin/hyprland-is-there
+rm -f /tmp/bar
+[ -e /tmp/no-bar ] || systemd-run --user --quiet --collect --unit=bar /usr/local/bin/bar
+touch /tmp/runs
+while [ -e /tmp/runs ]; do sleep 0.1; done
+systemctl --user stop bar 2>/dev/null
+END
+[ -e /usr/bin/gsettings ] || printf '#!/usr/bin/sh\n' > /usr/bin/gsettings
+chmod +x "$OWN/start-hyprland" /usr/bin/gsettings /usr/local/bin/stays /usr/local/bin/bar
+chmod +x /usr/local/bin/dbus-update-activation-environment 2> /dev/null
+
+entry() { # folder, name, more lines
+    printf '%s\n' '[Desktop Entry]' Type=Application "Name=$2" "${@:3}" > "$1/$2.desktop"
+}
+everyones() { entry /etc/xdg/autostart "$1" "Exec=/usr/local/bin/stays \"$1\"" "${@:2}"; }
+everyones plain
+everyones "with space"
+everyones hangs
+everyones not-here "NotShowIn=MGEM;"
+everyones not-kde "NotShowIn=KDE;GNOME;"
+everyones for-hyprland "OnlyShowIn=GNOME;Hyprland;"
+everyones for-kde "OnlyShowIn=KDE;"
+everyones for-gnome "OnlyShowIn=GNOME;Unity;"
+everyones skipped X-systemd-skip=true
+everyones phase X-GNOME-Autostart-Phase=Initialization
+everyones kept-off Hidden=true
+everyones switched-off
+everyones missing-try TryExec=no-such-program
+everyones link-type
+sed -i s/Type=Application/Type=Link/ /etc/xdg/autostart/link-type.desktop
+entry /etc/xdg/autostart crashes Exec=/usr/bin/false
+entry /etc/xdg/autostart no-program Exec=no-such-program
+entry /usr/share/applications added "Exec=/usr/local/bin/stays added %U"
+
+# The person's systemd then lasts from one session to the next, as it can.
+systemctl start systemd-logind "user@$id"
+loginctl enable-linger dev
+autostart off switched-off.desktop || echo "FAIL off"
+autostart add added || echo "FAIL add"
+
+login() { # name, command
+    systemd-run --quiet --collect --unit="$1" --uid=dev --property=PAMName=login --property=KillMode=mixed \
+        --setenv=XDG_SESSION_TYPE=wayland --setenv=HOME=/home/dev "${@:2}"
+}
+start() {
+    rm -f /tmp/runs
+    login mgem /mgem/bin/mgem-session
+    for _ in $(seq 100); do [ -e /tmp/runs ] && return; sleep 0.1; done
+    echo "FAIL the session does not start"; journalctl -u mgem --no-pager | tail; exit 1
+}
+over() { for _ in $(seq 120); do systemctl -q is-active mgem || break; sleep 0.1; done; }
+stop() { rm -f /tmp/runs; over; }
+# The autostart programs that run, by name.
+running() {
+    user list-units --plain --no-legend --full --state=active 'app-*@autostart.service' |
+        awk '{ print $1 }' | sed 's/^app-//; s/@autostart\.service$//; s/\\x2d/-/g; s/\\x20/ /g' |
+        LC_ALL=C sort | paste -sd , -
+}
+# Waits until just these run, and prints which do.
+become() { # names, tries
+    for _ in $(seq "${2:-100}"); do [ "$(running)" = "$1" ] && break; sleep 0.1; done
+    sleep 0.3; running
+}
+started() { LC_ALL=C sort /tmp/started | paste -sd , -; }
+listed() {
+    autostart list | python3 -c 'import json, sys
+print(",".join(sorted(one["name"].removesuffix(".desktop") for one in json.load(sys.stdin) if one["on"])))'
+}
+
+stays="added,for-hyprland,hangs,not-kde,phase,plain,with space"
+start
+check "the session does not wait for them" "$(user is-active mgem-session.target) $(wc -l < /tmp/started)" "active 0"
+check "what is for this desktop runs" "$(become "$stays")" "$stays"
+check "and was started when the menu bar took icons" "$(started)" \
+    "added with-bar,for-hyprland with-bar,hangs with-bar,not-kde with-bar,phase with-bar,plain with-bar,with space with-bar"
+# The one that fails is on too, and has ended.
+check "mgem-autostart lists just what systemd starts" "$(listed)" \
+    "added,crashes,for-hyprland,hangs,not-kde,phase,plain,with space"
+check "the one that failed holds nothing up" \
+    "$(user show -P Result 'app-crashes@autostart.service') $(user is-active mgem-login-programs.service)" "exit-code active"
+stop
+# The one that does not answer is killed after some seconds.
+left() { for _ in $(seq 80); do pgrep -f 'usr/local/bin/[s]tays' > /dev/null || break; sleep 0.1; done; pgrep -fc 'usr/local/bin/[s]tays'; }
+check "all of them end with the session, also the one that does not answer" "$(become "") $(left)" " 0"
+check "and systemd's target with them" "$(user is-active xdg-desktop-autostart.target)" inactive
+
+# One that a program adds by itself, between two logins.
+entry /home/dev/.config/autostart by-itself "Exec=/usr/local/bin/stays by-itself"
+autostart off plain.desktop || echo "FAIL off"
+autostart on switched-off.desktop || echo "FAIL on"
+stays="added,by-itself,for-hyprland,hangs,not-kde,phase,switched-off,with space"
+: > /tmp/started
+start
+check "the next login starts them anew, with what was changed" "$(become "$stays")" "$stays"
+stop
+autostart on plain.desktop || echo "FAIL on"
+
+stays="added,by-itself,for-hyprland,hangs,not-kde,phase,plain,switched-off,with space"
+start
+become "$stays" > /dev/null
+first="$(user show -P MainPID 'app-plain@autostart.service')"
+systemctl kill --signal=KILL mgem
+over
+start
+check "after a session that was cut off too" "$(become "$stays")" "$stays"
+now="$(user show -P MainPID 'app-plain@autostart.service')"
+check "as new processes" "$([ "$now" != "$first" ] && [ "$now" != 0 ] && echo new)" new
+stop
+become "" > /dev/null
+
+# Another desktop of the same person, with a screen and a program of its own that runs.
+printf '%s\n' '[Unit]' PartOf=graphical-session.target '[Service]' 'ExecStart=/usr/bin/sleep infinity' \
+    > '/etc/systemd/user/app-theirs@autostart.service'
+# Its part of systemd holds graphical-session.target, as that of KDE or GNOME does.
+printf '%s\n' '[Unit]' BindsTo=graphical-session.target Wants=app-theirs@autostart.service > /etc/systemd/user/other.target
+login other /usr/bin/sleep infinity
+user daemon-reload
+user start other.target
+start
+both="added,by-itself,for-hyprland,hangs,not-kde,phase,plain,switched-off,theirs,with space"
+check "beside another desktop ours start too" "$(become "$both")" "$both"
+stop
+check "and end alone, while its own go on" "$(become theirs) $(user is-active graphical-session.target)" "theirs active"
+systemctl stop other
+user stop other.target 'app-theirs@autostart.service'
+
+touch /tmp/no-bar
+: > /tmp/started
+start
+check "without a menu bar they are waited for a while" "$(sleep 5; running)" ""
+check "and then start all the same" "$(become "$stays" 150)" "$stays"
+stop
+become "" > /dev/null
+: > /tmp/started
+start
+sleep 1
+stop
+sleep 11
+check "a session that ends before they have started leaves none" \
+    "$(user show-environment > /dev/null && echo up) $(running) $(wc -l < /tmp/started)" "up  0"
+rm /tmp/no-bar
+
+: > /tmp/started
+rm -f /tmp/runs
+login mgem --setenv=MGEM_SHELL_PLAIN=1 /mgem/bin/mgem-session
+for _ in $(seq 100); do [ -e /tmp/runs ] && break; sleep 0.1; done
+sleep 5
+check "a safe start leaves them out" "$(user is-active mgem-session.target) $(running) $(wc -l < /tmp/started)" "active  0"
+stop
+start
+check "and the next one does not" "$(become "$stays")" "$stays"
+stop
+}
+
+# What the page is to show, of a program's own and of the computer's.
+page_part() {
+own=~/.config/autostart
+export XDG_CURRENT_DESKTOP=MGEM:Hyprland XDG_CONFIG_DIRS=~/computer
+mkdir -p "$own" ~/computer/autostart ~/.local/share/applications
+entry() { # file, name, command, more lines
+    printf '%s\n' '[Desktop Entry]' Type=Application "Name=$2" "Exec=$3" "${@:4}" > "$1"
+}
+entry "$own/vault.desktop" Vault "sh -c 'sleep 100' --silent" Icon=dialog-password
+entry ~/computer/autostart/agent.desktop "Location agent" "/usr/bin/sleep 100"
+entry ~/computer/autostart/hostile.desktop $'<b>Bold</b> \xe2\x80\xaegnp.exe' "sh -c '<img src=/etc/passwd>'" Icon=/etc/shadow
+entry ~/computer/autostart/elsewhere.desktop "Not here" sleep OnlyShowIn=KDE\;
+entry ~/.local/share/applications/aardvark.desktop "Aardvark chat" "/usr/bin/sleep 100" Icon=internet-chat
+picture() { grim "/mgem/.project/tools/check/tmp-autostart-$1.png" 2> /dev/null; }
+hidden() { grep -c '^Hidden=true' "$1" 2> /dev/null; }
+wait_for() { for _ in $(seq 50); do eval "$1" && return; sleep 0.1; done; }
+mgem-control > /tmp/control.log 2>&1 &
+sleep 2.5
+type "start at login"; type -k Return; sleep 1
+picture page
+# The first line, by its name, is that of the program with the hostile name.
+type -k Tab -k space; wait_for '[ -n "$(ls "$own"/hostile.desktop 2> /dev/null)" ]'
+check "Off writes a file of one's own" "$(hidden "$own/hostile.desktop")" 1
+check "and leaves the computer's as it was" "$(hidden ~/computer/autostart/hostile.desktop)" 0
+picture off
+type -M shift -k Tab -m shift -k space; wait_for '[ ! -e "$own/hostile.desktop" ]'
+check "On takes that back" "$(ls "$own")" vault.desktop
+entry "$own/mail.desktop" "Mail notifier" sleep
+sleep 1.5
+picture added
+# Found by its name on the page, so it is listed; then switched off from there.
+type -M ctrl f -m ctrl; type "mail notifier at login"; type -k Return; sleep 0.5
+type -k Tab -k space; wait_for '[ "$(hidden "$own/mail.desktop")" = 1 ]'
+check "a program that adds itself is there at once" "$(hidden "$own/mail.desktop")" 1
+type -M ctrl f -m ctrl; type "vault at login"; type -k Return; sleep 0.5
+type -k Tab -k Tab -k space; sleep 1
+picture choose
+type "aardvark"; sleep 0.5; type -k Return; wait_for '[ -e "$own/aardvark.desktop" ]'
+check "an installed program is added" "$(grep -c '^Exec=/usr/bin/sleep 100$' "$own/aardvark.desktop" 2> /dev/null)" 1
+sleep 1
+picture with-it
+check "the page has no complaints" "$(grep -ciE 'typeerror|referenceerror|binding loop|is not a type|unavailable' /tmp/control.log)" 0
+}
+
+case "${1:-}" in
+    system) system_part ;;
+    page) page_part ;;
+    *) echo "usage: autostart.sh system|page" >&2; exit 2 ;;
+esac
+exit "$failed"
