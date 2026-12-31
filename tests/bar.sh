@@ -227,7 +227,7 @@ choices() {
     check "logging out asks first" "$(titles)" "Home/ Log out"
     grim /tmp/logout.png
     type -k Return; sleep 1.5
-    check "and then ends the session" "$(hyprctl activeworkspace 2>&1 | grep -c '^workspace ID')" 0
+    check "and then ends the session" "$(hyprctl activeworkspace 2>&1 | grep -c '^workspace ')" 0
 }
 
 low() {
