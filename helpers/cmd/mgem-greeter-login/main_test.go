@@ -1,0 +1,328 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package main
+
+import (
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+const step = 200 * time.Millisecond
+
+// served is a made-up greetd. It answers each request by turn and keeps what it was asked.
+type served struct {
+	path  string
+	asked chan map[string]any
+}
+
+// serve has greetd answer with these lines. After "hang up" it closes the connection.
+func serve(t *testing.T, answers ...string) served {
+	s := served{filepath.Join(t.TempDir(), "greetd"), make(chan map[string]any, 100)}
+	listener, err := net.Listen("unix", s.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	go func() {
+		for {
+			link, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			for {
+				var size [4]byte
+				if _, err := io.ReadFull(link, size[:]); err != nil {
+					break
+				}
+				data := make([]byte, binary.NativeEndian.Uint32(size[:]))
+				io.ReadFull(link, data)
+				var request map[string]any
+				if err := json.Unmarshal(data, &request); err != nil {
+					request = map[string]any{"wrong": string(data)}
+				}
+				s.asked <- request
+				answer := `{"type":"error","error_type":"error","description":"nothing under way"}`
+				if len(answers) > 0 {
+					answer, answers = answers[0], answers[1:]
+				}
+				if answer == "hang up" {
+					break
+				}
+				link.Write(append(binary.NativeEndian.AppendUint32(nil, uint32(len(answer))), answer...))
+			}
+			link.Close()
+		}
+	}()
+	return s
+}
+
+func (s served) login(name, password string) error {
+	g := greetd{s.path, make([]byte, maxMessage), step}
+	return g.login([]byte(name), []byte(password), session{id: "mgem", command: []string{"'mgem-session'"}, desktops: "MGEM:Hyprland"})
+}
+
+const (
+	success = `{"type":"success"}`
+	asks    = `{"type":"auth_message","auth_message_type":"secret","auth_message":"Password:"}`
+	shows   = `{"type":"auth_message","auth_message_type":"visible","auth_message":"Code:"}`
+	says    = `{"type":"auth_message","auth_message_type":"info","auth_message":"The account is locked"}`
+	refuses = `{"type":"error","error_type":"auth_error","description":"AUTH_ERR"}`
+	breaks  = `{"type":"error","error_type":"error","description":"no such user anna"}`
+)
+
+func TestLogin(t *testing.T) {
+	s := serve(t, says, asks, success, success)
+	if err := s.login("anna", "a\"b\\c\n\x01å😀"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []map[string]any{
+		{"type": "create_session", "username": "anna"},
+		{"type": "post_auth_message_response"},
+		{"type": "post_auth_message_response", "response": "a\"b\\c\n\x01å😀"},
+		{"type": "start_session", "cmd": []any{"'mgem-session'"},
+			"env": []any{"XDG_SESSION_TYPE=wayland", "XDG_SESSION_DESKTOP=mgem", "DESKTOP_SESSION=mgem", "XDG_CURRENT_DESKTOP=MGEM:Hyprland"}},
+	} {
+		if got := <-s.asked; !reflect.DeepEqual(got, want) {
+			t.Errorf("%v, not %v", got, want)
+		}
+	}
+}
+
+// Every way to be refused looks the same and takes the same time, and leaves nothing under way.
+func TestRefusals(t *testing.T) {
+	for name, answers := range map[string][]string{
+		"a wrong password": {asks, refuses}, "no such account": {breaks}, "locked": {says, refuses}, "expired": {asks, breaks},
+		"more questions": {asks, asks}, "a code": {shows}, "no question at all": {success}, "only words": slices.Repeat([]string{says}, 30),
+		"hangs up": {"hang up"}, "hangs up later": {asks, "hang up"}, "nonsense": {"[]"}, "not JSON": {asks, "{"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, begun := serve(t, answers...), time.Now()
+			if err := s.login("anna", "x"); err != errRefused {
+				t.Error(err)
+			}
+			if took := time.Since(begun); took < step || took > step+step/2 {
+				t.Error("it took", took)
+			}
+			var last map[string]any
+			for len(s.asked) > 0 {
+				if last = <-s.asked; last["type"] == "start_session" {
+					t.Error("a session was started")
+				}
+			}
+			if last["type"] != "cancel_session" && !strings.HasPrefix(name, "hangs up") {
+				t.Error("it ended with", last)
+			}
+		})
+	}
+	s := serve(t, asks)
+	if err := s.login("anna", strings.Repeat("x", maxAnswer+1)); err != errRefused {
+		t.Error("a password that is too long:", err)
+	}
+	s = serve(t, asks, success, success)
+	if err := s.login("anna", strings.Repeat("\x01", maxAnswer)); err != nil {
+		t.Error("the longest:", err)
+	}
+}
+
+// One that takes longer is told at the next multiple.
+func TestSlowRefusal(t *testing.T) {
+	s := serve(t)
+	slow, _ := net.Listen("unix", s.path+"-slow")
+	defer slow.Close()
+	go func() {
+		link, _ := slow.Accept()
+		time.Sleep(step + step/4)
+		link.Close()
+	}()
+	s.path += "-slow"
+	begun := time.Now()
+	if err := s.login("anna", "x"); err != errRefused {
+		t.Error(err)
+	}
+	if took := time.Since(begun); took < 2*step || took > 2*step+step/2 {
+		t.Error("it took", took)
+	}
+}
+
+func TestOtherTroubles(t *testing.T) {
+	s := serve(t, asks, success, breaks)
+	if err := s.login("anna", "x"); err != errNoSession {
+		t.Error(err)
+	}
+	s.path += "-not"
+	if err := s.login("anna", "x"); err == nil || errors.Is(err, errRefused) {
+		t.Error(err)
+	}
+}
+
+func TestPeople(t *testing.T) {
+	known := strings.Join([]string{
+		"root:x:0:0:Super User:/root:/bin/bash", "daemon:x:2:2:Daemon:/:/usr/sbin/nologin",
+		"erik2:x:1003:1003:Erik Lindqvist:/home/erik2:/bin/bash", "anna:x:1000:1000:Anna Lindqvist,Room 5,,:/home/anna:/bin/bash",
+		"erik:x:1001:1001:Erik Lindqvist:/home/erik:/bin/zsh", "tricky:x:1002:1002:Erik Lindqvist (2):/home/t:",
+		"nameless:x:1004:1004::/home/n:/bin/bash", "Bare:x:1005:1005:bare:/home/b:/bin/bash", "off:x:1006:1006:Off:/home/o:/bin/false",
+		"turn:x:1007:1007:Eve \u202etxt\x1b[31m<b>:/home/turn:/bin/bash", "high:x:60001:60001:High:/home/high:/bin/bash", "nobody:x:65534:65534:Nobody:/:/bin/bash",
+		"short:x:1008", "", "blank:x:1009:1009:\u200b \u3164:/home/blank:/bin/bash",
+	}, "\n")
+	got, err := accounts{known: known, limits: "# UID_MIN 5\nUID_MIN\t\t 1000\nUID_MAX 60000\n"}.people()
+	want := []account{{1000, "anna", "Anna Lindqvist"}, {1001, "erik", "Erik Lindqvist"}, {1002, "tricky", "Erik Lindqvist (2)"},
+		{1003, "erik2", "Erik Lindqvist (3)"}, {1007, "turn", "Eve txt[31m<b>"}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("%q, %v", got, err)
+	}
+	if got, _ := (accounts{known: known, limits: "UID_MIN 1003\nUID_MAX 1003\n"}).people(); len(got) != 1 {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestSessions(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	put := func(folder, name string, lines ...string) {
+		text := "[Desktop Entry]\n" + strings.Join(lines, "\n") + "\n"
+		if err := os.WriteFile(filepath.Join(folder, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(second, "mgem.desktop", "Name=MGEM", "Exec=mgem-session", "DesktopNames=MGEM;Hyprland;")
+	put(second, "plasma.desktop", "Name=Plasma", `Exec=/usr/bin/start "a b\"c" %U 100%% it's $(id)`, "TryExec=sh", "DesktopNames=KDE;x$(id)")
+	put(first, "gone.desktop", "Hidden=true")
+	put(second, "gone.desktop", "Name=Gone", "Exec=gone")
+	put(second, "hidden.desktop", "Name=Hidden", "Exec=x", "NoDisplay=true")
+	put(second, "missing.desktop", "Name=Missing", "Exec=x", "TryExec=/no/such")
+	put(second, "empty.desktop", "Name=Empty")
+	put(second, "odd name.desktop", "Name=Odd", "Exec=x")
+	put(second, "one.desktop", "Name=Same", "Exec=x")
+	put(second, "two.desktop", "Name=Same", "Exec=x")
+	os.Symlink("/dev/zero", filepath.Join(second, "zero.desktop"))
+	got := sessions([]string{first, second, "/no/such"})
+	want := []session{
+		{"mgem", "MGEM", []string{"'mgem-session'"}, "MGEM:Hyprland"},
+		{"plasma", "Plasma", []string{"'/usr/bin/start'", `'a b"c'`, "'100%'", `'it'\''s'`, "'$(id)'"}, ""},
+		{"one", "Same (one)", []string{"'x'"}, ""}, {"two", "Same (two)", []string{"'x'"}, ""},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%q", got)
+	}
+	for before, want := range map[string]string{"plasma": "plasma", "gone": "mgem", "": "mgem"} {
+		if got := firstSession(got, before); got != want {
+			t.Errorf("after %q: %q", before, got)
+		}
+	}
+	if got := firstSession(got[1:], ""); got != "plasma" {
+		t.Error(got)
+	}
+	for _, line := range []string{"", "  ", `"open`, `a "b\n"`, "a %", "%U", "a\nb"} {
+		if got, err := words(line); err == nil {
+			t.Errorf("%q: %q", line, got)
+		}
+	}
+}
+
+// The shell makes the same words of a command as the file has.
+func FuzzWords(f *testing.F) {
+	f.Add(`sh "a b" 'c' $HOME * ; id`)
+	f.Fuzz(func(t *testing.T, line string) {
+		found, err := words(line)
+		if err != nil {
+			return
+		}
+		said, err := exec.Command("sh", "-c", `printf '%s\0' `+strings.Join(found, " ")).Output()
+		if got := strings.Count(string(said), "\x00"); err != nil || got != len(found) {
+			t.Fatalf("%q: %q, %v", found, said, err)
+		}
+	})
+}
+
+// testDesk is a desk that writes to the channel, with greetd answering so.
+func testDesk(t *testing.T, answers ...string) (*desk, chan state, served) {
+	s, shown := serve(t, answers...), make(chan state, 20)
+	in, out := io.Pipe()
+	go func() {
+		for reader := json.NewDecoder(in); ; {
+			var one state
+			if reader.Decode(&one) != nil {
+				return
+			}
+			shown <- one
+		}
+	}()
+	t.Cleanup(func() { out.Close() })
+	d := &desk{people: []account{{1000, "anna", "Anna Lindqvist"}, {1001, "erik", "Erik Lindqvist"}},
+		sessions: []session{{id: "mgem", name: "MGEM", command: []string{"'x'"}}}, kept: filepath.Join(t.TempDir(), "last.json"),
+		greetd: greetd{s.path, make([]byte, maxMessage), step}, out: json.NewEncoder(out)}
+	return d, shown, s
+}
+
+func TestDesk(t *testing.T) {
+	d, shown, s := testDesk(t, asks, refuses, success, asks, success, success)
+	d.begin()
+	if got := <-shown; len(got.People) != 2 || got.People[1].Name != "Erik Lindqvist" || got.Person != 0 || got.Session != "mgem" {
+		t.Errorf("%+v", got)
+	}
+	for _, line := range []string{"", "{}", `{"person":3,"session":"mgem","answer":"x"}`, `{"person":0,"session":"mgem","answer":"x"}`,
+		`{"person":1,"session":"mgem"}`, `{"person":"1","session":"mgem","answer":"x"}`} {
+		d.told([]byte(line))
+	}
+	if len(shown) != 0 || len(s.asked) != 0 {
+		t.Error("something came of nonsense")
+	}
+	d.told([]byte(`{"person":2,"session":"mgem","answer":"wrong"}`))
+	if first, then := <-shown, <-shown; !first.Checking || then.Checking || then.Trouble != "refused" || then.Started {
+		t.Errorf("%+v, %+v", first, then)
+	}
+	if got := (<-s.asked)["username"]; got != "erik" {
+		t.Error(got)
+	}
+	d.told([]byte(`{"person":2,"session":"mgem","answer":"right"}`))
+	if first, then := <-shown, <-shown; first.Trouble != "" || !then.Started {
+		t.Errorf("%+v, %+v", first, then)
+	}
+	d.told([]byte(`{"person":1,"session":"mgem","answer":"again"}`))
+	if len(shown) != 0 {
+		t.Error("it went on after a login")
+	}
+	data, _ := os.ReadFile(d.kept)
+	info, _ := os.Stat(d.kept)
+	if string(data) != `{"person":1001,"session":"mgem"}`+"\n" || info.Mode().Perm() != 0o600 {
+		t.Errorf("%s %v", data, info.Mode())
+	}
+	d.begin()
+	if got := <-shown; got.Person != 2 {
+		t.Errorf("the next time: %+v", got)
+	}
+	os.WriteFile(d.kept, []byte(`{"person":-1`), 0o600)
+	d.begin()
+	if got := <-shown; got.Person != 0 {
+		t.Errorf("after a damaged file: %+v", got)
+	}
+}
+
+// Nothing that is printed has a login name, also not one that was typed.
+func TestNoLoginNames(t *testing.T) {
+	d, shown, s := testDesk(t, asks, success, success)
+	d.begin()
+	d.told([]byte(`{"login":"anna","session":"mgem","answer":"x"}`))
+	if got := (<-s.asked)["username"]; got != "anna" {
+		t.Error(got)
+	}
+	for range 3 {
+		if data, _ := json.Marshal(<-shown); strings.Contains(string(data), "anna") {
+			t.Errorf("%s", data)
+		}
+	}
+	if data, _ := os.ReadFile(d.kept); string(data) != `{"person":0,"session":"mgem"}`+"\n" {
+		t.Errorf("%s", data)
+	}
+}

@@ -29,7 +29,8 @@ The programs that MGEM's windows start to speak with the system. mgem-pair pairs
 Bluetooth device, mgem-keep-notices takes the notices of programs, mgem-keep-picture saves
 pictures and recordings of the screen, mgem-background-portal lets programs go on without a window,
 mgem-autostart says which programs start at login and switches them off and on,
-mgem-polkit-agent asks for a password or a finger when polkit wants one, mgem-reset puts back the
+mgem-polkit-agent asks for a password or a finger when polkit wants one, mgem-greeter-login
+logs a person in for the login screen, mgem-reset puts back the
 usual settings of MGEM, also without a session, and mgem-prompt draws the prompt of Bash, which
 every interactive shell then has unless it sets one of its own.
 
@@ -73,6 +74,7 @@ install -Dpm 0644 helpers/cmd/mgem-prompt/mgem-prompt.sh %{buildroot}%{_sysconfd
 %{_libexecdir}/mgem-pair
 # Not readable, so that the kernel keeps its memory, where a password is, from the person's other programs.
 %attr(0711, root, root) %{_libexecdir}/mgem-polkit-agent
+%attr(0711, root, root) %{_libexecdir}/mgem-greeter-login
 %{_libexecdir}/mgem-prompt
 # Not noreplace: it has to match the program.
 %config %{_sysconfdir}/profile.d/zz-mgem-prompt.sh

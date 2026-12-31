@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"mgem/helpers/internal/shown"
+	"mgem/helpers/internal/whole"
+)
+
+const (
+	// accountTime is how long the system may take to say who there is.
+	accountTime = 5 * time.Second
+	// longestName is how many letters of a full name are shown.
+	longestName = 60
+	// mostPeople is how many can be chosen. In a place with more, everyone types the login name.
+	mostPeople = 100
+)
+
+// account is someone who can be chosen.
+type account struct {
+	uid uint32
+	// name is the login name, which stays in this program, and shown the full name.
+	name, shown string
+}
+
+// accounts is what the system says of them.
+type accounts struct {
+	// known has the lines of /etc/passwd and of every other place with accounts, and limits those of /etc/login.defs.
+	known, limits string
+	err           error
+}
+
+func system() accounts {
+	limit, stop := context.WithTimeout(context.Background(), accountTime)
+	defer stop()
+	known, err := exec.CommandContext(limit, "/usr/bin/getent", "passwd").Output()
+	limits, _ := os.ReadFile("/etc/login.defs")
+	return accounts{string(known), string(limits), err}
+}
+
+// people returns the persons among the accounts, in the order of their numbers, by their full names. Who has none is
+// left out, and so is one whose full name is the login name, which nobody is to read here. Two with
+// the same name get a number.
+func (a accounts) people() ([]account, error) {
+	least, most := a.limit("UID_MIN", 1000), a.limit("UID_MAX", 60000)
+	var found []account
+	for line := range strings.Lines(a.known) {
+		parts := strings.Split(strings.TrimSuffix(line, "\n"), ":")
+		if len(parts) != 7 {
+			continue
+		}
+		uid, err := strconv.ParseUint(parts[2], 10, 32)
+		if err != nil || uid < least || uid > most || !logsIn(parts[6]) {
+			continue
+		}
+		full, _, _ := strings.Cut(parts[4], ",")
+		full = shown.Text(full, longestName, 1)
+		if full == "" || strings.EqualFold(full, parts[0]) {
+			continue
+		}
+		found = append(found, account{uint32(uid), parts[0], full})
+	}
+	slices.SortStableFunc(found, func(a, b account) int { return int(int64(a.uid) - int64(b.uid)) })
+	if len(found) > mostPeople {
+		found = nil
+	}
+	taken := map[string]bool{}
+	for at := range found {
+		name := found[at].shown
+		for number := 2; taken[found[at].shown]; number++ {
+			found[at].shown = fmt.Sprintf("%s (%d)", name, number)
+		}
+		taken[found[at].shown] = true
+	}
+	return found, a.err
+}
+
+// limit returns a number of /etc/login.defs, or the usual one.
+func (a accounts) limit(name string, usual uint64) uint64 {
+	for line := range strings.Lines(a.limits) {
+		if parts := strings.Fields(line); len(parts) >= 2 && parts[0] == name {
+			if number, err := strconv.ParseUint(parts[1], 10, 32); err == nil {
+				return number
+			}
+		}
+	}
+	return usual
+}
+
+// logsIn reports whether a shell is one to work in. An account without one has /bin/sh.
+func logsIn(shell string) bool {
+	return !slices.Contains([]string{"nologin", "false", "true", "sync", "halt", "shutdown"}, path.Base(shell))
+}
+
+// keep writes down who and what was chosen, for the next time.
+func (d *desk) keep(now last) {
+	data, _ := json.Marshal(now)
+	if err := whole.Write(d.kept, append(data, '\n'), 0o600); err != nil {
+		fmt.Fprintln(os.Stderr, "The choice is not kept:", err)
+	}
+}
