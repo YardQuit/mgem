@@ -114,13 +114,13 @@ Item {
         action: stoppable ? qsTr("Cancel") : login.step === "login" ? qsTr("Next") : qsTr("Log in")
         stoppable: login.checking && login.slow
         purpose: login.step + login.person
-        asked: login.step === "login" ? qsTr("Login name") : qsTr("Password")
+        asked: login.step === "login" ? qsTr("Username") : qsTr("Password")
         time: login.time
         date: login.date
         layout: login.layout
         name: login.people.find(one => one.id === login.person)?.name ?? login.somebody
         others: login.ready && (login.listed.length > 0 || login.step === "password" && login.person === 0)
-        message: login.message || (login.step === "login" ? qsTr("Type your login name. The password comes next.") : "")
+        message: login.message || (login.step === "login" ? qsTr("The password comes next.") : "")
         wrong: login.wrong
         secret: login.step !== "login"
         typed: login.typed

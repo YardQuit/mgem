@@ -65,6 +65,10 @@ Item {
             verify(input().displayText !== "a", "it is not shown");
             // Qt keeps the name of a box for a password to itself.
             compare(input().parent.label, "Password");
+            const word = findChild(login, "asked");
+            verify(word.visible);
+            compare(word.text, "Password");
+            verify(word.mapToItem(input(), 0, word.height).y <= 0, "the word stands above the box");
             keyClick(Qt.Key_Return);
             compare(accepts.count, 1);
         }
@@ -108,7 +112,8 @@ Item {
             tryVerify(() => input().activeFocus);
             keyClick("m");
             compare(input().displayText, "m", "a login name is seen");
-            compare(input().Accessible.name, "Login name");
+            compare(input().Accessible.name, "Username");
+            compare(findChild(login, "asked").text, "Username", "it is asked for above the box");
             login.step = "password";
             tryVerify(() => input().displayText !== "m");
             compare(findChild(login, "name").text, "Someone else", "the typed name is not repeated");
@@ -268,6 +273,11 @@ Item {
             keyClick(Qt.Key_Up);
             list.positionViewAtEnd();
             tryVerify(() => findChild(login, "item30"), 1000, "the last line can be reached");
+            login.step = "password";
+            login.person = 1;
+            wait(50);
+            verify(dialog.y >= 0, "the title is on the screen with the box: " + dialog.y);
+            verify(power.mapToItem(scene, 0, power.height).y <= row.high, "and Power");
             [scene.height, Theme.fontSize] = before;
         }
 

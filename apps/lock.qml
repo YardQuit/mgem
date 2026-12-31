@@ -136,6 +136,8 @@ ShellRoot {
                 time: Format.time(clock.date)
                 date: Format.day(clock.date, "dddd d MMMM")
                 name: person.name
+                // More than the password can be asked for, such as a code. The message says what.
+                asked: auth.asking ? qsTr("Answer") : qsTr("Password")
                 layout: layouts.text
                 message: auth.message || finger.message
                 wrong: auth.message ? auth.failed : finger.wrong || finger.given

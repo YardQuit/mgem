@@ -33,6 +33,7 @@ Scope {
         if (pam.active) {
             if (asking) {
                 asking = false;
+                answerVisible = false;
                 pam.respond(text);
             }
             return;

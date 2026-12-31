@@ -1346,7 +1346,7 @@ be switched on. `mgem-greeter` alone tells which one is in use.
 
 It lists people by their full names, which are in Users. Someone without a full name, or whose full
 name is a single word that looks like a login name on this computer, is not in the list: choose
-"Someone else..." and type the login name. Someone whose shell is not in `/etc/shells` cannot log
+"Someone else..." and type the username. Someone whose shell is not in `/etc/shells` cannot log
 in here; `mgem-greeter on` names them and the line to add. Login names are never shown. Escape or
 the arrow beside the name goes back to the list. Below are the desktops that are installed for
 Wayland, and Suspend, Restart and Shut down.

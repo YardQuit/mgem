@@ -16,7 +16,7 @@ Item {
     property string name
     /*! Whether another one can be asked for. */
     property bool others: false
-    /*! What is typed in the box, for screen readers. */
+    /*! What is typed in the box, which stands above it. */
     property string asked: qsTr("Password")
     /*!
         What the box is for, in any words. For something else there is another box, so that nothing that was typed in
@@ -146,57 +146,68 @@ Item {
                     onClicked: dialog.personRequested()
                 }
             }
-            Row {
+            Column {
                 visible: !dialog.instead
                 width: parent.width
-                spacing: 12
+                spacing: 6
 
-                Item {
-                    id: box
-                    width: parent.width - unlock.width - 15 - (layout.visible ? layout.width + 12 : 0)
-                    height: unlock.height
-                    Repeater {
-                        id: places
-                        model: [dialog.purpose]
-                        onItemAdded: if (dialog.ready) dialog.takeFocus()
-                        TextBox {
-                            objectName: "password"
-                            anchors.fill: parent
-                            label: dialog.asked
-                            secret: dialog.secret
-                            enabled: dialog.ready
-                            pixels: frame.pixels
-                            onEdited: dialog.edited(text)
-                            onAccepted: dialog.accepted()
-                            // Typing breaks a plain binding.
-                            Binding on text { value: dialog.typed }
-                            // In an empty box it is for whoever uses this.
-                            Keys.onEscapePressed: event => {
-                                event.accepted = text !== "";
-                                dialog.edited("");
+                // The box says it itself to screen readers.
+                Label {
+                    objectName: "asked"
+                    text: dialog.asked
+                    Accessible.ignored: true
+                }
+                Row {
+                    width: parent.width
+                    spacing: 12
+
+                    Item {
+                        id: box
+                        width: parent.width - unlock.width - 15 - (layout.visible ? layout.width + 12 : 0)
+                        height: unlock.height
+                        Repeater {
+                            id: places
+                            model: [dialog.purpose]
+                            onItemAdded: if (dialog.ready) dialog.takeFocus()
+                            TextBox {
+                                objectName: "password"
+                                anchors.fill: parent
+                                label: dialog.asked
+                                secret: dialog.secret
+                                enabled: dialog.ready
+                                pixels: frame.pixels
+                                onEdited: dialog.edited(text)
+                                onAccepted: dialog.accepted()
+                                // Typing breaks a plain binding.
+                                Binding on text { value: dialog.typed }
+                                // In an empty box it is for whoever uses this.
+                                Keys.onEscapePressed: event => {
+                                    event.accepted = text !== "";
+                                    dialog.edited("");
+                                }
                             }
                         }
                     }
-                }
-                Button {
-                    id: layout
-                    objectName: "layout"
-                    visible: dialog.layout !== ""
-                    text: dialog.layout
-                    pixels: frame.pixels
-                    onClicked: {
-                        dialog.layoutRequested();
-                        dialog.takeFocus();
+                    Button {
+                        id: layout
+                        objectName: "layout"
+                        visible: dialog.layout !== ""
+                        text: dialog.layout
+                        pixels: frame.pixels
+                        onClicked: {
+                            dialog.layoutRequested();
+                            dialog.takeFocus();
+                        }
                     }
-                }
-                Button {
-                    id: unlock
-                    objectName: "unlock"
-                    text: dialog.action
-                    primary: true
-                    enabled: dialog.ready || dialog.stoppable
-                    pixels: frame.pixels
-                    onClicked: dialog.stoppable ? dialog.stopped() : dialog.accepted()
+                    Button {
+                        id: unlock
+                        objectName: "unlock"
+                        text: dialog.action
+                        primary: true
+                        enabled: dialog.ready || dialog.stoppable
+                        pixels: frame.pixels
+                        onClicked: dialog.stoppable ? dialog.stopped() : dialog.accepted()
+                    }
                 }
             }
             // Its place is kept, so that nothing moves when there is something to say.
