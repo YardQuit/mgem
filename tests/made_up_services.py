@@ -57,6 +57,10 @@ def as_root(what, name, *more):
         users.pop(path)
     elif what == "user-standard":
         users[path]["AccountType"] = GLib.Variant("i", 0)
+    elif what in ("user-lock", "user-unlock"):
+        users[path]["Locked"] = GLib.Variant("b", what == "user-lock")
+    elif what == "user-shell":
+        users[path]["Shell"] = GLib.Variant("s", more[1])
     return False
 
 

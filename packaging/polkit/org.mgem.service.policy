@@ -125,4 +125,37 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mgem-service</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">user-remove</annotate>
   </action>
+  <action id="org.mgem.service.user-shell">
+    <description>Change the shell of an account</description>
+    <message>An administrator's password is needed to give an account another shell, which it has from the next login on. The account, its number and the shell: $(command_line)</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mgem-service</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">user-shell</annotate>
+  </action>
+  <action id="org.mgem.service.user-lock">
+    <description>Lock an account</description>
+    <message>An administrator's password is needed to lock an account, so that its password no longer works. The account and its number: $(command_line)</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mgem-service</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">user-lock</annotate>
+  </action>
+  <action id="org.mgem.service.user-unlock">
+    <description>Unlock an account</description>
+    <message>An administrator's password is needed to unlock an account, so that its password works again. The account and its number: $(command_line)</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mgem-service</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">user-unlock</annotate>
+  </action>
 </policyconfig>

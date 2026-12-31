@@ -18,6 +18,24 @@ function isKept(account, known) {
     return account.name === known.own || isLast(account, known);
 }
 
+// The shells that people know, and what is said of each.
+const shellWords = { bash: "The usual one", dash: "Small and plain", fish: "Suggests as you type", ksh: "Much like bash", nu: "Works on tables",
+    screen: "Terminals in one", sh: "Plain", tmux: "Terminals in one", zsh: "Much like bash" };
+
+/**
+ * Returns the shells to choose one from for an account, in the form that PickList has them. One that is in /bin and in
+ * /usr/bin is there once, and the one in use is there in any case.
+ */
+function shellItems(account, known) {
+    const twice = shell => shell !== account.shell && (shell.startsWith("/bin/") && known.shells.includes("/usr" + shell)
+        || shell === "/usr" + account.shell);
+    const listed = known.shells.filter((shell, at, all) => !twice(shell) && all.indexOf(shell) === at);
+    return (listed.includes(account.shell) ? [] : [account.shell]).concat(listed).map(shell => ({
+        name: shell, value: shell, marked: shell === account.shell,
+        detail: listed.includes(shell) ? shellWords[shell.split("/").pop()] ?? "" : "Not in /etc/shells"
+    }));
+}
+
 const byAdministrator = "Takes an administrator's password.";
 const change = { id: "", name: "Change..." };
 
@@ -28,6 +46,16 @@ function administrator(account, known) {
     if (isLast(account, known))
         return [(own ? "You are the only administrator." : "No other administrator can log in.") + " Make somebody else one first."];
     return own ? ["Another administrator can change this for you."] : [byAdministrator, { id: "standard" }];
+}
+
+function lock(account, known) {
+    if (account.locked)
+        return ["Its password does not work. Keys for SSH still do. " + byAdministrator, { id: "unlock", name: "Unlock" }];
+    if (account.name === known.own)
+        return ["You cannot lock your own account."];
+    if (isLast(account, known))
+        return ["No other administrator can log in. Make somebody else one first."];
+    return ["Locked: the password no longer works. Keys for SSH still do, and what is running goes on.", { id: "lock", name: "Lock..." }];
 }
 
 /**
@@ -47,11 +75,11 @@ function facts(account, known, moment) {
         fact("home", "Home folder", account.home, fixed),
         fact("admin", "Administrator", account.admin ? "Yes" : "No", ...administrator(account, known)),
         fact("groups", "Groups", account.groups.join(", ") || "None", "What else the account may use."),
-        fact("shell", "Shell", account.shell.split("/").pop(), "The program that reads what is typed in a terminal: " + account.shell),
+        fact("shell", "Shell", account.shell.split("/").pop(), byAdministrator, {}),
         fact("password", "Password", account.locked ? "None that works" : ["Set", "To be chosen at the next login"][account.password] ?? "None",
             mine, {}),
         fact("last", "Last login", known.active.includes(account.id) ? "Logged in now"
             : account.lastLogin > 0 ? moment(account.lastLogin) : "Not known", "When the person last logged in to this computer."),
-        fact("locked", "Locked", account.locked ? "Yes" : "No", "While an account is locked its password does not work.")
+        fact("locked", "Locked", account.locked ? "Yes" : "No", ...lock(account, known))
     ];
 }

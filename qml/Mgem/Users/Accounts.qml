@@ -108,6 +108,16 @@ Scope {
             change("user-standard", account, [], () => !now(account).admin, null);
     }
 
+    /*! Locks the password of an account, or lets it work again. */
+    function setLocked(account: var, locked: bool) {
+        change(locked ? "user-lock" : "user-unlock", account, [], () => now(account).locked === locked, null);
+    }
+
+    /*! Gives an account another of the \l shells. */
+    function setShell(account: var, shell: string) {
+        change("user-shell", account, [shell], () => now(account).shell === shell, null);
+    }
+
     // Has mgem-service change an account as root, and calls "then" once "seen" says that it is so. AccountsService notices
     // what others change after half a second.
     function change(what: string, account: var, more: var, isSo: var, then: var) {

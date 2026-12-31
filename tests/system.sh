@@ -9,6 +9,7 @@
 #   system.sh users
 #   system.sh leaving     the Users window, closed while it makes an account
 #   system.sh names       the Users window, changing full names
+#   system.sh shell       the Users window, the shell of an account and locking it
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click" and "type".
 set -uo pipefail
@@ -64,7 +65,7 @@ SH
 chmod +x "$state"/bin/*
 told registered > /dev/null; rm -f "$state/told"
 all() { paste -sd, "$state/told" 2> /dev/null; }
-program="$1"; case "$1" in leaving|names) program=users ;; zone) program=firewall ;; esac
+program="$1"; case "$1" in leaving|names|shell) program=users ;; zone) program=firewall ;; esac
 PATH="$state/bin:$PATH" "mgem-$program" > "$state/window" 2>&1 &
 sleep 2.3; picture "$1"
 read -r x y height < <(hyprctl -j clients | jq -r '.[] | select(.class | startswith("mgem-")) | .at + [.size[1]] | join(" ")')
@@ -199,6 +200,31 @@ print(library.crypt(b"long enough", sys.argv[1].encode()).decode() == sys.argv[1
     type -k Return
     soon "and then" "/usr/libexec/mgem-service user-remove bo 1003" all
     sleep 1.2; picture users-removed ;;
+shell)
+    top=45
+    down() { local all=(); for _ in $(seq "$1"); do all+=(-k Down); done; type "${all[@]}"; }
+    ask="/usr/libexec/mgem-service"
+    row 1; type -k Return; down 6; picture shell-page; type -k Return; sleep 0.4; picture shell-list
+    check "the shell in use is lit first, and is no change" "$(type -k Return; sleep 0.5; titles) $(all)" "Users "
+    type -k Return; sleep 0.4; down 1; picture shell-other; type -k Escape; sleep 0.4
+    check "Escape leaves it" "$(titles) $(all)" "Users "
+    type -k Return; sleep 0.4; type -k Up; type -k Return
+    soon "another one is asked for" "$ask user-shell child 1001 /usr/bin/sh" all
+    sleep 1.2; picture shell-changed; rm "$state/told"
+    type -k Return; sleep 0.4; type -k Return; sleep 0.5
+    check "and is the one in use then" "$(all)" ""
+    down 3; picture shell-lock; type -k Return; sleep 0.6; picture shell-question
+    check "locking asks first" "$(titles) $(all)" "Users,Users "
+    type -k Escape; sleep 0.4
+    check "and does nothing without an answer" "$(titles) $(all)" "Users "
+    type -k Return; sleep 0.6; type -k Return
+    soon "with one it is locked" "$ask user-lock child 1001" all
+    sleep 1.2; picture shell-locked; rm "$state/told"
+    type -k Return
+    soon "and unlocked again" "$ask user-unlock child 1001" all
+    sleep 1.2; rm "$state/told"
+    type -k Escape; sleep 0.4; row 0; type -k Return; down 9; picture shell-own; type -k Return; sleep 0.6
+    check "one's own account cannot be locked" "$(titles) $(all)" "Users " ;;
 names)
     top=45
     # Opens the page of an account, whose first fact is the full name, and that for a change.

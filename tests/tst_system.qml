@@ -174,6 +174,27 @@ TestCase {
         compare(said(child, [me, child], "real").words.includes("administrator's password"), true);
     }
 
+    function test_shells() {
+        const known = { shells: ["/bin/sh", "/bin/bash", "/usr/bin/sh", "/usr/bin/bash", "/usr/bin/fish", "/usr/bin/fish", "/opt/own"] };
+        const items = shell => UserFacts.shellItems({ shell: shell }, known);
+        compare(items("/usr/bin/bash").map(one => one.name), ["/usr/bin/sh", "/usr/bin/bash", "/usr/bin/fish", "/opt/own"]);
+        compare(items("/bin/bash").map(one => one.name), ["/bin/bash", "/usr/bin/sh", "/usr/bin/fish", "/opt/own"], "the one in use as it is spelled");
+        compare(items("/bin/bash").filter(one => one.marked).map(one => one.name), ["/bin/bash"]);
+        const kept = items("/opt/old/ksh");
+        compare([kept[0].name, kept[0].detail, kept[0].marked, kept.length], ["/opt/old/ksh", "Not in /etc/shells", true, 5], "one that is not offered is not lost");
+        compare(kept[3].detail, "Suggests as you type");
+    }
+
+    function test_locking() {
+        const user = (name, changes) => Object.assign({ name: name, shell: "/bin/bash", password: 0, admin: false, locked: false, real: "", groups: [] }, changes);
+        const me = user("me", { admin: true }), last = user("last", { admin: true }), child = user("child"), gone = user("gone", { locked: true });
+        const lock = (account, list) => UserFacts.facts(account, { list: list, own: "me", shells: [], active: [] }, String).find(one => one.value === "locked");
+        compare(lock(child, [me, child]).action.id, "lock");
+        compare(lock(gone, [me, gone]).action.id, "unlock");
+        compare([lock(me, [me, last]).action, lock(me, [me, last]).words], [null, "You cannot lock your own account."]);
+        compare([lock(last, [child, last]).action, lock(last, [child, last]).words], [null, "No other administrator can log in. Make somebody else one first."]);
+    }
+
     function test_full_names() {
         const title = real => UserRules.title({ name: "me", real: real });
         compare(title(""), "me (no full name)");

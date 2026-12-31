@@ -60,9 +60,29 @@ check "of two at once one is left" "$(cat /tmp/one /tmp/two | sort | paste -sd,)
     "$last,done $(is_admin anna)$([ "$(is_admin anna)" = yes ] && echo no || echo yes)"
 usermod -aG wheel anna; usermod -aG wheel bo
 
+password_of() { getent shadow "$1" | cut -d: -f2; }
+check "one's own account is not locked" "$(by "$anna" user-lock anna "$anna") $(password_of anna)" "$own \$y\$made\$up"
+check "another one is" "$(by "$anna" user-lock bo "$bo") $(password_of bo)" "done !\$y\$made\$up"
+check "the last administrator is not" "$(by "$cy" user-lock anna "$anna") $(password_of anna)" "$last \$y\$made\$up"
+check "a password works again" "$(by "$cy" user-unlock bo "$bo") $(password_of bo)" "done \$y\$made\$up"
+check "without a password there is nothing to unlock" "$(by "$anna" user-unlock di "$di") $(password_of di)" \
+    "2 This account has no password yet. Give it one first !"
+usermod -p '!!' di
+check "also with two signs for it" "$(by "$anna" user-unlock di "$di" | cut -c1) $(password_of di)" "2 !!"
+
+shell_of() { getent passwd "$1" | cut -d: -f7; }
+check "a shell is changed, also one's own" "$(by "$anna" user-shell anna "$anna" /usr/bin/sh) $(shell_of anna)" "done /usr/bin/sh"
+install -m 755 /usr/bin/true /opt/unlisted
+install -m 644 /usr/bin/true /opt/unable
+printf '%s\n' /opt/gone /opt/unable /opt /usr/sbin/nologin "# /opt/unlisted" "/opt/unlisted here" >> /etc/shells
+for wrong in /opt/unlisted /opt/gone /opt/unable /opt /usr/sbin/nologin /usr/bin/bas '/usr/bin/.*' bash "" $'/usr/bin/bash\n/opt/unlisted'; do
+    check "refused as a shell: ${wrong@Q}" "$(by "$anna" user-shell cy "$cy" "$wrong") $(shell_of cy)" \
+        "2 This shell is not in /etc/shells, or is gone /bin/bash"
+done
+
 for wrong in "root 0" "nobody 65534" "none 1001" "cy $anna" "cy 0$cy" "cy" "cy $cy more" "--root $cy" "cy $cy;id" ; do
     # The words are apart.
-    check "refused: $wrong" "$(by "$anna" user-remove $wrong | cut -c1)" 2
+    check "refused: $wrong" "$(by "$anna" user-remove $wrong | cut -c1)$(by "$anna" user-lock $wrong | cut -c1)" 22
 done
 check "and nobody is gone" "$(id -un root nobody cy 2>&1 | paste -sd,)" root,nobody,cy
 

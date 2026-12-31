@@ -9,6 +9,8 @@
 #   mgem-service ssh-passwords-off | ssh-passwords-on    keys only, or passwords too
 #   mgem-service user-groups ACCOUNT GROUP...
 #   mgem-service user-standard | user-remove ACCOUNT NUMBER    no administrator any more, or no account
+#   mgem-service user-lock | user-unlock ACCOUNT NUMBER        its password works no longer, or again
+#   mgem-service user-shell ACCOUNT NUMBER SHELL               one of /etc/shells
 # An account that is there is named with its number, so that another one that has come to its name is left alone.
 # One's own account and the last administrator who can log in are neither removed nor made less than they are.
 set -u
@@ -90,6 +92,23 @@ remove() { # by the service for accounts, which takes its picture and settings a
     account "$@"; spare
     busctl --quiet call org.freedesktop.Accounts /org/freedesktop/Accounts org.freedesktop.Accounts DeleteUser xb "$id" false \
         || refuse "The account could not be removed"
+}
+lock() { # the password; keys for SSH and what runs are not touched
+    account "$@"; spare
+    exec usermod --lock "$user"
+}
+unlock() {
+    local password
+    account "$@"
+    IFS=: read -r _ password _ < <(getent shadow "$user")
+    # Nothing but the sign for a lock: without that anybody could log in.
+    [[ "$password" == *[!!*]* ]] || refuse "This account has no password yet. Give it one first"
+    exec usermod --unlock "$user"
+}
+set_shell() {
+    account "$1" "$2"
+    is_shell "$3" || refuse "This shell is not in /etc/shells, or is gone"
+    exec usermod --shell "$3" "$user"
 }
 present() { # those of the units that the computer has
     for unit; do [ "$(systemctl show --property=LoadState --value -- "$unit")" = loaded ] && echo "$unit"; done
@@ -189,6 +208,9 @@ ssh_rule() { # "root" and "no" or "prohibit-password", or "passwords" and "yes" 
 case "$#:${1:-}" in
 3:user-standard) make_standard "$2" "$3"; exit ;;
 3:user-remove) remove "$2" "$3"; exit ;;
+3:user-lock) lock "$2" "$3" ;;
+3:user-unlock) unlock "$2" "$3" ;;
+4:user-shell) set_shell "$2" "$3" "$4" ;;
 1:ssh-on) exec systemctl enable --now sshd.service ;;
 # The socket would start it again for whoever calls.
 1:ssh-off) mapfile -t units < <(present sshd.socket sshd.service) ;;

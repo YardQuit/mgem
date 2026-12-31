@@ -29,12 +29,15 @@ ListWindow {
     readonly property var facts: open && chosen ? Facts.facts(chosen, accounts, Listing.dateText) : []
     readonly property var fact: facts.find(one => one.value === panel.chosen) ?? null
 
-    // What is asked now. "rename" is for the full name of an account that is there. A new account has the steps "real", "name", "password", "again", "admin"
+    // What is asked now. "rename" is for the full name of an account that is there, and "shell" for one of those in
+    // /etc/shells, from a list. A new account has the steps "real", "name", "password", "again", "admin"
     // and "groups", and is made after the last one. A password is typed twice, since it cannot be seen.
     property string step: ""
     // What is known of the new account, or null when none is being made.
     property var person: null
     readonly property bool adding: person !== null
+    // Whether the list is of what can be chosen for the account.
+    readonly property bool choosing: step === "groups" || step === "shell"
     property string first: ""
     property string note: ""
 
@@ -51,6 +54,7 @@ ListWindow {
     }
 
     function showPage(value: string) {
+        begin("");
         open = true;
         light(value);
     }
@@ -67,7 +71,7 @@ ListWindow {
         if (busy)
             return false;
         if (step !== "" && !adding)
-            begin("");
+            showPage(choosing ? step : panel.chosen);
         else if (adding || open)
             showList();
         else
@@ -149,6 +153,20 @@ ListWindow {
                 showPage("password");
             begin("password");
             break;
+        case "shell":
+            begin("shell");
+            light(chosen.shell);
+            break;
+        case "use": {
+            const shell = panel.chosen;
+            showPage("shell");
+            if (shell !== chosen.shell)
+                accounts.setShell(chosen, shell);
+            break;
+        }
+        case "unlock":
+            accounts.setLocked(chosen, false);
+            break;
         case "type":
             type();
             break;
@@ -171,6 +189,9 @@ ListWindow {
         password: { asked: qsTr("New password"),
             words: qsTr("A new password for %1, of 8 letters or more.").arg(Listing.shown(person?.name ?? chosen?.name ?? "")) },
         again: { asked: qsTr("Password once more"), words: qsTr("Type the same password once more.") },
+        shell: { asked: "", words: accounts.active.includes(chosen?.id)
+            ? qsTr("%1 is logged in. The shell in use goes on; the new one is for the next login.").arg(Listing.shown(chosen?.name ?? ""))
+            : qsTr("Used from the next login. Only shells in /etc/shells are offered: others can shut a person out.") },
         admin: { asked: "", words: qsTr("Shall %1 be an administrator? That gives power over everything on this computer.").arg(person?.name ?? "") },
         groups: { asked: "", words: qsTr("Other groups for %1. Most people need none. A click marks a group.").arg(person?.name ?? "") }
     })
@@ -192,6 +213,8 @@ ListWindow {
             return [cancel, Object.assign(next(!Rules.fits(panel.entry)), { id: "type" }, adding ? {} : { name: qsTr("Change") })];
         case "admin":
             return [cancel, { id: "yes", name: qsTr("Administrator") }, { id: "no", name: qsTr("No administrator"), primary: true }];
+        case "shell":
+            return [cancel, { id: "use", name: qsTr("Change"), primary: true }];
         case "groups":
             // Once it is being made there is no way back.
             return [Object.assign({ off: accounts.busy }, cancel), { id: "add", name: qsTr("Make account"), primary: true, off: accounts.busy }];
@@ -215,7 +238,7 @@ ListWindow {
     }
 
     implicitHeight: Theme.fontSize * 46
-    title: qsTr("Users")
+    title: step === "shell" ? qsTr("Users: shell of %1").arg(Listing.shown(chosen?.name ?? "")) : qsTr("Users")
 
     Accounts {
         id: accounts
@@ -247,12 +270,14 @@ ListWindow {
             visible = true;
         }
         title: qsTr("Users")
-        text: !account ? "" : what === "remove"
+        text: !account ? "" : what === "lock" ? qsTr("Lock the account %1? Its password then no longer works. Keys for SSH still do.").arg(Listing.shown(account.name))
+                + (accounts.active.includes(account.id) ? " " + qsTr("It is logged in now. What runs goes on, but the lock screen will not let the person in again.") : "")
+            : what === "remove"
             ? qsTr("Remove the account %1? The files in %2 stay, and an account that is made later may come to own them.").arg(Listing.shown(account.name)).arg(Listing.shown(account.home))
             : what === "standard" ? qsTr("Shall %1 be no administrator any more?").arg(Listing.shown(account.name))
             : qsTr("An administrator can change everything on this computer and read every file. Make %1 one?").arg(Listing.shown(account.name))
-        answer: what === "remove" ? qsTr("Remove") : what === "standard" ? qsTr("Change") : qsTr("Make administrator")
-        onAnswered: what === "remove" ? accounts.remove(account) : accounts.setAdmin(account, what === "admin")
+        answer: what === "remove" ? qsTr("Remove") : what === "lock" ? qsTr("Lock") : what === "standard" ? qsTr("Change") : qsTr("Make administrator")
+        onAnswered: what === "remove" ? accounts.remove(account) : what === "lock" ? accounts.setLocked(account, true) : accounts.setAdmin(account, what === "admin")
     }
 
     // Who the page is about.
@@ -277,9 +302,10 @@ ListWindow {
         // While only buttons answer, the list has the keyboard, and Return there is not to begin anything.
         follows: win.step !== "admin"
         atOnce: win.step === "groups"
-        header: win.open && win.chosen ? about : null
+        header: win.open && win.chosen && !win.choosing ? about : null
         items: win.step === "groups" ? accounts.groups.map(group => ({ name: group.name, value: group.name,
                 detail: group.strong ? qsTr("Like an administrator") : "", marked: win.person.groups.includes(group.name) }))
+            : win.step === "shell" ? Facts.shellItems(win.chosen, accounts)
             : win.open ? win.facts.map(one => Object.assign({}, one, { detail: Listing.shown(one.detail) }))
             : accounts.list.map(one => ({ name: Listing.shown(Rules.title(one)), value: one.path,
                 detail: Rules.detail(one, accounts.own), marked: false }))
@@ -297,7 +323,7 @@ ListWindow {
                 panel.light();
                 return;
             }
-            if (win.step !== "groups") {
+            if (!win.choosing) {
                 win.begin("");
                 win.person = null;
                 if (!win.open)
@@ -312,7 +338,7 @@ ListWindow {
                 return;
             if (win.step === "groups")
                 win.toggle(value);
-            else if (win.step === "")
+            else if (win.step === "" || win.step === "shell")
                 panel.answer();
         }
         onActed: id => win.act(id)
