@@ -1,8 +1,10 @@
 # shellcheck shell=bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Sourced by the tests of what takes something from the screen, after container.sh, inside a session on a screen of
+# Sourced by the tests of what takes something from the screen, inside a session on a screen of
 # 1280 x 720 at scale 1. "dev session" starts one and gives it "point", "click", "drag" and "type".
+
+. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 
 # Without one of these a check could pass and say nothing.
 for tool in cairo cmp drag file flock grim gio hyprctl jq kitty mgem-lock mgem-picker mgem-screenshot point click \

@@ -19,7 +19,6 @@
 #   screenshot.sh notice    a click on the notice opens the picture
 #   screenshot.sh other     a picture that is not one of the screen, one that cannot be saved, and closing
 set -uo pipefail
-. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 . "$(dirname "${BASH_SOURCE[0]}")/screen_tools.sh"
 folder=~/Pictures/Screenshots
 count() { find "$folder" -maxdepth 1 -name '*.png' 2> /dev/null | wc -l; }

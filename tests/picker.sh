@@ -6,7 +6,6 @@
 #   picker.sh window    the window with the kept colours, its palettes and what is written out
 #   picker.sh control   the magnifier and the kept colours in the Control Panel
 set -uo pipefail
-. "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 . "$(dirname "${BASH_SOURCE[0]}")/screen_tools.sh"
 file=~/.local/share/mgem/colours.json
 kept() {
