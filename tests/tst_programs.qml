@@ -64,6 +64,14 @@ TestCase {
             verify(!/undefined|NaN|null/.test(text));
             compare(text.split("{").length, text.split("}").length);
         }
+        // Menus are the paper in light mode, and a little apart from it in dark mode, where text on them stays readable.
+        const menu = text => /(?:menu|popover)[^{}]*\{\s*background: (#[0-9a-f]{6});[^}]*border-radius/.exec(text)[1];
+        compare(menu(light), day.paper);
+        for (const accent of [night.accent, "#ffffff", "#ffe000", night.paper]) {
+            const colours = Object.assign({}, night, { accent: accent }), found = menu(Gtk.css(4, values, colours));
+            verify(Contrast.contrast(found, night.paper) > 1.1, accent + ": " + found);
+            verify(Contrast.contrast(found, night.ink) > 7, accent + ": " + found);
+        }
         verify(Gtk.nameFor(light) !== Gtk.nameFor(dark));
         verify(/^MGEM-[0-9a-f]{8}$/.test(Gtk.nameFor(light)), Gtk.nameFor(light));
     }

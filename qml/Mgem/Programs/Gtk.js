@@ -28,6 +28,10 @@ function css(version, values, colours) {
     const edged = Toolkit.Contrast.faint(accent, paper) || Toolkit.Contrast.faint(accent, trough);
     const popups = version === 3 ? "menu, .menu, .context-menu, popover.background" : "popover > contents";
     const items = version === 3 ? "menuitem" : "popover modelbutton";
+    // Chromium takes this for its menus but not the line around them. In light mode their shadow parts them from the
+    // window, and in dark mode it is not seen.
+    const dark = Toolkit.Contrast.isDark(colours);
+    const raised = dark ? Toolkit.Contrast.mix(paper, Toolkit.Contrast.faint(accent, paper) ? ink : accent, 0.16) : paper;
     // Names that programs, and Qt, look colours up by.
     const names = {
         theme_bg_color: paper, theme_fg_color: ink, theme_base_color: paper, theme_text_color: ink,
@@ -42,7 +46,7 @@ function css(version, values, colours) {
     const selected = `background-color: ${accent}; color: ${accentInk};`
         + (Toolkit.Contrast.faint(accent, paper) ? ` box-shadow: inset 0 0 0 1px ${ink};` : "");
     return `/* Made by MGEM from its settings. Changes made here are lost. */
-@import url("resource://${sources[version][Toolkit.Contrast.isDark(colours) ? "dark" : "light"]}");
+@import url("resource://${sources[version][dark ? "dark" : "light"]}");
 ${Object.keys(names).map(name => `@define-color ${name} ${names[name]};`).join("\n")}
 ${weighty(`
 * { text-shadow: none; -gtk-icon-shadow: none; transition: none; }
@@ -87,7 +91,7 @@ button.flat:active, button.flat:checked { background: ${ink}; color: ${paper}; }
 entry:focus, entry:focus-within, button:focus { outline: 1px dashed ${dim}; outline-offset: -4px; }
 
 ${popups} {
-    background: ${paper};
+    background: ${raised};
     color: ${ink};
     border: ${line};
     border-radius: ${values.corners}px;
