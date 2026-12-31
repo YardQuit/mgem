@@ -42,8 +42,9 @@ def call(asked):
             say({"id": asked["id"], "result": list(answer.unpack())})
         except GLib.Error as error:
             name = Gio.DBusError.get_remote_error(error) or ""
-            Gio.DBusError.strip_remote_error(error)
-            say({"id": asked["id"], "error": {"name": name, "message": error.message}})
+            # Without the name of the error, which GLib puts first. Gio's own strip_remote_error leaves it here.
+            message = error.message.removeprefix(f"GDBus.Error:{name}: ")
+            say({"id": asked["id"], "error": {"name": name, "message": message}})
 
     arguments = [crypted(one["crypt"]) if isinstance(one, dict) and "crypt" in one else one for one in asked["arguments"]]
     # Five minutes, for a person may be looking for the password.

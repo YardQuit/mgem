@@ -8,6 +8,7 @@
 #   system.sh ssh
 #   system.sh users
 #   system.sh leaving     the Users window, closed while it makes an account
+#   system.sh names       the Users window, changing full names
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click" and "type".
 set -uo pipefail
@@ -58,7 +59,7 @@ SH
 chmod +x "$state"/bin/*
 told registered > /dev/null; rm -f "$state/told"
 all() { paste -sd, "$state/told" 2> /dev/null; }
-program="$1"; case "$1" in leaving) program=users ;; zone) program=firewall ;; esac
+program="$1"; case "$1" in leaving|names) program=users ;; zone) program=firewall ;; esac
 PATH="$state/bin:$PATH" "mgem-$program" > "$state/window" 2>&1 &
 sleep 2.3; picture "$1"
 read -r x y < <(hyprctl -j clients | jq -r '.[] | select(.class | startswith("mgem-")) | .at | join(" ")')
@@ -163,7 +164,7 @@ print(library.crypt(b"long enough", sys.argv[1].encode()).decode() == sys.argv[1
     soon "it is given in its stored form" True is_stored
     check "and is in no log" "$(grep -c "long eno" "$state/window" "$state/told" | cut -d: -f2 | xargs)" "0 0"
     rm "$state/told"; sleep 0.4; picture users-done
-    row 1; at 330 501; sleep 0.6; picture users-admin
+    row 1; at 212 459; sleep 0.6; picture users-admin
     check "an administrator is made only after a question" "$(titles) $(all)" "Users,Users "
     type -k Return
     soon "and then" "SetAccountType 1" all
@@ -173,9 +174,41 @@ print(library.crypt(b"long enough", sys.argv[1].encode()).decode() == sys.argv[1
     main; sleep 0.4; type "dial" -k Return; main; sleep 1; picture users-refused
     check "groups that were refused are asked for once" "$(grep -c user-groups "$state/told")" 1
     # The words of the window, in red: their first line is as long as this sentence.
-    grim -g "$((x + 18)),$((y + 380)) 460x20" -t ppm "$state/words.ppm"
+    grim -g "$((x + 18)),$((y + 340)) 460x20" -t ppm "$state/words.ppm"
     check "and the window says so" "$(tail -c $((460 * 20 * 3)) "$state/words.ppm" | od -An -v -tu1 -w3 |
         awk '$1 > 150 && $2 < 100 && (NR - 1) % 460 > 300 {found = 1} END {print found + 0}')" 1 ;;
+names)
+    top=45
+    # The list has child and then dev, the one in use, neither with a full name. "Full name..." is the last button but one.
+    rename() { type -M shift -k Tab -k Tab -m shift -k space; sleep 0.4; type -M ctrl -k a -m ctrl; }
+    red() { # whether the words of the window are in red
+        grim -g "$((x + 18)),$((y + 340)) 460x150" -t ppm "$state/words.ppm"
+        tail -c $((460 * 150 * 3)) "$state/words.ppm" | od -An -v -tu1 -w3 | awk '$1 > 150 && $2 < 100 {found = 1} END {print found + 0}'
+    }
+    row 1; picture names-none
+    rename; type "Kim: Berg"; sleep 0.3; picture names-colon; type -k Return; sleep 0.4
+    check "a colon is not sent" "$(all)" ""
+    type -M ctrl -k a -m ctrl "Kim Berg"; type -k Return
+    soon "a full name is changed" "SetRealName Kim Berg" all
+    sleep 0.6; picture names-changed
+    rm "$state/told"; row 1; rename; type -k Return; sleep 0.4
+    check "the same name is not sent again" "$(all)" ""
+    LC_ALL=C.UTF-8 type "<b>Ки́м</b> 日本" -k Return
+    soon "markup and other scripts are taken as they are" "SetRealName <b>Ки́м</b> 日本" all
+    sleep 0.6; picture names-markup
+    rm "$state/told"; touch "$state/refuse"; row 1; rename; type "Bo" -k Return; sleep 0.8; picture names-refused
+    check "without the password the name stays" "$(all) $(red)" " 1"
+    rm "$state/refuse"; touch "$state/in-use"; row 0; row 1; rename; type "Bo" -k Return; sleep 0.8; picture names-in-use
+    check "what the service refuses is told" "$(all) $(red)" " 1"
+    asked='{"id": 1, "service": "org.freedesktop.Accounts", "path": "/org/freedesktop/Accounts/User1000",
+        "interface": "org.freedesktop.Accounts.User", "method": "SetRealName", "signature": "s", "arguments": ["Bo"]}'
+    check "in its own words, without the bus's" "$({ tr -d '\n' <<< "$asked"; echo; sleep 1; } |
+        python3 -I /usr/share/mgem/qml/Mgem/System/bus.py | jq -r .error.message)" "running 'usermod' failed: the account is in use"
+    rm "$state/in-use"; row 0; row 1; rename; type -k BackSpace -k Return
+    soon "a name can be taken away" "SetRealName " all
+    rm "$state/told"; sleep 0.4; row 0; picture names-other; rename; type "Lo Berg" -k Return
+    soon "also of another account" "SetRealName Lo Berg" all
+    sleep 0.6; picture names-other-changed ;;
 leaving)
     top=45
     touch "$state/slow" "$state/no-groups"; row 2

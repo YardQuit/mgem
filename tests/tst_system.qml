@@ -140,14 +140,28 @@ TestCase {
         const user = (name, admin, changes) => Object.assign(UserRules.account("/" + name, { Uid: 1000, UserName: name, AccountType: admin ? 1 : 0 }), changes);
         const ids = (account, all) => UserRules.actions(account, all, "me").map(action => action.id).join(",");
         const me = user("me", true), other = user("other", true), child = user("child", false);
-        compare(ids(me, [me, other]), "password", "not one's own");
-        compare(ids(child, [me, child]), "remove,admin,password");
-        compare(ids(other, [me, other]), "remove,standard,password");
-        compare(ids(other, [child, other]), "password", "the last administrator");
-        compare(ids(other, [user("gone", true, { locked: true }), other]), "password", "one who cannot log in does not count");
+        compare(ids(me, [me, other]), "rename,password", "not one's own");
+        compare(ids(child, [me, child]), "remove,admin,rename,password");
+        compare(ids(other, [me, other]), "remove,standard,rename,password");
+        compare(ids(other, [child, other]), "rename,password", "the last administrator");
+        compare(ids(other, [user("gone", true, { locked: true }), other]), "rename,password", "one who cannot log in does not count");
         compare(UserRules.detail(me, "me"), "You, Administrator");
         for (const [name, wrong] of [["anna", false], ["anna_2", false], ["Anna", true], ["", true], ["-x", true], ["a b", true], ["me", true], ["a".repeat(32), true]])
             compare(UserRules.wrongName(name, [me]) !== "", wrong, name);
+    }
+
+    function test_full_names() {
+        const title = real => UserRules.title({ name: "me", real: real });
+        compare(title(""), "me (no full name)");
+        compare(title("  "), "me (no full name)", "blanks are no name");
+        compare(title("<b>Anna</b>"), "<b>Anna</b> (me)", "markup is only text");
+        compare(title("a".repeat(100)), "a".repeat(100) + " (me)");
+        compare(title("a".repeat(5000)), "a".repeat(100) + "... (me)", "a long one set elsewhere is cut");
+        for (const real of ["\u65e5\u672c \u592a\u90ce", "\u05d0\u05d1", "Zo\u00eb O'Brien-Lind", "<i>x</i>", "a".repeat(100)])
+            compare(UserRules.wrongReal(real), "", real);
+        for (const real of ["a\tb", "a\u0085b", "a\u2028b", "a\u007fb"])
+            compare(UserRules.wrongReal(real), "A full name is one line of letters and signs.", real);
+        compare(UserRules.wrongReal("a:b"), "A full name has no colon and no comma.");
     }
 
     function test_new_names() {

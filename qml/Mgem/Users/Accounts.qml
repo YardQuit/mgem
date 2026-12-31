@@ -23,6 +23,8 @@ Scope {
 
     /*! An account was made. */
     signal made(path: string)
+    /*! A full name was changed. */
+    signal renamed
     /*! A password was changed. */
     signal passwordSet
 
@@ -84,6 +86,14 @@ Scope {
 
     function setAdmin(account: var, admin: bool) {
         ask(account.path, name + ".User", "SetAccountType", "i", [admin ? 1 : 0], () => read(null));
+    }
+
+    /*! Gives an account another full name, or none with an empty text. */
+    function setReal(account: var, real: string) {
+        ask(account.path, name + ".User", "SetRealName", "s", [real], () => {
+            renamed();
+            read(null);
+        });
     }
 
     function setPassword(account: var, password: string) {

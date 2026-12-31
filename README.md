@@ -1123,10 +1123,15 @@ are made at once, after an administrator's password.
   with a password. Everyone else can be let in with keys only, once your account has a key. It
   also lists the keys that may log in to your account. Add a key by pasting the line of the other computer's `.pub` file. Search
   finds a key by its name, kind or fingerprint; Ctrl+F goes there.
-- `mgem-users` makes and removes accounts, changes passwords and says who is an administrator.
+- `mgem-users` makes and removes accounts, changes full names and passwords and says who is an
+  administrator.
   For a new account it asks for the full name, the username, the password, whether it is an
   administrator, and other groups.
   The files of a removed account stay. It needs `accountsservice`.
+  The list says which accounts have no full name; some login screens, MGEM's among them, list only
+  those that have one. A full name has no colon and no comma. As Fedora sets it up, anyone changes
+  the full name of their own account without a password, and that of another account takes an
+  administrator's password.
 
 ## Your keys
 

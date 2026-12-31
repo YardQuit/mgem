@@ -23,6 +23,16 @@ function detail(account, own) {
 }
 
 /**
+ * Returns what an account is called in the list: the full name with the username, or the username with a word that there
+ * is no full name. A full name that was set elsewhere can have any length, so a long one is cut.
+ */
+function title(account) {
+    const real = account.real.trim();
+    return real === "" ? account.name + " (no full name)"
+        : (real.length > 100 ? real.slice(0, 100) + "..." : real) + " (" + account.name + ")";
+}
+
+/**
  * Returns the actions for an account. The one in use is neither removed nor made less than it
  * is, and neither is the last administrator.
  */
@@ -31,6 +41,7 @@ function actions(account, accounts, own) {
     return [
         ...(kept ? [] : [{ id: "remove", name: "Remove..." }]),
         ...(account.admin ? (kept ? [] : [{ id: "standard", name: "No administrator..." }]) : [{ id: "admin", name: "Administrator..." }]),
+        { id: "rename", name: "Full name..." },
         { id: "password", name: "Password..." }
     ];
 }
@@ -43,7 +54,8 @@ function wrongName(name, accounts) {
 
 /** Returns why this cannot be a full name, or an empty text. It may be left out. */
 function wrongReal(real) {
-    return /[:,\x00-\x1f\x7f]/.test(real) ? "A full name has no colon and no comma." : real.length > 100 ? "That is too long." : "";
+    return /[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(real) ? "A full name is one line of letters and signs."
+        : /[:,]/.test(real) ? "A full name has no colon and no comma." : real.length > 100 ? "That is too long." : "";
 }
 
 /** Returns a name to log in with for somebody's full name: the first name, with a number where it is taken. */

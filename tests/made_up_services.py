@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A firewalld, an AccountsService, a timedated and a localed that do not exist, for the tests. They write what
 they are told to do to the file told, and refuse while there is a file called refuse. localed keeps what is
-set in the file locale.conf, a line for each, which another may write too."""
+set in the file locale.conf, a line for each, which another may write too. While there is a file called
+in-use, a full name is not changed, as when usermod fails."""
 import os
 import sys
 
@@ -26,7 +27,7 @@ XML = f"""<node><interface name="{FIREWALL}">{method("getDefaultZone", "", "s")}
 <interface name="{FIREWALL}.config">{method("getZoneByName", "s", "o")}</interface>
 <interface name="{FIREWALL}.config.zone">{method("getSettings2", "", "a{sv}")}{method("addService", "s")}{method("removeService", "s")}{method("removePort", "s s")}</interface>
 <interface name="{ACCOUNTS}">{method("ListCachedUsers", "", "ao")}{method("CreateUser", "s s i", "o")}{method("DeleteUser", "x b")}</interface>
-<interface name="{ACCOUNTS}.User">{method("SetPassword", "s s")}{method("SetAccountType", "i")}</interface>
+<interface name="{ACCOUNTS}.User">{method("SetPassword", "s s")}{method("SetAccountType", "i")}{method("SetRealName", "s")}</interface>
 <interface name="{TIME}">{method("SetTimezone", "s b")}{method("SetNTP", "b b")}{method("SetTime", "x b b")}</interface>
 <interface name="{LOCALE}">{method("SetLocale", "as b")}</interface>
 <interface name="org.freedesktop.DBus.Properties">{method("GetAll", "s", "a{sv}")}</interface></node>"""
@@ -98,6 +99,9 @@ def called(_bus, _sender, path, interface, name, given, invocation):
                    else "org.fedoraproject.slip.dbus.service.PolKit.NotAuthorizedException")
         invocation.return_dbus_error(refusal, "no")
         return
+    if name == "SetRealName" and os.path.exists(f"{STATE}/in-use"):
+        invocation.return_dbus_error(f"{ACCOUNTS}.Error.Failed", "running 'usermod' failed: the account is in use")
+        return
     told(f"{'later ' if later else ''}{name} {' '.join(map(str, given))}")
     result = None
     if name == "setDefaultZone":
@@ -128,6 +132,8 @@ def called(_bus, _sender, path, interface, name, given, invocation):
         time["Timezone"] = GLib.Variant("s", given[0])
     elif name == "SetNTP":
         time["NTP"] = GLib.Variant("b", given[0])
+    elif name == "SetRealName":
+        users[path]["RealName"] = GLib.Variant("s", given[0])
     elif name == "SetAccountType":
         users[path]["AccountType"] = GLib.Variant("i", given[0])
     invocation.return_value(result)

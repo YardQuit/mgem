@@ -4,7 +4,7 @@ import Mgem.Files
 import Mgem.Toolkit
 import "UserRules.js" as Rules
 
-/*! The accounts of the computer. A change is made at once, after an administrator's password. */
+/*! The accounts of the computer. A change is made at once, after an administrator's password where the service asks for it. */
 ListWindow {
     id: win
 
@@ -17,7 +17,7 @@ ListWindow {
     readonly property bool adding: panel.chosen === fresh
     readonly property var chosen: accounts.list.find(one => one.path === panel.chosen) ?? null
 
-    // What is asked now. A new account has the steps "real", "name", "password", "again", "admin"
+    // What is asked now. "rename" is for the full name of an account that is there. A new account has the steps "real", "name", "password", "again", "admin"
     // and "groups", and is made after the last one. A password is typed twice, since it cannot be seen.
     property string step: ""
     // What is known of the new account.
@@ -33,7 +33,11 @@ ListWindow {
 
     function type() {
         const text = panel.entry;
-        if (step === "password") {
+        if (step === "rename") {
+            const account = chosen;
+            begin("");
+            accounts.setReal(account, text.trim());
+        } else if (step === "password") {
             begin("again");
             first = text;
         } else if (text === first && adding) {
@@ -70,11 +74,16 @@ ListWindow {
         panel.chosen = "";
     }
 
-    readonly property string wrong: step === "real" ? Rules.wrongReal(panel.entry.trim())
+    readonly property string wrong: step === "real" || step === "rename" ? Rules.wrongReal(panel.entry.trim())
         : step === "name" ? Rules.wrongName(panel.entry, accounts.list) : ""
 
+    // Why an account is to have a full name.
+    readonly property string unnamed: qsTr("Some login screens, MGEM's among them, list only accounts that have a full name.")
+
     readonly property var questions: ({
-        real: { asked: qsTr("Full name"), words: qsTr("The full name of the person. It can be left empty.") },
+        real: { asked: qsTr("Full name"), words: qsTr("It can be left empty.") + " " + unnamed },
+        rename: { asked: qsTr("Full name"),
+            words: qsTr("The full name of %1.").arg(Listing.shown(chosen?.name ?? "")) + " " + unnamed },
         name: { asked: qsTr("Username"), words: qsTr("The username, to log in with.") },
         password: { asked: qsTr("New password"),
             words: qsTr("A new password for %1, of 8 letters or more.").arg(Listing.shown(adding ? person.name ?? "" : chosen?.name ?? "")) },
@@ -90,6 +99,9 @@ ListWindow {
         case "real":
         case "name":
             return [cancel, next(wrong !== "")];
+        case "rename":
+            return [cancel, { id: "type", name: qsTr("Change"), primary: true,
+                off: wrong !== "" || panel.entry.trim() === chosen?.real || accounts.busy }];
         case "password":
             return [cancel, Object.assign(next(!Rules.fits(panel.entry)), { id: "type" })];
         case "again":
@@ -112,6 +124,7 @@ ListWindow {
             win.panel.chosen = path;
             win.note = qsTr("The account is made.");
         }
+        onRenamed: win.note = qsTr("The full name is changed.")
         onPasswordSet: win.note = qsTr("The password is changed.")
     }
 
@@ -136,13 +149,14 @@ ListWindow {
     panel {
         items: win.step === "groups" ? accounts.groups.map(group => ({ name: group.name, value: group.name,
                 detail: group.strong ? qsTr("Like an administrator") : "", marked: win.person.groups.includes(group.name) }))
-            : accounts.own === "" ? [] : accounts.list.map(one => ({ name: Listing.shown(one.real ? one.real + " (" + one.name + ")" : one.name), value: one.path,
+            : accounts.own === "" ? [] : accounts.list.map(one => ({ name: Listing.shown(Rules.title(one)), value: one.path,
                 detail: Rules.detail(one, accounts.own), marked: false }))
         deeds: win.step !== "groups" && accounts.own !== "" && accounts.known
             ? [{ name: qsTr("New account..."), value: win.fresh, marked: false }] : []
         empty: win.step === "groups" ? qsTr("There are no other groups.") : accounts.trouble || qsTr("Reading...")
         wrong: (accounts.trouble || !win.note && panel.entry !== "" && win.wrong || "") !== ""
-        words: accounts.trouble || win.note || (panel.entry !== "" && win.wrong) || (win.questions[win.step]?.words ?? "")
+        words: accounts.trouble || win.note || (panel.entry !== "" && win.wrong) || (win.questions[win.step]?.words
+            ?? (win.chosen?.real.trim() === "" ? qsTr("This account has no full name.") + " " + win.unnamed : ""))
         asked: win.questions[win.step]?.asked ?? ""
         secret: win.step === "password" || win.step === "again"
         actions: win.step !== "" ? win.steps
@@ -178,7 +192,10 @@ ListWindow {
                 accounts.add(win.person);
             else if (id === "stop" && win.adding)
                 win.forget();
-            else if (id === "password" || id === "stop")
+            else if (id === "rename") {
+                win.begin("rename");
+                panel.entry = win.chosen.real;
+            } else if (id === "password" || id === "stop")
                 win.begin(id === "stop" ? "" : "password");
             else if (id === "type")
                 win.type();
