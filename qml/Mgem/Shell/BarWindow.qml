@@ -407,6 +407,20 @@ PanelWindow {
             enabled: workspaces.hasWindow
             onTriggered: win.sizeRequested()
         },
+        MenuItem {
+            text: qsTr("Full screen")
+            keys: win.keysOf.whole_screen
+            enabled: workspaces.hasWindow
+            checked: win.modes.fullScreen === "whole"
+            onTriggered: win.modes.toggleFullScreen("whole")
+        },
+        MenuItem {
+            text: qsTr("Full screen in window")
+            keys: win.keysOf.in_window
+            enabled: workspaces.hasWindow
+            checked: win.modes.fullScreen === "within"
+            onTriggered: win.modes.toggleFullScreen("within")
+        },
         MenuItem { line: true }
     ]
 

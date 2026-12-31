@@ -54,6 +54,14 @@ function isFloated(window) {
     return (window?.tags ?? []).includes("mgem-floated");
 }
 
+/**
+ * Returns how a window, as Hyprland tells of it, has the full screen: "whole", "within" for one whose program is in
+ * full screen inside its frame, or an empty text.
+ */
+function fullScreen(window) {
+    return window?.fullscreen === 2 ? "whole" : window?.fullscreenClient === 2 ? "within" : "";
+}
+
 /** Returns the radius of a window's corners. Windows that meet have square ones. */
 function corner(mode, values) {
     return mode !== "desktop" && values.gap === 0 ? 0 : values.corners;

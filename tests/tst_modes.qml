@@ -33,6 +33,15 @@ TestCase {
             verify(!Modes.isFloated(window), JSON.stringify(window));
     }
 
+    function test_full_screen() {
+        compare(Modes.fullScreen({ fullscreen: 2, fullscreenClient: 2 }), "whole");
+        compare(Modes.fullScreen({ fullscreen: 2, fullscreenClient: 0 }), "whole");
+        compare(Modes.fullScreen({ fullscreen: 0, fullscreenClient: 2 }), "within");
+        compare(Modes.fullScreen({ fullscreen: 1, fullscreenClient: 2 }), "within");
+        for (const window of [undefined, {}, { fullscreen: 0, fullscreenClient: 0 }, { fullscreen: 1, fullscreenClient: 1 }])
+            compare(Modes.fullScreen(window), "", JSON.stringify(window));
+    }
+
     function test_corners() {
         compare(Modes.corner("grid", { gap: 0, corners: 9 }), 0);
         compare(Modes.corner("grid", { gap: 1, corners: 9 }), 9);

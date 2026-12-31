@@ -43,12 +43,51 @@ function windows.together(window)
     return window.group and window.group.members or { window }
 end
 
---- Lets a window that fills the screen go back to its place.
-function windows.unfill(window)
-    if (window.fullscreen or 0) > 0 then
-        hl.dispatch(hl.dsp.window.fullscreen_state({ internal = 0, client = 0, window = window }))
-        windows.bring_back(window)
+--- Keeps what a window has of the full screen, see fullscreen.lua, as it is until its program leaves it: together
+--- with what the program was told, or apart from that, whatever the rule of its workspace says.
+function windows.hold_fullscreen(window)
+    local value = window.fullscreen_client == 2 and tostring(window.fullscreen == 2) or "unset"
+    hl.dispatch(hl.dsp.window.set_prop({ prop = "sync_fullscreen", value = value, window = window }))
+end
+
+--- Sets how much of the screen a window fills, and what its program is told of that.
+function windows.fill(window, internal, client)
+    hl.dispatch(hl.dsp.window.fullscreen_state({ internal = internal, client = client, window = window }))
+    windows.hold_fullscreen(window)
+end
+
+-- What a window was before it got the whole screen, kept in a tag. All of a stack have it, since any
+-- can come to the front.
+local whole_form = "^mgem%-whole_(%d)_(%d)$"
+
+--- Remembers how much of the screen a window fills now, for when it has had all of it.
+function windows.keep_before_whole(window)
+    for _, one in ipairs(windows.together(window)) do
+        windows.tag(one, string.format("mgem-whole_%d_%d", window.fullscreen, window.fullscreen_client))
     end
+end
+
+--- Returns that, a table with `internal` and `client`, and forgets it.
+function windows.take_before_whole(window)
+    local kept
+    for _, one in ipairs(windows.together(window)) do
+        for _, found in ipairs(one.tags or {}) do
+            local internal, client = found:match(whole_form)
+            if internal then
+                windows.untag(one, found)
+                kept = { internal = tonumber(internal), client = tonumber(client) }
+            end
+        end
+    end
+    return kept
+end
+
+--- Lets a window that fills the screen go back to its place. A program that is in full screen within its frame
+--- stays that.
+function windows.unfill(window)
+    if (window.fullscreen or 0) == 0 then return end
+    windows.fill(window, 0, window.fullscreen == 1 and window.fullscreen_client == 2 and 2 or 0)
+    windows.bring_back(window)
 end
 
 -- Returns how much the frame of a floating window takes outside it: the height of the title, that of the

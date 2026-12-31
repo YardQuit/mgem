@@ -100,7 +100,7 @@ local function join(window, side)
         if alone then
             dissolve(other)
             if internal > 0 then
-                hl.dispatch(hl.dsp.window.fullscreen_state({ internal = internal, client = client, window = other }))
+                windows.fill(other, internal, client)
             end
         end
         return

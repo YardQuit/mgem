@@ -25,6 +25,7 @@ const usual = Object.assign(single({
     control: "SUPER + C", notices: "",
     close: "SUPER + Q", mode: "SUPER + M", titles: "SUPER + B", share: "SUPER + W",
     dark: "SUPER + D", float: "SUPER + G", window_size: "",
+    whole_screen: "SUPER + F11", in_window: "SUPER + SHIFT + F11",
     stack: "SUPER + S", stack_previous: "ALT + H", stack_next: "ALT + L",
     lock: "SUPER + Escape", leave: "SUPER + SHIFT + E",
     louder: "XF86AudioRaiseVolume", quieter: "XF86AudioLowerVolume", mute: "XF86AudioMute",

@@ -5,7 +5,8 @@
 -- Settings of your own go in ~/.config/mgem/hyprland.lua, which is read last.
 --
 -- The global `mgem` has the modes: mgem.set("grid"), mgem.next() and what else is in
--- modes.lua, mgem.stacks what is in stacks.lua and mgem.sizes what is in sizes.lua. A key of your own can use them.
+-- modes.lua, mgem.stacks what is in stacks.lua, mgem.sizes what is in sizes.lua,
+-- and mgem.fullscreen what is in fullscreen.lua. A key of your own can use them.
 
 -- mgem-shell keeps the look in this file, made from MGEM's settings. These are the
 -- usual values, for a first start.
@@ -223,6 +224,9 @@ end
 
 mgem.sizes = dofile("/usr/share/mgem/hypr/sizes.lua")
 mgem.sizes.start(look, mgem.float)
+
+mgem.fullscreen = dofile("/usr/share/mgem/hypr/fullscreen.lua")
+mgem.fullscreen.start(look)
 
 mgem.stacks = dofile("/usr/share/mgem/hypr/stacks.lua")
 mgem.stacks.start(look, mgem.follow)

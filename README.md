@@ -95,6 +95,27 @@ screen. What is recorded of a window that is larger than the whole screen is bla
 Give the box a key in the Shortcuts window, if you want one. Your own sizes are in
 `~/.config/mgem/settings.json`, as `windowSizes` and `sizeFramed`.
 
+### Full screen
+
+In Strip and Grid a program that goes to full screen by itself, as a browser does with F11 or a
+video with its button, stays in its place with its frame around it, and fills that. In Desktop
+it gets the whole screen. Two keys, also in the View menu, give either in every mode:
+
+- Super+F11 gives the window in use the whole screen. Pressed again it is as it was before.
+- Super+Shift+F11 tells the program that it has the whole screen, while its window keeps its
+  place, its size and its frame. It can be moved, resized and given an exact size meanwhile, so
+  a browser can be recorded without its toolbars. The same key ends it, and so does the
+  program's own. A program that draws its own title bar leaves that out too: drag its window with
+  Super and the left button.
+
+Games have the whole screen in every mode: those that Steam starts, `gamescope`, and those that
+tell Hyprland that they are games. For another one use Super+F11, or put this in
+`~/.config/mgem/hyprland.lua`, with the class that `hyprctl clients` shows:
+
+```lua
+hl.window_rule({ match = { class = "^name$" }, sync_fullscreen = true })
+```
+
 ### Layouts
 
 A layout is a name and the widths of windows side by side in Strip, such as 40, 25 and 35
@@ -147,6 +168,8 @@ end
 | Super+Q             | Close it                        |
 | Super+W             | Same width, or the layout's     |
 | Super+G             | Float it in Strip and Grid      |
+| Super+F11           | Full screen                     |
+| Super+Shift+F11     | Full screen in its window       |
 | Super+S             | Make a stack, or take it apart  |
 | Super+Alt+arrows    | Stack the window with the next  |
 | Alt+H, Alt+L        | Previous, next in the stack     |

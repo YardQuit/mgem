@@ -9,6 +9,7 @@
 
 local windows = dofile("/usr/share/mgem/hypr/windows.lua")
 local floating = dofile("/usr/share/mgem/hypr/floating.lua")
+local fullscreen = dofile("/usr/share/mgem/hypr/fullscreen.lua")
 local has_tag, tag = windows.has_tag, windows.tag
 
 local modes = {}
@@ -231,6 +232,7 @@ local function set_rules(workspace)
         enabled = mode == "desktop",
         float = true,
     })
+    hl.window_rule(fullscreen.rule(workspace, mode ~= "desktop"))
     -- The line is as wide without focus, so that nothing moves when the focus does. One that is not
     -- to be seen has two digits more, which let everything through.
     hl.window_rule({
