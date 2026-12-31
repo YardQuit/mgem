@@ -85,6 +85,8 @@ endif()
 # Needs a window, so tests/session.sh runs it.
 add_executable(item-test tests/item.cpp)
 set_target_properties(item-test PROPERTIES AUTOMOC ON)
-target_compile_definitions(item-test PRIVATE TERMINAL_IMPORT_PATH="${CMAKE_CURRENT_BINARY_DIR}/qml")
+# The checks for faults make everything some times slower.
+target_compile_definitions(item-test PRIVATE TERMINAL_IMPORT_PATH="${CMAKE_CURRENT_BINARY_DIR}/qml"
+    LONGEST_WAIT=$<IF:$<BOOL:${CHECKED}>,600,150>)
 target_link_libraries(item-test PRIVATE Qt6::Quick Qt6::Test)
 add_dependencies(item-test mgem-terminal)

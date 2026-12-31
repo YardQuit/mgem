@@ -232,7 +232,7 @@ private slots:
             longest = std::min(longest, wait);
         }
         qInfo("%d pictures, the longest wait %lld ms", pictures.load(), longest);
-        QVERIFY(longest < 150);
+        QVERIFY(longest < LONGEST_WAIT);
         QVERIFY(pictures > 20);
     }
 
