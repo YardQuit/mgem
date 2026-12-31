@@ -11,11 +11,14 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 add_compile_options(-Wall -Wextra)
 
-# For a build of its own that only the tests use.
-option(CHECKED "Stop at faults with memory and numbers; needs libasan and libubsan" OFF)
+# For a build of its own that only the tests use. With clang it also has the fuzzer, which needs libclang_rt.
+option(CHECKED "Stop at faults with memory and numbers; needs libasan and libubsan, with clang compiler-rt" OFF)
 if(CHECKED)
     add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -g)
     add_link_options(-fsanitize=address,undefined)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+        add_compile_options(-fsanitize=fuzzer-no-link)
+    endif()
 endif()
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Quick Test)
@@ -68,6 +71,16 @@ add_executable(emulator-test tests/emulator.cpp)
 set_target_properties(emulator-test PROPERTIES AUTOMOC ON)
 target_link_libraries(emulator-test PRIVATE emulator Qt6::Test)
 add_test(NAME emulator COMMAND emulator-test)
+
+# Feeds the terminal what no program would print. A short run here; "terminal/dev fuzz" runs it for long.
+if(CHECKED AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    add_executable(fuzz tests/fuzz.cpp src/Glyphs.cpp src/Grid.cpp src/Signs.cpp)
+    target_link_libraries(fuzz PRIVATE emulator Qt6::Quick)
+    target_link_options(fuzz PRIVATE -fsanitize=fuzzer)
+    # Long inputs from the start: one is a row of many steps, and the faults come after several.
+    add_test(NAME fuzz COMMAND fuzz -max_total_time=20 -max_len=4096 -len_control=0 -timeout=30 -rss_limit_mb=4096
+        -print_final_stats=1)
+endif()
 
 # Needs a window, so tests/session.sh runs it.
 add_executable(item-test tests/item.cpp)

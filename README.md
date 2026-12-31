@@ -941,7 +941,8 @@ cmake -G Ninja -S terminal -B build -DCMAKE_PREFIX_PATH=$PWD/library && ninja -C
 `terminal/tests/session.sh build/item-test` the window, inside a session.
 
 For looking for faults with memory, configure a second build with `-DCHECKED=ON`: it has the address
-and undefined behaviour sanitizers.
+and undefined behaviour sanitizers. With `CXX=clang++` it also makes `fuzz`, which gives the terminal
+random output; `ctest` runs it for 20 seconds, and `build/fuzz` until it is stopped.
 
 ## Beside another Hyprland
 

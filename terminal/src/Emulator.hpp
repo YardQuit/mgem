@@ -57,6 +57,11 @@ public:
     /** Starts the program, as Pty::start does. To be called once. */
     std::error_code start(const std::vector<std::string>& command, const std::string& folder);
 
+    /**
+     * Works on what the program printed, a piece at a time, so that the window gets its turns. The thread that reads
+     * calls it; another may only when start() was not.
+     */
+    void print(std::string_view bytes);
     void resize(TerminalSize size);
     void setColours(const TerminalColours& colours);
 

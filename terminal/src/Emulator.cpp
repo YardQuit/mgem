@@ -184,16 +184,20 @@ bool Emulator::readBlock() {
     while (length < block.size() && (got = ::read(pty->fd(), block.data() + length, block.size() - length)) > 0)
         length += size_t(got);
     const bool more = got > 0 || errno == EAGAIN || errno == EINTR;
-    for (size_t at = 0; at < length; at += pieceLength) {
+    print({block.data(), length});
+    return more;
+}
+
+void Emulator::print(std::string_view bytes) {
+    for (size_t at = 0; at < bytes.size(); at += pieceLength) {
         for (int others; (others = waiting) > 0;)
             waiting.wait(others);
+        const auto piece = bytes.substr(at, pieceLength);
         const std::lock_guard lock(library);
-        ghostty_terminal_vt_write(terminal, reinterpret_cast<const uint8_t*>(block.data() + at),
-            std::min(pieceLength, length - at));
+        ghostty_terminal_vt_write(terminal, reinterpret_cast<const uint8_t*>(piece.data()), piece.size());
     }
-    if (length > 0)
+    if (!bytes.empty())
         announce();
-    return more;
 }
 
 void Emulator::announce() {
