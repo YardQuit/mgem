@@ -53,7 +53,8 @@ if [ "$(faults | wc -l)" -ge 2 ]; then
     forget_faults
     # Without room for a folder all is as usual too, and no change is kept.
     MGEM_USUAL=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/mgem-usual.XXXXXX" 2> /dev/null) || MGEM_USUAL=/nowhere
-    export MGEM_USUAL
+    # The second is for what starts at the login by itself. bin/mgem-shell goes by the first.
+    export MGEM_USUAL MGEM_SHELL_PLAIN=1
     noted fault.txt > "$MGEM_USUAL/fault.txt" 2> /dev/null
     logger -t mgem-session "Two sessions have ended by a fault, so this one has the usual settings" 2> /dev/null
 fi

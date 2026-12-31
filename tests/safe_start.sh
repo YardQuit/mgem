@@ -22,6 +22,7 @@ cat > "$OWN/Hyprland" <<'EOF'
 case "${MGEM_USUAL:-}" in "") echo own ;; /nowhere) echo nowhere ;; *) echo usual ;; esac >> "$WORK/starts"
 [ -z "${MGEM_USUAL:-}" ] || cp "$MGEM_USUAL/fault.txt" "$WORK/told" 2> /dev/null
 echo "${MGEM_USUAL:-}" > "$WORK/folder"
+echo "${MGEM_SHELL_PLAIN:-}" >> "$WORK/plain"
 case "$(cat "$WORK/end")" in
     crash) kill -SEGV $$ ;;
     status) exit 3 ;;
@@ -55,6 +56,7 @@ sessions() {
 
 afresh
 check "after two crashes the usual settings, and once only" "$(sessions crash crash leave leave)" "own own usual own"
+check "what starts at the login by itself is told, that time only" "$(paste -sd , "$WORK/plain")" ",,1,"
 afresh
 check "also when both were in the same second" "$(quick crash crash leave)" "own own usual"
 afresh

@@ -1012,7 +1012,7 @@ link, only `all` can be put back. Documents, networks, keys, users and the firew
 
 If MGEM ends by a fault twice in a row, each time within a minute of its start, the next login has
 the usual settings, no applets and not your own `hyprland.lua`. A window says so, shows what went
-wrong, and puts back usual settings if you want that. Your files stay as they are and are tried
+wrong, and puts back usual settings if you want that. Your settings stay as they are and are tried
 again at the login after that. Logging out, switching off and a power cut are no faults, and two
 that lie more than ten minutes apart do not count.
 
