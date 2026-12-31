@@ -27,6 +27,9 @@ constexpr size_t blockLength = 128 << 10;
 constexpr size_t pieceLength = 16 << 10;
 // More than the kernel keeps of what was printed and not yet read.
 constexpr int blocksAfterTheEnd = 8;
+// How far from the window the mouse is told of, in pixels. The library counts cells in 16 bits and ends the process
+// past that.
+constexpr double farthestMouse = 65535;
 
 GhosttyColorRgb toRgb(const QColor& colour) {
     return {uint8_t(colour.red()), uint8_t(colour.green()), uint8_t(colour.blue())};
@@ -324,7 +327,8 @@ void Emulator::sendMouse(GhosttyMouseAction action, GhosttyMouseButton button, c
     else
         ghostty_mouse_event_set_button(mouseEvent, button);
     ghostty_mouse_event_set_mods(mouseEvent, toMods(event.modifiers()));
-    ghostty_mouse_event_set_position(mouseEvent, {float(place.x()), float(place.y())});
+    const auto within = [](double at) { return float(std::clamp(at, -farthestMouse, farthestMouse)); };
+    ghostty_mouse_event_set_position(mouseEvent, {within(place.x()), within(place.y())});
 
     const bool pressed = event.buttons() != Qt::NoButton;
     auto room = GHOSTTY_INIT_SIZED(GhosttyMouseEncoderSize);

@@ -370,6 +370,17 @@ private slots:
         QCOMPARE(running.text(), "ready" + sent + ".");
     }
 
+    // Ended the program: with a button held a program hears of the mouse outside the window too.
+    void theMouseFarOutside() {
+        Running running("stty raw -echo; printf '\\033[?1003h\\033[?1006hready'; timeout --foreground 0.5 cat"
+            " | tr '\\033' E; echo .");
+        QVERIFY(running.shows("ready"));
+        const QMouseEvent event(QEvent::MouseMove, QPointF(), QPointF(), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        running.emulator.sendMouse(GHOSTTY_MOUSE_ACTION_MOTION, GHOSTTY_MOUSE_BUTTON_LEFT, event, {1e12, 1e12});
+        QVERIFY(running.ended.wait(5000));
+        QCOMPARE(running.text(), "readyE[<32;80;24M.");
+    }
+
     void signsWithShiftInKittysProtocol() {
         // Asks for all keys as escape codes, with what they give without Shift.
         Running running("stty raw -echo; printf '\\033[>13uready'; timeout --foreground 0.5 cat"
