@@ -28,6 +28,8 @@ Item {
 
     /*! Whether the pointer is in the menu or an item is highlighted, so that none may change its place. */
     readonly property bool touched: pointer.containsMouse || current >= 0
+    /*! Whether the pointer is in the menu. */
+    readonly property bool hovered: pointer.containsMouse
 
     /*! An item was chosen or Escape was pressed. */
     signal closeRequested

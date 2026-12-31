@@ -133,6 +133,20 @@ mouse)
     done
     point 30 14; click; sleep 0.3; point 600 600; click; sleep 0.3
     type "a"; check "a menu closed without a choice gives the keyboard back too" "$(titles)" "New text *"
+    # From File by way of View to Edit by keys, and then Undo, with the pointer over the desktop and then lying in the File menu.
+    for place in "600 600" "70 100"; do
+        point $file 14; click; sleep 0.3
+        # shellcheck disable=SC2086
+        point $place
+        type -k Right; type -k Right; type -k Left; type -k Down -k Return; sleep 0.6
+        check "the keyboard stays with the menu beside, pointer at $place" "$(titles)" "New text"
+        type "a"
+    done
+    # Arrows that follow each other at once, as from a key that is held down. None may be lost or reach the window.
+    point $file 14; click; sleep 0.3; point 600 600
+    type -k Right -k Right -k Left -k Down -k Return; sleep 0.6
+    check "no arrow is lost on the way to the menu beside" "$(titles)" "New text"
+    type "a"
     mgem-control > /dev/null 2>&1 & sleep 2; place mgem-control 100 30
     # Where the Control Panel, which is 1000 wide, does not lie over it.
     point 1180 500; click; undo

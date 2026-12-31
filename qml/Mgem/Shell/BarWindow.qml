@@ -68,8 +68,14 @@ PanelWindow {
     /*! The menus are to be closed, those of the other screens' bars too. */
     signal closeRequested
 
-    readonly property bool menuOpen: !quiet && (bar.open >= 0 || volumePopup.visible || backgroundMenu.visible
-        || noticeMenu.visible || windowMenu.visible)
+    readonly property bool menuOpen: !quiet && (switching || bar.open >= 0 || volumePopup.visible
+        || backgroundMenu.visible || noticeMenu.visible || windowMenu.visible)
+    // While one menu takes the place of another. The bar keeps the keyboard and the sheet stays: without them
+    // Hyprland would give the keyboard to what lies under the pointer.
+    property bool switching: false
+    // Hyprland gives the keyboard to a menu that the pointer lies in, and to nothing when that menu goes. The bar then
+    // gives it up for a moment and takes it anew. Keys that come in that moment reach no menu, so only then.
+    readonly property Timer retake: Timer { interval: 30 }
     /*! Whether the pointer is in the bar. */
     readonly property alias hovered: pointer.hovered
     readonly property var program: programs.program
@@ -97,20 +103,26 @@ PanelWindow {
 
     // Every menu of the bar opens here, by \a show, or only closes when it was the one that was open.
     function hang(wasOpen: bool, show: var) {
+        const inMenu = everyPopup().some(popup => popup.hovered === true);
+        switching = !wasOpen && !quiet;
         closeRequested();
-        if (!wasOpen && !quiet)
+        if (switching) {
             show();
+            if (inMenu)
+                retake.restart();
+        }
+        switching = false;
     }
 
     onQuietChanged: if (quiet) closeMenus()
 
+    function everyPopup(): var {
+        return [deskMenu, fileMenu, viewMenu, volumePopup, backgroundMenu, noticeMenu, windowMenu].concat(programPopups);
+    }
+
     function closeMenus() {
-        for (const popup of [deskMenu, fileMenu, viewMenu].concat(programPopups))
+        for (const popup of everyPopup())
             popup.close();
-        volumePopup.close();
-        backgroundMenu.close();
-        noticeMenu.close();
-        windowMenu.close();
         // Nor does one open that a program was asked for.
         activatedAt = 0;
     }
@@ -155,7 +167,7 @@ PanelWindow {
     implicitHeight: bar.implicitHeight
     color: "transparent"
     WlrLayershell.namespace: "mgem-bar"
-    WlrLayershell.keyboardFocus: menuOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: menuOpen && !retake.running ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     Workspaces { id: workspaces; screen: win.screen }
     WindowList { id: windows }

@@ -19,6 +19,8 @@ PopupWindow {
 
     /*! Whether the pointer is in the menu or an item is highlighted, so that none may change its place. */
     readonly property alias touched: menu.touched
+    /*! Whether the pointer is in the menu. */
+    readonly property alias hovered: menu.hovered
 
     /*! What takes the keys, for a menu bar that passes them on. */
     readonly property Item keyTarget: menu
