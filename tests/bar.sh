@@ -252,6 +252,8 @@ low() {
     # The last one is at the lower edge of the screen now.
     point 170 430; click; sleep 1
     check "and the last can be clicked" "$(jq .dark ~/.config/mgem/settings.json)" true
+    point 131 14; click; sleep 0.5; point 170 136; sleep 0.3; type -k End; sleep 0.5; type -k Return; sleep 1
+    check "the keys lead while the mouse lies still on the menu" "$(jq .dark ~/.config/mgem/settings.json)" false
 }
 
 case "${1:-}" in

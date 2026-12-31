@@ -96,6 +96,7 @@ Item {
     /*! Forgets the highlighted item and goes back to the top, for when the menu is opened. */
     function reset() {
         current = -1;
+        pointer.scrolledTo = -1;
         view.contentY = 0;
     }
 
@@ -105,6 +106,7 @@ Item {
         const most = tops[Math.max(index - 1, 0)] - padding;
         view.contentY = pixels.snap(Math.max(0, Math.min(Math.max(view.contentY, least), most,
             view.contentHeight - view.height)));
+        pointer.scrolledTo = view.contentY;
     }
 
     /*! Highlights the next item that \a wanted accepts, from \a start on and around. */
@@ -189,13 +191,32 @@ Item {
 
         MouseArea {
             id: pointer
+
+            // Where the keys have scrolled to, or -1.
+            property real scrolledTo: -1
+            // Where the pointer was last seen, in what is shown of the menu.
+            property point place
+
+            // Whether the pointer lies still and only the keys have moved the items below it.
+            function still(x: real, y: real): bool {
+                const now = Qt.point(x, y - view.contentY);
+                if (view.contentY === scrolledTo && Math.abs(now.x - place.x) < 0.5 && Math.abs(now.y - place.y) < 0.5)
+                    return true;
+                place = now;
+                return false;
+            }
+
             width: view.width
             height: view.contentHeight
             hoverEnabled: true
             // A press goes on to other items, and does not pull the menu along.
             preventStealing: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
-            onPositionChanged: mouse => menu.current = menu.indexAt(mouse.y)
+            onEntered: still(mouseX, mouseY)
+            onPositionChanged: mouse => {
+                if (!still(mouse.x, mouse.y))
+                    menu.current = menu.indexAt(mouse.y);
+            }
             onPressed: mouse => menu.current = menu.indexAt(mouse.y)
             onExited: menu.current = -1
             onReleased: mouse => {

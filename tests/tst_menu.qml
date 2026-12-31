@@ -218,6 +218,19 @@ Item {
             compare(view.contentY, 0, "with room for all of it none is left out");
         }
 
+        function test_keys_lead_over_a_still_mouse() {
+            const last = menu.items.length - 1;
+            menu.height = 75;
+            mouseMove(menu, 50, 30);
+            keyClick(Qt.Key_End);
+            // A screen tells again where the mouse is when something moves below it.
+            mouseMove(menu, 50, 30);
+            compare(menu.current, last);
+            mouseMove(menu, 50, 24);
+            verify(menu.current !== last, "until it is moved");
+            menu.height = Qt.binding(() => menu.implicitHeight);
+        }
+
         function test_up_starts_at_the_end() {
             keyClick(Qt.Key_Up);
             compare(menu.current, 4);
