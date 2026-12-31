@@ -59,6 +59,8 @@ ListWindow {
         picture_part: qsTr("Picture of a part of the screen"), picture_window: qsTr("Picture of the window"),
         picture_screen: qsTr("Picture of the screen"), pick_colour: qsTr("Pick a colour from the screen"),
         lock: qsTr("Lock the screen"), leave: qsTr("Leave the session at once"),
+        suspend: qsTr("Suspend the computer"), restart: qsTr("Restart the computer"),
+        shut_down: qsTr("Shut down the computer"),
         louder: qsTr("Volume up"), quieter: qsTr("Volume down"), mute: qsTr("Sound off or on"),
         microphone: qsTr("Microphone off or on"), brighter: qsTr("Screen brighter"), darker: qsTr("Screen darker"),
         focus_left: qsTr("Go to the window on the left"), focus_right: qsTr("Go to the window on the right"),

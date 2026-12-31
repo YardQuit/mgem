@@ -89,7 +89,7 @@ SH
     point 700 500; click; type -M ctrl -k v -m ctrl; sleep 3; picture desktop
     check "it is on its way" "$(parts)" .mgem-part-
     check "the menu bar tells of it" "$([ "$(bar)" = "$before" ] || echo yes)" yes
-    point 30 14; click; type -k Up -k Return; sleep 0.8; picture desktop-logout
+    point 30 14; click; type -k Up -k Up -k Up -k Return; sleep 0.8; picture desktop-logout
     check "logging out asks" "$(titles)" "Log out"
     type -k Escape; sleep 0.3
     point 915 14; click; sleep 0.8; picture desktop-stop

@@ -73,11 +73,30 @@ ShellRoot {
 
     Power { id: power }
 
+    Computer {
+        id: computer
+        onClear: what => ending.ask(what)
+        onPlanned: workspaceModes.logOut()
+        onRefused: (what, why) => message.say(what === "reboot" ? qsTr("Restart") : qsTr("Shut down"), why, what)
+    }
+
+    // Suspends at once. Restarting and shutting down are asked about first, when nothing stands in the way.
+    function choose(what: string) {
+        if (quiet)
+            return;
+        if (what === "suspend")
+            idle.suspend(computer.can.suspend);
+        else
+            computer.check(what);
+    }
+
     Idle {
         id: idle
         values: config.values
         unplugged: power.unplugged
         onScreensAsked: on => screenSetup.light(on)
+        onSleepRefused: why => message.say(qsTr("Suspend"),
+            qsTr("The computer could not be suspended.") + (why ? "\n\n" + why : ""), "sleep")
         onLockFailed: {
             message.say(qsTr("Not locked"),
                 qsTr("The screen could not be locked. The journal says more: journalctl -t mgem-lock"), "lock");
@@ -140,7 +159,9 @@ ShellRoot {
         onLauncherRequested: launcher.show(true)
         onSizeRequested: sizeWindow.ask()
         onLockRequested: idle.lock()
-        onLogoutRequested: copies.running = true
+        onLogoutRequested: ending.ask("logout")
+        computer: computer
+        onPowerRequested: what => root.choose(what)
         doing: desktop?.doing ?? ""
         onDoingClicked: stopping.visible = desktop?.copying ?? false
         awake: idle.awake
@@ -232,28 +253,48 @@ ShellRoot {
 
     AboutWindow { id: about }
 
+    // Before the session ends: to log out, and to restart or shut down the computer.
     Question {
-        id: logout
-        title: qsTr("Log out")
+        id: ending
+        // "logout", "reboot" or "poweroff".
+        property string what: "logout"
         property bool copying: false
-        text: qsTr("Log out now? Programs are closed, and what is not saved in them is lost.")
-            + (copying ? "\n\n" + qsTr("Files are still being copied. Logging out can break that off.") : "")
+        readonly property var words: ({
+            logout: [qsTr("Log out"), qsTr("Log out now?"), qsTr("Logging out can break that off.")],
+            reboot: [qsTr("Restart"), qsTr("Restart the computer now?"), qsTr("Restarting can break that off.")],
+            poweroff: [qsTr("Shut down"), qsTr("Shut down the computer now?"),
+                qsTr("Shutting down can break that off.")]
+        })[what]
+
+        // Shows the question, which first looks whether files are being copied.
+        function ask(wanted: string) {
+            copies.wanted = wanted;
+            copies.running = true;
+        }
+
+        title: words[0]
+        text: words[1] + " " + qsTr("Programs are closed, and what is not saved in them is lost.")
+            + (copying ? "\n\n" + qsTr("Files are still being copied.") + " " + words[2] : "")
             + (hidden === 0 ? "" : "\n\n" + (hidden === 1 ? qsTr("One window is hidden.")
                 : qsTr("%1 windows are hidden.").arg(hidden)))
         readonly property int hidden: stepper.list.hidden
-        answer: qsTr("Log out")
+        answer: words[0]
         other: hidden > 0 ? qsTr("Show hidden") : ""
         onOthered: stepper.list.showHidden()
-        onAnswered: workspaceModes.logOut()
+        onAnswered: what === "logout" ? workspaceModes.logOut() : computer.plan(what)
     }
 
     // Copies of the desktop and of all file windows hold this lock.
     Process {
         id: copies
+        property string wanted
         command: ["flock", "--nonblock", "--conflict-exit-code", "9", Quickshell.env("XDG_RUNTIME_DIR") + "/mgem-copying", "true"]
         onExited: code => {
-            logout.copying = code === 9;
-            logout.visible = true;
+            // One that is open already waits anew before a Return counts.
+            ending.visible = false;
+            ending.what = wanted;
+            ending.copying = code === 9;
+            ending.visible = true;
         }
     }
 
@@ -413,6 +454,14 @@ ShellRoot {
             launcher.show(false);
             menuBars.closeMenus();
             popups.lockSeen = true;
+            return "ok";
+        }
+
+        // For the keys: \a what is "suspend", "reboot" or "poweroff".
+        function choose(what: string): string {
+            if (!["suspend", "reboot", "poweroff"].includes(what))
+                return `There is nothing called "${what}".`;
+            root.choose(what);
             return "ok";
         }
 

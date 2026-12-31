@@ -1112,6 +1112,22 @@ If the lock screen crashes, the session stays hidden and a new one appears withi
 two. If it does not, press Super+Escape. If that does not help either, press Ctrl+Alt+F3, log
 in there and run `pkill -KILL -f apps/lock.qml`: a new lock screen starts.
 
+## Suspend, restart and shut down
+
+The Desk menu has Suspend under Lock screen, and Restart and Shut down under Log out. What the
+system says cannot be done on this computer is left out.
+
+Suspend does it at once. The screen is locked first, unless Lock at sleep is off under Power.
+
+Restart and Shut down ask first, then end the session as Log out does, so that programs get their
+time to save, and the computer goes down some seconds later. When someone else is logged in, a
+program such as an update holds off a shutdown, or the system does not allow it, a window says so
+and nothing is closed. `loginctl` and `systemd-inhibit --list` show who it is. Where the system asks
+for a password, it is asked before anything is closed.
+
+The three have no keys from the start. The Shortcuts window can give them some; Restart and Shut
+down ask by a key too.
+
 ## Reloading MGEM
 
 Reload MGEM in the Desk menu, or `mgem reload` in a terminal, starts the menu bar, the desktop

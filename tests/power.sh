@@ -121,7 +121,7 @@ fi
 
 if [ "$1" = awake ]; then
     point 640 360
-    choose() { point 30 14; click; type -k Up -k Up -k Up -k Up -k Return; }
+    choose() { point 30 14; click; type -k Up -k Up -k Up -k Up -k Up -k Up -k Up -k Return; }
     choose
     set_to '{ "mainsDim": 1, "mainsOff": 2, "mainsSleep": 3, "lockAfter": 2, "sleepLocks": false }'
     sleep 5

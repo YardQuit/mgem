@@ -7,6 +7,7 @@ import Mgem.Background
 import Mgem.Hyprland
 import Mgem.Menus
 import Mgem.Notices
+import Mgem.Power
 import Mgem.Settings
 import Mgem.Toolkit
 
@@ -20,6 +21,8 @@ Scope {
     /*! The keys of the shortcuts, as Shortcuts has them \c spoken. */
     required property var keysOf
     required property NoticeKeeper notices
+    /*! What can be done with the computer. */
+    required property Computer computer
     /*! The drives, as Drives has them. */
     property var drives: []
     /*! What the desktop is doing with files, or empty. */
@@ -45,6 +48,8 @@ Scope {
     signal sizeRequested
     /*! "Log out" was chosen. */
     signal logoutRequested
+    /*! "Suspend", "Restart" or "Shut down" was chosen: \a what is "suspend", "reboot" or "poweroff". */
+    signal powerRequested(what: string)
     /*! The text of \l doing was clicked. */
     signal doingClicked
     /*! The computer is to be kept awake, or no longer. */
@@ -59,7 +64,7 @@ Scope {
             bar.closeMenus();
     }
 
-    Status { id: computer; values: root.settings.values }
+    Status { id: readings; values: root.settings.values }
     Layouts { id: keyboardLayouts }
     BackgroundPrograms { id: backgroundPrograms; values: root.settings.values }
     MenuListener {
@@ -82,7 +87,7 @@ Scope {
             onLayoutSaveRequested: workspace => root.layoutSaveRequested(workspace)
             keysOf: root.keysOf
             programs: listener
-            status: computer
+            status: readings
             layouts: keyboardLayouts
             onCloseRequested: root.closeMenus()
             onAboutRequested: root.aboutRequested()
@@ -90,6 +95,8 @@ Scope {
             onLockRequested: root.lockRequested()
             onSizeRequested: root.sizeRequested()
             onLogoutRequested: root.logoutRequested()
+            computer: root.computer
+            onPowerRequested: what => root.powerRequested(what)
             doing: root.doing
             awake: root.awake
             quiet: root.quiet

@@ -1,3 +1,4 @@
 module Mgem.Power
+Computer 1.0 Computer.qml
 Idle 1.0 Idle.qml
 Power 1.0 Power.qml

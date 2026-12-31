@@ -31,6 +31,11 @@ local run = hl.dsp.exec_cmd
 local output, input = "@DEFAULT_AUDIO_SINK@", "@DEFAULT_AUDIO_SOURCE@"
 local light = "brightnessctl --class=backlight --exponent=4 --min-value=2 set "
 
+-- Asks mgem-shell to suspend, restart or shut down the computer, which asks first where the menu does.
+local function computer(what)
+    return run("quickshell ipc --path /usr/share/mgem/apps/shell.qml call power choose " .. what)
+end
+
 -- What each does, and how its keys behave.
 local actions = {
     terminal = { run("mgem terminal") },
@@ -61,6 +66,9 @@ local actions = {
     picture_screen = { run("mgem-screenshot screen") },
     pick_colour = { run("mgem-picker pick") },
     leave = { hl.dsp.exit() },
+    suspend = { computer("suspend") },
+    restart = { computer("reboot") },
+    shut_down = { computer("poweroff") },
     -- On a locked screen too: it brings back a lock screen that has gone.
     lock = { run("mgem-lock"), { locked = true } },
     -- The keys for sound and brightness work on a locked screen too.
@@ -78,6 +86,7 @@ local actions = {
 
 -- These have none until the person gives them one.
 keys.usual.notices, keys.usual.window_size, keys.usual.pick_colour = {}, {}, {}
+keys.usual.suspend, keys.usual.restart, keys.usual.shut_down = {}, {}, {}
 
 local steps = { left = { -40, 0 }, right = { 40, 0 }, up = { 0, -40 }, down = { 0, 40 } }
 -- Each has a letter beside its arrow, as in vi.

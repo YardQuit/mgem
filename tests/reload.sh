@@ -54,10 +54,10 @@ menu() {
     echo '{"gap": 4}' > ~/.config/mgem/settings.json; sleep 1.5
     written() { stat -c %y ~/.local/state/mgem/hyprland-look.lua; }
     look="$(written)"
-    # Stay awake, then the line above Log out.
-    point 30 14; click; type -k Up -k Up -k Up -k Up -k Return
+    # Stay awake, then Reload MGEM above Log out.
+    point 30 14; click; type -k Up -k Up -k Up -k Up -k Up -k Up -k Up -k Return
     old="$(shells)"
-    point 30 14; click; sleep 0.3; picture menu; type -k Up -k Up
+    point 30 14; click; sleep 0.3; picture menu; type -k Up -k Up -k Up -k Up
     gap > /tmp/gap & type -k Return; wait $!
     sleep 1.5; picture after
     check "the Desk menu starts the shell again" "$(renewed)" "1 1 1"
@@ -68,11 +68,11 @@ menu() {
     check "the computer is still kept awake" "$(cat "$XDG_RUNTIME_DIR/mgem-awake")" "$HYPRLAND_INSTANCE_SIGNATURE"
     point 640 400; type "after" -k Return -M ctrl -k d -m ctrl; sleep 0.3
     check "the window is there and has the keyboard" "$(cat /tmp/typed)" after
-    point 30 14; click; type -k Up -k Up -k Up -k Up -k Return; sleep 0.3
+    point 30 14; click; type -k Up -k Up -k Up -k Up -k Up -k Up -k Up -k Return; sleep 0.3
     check "the switch in the menu was on" "$(cat "$XDG_RUNTIME_DIR/mgem-awake")" ""
     echo earlier > "$XDG_RUNTIME_DIR/mgem-awake"
     mgem reload
-    point 30 14; click; type -k Up -k Up -k Up -k Up -k Return; sleep 0.3
+    point 30 14; click; type -k Up -k Up -k Up -k Up -k Up -k Up -k Up -k Return; sleep 0.3
     check "what an earlier session chose does not count" "$(cat "$XDG_RUNTIME_DIR/mgem-awake")" "$HYPRLAND_INSTANCE_SIGNATURE"
 }
 

@@ -411,7 +411,7 @@ hide_key() { type -M logo -k n -m logo; sleep 0.5; }
 show_key() { type -M logo -M shift -k n -m shift -m logo; sleep 0.6; }
 
 # Asks to log out, by the line at the lower end of the first menu.
-leave() { point 30 14; click; type -k Up -k Return; sleep 1.5; }
+leave() { point 30 14; click; type -k Up -k Up -k Up -k Return; sleep 1.5; }
 # Has that question show the hidden windows.
 show_hidden() {
     local x y; read -r x y < <(hyprctl -j activewindow | jq -r '"\(.at[0] + 60) \(.at[1] + .size[1] - 30)"')

@@ -9,6 +9,7 @@ import Mgem.Files
 import Mgem.Hyprland
 import Mgem.Menus
 import Mgem.Notices
+import Mgem.Power
 import Mgem.Settings
 import Mgem.Toolkit
 
@@ -26,6 +27,8 @@ PanelWindow {
     required property MenuListener programs
     /*! The keys of the shortcuts, as Shortcuts has them \c spoken. */
     required property var keysOf
+    /*! What can be done with the computer. */
+    required property Computer computer
     /*! The programs that run in the background. */
     required property BackgroundPrograms background
     /*! What programs have to tell. */
@@ -51,6 +54,8 @@ PanelWindow {
     signal lockRequested
     /*! "Log out" was chosen. */
     signal logoutRequested
+    /*! "Suspend", "Restart" or "Shut down" was chosen: \a what is "suspend", "reboot" or "poweroff". */
+    signal powerRequested(what: string)
     /*! The text of \l doing was clicked. */
     signal doingClicked
     /*! The computer is to be kept awake, or no longer. */
@@ -311,8 +316,27 @@ PanelWindow {
     readonly property list<MenuItem> sessionItems: [
         MenuItem { text: qsTr("Stay awake"); checked: win.awake; onTriggered: win.awakeRequested(!checked) },
         MenuItem { text: qsTr("Lock screen"); keys: win.keysOf.lock; onTriggered: win.lockRequested() },
+        MenuItem {
+            text: qsTr("Suspend")
+            keys: win.keysOf.suspend
+            present: win.computer.allows("suspend")
+            onTriggered: win.powerRequested("suspend")
+        },
+        MenuItem { line: true },
         MenuItem { text: qsTr("Reload MGEM"); onTriggered: win.start("mgem-reload") },
-        MenuItem { text: qsTr("Log out..."); onTriggered: win.logoutRequested() }
+        MenuItem { text: qsTr("Log out..."); onTriggered: win.logoutRequested() },
+        MenuItem {
+            text: qsTr("Restart...")
+            keys: win.keysOf.restart
+            present: win.computer.allows("reboot")
+            onTriggered: win.powerRequested("reboot")
+        },
+        MenuItem {
+            text: qsTr("Shut down...")
+            keys: win.keysOf.shut_down
+            present: win.computer.allows("poweroff")
+            onTriggered: win.powerRequested("poweroff")
+        }
     ]
 
     // What can be taken out now, and all of it at once when there are several.
@@ -348,6 +372,7 @@ PanelWindow {
 
     BarMenu {
         id: deskMenu
+        onVisibleChanged: if (visible) win.computer.look()
         items: [].concat(Array.from(win.deskItems), win.ejectItems, win.ejectAll, win.ejectLine,
             Array.from(win.sessionItems))
     }

@@ -54,6 +54,8 @@ Scope {
     signal screensAsked(on: bool)
     /*! The screen could not be locked. */
     signal lockFailed
+    /*! The computer did not take a sleep that the person asked for, and \a why is what systemctl said. */
+    signal sleepRefused(why: string)
 
     readonly property string source: unplugged ? "battery" : "mains"
     // Tests cannot wait for minutes.
@@ -148,9 +150,25 @@ Scope {
         }
     }
 
+    /*!
+        Suspends the computer because the person says so, with what logind answered to CanSuspend, which
+        may be nothing yet. Where polkit has to ask first, the screen is locked only when logind says that
+        the computer goes to sleep, as for the lid: the question could not be answered under the lock.
+    */
+    function suspend(may: var) {
+        if (may === undefined || may === "yes") {
+            sleepNow(false);
+            return;
+        }
+        rest.mild = false;
+        rest.asks = true;
+        rest.running = true;
+    }
+
     // Asks logind for sleep, once the screen is locked. With \a mild, what forbids sleep is heard.
     function sleepNow(mild: bool) {
         rest.mild = mild;
+        rest.asks = false;
         if (!values.sleepLocks) {
             rest.running = true;
             return;
@@ -214,8 +232,16 @@ Scope {
     Process {
         id: rest
         property bool mild: true
-        command: ["systemctl", "suspend", "--no-ask-password"].concat(mild ? ["--check-inhibitors=yes"] : [])
-        stderr: StdioCollector { onStreamFinished: if (text !== "") console.info("Not asleep: " + text.trim()) }
+        property bool asks: false
+        command: ["systemctl", "suspend"].concat(asks ? [] : ["--no-ask-password"],
+            mild ? ["--check-inhibitors=yes"] : [])
+        stderr: StdioCollector { id: restSaid }
+        onExited: code => {
+            if (restSaid.text !== "")
+                console.info("Not asleep: " + restSaid.text.trim());
+            if (code !== 0 && !mild)
+                idle.sleepRefused(restSaid.text.trim());
+        }
     }
 
     Locker {
