@@ -46,16 +46,20 @@ end
 --- Returns what is on the screens, as a line of JSON: why they are `closed`, "password" while one is asked for, "dim"
 --- while they go off, or an empty text when they are not; the name of the `screen` in use; and the `windows` that can
 --- be seen, those in front first. Each has the name of its `screen`, whether it is the one in use, `used`, its `place`
---- there, {left, top, width, height} in units, and what is `around` it, {left, above, right, below}. A window can lie
---- partly outside its screen.
+--- there, {left, top, width, height} in units, what is `around` it, {left, above, right, below}, how many pixels a unit
+--- has there, `scale`, and an `id` that stays while it is open. A window can lie partly outside its screen. `elsewhere`
+--- has the ids of the windows that are open and cannot be seen. `sizes` has the width and height of each screen in
+--- pixels by its name, as one sees it when it is turned.
 function pictures.seen()
     local shut = ""
     for _, layer in ipairs(hl.get_layers()) do shut = closed[layer.namespace] or shut end
-    local found, used = {}, hl.get_active_window()
+    local found, elsewhere, used = {}, {}, hl.get_active_window()
     for order, window in ipairs(hl.get_windows()) do
         local workspace, monitor = window.workspace, window.monitor
         if window.mapped and not window.hidden and monitor and (window.pinned or workspace and workspace.visible) then
             found[#found + 1] = { window = window, layer = layer_of(window), order = order }
+        elseif window.mapped then
+            elsewhere[#elsewhere + 1] = string.format("%q", window.address)
         end
     end
     -- Hyprland lists those further in front later.
@@ -67,13 +71,21 @@ function pictures.seen()
     for _, one in ipairs(found) do
         local window = one.window
         local monitor = window.monitor
-        told[#told + 1] = string.format('{"screen": %q, "used": %s, "place": [%.2f, %.2f, %.2f, %.2f], '
-            .. '"around": [%.2f, %.2f, %.2f, %.2f]}', monitor.name, window == used, window.at.x - monitor.x,
-            window.at.y - monitor.y, window.size.x, window.size.y, around(window))
+        told[#told + 1] = string.format('{"id": %q, "screen": %q, "scale": %.6f, "used": %s, '
+            .. '"place": [%.2f, %.2f, %.2f, %.2f], "around": [%.2f, %.2f, %.2f, %.2f]}', window.address, monitor.name,
+            monitor.scale, window == used, window.at.x - monitor.x, window.at.y - monitor.y, window.size.x,
+            window.size.y, around(window))
+    end
+    local sizes = {}
+    for _, monitor in ipairs(hl.get_monitors()) do
+        local width, height = monitor.width, monitor.height
+        if monitor.transform % 2 == 1 then width, height = height, width end
+        sizes[#sizes + 1] = string.format("%q: [%d, %d]", monitor.name, width, height)
     end
     local screen = hl.get_active_monitor()
-    return string.format('{"closed": "%s", "screen": %q, "windows": [%s]}', shut, screen and screen.name or "",
-        table.concat(told, ", "))
+    return string.format('{"closed": "%s", "screen": %q, "windows": [%s], "elsewhere": [%s], "sizes": {%s}}', shut,
+        screen and screen.name or "", table.concat(told, ", "), table.concat(elsewhere, ", "),
+        table.concat(sizes, ", "))
 end
 
 return pictures

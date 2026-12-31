@@ -458,6 +458,18 @@ func (b *bus) Read() (*dbus.Message, error) {
 	return m, nil
 }
 
+func TestAFileIsCopiedByItsPlace(t *testing.T) {
+	copied := filepath.Join(t.TempDir(), "copied")
+	withClipboard(t, `echo "$@" > `+copied+`; cat >> `+copied)
+	if err := copyFile("/p/a b/ö%#.gif"); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(copied)
+	if want := "--type text/uri-list\nfile:///p/a%20b/%C3%B6%25%23.gif\r\n"; string(data) != want {
+		t.Errorf("%q", data)
+	}
+}
+
 func TestOnlyTheClickOnItsNoticeOpensIt(t *testing.T) {
 	said := func(sender, member string, signature string, body ...any) *dbus.Message {
 		return &dbus.Message{Type: dbus.Signal, Sender: sender, Interface: noticesName, Member: member,
@@ -492,6 +504,10 @@ func TestWords(t *testing.T) {
 		{outcome{unsaved: no}, "Picture not saved: there is no room left on the disk for /p. " +
 			"It is copied, and can be pasted."},
 		{outcome{unsaved: no, uncopied: no}, "No picture: there is no room left on the disk for /p."},
+		{outcome{recorded: true, path: "/p/a.gif"}, "Recording saved and copied: a.gif is in /p."},
+		{outcome{recorded: true, path: "/p/a.gif", ended: "The screen was locked"},
+			"Recording saved and copied: The screen was locked. a.gif is in /p."},
+		{outcome{recorded: true, unsaved: no, uncopied: no}, "No recording: there is no room left on the disk for /p."},
 	} {
 		if title, text := words(one.kept); title+": "+text != one.want {
 			t.Errorf("%s: %s", title, text)

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Command mgem-keep-picture keeps a picture of the screen: it cuts it out of what the window
-// has written, saves it as a PNG that only the person can read, and copies it.
+// has written, saves it as a PNG that only the person can read, and copies it. It makes recordings
+// of the screen too, as moving GIFs, which it copies as files.
 //
 //	mgem-keep-picture [--tell LOCK] new SIZE PART FOLDER   a new file in the folder, named after the time
 //	mgem-keep-picture over SIZE PART FOLDER FILE           the same, but in the place of a file of the folder
+//	mgem-keep-picture [--tell LOCK] record SIZE PART FOLDER SCREEN POINTER WINDOW
 //	mgem-keep-picture say TITLE TEXT                       a notice of its own
 //
 // The pixels are read from the standard input, as a binary PPM. SIZE is what there has to be of
@@ -16,6 +18,12 @@
 // With "over", FILE is replaced only when it is a PNG or a JPEG that truly lies in FOLDER, wherever
 // links lead. Any other file stays, and the picture is a new one. FILE can be gone or empty.
 //
+// A recording is of PART of the screen with the name SCREEN, with the pointer in it when POINTER is "yes".
+// WINDOW is empty, or "id,left,above,right,below" for a window that is followed: its id, as pictures.seen
+// in hyprland/pictures.lua has it, and how much of what is around it belongs to PART. It ends when the
+// button in the menu bar is pressed, when there is a file mgem-recording.stop in $XDG_RUNTIME_DIR, or by
+// itself, and stands still for as long as the bar does not show it or a password is asked for.
+//
 // It ends with 1 when the picture could not be saved. It is copied all the same where that can be
 // done, and the reason is on standard error.
 package main
@@ -25,9 +33,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"syscall"
 	"time"
@@ -48,28 +58,39 @@ func main() {
 		lock, wrong = strconv.Atoi(arguments[1])
 		arguments = arguments[2:]
 	}
-	if len(arguments) == 4 && arguments[0] == "new" {
-		arguments = append(arguments, "")
-	} else if len(arguments) != 5 || arguments[0] != "over" {
+	var work func() outcome
+	switch {
+	case len(arguments) == 4 && arguments[0] == "new", len(arguments) == 5 && arguments[0] == "over":
+		old := append(arguments, "")[4]
+		work = func() outcome { return keep(arguments[0], os.Stdin, arguments[1], arguments[2], arguments[3], old) }
+	case len(arguments) == 7 && arguments[0] == "record":
+		what, err := parseSubject(arguments[4], arguments[1], arguments[2], arguments[6])
+		if err != nil {
+			wrong = err
+		}
+		work = func() outcome { return record(what, arguments[3], arguments[5] == "yes") }
+	default:
 		wrong = errors.New("no such command")
 	}
 	if wrong != nil {
-		fmt.Fprintln(os.Stderr, "mgem-keep-picture [--tell LOCK] new SIZE PART FOLDER, or over SIZE PART FOLDER FILE,",
-			"or say TITLE TEXT")
+		fmt.Fprintln(os.Stderr, wrong)
+		fmt.Fprintln(os.Stderr, "mgem-keep-picture [--tell LOCK] new SIZE PART FOLDER, over SIZE PART FOLDER FILE,",
+			"record SIZE PART FOLDER SCREEN POINTER WINDOW, or say TITLE TEXT")
 		os.Exit(2)
 	}
 	if tells {
 		// What has the clipboard lives on.
 		syscall.CloseOnExec(lock)
 	}
-	kept := keep(arguments[0], os.Stdin, arguments[1], arguments[2], arguments[3], arguments[4])
+	kept := work()
 	if tells {
 		syscall.Close(lock)
 	}
 	if kept.path != "" {
 		fmt.Println(kept.path)
 	}
-	for _, problem := range []error{kept.unsaved, kept.uncopied, kept.stays} {
+	// What was neither saved nor copied for one reason has that twice.
+	for _, problem := range slices.Compact([]error{kept.unsaved, kept.uncopied, kept.stays}) {
 		if problem != nil {
 			fmt.Fprintln(os.Stderr, problem)
 		}
@@ -82,7 +103,7 @@ func main() {
 		if clicked, err := tell(title, text, kept.path != ""); err != nil {
 			fmt.Fprintln(os.Stderr, "no notice:", err)
 		} else if clicked {
-			show(kept.path)
+			show(kept)
 		}
 	}
 	if kept.unsaved != nil {
@@ -90,12 +111,15 @@ func main() {
 	}
 }
 
-// outcome is what came of a picture.
+// outcome is what came of a picture or a recording.
 type outcome struct {
 	// path is where it is, or empty.
 	path string
 	// unsaved and uncopied say why it is not, or are nil.
 	unsaved, uncopied error
+	// recorded is whether it is a recording, and ended what ended that, or empty when it was the person.
+	recorded bool
+	ended    string
 	// stays says that the picture as it was is there still, or is nil.
 	stays error
 }
@@ -108,7 +132,7 @@ func keep(way string, pixels io.Reader, size, part, folder, old string) outcome 
 	}
 	copied := make(chan error, 1)
 	// The disk can take longer than the person who pastes.
-	go func() { copied <- copyPicture(picture) }()
+	go func() { copied <- copyAs("image/png", picture) }()
 	var kept outcome
 	if way == "new" {
 		kept.path, kept.unsaved = saveNew(folder, picture, time.Now())
@@ -125,9 +149,15 @@ func keep(way string, pixels io.Reader, size, part, folder, old string) outcome 
 // patience is how long the clipboard may take. A test shortens it.
 var patience = 5 * time.Second
 
-// copyPicture hands a PNG to wl-copy, which goes on by itself for as long as it can be pasted.
-func copyPicture(picture []byte) error {
-	command := exec.Command("wl-copy", "--type", "image/png")
+// copyFile copies a file, to be pasted into a folder or a message.
+func copyFile(path string) error {
+	list := (&url.URL{Scheme: "file", Path: path}).String() + "\r\n"
+	return copyAs("text/uri-list", []byte(list))
+}
+
+// copyAs hands data of this kind to wl-copy, which goes on by itself for as long as it can be pasted.
+func copyAs(kind string, data []byte) error {
+	command := exec.Command("wl-copy", "--type", kind)
 	in, err := command.StdinPipe()
 	if err != nil {
 		return err
@@ -137,7 +167,7 @@ func copyPicture(picture []byte) error {
 	}
 	ended := make(chan error, 1)
 	go func() {
-		_, err := in.Write(picture)
+		_, err := in.Write(data)
 		ended <- errors.Join(err, in.Close(), command.Wait())
 	}()
 	select {
@@ -162,11 +192,15 @@ func emptyClipboard() error {
 	return errors.New("It could not be copied, and the clipboard is empty now.")
 }
 
-// show becomes the window with the picture.
-func show(path string) {
+// show becomes the window with the picture, or the one that plays the recording.
+func show(kept outcome) {
 	program, err := exec.LookPath("mgem-screenshot")
 	if err == nil {
-		err = syscall.Exec(program, []string{"mgem-screenshot", path}, os.Environ())
+		command := []string{"mgem-screenshot", kept.path}
+		if kept.recorded {
+			command = []string{"mgem-screenshot", "play", kept.path}
+		}
+		err = syscall.Exec(program, command, os.Environ())
 	}
 	fmt.Fprintln(os.Stderr, "the window does not open:", err)
 }

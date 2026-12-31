@@ -27,7 +27,7 @@ Requires:       xdg-desktop-portal >= 1.20
 %description
 The programs that MGEM's windows start to speak with the system. mgem-pair pairs with a
 Bluetooth device, mgem-keep-notices takes the notices of programs, mgem-keep-picture saves
-pictures of the screen, mgem-background-portal lets programs go on without a window,
+pictures and recordings of the screen, mgem-background-portal lets programs go on without a window,
 mgem-autostart says which programs start at login and switches them off and on,
 mgem-polkit-agent asks for a password or a finger when polkit wants one, mgem-reset puts back the
 usual settings of MGEM, also without a session, and mgem-prompt draws the prompt of Bash, which

@@ -21,14 +21,25 @@ const private = 0o600
 // saveNew writes a picture into a folder, which is made when it is missing, under a name with the
 // time that no file there has. It returns its path.
 func saveNew(folder string, picture []byte, now time.Time) (string, error) {
+	if err := makeFolder(folder); err != nil {
+		return "", err
+	}
+	return saveAs(folder, named("screenshot", now), picture)
+}
+
+// named returns the name of a file with what was made at this time, without its kind.
+func named(what string, now time.Time) string { return what + now.Format("_2006-01-02_15-04-05") }
+
+// makeFolder makes the folder for the pictures where it is missing.
+func makeFolder(folder string) error {
 	if !filepath.IsAbs(folder) {
-		return "", fmt.Errorf("%q is no whole path of a folder", folder)
+		return fmt.Errorf("%q is no whole path of a folder", folder)
 	}
 	// A link to a folder is a folder. One that leads nowhere is not filled in.
 	if err := os.MkdirAll(folder, 0o700); err != nil {
-		return "", reason(folder, err)
+		return reason(folder, err)
 	}
-	return saveAs(folder, now.Format("screenshot_2006-01-02_15-04-05"), picture)
+	return nil
 }
 
 // errStays says that the picture as it was could not be replaced.
@@ -70,16 +81,22 @@ func saveOver(folder, path string, picture []byte, now time.Time) (saved string,
 
 // saveAs writes a picture into a folder under a name, or with a number after it where there is one.
 func saveAs(folder, name string, picture []byte) (string, error) {
-	path, err := whole.Add(func(n int) string {
-		if n > 1 {
-			return filepath.Join(folder, fmt.Sprintf("%s_%d.png", name, n))
-		}
-		return filepath.Join(folder, name+".png")
-	}, picture, private)
+	path, err := whole.Add(names(folder, name, ".png"), picture, private)
 	if err != nil {
 		return "", reason(folder, err)
 	}
 	return path, nil
+}
+
+// names returns what gives the paths that a file can have in a folder: its name with the kind, and
+// then that with a number.
+func names(folder, name, kind string) func(int) string {
+	return func(n int) string {
+		if n > 1 {
+			return filepath.Join(folder, fmt.Sprintf("%s_%d%s", name, n, kind))
+		}
+		return filepath.Join(folder, name+kind)
+	}
 }
 
 // reason puts an error about a place into words for the person.

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -112,15 +113,22 @@ func wasClicked(bus reader, owner string, id uint32) bool {
 
 // words returns the title and the text of the notice.
 func words(kept outcome) (string, string) {
+	what := "Picture"
+	if kept.recorded {
+		what = "Recording"
+	}
 	switch {
 	case kept.unsaved != nil && kept.uncopied != nil:
-		return "No picture", kept.unsaved.Error() + "."
+		return "No " + strings.ToLower(what), kept.unsaved.Error() + "."
 	case kept.unsaved != nil:
-		return "Picture not saved", kept.unsaved.Error() + ". It is copied, and can be pasted."
+		return what + " not saved", kept.unsaved.Error() + ". It is copied, and can be pasted."
 	}
 	place := filepath.Base(kept.path) + " is in " + filepath.Dir(kept.path)
-	if kept.uncopied != nil {
-		return "Picture saved", place + ". It could not be copied."
+	if kept.ended != "" {
+		place = kept.ended + ". " + place
 	}
-	return "Picture saved and copied", place + "."
+	if kept.uncopied != nil {
+		return what + " saved", place + ". It could not be copied."
+	}
+	return what + " saved and copied", place + "."
 }
