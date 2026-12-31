@@ -82,11 +82,12 @@ const (
 )
 
 func TestLogin(t *testing.T) {
-	s := serve(t, says, asks, success, success)
+	s := serve(t, breaks, says, asks, success, success)
 	if err := s.login("anna", "a\"b\\c\n\x01å😀"); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []map[string]any{
+		{"type": "cancel_session"},
 		{"type": "create_session", "username": "anna"},
 		{"type": "post_auth_message_response"},
 		{"type": "post_auth_message_response", "response": "a\"b\\c\n\x01å😀"},
@@ -108,7 +109,7 @@ func TestRefusals(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			s, begun := serve(t, answers...), time.Now()
+			s, begun := serve(t, append([]string{success}, answers...)...), time.Now()
 			if err := s.login("anna", "x"); err != errRefused {
 				t.Error(err)
 			}
@@ -126,11 +127,11 @@ func TestRefusals(t *testing.T) {
 			}
 		})
 	}
-	s := serve(t, asks)
+	s := serve(t, success, asks)
 	if err := s.login("anna", strings.Repeat("x", maxAnswer+1)); err != errRefused {
 		t.Error("a password that is too long:", err)
 	}
-	s = serve(t, asks, success, success)
+	s = serve(t, success, asks, success, success)
 	if err := s.login("anna", strings.Repeat("\x01", maxAnswer)); err != nil {
 		t.Error("the longest:", err)
 	}
@@ -157,7 +158,7 @@ func TestSlowRefusal(t *testing.T) {
 }
 
 func TestOtherTroubles(t *testing.T) {
-	s := serve(t, asks, success, breaks)
+	s := serve(t, success, asks, success, breaks)
 	if err := s.login("anna", "x"); err != errNoSession {
 		t.Error(err)
 	}
@@ -184,6 +185,25 @@ func TestPeople(t *testing.T) {
 	}
 	if got, _ := (accounts{known: known, limits: "UID_MIN 1003\nUID_MAX 1003\n"}).people(); len(got) != 1 {
 		t.Errorf("%q", got)
+	}
+}
+
+// Nobody can have the login name of another shown by taking it for a full name, however it is written.
+func TestPeopleAlike(t *testing.T) {
+	const anna, erik = "annal:x:1000:1000:Anna Lindqvist:/home/a:/bin/bash\n", "erik:x:1001:1001:%:/home/e:/bin/bash\n"
+	system := "polkitd:x:114:114:Polkit:/:/usr/sbin/nologin\nbob.b:x:1002:1002::/home/b:/bin/bash\n"
+	for name, listed := range map[string]string{
+		"annal": "", "AnnaL": "", "an nal": "", "Anna-L.": "", "аnnаl": "", "ａｎｎａｌ": "", "a\u0301nnal": "", "annaI": "", "polkitd": "",
+		"Bob B": "", "Annal Berg": "Annal Berg", "Anna": "Anna", "Åsa": "Åsa", "Аnna Lindqvist": "Аnna Lindqvist (2)", "安娜": "安娜",
+	} {
+		got, _ := accounts{known: anna + strings.Replace(erik, "%", name, 1) + system}.people()
+		want := []account{{1000, "annal", "Anna Lindqvist"}}
+		if listed != "" {
+			want = append(want, account{1001, "erik", listed})
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%q: %q", name, got)
+		}
 	}
 }
 
@@ -266,7 +286,7 @@ func testDesk(t *testing.T, answers ...string) (*desk, chan state, served) {
 }
 
 func TestDesk(t *testing.T) {
-	d, shown, s := testDesk(t, asks, refuses, success, asks, success, success)
+	d, shown, s := testDesk(t, success, asks, refuses, success, success, asks, success, success)
 	d.begin()
 	if got := <-shown; len(got.People) != 2 || got.People[1].Name != "Erik Lindqvist" || got.Person != 0 || got.Session != "mgem" {
 		t.Errorf("%+v", got)
@@ -282,6 +302,7 @@ func TestDesk(t *testing.T) {
 	if first, then := <-shown, <-shown; !first.Checking || then.Checking || then.Trouble != "refused" || then.Started {
 		t.Errorf("%+v, %+v", first, then)
 	}
+	<-s.asked
 	if got := (<-s.asked)["username"]; got != "erik" {
 		t.Error(got)
 	}
@@ -311,9 +332,10 @@ func TestDesk(t *testing.T) {
 
 // Nothing that is printed has a login name, also not one that was typed.
 func TestNoLoginNames(t *testing.T) {
-	d, shown, s := testDesk(t, asks, success, success)
+	d, shown, s := testDesk(t, success, asks, success, success)
 	d.begin()
 	d.told([]byte(`{"login":"anna","session":"mgem","answer":"x"}`))
+	<-s.asked
 	if got := (<-s.asked)["username"]; got != "anna" {
 		t.Error(got)
 	}

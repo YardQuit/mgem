@@ -24,7 +24,7 @@ const (
 	// maxRounds is how often PAM may say something before it has an outcome.
 	maxRounds = 20
 	// patience is how long one check may take. A server for accounts can be slow, but one that hangs is not waited for.
-	patience = 90 * time.Second
+	patience = 30 * time.Second
 )
 
 var (
@@ -59,6 +59,8 @@ func (g greetd) login(name, password []byte, wanted session) error {
 	defer link.Close()
 	begun := time.Now()
 	link.SetDeadline(begun.Add(patience))
+	// One that was given up, or whose window has crashed, is still there and would have this one refused.
+	ask(link, map[string]any{"type": "cancel_session"})
 	if !g.accepted(link, name, password) {
 		// It would keep the account for itself otherwise, and take nobody else's. After a wrong password
 		// there is nothing to let go of, and it complains.

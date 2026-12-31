@@ -50,10 +50,15 @@ func system() accounts {
 }
 
 // people returns the persons among the accounts, in the order of their numbers, by their full names. Who has none is
-// left out, and so is one whose full name is the login name, which nobody is to read here. Two with
-// the same name get a number.
+// left out, and so is one whose full name is a login name, since anyone can change the own full name and nobody is
+// to read a login name here. Two whose names look the same get a number.
 func (a accounts) people() ([]account, error) {
 	least, most := a.limit("UID_MIN", 1000), a.limit("UID_MAX", 60000)
+	logins := map[string]bool{}
+	for line := range strings.Lines(a.known) {
+		login, _, _ := strings.Cut(line, ":")
+		logins[alike(login)] = true
+	}
 	var found []account
 	for line := range strings.Lines(a.known) {
 		parts := strings.Split(strings.TrimSuffix(line, "\n"), ":")
@@ -66,7 +71,7 @@ func (a accounts) people() ([]account, error) {
 		}
 		full, _, _ := strings.Cut(parts[4], ",")
 		full = shown.Text(full, longestName, 1)
-		if full == "" || strings.EqualFold(full, parts[0]) {
+		if full == "" || logins[alike(full)] {
 			continue
 		}
 		found = append(found, account{uint32(uid), parts[0], full})
@@ -78,10 +83,10 @@ func (a accounts) people() ([]account, error) {
 	taken := map[string]bool{}
 	for at := range found {
 		name := found[at].shown
-		for number := 2; taken[found[at].shown]; number++ {
+		for number := 2; taken[alike(found[at].shown)]; number++ {
 			found[at].shown = fmt.Sprintf("%s (%d)", name, number)
 		}
-		taken[found[at].shown] = true
+		taken[alike(found[at].shown)] = true
 	}
 	return found, a.err
 }
