@@ -1,0 +1,47 @@
+Drives
+
+  Without a name, 4.0 TB
+    /dev/md0         4.0 TB     ext4                raid            not mounted
+
+  WD Red, 4.0 TB, hard disk, removable
+    /dev/sda         4.0 TB     linux_raid_member                   not mounted
+
+  Kingston DataTraveler, 0 bytes, removable
+    /dev/sdb         8.0 GB     nothing recognised                  not mounted
+
+  hp-home, 1.5 GB
+    /dev/vda         1.5 GB     encrypted                           locked
+
+  hp-ext4, 1.5 GB
+    /dev/vdb         1.5 GB     ext4, encrypted     home_ext4       not mounted
+
+  hp-oldroot, 1.5 GB
+    /dev/vdc         1.5 GB     ext4                oldroot         mounted on /mnt/also, /mnt/old
+
+  hp-btrfs, 1.5 GB
+    /dev/vdd         1.5 GB     btrfs               data_btrfs      not mounted
+
+  hp-xfs, 1.5 GB
+    /dev/vde         1.0 GB     xfs                 data_xfs        not mounted
+
+  hp-f2fs, 1.5 GB
+    /dev/vdf         1.5 kB     f2fs                data_f2fs       not mounted
+
+  hp-fat, 1.5 GB
+    /dev/vdg         1.5 GB     vfat                DATA_FAT        not mounted
+
+  hp-exfat, 1.5 GB
+    /dev/vdz         999 bytes  exfat               data_exfat      not mounted
+
+  hp-ntfs, 1.5 GB
+    /dev/vdaa        1.5 GB     ntfs                data_ntfs räka  not mounted
+
+  Samsung SSD 990 PRO, 1.0 TB
+    /dev/nvme0n1p1   629.1 MB   vfat                EFI             this system
+    /dev/nvme0n1p2   1.1 GB     ext4                                this system
+    /dev/nvme0n1p3   998.0 GB   btrfs, encrypted    fedora          this system
+    /dev/nvme0n1p10  1.0 MB     nothing recognised                  not mounted
+
+Mount points
+
+  None.

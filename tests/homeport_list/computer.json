@@ -1,0 +1,283 @@
+{
+  "drives": [
+    {
+      "name": "",
+      "removable": false,
+      "size": 4000000000000,
+      "spinning": false,
+      "volumes": [
+        {
+          "content": "ext4",
+          "device": "/dev/md0",
+          "encryption": "none",
+          "label": "raid",
+          "mounted_at": [],
+          "size": 4000000000000,
+          "system": false,
+          "uuid": "uuid-md0"
+        }
+      ]
+    },
+    {
+      "name": "WD Red",
+      "removable": true,
+      "size": 4000787030016,
+      "spinning": true,
+      "volumes": [
+        {
+          "content": "linux_raid_member",
+          "device": "/dev/sda",
+          "encryption": "none",
+          "label": "",
+          "mounted_at": [],
+          "size": 4000787030016,
+          "system": false,
+          "uuid": "uuid-sda"
+        }
+      ]
+    },
+    {
+      "name": "Kingston DataTraveler",
+      "removable": true,
+      "size": 0,
+      "spinning": false,
+      "volumes": [
+        {
+          "content": "",
+          "device": "/dev/sdb",
+          "encryption": "none",
+          "label": "",
+          "mounted_at": [],
+          "size": 8000000000,
+          "system": false,
+          "uuid": "uuid-sdb"
+        }
+      ]
+    },
+    {
+      "name": "hp-home",
+      "removable": false,
+      "size": 1500000000,
+      "spinning": false,
+      "volumes": [
+        {
+          "content": "",
+          "device": "/dev/vda",
+          "encryption": "locked",
+          "label": "",
+          "mounted_at": [],
+          "size": 1500000000,
+          "system": false,
+          "uuid": "uuid-vda"
+        }
+      ]
+    },
+    {
+      "name": "hp-ext4",
+      "removable": false,
+      "size": 1500000000,
+      "spinning": false,
+      "volumes": [
+        {
+          "content": "ext4",
+          "device": "/dev/vdb",
+          "encryption": "unlocked",
+          "label": "home_ext4",
+          "mounted_at": [],
+          "size": 1500000000,
+          "system": false,
+          "uuid": "uuid-vdb"
+        }
+      ]
+    },
+    {
+      "name": "hp-oldroot",
+      "removable": false,
+      "size": 1500000000,
+      "spinning": false,
+      "volumes": [
+        {
+          "content": "ext4",
+          "device": "/dev/vdc",
+          "encryption": "none",
+          "label": "oldroot",
+          "mounted_at": [
+            "/mnt/also",
+            "/mnt/old"
+          ],
+          "size": 1500000000,
+          "system": false,
+          "uuid": "uuid-vdc"
+        }
+      ]
+    },
+    {
+      "name": "hp-btrfs",
+      "removable": false,
+      "size": 1500000000,
+      "spinning": false,
+      "volumes": [
+        {
+          "content": "btrfs",
+          "device": "/dev/vdd",
+          "encryption": "none",
+          "label": "data_btrfs",
+          "mounted_at": [],
+          "size": 1500000000,
+          "system": false,
+          "uuid": "uuid-vdd"
+        }
+      ]
+    },
+    {
+      "name": "hp-xfs",
+      "removable": false,
+      "size": 1500000000,
+      "spinning": false,
+      "volumes": [
+        {
+          "content": "xfs",
+          "device": "/dev/vde",
+          "encryption": "none",
+          "label": "data_xfs",
+          "mounted_at": [],
+          "size": 999960000,
+          "system": false,
+          "uuid": "uuid-vde"
+        }
+      ]
+    },
+    {
+      "name": "hp-f2fs",
+      "removable": false,
+      "size": 1500000000,
+      "spinning": false,
+      "volumes": [
+        {
+          "content": "f2fs",
+          "device": "/dev/vdf",
+          "encryption": "none",
+          "label": "data_f2fs",
+          "mounted_at": [],
+          "size": 1500,
+          "system": false,
+          "uuid": "uuid-vdf"
+        }
+      ]
+    },
+    {
+      "name": "hp-fat",
+      "removable": false,
+      "size": 1500000000,
+      "spinning": false,
+      "volumes": [
+        {
+          "content": "vfat",
+          "device": "/dev/vdg",
+          "encryption": "none",
+          "label": "DATA_FAT",
+          "mounted_at": [],
+          "size": 1500000000,
+          "system": false,
+          "uuid": "uuid-vdg"
+        }
+      ]
+    },
+    {
+      "name": "hp-exfat",
+      "removable": false,
+      "size": 1500000000,
+      "spinning": false,
+      "volumes": [
+        {
+          "content": "exfat",
+          "device": "/dev/vdz",
+          "encryption": "none",
+          "label": "data_exfat",
+          "mounted_at": [],
+          "size": 999,
+          "system": false,
+          "uuid": "uuid-vdz"
+        }
+      ]
+    },
+    {
+      "name": "hp-ntfs",
+      "removable": false,
+      "size": 1500000000,
+      "spinning": false,
+      "volumes": [
+        {
+          "content": "ntfs",
+          "device": "/dev/vdaa",
+          "encryption": "none",
+          "label": "data_ntfs räka",
+          "mounted_at": [],
+          "size": 1500000000,
+          "system": false,
+          "uuid": "uuid-vdaa"
+        }
+      ]
+    },
+    {
+      "name": "Samsung SSD 990 PRO",
+      "removable": false,
+      "size": 1000204886016,
+      "spinning": false,
+      "volumes": [
+        {
+          "content": "vfat",
+          "device": "/dev/nvme0n1p1",
+          "encryption": "none",
+          "label": "EFI",
+          "mounted_at": [
+            "/boot/efi"
+          ],
+          "size": 629145600,
+          "system": true,
+          "uuid": "uuid-nvme0n1p1"
+        },
+        {
+          "content": "ext4",
+          "device": "/dev/nvme0n1p2",
+          "encryption": "none",
+          "label": "",
+          "mounted_at": [
+            "/boot"
+          ],
+          "size": 1073741824,
+          "system": true,
+          "uuid": "uuid-nvme0n1p2"
+        },
+        {
+          "content": "btrfs",
+          "device": "/dev/nvme0n1p3",
+          "encryption": "unlocked",
+          "label": "fedora",
+          "mounted_at": [
+            "/a/c",
+            "/a-b",
+            "/sysroot",
+            "/var",
+            "/var/home"
+          ],
+          "size": 998000000000,
+          "system": true,
+          "uuid": "uuid-nvme0n1p3"
+        },
+        {
+          "content": "",
+          "device": "/dev/nvme0n1p10",
+          "encryption": "none",
+          "label": "",
+          "mounted_at": [],
+          "size": 1000000,
+          "system": false,
+          "uuid": "uuid-nvme0n1p10"
+        }
+      ]
+    }
+  ],
+  "format": 0,
+  "mount_points": []
+}
