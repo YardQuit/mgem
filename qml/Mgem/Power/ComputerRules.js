@@ -130,7 +130,18 @@ function inTheWay(what, found) {
     return reasons.length > 0 ? refused(what, reasons) : "";
 }
 
-/** Returns why there is no restart or shutdown, where `said` is what was written when it was asked for. */
-function refusedBy(what, said) {
-    return refused(what, [qsTr("logind refuses: %1").arg(one(said.trim().replace(/^Call failed: /, "")))]);
+/**
+ * Returns why there is no restart or shutdown after it was asked for: `denied` is the status of pkcheck when the
+ * permission was not given, and 0 when logind was asked. `said` is what was written meanwhile.
+ */
+function refusedBy(what, denied, said) {
+    const words = one(said.trim().replace(/^Call failed: /, ""));
+    // timeout(1) ends pkcheck so when the question for a password is left without an answer.
+    if (denied === 124)
+        return refused(what, [qsTr("It was not allowed: no password was given.")]);
+    if (denied)
+        return refused(what, [words ? qsTr("It was not allowed: %1").arg(words) : qsTr("It was not allowed.")]);
+    if (/timed out/i.test(words))
+        return refused(what, [qsTr("logind does not answer.")]);
+    return refused(what, [words ? qsTr("logind refuses: %1").arg(words) : qsTr("logind refuses.")]);
 }

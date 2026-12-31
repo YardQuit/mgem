@@ -8,6 +8,7 @@
 #   computer.sh refused    others, what holds a shutdown off, and a no from logind: nothing is closed
 #   computer.sh hidden     what logind says cannot be done is not in the menu
 #   computer.sh slow       a logind that is slow to answer, or does not
+#   computer.sh answered   what can go wrong once the question was answered
 #   computer.sh password   no key does anything while a password is asked for
 #   computer.sh looks      pictures of the menu and of the question, light and dark
 # systemctl, busctl, loginctl, pkcheck and gdbus are stand-ins: nothing goes to sleep, restarts or shuts down. Runs
@@ -27,6 +28,11 @@ case "$*" in
     *ScheduleShutdown*)
         # logind has polkit ask for a password here, when it was not given to this very process before.
         if [ -e "$STAND/password" ] && [ "$(cat "$STAND/permitted" 2> /dev/null)" != $$ ]; then sleep 8; fi
+        echo "$*" | sed 's/.*--timeout=\([0-9]*\).*/\1/' > "$STAND/limit"
+        # A logind that hangs: busctl gives up when its limit is over.
+        if [ -e "$STAND/hangs" ]; then
+            sleep "$(cat "$STAND/limit")"; echo "Call failed: Connection timed out" >&2; exit 1
+        fi
         for at; do :; done
         what=$(echo "$*" | sed 's/.* st \([a-z]*\) .*/\1/')
         echo "shutdown $what in $(( (at - $(date +%s%6N)) / 1000000 )) session $(alive)" >> "$STAND/calls"
@@ -44,7 +50,13 @@ esac
 SH
 cat > "$STAND/bin/pkcheck" <<'SH'
 #!/bin/sh
+case "$*" in
+    *--allow-user-interaction*) ;;
+    # Whether the permission holds now: not where the rule keeps nothing.
+    *) [ ! -e "$STAND/nokeep" ]; exit $(( $? * 2 )) ;;
+esac
 echo "$2" >> "$STAND/asked_for"
+if [ -e "$STAND/dismissed" ]; then echo "Authentication request was dismissed." >&2; exit 3; fi
 while [ "$1" != --process ]; do shift; done
 [ ! -e "$STAND/password" ] || sleep 8
 echo "$2" > "$STAND/permitted"
@@ -233,6 +245,43 @@ Programs are closed, and what is not saved in them is lost."
     check "closing the window lets go of it" "$(titles)|$(done_)" "|"
 }
 
+# What can go wrong once the question was answered. Nothing may be scheduled, or the person is told.
+answered() {
+    hyprctl eval 'hl.exec_cmd("mgem-files")' > /dev/null; sleep 1.5
+    ask reboot
+    echo 3 > "$STAND/late"
+    type -k Return; sleep 1.5
+    check "a slow second look is seen" "$(titles)|$(said)" \
+        "Home/ Restart|Restart: Asking the system whether the computer can be restarted..."
+    type -k Escape; sleep 4
+    check "closing it then schedules nothing" "$(titles)|$(done_)|$(cat "$STAND/asked_for" 2> /dev/null)|$(running)" \
+        "Home/|||1"
+    rm "$STAND/late"
+    local kept="The computer is not restarted, and nothing was closed."
+    touch "$STAND/dismissed"
+    ask reboot
+    type -k Return; sleep 1.5
+    check "a password that is not given" "$(said)|$(done_)|$(running)" \
+        "Restart: $kept | It was not allowed: Authentication request was dismissed.||1"
+    type -k Return; sleep 0.5
+    rm "$STAND/dismissed"
+    touch "$STAND/hangs"
+    ask reboot
+    type -k Return; sleep 1.5
+    check "a wait after the yes is seen" "$(said)|$(cat "$STAND/limit")" \
+        "Restart: Asking the system whether the computer can be restarted...|5"
+    sleep 5
+    check "and ends after 5 seconds" "$(said)|$(running)" "Restart: $kept | logind does not answer.|1"
+    type -k Return; sleep 0.5
+    rm "$STAND/hangs"
+    # There logind may ask for the password, and gets the time for that.
+    touch "$STAND/nokeep" "$STAND/denied"
+    ask reboot
+    type -k Return; sleep 1.5
+    check "where polkit keeps nothing logind is waited for longer" "$(cat "$STAND/limit")|$(said)" \
+        "120|Restart: $kept | logind refuses: Access denied"
+}
+
 # A password prompt over the session: no key may open anything behind it, nor send the computer to sleep.
 password() {
     export PATH="$STAND/bin:$PATH" XDG_SESSION_ID=22
@@ -277,7 +326,7 @@ looks() {
 }
 
 case "${1:-}" in
-    suspend | restart | shutdown | refused | hidden | slow | password | looks) "$1" ;;
+    suspend | restart | shutdown | refused | hidden | slow | answered | password | looks) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"

@@ -291,11 +291,11 @@ ShellRoot {
         onAnswered: what === "logout" ? workspaceModes.logOut() : computer.plan(what)
     }
 
-    // While logind is slow to answer. Closing it lets go of the choice.
+    // While logind is slow to answer. Closing it lets go of the choice, unless logind has been told to do it.
     Question {
         id: slow
         cancellable: false
-        answer: qsTr("Cancel")
+        answer: computer.committed ? qsTr("OK") : qsTr("Cancel")
         title: ComputerRules.title(computer.wanted) ?? ""
         text: ComputerRules.asking(computer.wanted)
         onVisibleChanged: {

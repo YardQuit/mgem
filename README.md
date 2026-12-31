@@ -1127,10 +1127,10 @@ in a text console or over SSH still stops it within those 5 seconds, but the ses
 Your own other sessions, such as one over SSH, end too; the question names them.
 
 When someone else is logged in, a program such as an update holds off a shutdown, or the system does
-not allow it, a window says so and nothing is closed. `loginctl` shows who. End a program that holds it off, which
-the window names with its process number. `systemctl reboot -i` or `systemctl poweroff -i` in a
-terminal goes past both and asks for an administrator's password. When the system does not answer
-within 5 seconds, a window says that too.
+not allow it, a window says so and nothing is closed. `loginctl` shows who. End a program that holds
+it off, which the window names with its process number. `systemctl reboot -i` or `systemctl poweroff
+-i` in a terminal goes past both and asks for an administrator's password. When the system does not
+answer within 5 seconds, a window says that too.
 
 The three have no keys from the start. The Shortcuts window can give them some; Restart and Shut
 down ask by a key too.

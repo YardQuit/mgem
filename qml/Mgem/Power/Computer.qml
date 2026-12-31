@@ -26,6 +26,8 @@ Scope {
     property string wanted
     /*! Whether that has taken so long that the person is to be told. */
     property bool waiting: false
+    /*! Whether logind has been told to do it and has not answered, which can no longer be let go of. */
+    readonly property bool committed: planner.granted && planner.running
 
     /*!
         Nothing stands in the way of \a what, which is "reboot" or "poweroff". It ends the person's other
@@ -148,24 +150,47 @@ Scope {
     Process {
         id: planner
         property string what
+        // What pkcheck ended with when it did not give the permission, else 0.
+        property int denied
+        property bool granted
         function ask(wanted: string) {
             what = wanted;
+            denied = 0;
+            granted = false;
             running = true;
         }
         // The permission first, for a password can take long and the time is reckoned from the yes. polkit
-        // remembers it for the process that asked, which busctl then takes the place of, so it asks once.
+        // remembers it for the process that asked, which busctl then takes the place of, so it asks once. A rule
+        // that keeps nothing has logind ask again: the second pkcheck, which asks nobody, tells whether that is so.
+        // Only then is there a reason to wait long for logind.
         // Five seconds are enough for the session to end as at a logout. What still saves then is waited for by
         // systemd as it shuts down.
-        command: ["sh", "-c", 'timeout 120 pkcheck --action-id "org.freedesktop.login1.$2" --process $$ '
-            + '--allow-user-interaction > /dev/null && exec busctl --system --timeout=120 call ' + computer.manager
+        command: ["sh", "-c", 'action="org.freedesktop.login1.$2"; '
+            + 'timeout 120 pkcheck --action-id "$action" --process $$ --allow-user-interaction > /dev/null '
+            + '|| { code=$?; echo "denied $code"; exit $code; }; '
+            + 'if timeout 5 pkcheck --action-id "$action" --process $$ > /dev/null 2>&1; '
+            + 'then echo granted; limit=5; else limit=120; fi; '
+            + 'exec busctl --system --timeout=$limit call ' + computer.manager
             + ' ScheduleShutdown st "$1" "$(date -d "+5 seconds" +%s%6N)"',
             "sh", what, what === "reboot" ? "reboot" : "power-off"]
+        stdout: SplitParser {
+            onRead: line => {
+                if (line === "granted") {
+                    planner.granted = true;
+                    // The window that tells of a slow answer comes again.
+                    computer.wanted = planner.what;
+                } else if (line.startsWith("denied ")) {
+                    planner.denied = Number(line.slice(7));
+                }
+            }
+        }
         stderr: StdioCollector { id: said }
         onExited: code => {
+            computer.drop();
             if (code === 0)
                 computer.planned(what);
             else
-                computer.refused(what, Rules.refusedBy(what, said.text));
+                computer.refused(what, Rules.refusedBy(what, denied, said.text));
         }
     }
 }

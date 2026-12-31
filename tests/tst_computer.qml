@@ -77,7 +77,7 @@ TestCase {
         compare(held.why, "x".repeat(200));
         const others = Rules.obstacles(told([], session(1001, "an\u2066na", "user", "active")), "3").others;
         compare(others, ["an\ufffdna"]);
-        verify(!Rules.refusedBy("reboot", "Call failed: No\u202e\nmore").includes("\u202e"));
+        verify(!Rules.refusedBy("reboot", 0, "Call failed: No\u202e\nmore").includes("\u202e"));
     }
 
     function test_logind_was_not_heard_data() {
@@ -94,8 +94,21 @@ TestCase {
             + "Also logged in: anna, me\nPackageKit (process 7) holds it off: An update\nEnd what holds it off first.");
         compare(Rules.inTheWay("poweroff", null),
             "The computer is not shut down, and nothing was closed.\n\nlogind does not answer.");
-        compare(Rules.refusedBy("poweroff", "Call failed: Access denied\n"),
+        compare(Rules.refusedBy("poweroff", 0, "Call failed: Access denied\n"),
             "The computer is not shut down, and nothing was closed.\n\nlogind refuses: Access denied");
+    }
+
+    function test_what_was_asked_for_in_vain_data() {
+        return [{ tag: "refused", denied: 1, said: "Not authorized.\n", why: "It was not allowed: Not authorized." },
+            { tag: "without a word", denied: 2, said: "", why: "It was not allowed." },
+            { tag: "nobody there", denied: 124, said: "", why: "It was not allowed: no password was given." },
+            { tag: "logind hangs", denied: 0, said: "Call failed: Connection timed out", why: "logind does not answer." },
+            { tag: "logind says nothing", denied: 0, said: "", why: "logind refuses." }];
+    }
+
+    function test_what_was_asked_for_in_vain(row) {
+        compare(Rules.refusedBy("reboot", row.denied, row.said),
+            "The computer is not restarted, and nothing was closed.\n\n" + row.why);
     }
 
     function test_the_question_data() {
