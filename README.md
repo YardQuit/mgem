@@ -1232,9 +1232,10 @@ in there and run `pkill -KILL -f apps/lock.qml`: a new lock screen starts.
 ## A login screen
 
 The package `mgem-greeter` has a login screen that looks like the lock screen. Installing it
-changes nothing. `mgem-greeter try` shows it in a window, where nobody can log in. `sudo mgem-greeter
-on` puts it in the place of the one you have, from the next start of the computer on, and `sudo
-mgem-greeter off` goes back. `mgem-greeter` alone tells which one is in use.
+changes nothing. `mgem-greeter try` shows it in a window, where nobody can log in. `sudo
+mgem-greeter on` puts it in the place of the one you have, from the next start of the computer on,
+and `sudo mgem-greeter off` goes back, or to another that is installed when the earlier one cannot
+be switched on. `mgem-greeter` alone tells which one is in use.
 
 It lists people by their full names, which are in Users. Someone without a full name, or whose full
 name is a single word that looks like a login name on this computer, is not in the list: choose
@@ -1248,11 +1249,11 @@ ends by itself after thirty. The next one can begin when the computer has done w
 window says. An expired password cannot be changed here; log in at a text console, Ctrl+Alt+F3, to
 do that. The keyboard is the one of the system, which `localectl` shows.
 
-If the window crashes, another comes. If the login screen cannot be shown at all, there is a text login
-in its place. `sudo mgem-greeter off` can be typed there, and `journalctl -b -t mgem-greeter` says
-what went wrong. It is the login service greetd that checks the password and starts the session; its own
-settings in `/etc/greetd` are not used. GNOME's lock screen needs GDM, so GNOME cannot lock under this
-login screen.
+If the window crashes, another comes. If the login screen cannot be shown at all, there is a text
+login in its place. `sudo mgem-greeter off` can be typed there, and `journalctl -b -t mgem-greeter`
+says what went wrong. It is the login service greetd that checks the password and starts the
+session; its own settings in `/etc/greetd` are not used. GNOME's lock screen needs GDM, so GNOME
+cannot lock under this login screen.
 
 ## Suspend, restart and shut down
 

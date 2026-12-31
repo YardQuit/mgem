@@ -43,6 +43,18 @@ check "off goes back" "$code $(in_use) $(ls /etc/mgem)" "0 gdm.service "
 switch off
 check "off changes nothing when it is not in use" "$code $(in_use)" "0 gdm.service"
 
+switch on; ln -s /dev/null /etc/systemd/system/gdm.service; switch off
+check "the one before cannot be switched on, and another comes" "$code $(in_use) $(grep -v systemd <<< "$said" | tail -n 2 | paste -sd ' ')" \
+    "0 sddm.service The login screen of gdm cannot be switched on. The login screen of sddm comes at the next start."
+rm /etc/systemd/system/gdm.service; systemctl --quiet enable --force gdm.service
+switch on; for one in gdm sddm; do ln -s /dev/null "/etc/systemd/system/$one.service"; done; switch off
+check "none can be switched on, and the text login comes" "$code [$(in_use)] $(tail -n 1 <<< "$said")" \
+    "0 [] The text login comes at the next start, as there is no other login screen."
+rm /etc/systemd/system/{gdm,sddm}.service; systemctl --quiet enable --force gdm.service
+switch on; mv "$units/mgem-greeter.service" /tmp/; switch off
+check "its own unit is gone, and off goes back all the same" "$code $(in_use)" "0 gdm.service"
+mv /tmp/mgem-greeter.service "$units/"
+
 switch on; rm "$units/gdm.service"; switch off
 check "the one before is gone, and another is there" "$code $(in_use)" "0 sddm.service"
 switch on; echo '../../tmp/x.service --now' > /etc/mgem/login-screen-before; switch off

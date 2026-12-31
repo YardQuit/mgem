@@ -77,19 +77,25 @@ case "${1:-}" in
     off)
         as_root off
         [ "$(in_use)" = "$unit" ] || { echo "MGEM's own login screen is not in use."; exit 0; }
-        read -r before 2> /dev/null < "$noted"
-        if [ ! -e "$noted" ] || { [ -n "$before" ] && ! is_there "$before"; }; then
-            before=""
-            for one in gdm sddm plasmalogin lightdm; do
-                is_there "$one.service" && { before="$one.service"; break; }
-            done
+        # An empty note says that there was only the text login.
+        before=(gdm.service sddm.service plasmalogin.service lightdm.service)
+        if [ -e "$noted" ]; then
+            read -r one < "$noted"
+            [ -n "$one" ] && before=("$one" "${before[@]}") || before=()
         fi
-        if [ -n "$before" ]; then
-            [[ $before =~ ^[A-Za-z0-9@_.-]+\.service$ ]] && systemctl --quiet enable --force "$before" \
-                && [ "$(in_use)" = "$before" ] || fail "systemd has not switched to $before. MGEM's own is still in use"
-            echo "The login screen of ${before%.service} comes at the next start."
+        now=""
+        for one in "${before[@]}"; do
+            [[ $one =~ ^[A-Za-z0-9@_.-]+\.service$ ]] && [ "$one" != "$unit" ] && is_there "$one" || continue
+            systemctl --quiet enable --force "$one" && [ "$(in_use)" = "$one" ] && { now="$one"; break; }
+            echo "The login screen of ${one%.service} cannot be switched on."
+        done
+        if [ -n "$now" ]; then
+            echo "The login screen of ${now%.service} comes at the next start."
         else
-            systemctl --quiet disable "$unit" && [ -z "$(in_use)" ] || fail "systemd has not switched it off"
+            # A link that systemd leaves would lead nowhere once the package is gone.
+            systemctl --quiet disable "$unit"
+            [ "$(in_use)" != "$unit" ] || rm -f "$link"
+            [ ! -L "$link" ] || fail "$link still leads to $(readlink "$link")"
             echo "The text login comes at the next start, as there is no other login screen."
         fi
         rm -f "$noted" ;;
