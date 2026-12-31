@@ -219,7 +219,9 @@ those keys. "Usual keys" gives a line its usual ones back, and "The usual keys f
 does so for all of MGEM's. "Add a shortcut..." makes one for a program or a command of your
 own. They are kept in `~/.config/mgem/shortcuts.json`, a list of keys for each name.
 
-The keys for volume, mute, the microphone and brightness work too.
+The keys for volume, mute, the microphone and brightness work too. Super+Ctrl+Shift+Backspace opens
+[the window that puts back usual settings](#when-settings-are-messed-up), and cannot be changed or
+given to something else.
 
 ## Programs
 
@@ -977,6 +979,45 @@ it was copying files. A password that it asked for is then refused. `mgem reload
 takes away what was copied in part. If no menu bar comes back within ten
 seconds the screen is locked, since nothing else would lock it any more, and a line at the top of the
 screen tells of it. So does `journalctl -t mgem-reload`.
+
+## When settings are messed up
+
+Super+Ctrl+Shift+Backspace puts back usual settings, whatever has become of the colours, the menu
+bar or the other keys. It opens a small window, which About in the Control Panel has too, under
+"Put back usual settings...". Choose the parts and press Put back. "Take that back" brings your own
+settings again.
+
+`mgem reset` does the same in a terminal. It needs no session, so it also works on a text console:
+press Ctrl+Alt+F3 and log in there.
+
+| Command                    | What it does                                                    |
+|----------------------------|-----------------------------------------------------------------|
+| `mgem reset look`          | Theme, colours, fonts, corners, shadow and wallpaper            |
+| `mgem reset windows`       | Gaps, title bars, frames and the windows in Strip               |
+| `mgem reset shortcuts`     | The keys of the desktop, and your own                           |
+| `mgem reset screens`       | Resolution, scale and place, and which screens are on           |
+| `mgem reset bar`           | What the menu bar shows, and its font                           |
+| `mgem reset keyboard`      | Layouts and keys, mouse and touchpad                            |
+| `mgem reset all`           | These, all other settings, and your own `hyprland.lua`          |
+| `mgem reset --list`        | Tells which parts are not as usual, and what `--undo` would do  |
+| `mgem reset --undo`        | Puts back what the last one moved away; a second time undoes that |
+
+Several parts can be named at once. It says what it will do and asks, unless `--yes` is given.
+Nothing is deleted: the files go to a folder with the date in `~/.local/state/mgem/reset`, and stay
+there. Where a file of settings is a link, into a folder of dotfiles for instance, the link is moved
+and what it points to is not touched. If all of `~/.config/mgem` is a link, only `all` can be put
+back. Documents, networks, keys, users and the firewall are never touched.
+
+If MGEM ends by a fault twice in a row, each time within a minute of its start, the next login has
+the usual settings, no applets and not your own `hyprland.lua`. A window says so, shows what went
+wrong, and puts back usual settings if you want that. Your files stay as they are and are tried
+again at the login after that. Logging out, switching off and a power cut are no faults, and two
+that lie more than ten minutes apart do not count.
+
+Some things cannot be set so that they shut you out. A theme whose ink cannot be told from its paper
+gets black or white ink. If none of the chosen keyboard layouts has Latin letters, one that has is
+added, so that a password can be typed at the lock screen. The last screen stays on, whatever switches
+it off. A crash leads back to the login screen.
 
 ## When a password is asked for
 
