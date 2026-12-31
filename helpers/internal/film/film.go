@@ -5,6 +5,7 @@
 package film
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/binary"
 	"image"
@@ -147,4 +148,44 @@ func difference(one, other []uint32, size image.Point) image.Rectangle {
 		found.Min.Y, found.Max.Y = min(found.Min.Y, y), y+1
 	}
 	return found
+}
+
+// Length returns how long a GIF lasts, by the time that each of its pictures stays. Of one that is broken it counts what
+// can be read.
+func Length(in io.Reader) time.Duration {
+	from, stays := bufio.NewReader(in), int64(0)
+	skip := func(count int) bool { n, _ := from.Discard(count); return n == count }
+	// colours skips a list of colours, if the flags say that there is one.
+	colours := func(flags byte) bool { return flags&0x80 == 0 || skip(3<<(flags&7+1)) }
+	// blocks skips what is in blocks, up to an empty one.
+	blocks := func() bool {
+		for {
+			if count, err := from.ReadByte(); err != nil || !skip(int(count)) {
+				return false
+			} else if count == 0 {
+				return true
+			}
+		}
+	}
+	head := make([]byte, headLength)
+	_, err := io.ReadFull(from, head)
+	fine := err == nil && colours(head[10])
+	for fine {
+		kind, _ := from.ReadByte()
+		switch kind {
+		case 0x21:
+			about, _ := from.Peek(6)
+			if len(about) == 6 && about[0] == 0xf9 && about[1] == 4 {
+				stays += int64(binary.LittleEndian.Uint16(about[3:]))
+			}
+			fine = skip(1) && blocks()
+		case 0x2c:
+			place := make([]byte, 9)
+			_, err := io.ReadFull(from, place)
+			fine = err == nil && colours(place[8]) && skip(1) && blocks()
+		default:
+			fine = false
+		}
+	}
+	return time.Duration(stays) * 10 * time.Millisecond
 }

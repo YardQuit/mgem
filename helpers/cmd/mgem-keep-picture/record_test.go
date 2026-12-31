@@ -180,11 +180,11 @@ func TestEndsByItself(t *testing.T) {
 		longest, largest, unseen, paused)
 	many := func(one step) []step { return slices.Repeat([]step{one}, 1000) }
 	longest = 300 * time.Millisecond
-	if _, why, _ := (&madeUp{t: t, steps: many(step{})}).record(subject{}); !strings.Contains(why, "seconds, the most") {
+	if _, why, _ := (&madeUp{t: t, steps: many(step{})}).record(subject{}); why != "Stopped at 0 seconds" {
 		t.Error(why)
 	}
 	longest, largest = time.Minute, 40
-	if _, why, _ := (&madeUp{t: t, steps: many(step{})}).record(subject{}); !strings.Contains(why, "MB, the most") {
+	if _, why, _ := (&madeUp{t: t, steps: many(step{})}).record(subject{}); why != "Stopped at 0 MB" {
 		t.Error(why)
 	}
 	largest, unseen = 1<<30, 300*time.Millisecond

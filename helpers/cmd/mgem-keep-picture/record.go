@@ -131,7 +131,7 @@ func (r *recorder) run() (string, error) {
 			return "", err
 		}
 		if r.film.Size() >= largest {
-			return fmt.Sprintf("It has reached %d MB, the most that one can have", largest/1_000_000), nil
+			return fmt.Sprintf("Stopped at %d MB", largest/1_000_000), nil
 		}
 	}
 }
@@ -191,7 +191,7 @@ func (r *recorder) look() (string, bool) {
 	case r.isStopped():
 		return "", true
 	case r.length >= longest:
-		return fmt.Sprintf("It has reached %d seconds, the most that one can have", int(longest.Seconds())), true
+		return fmt.Sprintf("Stopped at %d seconds", int(longest.Seconds())), true
 	case !seen && now.at.Sub(r.still) > unseen:
 		return "The menu bar did not show it any longer", true
 	case now.at.Sub(r.still) > paused:
@@ -265,7 +265,7 @@ func (r *recorder) save(file *whole.File, folder string, pressed <-chan struct{}
 }
 
 // record makes a recording of a part of the screen with this name, or of a window, and saves it in the folder.
-func record(what subject, folder string, pointer bool) outcome {
+func record(what subject, folder string, pointer, copies bool) outcome {
 	failed := func(err error) outcome { return outcome{recorded: true, unsaved: err, uncopied: err} }
 	if err := makeFolder(folder); err != nil {
 		return failed(err)
@@ -309,5 +309,9 @@ func record(what subject, folder string, pointer bool) outcome {
 	if err != nil {
 		return failed(err)
 	}
-	return outcome{recorded: true, path: path, ended: why, uncopied: copyFile(path)}
+	kept := outcome{recorded: true, path: path, ended: why}
+	if copies {
+		kept.uncopied = copyFile(path)
+	}
+	return kept
 }

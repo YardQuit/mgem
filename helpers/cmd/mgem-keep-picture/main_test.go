@@ -43,7 +43,7 @@ func withClipboard(t *testing.T, script string) string {
 func TestAPartKeepsItsVeryPixels(t *testing.T) {
 	clipboard := withClipboard(t, `echo "$@" > asked; cat > pasted`)
 	folder := filepath.Join(t.TempDir(), "Pictures", "Screenshots")
-	kept := keep("new", bytes.NewReader(ppm(200, 100)), "200,100", "33,5,121,95", folder, "")
+	kept := keep("new", bytes.NewReader(ppm(200, 100)), "200,100", "33,5,121,95", folder, "", true)
 	if kept.unsaved != nil || kept.uncopied != nil {
 		t.Fatal(kept)
 	}
@@ -187,18 +187,23 @@ func TestFoldersThatDoNotWork(t *testing.T) {
 }
 
 func TestAFullDiskLeavesNothing(t *testing.T) {
-	// A limit on the size of files fails in the middle of one, as a full disk does.
-	var before syscall.Rlimit
-	syscall.Getrlimit(syscall.RLIMIT_FSIZE, &before)
-	syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: 1000, Max: before.Max})
-	defer syscall.Setrlimit(syscall.RLIMIT_FSIZE, &before)
-	folder := t.TempDir()
+	folder, held := t.TempDir(), filepath.Join(t.TempDir(), "held.png")
 	old := filepath.Join(folder, "old.png")
 	os.WriteFile(old, []byte("old"), 0o600)
-	if _, err := saveNew(folder, make([]byte, 5000), time.Now()); err == nil {
+	os.WriteFile(held, make([]byte, 5<<20), 0o600)
+	// A limit on the size of files fails in the middle of one, as a full disk does. It is no smaller, as the log that
+	// "go test" keeps of the files that are opened has to go on.
+	var before syscall.Rlimit
+	syscall.Getrlimit(syscall.RLIMIT_FSIZE, &before)
+	syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: 4 << 20, Max: before.Max})
+	defer syscall.Setrlimit(syscall.RLIMIT_FSIZE, &before)
+	if _, err := saveHeld(folder, held); err == nil {
+		t.Error("a copy that was cut short counts as saved")
+	}
+	if _, err := saveNew(folder, make([]byte, 5<<20), time.Now()); err == nil {
 		t.Error("no error")
 	}
-	if _, _, err := saveOver(folder, old, make([]byte, 5000), time.Now()); err == nil {
+	if _, _, err := saveOver(folder, old, make([]byte, 5<<20), time.Now()); err == nil {
 		t.Error("no error")
 	}
 	entries, _ := os.ReadDir(folder)
@@ -326,8 +331,8 @@ func TestAJPEGStaysWhenThereIsNoRoom(t *testing.T) {
 	syscall.Getrlimit(syscall.RLIMIT_FSIZE, &was)
 	signal.Ignore(syscall.SIGXFSZ)
 	defer signal.Reset(syscall.SIGXFSZ)
-	syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: 100, Max: was.Max})
-	_, _, err := saveOver(folder, old, make([]byte, 5000), time.Now())
+	syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: 4 << 20, Max: was.Max})
+	_, _, err := saveOver(folder, old, make([]byte, 5<<20), time.Now())
 	syscall.Setrlimit(syscall.RLIMIT_FSIZE, &was)
 	files, _ := os.ReadDir(folder)
 	if data, _ := os.ReadFile(old); err == nil || string(data) != "old" || len(files) != 1 {
@@ -349,7 +354,7 @@ func TestAnOldPictureDoesNotStayInTheClipboard(t *testing.T) {
 		os.WriteFile(old, []byte("as it was"), 0o600)
 		clipboard := withClipboard(t, one.script)
 		os.WriteFile(filepath.Join(clipboard, "pasted"), []byte("as it was"), 0o600)
-		kept := keep("over", bytes.NewReader(ppm(3, 3)), "3,3", "0,0,3,3", folder, old)
+		kept := keep("over", bytes.NewReader(ppm(3, 3)), "3,3", "0,0,3,3", folder, old, true)
 		if kept.path != old || kept.uncopied == nil || !strings.Contains(kept.uncopied.Error(), one.want) {
 			t.Errorf("%s: %+v", one.script, kept)
 		}
@@ -360,7 +365,7 @@ func TestAnOldPictureDoesNotStayInTheClipboard(t *testing.T) {
 	}
 	// A new picture covers nothing, and what was copied before it is none of its business.
 	clipboard := withClipboard(t, `echo "$1" >> asked; exit 1`)
-	keep("new", bytes.NewReader(ppm(3, 3)), "3,3", "0,0,3,3", folder, "")
+	keep("new", bytes.NewReader(ppm(3, 3)), "3,3", "0,0,3,3", folder, "", true)
 	if asked, _ := os.ReadFile(filepath.Join(clipboard, "asked")); string(asked) != "--type\n" {
 		t.Errorf("asked for %q", asked)
 	}
@@ -371,7 +376,7 @@ func TestADamagedPictureReplacesNothing(t *testing.T) {
 	folder := t.TempDir()
 	old := filepath.Join(folder, "old.png")
 	os.WriteFile(old, []byte("good"), 0o600)
-	kept := keep("over", bytes.NewReader(ppm(16, 4)), "17,4", "0,0,16,4", folder, old)
+	kept := keep("over", bytes.NewReader(ppm(16, 4)), "17,4", "0,0,16,4", folder, old, true)
 	if data, _ := os.ReadFile(old); kept.unsaved == nil || string(data) != "good" {
 		t.Errorf("%+v, and the file has %q", kept, data)
 	}
@@ -428,19 +433,19 @@ func TestWithoutAClipboard(t *testing.T) {
 	defer func() { patience = 5 * time.Second }()
 	for _, script := range []string{"exit 1", "exec sleep 20", "cat > /dev/null; exit 3"} {
 		withClipboard(t, script)
-		kept := keep("new", bytes.NewReader(ppm(300, 300)), "300,300", "0,0,300,300", folder, "")
+		kept := keep("new", bytes.NewReader(ppm(300, 300)), "300,300", "0,0,300,300", folder, "", true)
 		if kept.unsaved != nil || kept.uncopied == nil {
 			t.Errorf("%s: %+v", script, kept)
 		}
 	}
 	t.Setenv("PATH", t.TempDir())
-	kept := keep("new", bytes.NewReader(ppm(3, 3)), "3,3", "0,0,3,3", folder, "")
+	kept := keep("new", bytes.NewReader(ppm(3, 3)), "3,3", "0,0,3,3", folder, "", true)
 	if kept.unsaved != nil || kept.uncopied == nil {
 		t.Errorf("no wl-copy: %+v", kept)
 	}
 	// Without a folder it can still be pasted.
 	clipboard := withClipboard(t, "cat > pasted")
-	kept = keep("new", bytes.NewReader(ppm(3, 3)), "3,3", "0,0,3,3", "/proc/none", "")
+	kept = keep("new", bytes.NewReader(ppm(3, 3)), "3,3", "0,0,3,3", "/proc/none", "", true)
 	data, _ := os.ReadFile(filepath.Join(clipboard, "pasted"))
 	if kept.unsaved == nil || kept.uncopied != nil || len(data) == 0 {
 		t.Errorf("%+v, pasted %d bytes", kept, len(data))
@@ -480,20 +485,26 @@ func TestWhatIsPlayed(t *testing.T) {
 		return path
 	}
 	copied := filepath.Join(other, "copy")
-	good := write(filepath.Join(folder, "a.gif"), "GIF89a and more")
+	// Two pictures of one point, for 1 and 0.23 seconds.
+	const head, one = "GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff", "\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00"
+	const film = head + "!\xf9\x04\x00\x64\x00" + one + "!\xf9\x04\x00\x17\x00" + one + ";"
+	good := write(filepath.Join(folder, "a.gif"), film)
 	link := filepath.Join(other, "to.gif")
 	os.Symlink(good, link)
 	for _, path := range []string{good, link} {
-		if err := takeRecording(folder, path, copied); err != nil {
-			t.Error(path, err)
+		if length, size, err := takeRecording(folder, path, copied); err != nil || length != 1230*time.Millisecond || size != int64(len(film)) {
+			t.Error(path, length, size, err)
 		}
 		// What is shown is what was looked at, also when something else has taken its place.
 		write(good, "<svg/>")
-		if data, _ := os.ReadFile(copied); string(data) != "GIF89a and more" {
+		if data, _ := os.ReadFile(copied); string(data) != film {
 			t.Errorf("copied: %q", data)
 		}
-		write(good, "GIF89a and more")
+		write(good, film)
 		os.Remove(copied)
+	}
+	if length, size, err := takeRecording(folder, good, ""); err != nil || length != 1230*time.Millisecond || size != int64(len(film)) {
+		t.Error("without a copy:", length, size, err)
 	}
 	elsewhere := write(filepath.Join(other, "b.gif"), "GIF89a")
 	out, pipe := filepath.Join(folder, "out.gif"), filepath.Join(folder, "pipe.gif")
@@ -509,7 +520,7 @@ func TestWhatIsPlayed(t *testing.T) {
 		write(filepath.Join(folder, "short.gif"), "GIF8"), write(filepath.Join(folder, "old.gif"), "GIF87a"),
 		elsewhere, out, pipe, huge, folder, folder + "/none.gif", "",
 		folder + "/../" + filepath.Base(other) + "/b.gif"} {
-		if err := takeRecording(folder, path, copied); err == nil {
+		if _, _, err := takeRecording(folder, path, copied); err == nil {
 			t.Error("played:", path)
 		}
 		if _, err := os.Lstat(copied); err == nil {
@@ -517,7 +528,7 @@ func TestWhatIsPlayed(t *testing.T) {
 		}
 	}
 	write(copied, "theirs")
-	if err := takeRecording(folder, good, copied); err == nil {
+	if _, _, err := takeRecording(folder, good, copied); err == nil {
 		t.Error("written over")
 	}
 }
@@ -545,6 +556,124 @@ func TestOnlyTheClickOnItsNoticeOpensIt(t *testing.T) {
 	}
 }
 
+func TestOneThatIsHeldIsOnlyWritten(t *testing.T) {
+	clipboard := withClipboard(t, `echo "$@" >> asked; cat > pasted`)
+	runtime, folder := t.TempDir(), filepath.Join(t.TempDir(), "Pictures", "Screenshots")
+	t.Setenv("XDG_RUNTIME_DIR", runtime)
+	memory := filepath.Join(runtime, "mgem-screenshot.abc123", "taken")
+	os.MkdirAll(memory, 0o700)
+	kept := keep("new", bytes.NewReader(ppm(30, 20)), "30,20", "0,0,9,8", memory, "", false)
+	if kept.unsaved != nil || filepath.Dir(kept.path) != memory {
+		t.Fatal(kept)
+	}
+	if facts, _ := os.Stat(kept.path); facts.Mode() != private {
+		t.Error(facts.Mode())
+	}
+	before, _ := os.ReadFile(kept.path)
+	// Changed, it is held under its own name still.
+	if again := keep("over", bytes.NewReader(ppm(30, 20)), "30,20", "0,0,5,5", memory, kept.path, false); again.path != kept.path || again.uncopied != nil {
+		t.Errorf("%+v", again)
+	}
+	held, _ := os.ReadFile(kept.path)
+	if bytes.Equal(before, held) {
+		t.Error("it was not changed")
+	}
+	if _, err := os.Stat(filepath.Join(clipboard, "asked")); err == nil {
+		t.Error("the clipboard was asked for something")
+	}
+	name := filepath.Base(kept.path)
+	for _, want := range []string{name, strings.Replace(name, ".png", "_2.png", 1)} {
+		saved, err := saveHeld(folder, kept.path)
+		if data, _ := os.ReadFile(saved); err != nil || saved != filepath.Join(folder, want) || !bytes.Equal(data, held) {
+			t.Error(saved, err, len(data))
+		}
+		if facts, _ := os.Stat(saved); facts.Mode() != private {
+			t.Error(facts.Mode())
+		}
+	}
+	// From the editor it gets the name of when it was taken too.
+	saved, _, err := saveOver(folder, kept.path, []byte("new"), time.Now().Add(time.Hour))
+	if want := filepath.Join(folder, strings.Replace(name, ".png", "_3.png", 1)); err != nil || saved != want {
+		t.Error(saved, err)
+	}
+	// One that only lies in memory as well is named by the time, like all from elsewhere.
+	share := filepath.Join(runtime, "gvfs", "share")
+	os.MkdirAll(share, 0o700)
+	os.WriteFile(share+"/holiday.png", []byte("old"), 0o600)
+	if saved, _, err := saveOver(folder, share+"/holiday.png", []byte("new"), time.Now()); err != nil ||
+		!strings.HasPrefix(filepath.Base(saved), "screenshot_") {
+		t.Error(saved, err)
+	}
+	if err := copyKept(kept.path); err != nil {
+		t.Error(err)
+	}
+	if pasted, _ := os.ReadFile(filepath.Join(clipboard, "pasted")); !bytes.Equal(pasted, held) {
+		t.Errorf("%d bytes were copied", len(pasted))
+	}
+	for path, want := range map[string]string{"/proc/none": "", memory + "/none/x": "no such file"} {
+		if saved, err := saveHeld(path, kept.path); want == "" && err == nil {
+			t.Error("saved in", saved)
+		}
+		if err := copyKept(path + ".png"); err == nil {
+			t.Error("copied", path)
+		}
+	}
+	// A link in its place is not followed.
+	os.Rename(kept.path, memory+"/real.png")
+	os.Symlink(memory+"/real.png", kept.path)
+	if err := copyKept(kept.path); err == nil {
+		t.Error("a link was followed")
+	}
+}
+
+func TestTheNewest(t *testing.T) {
+	folder, elsewhere := t.TempDir(), t.TempDir()
+	add := func(name string) string {
+		path := filepath.Join(folder, name)
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	is := func(want string) {
+		t.Helper()
+		if got := newest(folder, "screenshot", ".png"); got != want {
+			t.Errorf("%s, not %s", got, want)
+		}
+	}
+	is("")
+	for n := range 10_000 {
+		add(fmt.Sprintf("screenshot_2025-01-01_%02d-%02d-%02d.png", n/3600, n/60%60, n%60))
+	}
+	last := add("screenshot_2026-05-04_10-00-00.png")
+	begun := time.Now()
+	is(last)
+	if took := time.Since(begun); took > 200*time.Millisecond {
+		t.Error("it took", took)
+	}
+	add("screenshot_2026-05-04_10-00-00_9.png")
+	is(add("screenshot_2026-05-04_10-00-00_10.png"))
+	// The one that was written last is an older one with something covered.
+	add("screenshot_2025-01-01_00-00-00.png")
+	for _, other := range []string{"screenshot_2027-01-01_10-00-00.gif", "screenshot_2027-01-01_10-00-00.png.part",
+		"my_screenshot_2027-01-01_10-00-00.png", "screenshot_2027-01-01.png", "zoo.png", ".screenshot_2027-01-01_10-00-00.png",
+		"recording_2027-01-01_10-00-00.png"} {
+		add(other)
+	}
+	os.WriteFile(filepath.Join(elsewhere, "secret.png"), nil, 0o600)
+	os.Symlink(filepath.Join(elsewhere, "secret.png"), filepath.Join(folder, "screenshot_2028-01-01_10-00-00.png"))
+	os.Mkdir(filepath.Join(folder, "screenshot_2028-01-02_10-00-00.png"), 0o700)
+	is(filepath.Join(folder, "screenshot_2026-05-04_10-00-00_10.png"))
+	if got := newest(folder+"/none", "screenshot", ".png"); got != "" {
+		t.Error(got)
+	}
+	linked := filepath.Join(elsewhere, "linked")
+	os.Symlink(folder, linked)
+	if got := newest(linked, "screenshot", ".png"); got != linked+"/screenshot_2026-05-04_10-00-00_10.png" {
+		t.Error("in a folder that is a link:", got)
+	}
+}
+
 func TestReasonNamesThePlace(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", "/run/me")
 	for _, one := range []struct {
@@ -560,6 +689,9 @@ func TestReasonNamesThePlace(t *testing.T) {
 		if got := reason("/p", one.err).Error(); got != one.want {
 			t.Error(got)
 		}
+	}
+	if got := reason("/run/me/held", syscall.ENOSPC).Error(); got != "there is no room left in /run/me, which is in memory" {
+		t.Error(got)
 	}
 }
 

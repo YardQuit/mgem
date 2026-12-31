@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"image"
+	"image/color"
 	"image/draw"
 	"image/gif"
 	"math/rand/v2"
@@ -185,6 +186,28 @@ func TestTimes(t *testing.T) {
 	}
 	if len(stays) != 600 || sum != int(at/(10*time.Millisecond)) {
 		t.Errorf("%d pictures take %d hundredths and not %v", len(stays), sum, at)
+	}
+}
+
+func TestLength(t *testing.T) {
+	size := image.Pt(300, 200)
+	film := written(t, size, screen(size, 0), screen(size, 9), screen(size, 90), screen(size, 5))
+	if got := Length(bytes.NewReader(film)); got != 400*time.Millisecond {
+		t.Error(got)
+	}
+	// Broken off anywhere it ends, with no more than all of it has.
+	for at := 0; at < len(film); at += 1 + len(film)/500 {
+		if got := Length(bytes.NewReader(film[:at])); got < 0 || got > 400*time.Millisecond {
+			t.Error(at, got)
+		}
+	}
+	// One of another program, with a list of colours for all its pictures.
+	var other bytes.Buffer
+	picture := image.NewPaletted(image.Rect(0, 0, 5, 5), color.Palette{color.Black, color.White, color.White})
+	gif.EncodeAll(&other, &gif.GIF{Image: []*image.Paletted{picture, picture}, Delay: []int{150, 700},
+		Config: image.Config{ColorModel: picture.Palette, Width: 5, Height: 5}})
+	if got := Length(&other); got != 8500*time.Millisecond {
+		t.Error(got)
 	}
 }
 

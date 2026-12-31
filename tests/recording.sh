@@ -444,7 +444,7 @@ longest)
     done
     sleep 1
     echo "$most MB of memory, $((SECONDS - began + 3)) seconds, $(stat -c %s "$(newest)") bytes"
-    check "it ends by itself" "$(count) $(told | grep -c -E 'It has reached (60 seconds|50 MB), the most that one can have')" "1 1"
+    check "it ends by itself" "$(count) $(told | grep -c -E 'Stopped at (60 seconds|50 MB)')" "1 1"
     check "its memory is bounded" "$([ "$most" -gt 0 ] && [ "$most" -lt 100 ] && echo so || echo "$most")" so
     check "it is no larger than is said" "$([ "$(stat -c %s "$(newest)")" -lt 51000000 ] && echo so)" so
     gone ;;
