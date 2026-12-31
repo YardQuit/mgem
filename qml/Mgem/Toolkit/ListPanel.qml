@@ -76,9 +76,19 @@ LeastHeight {
 
     function answer() {
         const first = actions.find(action => action.primary && !action.off);
-        if (first)
+        if (first && !pause.running)
             act(first.id);
     }
+
+    /*!
+        Lets the primary button, and Return in the box, do nothing for half a second. It is for a step that has just
+        come in the place of another, where a click or a key was meant for what was there.
+    */
+    function hold() {
+        pause.restart();
+    }
+
+    Timer { id: pause; interval: 500 }
 
     /*! Goes to the box to search with, if there is one. */
     function find() {
@@ -347,6 +357,9 @@ LeastHeight {
             pasting: panel.pasting
             pixels: panel.pixels
             onAccepted: panel.answer()
+            // A Return that is held down answers once, not also what comes after.
+            onKeyPressed: event => event.accepted = event.isAutoRepeat
+                && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
         }
         // In one line at the right, or in more from the left where they do not fit in one.
         Flow {
@@ -366,7 +379,7 @@ LeastHeight {
                     objectName: "act-" + modelData.id
                     text: modelData.name
                     primary: modelData.primary ?? false
-                    enabled: !(modelData.off ?? false)
+                    enabled: !(modelData.off ?? false) && !(pause.running && primary)
                     pixels: panel.pixels
                     onClicked: panel.act(modelData.id)
                 }

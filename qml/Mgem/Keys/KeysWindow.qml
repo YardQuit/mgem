@@ -144,9 +144,11 @@ ListWindow {
         const acted = view === "actions" ? subject : null, chosen = keys.find(key => key.id === panel.chosen);
         keys = fresh;
         if (acted) {
-            const still = Rules.sameKey(acted, fresh);
+            // What can be done is about the file that was chosen. It never goes over to another one by itself.
+            const still = fresh.find(key => key.id === acted.id);
             if (!still) {
-                show("keys", "");
+                show("keys", Rules.sameKey(acted, fresh)?.id ?? "");
+                note = qsTr("The file of that key has moved or is gone, so what could be done with it is closed.");
                 return;
             }
             subject = still;
@@ -373,6 +375,8 @@ ListWindow {
         const path = name.split("/");
         win.filing = filing;
         step = "file";
+        // What was pressed for the step before may be pressed once more.
+        panel.hold();
         panel.entry = path.pop();
         panel.choice = Math.max(0, filing.folders.indexOf(path.join("/")));
     }
@@ -542,9 +546,10 @@ ListWindow {
 
     panel {
         wordLines: 5
-        label: view === "keys" ? qsTr("Reminder") : ""
+        // While the file of a key is named there is room for the folders, the box and the buttons without these.
+        label: view === "keys" && step !== "file" ? qsTr("Reminder") : ""
         on: settings.values.keyReminder
-        searchable: view === "keys"
+        searchable: view === "keys" && step !== "file"
         lines: view === "actions" ? [{ name: qsTr("Key"), detail: Rules.wholeName(subject) }]
             : view === "found" ? [{ name: place === "" ? qsTr("In the file") : qsTr("At the server"),
                 detail: place === "" ? qsTr("Keys: %1").arg(found.length) : place }]
@@ -566,8 +571,9 @@ ListWindow {
             : known ? qsTr("Your GPG keys, those of others that you have taken in, and the SSH keys in ~/.ssh. With " +
                 "the reminder on, the session tells you a month before one of yours ends.") : ""))
         asked: questions[step]?.asked ?? ""
-        choices: step === "file" && filing.folders.length > 1
-            ? filing.folders.map(folder => folder === "" ? "~/.ssh" : Rules.brief(folder)) : []
+        // Also a single one is shown when it is not ~/.ssh.
+        choices: step === "file" && filing.folders.some((folder, at) => at > 0 || folder !== "")
+            ? filing.folders.map(Rules.folderName) : []
         actions: buttons()
         onSwitched: on => win.trouble = settings.save({ keyReminder: on })
         onPicked: value => {

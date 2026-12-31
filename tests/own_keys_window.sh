@@ -14,6 +14,9 @@
 #   own_keys_window.sh looks      pictures of that question and of the list, light and dark
 #   own_keys_window.sh moved      a key whose file is moved while the window is open
 #   own_keys_window.sh sshname    taking in and making under a name and into a folder that are chosen
+#   own_keys_window.sh hasty      a double click and a held Return on the way to the name of a key's file
+#   own_keys_window.sh folders    many folders below ~/.ssh, and where the name's box and button then are
+#   own_keys_window.sh looking    what a look that is under way does to what is open, with a made-up ssh-agent
 #   own_keys_window.sh ssh        making, copying, renewing and deleting an SSH key
 #   own_keys_window.sh sshtake    taking in one, and what is shown when gpg cannot be asked
 #   own_keys_window.sh close      closing the window while something is being done
@@ -245,6 +248,104 @@ moved)
     main; deed 0; main; sleep 0.8
     check "coming back to the window reads it, with the same key chosen" "$(copied)" \
         "$(cat "$HOME/.ssh/later/zed.pub")" ;;
+hasty)
+    new_ssh_key zzz Open ""; mv "$HOME/.ssh/zzz" "$HOME/zzz.key"; rm -r "${HOME:?}/.ssh"
+    there() { ls -A "$HOME/.ssh" 2> /dev/null | paste -sd,; }
+    found() { open_window; row 4; main; sleep 1; type "zzz" -k Return; sleep 1.5; }
+    found; point $((x + 590)) $((y + 543)); click; sleep 0.1; click; sleep 1.5
+    check "a double click on \"Take in\" takes nothing in" "$(there)" ""
+    picture hasty-step
+    type -k Escape; sleep 0.8; row 4; main; sleep 1; type "zzz" -k Return; sleep 1.5
+    # Sooner than "type" would, which waits first.
+    point $((x + 590)) $((y + 543)); WAYLAND_DISPLAY=wayland-0 wlrctl pointer click left
+    wtype -s 100 -k Return; sleep 1.5
+    check "nor does a Return right after it" "$(there)" ""
+    type -k Return
+    soon "a Return after the pause does" id_ed25519,id_ed25519.pub there
+    sleep 0.8; rm -r "${HOME:?}/.ssh"
+    hyprctl eval "hl.dispatch(hl.dsp.window.close({ window = 'class:mgem-keys' }))" > /dev/null; sleep 1
+    open_window; row 3; sleep 0.4; type "Zed" -P Return -s 2000 -p Return; sleep 1.5
+    check "a Return that is held makes no key" "$(there)" ""
+    picture hasty-held
+    type -k Return
+    soon "and the next one does" id_ed25519,id_ed25519.pub there ;;
+folders)
+    for n in {01..12}; do mkdir -p "$HOME/.ssh/a-folder-with-a-long-name-$n"; done
+    there() { (cd "$HOME/.ssh" && find . -type f | sort | paste -sd,); }
+    open_window; row 3; sleep 0.4; type "Zed" -k Return; sleep 1.5; picture folders
+    main
+    soon "with many folders the button stays where it is" "./id_ed25519,./id_ed25519.pub" there
+    sleep 1.2; type -k Escape; sleep 0.8
+    hyprctl eval "hl.dispatch(hl.dsp.window.close({ window = 'class:mgem-keys' }))" > /dev/null; sleep 1
+    new_ssh_key zzz Open ""; mv "$HOME/.ssh/zzz" "$HOME/zzz.key"; rm "$HOME/.ssh/zzz.pub" "${HOME:?}"/.ssh/id_*
+    # With no key left, the row to take one in is the fifth.
+    open_window; row 4; main; sleep 1; type "zzz" -k Return; sleep 1.5; main; sleep 0.8; picture folders-take
+    main
+    soon "and so it does where a key is taken in" "./id_ed25519,./id_ed25519.pub" there ;;
+looking)
+    # An agent that has no keys, and says so after as many seconds as the file "delay" tells.
+    cat > "$HOME/agent.py" <<'AGENT'
+import os, socket, threading, time
+home = os.environ["HOME"]
+def serve(one):
+    while one.recv(65536):
+        with open(home + "/delay") as file:
+            delay = float(file.read())
+        with open(home + "/agent-asked", "a") as file:
+            file.write("asked\n")
+        time.sleep(delay)
+        one.sendall(bytes([0, 0, 0, 1 + 4, 12, 0, 0, 0, 0]))
+with socket.socket(socket.AF_UNIX) as server:
+    server.bind(home + "/agent.sock")
+    server.listen()
+    while True:
+        threading.Thread(target=serve, args=(server.accept()[0],), daemon=True).start()
+AGENT
+    echo 0 > "$HOME/delay"; : > "$HOME/agent-asked"; python3 "$HOME/agent.py" & serving=$!
+    export SSH_AUTH_SOCK="$HOME/agent.sock"; sleep 0.5
+    new_ssh_key kim Kim; new_ssh_key zed Zed
+    mkdir "$HOME/.ssh/old"; cp "$HOME/.ssh/kim" "$HOME/.ssh/kim.pub" "$HOME/.ssh/old/"
+    asked_agent() { grep -c asked "$HOME/agent-asked"; }
+    # Away to another window and back.
+    back() {
+        hyprctl eval "hl.exec_cmd('mgem-files $HOME')" > /dev/null; sleep 2
+        hyprctl eval "hl.dispatch(hl.dsp.window.close({ window = 'class:mgem-files' }))" > /dev/null; sleep 0.3
+        hyprctl eval "hl.dispatch(hl.dsp.focus({ window = 'title:^Keys$' }))" > /dev/null; sleep 0.7
+    }
+    # The left edge of the list, which no question covers.
+    strip() { grim -g "$((x + 10)),$((y + 110)) 100x330" - | md5sum; }
+    # Whether the list of keys is shown, which alone has the buttons for the reminder.
+    listed() { at 246 60; sleep 0.5; jq -r .keyReminder "$HOME/.config/mgem/settings.json"; at 189 60; sleep 0.5; }
+    open_window
+    # "Delete" for Zed, the seventh thing that can be done with it.
+    row 2; main; deed 6; main; sleep 0.8
+    check "the question before deleting is open" "$(titles)" "Delete a key,Keys"
+    before="$(asked_agent)"; back
+    check "with a question open, coming back looks at nothing" "$(asked_agent)" "$before"
+    hyprctl eval "hl.dispatch(hl.dsp.focus({ window = 'title:^Delete a key$' }))" > /dev/null; sleep 0.3
+    # Closing the question is a way back to the window too.
+    type -k Escape; sleep 0.8; before="$(asked_agent)"; back
+    check "without one it looks" "$(asked_agent)" "$((before + 1))"
+    rm "${HOME:?}/.ssh/zed" "${HOME:?}/.ssh/zed.pub"; echo 5 > "$HOME/delay"; back
+    main; sleep 0.8; shown="$(strip)"; sleep 5
+    check "what is found while a question is open changes nothing under it" "$(titles) $(strip)" \
+        "Delete a key,Keys $shown"
+    echo 0 > "$HOME/delay"; type -k Escape; sleep 0.8; back
+    check "coming back to what can be done with a key that is gone closes it" "$(listed)" false
+    # The rows: Kim in ~/.ssh, then in old.
+    row 0; main; chmod 644 "$HOME/.ssh/kim"; back; deed 2; main; sleep 0.8
+    check "what can be done is about the key as it is now" "$(titles)" "Keys,Keys"
+    type -k Escape; sleep 0.8; type -k Escape; sleep 0.8; chmod 600 "$HOME/.ssh/kim"; back
+    row 0; main; rm "${HOME:?}/.ssh/kim" "${HOME:?}/.ssh/kim.pub"; back; picture looking-closed
+    check "it never goes over to the same key in another file" "$(listed)" false
+    # A look that was begun before something was done, and ends after it.
+    new_ssh_key zed Zed; back
+    echo 8 > "$HOME/delay"; before="$(asked_agent)"; back
+    check "a look is under way" "$(asked_agent)" "$((before + 1))"
+    echo 0 > "$HOME/delay"; row 1; main; deed 6; main; sleep 0.8; type "Zed" -k Return; sleep 1.5
+    check "a key is deleted meanwhile" "$(ls "$HOME/.ssh")" old
+    shown="$(strip)"; sleep 6
+    check "and what was looked at before does not bring it back" "$(strip)" "$shown" ;;
 ssh)
     there() { ls -A "$HOME/.ssh" 2> /dev/null | paste -sd,; }
     saved() { stat -c '%a %n' "$HOME"/*.key 2> /dev/null | sed "s|$HOME/||" | paste -sd,; }
