@@ -354,6 +354,33 @@ def stems(kind, label):
         yield f"{second}_{number}"
 
 
+def taken(name):
+    """Returns whether a file for a key cannot get a name, as one has it or what belongs to it."""
+    return any(os.path.lexists(os.path.join(FOLDER, name) + rest) for rest in ("", ".pub", "-cert.pub"))
+
+
+def free_name(kind, label, folder=""):
+    """Returns the name that a new file for a key gets, in a folder below ~/.ssh or in that one."""
+    for stem in stems(kind, label):
+        name = os.path.join(folder, stem)
+        if not taken(name):
+            return name
+    raise Refused("unwritten")
+
+
+def secret_here(data, key, pairs):
+    """Returns the Pair that has a secret key already, by its bytes or by its public part, or None."""
+    return next((pair for pair in pairs if pair.data is not None
+                 and (pair.data == data or key and pair.public and pair.public.blob == key.blob)), None)
+
+
+def lone(key, pairs):
+    """Returns the name that the secret part of a public one here gets beside it, or None."""
+    stems = [pair.name.removesuffix(".pub") for pair in pairs if pair.public and pair.public.blob == key.blob]
+    return next((stem for stem in stems if os.path.basename(stem) not in RESERVED
+                 and not os.path.lexists(os.path.join(FOLDER, stem))), None)
+
+
 def place(data, line, label, beside=None, folder=""):
     """Saves a secret key and its public part under names that nothing has yet, and returns that of the first. "beside"
     is the name of a public part that is here already and belongs to it, and "folder" one below ~/.ssh."""
@@ -361,19 +388,15 @@ def place(data, line, label, beside=None, folder=""):
     if beside:
         save(os.path.join(FOLDER, beside), data, False)
         return beside
-    for stem in stems(line.split(" ")[0], label):
-        name = os.path.join(folder, stem)
-        path = os.path.join(FOLDER, name)
-        if any(os.path.lexists(path + rest) for rest in ("", ".pub", "-cert.pub")):
-            continue
-        save(path, data, False)
-        try:
-            save(path + ".pub", (line + "\n").encode(), False, secret=False)
-        except Refused:
-            os.unlink(path)
-            raise
-        return name
-    raise Refused("unwritten")
+    name = free_name(line.split(" ")[0], label, folder)
+    path = os.path.join(FOLDER, name)
+    save(path, data, False)
+    try:
+        save(path + ".pub", (line + "\n").encode(), False, secret=False)
+    except Refused:
+        os.unlink(path)
+        raise
+    return name
 
 
 def placed(name):
@@ -511,11 +534,15 @@ def look(path):
     name = found and found.comment or os.path.basename(path)
     id = told["print"] + "/"
     held[id] = data, found, told["locked"], name
+    pairs = everything()
+    there = secret_here(data, found, pairs)
+    copy = "" if there or not found else lone(found, pairs) or free_name(found.kind, name)
     return {"keys": [{
         "kind": "ssh", "id": id, "name": shortened(name), "address": "", "others": [], "uses": ["login"],
         "ends": None, "secret": "none", "own": False, "fingerprint": told["print"], "make": told["make"],
         "state": "good", "trusted": False, "comparable": True, "weak": told["weak"], "locked": told["locked"],
-        "known": bool(found) and any(pair.public and pair.public.blob == found.blob for pair in everything()),
+        "known": bool(found) and any(pair.public and pair.public.blob == found.blob for pair in pairs),
+        "here": shortened(there.name) if there else "", "copy": copy,
         "private": True, "changes": None}]}
 
 
@@ -526,14 +553,12 @@ def take(ids):
     data, found, locked, name = held[ids[0]]
 
     def here(key):
-        """Returns the name for a public part that is here without the secret one, and refuses a key that is here."""
+        """Refuses a key that is here, and returns the name that it gets beside its public part, if that is here."""
         pairs = everything()
-        same = [pair for pair in pairs if pair.public and pair.public.blob == key.blob]
-        if any(pair.data is not None for pair in same) or any(pair.data == data for pair in pairs):
-            raise Refused("present")
-        stems = [pair.name.removesuffix(".pub") for pair in same]
-        return next((stem for stem in stems if os.path.basename(stem) not in RESERVED
-                     and not os.path.lexists(os.path.join(FOLDER, stem))), None)
+        there = secret_here(data, key, pairs)
+        if there:
+            raise Refused("present", name=shortened(there.name))
+        return lone(key, pairs)
 
     if found:
         here(found)

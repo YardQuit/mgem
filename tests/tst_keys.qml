@@ -244,6 +244,22 @@ TestCase {
         compare(KeyRules.sameKey(undefined, [old]), undefined);
     }
 
+    function test_taking_in_a_key_tells_of_the_copy_that_is_made() {
+        const found = more => ssh("a", Object.assign({ secret: "none", known: false, private: true, here: "",
+            copy: "id_ed25519", changes: null }, more));
+        const told = KeyRules.beforeTaking([found({})], date);
+        verify(told.includes("A copy is made as ~/.ssh/id_ed25519. The file that you chose stays where it is."), told);
+        verify(KeyRules.facts(found({}), now, date).includes("A copy is made as ~/.ssh/id_ed25519."));
+        verify(KeyRules.beforeTaking([found({ copy: "" })], date)
+            .includes("A copy is made in ~/.ssh, under a name that no file there has."));
+        const here = found({ here: "keys/private.key", copy: "" });
+        compare(KeyRules.beforeTaking([here], date), "", "nothing is asked of what is not taken in");
+        verify(KeyRules.facts(here, now, date).includes("It is here already, as keys/private.key."));
+        compare(KeyRules.refusal("present", { name: "keys/private.key" }),
+            "That key is here already, as keys/private.key.");
+        compare(KeyRules.refusal("present"), "That key is here already.");
+    }
+
     function test_long_names_leave_room() {
         const long = "Anna " + "x".repeat(300) + " Lind";
         const evil = key("k", { name: long, address: long, others: Array(19).fill({ name: long, trusted: false }),

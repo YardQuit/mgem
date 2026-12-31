@@ -171,7 +171,7 @@ function sshFacts(key, date) {
         key.also?.length ? fill(qsTr("Its public part is also in %1."), key.also.map(brief).join(", ")) : "",
         key.setting ? qsTr("ssh does not find it by itself. For that, ~/.ssh/config needs the line:") + "\n"
             + shown(key.setting) : "",
-        found ? news(key, date) : key.hosts.length ? fill(qsTr("Used for: %1."), key.hosts.map(brief).join(", ")) : ""
+        found ? telling(key, date) : key.hosts.length ? fill(qsTr("Used for: %1."), key.hosts.map(brief).join(", ")) : ""
     ].filter(line => line !== "").join("\n");
 }
 
@@ -247,16 +247,30 @@ function news(key, date) {
     ].filter(part => part).join(" ");
 }
 
+/** Returns what news() tells, and for a file of a secret key that is copied, or not, where it is then. */
+function telling(key, date) {
+    if (key.here)
+        return fill(qsTr("It is here already, as %1."), brief(key.here));
+    const told = news(key, date);
+    if (key.kind !== "ssh" || !key.private)
+        return told;
+    const copy = key.copy ? fill(qsTr("A copy is made as ~/.ssh/%1."), shown(key.copy))
+        : qsTr("A copy is made in ~/.ssh, under a name that no file there has.");
+    return told + " " + copy + " " + qsTr("The file that you chose stays where it is.");
+}
+
 /** Returns the question before keys that were found are taken in, or an empty text when nothing is to be asked. */
 function beforeTaking(keys, date) {
-    const most = 4, telling = keys.map(key => [key, news(key, date)]).filter(([_, told]) => told !== "");
-    if (telling.length === 0)
+    // What is here already is not taken in, so nothing is asked of it.
+    const most = 4, changing = keys.filter(key => !key.here).map(key => [key, telling(key, date)])
+        .filter(([_, told]) => told !== "");
+    if (changing.length === 0)
         return "";
     // Those that are left out are the ones that do least.
     const weight = key => key.changes?.revoked ? 0 : key.private ? 1 : key.changes?.lost ? 2 : 3;
-    telling.sort((a, b) => weight(a[0]) - weight(b[0]));
-    return telling.slice(0, most).map(([key, told]) => wholeName(key) + ":\n" + told).join("\n\n") + "\n\n"
-        + (telling.length > most ? qsTr("Others that change: %1.").arg(telling.length - most) + "\n\n" : "")
+    changing.sort((a, b) => weight(a[0]) - weight(b[0]));
+    return changing.slice(0, most).map(([key, told]) => wholeName(key) + ":\n" + told).join("\n\n") + "\n\n"
+        + (changing.length > most ? qsTr("Others that change: %1.").arg(changing.length - most) + "\n\n" : "")
         + (keys.length === 1 ? qsTr("Take it in?") : qsTr("Take them in?"));
 }
 
@@ -363,7 +377,9 @@ const problems = {
     untyped: qsTr("That is not the name of the key. Nothing was deleted.")
 };
 
-/** Returns a sentence for a problem of the scripts. */
-function refusal(problem) {
+/** Returns a sentence for a problem of the scripts. `more` is what was answered with it. */
+function refusal(problem, more) {
+    if (problem === "present" && more?.name)
+        return fill(qsTr("That key is here already, as %1."), brief(more.name));
     return problems[problem] ?? problems.failed;
 }

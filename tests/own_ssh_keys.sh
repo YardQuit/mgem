@@ -642,6 +642,28 @@ PY
     check "as it was, with its public part" "$(cmp "$out/k" "$S/id_ed25519" && cmp "$out/k.pub" "$S/id_ed25519.pub" \
         && echo same)" same
     check "not a second time" "$(take "$out/k") $(there | wc -w)" "present 2"
+    mkdir "$S/keys"; mv "$S/id_ed25519" "$S/keys/private.key"; rm "$S/id_ed25519.pub"
+    check "a key in a folder is here already, and it is told where before anything is asked" \
+        "$(ask 'a["keys"][0]["here"], a["keys"][0]["copy"]' "$(look "$out/k")") $(take "$out/k") $(there)" \
+        "('keys/private.key', '') present keys"
+    check "so says the refusal" "$(python3 -I - "$script" "$out/k" <<'PY'
+import json, subprocess, sys
+with subprocess.Popen(["python3", "-I", sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                      text=True) as script:
+    def ask(request):
+        script.stdin.write(json.dumps(request) + "\n")
+        script.stdin.flush()
+        return json.loads(script.stdout.readline())
+    found = ask({"do": "look", "path": sys.argv[2]})
+    print(ask({"do": "import", "ids": [found["keys"][0]["id"]]}).get("name"))
+PY
+)" keys/private.key
+    rm -r "$S/keys"
+    check "before a file from elsewhere is taken in, the name of the copy is told" \
+        "$(ask 'a["keys"][0]["here"], a["keys"][0]["copy"]' "$(look "$out/k")")" "('', 'id_ed25519')"
+    cp "$out/k" "$S/keys-kept"; mv "$S/keys-kept" "$S/id_ed25519"; rm "$S/id_ed25519"; cp "$out/k.pub" "$S/mine.pub"
+    check "also where it goes beside its public part" "$(ask 'a["keys"][0]["copy"]' "$(look "$out/k")")" mine
+    rm "$S/mine.pub"; words "one word"; take "$out/k" > /dev/null
     words cancel; check "one without a password asks for none, and gets files of its own" "$(take "$out/open")" \
         id_ed25519_open
     words "one word"; check "one of the old form is taken in" "$(take "$out/old") $(print_in "$S/id_rsa.pub")" \

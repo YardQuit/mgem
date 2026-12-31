@@ -80,7 +80,7 @@ ListWindow {
         turns++;
         keepers[kind].ask(request, answer => {
             if (answer.problem)
-                trouble = Rules.refusal(answer.problem);
+                trouble = Rules.refusal(answer.problem, answer);
             else
                 then(answer);
         });

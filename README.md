@@ -1203,6 +1203,9 @@ For SSH keys:
   name that the folder does not have, such as `NAME-secret-2.asc`.
 - "Take it out of ssh-agent" asks first when no file here has the secret part, as the agent may then have the last
   copy.
+- A key that is in `~/.ssh` or a folder below it is here already, and "Take in" says under which name instead of
+  making a copy. A file from elsewhere is copied into `~/.ssh`, under the name that is told before, and stays where
+  it was.
 - "Take in an SSH key from a file..." shows which key is in the file, read in a sandbox, and then asks for its
   password. When it has none, the window offers to give it one.
 - "Give it to ssh-agent" is there when the session has one. The agent of gpg asks for a password of its own, and keeps
