@@ -118,7 +118,9 @@ Scope {
             // One that is read again has forgotten that someone steps.
             if (event.name === "configreloaded") {
                 list.stepped();
-                settled.told = null;
+                // Nor does it leave anything out. It is not told so, as Hyprland's messages about mistakes in its
+                // settings go with any command from outside.
+                settled.told = "";
                 settled.restart();
             }
             if (event.name !== "custom")
