@@ -137,17 +137,41 @@ TestCase {
     }
 
     function test_accounts() {
-        const user = (name, admin, changes) => Object.assign(UserRules.account("/" + name, { Uid: 1000, UserName: name, AccountType: admin ? 1 : 0 }), changes);
-        const ids = (account, all) => UserRules.actions(account, all, "me").map(action => action.id).join(",");
+        const user = (name, admin, changes) => Object.assign(UserRules.account("/" + name, { Uid: 1000, UserName: name, Shell: "/bin/bash", AccountType: admin ? 1 : 0 }), { groups: [] }, changes);
         const me = user("me", true), other = user("other", true), child = user("child", false);
-        compare(ids(me, [me, other]), "rename,password", "not one's own");
-        compare(ids(child, [me, child]), "remove,admin,rename,password");
-        compare(ids(other, [me, other]), "remove,standard,rename,password");
-        compare(ids(other, [child, other]), "rename,password", "the last administrator");
-        compare(ids(other, [user("gone", true, { locked: true }), other]), "rename,password", "one who cannot log in does not count");
+        const known = list => ({ list: list, own: "me", shells: ["/bin/bash"], active: [] });
+        const kept = (account, all) => UserFacts.isKept(account, known(all));
+        compare([kept(me, [me, other]), kept(me, [me])], [true, true], "one's own");
+        compare([kept(child, [me, child]), kept(other, [me, other])], [false, false]);
+        compare(kept(other, [child, other]), true, "the last administrator");
+        for (const change of [{ locked: true }, { password: 2 }, { password: 1 }, { shell: "/opt/gone" }])
+            compare(kept(other, [user("gone", true, change), other]), true, "one who cannot log in does not count: " + JSON.stringify(change));
+        compare(UserRules.sorted([child, me, other], "me").map(one => one.name), ["me", "child", "other"]);
         compare(UserRules.detail(me, "me"), "You, Administrator");
         for (const [name, wrong] of [["anna", false], ["anna_2", false], ["Anna", true], ["", true], ["-x", true], ["a b", true], ["me", true], ["a".repeat(32), true]])
             compare(UserRules.wrongName(name, [me]) !== "", wrong, name);
+    }
+
+    function test_facts() {
+        const user = (name, changes) => Object.assign(UserRules.account("/" + name, { Uid: 1001, UserName: name, RealName: "Me Too", HomeDirectory: "/home/" + name,
+            Shell: "/bin/bash" }), { groups: ["audio", "video"] }, changes);
+        const me = user("me", { admin: true }), child = user("child"), last = user("last", { admin: true, id: 1002, lastLogin: 5 });
+        const facts = (account, list) => UserFacts.facts(account, { list: list, own: "me", shells: ["/bin/bash"], active: [1001] }, time => "at " + time);
+        const said = (account, list, value) => facts(account, list).find(one => one.value === value);
+        const details = (account, list) => facts(account, list).map(one => one.detail);
+        compare(details(child, [me, child]), ["Me Too", "child", "1001", "/home/child", "No", "audio, video", "bash", "Set", "Logged in now", "No"]);
+        compare(details(user("child", { real: " ", groups: [], locked: true, password: 2, id: 5 }), [me]).filter((_, at) => [0, 5, 7, 8, 9].includes(at)),
+            ["None", "None", "None that works", "Not known", "Yes"]);
+        compare(said(last, [last], "last").detail, "at 5");
+        compare(facts(child, [me, child]).filter(one => !one.action).map(one => one.value).slice(0, 3), ["name", "number", "home"]);
+        compare(said(child, [me, child], "admin").action.id, "admin");
+        compare(said(last, [me, last], "admin").action.id, "standard");
+        compare([said(me, [me], "admin").action, said(me, [me], "admin").words], [null, "You are the only administrator. Make somebody else one first."]);
+        compare([said(me, [me, last], "admin").action, said(me, [me, last], "admin").words], [null, "Another administrator can change this for you."]);
+        compare([said(last, [child, last], "admin").action, said(last, [child, last], "admin").words],
+            [null, "No other administrator can log in. Make somebody else one first."]);
+        compare(said(me, [me], "real").words.includes("yourself"), true);
+        compare(said(child, [me, child], "real").words.includes("administrator's password"), true);
     }
 
     function test_full_names() {
@@ -172,10 +196,10 @@ TestCase {
     }
 
     function test_groups() {
-        const found = UserRules.groups("root:x:0:\nwheel:x:10:me\ndialout:x:18:\ndisk:x:6:\ndisk:x:6:\ninput:x:104:\npolkitd:x:114:\nme:x:1000:\n-x:x:7:\nempower:x:958:\n",
+        const found = UserRules.groups("root:x:0:\nwheel:x:10:me\ndialout:x:18:me,you,me\ndisk:x:6:\ndisk:x:6:\ninput:x:104:\npolkitd:x:114:\nme:x:1000:\n-x:x:7:\nempower:x:958:\n",
             "root:x:0:0::/root:/bin/sh\npolkitd:x:114:114::/:/sbin/nologin\nme:x:1000:1000::/home/me:/bin/bash\n");
-        compare(found, [{ name: "dialout", strong: false }, { name: "disk", strong: true },
-            { name: "input", strong: true }]);
+        compare(found, [{ name: "dialout", strong: false, members: ["me", "you"] }, { name: "disk", strong: true, members: [] },
+            { name: "input", strong: true, members: [] }]);
     }
 
     function test_names_of_computers_data() {

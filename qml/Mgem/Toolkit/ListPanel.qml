@@ -14,6 +14,8 @@ LeastHeight {
     property string label
     property bool on: false
     property bool switchable: true
+    /*! What stands above the list in place of a switch, such as whom the list is about, or null. */
+    property Component header: null
     /*! Lines above the list, each with a \c name and a \c detail. */
     property var lines: []
     /*!
@@ -33,6 +35,13 @@ LeastHeight {
     property alias search: finder.text
     /*! The value of the chosen one. */
     property alias chosen: list.current
+    /*!
+        Whether the lit one is the chosen one, so that an arrow is enough to read what is said of each. Return, a space or
+        two clicks then are for \l entered.
+    */
+    property bool follows: false
+    /*! The same with one click in place of two, for a list whose items are marked. */
+    property bool atOnce: false
     /*! What the list says when it is empty. */
     property string empty
     /*! The name of the chosen one, which is not always the lit one. */
@@ -71,6 +80,8 @@ LeastHeight {
     signal switched(on: bool)
     /*! One of the list was chosen. */
     signal picked(value: string)
+    /*! Something is to be done with one of a list that \l follows. */
+    signal entered(value: string)
     /*! A button was pressed, or Return in the box, which stands for the primary one. */
     signal acted(id: string)
 
@@ -165,10 +176,16 @@ LeastHeight {
     Column {
         id: head
         x: 18
-        y: 18
+        y: panel.header ? 10 : 18
         width: parent.width - 36
         spacing: 10
 
+        Loader {
+            width: parent.width
+            active: panel.header !== null
+            visible: active
+            sourceComponent: panel.header
+        }
         Row {
             visible: panel.label !== ""
             spacing: 10
@@ -238,7 +255,7 @@ LeastHeight {
 
     Rectangle {
         id: edge
-        y: panel.pixels.snap(head.height > 0 ? head.y + head.height + 14 : 0)
+        y: panel.pixels.snap(head.height > 0 ? head.y + head.height + (panel.header ? 10 : 14) : 0)
         width: parent.width
         height: panel.pixels.line
         color: Theme.ink
@@ -257,7 +274,12 @@ LeastHeight {
             : panel.foundItems.map(item => Object.assign({ bold: true }, item)).concat(Search.found(panel.deeds, panel.search))
         parting: panel.deeds.length === 0 ? 0 : panel.foundItems.length
         pixels: panel.pixels
-        onChosen: value => panel.picked(value)
+        twice: panel.follows && !panel.atOnce
+        onChosen: value => panel.follows ? panel.entered(value) : panel.picked(value)
+        onMoved: value => {
+            if (panel.follows && value !== panel.chosen)
+                panel.picked(value);
+        }
         Keys.onLeftPressed: event => {
             event.accepted = panel.choiceLines > 0;
             if (event.accepted)

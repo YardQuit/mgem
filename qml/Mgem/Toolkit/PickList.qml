@@ -33,6 +33,8 @@ ListView {
 
     /*! Another \a value was asked for. */
     signal chosen(value: string)
+    /*! Another one was selected, such as by an arrow. */
+    signal moved(value: string)
 
     property string typed: ""
     // The selected value stays selected when the items get another order.
@@ -42,7 +44,13 @@ ListView {
     property bool renewed: true
     onSearchedChanged: renewed = true
 
-    onCurrentIndexChanged: if (items === before) kept = items[currentIndex]?.value ?? ""
+    onCurrentIndexChanged: {
+        if (items !== before)
+            return;
+        kept = items[currentIndex]?.value ?? "";
+        if (currentIndex >= 0)
+            moved(kept);
+    }
     // Later, since the view goes to another row by itself when the number of items changes.
     onItemsChanged: Qt.callLater(settle)
 

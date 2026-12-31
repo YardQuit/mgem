@@ -2,9 +2,13 @@
 import QtQuick
 import Mgem.Files
 import Mgem.Toolkit
+import "UserFacts.js" as Facts
 import "UserRules.js" as Rules
 
-/*! The accounts of the computer. A change is made at once, after an administrator's password where the service asks for it. */
+/*!
+    The accounts of the computer, and a page for each with what is known of it. A change is made at once, after an
+    administrator's password where that is needed.
+*/
 ListWindow {
     id: win
 
@@ -14,14 +18,23 @@ ListWindow {
     readonly property alias trouble: accounts.trouble
 
     readonly property string fresh: "+"
-    readonly property bool adding: panel.chosen === fresh
-    readonly property var chosen: accounts.list.find(one => one.path === panel.chosen) ?? null
+    // The account that the page is about, or the lit one of the list.
+    property string subject
+    readonly property var chosen: accounts.list.find(one => one.path === subject) ?? null
+    // Others are looked at by everyone, but made, removed and given a password from the list by administrators.
+    readonly property bool administers: accounts.list.some(one => one.name === accounts.own && one.admin)
+
+    // Whether the page of the chosen account is shown, and not the list.
+    property bool open: false
+    readonly property var facts: open && chosen ? Facts.facts(chosen, accounts, Listing.dateText) : []
+    readonly property var fact: facts.find(one => one.value === panel.chosen) ?? null
 
     // What is asked now. "rename" is for the full name of an account that is there. A new account has the steps "real", "name", "password", "again", "admin"
     // and "groups", and is made after the last one. A password is typed twice, since it cannot be seen.
     property string step: ""
-    // What is known of the new account.
-    property var person: ({})
+    // What is known of the new account, or null when none is being made.
+    property var person: null
+    readonly property bool adding: person !== null
     property string first: ""
     property string note: ""
 
@@ -31,21 +44,51 @@ ListWindow {
         note = "";
     }
 
+    // Lights one of what is listed now.
+    function light(value: string) {
+        panel.chosen = value;
+        panel.reveal();
+    }
+
+    function showPage(value: string) {
+        open = true;
+        light(value);
+    }
+
+    function showList() {
+        begin("");
+        person = null;
+        open = false;
+        light(subject);
+    }
+
+    function back(): bool {
+        // What is under way goes on without the window.
+        if (busy)
+            return false;
+        if (step !== "" && !adding)
+            begin("");
+        else if (adding || open)
+            showList();
+        else
+            return false;
+        accounts.trouble = "";
+        return true;
+    }
+
     function type() {
         const text = panel.entry;
         if (step === "rename") {
-            const account = chosen;
             begin("");
-            accounts.setReal(account, text.trim());
+            accounts.setReal(chosen, text.trim());
         } else if (step === "password") {
             begin("again");
             first = text;
         } else if (text === first && adding) {
             learn({ password: text }, "admin");
         } else if (text === first) {
-            const account = chosen;
             begin("");
-            accounts.setPassword(account, text);
+            accounts.setPassword(chosen, text);
         } else {
             begin("password");
             note = qsTr("They were not the same. Type the password again.");
@@ -67,11 +110,51 @@ ListWindow {
             person = Object.assign({}, person, { groups: more ? others.concat(group) : others });
     }
 
-    // The new account is forgotten, with its password.
-    function forget() {
-        begin("");
-        person = {};
-        panel.chosen = "";
+    // Does what a button says, or asks for what is needed first.
+    function act(id: string) {
+        note = "";
+        accounts.trouble = "";
+        switch (id) {
+        case "new":
+            person = { groups: [] };
+            begin("real");
+            break;
+        case "next":
+            if (step === "real") {
+                learn({ real: panel.entry.trim() }, "name");
+                panel.entry = Rules.nameFor(person.real, accounts.list);
+            } else {
+                learn({ name: panel.entry }, "password");
+            }
+            break;
+        case "yes":
+        case "no":
+            learn({ admin: id === "yes" }, "groups");
+            break;
+        case "add":
+            accounts.add(person);
+            break;
+        case "back":
+            back();
+            break;
+        case "open":
+            showPage("real");
+            break;
+        case "real":
+            begin("rename");
+            panel.entry = chosen.real;
+            break;
+        case "password":
+            if (!open)
+                showPage("password");
+            begin("password");
+            break;
+        case "type":
+            type();
+            break;
+        default:
+            sure.ask(id);
+        }
     }
 
     readonly property string wrong: step === "real" || step === "rename" ? Rules.wrongReal(panel.entry.trim())
@@ -86,14 +169,15 @@ ListWindow {
             words: qsTr("The full name of %1.").arg(Listing.shown(chosen?.name ?? "")) + " " + unnamed },
         name: { asked: qsTr("Username"), words: qsTr("The username, to log in with.") },
         password: { asked: qsTr("New password"),
-            words: qsTr("A new password for %1, of 8 letters or more.").arg(Listing.shown(adding ? person.name ?? "" : chosen?.name ?? "")) },
+            words: qsTr("A new password for %1, of 8 letters or more.").arg(Listing.shown(person?.name ?? chosen?.name ?? "")) },
         again: { asked: qsTr("Password once more"), words: qsTr("Type the same password once more.") },
-        admin: { asked: "", words: qsTr("Shall %1 be an administrator? That gives power over everything on this computer.").arg(person.name ?? "") },
-        groups: { asked: "", words: qsTr("Other groups for %1. Most people need none. A click marks a group.").arg(person.name ?? "") }
+        admin: { asked: "", words: qsTr("Shall %1 be an administrator? That gives power over everything on this computer.").arg(person?.name ?? "") },
+        groups: { asked: "", words: qsTr("Other groups for %1. Most people need none. A click marks a group.").arg(person?.name ?? "") }
     })
 
+    // The buttons while something is asked.
     readonly property var steps: {
-        const cancel = { id: "stop", name: qsTr("Cancel") };
+        const cancel = { id: "back", name: qsTr("Cancel") };
         const next = off => ({ id: "next", name: qsTr("Next"), primary: true, off: off || accounts.busy });
         switch (step) {
         case "real":
@@ -115,17 +199,42 @@ ListWindow {
         return [];
     }
 
+    // The buttons for what is lit.
+    readonly property var deeds: {
+        const deed = (id, name, primary) => ({ id: id, name: name, primary: primary ?? false, off: accounts.busy });
+        if (open) {
+            const back = { id: "back", name: qsTr("Back"), primary: !fact?.action };
+            return fact?.action ? [back, deed(fact.action.id, fact.action.name, true)] : [back];
+        }
+        if (panel.chosen === fresh)
+            return [deed("new", qsTr("New account..."), true)];
+        if (!chosen)
+            return [];
+        return [...(administers && !Facts.isKept(chosen, accounts) ? [deed("remove", qsTr("Remove..."))] : []),
+            ...(administers ? [deed("password", qsTr("Password..."))] : []), deed("open", qsTr("Open"), true)];
+    }
+
+    implicitHeight: Theme.fontSize * 46
     title: qsTr("Users")
 
     Accounts {
         id: accounts
         onMade: path => {
-            win.forget();
-            win.panel.chosen = path;
+            win.subject = path;
+            win.showList();
             win.note = qsTr("The account is made.");
         }
         onRenamed: win.note = qsTr("The full name is changed.")
         onPasswordSet: win.note = qsTr("The password is changed.")
+        onRemoved: {
+            win.subject = list[0]?.path ?? "";
+            win.showList();
+            win.note = qsTr("The account is removed.");
+        }
+        onKnownChanged: {
+            win.subject = list[0]?.path ?? "";
+            win.showList();
+        }
     }
 
     Question {
@@ -146,61 +255,66 @@ ListWindow {
         onAnswered: what === "remove" ? accounts.remove(account) : accounts.setAdmin(account, what === "admin")
     }
 
+    // Who the page is about.
+    Component {
+        id: about
+        Column {
+            Label {
+                width: parent.width
+                elide: Text.ElideRight
+                text: Listing.shown(win.chosen?.real.trim() || win.chosen?.name || "")
+                font.bold: true
+            }
+            Label {
+                width: parent.width
+                elide: Text.ElideRight
+                text: Listing.shown(win.chosen?.name ?? "") + (win.chosen?.name === accounts.own ? qsTr(", this is you") : "")
+            }
+        }
+    }
+
     panel {
+        // While only buttons answer, the list has the keyboard, and Return there is not to begin anything.
+        follows: win.step !== "admin"
+        atOnce: win.step === "groups"
+        header: win.open && win.chosen ? about : null
         items: win.step === "groups" ? accounts.groups.map(group => ({ name: group.name, value: group.name,
                 detail: group.strong ? qsTr("Like an administrator") : "", marked: win.person.groups.includes(group.name) }))
-            : accounts.own === "" ? [] : accounts.list.map(one => ({ name: Listing.shown(Rules.title(one)), value: one.path,
+            : win.open ? win.facts.map(one => Object.assign({}, one, { detail: Listing.shown(one.detail) }))
+            : accounts.list.map(one => ({ name: Listing.shown(Rules.title(one)), value: one.path,
                 detail: Rules.detail(one, accounts.own), marked: false }))
-        deeds: win.step !== "groups" && accounts.own !== "" && accounts.known
-            ? [{ name: qsTr("New account..."), value: win.fresh, marked: false }] : []
+        deeds: win.step !== "groups" && !win.open && win.administers ? [{ name: qsTr("New account..."), value: win.fresh, marked: false }] : []
         empty: win.step === "groups" ? qsTr("There are no other groups.") : accounts.trouble || qsTr("Reading...")
         wrong: (accounts.trouble || !win.note && panel.entry !== "" && win.wrong || "") !== ""
         words: accounts.trouble || win.note || (panel.entry !== "" && win.wrong) || (win.questions[win.step]?.words
-            ?? (win.chosen?.real.trim() === "" ? qsTr("This account has no full name.") + " " + win.unnamed : ""))
+            ?? (win.fact ? Listing.shown(win.fact.words)
+                : win.chosen?.real.trim() === "" ? qsTr("This account has no full name.") + " " + win.unnamed : ""))
         asked: win.questions[win.step]?.asked ?? ""
         secret: win.step === "password" || win.step === "again"
-        actions: win.step !== "" ? win.steps
-            : win.chosen ? Rules.actions(win.chosen, accounts.list, accounts.own).map(action => Object.assign({ off: accounts.busy }, action)) : []
+        actions: win.step !== "" ? win.steps : win.deeds
         onPicked: value => {
-            // The list has the keyboard while the question about administrators has only
-            // buttons, and Return there is not to begin anew.
-            if (accounts.busy || win.step === "admin")
-                return;
-            if (win.step === "groups") {
-                win.toggle(value);
+            if (accounts.busy || win.step === "admin") {
+                panel.light();
                 return;
             }
-            win.forget();
-            accounts.trouble = "";
-            panel.chosen = value;
-            if (win.adding) {
-                win.person = { groups: [] };
-                win.begin("real");
+            if (win.step !== "groups") {
+                win.begin("");
+                win.person = null;
+                if (!win.open)
+                    win.subject = value;
             }
-        }
-        onActed: id => {
             win.note = "";
             accounts.trouble = "";
-            if (id === "next" && win.step === "real") {
-                win.learn({ real: panel.entry.trim() }, "name");
-                panel.entry = Rules.nameFor(win.person.real, accounts.list);
-            } else if (id === "next")
-                win.learn({ name: panel.entry }, "password");
-            else if (id === "yes" || id === "no")
-                win.learn({ admin: id === "yes" }, "groups");
-            else if (id === "add")
-                accounts.add(win.person);
-            else if (id === "stop" && win.adding)
-                win.forget();
-            else if (id === "rename") {
-                win.begin("rename");
-                panel.entry = win.chosen.real;
-            } else if (id === "password" || id === "stop")
-                win.begin(id === "stop" ? "" : "password");
-            else if (id === "type")
-                win.type();
-            else
-                sure.ask(id);
+            panel.chosen = value;
         }
+        onEntered: value => {
+            if (accounts.busy)
+                return;
+            if (win.step === "groups")
+                win.toggle(value);
+            else if (win.step === "")
+                panel.answer();
+        }
+        onActed: id => win.act(id)
     }
 }

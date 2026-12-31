@@ -27,7 +27,7 @@ soon() { # what is checked, what is expected, command
 picture() { grim "/mgem/.project/tools/check/tmp-$1.png" 2> /dev/null; }
 at() { point $((x + $1)) $((y + $2)); click; }   # a place in the window, from its corner
 row() { at 100 $((top + 30 * $1)); sleep 0.3; }  # a row of the list, from 0
-main() { at 450 501; }                            # the button at the right
+main() { at 450 $((height - 31)); }               # the button at the right
 titles() { hyprctl -j clients | jq -r '.[].title' | sort | paste -sd,; }
 
 . /mgem/tests/made_up_system.sh
@@ -42,7 +42,12 @@ cat > "$state/bin/pkexec" <<SH
 #!/bin/sh
 echo "\$*" >> "$state/told"
 [ -e "$state/refuse" ] && exit 126
-case "\$*" in *user-groups*) [ -e "$state/slow" ] && sleep 2; [ -e "$state/no-groups" ] && exit 126; exit 0 ;; esac
+case "\$2" in
+user-groups) [ -e "$state/slow" ] && sleep 2; [ -e "$state/no-groups" ] && exit 126; exit 0 ;;
+user-*) [ -e "$state/last" ] && { echo "No other administrator can log in" >&2; exit 2; }
+    shift; exec busctl --address="$DBUS_SYSTEM_BUS_ADDRESS" call org.freedesktop.Accounts /org/freedesktop/Accounts \
+        org.freedesktop.Accounts AsRoot as "\$#" "\$@" ;;
+esac
 case "\$*" in
 *ssh-root-off) echo "PermitRootLogin no" > /etc/mgem/ssh; exit 0 ;;
 *ssh-passwords-off) echo "PasswordAuthentication no" >> /etc/mgem/ssh; exit 0 ;;
@@ -62,7 +67,12 @@ all() { paste -sd, "$state/told" 2> /dev/null; }
 program="$1"; case "$1" in leaving|names) program=users ;; zone) program=firewall ;; esac
 PATH="$state/bin:$PATH" "mgem-$program" > "$state/window" 2>&1 &
 sleep 2.3; picture "$1"
-read -r x y < <(hyprctl -j clients | jq -r '.[] | select(.class | startswith("mgem-")) | .at | join(" ")')
+read -r x y height < <(hyprctl -j clients | jq -r '.[] | select(.class | startswith("mgem-")) | .at + [.size[1]] | join(" ")')
+# Whether the words below the list are in red.
+red() {
+    grim -g "$((x + 18)),$((y + height - 192)) 460x150" -t ppm "$state/words.ppm"
+    tail -c $((460 * 150 * 3)) "$state/words.ppm" | od -An -v -tu1 -w3 | awk '$1 > 150 && $2 < 100 {found = 1} END {print found + 0}'
+}
 
 case "$1" in
 firewall)
@@ -146,7 +156,8 @@ ssh)
     soon "it is switched off" "/usr/libexec/mgem-service ssh-off" all ;;
 users)
     top=45
-    row 2; type "Anna Lind"; picture users-real; type -k Return; picture users-name
+    # The list has dev, the one in use, and child, neither with a full name, and then "New account...".
+    row 2; picture users-list; main; sleep 0.4; type "Anna Lind"; picture users-real; type -k Return; picture users-name
     # The first name is offered as the username.
     type "A"; type -k Return; picture users-wrong; type -k BackSpace -k Return
     type "long enough" -k Return; picture users-again
@@ -164,54 +175,68 @@ print(library.crypt(b"long enough", sys.argv[1].encode()).decode() == sys.argv[1
     soon "it is given in its stored form" True is_stored
     check "and is in no log" "$(grep -c "long eno" "$state/window" "$state/told" | cut -d: -f2 | xargs)" "0 0"
     rm "$state/told"; sleep 0.4; picture users-done
-    row 1; at 212 459; sleep 0.6; picture users-admin
+    # It is lit. Return opens its page, which begins with the full name.
+    type -k Return; sleep 0.4; picture users-page; type -k Down -k Down -k Down -k Down; picture users-admin; type -k Return; sleep 0.6
     check "an administrator is made only after a question" "$(titles) $(all)" "Users,Users "
     type -k Return
     soon "and then" "SetAccountType 1" all
+    rm "$state/told"; sleep 0.6; touch "$state/last"; type -k Return; sleep 0.6; type -k Return; sleep 1; picture users-last
+    check "why somebody stays one is told" "$(all) $(red)" "/usr/libexec/mgem-service user-standard anna 1002 1"
+    rm "$state/last" "$state/told"; type -k Return; sleep 0.6; type -k Return; sleep 0.3
+    check "and with another one there is" "$(all) $(red)" "/usr/libexec/mgem-service user-standard anna 1002 0"
+    rm "$state/told"; sleep 1.2; picture users-standard
+    # What the page says follows, though the service for accounts notices it late.
+    type -k Return; sleep 0.6; type -k Return
+    soon "what the page offers is what holds then" "SetAccountType 1" all
     # Another one, whose groups are refused at the prompt.
-    rm "$state/told"; touch "$state/no-groups"; sleep 0.4; row 3
+    rm "$state/told"; sleep 0.6; touch "$state/no-groups"; type -k Escape; sleep 0.4; row 3; main; sleep 0.4
     type "Bo" -k Return; type -k Return; type "long enough" -k Return; type "long enough" -k Return
     main; sleep 0.4; type "dial" -k Return; main; sleep 1; picture users-refused
     check "groups that were refused are asked for once" "$(grep -c user-groups "$state/told")" 1
-    # The words of the window, in red: their first line is as long as this sentence.
-    grim -g "$((x + 18)),$((y + 340)) 460x20" -t ppm "$state/words.ppm"
-    check "and the window says so" "$(tail -c $((460 * 20 * 3)) "$state/words.ppm" | od -An -v -tu1 -w3 |
-        awk '$1 > 150 && $2 < 100 && (NR - 1) % 460 > 300 {found = 1} END {print found + 0}')" 1 ;;
+    check "and the window says so" "$(red)" 1
+    rm "$state/told"; sleep 0.4; at 250 $((height - 31)); sleep 0.6; picture users-remove
+    check "an account is removed after a question" "$(titles) $(all)" "Users,Users "
+    type -k Return
+    soon "and then" "/usr/libexec/mgem-service user-remove bo 1003" all
+    sleep 1.2; picture users-removed ;;
 names)
     top=45
-    # The list has child and then dev, the one in use, neither with a full name. "Full name..." is the last button but one.
-    rename() { type -M shift -k Tab -k Tab -m shift -k space; sleep 0.4; type -M ctrl -k a -m ctrl; }
-    red() { # whether the words of the window are in red
-        grim -g "$((x + 18)),$((y + 340)) 460x150" -t ppm "$state/words.ppm"
-        tail -c $((460 * 150 * 3)) "$state/words.ppm" | od -An -v -tu1 -w3 | awk '$1 > 150 && $2 < 100 {found = 1} END {print found + 0}'
-    }
-    row 1; picture names-none
-    rename; type "Kim: Berg"; sleep 0.3; picture names-colon; type -k Return; sleep 0.4
+    # Opens the page of an account, whose first fact is the full name, and that for a change.
+    rename() { row "$1"; type -k Return -k Return; sleep 0.4; type -M ctrl -k a -m ctrl; }
+    to_list() { type -k Escape; sleep 0.4; }
+    picture names-none
+    rename 0; type "Kim: Berg"; sleep 0.3; picture names-colon; type -k Return; sleep 0.4
     check "a colon is not sent" "$(all)" ""
     type -M ctrl -k a -m ctrl "Kim Berg"; type -k Return
     soon "a full name is changed" "SetRealName Kim Berg" all
     sleep 0.6; picture names-changed
-    rm "$state/told"; row 1; rename; type -k Return; sleep 0.4
+    rm "$state/told"; to_list; rename 0; type -k Return; sleep 0.4
     check "the same name is not sent again" "$(all)" ""
     LC_ALL=C.UTF-8 type "<b>Ки́м</b> 日本" -k Return
     soon "markup and other scripts are taken as they are" "SetRealName <b>Ки́м</b> 日本" all
     sleep 0.6; picture names-markup
-    rm "$state/told"; touch "$state/refuse"; row 1; rename; type "Bo" -k Return; sleep 0.8; picture names-refused
+    rm "$state/told"; touch "$state/refuse"; to_list; rename 0; type "Bo" -k Return; sleep 0.8; picture names-refused
     check "without the password the name stays" "$(all) $(red)" " 1"
-    rm "$state/refuse"; touch "$state/in-use"; row 0; row 1; rename; type "Bo" -k Return; sleep 0.8; picture names-in-use
+    rm "$state/refuse"; touch "$state/in-use"; to_list; rename 0; type "Bo" -k Return; sleep 0.8; picture names-in-use
     check "what the service refuses is told" "$(all) $(red)" " 1"
     asked='{"id": 1, "service": "org.freedesktop.Accounts", "path": "/org/freedesktop/Accounts/User1000",
         "interface": "org.freedesktop.Accounts.User", "method": "SetRealName", "signature": "s", "arguments": ["Bo"]}'
     check "in its own words, without the bus's" "$({ tr -d '\n' <<< "$asked"; echo; sleep 1; } |
         python3 -I /usr/share/mgem/qml/Mgem/System/bus.py | jq -r .error.message)" "running 'usermod' failed: the account is in use"
-    rm "$state/in-use"; row 0; row 1; rename; type -k BackSpace -k Return
+    rm "$state/in-use"; to_list; rename 0; type -k BackSpace -k Return
     soon "a name can be taken away" "SetRealName " all
-    rm "$state/told"; sleep 0.4; row 0; picture names-other; rename; type "Lo Berg" -k Return
+    rm "$state/told"; sleep 0.4; to_list; rename 1; picture names-other; type "Lo Berg" -k Return
     soon "also of another account" "SetRealName Lo Berg" all
-    sleep 0.6; picture names-other-changed ;;
+    sleep 0.6; picture names-other-changed
+    rm "$state/told"; type -k Return -M ctrl -k a -m ctrl "No"; type -k Escape; sleep 0.4
+    check "Escape leaves a name as it is, and the page open" "$(titles) $(all)" "Users "
+    to_list; type -k Return; type -k Down; type -k Return; sleep 0.4; picture names-fixed
+    check "a username is not to be changed" "$(titles) $(all)" "Users "
+    type -k Escape; sleep 0.4; type -k Escape; sleep 0.4
+    check "Escape closes it from the list" "$(titles)" "" ;;
 leaving)
     top=45
-    touch "$state/slow" "$state/no-groups"; row 2
+    touch "$state/slow" "$state/no-groups"; row 2; type -k Return
     type "Cy" -k Return; type -k Return; type "long enough" -k Return; type "long enough" -k Return
     main; sleep 0.4; type "dial" -k Return; main; sleep 0.4; type -k Escape
     check "closed meanwhile, it is gone" "$(titles)" ""

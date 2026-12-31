@@ -1,7 +1,8 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A firewalld, an AccountsService, a timedated and a localed that do not exist, for the tests. They write what
-they are told to do to the file told, and refuse while there is a file called refuse. localed keeps what is
+they are told to do to the file told, and refuse while there is a file called refuse. What the made-up pkexec did to an
+account is told to AccountsService by its method AsRoot, and noticed half a second later, as by the real one. localed keeps what is
 set in the file locale.conf, a line for each, which another may write too. While there is a file called
 in-use, a full name is not changed, as when usermod fails."""
 import os
@@ -26,7 +27,7 @@ XML = f"""<node><interface name="{FIREWALL}">{method("getDefaultZone", "", "s")}
 {method("removePort", "s s s", "s")}{method("getZones", "", "as")}</interface>
 <interface name="{FIREWALL}.config">{method("getZoneByName", "s", "o")}</interface>
 <interface name="{FIREWALL}.config.zone">{method("getSettings2", "", "a{sv}")}{method("addService", "s")}{method("removeService", "s")}{method("removePort", "s s")}</interface>
-<interface name="{ACCOUNTS}">{method("ListCachedUsers", "", "ao")}{method("CreateUser", "s s i", "o")}{method("DeleteUser", "x b")}</interface>
+<interface name="{ACCOUNTS}">{method("ListCachedUsers", "", "ao")}{method("CreateUser", "s s i", "o")}{method("AsRoot", "as")}</interface>
 <interface name="{ACCOUNTS}.User">{method("SetPassword", "s s")}{method("SetAccountType", "i")}{method("SetRealName", "s")}</interface>
 <interface name="{TIME}">{method("SetTimezone", "s b")}{method("SetNTP", "b b")}{method("SetTime", "x b b")}</interface>
 <interface name="{LOCALE}">{method("SetLocale", "as b")}</interface>
@@ -43,10 +44,20 @@ def add_user(number, name, admin, real=""):
     path = f"/org/freedesktop/Accounts/User{number}"
     users[path] = {"Uid": GLib.Variant("t", number), "UserName": GLib.Variant("s", name), "RealName": GLib.Variant("s", real),
                    "AccountType": GLib.Variant("i", admin), "Locked": GLib.Variant("b", False),
-                   "HomeDirectory": GLib.Variant("s", f"/home/{name}"), "SystemAccount": GLib.Variant("b", False)}
+                   "HomeDirectory": GLib.Variant("s", f"/home/{name}"), "SystemAccount": GLib.Variant("b", False),
+                   "Shell": GLib.Variant("s", "/usr/bin/bash"), "PasswordMode": GLib.Variant("i", 0), "LoginTime": GLib.Variant("x", 0)}
     for name in (f"{ACCOUNTS}.User", "org.freedesktop.DBus.Properties"):
         bus.register_object(path, INTERFACES[name], called, None, None)
     return path
+
+
+def as_root(what, name, *more):
+    path = next(path for path, facts in users.items() if facts["UserName"].unpack() == name)
+    if what == "user-remove":
+        users.pop(path)
+    elif what == "user-standard":
+        users[path]["AccountType"] = GLib.Variant("i", 0)
+    return False
 
 
 def told(text):
@@ -93,6 +104,10 @@ def called(_bus, _sender, path, interface, name, given, invocation):
         kind, value = reads[name]
         invocation.return_value(GLib.Variant(f"({kind})", (value,)))
         return
+    if name == "AsRoot":
+        GLib.timeout_add(500, as_root, *given[0])
+        invocation.return_value(None)
+        return
     if os.path.exists(f"{STATE}/refuse"):
         # localed refuses as systemd does, and so when the prompt for the password is closed.
         refusal = ("org.freedesktop.DBus.Error.InteractiveAuthorizationRequired" if interface == LOCALE
@@ -123,8 +138,6 @@ def called(_bus, _sender, path, interface, name, given, invocation):
             later_ports.clear()
     elif name == "CreateUser":
         result = GLib.Variant("(o)", (add_user(1000 + len(users), given[0], given[2], given[1]),))
-    elif name == "DeleteUser":
-        users.pop(f"/org/freedesktop/Accounts/User{given[0]}")
     elif name == "SetLocale":
         with open(f"{STATE}/locale.conf", "w") as file:
             file.writelines(f"{line}\n" for line in given[0])

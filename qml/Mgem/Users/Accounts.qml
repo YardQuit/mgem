@@ -9,13 +9,17 @@ import "UserRules.js" as Rules
 Scope {
     id: accounts
 
-    /*! The accounts, as UserRules.account returns them, by name. */
+    /*! The accounts, as UserRules.account returns them, each with the names of its \c groups. The one in use is the first. */
     property var list: []
     /*! The name of the account in use. */
     property string own
-    readonly property bool busy: bus.busy || joining.running
+    readonly property bool busy: bus.busy || system.running || root.running || seen.running
     /*! The groups a person can be put in, as UserRules.groups returns them. */
     property var groups: []
+    /*! The shells that can be logged in with. */
+    property var shells: []
+    /*! The numbers of the accounts that are logged in now. */
+    property var active: []
     /*! Whether the accounts were read. */
     property bool known: false
     /*! Why something was not done, or empty. */
@@ -25,29 +29,42 @@ Scope {
     signal made(path: string)
     /*! A full name was changed. */
     signal renamed
+    /*! An account was removed. */
+    signal removed
     /*! A password was changed. */
     signal passwordSet
 
     readonly property string name: "org.freedesktop.Accounts"
     readonly property string path: "/org/freedesktop/Accounts"
 
-    /*! Reads the accounts again. */
+    /*! Reads everything again. */
     function read(then: var) {
+        thens.push(then);
+        system.running = true;
+    }
+
+    property var thens: []
+    function readList() {
+        const waiting = thens;
+        thens = [];
         ask(path, name, "ListCachedUsers", "", [], ([paths]) => {
             const found = [];
             let left = paths.length;
             const done = () => {
-                list = found.filter(one => !one.system).sort((a, b) => a.name < b.name ? -1 : 1);
+                list = Rules.sorted(found.filter(one => !one.system), own);
                 known = true;
-                if (then)
-                    then();
+                for (const then of waiting)
+                    then?.();
             };
             if (left === 0)
                 done();
             for (const one of paths)
                 bus.call(name, one, "org.freedesktop.DBus.Properties", "GetAll", "s", [name + ".User"], result => {
-                    if (result)
-                        found.push(Rules.account(one, result[0]));
+                    if (result) {
+                        const account = Rules.account(one, result[0]);
+                        account.groups = groups.filter(group => group.members.includes(account.name)).map(group => group.name);
+                        found.push(account);
+                    }
                     if (--left === 0)
                         done();
                 });
@@ -72,8 +89,8 @@ Scope {
                 } else if (person.groups.length === 0) {
                     done("");
                 } else {
-                    joining.then = done;
-                    joining.exec(["pkexec", "/usr/libexec/mgem-service", "user-groups", person.name, ...person.groups]);
+                    root.run(["user-groups", person.name, ...person.groups],
+                        why => done(why && qsTr("The account is made, but was not put in the groups.")));
                 }
             });
         });
@@ -81,11 +98,32 @@ Scope {
 
     /*! Removes an account. Its files stay. */
     function remove(account: var) {
-        ask(path, name, "DeleteUser", "xb", [account.id, false], () => read(null));
+        change("user-remove", account, [], () => !list.some(one => one.path === account.path), removed);
     }
 
     function setAdmin(account: var, admin: bool) {
-        ask(account.path, name + ".User", "SetAccountType", "i", [admin ? 1 : 0], () => read(null));
+        if (admin)
+            ask(account.path, name + ".User", "SetAccountType", "i", [1], () => read(null));
+        else
+            change("user-standard", account, [], () => !now(account).admin, null);
+    }
+
+    // Has mgem-service change an account as root, and calls "then" once "seen" says that it is so. AccountsService notices
+    // what others change after half a second.
+    function change(what: string, account: var, more: var, isSo: var, then: var) {
+        trouble = "";
+        root.run([what, account.name, account.id, ...more], why => {
+            if (why) {
+                read(() => trouble = why);
+                return;
+            }
+            seen.look(isSo, () => then?.());
+        });
+    }
+
+    // What is known by now of an account that was looked at before.
+    function now(account: var): var {
+        return list.find(one => one.path === account.path) ?? account;
     }
 
     /*! Gives an account another full name, or none with an empty text. */
@@ -118,31 +156,62 @@ Scope {
 
     Bus { id: bus }
 
+    // mgem-service, after an administrator's password.
     Process {
-        id: joining
+        id: root
         property var then: null
+        function run(words: var, then: var) {
+            root.then = then;
+            exec(["pkexec", "/usr/libexec/mgem-service", ...words]);
+        }
+        stderr: StdioCollector { id: errors }
         onExited: code => {
             const next = then;
-            // It knows the password.
+            // It can know a password.
             then = null;
-            next(code === 0 ? "" : qsTr("The account is made, but was not put in the groups."));
+            // 126 is for a prompt that was closed, 127 for a refusal.
+            next(code === 0 ? "" : code === 126 || code === 127 ? qsTr("Without the password this cannot be done.")
+                : (errors.text.trim().split("\n").pop() || qsTr("It could not be changed")) + ".");
         }
     }
 
+    Timer {
+        id: seen
+        property var isSo
+        property var then
+        property int left
+        function look(isSo: var, then: var) {
+            seen.isSo = isSo;
+            seen.then = then;
+            left = 10;
+            accounts.read(again);
+        }
+        function again() {
+            if (!isSo() && --left > 0)
+                start();
+            else
+                then();
+        }
+        interval: 300
+        onTriggered: accounts.read(again)
+    }
+
     Process {
-        command: ["sh", "-c", "getent group; echo; getent passwd"]
-        running: true
+        id: system
+        // A sign that is in none of these parts them.
+        command: ["sh", "-c", `part() { printf '\\036'; }
+            getent group; part; getent passwd; part
+            while IFS= read -r shell; do [ -f "$shell" ] && [ -x "$shell" ] && echo "$shell"; done < /etc/shells; part
+            loginctl list-users --no-legend 2> /dev/null; part; id -un`]
         stdout: StdioCollector {
             onStreamFinished: {
-                const [groups, people] = text.split("\n\n");
-                accounts.groups = Rules.groups(groups, people ?? "");
+                const [groups, people, shells, active, own] = text.split("\x1e");
+                accounts.groups = Rules.groups(groups, people);
+                accounts.shells = shells.trim().split("\n");
+                accounts.active = active.split("\n").map(line => parseInt(line));
+                accounts.own = own.trim();
+                accounts.readList();
             }
         }
-    }
-
-    Process {
-        command: ["id", "-un"]
-        running: true
-        stdout: StdioCollector { onStreamFinished: accounts.own = text.trim() }
     }
 }

@@ -12,6 +12,10 @@ function account(path, properties) {
         admin: properties.AccountType === 1,
         locked: properties.Locked === true,
         home: String(properties.HomeDirectory ?? ""),
+        shell: String(properties.Shell ?? "") || "/bin/sh",
+        // 1 is for one that is to be chosen at the next login, and 2 for none.
+        password: Number(properties.PasswordMode ?? 0),
+        lastLogin: Number(properties.LoginTime ?? 0),
         system: properties.SystemAccount === true
     };
 }
@@ -32,18 +36,9 @@ function title(account) {
         : (real.length > 100 ? real.slice(0, 100) + "..." : real) + " (" + account.name + ")";
 }
 
-/**
- * Returns the actions for an account. The one in use is neither removed nor made less than it
- * is, and neither is the last administrator.
- */
-function actions(account, accounts, own) {
-    const kept = account.name === own || account.admin && accounts.filter(one => one.admin && !one.locked).length <= 1;
-    return [
-        ...(kept ? [] : [{ id: "remove", name: "Remove..." }]),
-        ...(account.admin ? (kept ? [] : [{ id: "standard", name: "No administrator..." }]) : [{ id: "admin", name: "Administrator..." }]),
-        { id: "rename", name: "Full name..." },
-        { id: "password", name: "Password..." }
-    ];
+/** Returns the accounts in the order of their names, the one in use first. */
+function sorted(accounts, own) {
+    return accounts.slice().sort((a, b) => (b.name === own) - (a.name === own) || (a.name < b.name ? -1 : 1));
 }
 
 /** Returns why this cannot be the name of a new account, or an empty text. */
@@ -73,7 +68,7 @@ function nameFor(real, accounts) {
 const strong = ["disk", "docker", "dockerroot", "incus-admin", "input", "kmem", "libvirt", "lxd", "mem", "mock", "shadow"];
 
 /**
- * Returns the groups that a person can be put in, each with a \c name and whether it is
+ * Returns the groups that a person can be put in, each with a \c name, its \c members and whether it is
  * \c strong, from \a groups and \a accounts, what getent says of both. Left out are those
  * that belong to one account, those that make an administrator, which is asked for by itself,
  * and empower, whose members polkit never asks for a password.
@@ -81,8 +76,10 @@ const strong = ["disk", "docker", "dockerroot", "incus-admin", "input", "kmem", 
 function groups(groups, accounts) {
     const names = text => text.split("\n").map(line => line.split(":")[0]).filter(name => name !== "");
     const own = new Set(names(accounts).concat("root", "wheel", "sudo", "empower"));
+    const members = name => groups.split("\n").map(line => line.split(":")).filter(parts => parts[0] === name)
+        .map(parts => parts[3] ?? "").join(",").split(",").filter((member, at, all) => member !== "" && all.indexOf(member) === at);
     return [...new Set(names(groups))].filter(name => !own.has(name) && /^[A-Za-z_][A-Za-z0-9_-]{0,31}$/.test(name)).sort()
-        .map(name => ({ name: name, strong: strong.includes(name) }));
+        .map(name => ({ name: name, strong: strong.includes(name), members: members(name) }));
 }
 
 /** Whether \a text can be a new password: 8 letters or more, and no longer than the system stores. */
