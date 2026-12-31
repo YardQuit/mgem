@@ -22,6 +22,8 @@ TimeoutStopSec=30s
 KeyringMode=shared
 Restart=always
 RestartSec=1
+# OnFailure= after the last failure alone. With one after each, the text login would have had its own five by then.
+RestartMode=direct
 
 [Install]
 Alias=display-manager.service
