@@ -167,7 +167,22 @@ ends() { # logind's word, the title of the question, command that asks, seconds 
     check "logind takes it on while the session is there, then the session ends" "$(done_) $(running)" \
         "shutdown $1 in 4 session there 0"
 }
+# The question before a restart or a shutdown, $1, tells of a hidden window as the one before logging out does.
+hidden_told() {
+    hyprctl eval 'hl.exec_cmd("mgem-files")' > /dev/null; sleep 1.5
+    hyprctl eval 'mgem.hiding.hide()' > /dev/null; sleep 0.8
+    ask "$1"
+    check "a hidden window is told of" "$(said | grep -c 'One window is hidden\.')" 1
+    local x y; read -r x y < <(hyprctl -j activewindow | jq -r '"\(.at[0] + 60) \(.at[1] + .size[1] - 30)"')
+    point "$x" "$y"; click; sleep 0.8
+    check "and shown when asked to, with nothing else done" \
+        "$(titles)|$(hyprctl -j clients | jq '[.[] | select(.workspace.name == "special:mgem-hidden")] | length')|$(done_)" \
+        "Home/|0|"
+    # By its title: a window that came back need not have the keyboard.
+    hyprctl dispatch "hl.dsp.window.close({ window = 'title:^Home/\$' })" > /dev/null; sleep 0.8
+}
 restart() {
+    hidden_told reboot
     # polkit asks for a password, which takes 8 seconds to be given.
     touch "$STAND/password"
     # The person's own session over ssh is named, and holds nothing off.
