@@ -5,6 +5,7 @@ package whole
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -89,5 +90,35 @@ func TestAdd(t *testing.T) {
 	}
 	if err := plainly(name(4), []byte("new"), 0o600); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestAddLeavesNoOtherName(t *testing.T) {
+	folder := t.TempDir()
+	file, err := nameless(folder)
+	if err != nil {
+		t.Fatal("there are no files without a name here: ", err)
+	}
+	file.Close()
+	// Whatever ends the program at any moment, only the names that were asked for are there.
+	done := make(chan bool)
+	go func() {
+		for n := range 300 {
+			name := func(int) string { return filepath.Join(folder, strconv.Itoa(n)) }
+			if _, err := Add(name, []byte("new"), 0o600); err != nil {
+				t.Error(err)
+			}
+		}
+		close(done)
+	}()
+	for {
+		select {
+		case <-done:
+			return
+		default:
+			if parts, _ := filepath.Glob(filepath.Join(folder, ".*")); len(parts) > 0 {
+				t.Fatalf("%v was there for a moment", parts)
+			}
+		}
 	}
 }

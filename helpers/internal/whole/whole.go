@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"syscall"
+	"unsafe"
 )
 
 // Write puts a file with this mode in the place of the one at path, once all of it is on the
@@ -26,18 +28,22 @@ func Write(path string, data []byte, mode fs.FileMode) error {
 
 // Add puts a file with this mode under the first of the paths that name gives for 1, 2 and so on
 // where there is nothing yet, once all of it is on the disk, and returns that path. All of them are
-// in one folder.
+// in one folder. Until then the file has no name at all, so nothing is left of it by whatever ends
+// the program.
 func Add(name func(int) string, data []byte, mode fs.FileMode) (string, error) {
-	part, err := beside(name(1), data, mode)
-	if err != nil {
-		return "", err
+	file, err := nameless(filepath.Dir(name(1)))
+	if err == nil {
+		defer file.Close()
+		if err := fill(file, data, mode); err != nil {
+			return "", err
+		}
 	}
-	defer os.Remove(part)
 	for n := 1; n <= mostNames; n++ {
-		// Unlike a new name, a second one does not take the place of a file that is there.
-		err = os.Link(part, name(n))
-		if err != nil && !errors.Is(err, fs.ErrExist) {
-			// The file system knows of no second names, such as that of most memory sticks.
+		if file != nil {
+			err = giveName(file, name(n))
+		}
+		if file == nil || err != nil && !errors.Is(err, fs.ErrExist) {
+			// The file system has no files without a name, such as that of most memory sticks.
 			err = plainly(name(n), data, mode)
 		}
 		if err == nil || !errors.Is(err, fs.ErrExist) {
@@ -49,6 +55,36 @@ func Add(name func(int) string, data []byte, mode fs.FileMode) (string, error) {
 
 // mostNames is how many paths Add tries.
 const mostNames = 1000
+
+// nameless returns a new file in a folder that has no name there.
+func nameless(folder string) (*os.File, error) {
+	const temporary = 0x400000 | syscall.O_DIRECTORY // O_TMPFILE, which package syscall has not
+	fd, err := syscall.Open(folder, temporary|syscall.O_WRONLY|syscall.O_CLOEXEC, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(fd), folder), nil
+}
+
+// giveName gives a nameless file a name that no other file has.
+func giveName(file *os.File, path string) error {
+	from, err := syscall.BytePtrFromString("/proc/self/fd/" + strconv.Itoa(int(file.Fd())))
+	if err != nil {
+		return err
+	}
+	to, err := syscall.BytePtrFromString(path)
+	if err != nil {
+		return err
+	}
+	const here, follow = -100, 0x400 // AT_FDCWD and AT_SYMLINK_FOLLOW
+	at := here
+	_, _, failed := syscall.Syscall6(syscall.SYS_LINKAT, uintptr(at), uintptr(unsafe.Pointer(from)), uintptr(at),
+		uintptr(unsafe.Pointer(to)), follow, 0)
+	if failed != 0 {
+		return &fs.PathError{Op: "link", Path: path, Err: failed}
+	}
+	return nil
+}
 
 // plainly writes a file where there is none, and leaves nothing when that fails.
 func plainly(path string, data []byte, mode fs.FileMode) error {
@@ -70,8 +106,8 @@ func beside(path string, data []byte, mode fs.FileMode) (string, error) {
 	return file.Name(), finish(file, data, mode)
 }
 
-// finish writes all of a new file to the disk and closes it, or removes it.
-func finish(file *os.File, data []byte, mode fs.FileMode) error {
+// fill writes all of a new file to the disk.
+func fill(file *os.File, data []byte, mode fs.FileMode) error {
 	_, err := file.Write(data)
 	if err == nil {
 		err = file.Chmod(mode)
@@ -79,6 +115,12 @@ func finish(file *os.File, data []byte, mode fs.FileMode) error {
 	if err == nil {
 		err = file.Sync()
 	}
+	return err
+}
+
+// finish fills a new file and closes it, or removes it.
+func finish(file *os.File, data []byte, mode fs.FileMode) error {
+	err := fill(file, data, mode)
 	if closing := file.Close(); err == nil {
 		err = closing
 	}
