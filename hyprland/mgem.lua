@@ -365,6 +365,8 @@ if file then
     end
     fine, problem = pcall(dofile, own)
     hl.monitor = set
+    -- That file can have taken all keys away.
+    keys.bind_way_back()
 end
 if #off > 0 then
     hl.on("monitor.removed", function() hl.timer(light_one, { timeout = 200, type = "oneshot" }) end)

@@ -220,6 +220,7 @@ SmallWindow {
         facts: system.facts
         naming: naming
         onNameAsked: name => naming.set(name)
+        onUsualAsked: Quickshell.execDetached(["mgem-control", "--usual"])
         computer: computer.keyboard
         layouts: win.layouts
         notice: win.problem

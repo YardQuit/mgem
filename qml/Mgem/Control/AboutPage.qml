@@ -14,6 +14,8 @@ Page {
 
     /*! The computer is to have this name. */
     signal nameAsked(name: string)
+    /*! The window is wanted in which usual settings are put back. */
+    signal usualAsked
 
     readonly property string computer: facts.computer ?? ""
     // Whether something was typed that is not the name yet.
@@ -118,5 +120,18 @@ Page {
             { name: qsTr("Memory"), key: "memory" }, { name: qsTr("Graphics"), key: "graphics" },
             { name: qsTr("Disk"), key: "disk" }
         ].filter(row => page.facts[row.key]).map(row => Object.assign({ value: page.facts[row.key] }, row))
+    }
+
+    SettingLine {
+        page: page
+        label: qsTr("Settings")
+        fullName: qsTr("Put back usual settings")
+        words: qsTr("reset default factory restore undo broken")
+        Button {
+            objectName: "usual"
+            text: qsTr("Put back usual settings...")
+            pixels: page.pixels
+            onClicked: page.usualAsked()
+        }
     }
 }

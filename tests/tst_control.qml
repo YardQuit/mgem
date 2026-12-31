@@ -43,6 +43,7 @@ Item {
     SignalSpy { id: colourAsks; target: panel; signalName: "colourRequested" }
     SignalSpy { id: computerAsks; target: panel; signalName: "computerRegionRequested" }
     SignalSpy { id: nameAsks; target: panel; signalName: "nameAsked" }
+    SignalSpy { id: usualAsks; target: panel; signalName: "usualAsked" }
     SignalSpy { id: timeAsks; target: panel; signalName: "timeAsked" }
     SignalSpy { id: saves; target: panel; signalName: "saved" }
     SignalSpy { id: cancels; target: panel; signalName: "cancelled" }
@@ -1017,6 +1018,17 @@ Item {
             compare(findChild(panel, "fact-system").text, "Some Linux 1");
             verify(!findChild(panel, "fact-kernel"), "what is not known is left out");
             compare(findChild(panel, "stone").name, "mgem-symbolic", "the stone stands beside the name");
+        }
+
+        function test_the_way_to_the_usual_settings() {
+            panel.find();
+            for (const letter of "reset")
+                keyClick(letter);
+            keyClick(Qt.Key_Return);
+            compare(panel.sections[panel.current].title, "About");
+            usualAsks.clear();
+            keyClick(Qt.Key_Space);
+            compare(usualAsks.count, 1);
         }
 
         function test_name_of_the_computer() {

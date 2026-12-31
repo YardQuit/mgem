@@ -172,6 +172,15 @@ TestCase {
         compare(wish.lost.map(one => one.from.value), ["own:0"]);
     }
 
+    // Someone without any other key needs these, so they are not to be given away.
+    function test_the_way_back_stays() {
+        const list = Rules.all(Rules.read(""), JSON.stringify([{
+            description: "mgem: usual", modmask: 69, key: "BackSpace", keycode: 0, submap: "" }]));
+        const holder = Rules.holder(list, "SUPER + CTRL + SHIFT + BackSpace", "files");
+        compare([holder?.name, holder && Rules.isFixed(holder)], ["usual", true]);
+        compare(Rules.spoken(holder.keys[0]), "Super+Ctrl+Shift+Backspace");
+    }
+
     function test_all() {
         const bind = (description, modmask, key, other) => Object.assign({ description, modmask, key, keycode: 0, submap: "" }, other);
         const list = Rules.all(Rules.read('{"keys": {"files": ["SUPER + P", "SUPER + F9"]}}'), JSON.stringify([bind("mgem: files", 64, "P"),

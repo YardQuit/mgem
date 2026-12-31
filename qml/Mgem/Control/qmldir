@@ -1,6 +1,8 @@
 module Mgem.Control
 ControlWindow 1.0 ControlWindow.qml
 Panel 1.0 Panel.qml
+UsualPanel 1.0 UsualPanel.qml
+UsualWindow 1.0 UsualWindow.qml
 internal AboutPage AboutPage.qml
 internal BarPage BarPage.qml
 internal BarPlaces BarPlaces.qml

@@ -124,6 +124,17 @@ local function checked(saved)
     return all
 end
 
+local way_back = nil
+
+-- Binds the keys that open the usual settings, or binds them anew. They are the way back for someone who has no other
+-- key left, so no setting changes them, and they are this computer's while a program has all other keys. It
+-- needs neither mgem-shell nor the look that was chosen.
+function keys.bind_way_back()
+    if way_back then pcall(way_back.remove, way_back) end
+    way_back = hl.bind("SUPER + CTRL + SHIFT + BackSpace", run("mgem-control --usual"),
+        { description = "mgem: usual", dont_inhibit = true, submap_universal = true })
+end
+
 -- Binds everything. `saved` is what mgem-shell made from shortcuts.json: `lists` of keys by name,
 -- and `own`, one for each of its keys, with `keys` and `command`.
 function keys.start(saved)
@@ -145,6 +156,7 @@ function keys.start(saved)
         { locked = true, dont_inhibit = true })
     bind("drag", "SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true })
     bind("stretch", "SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
+    keys.bind_way_back()
 end
 
 return keys

@@ -11,7 +11,7 @@ const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9].reduce((all, one) => Object.assign(a
 // The names that had their second key under a name of its own, ending in "_too", in files of before.
 const older = /^(focus|move|size)_(left|right|up|down)$/;
 // Those that hyprland/keys.lua binds besides, whose keys stay as they are.
-const fixedNames = ["power", "drag", "stretch"];
+const fixedNames = ["power", "drag", "stretch", "usual"];
 
 /** How many keys one shortcut can be given. */
 const limit = 6;

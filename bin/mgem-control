@@ -1,7 +1,11 @@
 #!/usr/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Opens the Control Panel.
+# Opens the Control Panel:
+#   mgem-control            with all its sections
+#   mgem-control --usual    where the usual settings are put back. It looks as usual itself, whatever was chosen
 [ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
 export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
-exec quickshell --path /usr/share/mgem/apps/control.qml
+page=control
+case "${1:-}" in "") ;; --usual) page=usual ;; *) echo "mgem-control [--usual]" >&2; exit 2 ;; esac
+exec quickshell --path "/usr/share/mgem/apps/$page.qml"

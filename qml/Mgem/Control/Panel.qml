@@ -136,6 +136,8 @@ Item {
     signal timeAsked(moment: real)
     /*! The computer is to have this name. */
     signal nameAsked(name: string)
+    /*! The window is wanted in which usual settings are put back. */
+    signal usualAsked
     /*! Another usual program for a \a purpose is to be chosen from the list. */
     signal programRequested(purpose: string)
     /*! A program that starts at login is to be switched on or off. */
@@ -655,6 +657,7 @@ Item {
                 facts: panel.facts
                 naming: panel.naming
                 onNameAsked: name => panel.nameAsked(name)
+                onUsualAsked: panel.usualAsked()
                 pixels: panel.pixels
             }
 

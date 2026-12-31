@@ -65,7 +65,8 @@ ListWindow {
         stack_up: qsTr("Stack the window upwards"), stack_down: qsTr("Stack the window downwards"),
         size_left: qsTr("Make the window narrower"), size_right: qsTr("Make the window wider"),
         size_up: qsTr("Make the window lower"), size_down: qsTr("Make the window higher"),
-        power: qsTr("Power key"), drag: qsTr("Move a window with the mouse"), stretch: qsTr("Size a window with the mouse")
+        power: qsTr("Power key"), drag: qsTr("Move a window with the mouse"), stretch: qsTr("Size a window with the mouse"),
+        usual: qsTr("Put back usual settings")
     })
 
     function titleOf(one: var): string {
