@@ -84,13 +84,15 @@ choose)
     IFS=, read -r x y w h < <(place Screenshot)
     check "it is in the middle under the menu bar" "$x $y $w $h" "388 241 504 266"
     type -k Tab; grim /tmp/tabbed.png
-    # The line under a text is where the letters of "Picture" end.
+    # The green line under "Picture", which is the first that Tab comes to.
     line() { python3 -I -c 'import cairo, sys
 picture = cairo.ImageSurface.create_from_png(sys.argv[1]); data, step = bytes(picture.get_data()), picture.get_stride()
 left, top = map(int, sys.argv[2:])
-print(max(sum(data[y * step + x * 4:y * step + x * 4 + 3] > b"\x80\x80\x80" for x in range(left + 160, left + 216))
-    for y in range(top + 62, top + 72)) > 50)' "$1" "$x" "$y"; }
-    check "no text has a line under it until Tab is pressed" "$(line /tmp/open.png) $(line /tmp/tabbed.png)" "False True"
+def green(x, y):
+    blue, green, red = data[y * step + x * 4:y * step + x * 4 + 3]
+    return green > red + 50 and green > blue + 50
+print(max(sum(green(x, y) for x in range(left + 150, left + 226)) for y in range(top + 74, top + 88)) > 50)' "$1" "$x" "$y"; }
+    check "no button has a line under it until Tab is pressed" "$(line /tmp/open.png) $(line /tmp/tabbed.png)" "False True"
     tabs 3; type -k Space; tabs 1; type -k Return; wait_for 0 opened
     wait_for 1 opened; sleep 1
     # It stood on "The screen" by then.

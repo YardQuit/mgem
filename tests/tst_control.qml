@@ -161,6 +161,34 @@ Item {
             mouseRelease(slider, 900, 12);
         }
 
+        // A theme and a part of the menu bar get the line that a button gets. A colour has its ring and no line.
+        function test_the_line_under_what_is_no_button() {
+            const under = item => findChild(item, "underline");
+            panel.current = 0;
+            waitForPolish(panel.Window.window);
+            const mono = findChild(panel, "theme-mono");
+            mono.forceActiveFocus();
+            verify(!under(mono).visible, "no key has moved the keyboard yet");
+            keyClick(Qt.Key_Right);
+            const night = findChild(panel, "theme-night");
+            verify(night.activeFocus);
+            compare([under(mono).visible, under(night).visible], [false, true]);
+            const dot = findChild(panel, "accentColour-theme");
+            dot.forceActiveFocus(Qt.TabFocusReason);
+            verify(findChild(dot, "ring").visible);
+            verify(!under(dot).visible);
+            panel.applets = [];
+            const places = menuBar();
+            chip("notices").forceActiveFocus(Qt.TabFocusReason);
+            verify(under(chip("notices")).visible);
+            keyClick(Qt.Key_Down);
+            const next = chip(places.selected);
+            verify(next.activeFocus);
+            compare([under(chip("notices")).visible, under(next).visible], [false, true]);
+            verify(under(next).y + under(next).height < next.height + places.chipGap, "clear of the next one");
+            LastUsed.keyboard = null;
+        }
+
         function test_theme() {
             press("theme-night");
             compare(scene.asked, { theme: "night" });

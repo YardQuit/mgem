@@ -9,6 +9,7 @@ Choice {
     property color desk
 
     implicitHeight: pixels.snap(Theme.fontSize + 44)
+    lined: true
 
     Rectangle {
         anchors.fill: parent
@@ -31,7 +32,6 @@ Choice {
         text: swatch.name
         elide: Text.ElideRight
         color: swatch.chosen ? Theme.paper : Theme.ink
-        font.underline: swatch.activeFocus
     }
 
     Rectangle {

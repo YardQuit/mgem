@@ -33,6 +33,10 @@ computer with Hyprland, over SSH. [uri](https://github.com/YardQuit/uri) is a Fe
 with MGEM installed, for testing. `packaging/build-rpm.sh` builds the package, and
 `packaging/build-helpers-rpm.sh` those of the programs written in Go.
 
+A line in the accent colour under a button says which one is meant: the one under the pointer. Once Tab or the
+arrows have moved the keyboard, the line is under the button that has it, which Space and Return press, until the
+pointer is moved again.
+
 ## Modes
 
 Each workspace has a mode, which is kept for the next session:

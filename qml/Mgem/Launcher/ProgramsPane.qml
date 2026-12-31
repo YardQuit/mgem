@@ -222,8 +222,6 @@ Item {
             height: 14
             Rectangle { anchors.fill: parent; radius: 2; color: "transparent"; border.width: 1; border.color: parent.ink }
             Rectangle { width: 7; height: parent.height; topLeftRadius: 2; bottomLeftRadius: 2; color: parent.ink }
-            // A button says by an underlined text that it has the keyboard, and this one has none.
-            Rectangle { y: parent.height + 3; width: parent.width; height: 1; color: parent.ink; visible: listButton.activeFocus }
         }
     }
 

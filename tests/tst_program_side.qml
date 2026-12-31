@@ -134,9 +134,13 @@ Item {
 
         function test_a_clicked_line_has_the_keyboard() {
             waitForRendering(side);
+            const marked = () => Array.from({ length: side.lines.length }, (_, n) => line(n))
+                .filter(row => findChild(row, "keyboard").visible).length;
             scene.forceActiveFocus();
+            compare(marked(), 0);
             mouseClick(line(2));
             verify(side.activeFocus);
+            compare(marked(), 1, "one line says that the list has the keyboard");
             keyClick(Qt.Key_F2);
             compare(renames.count, 1);
         }

@@ -39,7 +39,8 @@ Item {
     readonly property real wanted: 4 * boxWidth + 3 * gap
     readonly property int columns: width >= wanted ? 4 : width >= 2 * boxWidth + gap ? 2 : 1
     readonly property real chipHeight: pixels.snap(Theme.fontSize + 16)
-    readonly property real chipGap: pixels.snap(6)
+    // With room for the line under a chip.
+    readonly property real chipGap: pixels.snap(8)
     // All boxes are as high as the fullest one needs, with room for one more.
     readonly property int most: Math.max(...zones.map(name => layout[name].length + (name === "left" ? 1 : 0))) + 1
 
@@ -162,18 +163,23 @@ Item {
         }
     }
 
-    component Face: Rectangle {
+    component Face: Lined {
         id: face
         property string text
         property bool chosen: false
         readonly property color ink: chosen ? Theme.accentInk : Theme.ink
 
         height: places.chipHeight
-        radius: 5
-        color: chosen ? Theme.accent : Theme.paper
-        border.width: places.pixels.line
-        border.color: Theme.ink
+        pixels: places.pixels
+        lined: false
 
+        Rectangle {
+            anchors.fill: parent
+            radius: 5
+            color: face.chosen ? Theme.accent : Theme.paper
+            border.width: places.pixels.line
+            border.color: Theme.ink
+        }
         Label {
             x: places.pixels.snap(10)
             y: places.pixels.snap((parent.height - height) / 2)
@@ -200,6 +206,7 @@ Item {
         objectName: "part-" + part
         text: places.nameOf(part)
         chosen: places.selected === part
+        lined: true
         opacity: places.dragged === part ? 0.4 : 1
         // Tab comes to the boxes once, and the arrows go on from there.
         activeFocusOnTab: chosen
@@ -211,16 +218,6 @@ Item {
         Accessible.checkable: true
         Accessible.checked: chosen
         Accessible.onPressAction: places.choose(part)
-
-        // It has the keyboard: a line under its name says so.
-        Rectangle {
-            visible: chip.activeFocus
-            x: places.pixels.snap(10)
-            y: places.pixels.snap(parent.height - 6)
-            width: places.pixels.snap(parent.width / 3)
-            height: places.pixels.line
-            color: chip.ink
-        }
 
         onActiveFocusChanged: if (activeFocus) places.select(part)
         Component.onCompleted: if (places.keeps && places.selected === part) forceActiveFocus()

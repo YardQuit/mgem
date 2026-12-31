@@ -3,9 +3,9 @@ import QtQuick
 
 /*!
     A button with a text. It is pressed with the mouse, or with Space or Return
-    when it has the keyboard; its text is then underlined.
+    when it has the keyboard. The line under it is Lined's.
 */
-Item {
+Lined {
     id: button
 
     property string text
@@ -13,8 +13,6 @@ Item {
     property bool primary: false
     /*! Shown as chosen, for a button that stands for a setting. */
     property bool checked: false
-    /*! The pixels of the screen the button is on. */
-    property PixelGrid pixels: PixelGrid {}
     property string fontFamily: Theme.fontFamily
     property int fontSize: Theme.fontSize
 
@@ -28,6 +26,7 @@ Item {
     implicitWidth: pixels.snap(Math.ceil(name.implicitWidth) + 26)
     implicitHeight: pixels.snap(fontSize + 14)
     activeFocusOnTab: true
+    clearance: primary ? pixels.snap(3) : 0
 
     Accessible.role: Accessible.Button
     Accessible.name: text
@@ -74,7 +73,6 @@ Item {
         color: button.inverted ? Theme.paper : button.line
         font.family: button.fontFamily
         font.pixelSize: button.fontSize
-        font.underline: button.activeFocus
     }
 
     MouseArea {

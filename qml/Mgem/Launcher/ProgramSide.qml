@@ -247,6 +247,17 @@ FocusScope {
                         visible: row.lit
                         pixels: side.pixels
                     }
+                    // The rows lie too close for the line that buttons have under them.
+                    Rectangle {
+                        objectName: "keyboard"
+                        x: side.pixels.snap(6)
+                        y: side.pixels.snap(6)
+                        width: side.pixels.snap(2)
+                        height: parent.height - 2 * y
+                        radius: 1
+                        visible: row.lit && side.activeFocus
+                        color: Theme.accentInk
+                    }
                     Label {
                         objectName: "text"
                         x: 16
@@ -256,7 +267,6 @@ FocusScope {
                         elide: Text.ElideRight
                         text: row.line.text ?? ""
                         color: row.ink
-                        font.underline: row.lit && side.activeFocus
                     }
                     Label {
                         id: number

@@ -7,15 +7,17 @@ import Mgem.Toolkit
     looks like is put in it. Tab goes to the chosen one and then out of the row; the arrows go from one to another,
     and Space or Return chooses.
 */
-Item {
+Lined {
     id: choice
+
+    // The ones with a ring mark the keyboard with that.
+    lined: false
 
     /*! What the choice is called, for screen readers. */
     property string name
     /*! What is chosen with it, where the same choices are there for several things. */
     property string purpose
     property bool chosen: false
-    property PixelGrid pixels: PixelGrid {}
     /*! Radius of a ring at the edge, which marks the chosen one and the one with the keyboard, or 0 for none. */
     property real ringRadius: 0
 

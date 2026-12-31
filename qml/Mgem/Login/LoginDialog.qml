@@ -257,7 +257,6 @@ Item {
             elide: Text.ElideRight
             text: opener.title
             color: opener.checked ? Theme.paper : Theme.ink
-            font.underline: opener.activeFocus
         }
         MarkButton {
             anchors { right: parent.right; rightMargin: 7; verticalCenter: parent.verticalCenter }
