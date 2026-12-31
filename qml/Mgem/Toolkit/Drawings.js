@@ -145,6 +145,8 @@ const drawings = new Map(Object.entries({
     // With a dot for what is unread.
     "mgem-bell-unread-symbolic": barBell + '<circle cx="17.3" cy="6.2" r="5.6" fill="@paper" stroke="none"/>'
         + '<circle cx="17.3" cy="6.2" r="4" fill="@accent"/>',
+    // It ends early, as a list has its mark right after it.
+    "mgem-key-symbolic": '<path d="M2.3 12a3.2 3.2 0 1 0 6.4 0 3.2 3.2 0 1 0-6.4 0M8.7 12h7.5M13 12v3.4M16.2 12v2.6" fill="none" stroke-width="1.8"/>',
     // Two windows, one behind the other.
     "mgem-windows-symbolic": '<path d="M7 7.5V5.5Q7 4 8.5 4H20q1.5 0 1.5 1.5v8q0 1.5-1.5 1.5h-1.5" fill="none" stroke-width="1.8"/>' + frontWindow,
     // The same while some are hidden: the one behind is only dots.

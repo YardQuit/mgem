@@ -27,12 +27,10 @@ Scope {
 
     /*! An account was made. */
     signal made(path: string)
-    /*! A full name was changed. */
-    signal renamed
+    /*! Something of an account was changed, with \a words that say so. */
+    signal changed(words: string)
     /*! An account was removed. */
     signal removed
-    /*! A password was changed. */
-    signal passwordSet
 
     readonly property string name: "org.freedesktop.Accounts"
     readonly property string path: "/org/freedesktop/Accounts"
@@ -89,7 +87,7 @@ Scope {
                 } else if (person.groups.length === 0) {
                     done("");
                 } else {
-                    root.run(["user-groups", person.name, ...person.groups],
+                    root.run(["user-groups", person.name, /\d+$/.exec(place)[0], ...person.groups],
                         why => done(why && qsTr("The account is made, but was not put in the groups.")));
                 }
             });
@@ -105,17 +103,27 @@ Scope {
         if (admin)
             ask(account.path, name + ".User", "SetAccountType", "i", [1], () => read(null));
         else
-            change("user-standard", account, [], () => !now(account).admin, null);
+            change("user-standard", account, [], () => !now(account).admin,
+                () => changed(qsTr("This account is no administrator any more.")));
     }
 
     /*! Locks the password of an account, or lets it work again. */
     function setLocked(account: var, locked: bool) {
-        change(locked ? "user-lock" : "user-unlock", account, [], () => now(account).locked === locked, null);
+        change(locked ? "user-lock" : "user-unlock", account, [], () => now(account).locked === locked,
+            () => changed(locked ? qsTr("The account is locked.") : qsTr("The password works again.")));
     }
 
     /*! Gives an account another of the \l shells. */
     function setShell(account: var, shell: string) {
-        change("user-shell", account, [shell], () => now(account).shell === shell, null);
+        change("user-shell", account, [shell], () => now(account).shell === shell,
+            () => changed(qsTr("The shell is changed, from the next login on.")));
+    }
+
+    /*! Puts an account in groups and takes it out of others, by what UserRules.groupChanges returns. */
+    function setGroups(account: var, changes: var) {
+        const isIn = name => now(account).groups.includes(name);
+        change("user-groups", account, changes, () => changes.every(one => one.startsWith("-") ? !isIn(one.slice(1)) : isIn(one)),
+            () => changed(qsTr("The groups are changed, from the next login on.")));
     }
 
     // Has mgem-service change an account as root, and calls "then" once "seen" says that it is so. AccountsService notices
@@ -127,7 +135,7 @@ Scope {
                 read(() => trouble = why);
                 return;
             }
-            seen.look(isSo, () => then?.());
+            seen.look(isSo, then);
         });
     }
 
@@ -139,14 +147,14 @@ Scope {
     /*! Gives an account another full name, or none with an empty text. */
     function setReal(account: var, real: string) {
         ask(account.path, name + ".User", "SetRealName", "s", [real], () => {
-            renamed();
+            changed(qsTr("The full name is changed."));
             read(null);
         });
     }
 
     function setPassword(account: var, password: string) {
         ask(account.path, name + ".User", "SetPassword", "ss", [{ crypt: password }, ""], () => {
-            passwordSet();
+            changed(qsTr("The password is changed."));
             read(null);
         });
     }

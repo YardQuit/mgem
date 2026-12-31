@@ -93,8 +93,8 @@
     <annotate key="org.freedesktop.policykit.exec.argv1">firewall-off</annotate>
   </action>
   <action id="org.mgem.service.user-groups">
-    <description>Put an account in groups</description>
-    <message>An administrator's password is needed to put an account in groups. Some groups let it do as much as an administrator. The account and its groups: $(command_line)</message>
+    <description>Change the groups of an account</description>
+    <message>An administrator's password is needed to put an account in groups, or to take it out of those with a - before them. Some groups let it do as much as an administrator. The account, its number and the groups: $(command_line)</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>

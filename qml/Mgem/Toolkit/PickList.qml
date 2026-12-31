@@ -12,7 +12,7 @@ ListView {
     /*!
         The choices, each with its \c name and \c value. One with a \c family shows a few
         letters of that font, one with a \c detail that text at the right, and one with an
-        \c icon and perhaps a \c picture has that before it, as Icon takes them. A mark stands
+        \c icon and perhaps a \c picture has that before it, as Icon takes them, or only the room for it when it is empty. A mark stands
         before the one in use, or before those that are \c marked where items say so. The names of those
         that are \c bold are in bold letters.
     */
@@ -165,7 +165,7 @@ ListView {
         }
 
         Loader {
-            active: row.item.icon !== undefined
+            active: !!row.item.icon
             x: 14
             y: list.pixels.snap((row.height - height) / 2)
             sourceComponent: Icon {

@@ -30,7 +30,7 @@ ListWindow {
     readonly property var fact: facts.find(one => one.value === panel.chosen) ?? null
 
     // What is asked now. "rename" is for the full name of an account that is there, and "shell" for one of those in
-    // /etc/shells, from a list. A new account has the steps "real", "name", "password", "again", "admin"
+    // /etc/shells, from a list. "groups" is for the groups of one that is there too. A new account has the steps "real", "name", "password", "again", "admin"
     // and "groups", and is made after the last one. A password is typed twice, since it cannot be seen.
     property string step: ""
     // What is known of the new account, or null when none is being made.
@@ -39,6 +39,11 @@ ListWindow {
     // Whether the list is of what can be chosen for the account.
     readonly property bool choosing: step === "groups" || step === "shell"
     property string first: ""
+    // The groups that are marked, and those that the account was in when they were shown.
+    property var marks: []
+    property var before: []
+    // Those that the list shows, as others can come meanwhile.
+    property var shownGroups: []
     property string note: ""
 
     function begin(what: string) {
@@ -105,13 +110,20 @@ ListWindow {
         begin(next);
     }
 
+    // Lets the groups be marked, for an account that is in some of them.
+    function markGroups(those: var) {
+        before = marks = those;
+        shownGroups = accounts.groups;
+        begin("groups");
+        light(those[0] ?? shownGroups[0]?.name ?? "");
+    }
+
     function toggle(group: string) {
-        const others = person.groups.filter(one => one !== group);
-        const more = others.length === person.groups.length;
+        const next = marks.includes(group) ? marks.filter(one => one !== group) : marks.concat(group);
         // mgem-service takes no more at once.
-        note = more && others.length >= 12 ? qsTr("No more than 12 groups can be chosen.") : "";
+        note = Rules.groupChanges(before, next).length > 12 ? qsTr("No more than 12 groups can be changed at once.") : "";
         if (note === "")
-            person = Object.assign({}, person, { groups: more ? others.concat(group) : others });
+            marks = next;
     }
 
     // Does what a button says, or asks for what is needed first.
@@ -120,7 +132,7 @@ ListWindow {
         accounts.trouble = "";
         switch (id) {
         case "new":
-            person = { groups: [] };
+            person = {};
             begin("real");
             break;
         case "next":
@@ -134,10 +146,22 @@ ListWindow {
         case "yes":
         case "no":
             learn({ admin: id === "yes" }, "groups");
+            markGroups([]);
             break;
         case "add":
-            accounts.add(person);
+            accounts.add(Object.assign({ groups: marks }, person));
             break;
+        case "groups":
+            // They can have changed since the page was opened.
+            accounts.read(() => markGroups(chosen?.groups ?? []));
+            break;
+        case "mark": {
+            const changes = Rules.groupChanges(before, marks);
+            showPage("groups");
+            if (changes.length > 0)
+                accounts.setGroups(chosen, changes);
+            break;
+        }
         case "back":
             back();
             break;
@@ -193,7 +217,7 @@ ListWindow {
             ? qsTr("%1 is logged in. The shell in use goes on; the new one is for the next login.").arg(Listing.shown(chosen?.name ?? ""))
             : qsTr("Used from the next login. Only shells in /etc/shells are offered: others can shut a person out.") },
         admin: { asked: "", words: qsTr("Shall %1 be an administrator? That gives power over everything on this computer.").arg(person?.name ?? "") },
-        groups: { asked: "", words: qsTr("Other groups for %1. Most people need none. A click marks a group.").arg(person?.name ?? "") }
+        groups: { asked: "", words: Rules.groupWords(shownGroups, panel.chosen) }
     })
 
     // The buttons while something is asked.
@@ -216,6 +240,8 @@ ListWindow {
         case "shell":
             return [cancel, { id: "use", name: qsTr("Change"), primary: true }];
         case "groups":
+            if (!adding)
+                return [cancel, { id: "mark", name: qsTr("Change"), primary: true }];
             // Once it is being made there is no way back.
             return [Object.assign({ off: accounts.busy }, cancel), { id: "add", name: qsTr("Make account"), primary: true, off: accounts.busy }];
         }
@@ -238,7 +264,8 @@ ListWindow {
     }
 
     implicitHeight: Theme.fontSize * 46
-    title: step === "shell" ? qsTr("Users: shell of %1").arg(Listing.shown(chosen?.name ?? "")) : qsTr("Users")
+    title: step === "groups" ? qsTr("Users: groups of %1").arg(Listing.shown(person?.name ?? chosen?.name ?? ""))
+        : step === "shell" ? qsTr("Users: shell of %1").arg(Listing.shown(chosen?.name ?? "")) : qsTr("Users")
 
     Accounts {
         id: accounts
@@ -247,8 +274,7 @@ ListWindow {
             win.showList();
             win.note = qsTr("The account is made.");
         }
-        onRenamed: win.note = qsTr("The full name is changed.")
-        onPasswordSet: win.note = qsTr("The password is changed.")
+        onChanged: words => win.note = words
         onRemoved: {
             win.subject = list[0]?.path ?? "";
             win.showList();
@@ -303,8 +329,8 @@ ListWindow {
         follows: win.step !== "admin"
         atOnce: win.step === "groups"
         header: win.open && win.chosen && !win.choosing ? about : null
-        items: win.step === "groups" ? accounts.groups.map(group => ({ name: group.name, value: group.name,
-                detail: group.strong ? qsTr("Like an administrator") : "", marked: win.person.groups.includes(group.name) }))
+        lines: win.step === "groups" ? [{ name: qsTr("* member"), detail: qsTr("A key: like an administrator") }] : []
+        items: win.step === "groups" ? Rules.groupItems(win.shownGroups, win.marks)
             : win.step === "shell" ? Facts.shellItems(win.chosen, accounts)
             : win.open ? win.facts.map(one => Object.assign({}, one, { detail: Listing.shown(one.detail) }))
             : accounts.list.map(one => ({ name: Listing.shown(Rules.title(one)), value: one.path,

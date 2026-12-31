@@ -47,6 +47,10 @@ check "the file is root's alone, and what it says can be read" "$(stat -c %a:%U 
 check "both say the same" "$(diff <(sed '/^#/d; /^Match/,$d' "$file") /etc/mgem/ssh)" ""
 check "nothing is left behind" "$(find /etc/ssh/sshd_config.d /etc/mgem -name '.*' | paste -sd,)" ""
 
+usermod --lock dev
+check "an account that is locked is let in with a key still, as Users says" "$(into key dev) $(into password dev)" "dev refused"
+usermod --unlock dev
+
 echo "PermitRootLogin yes" > /etc/ssh/sshd_config.d/00-other.conf
 rule ssh-root-off
 check "it holds against a file before it" "$? $(ways)" "0 refused refused dev dev"

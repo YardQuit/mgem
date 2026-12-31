@@ -9,6 +9,7 @@
 #   system.sh users
 #   system.sh leaving     the Users window, closed while it makes an account
 #   system.sh names       the Users window, changing full names
+#   system.sh groups      the Users window, the groups of an account
 #   system.sh shell       the Users window, the shell of an account and locking it
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click" and "type".
@@ -44,7 +45,7 @@ cat > "$state/bin/pkexec" <<SH
 echo "\$*" >> "$state/told"
 [ -e "$state/refuse" ] && exit 126
 case "\$2" in
-user-groups) [ -e "$state/slow" ] && sleep 2; [ -e "$state/no-groups" ] && exit 126; exit 0 ;;
+user-groups) [ -e "$state/slow" ] && sleep 2; [ -e "$state/no-groups" ] && exit 126; shift 2; exec regroup "\$@" ;;
 user-*) [ -e "$state/last" ] && { echo "No other administrator can log in" >&2; exit 2; }
     shift; exec busctl --address="$DBUS_SYSTEM_BUS_ADDRESS" call org.freedesktop.Accounts /org/freedesktop/Accounts \
         org.freedesktop.Accounts AsRoot as "\$#" "\$@" ;;
@@ -62,10 +63,25 @@ case "\$*" in
 *) [ -e "$state/refuse" ] && { echo "Error: Insufficient privileges" >&2; exit 4; }; echo "nmcli \$*" >> "$state/told"; for zone; do :; done; [ -e "$state/stays" ] || echo "\$zone" > "$state/zone" ;;
 esac
 SH
+# The groups of the container, as pkexec's stand-in changes them.
+cp /etc/group "$state/group"
+cat > "$state/bin/getent" <<SH
+#!/bin/sh
+[ "\$1" = group ] && exec cat "$state/group"
+exec /usr/bin/getent "\$@"
+SH
+cat > "$state/bin/regroup" <<SH
+#!/bin/sh
+name="\$1"; shift 2
+for group; do
+    sed -i "/^\${group#-}:/{s/\\b\$name\\b,*//;s/,\$//}" "$state/group"
+    case "\$group" in -*) ;; *) sed -i "/^\$group:/{/:\$/!s/\$/,/;s/\$/\$name/}" "$state/group" ;; esac
+done
+SH
 chmod +x "$state"/bin/*
 told registered > /dev/null; rm -f "$state/told"
 all() { paste -sd, "$state/told" 2> /dev/null; }
-program="$1"; case "$1" in leaving|names|shell) program=users ;; zone) program=firewall ;; esac
+program="$1"; case "$1" in leaving|names|shell|groups) program=users ;; zone) program=firewall ;; esac
 PATH="$state/bin:$PATH" "mgem-$program" > "$state/window" 2>&1 &
 sleep 2.3; picture "$1"
 read -r x y height < <(hyprctl -j clients | jq -r '.[] | select(.class | startswith("mgem-")) | .at + [.size[1]] | join(" ")')
@@ -168,7 +184,7 @@ users)
     check "nothing is done before the last step" "$(all)" ""
     main
     soon "an account is made" "CreateUser anna Anna Lind 0" eval 'head -n 1 "$state/told"'
-    soon "and put in the group" "/usr/libexec/mgem-service user-groups anna dialout" eval 'tail -n 1 "$state/told"'
+    soon "and put in the group" "/usr/libexec/mgem-service user-groups anna 1002 dialout" eval 'tail -n 1 "$state/told"'
     set_to() { sed -n 's/^SetPassword \([^ ]*\) .*/\1/p' "$state/told"; }
     is_stored() { python3 -c 'import ctypes, sys
 library = ctypes.CDLL("libcrypt.so.2"); library.crypt.restype = ctypes.c_char_p
@@ -200,6 +216,30 @@ print(library.crypt(b"long enough", sys.argv[1].encode()).decode() == sys.argv[1
     type -k Return
     soon "and then" "/usr/libexec/mgem-service user-remove bo 1003" all
     sleep 1.2; picture users-removed ;;
+groups)
+    top=45
+    sed -i 's/^audio:.*/&child,helper/; s/^video:.*/&child/; s/^wheel:.*/&child/' "$state/group"
+    members() { sed -n "s/^$1:[^:]*:[^:]*://p" "$state/group"; }
+    ask="/usr/libexec/mgem-service user-groups child 1001"
+    row 1; type -k Return; type -k Down -k Down -k Down -k Down -k Down; sleep 0.8; picture groups-page
+    type -k Return; sleep 0.5; picture groups-list
+    # The first one that it is in is lit.
+    type " "; type "dial" ; sleep 1.2; type " "; picture groups-marked; type -k Escape; sleep 0.4
+    check "Escape leaves them as they are" "$(titles) $(all)" "Users "
+    type -k Return; sleep 0.4; type -k Return; type "dial"; sleep 1.2; type " "
+    # Somebody else changes them meanwhile.
+    sed -i 's/^tape:.*/&child/; s/^audio:.*/&,bo/' "$state/group"
+    type "input"; sleep 1.2; picture groups-strong; main
+    soon "only what was marked or unmarked is asked for" "$ask dialout -audio" all
+    sleep 1.2; picture groups-changed
+    check "all others stay, shown or not" "$(members audio) $(members dialout) $(members video) $(members wheel) $(members tape)" \
+        "helper,bo child child child child"
+    rm "$state/told"; type -k Return; sleep 0.4; main; sleep 0.5
+    check "without a change nothing is asked for" "$(titles) $(all)" "Users "
+    # A click marks at once, and the thirteenth change is refused.
+    type -k Return; sleep 0.4; for _ in {1..13}; do type -k Down -k space; done; picture groups-many
+    at 450 $((height - 31)); sleep 0.6
+    check "no more than twelve are changed at once" "$(all | wc -w)" 16 ;;
 shell)
     top=45
     down() { local all=(); for _ in $(seq "$1"); do all+=(-k Down); done; type "${all[@]}"; }

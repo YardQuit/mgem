@@ -74,7 +74,7 @@ function facts(account, known, moment) {
         fact("number", "Number", String(account.id), fixed),
         fact("home", "Home folder", account.home, fixed),
         fact("admin", "Administrator", account.admin ? "Yes" : "No", ...administrator(account, known)),
-        fact("groups", "Groups", account.groups.join(", ") || "None", "What else the account may use."),
+        fact("groups", "Groups", account.groups.join(", ") || "None", "What else the account may use. " + byAdministrator, {}),
         fact("shell", "Shell", account.shell.split("/").pop(), byAdministrator, {}),
         fact("password", "Password", account.locked ? "None that works" : ["Set", "To be chosen at the next login"][account.password] ?? "None",
             mine, {}),

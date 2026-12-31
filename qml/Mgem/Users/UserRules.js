@@ -82,6 +82,38 @@ function groups(groups, accounts) {
         .map(name => ({ name: name, strong: strong.includes(name), members: members(name) }));
 }
 
+// What each group is for, as far as it is known.
+const uses = {
+    adm: "Reads some of the logs", audio: "Sound devices", cdrom: "CD and DVD drives", dialout: "Serial ports, boards", disk: "All drives, as root",
+    docker: "Containers, as root", dockerroot: "Containers, as root", floppy: "Floppy drives", games: "Scores of games",
+    "incus-admin": "Containers, as root", input: "Reads all typing", kmem: "Memory of the kernel", kvm: "Virtual machines' speed",
+    libvirt: "Runs virtual machines", lp: "Printers", lxd: "Containers, as root", mem: "Memory of the kernel", mock: "Builds packages, as root",
+    printadmin: "Looks after printers", render: "Graphics card", shadow: "Reads stored passwords", "systemd-journal": "Reads the logs",
+    tape: "Tape drives", tss: "The security chip", tty: "Writes to terminals", vboxusers: "USB in VirtualBox", video: "Cameras, screens",
+    wireshark: "Captures network"
+};
+
+/**
+ * Returns the groups to mark some of, in the form that PickList has them, with a key before those that are like an
+ * administrator. The \a marks are the names of those that are marked.
+ */
+function groupItems(groups, marks) {
+    return groups.map(group => ({ name: group.name, value: group.name, detail: uses[group.name] ?? "", marked: marks.includes(group.name),
+        bold: marks.includes(group.name), icon: group.strong ? "mgem-key-symbolic" : "" }));
+}
+
+/** Returns what is said of one of the \a groups by its \a name. */
+function groupWords(groups, name) {
+    const group = groups.find(one => one.name === name);
+    return !group ? "" : (uses[name] ? uses[name] + ". " : "") + (group.strong ? "Whoever is in it can become an administrator. " : "")
+        + "Return or Space marks a group.";
+}
+
+/** Returns what mgem-service is to do so that an account that was in the groups \a before is in \a marks: no other is named. */
+function groupChanges(before, marks) {
+    return marks.filter(name => !before.includes(name)).concat(before.filter(name => !marks.includes(name)).map(name => "-" + name));
+}
+
 /** Whether \a text can be a new password: 8 letters or more, and no longer than the system stores. */
 function fits(text) {
     return text.length >= 8 && !/[\x00-\x1f\x7f]/.test(text) && encodeURIComponent(text).replace(/%../g, "x").length <= 256;

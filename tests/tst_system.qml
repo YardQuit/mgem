@@ -223,6 +223,17 @@ TestCase {
             { name: "input", strong: true, members: [] }]);
     }
 
+    function test_marking_groups() {
+        const groups = [{ name: "audio", strong: false }, { name: "disk", strong: true }, { name: "own", strong: false }];
+        compare(UserRules.groupItems(groups, ["disk"]).map(one => [one.name, one.marked, one.bold, one.icon]),
+            [["audio", false, false, ""], ["disk", true, true, "mgem-key-symbolic"], ["own", false, false, ""]]);
+        compare(UserRules.groupWords(groups, "disk"), "All drives, as root. Whoever is in it can become an administrator. Return or Space marks a group.");
+        compare(UserRules.groupWords(groups, "own"), "Return or Space marks a group.");
+        for (const [before, marks, changes] of [[["audio", "lp"], ["audio", "lp"], []], [["audio", "lp"], ["lp", "video"], ["video", "-audio"]],
+                [[], ["disk"], ["disk"]], [["a", "b"], [], ["-a", "-b"]]])
+            compare(UserRules.groupChanges(before, marks), changes);
+    }
+
     function test_names_of_computers_data() {
         return [
             { tag: "short", name: "a", valid: true }, { tag: "usual", name: "My-PC-2", valid: true },
