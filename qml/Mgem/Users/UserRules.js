@@ -114,6 +114,33 @@ function groupChanges(before, marks) {
     return marks.filter(name => !before.includes(name)).concat(before.filter(name => !marks.includes(name)).map(name => "-" + name));
 }
 
+// Why passwd did not take a new password.
+const refusals = {
+    used: "You have had it before.", same: "It is too much like the present one.", name: "It has your name in it.",
+    short: "It is too short.", word: "It is a common word, or close to one.", regular: "It is too simple or too regular.",
+    kinds: "It needs more kinds of signs, such as capitals or digits.", signs: "It is too long, or has signs that cannot be typed at a login."
+};
+
+/** Returns why a change of one's own password led to nothing, from what mgem-password \a said, or an empty text. */
+function passwordTrouble(said) {
+    const detail = said.detail === "" ? "" : " The system says: " + said.detail;
+    switch (said.trouble) {
+    case "present":
+        // passwd says the same of an account that has ended.
+        return "That password was not taken. Type the one that you have now.";
+    case "differ":
+        return "They were not the same. Type the new password again.";
+    case "refused":
+        return "That password is not taken. " + (said.reason === "short" && said.least > 0 ? `It needs ${said.least} letters or more.`
+            : refusals[said.reason] ?? "Choose another." + detail);
+    case "early":
+        return "Your password was changed too lately to be changed again now.";
+    case "unable":
+        return "Your password could not be changed." + detail;
+    }
+    return "";
+}
+
 /** Whether \a text can be a new password: 8 letters or more, and no longer than the system stores. */
 function fits(text) {
     return text.length >= 8 && !/[\x00-\x1f\x7f]/.test(text) && encodeURIComponent(text).replace(/%../g, "x").length <= 256;

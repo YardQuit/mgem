@@ -10,6 +10,7 @@
 #   system.sh leaving     the Users window, closed while it makes an account
 #   system.sh names       the Users window, changing full names
 #   system.sh groups      the Users window, the groups of an account
+#   system.sh password    the Users window, one's own password with the real passwd
 #   system.sh shell       the Users window, the shell of an account and locking it
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session",
 # which gives it "point", "click" and "type".
@@ -81,7 +82,7 @@ SH
 chmod +x "$state"/bin/*
 told registered > /dev/null; rm -f "$state/told"
 all() { paste -sd, "$state/told" 2> /dev/null; }
-program="$1"; case "$1" in leaving|names|shell|groups) program=users ;; zone) program=firewall ;; esac
+program="$1"; case "$1" in leaving|names|shell|groups|password) program=users ;; zone) program=firewall ;; esac
 PATH="$state/bin:$PATH" "mgem-$program" > "$state/window" 2>&1 &
 sleep 2.3; picture "$1"
 read -r x y height < <(hyprctl -j clients | jq -r '.[] | select(.class | startswith("mgem-")) | .at + [.size[1]] | join(" ")')
@@ -240,6 +241,35 @@ groups)
     type -k Return; sleep 0.4; for _ in {1..13}; do type -k Down -k space; done; picture groups-many
     at 450 $((height - 31)); sleep 0.6
     check "no more than twelve are changed at once" "$(all | wc -w)" 16 ;;
+password)
+    top=45
+    opens() { su dev -c 'echo opens' <<< "$1" 2> /dev/null; }
+    at_work() { cat /proc/[0-9]*/comm 2> /dev/null | grep -Ecx "passwd|mgem-password"; }
+    # Asks for one's own password to be changed, from its page.
+    change() { type -k Return; soon "$1" 2 at_work; sleep 0.5; }
+    row 0; type -k Return; for _ in {1..7}; do type -k Down; done; picture password-page
+    change "passwd is asked"
+    picture password-present; type "not it" -k Return; sleep 0.6; picture password-looking
+    sleep 3; picture password-wrong
+    check "a wrong present one is told" "$(red)" 1
+    type "open sesame" -k Return; sleep 1; picture password-new
+    type "open sesame" -k Return; sleep 3.5; picture password-same
+    check "why a new one is refused is told" "$(red) $(opens "open sesame")" "1 opens"
+    type "wholly fresh 47 lamps" -k Return; sleep 1; picture password-again
+    type "wholly fresh 47 lamp" -k Return; sleep 4; picture password-differ
+    check "so is that the two differ" "$(red)" 1
+    type "wholly fresh 47 lamps" -k Return; sleep 1; type -k Escape
+    soon "given up before the last step, nobody is left at it" 0 at_work
+    check "the password stays, and the page" "$(opens "open sesame") $(titles)" "opens Users"
+    change "it can be begun again"; type "open sesame" -k Return; sleep 1; type "wholly fresh 47 lamps" -k Return; sleep 1
+    type "wholly fresh 47 lamps" -k Return; sleep 1.5; picture password-changed
+    check "then it is changed" "$(opens "wholly fresh 47 lamps")$(opens "open sesame")" opens
+    check "no administrator was asked, and no log has it" "$(all)$(grep -c "open sesame\|wholly\|not it" "$state/window")" 0
+    # Closed in the middle.
+    change "once more"; type "wholly fresh 47 lamps" -k Return; sleep 1; type "other words 58 trees" -k Return; sleep 1
+    at 13 14
+    soon "closing the window ends it" 0 at_work
+    check "with the password as it was" "$(titles) $(opens "wholly fresh 47 lamps")" " opens" ;;
 shell)
     top=45
     down() { local all=(); for _ in $(seq "$1"); do all+=(-k Down); done; type "${all[@]}"; }

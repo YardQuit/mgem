@@ -234,6 +234,20 @@ TestCase {
             compare(UserRules.groupChanges(before, marks), changes);
     }
 
+    function test_why_a_password_is_not_changed() {
+        const words = (trouble, reason, least, detail) =>
+            UserRules.passwordTrouble({ asks: "", trouble: trouble, reason: reason ?? "", least: least ?? 0, detail: detail ?? "", changed: false });
+        compare(words(""), "");
+        compare(words("refused", "short", 12), "That password is not taken. It needs 12 letters or more.");
+        compare(words("refused", "short"), "That password is not taken. It is too short.");
+        compare(words("refused", "other", 0, "It smells"), "That password is not taken. Choose another. The system says: It smells");
+        // Every reason of mgem-password has words here.
+        for (const reason of ["used", "same", "name", "short", "word", "regular", "kinds", "signs"])
+            verify(!/Choose another/.test(words("refused", reason)), reason);
+        for (const trouble of ["present", "differ", "early", "unable"])
+            verify(words(trouble) !== "", trouble);
+    }
+
     function test_names_of_computers_data() {
         return [
             { tag: "short", name: "a", valid: true }, { tag: "usual", name: "My-PC-2", valid: true },

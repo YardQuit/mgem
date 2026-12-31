@@ -13,7 +13,7 @@ ListWindow {
     id: win
 
     /*! Whether something is being done. The program must not end before that is over. */
-    readonly property alias busy: accounts.busy
+    readonly property bool busy: accounts.busy || own.busy
     /*! Why something was not done, or empty. */
     readonly property alias trouble: accounts.trouble
 
@@ -30,9 +30,11 @@ ListWindow {
     readonly property var fact: facts.find(one => one.value === panel.chosen) ?? null
 
     // What is asked now. "rename" is for the full name of an account that is there, and "shell" for one of those in
-    // /etc/shells, from a list. "groups" is for the groups of one that is there too. A new account has the steps "real", "name", "password", "again", "admin"
-    // and "groups", and is made after the last one. A password is typed twice, since it cannot be seen.
+    // /etc/shells, from a list. "groups" is for the groups of one that is there too. A new account has the steps "real",
+    // "name", "password", "again", "admin" and "groups", and is made after the last one. A password is typed twice, since
+    // it cannot be seen. One's own is changed with "present" before those two, and then "own" follows what is typed.
     property string step: ""
+    readonly property bool mine: chosen !== null && chosen.name === accounts.own && !adding
     // What is known of the new account, or null when none is being made.
     property var person: null
     readonly property bool adding: person !== null
@@ -75,6 +77,7 @@ ListWindow {
         // What is under way goes on without the window.
         if (busy)
             return false;
+        own.stop();
         if (step !== "" && !adding)
             showPage(choosing ? step : panel.chosen);
         else if (adding || open)
@@ -90,6 +93,8 @@ ListWindow {
         if (step === "rename") {
             begin("");
             accounts.setReal(chosen, text.trim());
+        } else if (mine) {
+            own.answer(text);
         } else if (step === "password") {
             begin("again");
             first = text;
@@ -175,7 +180,10 @@ ListWindow {
         case "password":
             if (!open)
                 showPage("password");
-            begin("password");
+            if (mine)
+                own.begin();
+            else
+                begin("password");
             break;
         case "shell":
             begin("shell");
@@ -212,6 +220,7 @@ ListWindow {
         name: { asked: qsTr("Username"), words: qsTr("The username, to log in with.") },
         password: { asked: qsTr("New password"),
             words: qsTr("A new password for %1, of 8 letters or more.").arg(Listing.shown(person?.name ?? chosen?.name ?? "")) },
+        present: { asked: qsTr("Present password"), words: qsTr("The password that you have now, before you choose a new one.") },
         again: { asked: qsTr("Password once more"), words: qsTr("Type the same password once more.") },
         shell: { asked: "", words: accounts.active.includes(chosen?.id)
             ? qsTr("%1 is logged in. The shell in use goes on; the new one is for the next login.").arg(Listing.shown(chosen?.name ?? ""))
@@ -222,15 +231,18 @@ ListWindow {
 
     // The buttons while something is asked.
     readonly property var steps: {
-        const cancel = { id: "back", name: qsTr("Cancel") };
-        const next = off => ({ id: "next", name: qsTr("Next"), primary: true, off: off || accounts.busy });
+        // Once something is being done there is no way back.
+        const cancel = { id: "back", name: qsTr("Cancel"), off: busy };
+        const next = off => ({ id: "next", name: qsTr("Next"), primary: true, off: off || busy });
         switch (step) {
         case "real":
         case "name":
             return [cancel, next(wrong !== "")];
         case "rename":
             return [cancel, { id: "type", name: qsTr("Change"), primary: true,
-                off: wrong !== "" || panel.entry.trim() === chosen?.real || accounts.busy }];
+                off: wrong !== "" || panel.entry.trim() === chosen?.real || busy }];
+        case "present":
+            return [cancel, Object.assign(next(panel.entry === ""), { id: "type" })];
         case "password":
             return [cancel, Object.assign(next(!Rules.fits(panel.entry)), { id: "type" })];
         case "again":
@@ -242,15 +254,14 @@ ListWindow {
         case "groups":
             if (!adding)
                 return [cancel, { id: "mark", name: qsTr("Change"), primary: true }];
-            // Once it is being made there is no way back.
-            return [Object.assign({ off: accounts.busy }, cancel), { id: "add", name: qsTr("Make account"), primary: true, off: accounts.busy }];
+            return [cancel, { id: "add", name: qsTr("Make account"), primary: true, off: busy }];
         }
         return [];
     }
 
     // The buttons for what is lit.
     readonly property var deeds: {
-        const deed = (id, name, primary) => ({ id: id, name: name, primary: primary ?? false, off: accounts.busy });
+        const deed = (id, name, primary) => ({ id: id, name: name, primary: primary ?? false, off: busy });
         if (open) {
             const back = { id: "back", name: qsTr("Back"), primary: !fact?.action };
             return fact?.action ? [back, deed(fact.action.id, fact.action.name, true)] : [back];
@@ -283,6 +294,20 @@ ListWindow {
         onKnownChanged: {
             win.subject = list[0]?.path ?? "";
             win.showList();
+        }
+    }
+
+    OwnPassword {
+        id: own
+        onAsked: (what, trouble) => {
+            win.begin(what === "new" ? "password" : what);
+            accounts.trouble = trouble;
+        }
+        onEnded: trouble => {
+            win.showPage("password");
+            accounts.trouble = trouble;
+            if (trouble === "")
+                win.note = qsTr("Your password is changed.");
         }
     }
 
@@ -338,18 +363,19 @@ ListWindow {
         deeds: win.step !== "groups" && !win.open && win.administers ? [{ name: qsTr("New account..."), value: win.fresh, marked: false }] : []
         empty: win.step === "groups" ? qsTr("There are no other groups.") : accounts.trouble || qsTr("Reading...")
         wrong: (accounts.trouble || !win.note && panel.entry !== "" && win.wrong || "") !== ""
-        words: accounts.trouble || win.note || (panel.entry !== "" && win.wrong) || (win.questions[win.step]?.words
+        words: accounts.trouble || win.note || (own.busy ? qsTr("Looking at it...") : "") || (panel.entry !== "" && win.wrong) || (win.questions[win.step]?.words
             ?? (win.fact ? Listing.shown(win.fact.words)
                 : win.chosen?.real.trim() === "" ? qsTr("This account has no full name.") + " " + win.unnamed : ""))
         asked: win.questions[win.step]?.asked ?? ""
-        secret: win.step === "password" || win.step === "again"
+        secret: win.step === "present" || win.step === "password" || win.step === "again"
         actions: win.step !== "" ? win.steps : win.deeds
         onPicked: value => {
-            if (accounts.busy || win.step === "admin") {
+            if (win.busy || win.step === "admin") {
                 panel.light();
                 return;
             }
             if (!win.choosing) {
+                own.stop();
                 win.begin("");
                 win.person = null;
                 if (!win.open)
@@ -360,7 +386,7 @@ ListWindow {
             panel.chosen = value;
         }
         onEntered: value => {
-            if (accounts.busy)
+            if (win.busy)
                 return;
             if (win.step === "groups")
                 win.toggle(value);

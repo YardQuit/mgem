@@ -3,3 +3,4 @@ UserFacts 1.0 UserFacts.js
 UserRules 1.0 UserRules.js
 UsersWindow 1.0 UsersWindow.qml
 internal Accounts Accounts.qml
+internal OwnPassword OwnPassword.qml
