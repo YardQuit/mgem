@@ -61,6 +61,30 @@ print(*GdkPixbuf.Pixbuf.new_from_file(sys.argv[1]).get_pixels()[:3])' "$one")" "
         two="$(timeout 20 python3 -I "$script" "file://$work/$wrong.png" "$kept" 100 100 fit 2> /dev/null)"
         check "no picture comes of $wrong" "$? $two" "1 "
     done
+    # The picture of an account: a square of 192, with nothing else of the file.
+    face() { python3 -I "$script" --face "file://$work/$1" "$work/face.png" "${@:2}" 2> /dev/null; echo $?; }
+    colour() { python3 -I -c 'import sys, gi; gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+face = GdkPixbuf.Pixbuf.new_from_file(sys.argv[1])
+places = [y * face.get_rowstride() + x * face.get_n_channels() for x, y in ((1, 1), (190, 1), (1, 190), (190, 190))]
+print(*sorted({face.get_pixels()[at:at + 3].hex() for at in places}))' "$work/face.png"; }
+    python3 -I - "$work/told.png" <<'PY'
+import struct, sys, zlib
+part = lambda name, data: struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+rows = b"".join(b"\0" + b"\xff\0\0" * 900 + b"\0\0\xff" * 600 for _ in range(600))
+open(sys.argv[1], "wb").write(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", 1500, 600, 8, 2, 0, 0, 0))
+    + part(b"tEXt", b"Comment\0taken at home") + part(b"tEXt", b"MGEM drawing\0fox") + part(b"IDAT", zlib.compress(rows)) + part(b"IEND", b""))
+PY
+    check "a square is cut out" "$(face told.png 0.6 0 0.4) $(size "$work/face.png") $(colour)" "0 192 x 192 0000ff"
+    check "with nothing else of the file" "$(grep -ac "tEXt\|home\|fox" "$work/face.png")" 0
+    check "from the other end" "$(face told.png 0 0.2 0.2) $(colour)" "0 ff0000"
+    check "one beyond the edges is moved in" "$(face told.png 3 -2 0.3) $(colour)" "0 0000ff"
+    check "one that is too large is made to fit" "$(face told.png 0 0 1) $(size "$work/face.png") $(colour)" "0 192 x 192 ff0000"
+    check "a small one is made larger" "$(face small.png 0 0 0.1) $(size "$work/face.png") $(colour)" "0 192 x 192 c86432"
+    python3 -I "$script" --face - "$work/face.png" owl < "$work/a.svg"
+    check "a drawing says which it is" "$? $(size "$work/face.png") $(grep -ac "MGEM drawing.owl" "$work/face.png")" "0 192 x 192 1"
+    check "no picture is made of text, and the one before stays" "$(face text.png 0 0 1) $(grep -ac owl "$work/face.png")" "1 1"
+    check "none is left half done" "$(find "$work" -name '*.part' | wc -l)" 0
     check "nothing is left half done" "$(find "$kept" -name '*.part' | wc -l)" 0
     # A small memory that is the container's own, filled to the end. In one from "unshare" the sandbox does not start.
     local tiny=/dev/shm/tiny

@@ -16,6 +16,8 @@ import Mgem.Lock
 import Mgem.Region
 import Mgem.Settings
 import Mgem.Shell
+import Mgem.System
+import Mgem.Toolkit
 
 ShellRoot {
     id: root
@@ -138,6 +140,8 @@ ShellRoot {
                 name: person.name
                 // More than the password can be asked for, such as a code. The message says what.
                 asked: auth.asking ? qsTr("Answer") : qsTr("Password")
+                face: person.login === "" ? null : Faces.icon(root.plain ? null : pictures.faces[person.login], person.name)
+                most: parent.height - 24
                 layout: layouts.text
                 message: auth.message || finger.message
                 wrong: auth.message ? auth.failed : finger.wrong || finger.given
@@ -161,11 +165,22 @@ ShellRoot {
 
     Process {
         id: person
+        property string login
+        // The full name, or the login name of who has none.
         property string name
-        command: ["id", "-un"]
+        command: ["sh", "-c", 'getent passwd "$(id -u)"']
         running: true
-        stdout: StdioCollector { onStreamFinished: person.name = text.trim() }
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const parts = text.trim().split(":");
+                person.login = parts[0];
+                person.name = parts[4]?.split(",")[0].trim() || parts[0];
+            }
+        }
     }
+
+    // It comes when it comes: the screen is locked with the letters until then.
+    FaceReader { id: pictures; names: root.plain || person.login === "" ? [] : [person.login] }
 
     FileView {
         id: sign

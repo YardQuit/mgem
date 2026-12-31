@@ -16,12 +16,16 @@
 //	          answer, "session" when the desktop could not be started, or empty
 //	started   whether the session begins as soon as the login screen has ended
 //
+// Once, somewhat after the first of these, comes a line with "faces" alone: the pictures of those people who have one,
+// each with the "id", and the "drawing" and "picture" of package face.
+//
 // Each line of its input is an object with an "answer", which is the password, the "session", and either
 // "person" with an id or "login" with a login name that was typed. One with "stop" true gives up the check that is
 // under way. The program ends with its input, but not before greetd has answered what it was asked.
 //
 // Nobody is to find out here which accounts there are. Login names are never printed, not even to the window, and
-// every login that is refused is told in the same way and after the same time, whatever the reason was.
+// every login that is refused is told in the same way and after the same time, whatever the reason was. Pictures are read
+// only of those who can be chosen, before anything is typed, and never for a login name.
 //
 // What is typed is only ever in the rooms of internal/typed, from the input to greetd.
 package main
@@ -39,6 +43,7 @@ import (
 	"syscall"
 	"time"
 
+	"mgem/helpers/internal/face"
 	"mgem/helpers/internal/lines"
 	"mgem/helpers/internal/typed"
 	"mgem/helpers/internal/whole"
@@ -99,9 +104,7 @@ func run(in io.Reader, out io.Writer, folder string) error {
 	d := desk{people: people, sessions: sessions(sessionFolders), kept: filepath.Join(folder, "last.json"),
 		greetd: greetd{path: os.Getenv("GREETD_SOCK"), message: message, step: refusalStep},
 		answer: answer, patience: checkTime, out: json.NewEncoder(lines.Unblocked(out))}
-	d.begin()
-	typed.Listen(in, line, d.told)
-	d.end()
+	d.serve(in, line, face.Of)
 	return nil
 }
 
@@ -129,6 +132,11 @@ type desk struct {
 type choice struct {
 	ID   any    `json:"id"`
 	Name string `json:"name"`
+}
+
+type shownFace struct {
+	ID int `json:"id"`
+	face.Face
 }
 
 type state struct {
@@ -174,6 +182,34 @@ func (d *desk) begin() {
 	}
 	d.state.Session = firstSession(d.sessions, before.Session)
 	d.show()
+}
+
+// serve does what the window says, in lines that fit the room, until it is gone. "of" reads a picture by a login name.
+func (d *desk) serve(in io.Reader, room []byte, of func(login string) (face.Face, error)) {
+	d.begin()
+	// A slow disk does not keep the login screen waiting.
+	go d.showFaces(of)
+	typed.Listen(in, room, d.told)
+	d.end()
+}
+
+// showFaces sends the pictures of the people who can be chosen, which "of" reads by their login names.
+func (d *desk) showFaces(of func(login string) (face.Face, error)) {
+	found := []shownFace{}
+	for at, one := range d.people {
+		its, err := of(one.name)
+		if err == nil {
+			found = append(found, shownFace{at + 1, its})
+		} else if !errors.Is(err, os.ErrNotExist) {
+			// The error has the login name in it.
+			fmt.Fprintf(os.Stderr, "The picture of the account with the number %d cannot be shown\n", one.uid)
+		}
+	}
+	d.turn.Lock()
+	defer d.turn.Unlock()
+	if !d.gone {
+		d.out.Encode(map[string]any{"faces": found})
+	}
 }
 
 func (d *desk) show() {

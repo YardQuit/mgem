@@ -31,7 +31,7 @@ pictures and recordings of the screen, mgem-background-portal lets programs go o
 mgem-autostart says which programs start at login and switches them off and on,
 mgem-polkit-agent asks for a password or a finger when polkit wants one, mgem-greeter-login
 logs a person in for the login screen, mgem-password changes one's own password by the
-system's passwd, mgem-reset puts back the
+system's passwd, mgem-faces checks the pictures of accounts, mgem-reset puts back the
 usual settings of MGEM, also without a session, and mgem-prompt draws the prompt of Bash, which
 every interactive shell then has unless it sets one of its own.
 
@@ -70,6 +70,7 @@ install -Dpm 0644 helpers/cmd/mgem-prompt/mgem-prompt.sh %{buildroot}%{_sysconfd
 %{_libexecdir}/mgem-background-portal
 %{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.mgem.background.service
 %{_datadir}/xdg-desktop-portal/portals/mgem-background.portal
+%{_libexecdir}/mgem-faces
 %{_libexecdir}/mgem-keep-notices
 %{_libexecdir}/mgem-keep-picture
 %{_libexecdir}/mgem-pair

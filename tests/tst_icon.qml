@@ -116,6 +116,38 @@ TestCase {
         verify(!drawn("#35a152").includes('stroke="#ffffff"'));
     }
 
+    function test_letters_data() {
+        return [["Anna Lind", "AL"], ["anna", "A"], ["Anna  Maria von Lind ", "AL"], ["", "?"], [" ", "?"], ["<b>Erik</b> &amp;", "BA"], ["@ink \"x\"", "IX"],
+            ["(sam) 'berg'", "SB"], ["Ки́м Берг", "КБ"], ["\u0301a", "A"], ["山田 太郎", "山"], ["\u202eevil", "E"], ["😀 Bo", "😀"], ["--", "?"], ["7 of nine", "7N"]]
+            .map(([name, letters]) => ({ tag: name, name: name, letters: letters }));
+    }
+
+    function test_letters(row) {
+        compare(Faces.letters(row.name), row.letters);
+        verify(!/[<>&"'@]/.test(Faces.letters(row.name)));
+    }
+
+    function test_faces() {
+        compare(Faces.names().length, 12);
+        const markup = Faces.names().map(name => Drawings.svg("face-" + name, 48, 1, "", { ink: "#000001", paper: "#000002", accent: "#000003",
+            onaccent: "#000004", font: "Mono" }));
+        compare(new Set(markup).size, 12);
+        verify(markup.every(one => /#000003/.test(one) && /#000004/.test(one) && !/undefined|@/.test(one)));
+        compare(Faces.icon(null, "Bo Berg"), { icon: "face:BB", picture: "" });
+        compare(Faces.icon({ drawing: "fox", picture: "data:x" }, "Bo"), { icon: "face-fox", picture: "" });
+        compare(Faces.icon({ drawing: "dragon", picture: "data:x" }, "Bo"), { icon: "face:B", picture: "data:x" }, "a drawing of a later MGEM");
+    }
+
+    // A tile fills its square, in the colours of the theme.
+    function test_a_face_is_drawn() {
+        for (const size of [24, 32, 48, 96]) {
+            const picture = grabImage(shown({ name: "face-fox", size: size, ink: "#ff0000", accent: "#00ff00" }));
+            const middle = size / 2;
+            compare([picture.red(0, middle), picture.red(size - 1, middle), picture.red(middle, 0), picture.red(middle, size - 1)], [255, 255, 255, 255], size);
+            compare(picture.green(3 * size / 24, middle), 255, size);
+        }
+    }
+
     function test_every_program_has_the_accent() {
         // MGEM itself is named by its stone, in ink alone.
         for (const [command, program] of Object.entries(Catalogue.programs).filter(([command]) => command !== ""))
@@ -129,6 +161,17 @@ TestCase {
         icon.picture = Qt.resolvedUrl("icon.svg").toString();
         compare(icon.source.toString(), icon.picture);
         tryCompare(icon, "status", Image.Ready);
+    }
+
+    // One's own picture comes after the letters were shown.
+    function test_a_picture_that_comes_later() {
+        const icon = shown({ name: "face:A", accent: "#00ff00" });
+        compare(grabImage(icon).green(6, 24), 255);
+        icon.picture = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9">'
+            + '<rect width="9" height="9" fill="#ff00ff"/></svg>');
+        tryVerify(() => grabImage(icon).green(6, 24) === 0);
+        icon.picture = "";
+        tryVerify(() => grabImage(icon).green(6, 24) === 255);
     }
 
     function test_marks_stand_out_from_a_light_accent_in_the_dark() {

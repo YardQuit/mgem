@@ -3,6 +3,7 @@
 #
 # Checks the lock screen in a real MGEM session, with the container's own account and PAM:
 #   lock.sh password   what unlocks and what does not
+#   lock.sh face       the picture of the account, and a strange file in its place
 #   lock.sh crash      what happens when the lock screen goes away
 #   lock.sh hangs      a lock screen that is in the way of the next
 #   lock.sh refused    odd passwords, and a crash in the middle of a check
@@ -44,6 +45,7 @@ number() { cat "$XDG_RUNTIME_DIR/mgem-lock.guard"; }
 mentioned() { tr '\0' '\n' < "/proc/$(number)/environ" | grep '^MGEM_LOCK' | xargs; }
 keyboards() { hyprctl -j devices | jq '.keyboards | length'; }
 
+[ "$1" != face ] || . "$(dirname "${BASH_SOURCE[0]}")/own_face.sh"
 hyprctl eval "hl.dispatch(hl.dsp.exec_cmd('kitty --override allow_remote_control=no sh -c \"cat > /tmp/typed\"'))" > /dev/null
 sleep 1
 check "at first it is open" "$(is_locked)" false
@@ -52,6 +54,16 @@ check "the wait ends when it is locked" "$? $(is_locked) $([ -e "$locked" ] && e
 sleep 0.5
 
 case "$1" in
+face)
+    look() { sleep 1; grim "/mgem/.project/tools/check/tmp-lock-$1.png"; own_face "/mgem/.project/tools/check/tmp-lock-$1.png"; }
+    check "the picture is there" "$(look face)" yes
+    answer "open sesame" 1.5
+    check "it is unlocked" "$(is_locked)" false
+    keep-face /usr/bin/bash dev
+    mgem-lock wait
+    check "a strange file is left out" "$(is_locked) $(look letters)" "true no"
+    answer "open sesame" 1.5
+    check "and keeps nobody out" "$(is_locked)" false ;;
 password)
     grim /mgem/.project/tools/check/tmp-lock.png 2> /dev/null
     mgem-lock

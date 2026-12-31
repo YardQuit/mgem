@@ -12,6 +12,7 @@
 // database where these have one.
 .pragma library
 .import "Contrast.js" as Contrast
+.import "Faces.js" as Faces
 
 const folder = '<path d="M2.5 18V6.5q0-1.5 1.5-1.5h4.6l2.2 2.3H20q1.5 0 1.5 1.5V18q0 1.5-1.5 1.5H4q-1.5 0-1.5-1.5z" fill="@accent"/>';
 const panel = '<path d="M4 4.5h16q1.5 0 1.5 1.5v12q0 1.5-1.5 1.5H4q-1.5 0-1.5-1.5V6q0-1.5 1.5-1.5z"/>';
@@ -211,7 +212,8 @@ function has(name) {
 
 /**
  * Returns an icon as an SVG document of `pixels` by `pixels`, or the "unknown"
- * icon for a name that has none. `colours` has ink, paper, accent and onaccent.
+ * icon for a name that has none. `colours` has ink, paper, accent and onaccent,
+ * and for the picture of an account the font of its letters.
  * The outline is a whole number of pixels wide and lies on whole pixels when
  * `pixels` is a multiple of 48, and in a drawing that is a function at every size.
  */
@@ -219,7 +221,8 @@ function svg(name, pixels, sheets, emblem, colours) {
     const drawn = aliases.get(name) ?? name;
     const unit = pixels / 24, line = Math.max(1, Math.round(0.75 * unit));
     const shift = line % 2 / 2 / unit;
-    let shape = drawings.get(drawn) ?? sheet(papers.get(drawn) ?? papers.get("unknown"), sheets);
+    let shape = name.startsWith("face") ? (pixels, line) => Faces.tile(name, pixels, line)
+        : drawings.get(drawn) ?? sheet(papers.get(drawn) ?? papers.get("unknown"), sheets);
     if (typeof shape === "function")
         shape = `<g transform="translate(${-shift} ${-shift}) scale(${1 / unit})" stroke-width="${line}">${shape(pixels, line)}</g>`;
     const inside = shape + (emblems.get(emblem) ?? "");

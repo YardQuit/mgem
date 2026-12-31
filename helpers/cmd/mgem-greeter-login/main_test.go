@@ -18,6 +18,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"mgem/helpers/internal/face"
 )
 
 const step = 200 * time.Millisecond
@@ -475,6 +477,57 @@ func TestOddLastChoice(t *testing.T) {
 		}
 		os.Remove(d.kept)
 	}
+}
+
+// Pictures come by themselves after the first state, of those who can be chosen and of nobody else.
+func TestFaces(t *testing.T) {
+	var out strings.Builder
+	d := &desk{people: []account{{1000, "anna", "Anna Lindqvist", ""}, {1001, "bo", "Bo Berg", ""}, {1002, "erik", "Erik Lindqvist", ""}},
+		out: json.NewEncoder(&out)}
+	var asked []string
+	of := func(login string) (face.Face, error) {
+		asked = append(asked, login)
+		switch login {
+		case "anna":
+			return face.Face{}, os.ErrNotExist
+		case "bo":
+			return face.Face{}, errors.New("strange")
+		}
+		return face.Face{Drawing: "fox", Picture: "data:"}, nil
+	}
+	d.showFaces(of)
+	if out.String() != `{"faces":[{"id":3,"drawing":"fox","picture":"data:"}]}`+"\n" || !slices.Equal(asked, []string{"anna", "bo", "erik"}) {
+		t.Errorf("%s of %v", out.String(), asked)
+	}
+	out.Reset()
+	d.gone = true
+	d.showFaces(of)
+	if out.Len() > 0 {
+		t.Error("a window that is gone is told")
+	}
+}
+
+// What is typed is taken while a picture is still being read.
+func TestSlowFaces(t *testing.T) {
+	d, _, s := testDesk(t, success, asks, success, success)
+	in, window := io.Pipe()
+	slow, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		d.serve(in, make([]byte, maxLine), func(string) (face.Face, error) {
+			<-slow
+			return face.Face{}, os.ErrNotExist
+		})
+		close(done)
+	}()
+	go window.Write([]byte(`{"login":"anna","session":"mgem","answer":"x"}` + "\n"))
+	select {
+	case <-s.asked:
+	case <-time.After(5 * time.Second):
+		t.Error("nothing is taken before the pictures are there")
+	}
+	close(slow)
+	window.Close()
+	<-done
 }
 
 // Nothing that is printed has a login name, also not one that was typed.

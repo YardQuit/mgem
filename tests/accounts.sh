@@ -86,7 +86,22 @@ for wrong in "root 0" "nobody 65534" "none 1001" "cy $anna" "cy 0$cy" "cy" "cy $
 done
 check "and nobody is gone" "$(id -un root nobody cy 2>&1 | paste -sd,)" root,nobody,cy
 
-touch /home/cy/kept
+# The picture that somebody gives AccountsService, as the login screen has it.
+faces() { /mgem/dist/helpers/mgem-faces "$@" 2> /dev/null | jq -c 'map_values([.drawing, (.picture | startswith("data:image/png;base64,"))])'; }
+icon() { setpriv --reuid "$cy" --regid "$cy" --clear-groups busctl call org.freedesktop.Accounts "/org/freedesktop/Accounts/User$cy" \
+    org.freedesktop.Accounts.User SetIconFile s "$1" > /dev/null 2>&1 || echo refused; }
+echo '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><circle cx="5" cy="5" r="4"/></svg>' > /home/cy/owl.svg
+python3 -I "$(dirname "$0")/../qml/Mgem/Pictures/read.py" --face - /tmp/owl.png owl < /home/cy/owl.svg
+check "a picture is made" "$? $(file -b /tmp/owl.png | grep -o '192 x 192')" "0 192 x 192"
+chmod 644 /tmp/owl.png /home/cy/owl.svg
+check "without one nothing is told" "$(faces cy anna none)" "{}"
+check "a picture is there for everybody" "$(icon /tmp/owl.png)$(setpriv --reuid 65534 --clear-groups bash -c "$(declare -f faces); faces cy anna")" \
+    '{"cy":["owl",true]}'
+check "AccountsService takes any file, and it is left out" "$(icon /home/cy/owl.svg)$(faces cy)" "{}"
+icon /tmp/owl.png
+check "one is taken away" "$(icon "")$(faces cy)" "{}"
+
+rm /home/cy/owl.svg; touch /home/cy/kept
 install -m 644 "$0" /var/lib/AccountsService/icons/cy
 check "an account is removed" "$(by "$anna" user-remove cy "$cy") $(id cy 2>&1)" "done id: 'cy': no such user"
 check "with its picture, and without its files" "$(ls /var/lib/AccountsService/icons) $(ls /home/cy)" " kept"

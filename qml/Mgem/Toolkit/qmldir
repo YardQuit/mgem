@@ -3,6 +3,7 @@ singleton Theme 1.0 Theme.qml
 Button 1.0 Button.qml
 ColourPicker 1.0 ColourPicker.qml
 Drawings 1.0 Drawings.js
+Faces 1.0 Faces.js
 FactRows 1.0 FactRows.qml
 Places 1.0 Places.js
 FindBar 1.0 FindBar.qml

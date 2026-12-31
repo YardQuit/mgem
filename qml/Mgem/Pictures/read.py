@@ -10,6 +10,15 @@ The name ends with the size the picture has itself, as in "...-6000x4000.png". A
 was read before at that size, and has not changed since, is there at once. FOLDER is for this
 alone: old files in it are taken away.
 
+With --face it makes a new PNG of 192 x 192, for the picture of an account, from a square of a
+picture. X, Y and SIDE are parts of its width, and nothing else that is in the file goes along:
+
+    read.py --face URI FILE X Y SIDE
+
+For one of MGEM's own drawings, whose SVG comes as standard input, FILE also says which it is:
+
+    read.py --face - FILE NAME
+
 It ends with 1 when the file cannot be read, 3 when glycin is missing, 4 when the picture is
 too large and 5 when there is no room left in FOLDER. There is no reading without the sandbox."""
 import contextlib
@@ -46,6 +55,9 @@ ALWAYS_KEPT = 2
 # The names of the files in FOLDER, and how a PNG begins and ends.
 KEPT = re.compile(r"[0-9a-f]{64}-\d+x\d+\.png")
 BEGINS, ENDS = b"\x89PNG\r\n\x1a\n", b"\0\0\0\0IEND\xaeB`\x82"
+# The side of the picture of an account, and the text in it that names one of MGEM's drawings.
+FACE = 192
+FACE_MARK = b"MGEM drawing\0"
 DRAWINGS = ("image/svg+xml", "image/svg+xml-compressed")
 
 
@@ -59,8 +71,9 @@ def scaled(size, scale):
     return tuple(max(1, int(side * scale + 0.5)) for side in size)
 
 
-def write_png(file, pixels, packing=0):
-    """Writes the pixels. Without packing them, as large ones are, since that would take longer than all the rest."""
+def write_png(file, pixels, packing=0, text=b""):
+    """Writes the pixels, and a text with its name before it. Without packing them, as large ones are, since that would
+    take longer than all the rest."""
     def part(name, data):
         file.write(struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(data, zlib.crc32(name))))
 
@@ -69,6 +82,8 @@ def write_png(file, pixels, packing=0):
     data = memoryview(pixels.read_pixel_bytes().get_data())
     file.write(BEGINS)
     part(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6 if pixels.get_has_alpha() else 2, 0, 0, 0))
+    if text:
+        part(b"tEXt", text)
     packer = zlib.compressobj(packing)
     for top in range(0, height, 256):
         rows = b"".join(b"\0" + data[y * stride:y * stride + length] for y in range(top, min(top + 256, height)))
@@ -208,6 +223,32 @@ def main(uri, folder, width, height, way):
     print(path)
 
 
+def face(uri, path, *how):
+    """Makes the picture of an account, from a square of a picture or from the SVG of a drawing with this name."""
+    signal.alarm(PATIENCE)
+    resource.setrlimit(resource.RLIMIT_AS, (MOST_MEMORY, MOST_MEMORY))
+    if uri == "-":
+        loader, (x, y, side), text = Gly.Loader.new_for_bytes(GLib.Bytes.new(sys.stdin.buffer.read())), (0, 0, 1), \
+            FACE_MARK + how[0].encode()
+    else:
+        loader, (x, y, side), text = Gly.Loader.new(Gio.File.new_for_uri(uri)), map(float, how), b""
+    # Made as small as leaves the square with enough points, which takes the width alone.
+    pixels, _ = read(loader, (FACE / side, 1), True)
+    width, height = pixels.get_width(), pixels.get_height()
+    side = max(1, min(round(side * width), width, height))
+    x, y = (max(0, min(round(at * width), most - side)) for at, most in ((x, width), (y, height)))
+    square = pixels.new_subpixbuf(x, y, side, side).scale_simple(FACE, FACE, GdkPixbuf.InterpType.BILINEAR)
+    part = f"{path}.{os.getpid()}.part"
+    try:
+        with open(part, "xb") as file:
+            write_png(file, square, 9, text)
+        os.replace(part, path)
+    except BaseException:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(part)
+        raise
+
+
 def forget(folder, path, *names):
     """Takes away the small pictures of the file at a path, MGEM's and those that other programs share.
 
@@ -231,6 +272,8 @@ if __name__ == "__main__":
     try:
         if sys.argv[1] == "--forget":
             forget(*sys.argv[2:])
+        elif sys.argv[1] == "--face":
+            face(*sys.argv[2:])
         else:
             main(*sys.argv[1:])
     except (GLib.GError, OSError) as error:

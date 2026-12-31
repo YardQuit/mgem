@@ -12,11 +12,13 @@ ListView {
     /*!
         The choices, each with its \c name and \c value. One with a \c family shows a few
         letters of that font, one with a \c detail that text at the right, and one with an
-        \c icon and perhaps a \c picture has that before it, as Icon takes them, or only the room for it when it is empty. A mark stands
-        before the one in use, or before those that are \c marked where items say so. The names of those
-        that are \c bold are in bold letters.
+        \c icon and perhaps a \c picture has that before it, as Icon takes them, or only the room for it when it is
+        empty. A mark stands before the one in use, or before those that are \c marked where items say so. The names of
+        those that are \c bold are in bold letters.
     */
     property var items: []
+    /*! The side of the icons. */
+    property real iconSize: 24
     /*! The value in use. */
     property string current
     /*! What the items were searched for with, if they were. */
@@ -29,7 +31,7 @@ ListView {
     property int parting: 0
     property PixelGrid pixels: PixelGrid {}
     /*! The height of one row, for a list that is to show whole ones. */
-    readonly property real rowHeight: pixels.snap(Theme.fontSize + 16)
+    readonly property real rowHeight: pixels.snap(Math.max(Theme.fontSize + 16, iconSize + 6))
 
     /*! Another \a value was asked for. */
     signal chosen(value: string)
@@ -169,7 +171,7 @@ ListView {
             x: 14
             y: list.pixels.snap((row.height - height) / 2)
             sourceComponent: Icon {
-                size: 24
+                size: list.iconSize
                 name: row.item.icon
                 picture: row.item.picture ?? ""
                 ratio: list.pixels.ratio
@@ -180,7 +182,7 @@ ListView {
         }
 
         Label {
-            x: row.item.icon === undefined ? 18 : 32
+            x: row.item.icon === undefined ? 18 : 8 + list.iconSize
             y: list.pixels.snap((row.height - height) / 2)
             width: (sample.visible ? sample.x : side.visible ? side.x : row.width) - x - 10
             // The one in use is marked as in a menu.

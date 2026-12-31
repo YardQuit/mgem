@@ -57,6 +57,37 @@ Item {
                 spy.clear();
         }
 
+        // One's own picture, a drawing, and nothing for whoever typed a login name.
+        function test_faces() {
+            const face = () => findChild(login, "face");
+            login.faces = [{ id: 1, drawing: "fox", picture: "data:x" }, { id: 3, drawing: "", picture: Qt.resolvedUrl("icon.svg").toString() }];
+            compare([face().visible, face().name, face().shown], [true, "face:B", ""], "the first letters until there is another");
+            login.person = 1;
+            compare([face().name, face().shown], ["face-fox", ""]);
+            login.person = 3;
+            compare([face().name, face().shown], ["face:ÅB", login.faces[1].picture]);
+            login.person = 0;
+            verify(!face().visible);
+            login.step = "person";
+            const rows = findChild(login, "people");
+            tryCompare(rows, "count", 4);
+            compare(rows.items.map(one => one.icon), ["face-fox", "face:B", "face:ÅB", ""]);
+            verify(!face().visible);
+            login.faces = [];
+        }
+
+        // A picture never takes the room of the box.
+        function test_no_room_for_a_face() {
+            const dialog = findChild(login, "dialog");
+            const high = dialog.height;
+            scene.height = high + 24;
+            verify(findChild(login, "face").visible, "it just fits");
+            scene.height = high + 22;
+            verify(!findChild(login, "face").visible);
+            tryVerify(() => dialog.height < high - 90);
+            scene.height = 600;
+        }
+
         function test_password() {
             compare(findChild(login, "name").text, "<b>Erik</b>");
             compare(findChild(login, "name").textFormat, Text.PlainText);

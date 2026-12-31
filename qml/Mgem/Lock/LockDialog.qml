@@ -14,6 +14,10 @@ Item {
     property string date
     /*! Who is logged in. */
     property string name
+    /*! The picture of that person, as Faces.icon returns it, or null for none. */
+    property var face: null
+    /*! The height there is for the window. The picture is left out where it would not fit. */
+    property real most: Infinity
     /*! Whether another one can be asked for. */
     property bool others: false
     /*! What is typed in the box, which stands above it. */
@@ -36,9 +40,11 @@ Item {
     property Component foot: null
     /*! How high \l instead can be in a window of this \a height. */
     function room(height: real): real {
-        const below = foot ? foundation.height + 3 * column.spacing : column.spacing;
         return height - bare - time.height - day.height - below;
     }
+    readonly property real below: foot ? foundation.height + 3 * column.spacing : column.spacing
+    readonly property bool pictured: !instead && face !== null
+        && room(most) >= 96 + who.height + boxes.height + said.height + 4 * column.spacing
     // What the frame takes and what is left free above and below.
     readonly property real bare: Theme.fontSize + 14 + 44
     /*! The pixels of the screen it is on. */
@@ -122,7 +128,17 @@ Item {
                 visible: active
                 sourceComponent: dialog.instead
             }
+            Icon {
+                objectName: "face"
+                visible: dialog.pictured
+                x: frame.pixels.snap((parent.width - width) / 2)
+                size: 96
+                name: dialog.face?.icon ?? ""
+                picture: dialog.face?.picture ?? ""
+                ratio: dialog.ratio
+            }
             Row {
+                id: who
                 visible: !dialog.instead
                 topPadding: 8
                 spacing: 8
@@ -147,6 +163,7 @@ Item {
                 }
             }
             Column {
+                id: boxes
                 visible: !dialog.instead
                 width: parent.width
                 spacing: 6
@@ -212,6 +229,7 @@ Item {
             }
             // Its place is kept, so that nothing moves when there is something to say.
             Label {
+                id: said
                 objectName: "message"
                 visible: !dialog.instead
                 width: parent.width

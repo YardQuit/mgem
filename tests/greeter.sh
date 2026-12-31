@@ -6,6 +6,7 @@
 #   greeter.sh cancel   a check that is given up, and one whose window is gone, are left to end
 #   greeter.sh slow     a check is given up by itself after thirty seconds
 #   greeter.sh stop     the login screen is ended in the middle of a check
+#   greeter.sh faces    the picture of whoever can be chosen, and a strange file in its place
 #   greeter.sh window   a window that crashes, and what is left after a login
 # Runs inside a session, started by "dev session" with LIMIT=110.
 set -uo pipefail
@@ -79,8 +80,12 @@ asked() { grep -v -x answered "$work/asked" | paste -sd ,; }
 has() { grep -q -x -- "$1" "$work/asked"; }
 picture() { WAYLAND_DISPLAY="$display" grim "/mgem/.project/tools/check/tmp-greeter-$1.png" 2> /dev/null; }
 
+if [ "$1" = faces ]; then
+    chfn -f "Anna Lind" <<< "open sesame" > /dev/null
+    . "$(dirname "${BASH_SOURCE[0]}")/own_face.sh"
+fi
 begin
-# Nobody in the container has a full name, so the box for a login name is there at once.
+# Nobody else in the container has a full name, so the box for a login name is there at once.
 case "$1" in
 names)
     type_in "erik" -k Return
@@ -94,6 +99,21 @@ names)
     type_in "right" -k Return
     wait_for 40 has session
     check "Escape asks for another login name" "$(asked | cut -d , -f 5-)" "name anna,password right,session" ;;
+faces)
+    picture face
+    # The screen is too low for it here. tests/tst_login.qml has a higher one.
+    check "with the box for the password there is no room for the picture" "$(own_face /mgem/.project/tools/check/tmp-greeter-face.png)" no
+    type_in -k Escape; sleep 0.5; picture face-list
+    check "it is in the list" "$(own_face /mgem/.project/tools/check/tmp-greeter-face-list.png)" small
+    type_in -k Down -k Return; sleep 0.5; type_in "dev" -k Return; sleep 0.5; picture face-typed
+    check "a login name that was typed has none, though it is the same account" "$(own_face /mgem/.project/tools/check/tmp-greeter-face-typed.png)" no
+    # What anyone can have put there: the login screen comes all the same.
+    keep-face /usr/bin/bash dev
+    kill -KILL $(window); sleep 1; wait_for 60 is_there; sleep 2; picture face-strange
+    check "a strange file is left out" "$(own_face /mgem/.project/tools/check/tmp-greeter-face-strange.png)" no
+    type_in "right" -k Return
+    wait_for 40 has session
+    check "and nobody is kept out by it" "$(tail -n 1 "$work/asked")" session ;;
 cancel)
     echo 13 > "$work/slow"
     type_in "erik" -k Return

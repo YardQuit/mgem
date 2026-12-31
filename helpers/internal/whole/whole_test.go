@@ -32,6 +32,17 @@ func TestRead(t *testing.T) {
 	}
 }
 
+func TestReadOf(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "file")
+	os.WriteFile(path, []byte("inside"), 0o644)
+	if data, err := ReadOf(uint32(os.Getuid()), path, 6); err != nil || string(data) != "inside" {
+		t.Errorf("%q, %v", data, err)
+	}
+	if data, err := ReadOf(uint32(os.Getuid())+1, path, 6); err == nil || data != nil {
+		t.Errorf("%q of somebody else", data)
+	}
+}
+
 func TestWrite(t *testing.T) {
 	folder := t.TempDir()
 	target, path := filepath.Join(folder, "target"), filepath.Join(folder, "file")

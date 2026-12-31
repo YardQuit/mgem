@@ -11,3 +11,4 @@ ServiceRules 1.0 ServiceRules.js
 Release 1.0 Release.qml
 ReleaseRules 1.0 ReleaseRules.js
 SystemFacts 1.0 SystemFacts.qml
+FaceReader 1.0 FaceReader.qml

@@ -17,6 +17,8 @@ Item {
     property string step: "person"
     /*! Who can be chosen, each with an \c id and a \c name, which is the full one. */
     property var people: []
+    /*! The pictures of some of them, each with an \c id and as Faces.icon takes them. */
+    property var faces: []
     /*! The id of who is chosen, or 0. */
     property int person: 0
     /*! The desktops, each with an \c id and a \c name, and the id of the one that is chosen. */
@@ -76,6 +78,10 @@ Item {
         return name.toLowerCase().replace(/[\s.…()0-9]/g, "");
     }
 
+    function pictureOf(one: var): var {
+        return Faces.icon(faces.find(face => face.id === one.id), one.name);
+    }
+
     function takeFocus() {
         if (open)
             menu.forceActiveFocus();
@@ -118,7 +124,11 @@ Item {
         time: login.time
         date: login.date
         layout: login.layout
-        name: login.people.find(one => one.id === login.person)?.name ?? login.somebody
+        readonly property var chosen: login.people.find(one => one.id === login.person) ?? null
+        name: chosen?.name ?? login.somebody
+        // Of a login name that was typed nothing is told, not even that there is such an account.
+        face: chosen ? login.pictureOf(chosen) : null
+        most: login.height - 24
         others: login.ready && (login.listed.length > 0 || login.step === "password" && login.person === 0)
         message: login.message || (login.step === "login" ? qsTr("The password comes next.") : "")
         wrong: login.wrong
@@ -166,8 +176,9 @@ Item {
                 focus: true
                 pixels: dialog.pixels
                 parting: login.listed.length
-                items: login.listed.map(one => ({ name: one.name, value: String(one.id) }))
-                    .concat({ name: login.somebody + "...", value: "0" })
+                iconSize: 32
+                items: login.listed.map(one => Object.assign({ name: one.name, value: String(one.id) }, login.pictureOf(one)))
+                    .concat({ name: login.somebody + "...", value: "0", icon: "" })
                 enabled: login.ready
                 onChosen: value => login.personPicked(Number(value))
                 Component.onCompleted: {

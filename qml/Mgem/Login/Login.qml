@@ -28,6 +28,8 @@ Scope {
     readonly property string trouble: said.trouble
     /*! Whether the session begins as soon as this program ends. */
     readonly property bool started: said.started
+    /*! The pictures of those people who have one, each with an \c id and as Faces.icon takes them. They come later. */
+    property var faces: []
     /*! Whether it is known who can be chosen. */
     property bool known: false
 
@@ -63,7 +65,13 @@ Scope {
         stdinEnabled: true
         stdout: SplitParser {
             onRead: line => {
-                login.said = JSON.parse(line);
+                const said = JSON.parse(line);
+                // These come in a line of their own.
+                if (said.faces) {
+                    login.faces = said.faces;
+                    return;
+                }
+                login.said = said;
                 if (!login.known) {
                     login.known = true;
                     login.ready();

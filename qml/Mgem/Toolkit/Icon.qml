@@ -4,7 +4,8 @@ import "Drawings.js" as Drawings
 
 /*!
     An icon in the theme's colours, drawn for the size and scale it is shown at.
-    A name without a drawing shows the icon for an unknown file.
+    A name without a drawing shows the icon for an unknown file. Names from Faces.js are for the picture of an account,
+    with a line round one of one's own.
 */
 Image {
     id: icon
@@ -41,7 +42,7 @@ Image {
     // One from elsewhere may take its time.
     asynchronous: shown !== ""
     // In other colours a drawing is read anew, which takes some frames. The one before stays until then.
-    retainWhileLoading: shown === ""
+    retainWhileLoading: true
 
     // The colours change one after another, and a window can have a hundred icons: each is drawn once for all of them.
     readonly property var wanted: [name, size * ratio, sheets, emblem, ink, paper, accent, Theme.accentInk,
@@ -53,13 +54,17 @@ Image {
         // Now and not later, or a text beside it would be a frame ahead.
         if (!shown && Qt.colorEqual(ink, ready.ink) && Qt.colorEqual(paper, ready.paper))
             source = drawing(ink, paper);
-        Qt.callLater(draw);
+        later.start();
     }
+    // Unlike Qt.callLater it ends with an icon that is gone by then, as one in a list can be.
+    Timer { id: later; interval: 0; onTriggered: icon.draw() }
     onShownChanged: if (drawn) draw()
     Component.onCompleted: draw()
 
     function draw() {
         drawn = true;
+        // Set here, as a picture that is read before this has changed never takes the place of the drawing.
+        retainWhileLoading = shown === "";
         source = shown || drawing(ink, paper);
         ready.ink = marked?.ink ?? "transparent";
         ready.paper = marked?.paper ?? "transparent";
@@ -68,7 +73,7 @@ Image {
 
     function drawing(ink: color, paper: color): string {
         return "data:image/svg+xml," + encodeURIComponent(Drawings.svg(name, Math.round(size * ratio), sheets, emblem,
-            { ink: ink, paper: paper, accent: accent, onaccent: Theme.accentInk }));
+            { ink: ink, paper: paper, accent: accent, onaccent: Theme.accentInk, font: Theme.fontFamily }));
     }
 
     // Qt gives a picture that is in use elsewhere at once, when it is fitted in the same way too.
@@ -78,6 +83,14 @@ Image {
         property color paper
         visible: false
         fillMode: icon.fillMode
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        visible: icon.shown !== "" && icon.name.startsWith("face")
+        color: "transparent"
+        border.width: 1 / icon.ratio * Math.max(1, Math.floor(icon.ratio))
+        border.color: Theme.ink
     }
 
     Accessible.ignored: true

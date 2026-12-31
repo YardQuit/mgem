@@ -148,6 +148,7 @@ ShellRoot {
                 layout: layouts.text
                 step: root.step
                 people: login.people
+                faces: login.faces
                 person: root.person
                 sessions: login.sessions
                 session: root.session
