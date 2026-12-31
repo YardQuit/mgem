@@ -337,20 +337,21 @@ hl.on("window.open", function(window)
 end)
 
 -- A window over one that fills the screen loses the keyboard, and no other gets it, when Hyprland looks again at what
--- is under the pointer. That is when this file is read again, and when a notice or a hint goes. It gets it back here,
--- after a while: a Qt program that has it again at once hears no key.
+-- is under the pointer. That is when this file is read again, and when a notice or a hint comes or goes. It gets it
+-- back here, after a while: a Qt program that has it again at once hears no key.
+local in_use = hl.get_active_window()
+hl.on("window.active", function(window) in_use = window or in_use end)
 local function keep_keyboard()
-    local window = hl.get_active_window()
-    if not window then return end
     hl.timer(function()
         local here = hl.get_active_workspace()
-        if window.mapped and not hl.get_active_window() and not mgem.desktop_used
-            and here and window.workspace and window.workspace.id == here.id then
-            hl.dispatch(hl.dsp.focus({ window = window }))
+        if in_use and in_use.mapped and not hl.get_active_window() and not mgem.desktop_used
+            and not windows.keyboard_taken() and here and in_use.workspace and in_use.workspace.id == here.id then
+            hl.dispatch(hl.dsp.focus({ window = in_use }))
         end
     end, { timeout = 250, type = "oneshot" })
 end
 keep_keyboard()
+hl.on("layer.opened", keep_keyboard)
 
 -- Hyprland leaves the keyboard with the desktop when a window is opened from there, and
 -- still calls the window used before the active one. mgem-shell sets desktop_used.

@@ -55,14 +55,17 @@ Scope {
     // Each window is for a moment one that only Hyprland knows.
     Timer {
         id: settled
-        property string told: ""
+        // What Hyprland was told last, or null where that is not known.
+        property var told: null
         interval: 50
         onTriggered: {
-            if (told !== list.none)
+            if (list.followsSteps && told !== list.none)
                 list.leaveOut();
             told = list.none;
         }
     }
+    // Hyprland can still have what an mgem-shell before this one told it.
+    Component.onCompleted: settled.start()
 
     /*! Asks which windows there are, for \l told. What changes later is not followed. */
     function look() {
@@ -115,8 +118,8 @@ Scope {
             // One that is read again has forgotten that someone steps.
             if (event.name === "configreloaded") {
                 list.stepped();
-                if (list.none !== "")
-                    list.leaveOut();
+                settled.told = null;
+                settled.restart();
             }
             if (event.name !== "custom")
                 return;

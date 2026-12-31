@@ -120,6 +120,8 @@ list() {
     act 'focus({ workspace = 1 })'; open e; lua 'mgem.fullscreen.whole()'
     lua 'mgem.switching.go(hl.get_window("title:^b$").address)'
     check "a window comes over one that fills the screen" "$(used) $(typing)" "b on 1 b"
+    act 'event("mgem-whole")' 0.8
+    check "and keeps the keyboard when a hint comes" "$(used) $(typing)" "b on 1 b"
     sleep 3.5
     check "and keeps the keyboard when the hint on the full screen goes" "$(used) $(typing)" "b on 1 b"
     lua 'mgem.switching.go("0x1234")'; lua 'mgem.switching.go("nothing")'
@@ -606,11 +608,14 @@ again() {
     hyprctl reload > /dev/null; sleep 1; show_key
     check "one is found when Hyprland has read its files anew" "$(places)" "$before"
     to b; hide_key; shell="$(shell)"
+    lua 'mgem.switching.leave_out({ hl.get_window("title:^a$").address })'
     kill -9 "$shell"; sleep 4
     # Workspace 1, a, Hidden, b.
     sign; picture restarted; line 3
     check "and in the menu of an mgem-shell that has crashed" "$(places) $(used)" "$before b on 1"
-    hide_key; XDG_CURRENT_DESKTOP=MGEM mgem reload; sleep 2; show_key
+    tab 1
+    check "what the one before said is no window is asked anew" "$(used)" "a on 1"
+    to b; hide_key; XDG_CURRENT_DESKTOP=MGEM mgem reload; sleep 2; show_key
     check "after mgem reload" "$(places)" "$before"
     to b; hide_key; mgem reset all --yes > /dev/null 2>&1; sleep 3
     check "mgem reset leaves it hidden" "$(hidden)" b
