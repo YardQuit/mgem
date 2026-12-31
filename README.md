@@ -169,8 +169,9 @@ A program is known by a mark that MGEM starts it with. One that runs already and
 itself is known by the class of the window, which is the name of its .desktop file or its
 `StartupWMClass`. So for that minute the next window that you open yourself from such a program goes
 to the layout. What you start anew meanwhile stays where you are, unless the program hides what it
-was started with, as some password managers do. One that is started without the mark, by a script
-that clears the environment, has no place and opens like any other.
+was started with, as some password managers do: then its login counts as that of the layout as well.
+What else the same process opens within three seconds follows its window. One that is started
+without the mark, by a script that clears the environment, has no place and opens like any other.
 
 One that is not installed is shown as such, and a notice says that its place stays free. "Save this
 layout..." can save the programs of the windows too, where the class tells them.

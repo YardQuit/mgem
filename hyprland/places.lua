@@ -5,7 +5,8 @@
 -- for the order when it lays out the strip there.
 --
 -- A program is known by the variable MGEM_PLACE that mgem-shell has started it with, which its processes inherit. One
--- that hands over to a process from before is known by its class.
+-- that hands over to a process from before, or hides its variables, is known by its class, and from then on by its
+-- process.
 --
 -- Nothing here moves the keyboard. A window opens with it or without, and whoever has it keeps it. See may_have_it.
 
@@ -20,8 +21,8 @@ local TOGETHER = 3
 
 -- What is written to the file, as a reload makes Lua anew:
 -- `awaited` lists the programs, those that were started first in front. Each has its `key`, its `classes`, its `home`,
---   which is the name of a workspace, when it was `born`, `till` when it is waited for, when it `came`, and its `place`
---   in the strip for as long as places are kept there.
+--   which is the name of a workspace, when it was `born`, `till` when it is waited for, when it `came`, the `pid` of the
+--   process that has shown its last window, and its `place` in the strip for as long as places are kept there.
 -- `held` has the places that are kept, by the name of the workspace: the `widths` of the layout, the `programs`, which
 --   are the places that had one, whether the workspace has `used` the layout yet, whether a window was `given` the
 --   keyboard, and whether the windows are `loose`, which means not in their order yet. The place of a window is in a
@@ -86,7 +87,7 @@ local function is_state(kept)
         and all(kept.awaited, function(one, index)
             return is_number(index) and type(one) == "table" and is_text(one.key) and all(one.classes, is_text)
                 and is_text(one.home) and is_number(one.born) and is_number(one.till) and is_number(one.came or 0)
-                and is_number(one.place or 0)
+                and is_number(one.pid or 0) and is_number(one.place or 0)
         end)
         and all(kept.held, function(hold, name)
             return is_text(name) and type(hold) == "table" and all(hold.widths, is_number)
@@ -160,18 +161,18 @@ end
 
 -- Returns the program of those waited for that has opened a window, or nil. By its class it is one that has shown none
 -- yet, and only where another process can have been handed the start: one from before, one that a layout has started
--- too, or one that does not tell. What the person starts meanwhile is none of these.
+-- too, or one that does not tell. What the person starts meanwhile is none of these. A small window counts by its class
+-- only where the process does not tell, as that of a password manager.
 local function program_of(window)
-    local key, own = key_of(window), nil
+    local key, small, own = key_of(window), windows.has_tag(window, "mgem-small"), nil
     for _, one in ipairs(state.awaited) do
-        if one.key == key then own = one end
+        if one.key == key or one.pid == window.pid then own = one end
     end
     if own and not (own.came and own.place and tagged("spot", own.home, own.place)) then return own end
-    if not windows.has_tag(window, "mgem-small") then
-        for _, one in ipairs(state.awaited) do
-            if not one.came and has_class(window, one) and (own or not key or is_older(window, one.born)) then
-                return one
-            end
+    for _, one in ipairs(state.awaited) do
+        if not one.came and has_class(window, one)
+            and (not key or not small and (own or is_older(window, one.born))) then
+            return one
         end
     end
     return own
@@ -321,7 +322,11 @@ function places.open(window)
     expire()
     if not window.workspace or #state.awaited == 0 and not next(state.held) then return end
     local program = program_of(window)
-    if program and is_of_start(program) then bring(window, program.home) end
+    if program and is_of_start(program) then
+        program.pid = window.pid > 1 and window.pid or nil
+        save()
+        bring(window, program.home)
+    end
     if windows.has_tag(window, "mgem-small") then return end
     local name = window.workspace.name
     local hold = state.held[name]

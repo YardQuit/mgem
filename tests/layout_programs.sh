@@ -24,6 +24,8 @@
 #   layout_programs.sh menu      the View menu on an empty workspace, and "Save this layout..." with programs
 #   layout_programs.sh stack     a stack is in use, here and on another workspace, and one of a single window
 #   layout_programs.sh kept      the workspace remembers a stack
+#   layout_programs.sh hidden    programs known by their class alone open more than one window
+#   layout_programs.sh before    a process from before opens two windows for one start, and a dialog of its own
 #   layout_programs.sh reload    the configuration is read again while they start
 set -uo pipefail
 failed=0
@@ -486,6 +488,39 @@ kept() {
     check "also when the person comes to it later" "$(stacked), $(remembers), $(row 4)" ", , Slow 665, Quick 581"
 }
 
+hidden() {
+    program main "hide" "wait 1.5" "window Main" "wait 1" "window Extra"
+    program vault "hide" "wait 1.5" "dialog Login" "wait 1.5" "window Vault" "close Login"
+    layout main vault ""
+    go 3; own Mine; await Mine
+    go 2; mgem layout Work; go 3; watch
+    await Login
+    check "a login of a program that hides its environment opens with its layout" "$(small)" "Login on 2"
+    await Vault; await Extra
+    check "so do the windows after the first" "$(row 2 | sed 's/ [0-9][0-9]*//g'), $(row 3)" "Main, Vault, Extra, Mine 1258"
+    check "and the person keeps the keyboard" "$(place) $(used), $(had)" "3 Mine, "
+}
+
+before() {
+    program old --single "window Old" "wait 1" "window Older"
+    program slow "wait 30" "window Slow"
+    layout old slow ""
+    go 4; mgem mode strip
+    hyprctl eval "hl.exec_cmd('python3 /mgem/tests/made_up_program.py --single old \"window Old\" \"wait 1\" \"window Older\"')" > /dev/null
+    await Older
+    go 3; opens 'wait 7" "dialog Ask' slow
+    own Mine; await Mine
+    go 2; mgem layout Work; go 3; watch
+    sleep 3
+    check "both windows of a process from before open with the layout" \
+        "$(row 2 | sed 's/ [0-9][0-9]*//g'), $(row 3), $(used), $(had)" "Old, Older, Mine 1258, Mine, "
+    await Ask
+    check "a dialog of one from before does not" "$(small), $(used)" "Ask on 3, Ask"
+    act "window.close({ window = 'title:Ask' })"
+    hyprctl eval "hl.exec_cmd('python3 /mgem/tests/made_up_program.py --single old')" > /dev/null; sleep 2.5
+    check "nor what the person opens in it later" "$(row 3 | grep -o Old | wc -l), $(used)" "2, Older"
+}
+
 reload() {
     program slow "wait 2.5" "window Slow"
     program quick "window Quick"
@@ -544,7 +579,7 @@ menu() {
 
 case "${1:-}" in
     order | free | full | late | first | single | away | apart | gone | box | whole | keyboard | other | hand | twice | \
-        missing | locked | window | menu | stack | kept | reload) "$1" ;;
+        missing | locked | window | menu | stack | kept | hidden | before | reload) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 check "Hyprland has nothing to complain of" "$(hyprctl configerrors | tr -d '\n')" ""

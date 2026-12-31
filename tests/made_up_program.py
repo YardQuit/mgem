@@ -4,9 +4,10 @@
 
 made_up_program.py [--single] CLASS STEP...
     Its windows have this class. The steps are taken one after the other: "wait SECONDS", "window TITLE", "dialog TITLE"
-    for a small window that floats, "close TITLE", and "fail" to end with an error. With --single a second start has
-    the first one take the steps, and ends.
+    for a small window that floats, "close TITLE", "hide" to keep its environment from other processes,
+    and "fail" to end with an error. With --single a second start has the first one take the steps, and ends.
 """
+import ctypes
 import sys
 
 import gi
@@ -46,7 +47,9 @@ def take(rest):
             return
         if what == "fail":
             sys.exit(1)
-        if what == "close":
+        if what == "hide":
+            ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)  # PR_SET_DUMPABLE, as password managers do
+        elif what == "close":
             windows.pop(value).destroy()
         else:
             show(value, what == "dialog")
