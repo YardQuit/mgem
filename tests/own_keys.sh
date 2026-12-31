@@ -337,9 +337,17 @@ files)
     ssh-keygen -q -t ed25519 -N "" -f "$keys/ssh"
     printf 'PuTTY-User-Key-File-3: ssh-ed25519\n' > "$keys/putty"
     printf '(21:protected-private-key(3:ecc))' > "$keys/agent"
+    # One of PGP 2, as gpg still takes them in; what the ">" of PowerShell makes of one; and those of age and of SSH 1.
+    sed 's/PGP PRIVATE KEY/PGP SECRET KEY/' "$keys/armoured" > "$keys/old"
+    iconv -f ascii -t utf-16 "$keys/armoured" > "$keys/wide"
+    printf 'AGE-SECRET-KEY-1QQ\n' > "$keys/age"
+    printf 'SSH PRIVATE KEY FILE FORMAT 1.1\n' > "$keys/first"
+    # A secret part alone, and the folder of gpg by another way.
+    printf '\xc7\x06\x04aaaaa' > "$keys/part"; ln -s "$GNUPGHOME" "$out/linked"
     cp "$keys/binary" "$keys/unreadable"; chmod 000 "$keys/unreadable"
     echo mine > "$GNUPGHOME/notes"; echo "Host x" > "$HOME/.ssh/config"
-    precious=("$keys"/{armoured,binary,subkeys,behind,newer,ssh,putty,agent,unreadable} "$GNUPGHOME/notes" "$HOME/.ssh/config")
+    precious=("$keys"/{armoured,binary,subkeys,behind,newer,part,old,wide,ssh,first,putty,age,agent,unreadable} \
+        "$GNUPGHOME/notes" "$out/linked/notes" "$HOME/.ssh/config")
     contents() { chmod 600 "$keys/unreadable"; md5sum "${precious[@]}" | md5sum; chmod 000 "$keys/unreadable"; }
     before="$(contents)"
     for what in export backup revocation; do

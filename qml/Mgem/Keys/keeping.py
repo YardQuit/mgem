@@ -80,10 +80,10 @@ UNSEEN = "\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0"
 # Where the keys are. Nothing in these folders or below them is written over by a file that is saved.
 GNUPG_HOME = os.environ.get("GNUPGHOME") or os.path.expanduser("~/.gnupg")
 SSH_FOLDER = os.path.expanduser("~/.ssh")
-# What a file with a secret key has when it is text: PEM and OpenSSH, OpenPGP in armour, ssh.com, PuTTY and the files
-# of gpg-agent.
-PRECIOUS = re.compile(rb"-{4,5} ?BEGIN [A-Z0-9 ]*PRIVATE KEY|PuTTY-User-Key-File|\((?:\d+:)?(?:protected-|shadowed-)?"
-                      rb"private-key")
+# What a file with a secret key has when it is text: PEM, OpenSSH and SSH 1, OpenPGP in armour, also that of PGP 2,
+# ssh.com, PuTTY, age and the files of gpg-agent.
+PRECIOUS = re.compile(rb"-{4,5} ?BEGIN [A-Z0-9 ]*(?:PRIVATE|SECRET) KEY|SSH PRIVATE KEY FILE|PuTTY-User-Key-File|"
+                      rb"AGE-SECRET-KEY-|\((?:\d+:)?(?:protected-|shadowed-)?private-key")
 # The kinds of OpenPGP packets with a secret key and with a secret part under one.
 SECRET_PACKETS = (5, 7)
 
@@ -301,7 +301,8 @@ def precious(path):
         there = read(path)
     except Refused:
         return True
-    return bool(PRECIOUS.search(there)) or secret_packets(there)
+    # Text in UTF-16 has a zero beside each of these letters.
+    return bool(PRECIOUS.search(there.replace(b"\0", b""))) or secret_packets(there)
 
 
 def vacant(path, replace):
