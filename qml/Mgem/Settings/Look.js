@@ -232,7 +232,9 @@ const settingRules = {
     promptCounts: { value: true },
     promptTime: { value: true },
     promptFolders: { value: 3, from: 1, to: 5 },
-    promptLines: { value: 2, from: 1, to: 2 }
+    promptLines: { value: 2, from: 1, to: 2 },
+    // Whether MGEM's terminal says in its title that ssh is in front.
+    terminalRemote: { value: true }
 };
 
 // How a theme turns the usual palette its way: how strong its colours are, and how far their hues are pulled

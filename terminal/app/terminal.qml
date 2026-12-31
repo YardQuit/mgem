@@ -21,6 +21,7 @@ ShellRoot {
         folder: Quickshell.env("PWD") ?? "/"
         name: Quickshell.env("MGEM_TERMINAL_TITLE") ?? ""
         hold: Quickshell.env("MGEM_TERMINAL_HOLD") === "1"
+        remoteTag: settings.values.terminalRemote
         fontFamily: settings.values.terminalFont || settings.values.font
         fontSize: settings.values.terminalFontSize || settings.values.fontSize
         colours: Palette.terminal(settings.colours)

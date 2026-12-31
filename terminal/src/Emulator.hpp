@@ -38,6 +38,9 @@ struct TerminalCursor {
     bool operator==(const TerminalCursor&) const = default;
 };
 
+/** Returns a text without line ends, and without what turns the direction of the text around it. */
+QString printable(QString text);
+
 /**
  * A program and the screen it prints on, kept by libghostty-vt. A thread of its own reads what the program
  * prints. The functions here are for the thread of the window, and wait at most for the block being read.
@@ -100,7 +103,9 @@ public:
     void clearSelection();
     QString selectedText();
 
-    /** The name of the program in front, when that is another than a shell waiting for a command. */
+    /** The program in front, when that is another than a shell waiting for a command. */
+    std::optional<Pty::Front> front() const { return pty ? pty->foreground() : std::nullopt; }
+    /** Its name, as it can be shown. */
     std::optional<QString> running();
 
     /** The title the program gave, on one line and of a bounded length. */

@@ -5,12 +5,16 @@
 #include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QInputMethodEvent>
+#include <QProcess>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QStyleHints>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
 #include <QTest>
 #include <atomic>
 #include <cmath>
@@ -84,6 +88,46 @@ class ItemTest : public QObject {
     Q_OBJECT
 
 private slots:
+    // With a real ssh into this computer. The other side gives the window a title that reads like the tag, resets the
+    // terminal and takes the title away again, none of which is heard by the tag.
+    void sshIsToldOf() {
+        if (!QFile::exists("/usr/bin/sshd"))
+            QSKIP("no sshd here");
+        QTemporaryDir folder;
+        const auto made = [&](const char* name) {
+            return QProcess::execute("ssh-keygen", {"-q", "-t", "ed25519", "-N", "", "-f", folder.filePath(name)}) == 0;
+        };
+        QVERIFY(made("host") && made("key"));
+        QTcpServer free;
+        QVERIFY(free.listen(QHostAddress::LocalHost));
+        const QString port = QString::number(free.serverPort());
+        free.close();
+        QProcess server;
+        server.start("/usr/bin/sshd", {"-D", "-e", "-f", "/dev/null", "-h", folder.filePath("host"), "-p", port,
+            "-o", "ListenAddress=127.0.0.1", "-o", "UsePAM=no", "-o", "StrictModes=no", "-o", "PidFile=none",
+            "-o", "AuthorizedKeysFile=" + folder.filePath("key.pub")});
+        QVERIFY(QTest::qWaitFor([&] {
+            QTcpSocket socket;
+            socket.connectToHost(QHostAddress::LocalHost, port.toUShort());
+            return socket.waitForConnected(100);
+        }, 5000));
+
+        const QString there = "printf '\\033]2;ssh: elsewhere\\007'; sleep 2; printf '\\033c\\033]2;\\007'; sleep 2";
+        Shown shown("set -m; ssh -F none -tt -p " + port + " -i " + folder.filePath("key")
+            + " -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \"$(id -un)@localhost\" \""
+            + QString(there).replace('"', "\\\"").replace('\\', "\\\\") + "\"; sleep 30");
+        const auto tag = [&] { return shown.terminal->property("remote").toString(); };
+        const auto title = [&] { return shown.terminal->property("title").toString(); };
+        QTRY_COMPARE_WITH_TIMEOUT(tag(), "ssh: localhost", 1500);
+        QTRY_COMPARE(title(), "ssh: elsewhere");
+        QCOMPARE(tag(), "ssh: localhost");
+        QTRY_COMPARE_WITH_TIMEOUT(title(), "", 4000);
+        QCOMPARE(tag(), "ssh: localhost");
+        QTRY_COMPARE_WITH_TIMEOUT(tag(), "", 5000);
+        server.kill();
+        server.waitForFinished();
+    }
+
     void inputMethod() {
         // Without the cursor, and with what is sent told in the title.
         Shown shown("stty -echo; printf '\033[?25labc'; read text; printf '\033]2;%s\007' \"$text\"; sleep 9");

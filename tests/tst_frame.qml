@@ -117,6 +117,40 @@ Item {
             verify(!findChild(frame, "sizer").visible, "in a strip the desktop sets the size");
         }
 
+        function test_a_tag_stands_before_the_title() {
+            const title = findChild(frame, "titleText"), mark = findChild(frame, "titleTag");
+            const left = item => item.mapToItem(frame, 0, 0).x;
+            const usual = frame.title;
+            verify(!mark.visible);
+            frame.tag = "ssh: box";
+            for (const form of [Frame.Full, Frame.Slim, Frame.Thin])
+                for (const style of Titles.names()) {
+                    Theme.titleStyle = Theme.tiledTitleStyle = style;
+                    for (const focused of [true, false]) {
+                        frame.form = form;
+                        frame.focused = focused;
+                        const at = `${style}, form ${form}, focused ${focused}`;
+                        verify(mark.visible, at);
+                        verify(Qt.colorEqual(mark.color, Theme.accent), at);
+                        verify(left(mark) + mark.width <= left(title), at);
+                        compare(findChild(frame, "tagText").text, "ssh: box");
+                    }
+                }
+            // A title of any length takes no room from the tag.
+            const wide = mark.width;
+            frame.title = "ssh: elsewhere ".repeat(50);
+            compare(mark.width, wide);
+            verify(left(mark) + mark.width <= left(title));
+            frame.title = "";
+            verify(mark.visible);
+            frame.title = usual;
+            frame.focused = true;
+            Theme.titleStyle = "lines";
+            Theme.tiledTitleStyle = "ink";
+            frame.tag = "";
+            verify(!mark.visible);
+        }
+
         function test_title_moves_the_window() {
             mouseDrag(frame, 120, 14, 60, 30);
             compare(moves.count, 1);

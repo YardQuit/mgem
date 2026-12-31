@@ -3,7 +3,10 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Mgem.Toolkit
 
-/*! The prompt of Bash in terminals: what it shows, with a picture of it. */
+/*!
+    The prompt of Bash in terminals: what it shows, with a picture of it. The tag that MGEM's terminal puts in its
+    title is beside the prompt's own tag for a remote shell.
+*/
 Page {
     id: page
 
@@ -79,6 +82,12 @@ Page {
 
     Part { label: qsTr("Sudo tag"); fullName: qsTr("Tag for sudo privileges"); setting: "promptSudo" }
     Part { label: qsTr("Remote tag"); fullName: qsTr("Tag for a remote shell"); words: qsTr("ssh"); setting: "promptRemote" }
+    Part {
+        label: qsTr("SSH in title")
+        fullName: qsTr("Tag in the terminal's title while ssh runs")
+        words: qsTr("remote shell mgem-terminal")
+        setting: "terminalRemote"
+    }
     Part {
         label: qsTr("Container tag")
         fullName: qsTr("Tag for a container")

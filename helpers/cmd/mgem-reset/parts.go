@@ -32,7 +32,7 @@ var parts = []part{
 		"theme", "dark", "deskColour", "accentColour", "font", "fontSize", "barFont", "barFontSize", "terminalFont",
 		"terminalFontSize", "fixedFont", "fixedFontSize", "documentFont", "documentFontSize", "corners", "shadow",
 		"iconSize", "sheets", "wallpaper", "wallpaperToned", "prompt", "promptSudo", "promptRemote", "promptContainer",
-		"promptGit", "promptCounts", "promptTime", "promptFolders", "promptLines",
+		"promptGit", "promptCounts", "promptTime", "promptFolders", "promptLines", "terminalRemote",
 	}, []string{"green.json", "hyprland-look.lua"}},
 	{"windows", "gaps, title bars, frames, sizes, the windows in Strip, and how a window gets the keyboard", []string{
 		"gap", "stripTitles", "gridTitles", "stripWindows", "stripScreens", "stripUses", "titleStyle", "tiledTitleStyle",

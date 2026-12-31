@@ -908,7 +908,7 @@ Item {
             verify(!Qt.colorEqual(found("sudo").color, found(" privileges").color), "a colour of its own");
             verify(!findChild(panel, "toolboxes-true").visible, "nothing is offered before it is known");
             for (const name of ["prompt", "promptSudo", "promptRemote", "promptContainer", "promptGit", "promptCounts",
-                    "promptTime"]) {
+                    "promptTime", "terminalRemote"]) {
                 press(name + "-false");
                 compare(scene.asked, { [name]: false });
                 compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0);

@@ -21,7 +21,7 @@ if(CHECKED)
     endif()
 endif()
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Quick Test)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Quick Test Network)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(keyboard REQUIRED IMPORTED_TARGET wayland-client xkbcommon)
 qt_standard_project_setup(REQUIRES 6.8)
@@ -29,7 +29,7 @@ qt_standard_project_setup(REQUIRES 6.8)
 find_package(ghostty-vt REQUIRED CONFIG)
 
 # What needs no window, for the plugin and the tests.
-add_library(emulator STATIC src/Pty.cpp src/Emulator.cpp src/Keys.cpp)
+add_library(emulator STATIC src/Pty.cpp src/Emulator.cpp src/Keys.cpp src/Remote.cpp)
 target_include_directories(emulator PUBLIC src)
 target_link_libraries(emulator PUBLIC Qt6::Gui ghostty-vt::ghostty-vt-static)
 
@@ -88,5 +88,5 @@ set_target_properties(item-test PROPERTIES AUTOMOC ON)
 # The checks for faults make everything some times slower.
 target_compile_definitions(item-test PRIVATE TERMINAL_IMPORT_PATH="${CMAKE_CURRENT_BINARY_DIR}/qml"
     LONGEST_WAIT=$<IF:$<BOOL:${CHECKED}>,600,150>)
-target_link_libraries(item-test PRIVATE Qt6::Quick Qt6::Test)
+target_link_libraries(item-test PRIVATE Qt6::Quick Qt6::Test Qt6::Network)
 add_dependencies(item-test mgem-terminal)

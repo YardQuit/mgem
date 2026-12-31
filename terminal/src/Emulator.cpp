@@ -35,16 +35,15 @@ GhosttyColorRgb toRgb(const QColor& colour) {
     return {uint8_t(colour.red()), uint8_t(colour.green()), uint8_t(colour.blue())};
 }
 
-// Returns a text without line ends, and without what turns the direction of the text around it.
-QString printable(QString text) {
-    return text.removeIf([](QChar c) { return !c.isPrint() && !c.isSurrogate(); });
-}
-
 GhosttyString toString(std::string_view text) {
     return {reinterpret_cast<const uint8_t*>(text.data()), text.size()};
 }
 
 } // namespace
+
+QString printable(QString text) {
+    return text.removeIf([](QChar c) { return !c.isPrint() && !c.isSurrogate(); });
+}
 
 class Emulator::Turn {
 public:
@@ -523,8 +522,8 @@ QString Emulator::selectedText() {
 }
 
 std::optional<QString> Emulator::running() {
-    const auto name = pty ? pty->foreground() : std::nullopt;
-    return name ? std::optional(printable(QString::fromUtf8(*name))) : std::nullopt;
+    const auto program = front();
+    return program ? std::optional(printable(QString::fromUtf8(program->name))) : std::nullopt;
 }
 
 QString Emulator::title() {

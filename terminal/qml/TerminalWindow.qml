@@ -23,6 +23,8 @@ FrameWindow {
 
     /*! A title that stays whatever the program says, or empty for the program's. */
     property string name: ""
+    /*! Whether the title says so while ssh is in front, and to which computer. */
+    property bool remoteTag: true
     /*! Whether the window stays when the program has ended, to show what it printed. */
     property bool hold: false
 
@@ -37,6 +39,7 @@ FrameWindow {
     signal anotherAsked
 
     title: (name || terminal.title || qsTr("Terminal")) + (ended ? " " + qsTr("(ended)") : "")
+    tag: remoteTag && !ended ? terminal.remote : ""
     flickable: scroll
     implicitWidth: Math.ceil(80 * terminal.cell.width) + 2 * terminal.margin + 21
     implicitHeight: Math.ceil(24 * terminal.cell.height) + 2 * terminal.margin + Theme.fontSize + 35

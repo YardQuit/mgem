@@ -29,6 +29,8 @@ Item {
     default property alias contents: view.data
     property int form: Frame.Full
     property string title
+    /*! A mark before the title, in the accent, for what the title itself cannot be trusted to say. */
+    property string tag
     /*! Text of the line under the title. Without text there is no line. */
     property string info
     /*! Whether the window looks like the active one. */
@@ -115,6 +117,7 @@ Item {
                        - (frame.form === Frame.Accessory ? frame.pixels.snap(10) : 0)
                 style: frame.floats ? Theme.titleStyle : Theme.tiledTitleStyle
                 title: frame.title
+                tag: frame.tag
                 focused: frame.focused
                 pixels: frame.pixels
             }

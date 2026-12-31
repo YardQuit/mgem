@@ -1370,6 +1370,16 @@ A text that could run commands by itself is asked about before it is pasted, and
 window while a program runs. A program that rings the bell is not heard and not shown: MGEM gives its own
 windows the keyboard when they ask for attention, and a program could take it that way.
 
+While `ssh` is the program in front, the title of the window has a mark in the accent colour before
+it, `ssh: box`, also where the other computer has no prompt of MGEM's. It names what was typed as the
+destination, without the account, and only says `ssh` where that cannot be told. `sftp` and
+`mosh-client` are marked in the same way; for `mosh` with a command or with options that take a
+separate value only `ssh` is said. The mark is read from this computer's process list, so nothing that
+the other computer prints makes, changes or hides it. There is no mark for `ssh` started inside a
+toolbox, which cannot be seen from outside for certain, for `ssh` run by a script or another program,
+or where a window in Strip or Grid has no title bar or stands in a stack. "SSH in title" on the page
+Terminal prompt of the Control Panel switches it off.
+
 It needs a graphics driver with OpenGL, and ends with an error without one.
 
 `packaging/build-terminal-rpm.sh` builds the package on Fedora 45. The library and the Zig that

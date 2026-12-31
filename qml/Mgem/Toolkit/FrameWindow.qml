@@ -14,6 +14,8 @@ FloatingWindow {
     default property alias contents: frame.contents
     /*! How much of the frame is shown, a value of Frame.Form. */
     property alias form: frame.form
+    /*! A mark before the title, see Frame. */
+    property alias tag: frame.tag
     /*! Text of the line under the title. */
     property alias info: frame.info
     /*! What the scroll bars scroll. */

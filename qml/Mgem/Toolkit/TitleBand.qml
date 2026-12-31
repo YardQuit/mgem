@@ -14,6 +14,8 @@ Item {
     required property string style
     required property PixelGrid pixels
     property string title
+    /*! A mark before the name, in the accent whatever the style and also in a window that is not in use. */
+    property string tag
     /*! Whether it is the title of the window in use. That of another has no style. */
     property bool focused: true
 
@@ -58,18 +60,49 @@ Item {
     }
 
     Rectangle {
+        // What the mark and the space round it take of the name's place.
+        readonly property real marked: band.tag !== "" ? mark.width + 8 : 0
+
         x: band.pixels.snap((band.width - width) / 2)
-        width: Math.min(band.width, band.pixels.snap(Math.ceil(name.implicitWidth) + 25))
+        width: Math.min(band.width, band.pixels.snap(Math.ceil(name.implicitWidth) + marked + 25))
         height: band.height
-        visible: band.title !== ""
+        visible: band.title !== "" || band.tag !== ""
         color: band.back
+
+        SelectionFill {
+            id: mark
+            objectName: "titleTag"
+            x: 12
+            width: Math.min(Math.max(0, band.width - 24), band.pixels.snap(Math.ceil(markText.implicitWidth) + 10))
+            height: parent.height
+            visible: band.tag !== ""
+            pixels: band.pixels
+            // On a bar in the accent a line is what sets it off.
+            readonly property bool alike: Qt.colorEqual(band.back, Theme.accent)
+            border.width: alike || Theme.accentFaint ? band.pixels.line : 0
+            border.color: alike ? Theme.accentInk : Theme.ink
+
+            Label {
+                id: markText
+                objectName: "tagText"
+                x: 5
+                y: band.pixels.snap((parent.height - height) / 2)
+                width: parent.width - 10
+                text: band.tag
+                elide: Text.ElideMiddle
+                color: Theme.accentInk
+                font.weight: Font.DemiBold
+            }
+        }
 
         Label {
             id: name
             objectName: "titleText"
-            x: 12
+            x: 12 + parent.marked
             y: band.pixels.snap((parent.height - height) / 2)
-            width: parent.width - 24
+            width: Math.max(0, parent.width - 24 - parent.marked)
+            // Without room it would draw its dots beside the mark.
+            visible: width > 0
             text: band.title
             elide: Text.ElideMiddle
             color: band.focused ? band.front : Theme.dim

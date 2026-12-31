@@ -38,11 +38,13 @@ public:
     int ending() const { return process; }
     /** Returns how the program ended, as a shell counts it. To be called once, after it has. */
     int status();
-    /**
-     * The name of the program that has the keyboard, unless that is the shell started here. Empty when the program
-     * cannot be named.
-     */
-    std::optional<std::string> foreground() const;
+    /** A program by its number and its name, which is empty when it cannot be named. */
+    struct Front {
+        int pid;
+        std::string name;
+    };
+    /** The program that has the keyboard, unless that is the shell started here. */
+    std::optional<Front> foreground() const;
     void resize(TerminalSize size);
 
 private:

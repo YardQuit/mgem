@@ -44,6 +44,7 @@ TerminalItem::TerminalItem(QQuickItem* parent) : QQuickItem(parent) {
     colours.background = Qt::white;
     colours.palette.fill(Qt::black);
     connect(&emulator, &Emulator::changed, this, &TerminalItem::follow);
+    connect(&watch, &RemoteWatch::changed, this, &TerminalItem::remoteChanged);
     // Not at once, as a program may change it without end. No more is told until it is read.
     connect(&emulator, &Emulator::titleChanged, this, [this] {
         QTimer::singleShot(100ms, this, [this] {

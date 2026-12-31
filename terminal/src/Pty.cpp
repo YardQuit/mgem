@@ -155,14 +155,14 @@ int Pty::status() {
     return WIFSIGNALED(found) ? 128 + WTERMSIG(found) : WEXITSTATUS(found);
 }
 
-std::optional<std::string> Pty::foreground() const {
+std::optional<Pty::Front> Pty::foreground() const {
     const pid_t own = pid, group = tcgetpgrp(master);
     if (own == 0 || group <= 0 || (group == own && shell))
         return {};
     // The first of the group may have ended before the others.
     std::string name;
     std::getline(std::ifstream("/proc/" + std::to_string(group) + "/comm"), name);
-    return name;
+    return Front{group, name};
 }
 
 void Pty::resize(TerminalSize size) {

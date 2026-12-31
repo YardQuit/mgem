@@ -25,7 +25,7 @@ TestCase {
             powerKey: "", lockAfter: 15, sleepLocks: true, fingerUnlock: true, lid: "", keyReminder: true,
             keyServer: "hkps://keys.openpgp.org",
             region: "", clockHours: "", clockSeconds: false, clockDate: true, clockTime: true, clockWeek: false, weekStart: "",
-            prompt: true, promptSudo: true, promptRemote: true, promptContainer: true, promptGit: true, promptCounts: true,
+            terminalRemote: true, prompt: true, promptSudo: true, promptRemote: true, promptContainer: true, promptGit: true, promptCounts: true,
             promptTime: true, promptFolders: 3, promptLines: 2 });
         compare(found.problems.length, 0);
         verify(!found.broken);

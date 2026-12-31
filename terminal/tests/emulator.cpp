@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The part of the terminal that needs no window: programs, keys, pasting, and what a program may not do.
-#include "Emulator.hpp"
+#include "Remote.hpp"
 
 #include <QDir>
 #include <QElapsedTimer>
+#include <QTemporaryDir>
 #include <QRegularExpression>
 #include <QMouseEvent>
 #include <QSignalSpy>
@@ -505,6 +506,107 @@ private slots:
         }
         QVERIFY2(shown >= 5 && shown < looks / 2, qPrintable(QString("%1 of %2").arg(shown).arg(looks)));
         ghostty_render_state_free(state);
+    }
+
+    void destinations_data() {
+        QTest::addColumn<QStringList>("words");
+        // Null for a program that the terminal says nothing about.
+        QTest::addColumn<QString>("host");
+        const auto row = [](const char* words, const char* host) {
+            QTest::newRow(words) << QString(words).split(' ') << (host ? QString(host) : QString());
+        };
+        row("ssh box", "box");
+        row("/usr/bin/ssh kim@box.example.org", "box.example.org");
+        row("ssh kim@work.org@box", "box");
+        row("ssh -p 2222 box", "box");
+        row("ssh -p2222 -l kim box", "box");
+        row("ssh -tt -vvv box", "box");
+        row("ssh -vp 22 box", "box");
+        row("ssh -J kim@jump:22 kim@box", "box");
+        row("ssh -o ProxyJump=jump -i key -L 80:web:80 box", "box");
+        row("ssh -- box", "box");
+        row("ssh -v -- kim@box uptime", "box");
+        row("ssh box ls -l /tmp", "box");
+        row("ssh box ssh other@inner", "box");
+        row("ssh ssh://kim@box:2222", "box");
+        row("ssh ssh://box/", "box");
+        row("ssh ssh://kim@[fe80::1]:22", "fe80::1");
+        row("ssh kim@fe80::1%eth0", "fe80::1%eth0");
+        row("ssh", "");
+        row("ssh -p", "");
+        row("ssh -V", "");
+        row("ssh --", "");
+        row("ssh -Z box", "");
+        row("ssh --help box", "");
+        row("ssh kim@", "");
+        row("ssh: /run/mux [mux]", "");
+        row("sftp box", "box");
+        row("sftp -P 2222 -r kim@box:files/a", "box");
+        row("sftp -b list -o Port=22 kim@box", "box");
+        row("sftp sftp://kim@box:22/files", "box");
+        row("sftp kim@[::1]:files", "::1");
+        row("sftp -z box", "");
+        // mosh puts its own words in one, which is split here.
+        row("mosh-client~-# box |~10.0.0.1~60001", "box");
+        row("mosh-client~-# kim@box |~10.0.0.1~60001", "box");
+        row("mosh-client~-# --no-init --ssh=ssh box |~10.0.0.1~60001", "box");
+        row("mosh-client~-# box tmux |~10.0.0.1~60001", "");
+        row("mosh-client~-# --ssh=ssh -p 22 box |~10.0.0.1~60001", "");
+        row("mosh-client~-# -p 60001 box |~10.0.0.1~60001", "");
+        row("mosh-client~10.0.0.1~60001", "");
+        row("scp a box:", nullptr);
+        row("vim ssh", nullptr);
+    }
+
+    void destinations() {
+        QFETCH(QStringList, words);
+        QFETCH(QString, host);
+        // The rows of mosh are split at another sign, as one of their words has spaces.
+        if (words[0].startsWith("mosh-client~"))
+            words = words.join(' ').split('~');
+        const std::string program = words[0].section('/', -1).section(':', 0, 0).toStdString();
+        std::vector<std::string> given;
+        for (const auto& word : words)
+            given.push_back(word.toStdString());
+        const auto found = remoteDestination(program, given);
+        QCOMPARE(found.has_value(), !host.isNull());
+        if (found)
+            QCOMPARE(QString::fromStdString(*found), host);
+    }
+
+    void sshInFrontIsToldOf_data() {
+        QTest::addColumn<QString>("destination");
+        QTest::addColumn<QString>("tag");
+        QTest::newRow("a name") << "kim@box" << "ssh: box";
+        QTest::newRow("none") << "-V" << "ssh";
+        QTest::newRow("signs that turn the text around") << "$(printf 'b\\342\\200\\256ox\\033')" << "ssh: box";
+        QTest::newRow("a long one") << "kim@start-of-a-very-long-name.of-a-computer.example.org"
+                                    << "ssh: start-of-a-very-long…omputer.example.org";
+    }
+
+    // A copy of Bash stands in for ssh, which takes "-c words" as ssh does. It prints a title of its own and clears
+    // the screen and the terminal, as the other computer could.
+    void sshInFrontIsToldOf() {
+        QFETCH(QString, destination);
+        QFETCH(QString, tag);
+        QTemporaryDir folder;
+        QVERIFY(QFile::copy("/usr/bin/bash", folder.filePath("ssh")));
+        Emulator emulator;
+        connect(&emulator, &Emulator::changed, this, [&] { emulator.view(); });
+        RemoteWatch watch(emulator);
+        QCOMPARE(watch.tag(), "");
+        const QString script = "set -m; sleep 0.5; " + folder.filePath("ssh")
+            + " -c 'printf \"\\033]2;ssh: elsewhere\\007\\033c\\033]2;\\007\"; sleep 2; :' " + destination
+            + "; sleep 30";
+        QVERIFY(!emulator.start({"/bin/sh", "-c", script.toStdString()}, "/"));
+        QTRY_COMPARE_WITH_TIMEOUT(watch.tag(), tag, 2000);
+        QTest::qWait(1000);
+        QCOMPARE(watch.tag(), tag);
+        // It goes when the program does, though nothing more is printed.
+        QElapsedTimer since;
+        since.start();
+        QTRY_COMPARE_WITH_TIMEOUT(watch.tag(), "", 3000);
+        QCOMPARE_LT(since.elapsed(), 1500);
     }
 };
 
