@@ -1,0 +1,47 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Shows the window of the login screen in the Hyprland that "start" has started, and a new one when it has crashed or
+# lost the keyboard. Hyprland shows nothing else meanwhile, and ends when somebody has been logged in.
+set -u
+# Its own process group, so that "start" can end all of it.
+[ "${1:-}" = group ] || exec setsid "$0" group
+run="${MGEM_GREETER_RUN:?}"
+echo "$$" > "$run/group"
+export QML_IMPORT_PATH=/usr/share/mgem/qml QT_QPA_PLATFORM=wayland
+# A window with a crash report could not be seen, and an update must not reload this one.
+export QS_DISABLE_CRASH_HANDLER=1 QS_DISABLE_FILE_WATCHER=1
+export MGEM_GREETER_STATE=/var/lib/greetd/mgem
+[ -z "${MGEM_GREETER_TRY:-}" ] || MGEM_GREETER_STATE="$run"
+unset QT_QPA_PLATFORMTHEME
+
+# Five in a row, each within a minute, and it is given up.
+crashes=0
+while [ "$crashes" -lt 5 ]; do
+    # When its Hyprland has ended, the next window would open in that of the next login screen.
+    read -r hyprland 2> /dev/null < "$run/hyprland" && kill -0 "$hyprland" 2> /dev/null || exit
+    begun=$SECONDS
+    rm -f "$run/shown"
+    quickshell --no-detailed-logs --path /usr/share/mgem/apps/greeter.qml > >(exec logger -t mgem-greeter) 2>&1 &
+    shown=$!
+    # One that hangs before it shows itself would never end.
+    (sleep 15; [ -e "$run/shown" ] || kill -KILL "$shown") 2> /dev/null &
+    watch=$!
+    wait "$shown"
+    code=$?
+    kill "$watch" 2> /dev/null
+    case "$code" in
+        10) : > "$run/chosen"; break ;;
+        # It has lost the keyboard, as on the way to a text console. A new one gets it.
+        20) crashes=0 ;;
+        *)
+            logger -t mgem-greeter "The window has ended with $code"
+            [ $((SECONDS - begun)) -lt 60 ] || crashes=0
+            crashes=$((crashes + 1))
+            sleep 0.3 ;;
+    esac
+done
+hyprctl dispatch 'hl.dsp.exit()' > /dev/null 2>&1
+# One that does not answer.
+sleep 3
+kill -KILL "$hyprland" 2> /dev/null

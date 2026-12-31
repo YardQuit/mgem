@@ -13,6 +13,8 @@ StartLimitIntervalSec=30
 
 [Service]
 Type=simple
+# Makes the home of greetd's user anew, also without what a program of that user has left there to be run.
+ExecStartPre=/usr/bin/systemd-tmpfiles --create --remove --boot /usr/share/mgem/greeter/home.tmpfiles
 ExecStart=/usr/bin/greetd --config /usr/share/mgem/greeter/greetd.toml
 IgnoreSIGPIPE=no
 SendSIGHUP=yes

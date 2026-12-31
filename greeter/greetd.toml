@@ -6,5 +6,5 @@ vt = 1
 service = "mgem-greeter"
 
 [default_session]
-command = "/usr/share/mgem/greeter/mgem-greeter"
+command = "/usr/share/mgem/greeter/start"
 user = "greetd"

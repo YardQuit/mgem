@@ -1,0 +1,6 @@
+# The home of greetd's user, for systemd-tmpfiles as mgem-greeter.service runs it. greetd runs .profile there
+# and systemd what is in .config and .local, so whatever has got in once would stay.
+R! /var/lib/greetd/.*    -    -      -      -
+d  /var/lib/greetd       0750 greetd greetd -
+# Where the login screen keeps who was chosen last.
+d  /var/lib/greetd/mgem  0700 greetd greetd -

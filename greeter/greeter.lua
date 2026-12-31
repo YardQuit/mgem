@@ -1,7 +1,12 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 --
--- Hyprland's settings for the login screen. There are no keys and no programs but the window, which locks the
--- screen as the lock screen does.
+-- Hyprland's settings for the login screen. There are no programs but the window, which locks the screen as the lock
+-- screen does. "start" has Hyprland check this file first.
+
+-- These two come before anything that can fail. With an error and no key bound, Hyprland gives keys of its own, which
+-- start a terminal. So there is one, on a key that no keyboard has, and it does nothing.
+hl.bind("SUPER + CTRL + ALT + SHIFT + XF86Launch9", function() end)
+hl.on("hyprland.start", function() hl.exec_cmd("/usr/share/mgem/greeter/window") end)
 
 -- The keyboard of the computer, where localectl writes it. A second try after a crash goes without.
 local keyboard = {}
@@ -29,12 +34,12 @@ hl.config({
         force_default_wallpaper = 0,
         -- Green, as in apps/greeter.qml, until the window is there.
         background_color = "rgb(4fc36b)",
-        -- A new window takes over from one that has crashed, and nothing is said in between.
+        -- A new window takes over from one that has crashed. Until then there is the colour alone: what Hyprland says
+        -- about a lock without a window comes after this many milliseconds, which is the most there is.
         allow_session_lock_restore = true,
-        lockdead_screen_delay = 0,
+        lockdead_screen_delay = 5000,
     },
     xwayland = { enabled = false },
     animations = { enabled = false },
     ecosystem = { no_update_news = true, no_donation_nag = true },
 })
-hl.on("hyprland.start", function() hl.exec_cmd("/usr/share/mgem/greeter/mgem-greeter-window") end)
