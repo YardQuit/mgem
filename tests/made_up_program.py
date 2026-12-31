@@ -5,7 +5,8 @@
 made_up_program.py [--single] CLASS STEP...
     Its windows have this class. The steps are taken one after the other: "wait SECONDS", "window TITLE", "dialog TITLE"
     for a small window that floats, "close TITLE", "hide" to keep its environment from other processes,
-    and "fail" to end with an error. With --single a second start has the first one take the steps, and ends.
+    "wipe" to write over it, and "fail" to end with an error. With --single a second start has the first one take the
+    steps, and ends.
 """
 import ctypes
 import sys
@@ -36,6 +37,15 @@ def show(title, small):
     window.show_all()
 
 
+def wipe():
+    """Writes over the environment that this was started with, as browsers do, with the end of a longer command line."""
+    with open("/proc/self/stat", encoding="utf-8") as file:
+        # Its first and last address are fields 50 and 51, and the third is the first one here.
+        start, end = map(int, file.read().rpartition(")")[2].split()[47:49])
+    ctypes.memset(start, 0, end - start)
+    ctypes.memmove(start, b"eatures=One,Two", 15)
+
+
 def take(rest):
     """Takes the steps that are left."""
     while rest:
@@ -49,6 +59,8 @@ def take(rest):
             sys.exit(1)
         if what == "hide":
             ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)  # PR_SET_DUMPABLE, as password managers do
+        elif what == "wipe":
+            wipe()
         elif what == "close":
             windows.pop(value).destroy()
         else:

@@ -4,6 +4,9 @@
 # Checks that a layout of Strip starts its programs, each in its own place, in a real MGEM session with made-up
 # programs. Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session". The parts:
 #   layout_programs.sh order     the slowest is the first place, the quickest the last; who has the keyboard
+#   layout_programs.sh wiped     one that writes over what it was started with is the slowest and the first place
+#   layout_programs.sh popup     one from before that writes over its variables opens a small window meanwhile
+#   layout_programs.sh marked    the mark of a program is there and other variables are not
 #   layout_programs.sh free      a place without a program is for the next window that the person opens
 #   layout_programs.sh full      with windows there nothing starts, small ones do not count
 #   layout_programs.sh late      a program that never opens a window or fails, and one that comes too late
@@ -125,6 +128,43 @@ EOF
     picture order
     expire
     check "after the time nothing is kept" "$(grep -c '"sign"' "$XDG_RUNTIME_DIR/mgem-places.lua")" 0
+}
+
+wiped() {
+    program browser wipe "wait 1.5" "window Browser"
+    program middle "wait 0.7" "window Middle"
+    program quick "window Quick"
+    layout browser middle quick
+    mgem layout Work
+    await Quick; await Middle; await Browser
+    local process
+    process=$(hyprctl -j clients | jq '.[] | select(.title == "Browser") | .pid')
+    check "its mark is gone" "$(tr '\0' '\n' < "/proc/$process/environ" | grep .)" "eatures=One,Two"
+    check "it is first all the same" "$(row 2)" "Browser 496, Middle 306, Quick 432"
+}
+
+popup() {
+    program browser wipe "wait 30" "window Late"
+    layout browser "" ""
+    go 4; mgem mode strip; opens 'wipe" "window Before" "wait 3" "dialog Popup' browser; await Before
+    go 3; mgem layout Work; go 4
+    await Popup
+    check "a small window of one from before stays where it is" "$(small), $(used)" "Popup on 4, Popup"
+}
+
+marked() {
+    # Its class is not the name of its file, so that only the mark tells.
+    wrap="env -u XDG_RUNTIME_DIR WAYLAND_DISPLAY=$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY "
+    program other "window Other"
+    sed -i 's/ other / unlike /' ~/.local/share/applications/other.desktop
+    wrap=
+    program quick "window Quick"
+    layout "" other quick
+    mgem layout Work
+    await Quick; await Other
+    check "a mark counts without the other variables" "$(row 2 | tr -d '0-9 ')" "Other,Quick"
+    own Mine; await Mine
+    check "and the free place before it stays free" "$(row 2 | tr -d '0-9 ')" "Mine,Other,Quick"
 }
 
 free() {
@@ -592,8 +632,8 @@ menu() {
 }
 
 case "${1:-}" in
-    order | free | full | late | first | single | away | apart | gone | box | whole | keyboard | other | hand | twice | \
-        missing | locked | window | menu | stack | kept | hidden | before | reload) "$1" ;;
+    order | wiped | popup | marked | free | full | late | first | single | away | apart | gone | box | whole | keyboard | \
+        other | hand | twice | missing | locked | window | menu | stack | kept | hidden | before | reload) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 check "Hyprland has nothing to complain of" "$(hyprctl configerrors | tr -d '\n')" ""

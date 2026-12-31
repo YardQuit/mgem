@@ -8,8 +8,8 @@
 -- are counted from the top of the first column to the bottom of the last.
 --
 -- A program is known by the variable MGEM_PLACE that mgem-shell has started it with, which its processes inherit. One
--- that hands over to a process from before, or hides its variables, is known by its class, and from then on by its
--- process.
+-- that hands over to a process from before, or hides its variables or writes over them, is known by its class,
+-- and from then on by its process.
 --
 -- Nothing here moves the keyboard. A window opens with it or without, and whoever has it keeps it. See may_have_it.
 
@@ -126,12 +126,14 @@ local function tagged(kind, name, place)
 end
 
 -- Returns what the process of a window was started with as MGEM_PLACE, an empty text for nothing, or nil where it does
--- not let that be read.
+-- not tell. Some keep their variables from being read, and browsers write over theirs. What they leave can be part of a
+-- command line, so a variable that all in a session have shows whether they are still there.
 local function key_of(window)
     local file = window.pid > 1 and io.open("/proc/" .. window.pid .. "/environ", "r")
     local text = file and file:read("a")
     if file then file:close() end
-    return text and (("\0" .. text):match("\0MGEM_PLACE=([%w-]+)") or "")
+    text = "\0" .. (text or "")
+    return text:match("\0MGEM_PLACE=([%w-]+)") or text:find("\0XDG_RUNTIME_DIR=", 1, true) and "" or nil
 end
 
 -- Whether the process of a window was there before a moment. It counts as such where that is not known.
@@ -156,7 +158,7 @@ end
 -- Returns the program of those waited for that has opened a window, or nil. By its class it is one that has shown none
 -- yet, and only where another process can have been handed the start: one from before, one that a layout has started
 -- too, or one that does not tell. What the person starts meanwhile is none of these. A small window counts by its class
--- only where the process does not tell, as that of a password manager.
+-- only where the process does not tell and is not from before, as that of a password manager that the layout has started.
 local function program_of(window)
     local key, small, own = key_of(window), windows.has_tag(window, "mgem-small"), nil
     for _, one in ipairs(state.awaited) do
@@ -164,9 +166,9 @@ local function program_of(window)
     end
     if own and not (own.came and own.place and tagged("spot", own.home, own.place)) then return own end
     for _, one in ipairs(state.awaited) do
-        if not one.came and has_class(window, one)
-            and (not key or not small and (own or is_older(window, one.born))) then
-            return one
+        if not one.came and has_class(window, one) then
+            local older = is_older(window, one.born)
+            if small and not key and not older or not small and (not key or own or older) then return one end
         end
     end
     return own
