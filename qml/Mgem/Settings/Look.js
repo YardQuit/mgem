@@ -17,6 +17,9 @@ const barPart = /^([a-z]+|applet:[A-Za-z0-9._-]+)$/;
 const barNames = /^(([a-z]+|applet:[A-Za-z0-9._-]+)(,(?=.)|$))*$/;
 // Where a part is: in a zone of the bar, or not shown.
 const barZones = ["left", "centre", "right", "hidden"];
+// The gaps that there can be among the parts of the menu bar. Their names are letters only, which older versions read,
+// pass over and keep in their places.
+const barGaps = Array.from("abcdefghijklmnop", letter => "gap" + letter);
 const themeId = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const path = /^(\/[^\x00-\x1f\x7f]{1,4000})?$/;
 const layouts = /^([A-Za-z0-9_-]+(\([A-Za-z0-9_-]+\))?(,(?=.)|$)){0,4}$/;
@@ -80,7 +83,7 @@ const settingRules = {
     // Whether the first menu of the bar has its name, Desk, instead of MGEM's logo.
     deskWord: { value: false },
     // Where the parts of the menu bar are. Those of one zone stand in the order they have here. A part that is not
-    // named is at the right, such as an applet that is new.
+    // named is at the right, such as an applet that is new. A gap is empty room, and is there only where it is named.
     barParts: {
         value: [], most: 64,
         each: { name: { value: "", form: barPart }, zone: { value: "right", form: /^(left|centre|right|hidden)$/ } }
@@ -399,7 +402,12 @@ function hides(values, part) {
     return zoneOf(values, part) === "hidden";
 }
 
-// All parts that there can be, with the applets of these folders, in the order they have when nothing is said.
+/** Whether a part of the menu bar is a gap, which is empty room. */
+function isGap(part) {
+    return barGaps.includes(part);
+}
+
+// All parts but the gaps that there can be, with the applets of these folders, in the order they have when nothing is said.
 function usualParts(applets) {
     return ["background", "notices", "windows", "workspaces", ...applets.map(name => "applet:" + name), "awake", "vpn", "layout",
         "volume", "battery", "clock"];
@@ -413,7 +421,7 @@ function usualParts(applets) {
 function barLayout(values, applets) {
     const parts = usualParts(applets), layout = { left: [], centre: [], right: [], hidden: [] };
     for (const one of values.barParts)
-        if (parts.includes(one.name))
+        if (parts.includes(one.name) || isGap(one.name) && one.zone !== "hidden")
             layout[one.zone].push(one.name);
     parts.forEach((part, place) => {
         if (values.barParts.some(one => one.name === part))
@@ -427,7 +435,7 @@ function barLayout(values, applets) {
 
 /**
  * Returns `barParts` of the settings with `part` in `zone`, before the part `before`, or at the end of the zone when
- * that is empty. What is named there and not installed now keeps its place.
+ * that is empty. What is named there and not installed now keeps its place. A gap that is to be "hidden" is taken out.
  */
 function withZone(values, applets, part, zone, before) {
     const list = values.barParts.slice(), layout = barLayout(values, applets);
@@ -443,8 +451,14 @@ function withZone(values, applets, part, zone, before) {
     }
     const others = list.filter(one => one.name !== part);
     const at = others.findIndex(one => one.name === before && one.zone === zone);
-    others.splice(at < 0 ? others.length : at, 0, { name: part, zone: zone });
+    if (!(isGap(part) && zone === "hidden"))
+        others.splice(at < 0 ? others.length : at, 0, { name: part, zone: zone });
     return others.slice(0, settingRules.barParts.most);
+}
+
+/** Returns the name that a new gap would have, or empty when there are as many as there can be. */
+function newGap(values) {
+    return barGaps.find(name => !values.barParts.some(one => one.name === name && one.zone !== "hidden")) ?? "";
 }
 
 /** Returns where the icon of a background program is: "bar", "list" for behind the arrow, or "hidden". */

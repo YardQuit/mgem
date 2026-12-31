@@ -144,6 +144,38 @@ TestCase {
         compare(layout.right, ["background", "notices", "windows", "applet:a", "awake", "vpn", "layout", "clock", "volume"]);
     }
 
+    function test_gaps_of_the_menu_bar() {
+        let text = JSON.stringify({ barHidden: "vpn" });
+        const layout = () => Look.barLayout(Look.settings(text).values, []);
+        const save = list => text = Look.changed(text, { barParts: list });
+        const add = (zone, before) => {
+            const values = Look.settings(text).values, name = Look.newGap(values);
+            save(Look.withZone(values, [], name, zone, before));
+            return name;
+        };
+        compare(add("right", "clock"), "gapa");
+        // An older version accepts a name of small letters, and keeps what it does not know.
+        verify(/^[a-z]+$/.test("gapa") && /^[a-z]+$/.test("gapp"));
+        compare(add("right", "clock"), "gapb", "several");
+        compare(add("left", ""), "gapc");
+        compare([layout().left, layout().right.slice(-3)], [["gapc"], ["gapa", "gapb", "clock"]]);
+        compare(Look.settings(text).problems, []);
+        save(Look.withZone(Look.settings(text).values, [], "gapa", "centre", ""));
+        compare(layout().centre, ["gapa"], "moved as other parts are");
+        save(Look.withZone(Look.settings(text).values, [], "gapa", "hidden", ""));
+        verify(!text.includes("gapa") && !layout().hidden.includes("gapa"), "and taken out");
+        compare(add("right", ""), "gapa", "its name is free again");
+        // No more than there can be.
+        while (Look.newGap(Look.settings(text).values) !== "")
+            add("right", "");
+        compare(layout().left.concat(layout().right).filter(part => Look.isGap(part)).length, 16);
+        verify(!Look.isGap("gapq") && !Look.isGap("gap") && !Look.isGap("clock"));
+        // One that was written by hand as not shown is in no box, and its name can be used.
+        const values = bar({ barParts: [{ name: "gapa", zone: "hidden" }] });
+        compare(Look.barLayout(values, []).hidden, []);
+        compare(Look.newGap(values), "gapa");
+    }
+
     function test_a_damaged_list_of_the_menu_bar_data() {
         return [
             { tag: "a text", given: "clock" }, { tag: "a number", given: 4 }, { tag: "null", given: null },

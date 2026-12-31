@@ -344,6 +344,36 @@ Item {
             panel.applets = [];
         }
 
+        function test_gaps_in_the_menu_bar() {
+            panel.values = Look.settings("{}").values;
+            const places = menuBar();
+            press("add-gap");
+            compare(zones().right.slice(-3), ["battery", "gapa", "clock"], "before the chosen part");
+            compare(places.selected, "gapa");
+            verify(chip("gapa").Accessible.name.startsWith("Gap, Right, "), chip("gapa").Accessible.name);
+            press("earlier");
+            compare(zones().right.slice(-3), ["gapa", "battery", "clock"]);
+            press("add-gap");
+            compare(zones().right.slice(-4), ["gapb", "gapa", "battery", "clock"]);
+            compare(findChild(panel, "to-hidden").text, "Delete");
+            press("to-hidden");
+            compare(zones().right.slice(-3), ["gapa", "battery", "clock"]);
+            compare(places.selected, "gapa", "the one beside it");
+            chip("gapa").forceActiveFocus();
+            keyClick(Qt.Key_Delete);
+            compare(zones().right.slice(-3), ["volume", "battery", "clock"]);
+            compare(places.selected, "battery");
+            verify(chip("battery").activeFocus, "the keyboard goes on");
+            keyClick(Qt.Key_Delete);
+            compare(zones().right.slice(-2), ["battery", "clock"], "only gaps are deleted");
+            press("to-hidden");
+            press("add-gap");
+            compare(zones().right.slice(-1), ["gapa"], "with a part that is not shown chosen, at the right");
+            compare(panel.spotsIn(panel.sections[0], 0).filter(spot => spot.name === "Gap in the menu bar").length, 0);
+            compare(searched("add gap"), ["Gaps in the menu bar: Appearance, Menu bar"]);
+            places.select("clock");
+        }
+
         function test_the_clock_from_the_menu_bar() {
             panel.values = Look.settings("{}").values;
             const places = menuBar();

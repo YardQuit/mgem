@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma ComponentBehavior: Bound
 import QtQuick
+import Mgem.Settings
 import Mgem.Toolkit
 
 /*!
     A box for each zone of the menu bar and one for what is not shown, with a chip for each part. A part is dragged
     between them and within one, or chosen with the arrows and moved with Shift and the arrows. It says where a part is
-    to go and shows \l layout.
+    to go and shows \l layout. A gap that goes to "hidden" is deleted, also with the Delete key.
 */
 Item {
     id: places
@@ -58,9 +59,14 @@ Item {
     /*! Moves the chosen part to \a zone, at \a place in it. */
     function send(zone: string, place: int) {
         const others = layout[zone].filter(part => part !== selected);
+        // A gap that is deleted leaves the one that stood beside it chosen.
+        const gone = zone === "hidden" && Look.isGap(selected);
+        const beside = gone ? layout[places.zone][places.place + 1] ?? layout[places.zone][places.place - 1] : undefined;
         keeps = chipOf(selected)?.activeFocus ?? false;
         moved(selected, zone, others[Math.max(0, place)] ?? "");
         keeps = false;
+        if (gone)
+            choose(beside ?? "clock");
     }
 
     function chipOf(part: string): Item {
@@ -215,6 +221,11 @@ Item {
         Component.onCompleted: if (places.keeps && places.selected === part) forceActiveFocus()
 
         Keys.onPressed: event => {
+            if (event.key === Qt.Key_Delete && Look.isGap(part)) {
+                event.accepted = true;
+                places.send("hidden", 0);
+                return;
+            }
             if (![Qt.Key_Up, Qt.Key_Down, Qt.Key_Left, Qt.Key_Right].includes(event.key))
                 return;
             event.accepted = true;

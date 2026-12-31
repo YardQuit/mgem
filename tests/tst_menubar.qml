@@ -301,7 +301,7 @@ Item {
             for (const child of (item ?? bar).children) {
                 if (!child.visible)
                     continue;
-                if (/^(menu|cell-|workspace|background|applet-)/.test(child.objectName) && child.width > 0)
+                if (/^(menu|cell-|workspace|background|applet-|gap)/.test(child.objectName) && child.width > 0)
                     found.push(child);
                 else
                     found.push(...shown(child));
@@ -319,7 +319,7 @@ Item {
             for (const child of (item ?? bar).children) {
                 if (!child.visible)
                     continue;
-                if (/^(menu|cell-|workspace|background|applet-)/.test(child.objectName) && child.width > 0)
+                if (/^(menu|cell-|workspace|background|applet-|gap)/.test(child.objectName) && child.width > 0)
                     found.push(child.objectName);
                 else
                     found.push(...inOrder(child));
@@ -385,7 +385,7 @@ Item {
         }
 
         function rooms() {
-            const all = shown().map(seen);
+            const all = shown().filter(one => !one.objectName.startsWith("gap")).map(seen);
             // Those within a zone and between zones that meet, not what is left empty between the zones.
             return all.slice(1).map((one, place) => Math.round(one[0] - all[place][1])).filter(one => one < 100);
         }
@@ -436,6 +436,54 @@ Item {
             waitForPolish(bar.Window.window);
             compare(applet.width, 24 + 16);
             verify(rooms().slice(-2).every(one => Math.abs(one - 16) <= 1), rooms().join());
+        }
+
+        function test_gaps() {
+            bar.cells = texts;
+            const sign = 14 + 5;
+            arranged({ left: ["gapa", "workspaces"], right: ["vpn", "gapb", "layout", "gapc", "gapd", "volume"] });
+            compare(names().filter(name => name.startsWith("gap")), ["gapa", "gapb", "gapc", "gapd"]);
+            const found = rooms().slice(-2);
+            verify(Math.abs(found[0] - 16 - sign) <= 1 && Math.abs(found[1] - 16 - 2 * sign) <= 1, found.join());
+            compare(seen(findChild(bar, "workspace1"))[0] - end(findChild(bar, "menu2")), sign + 8);
+        }
+
+        // A gap makes no room of its own beside what is not shown at the moment.
+        function test_gaps_beside_what_is_not_shown() {
+            const zones = right => {
+                arranged({ right: right });
+                return names().slice(3).map(name => name.replace("cell-", ""));
+            };
+            bar.cells = texts.filter(cell => cell.id !== "battery" && cell.id !== "awake");
+            compare(zones(["vpn", "gapa", "battery", "gapb", "clock"]), ["vpn", "gapa", "clock"], "one, not two");
+            compare(zones(["vpn", "gapa", "gapb", "battery", "gapc", "clock"]), ["vpn", "gapa", "gapb", "clock"],
+                "the double one");
+            compare(zones(["vpn", "gapa", "gapb", "clock"]), ["vpn", "gapa", "gapb", "clock"]);
+            compare(zones(["vpn", "gapa", "battery"]), ["vpn"], "none at the end");
+            compare(zones(["battery", "gapa", "vpn"]), ["vpn"], "nor at the start");
+            compare(zones(["vpn", "battery", "gapa"]), ["vpn", "gapa"], "one that was put at the end stays");
+            compare(zones(["gapa", "battery", "vpn"]), ["gapa", "vpn"]);
+            compare(zones(["vpn", "gapa"]), ["vpn", "gapa"]);
+            compare(zones(["battery", "gapa", "awake"]), []);
+            compare(zones(["vpn", "gapa", "battery"]), ["vpn"]);
+            bar.cells = texts;
+            waitForPolish(bar.Window.window);
+            compare(names().slice(3), ["cell-vpn", "gapa", "cell-battery"], "and it is back");
+        }
+
+        function test_gaps_give_way_first() {
+            fill();
+            arranged({ right: ["applet:one", "gapa", "vpn", "gapb", "layout", "clock"] });
+            const gone = [];
+            for (let width = 700; width >= 200; width -= 3) {
+                bar.width = width;
+                waitForPolish(bar.Window.window);
+                apart(width);
+                for (const name of ["gapa", "gapb", "applet-one"])
+                    if (!names().includes(name) && !gone.includes(name))
+                        gone.push(name);
+            }
+            compare(gone, ["gapb", "gapa", "applet-one"]);
         }
 
         // BarRules.drawn, which says what is seen of an applet.

@@ -11,7 +11,7 @@
 #   bar.sh zones       the parts at the left, in the centre and at the right, and what hangs from them
 #   bar.sh choices     what can be chosen, and logging out
 #   bar.sh low         a menu that is longer than the screen is high
-#   bar.sh room        the room between parts, and clicks beside what an applet draws
+#   bar.sh room        the room between parts, a gap, and clicks beside what an applet draws
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 failed=0
@@ -309,7 +309,13 @@ QML
     point $((applet[1] + 6)) 14; click; sleep 0.5
     point $((applet[0] - 6)) 14; click; sleep 0.5
     check "an applet is clicked up to its neighbours" "$(grep -c yes /tmp/roomy.log 2> /dev/null)" 2
-
+    parts='{"name": "notices", "zone": "right"}, {"name": "gapa", "zone": "right"}, {"name": "applet:roomy", "zone": "right"}'
+    echo "{\"barHidden\": \"vpn,layout,volume,battery,awake,background,workspaces\", \"barParts\": [$parts]}" \
+        > ~/.config/mgem/settings.json; sleep 1
+    mapfile -t all < <(inked)
+    read -ra bell <<< "${all[0]}"; read -ra applet <<< "${all[1]}"
+    picture room-gap
+    check "a gap is as much more room as a sign is wide" "$(near $((applet[0] - bell[1])) 37)" yes
 }
 
 case "${1:-}" in

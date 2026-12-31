@@ -41,6 +41,8 @@ Page {
     readonly property var barLayout: Look.barLayout(values, applets)
 
     function described(part: string): var {
+        if (Look.isGap(part))
+            return [qsTr("Gap"), qsTr("Gap in the menu bar"), ""];
         const applet = part.slice(7);
         return parts[part] ?? [applet, qsTr("%1 applet").arg(applet), qsTr("menu bar applet")];
     }
@@ -49,8 +51,17 @@ Page {
         changed({ barParts: Look.withZone(values, applets, part, zone, before) });
     }
 
-    spots: [].concat(...boxes.zones.map(zone => barLayout[zone])).map(part => ({ name: described(part)[1],
-        words: described(part)[2], item: boxes, prepare: () => boxes.select(part) }))
+    // Gaps are found by the line that adds them.
+    spots: [].concat(...boxes.zones.map(zone => barLayout[zone])).filter(part => !Look.isGap(part))
+        .map(part => ({ name: described(part)[1],
+            words: described(part)[2], item: boxes, prepare: () => boxes.select(part) }))
+
+    // A new gap stands before the chosen part, or at the right when that is not shown, and is chosen itself.
+    function addGap() {
+        const name = Look.newGap(values), shown = boxes.zone !== "hidden";
+        move(name, shown ? boxes.zone : "right", shown ? boxes.selected : "");
+        boxes.select(name);
+    }
 
     // The bar as it will be, with something in each part. It is drawn smaller where the page is too narrow for it.
     Item {
@@ -95,8 +106,6 @@ Page {
                     required property string name
                     height: implicitHeight
                     y: page.pixels.snap((sample.height - height) / 2)
-                    width: implicitWidth + 16
-                    horizontalAlignment: Text.AlignHCenter
                     text: name
                     font.family: Theme.barFontFamily
                     font.pixelSize: Theme.barFontSize
@@ -135,7 +144,7 @@ Page {
             Button {
                 required property string modelData
                 objectName: "to-" + modelData
-                text: boxes.titles[modelData]
+                text: modelData === "hidden" && Look.isGap(boxes.selected) ? qsTr("Delete") : boxes.titles[modelData]
                 checked: boxes.zone === modelData
                 pixels: page.pixels
                 onClicked: if (!checked) boxes.send(modelData, page.barLayout[modelData].length)
@@ -165,6 +174,21 @@ Page {
             text: qsTr("Date and time...")
             pixels: page.pixels
             onClicked: page.clockRequested()
+        }
+    }
+
+    SettingLine {
+        page: page
+        label: qsTr("Room")
+        fullName: qsTr("Gaps in the menu bar")
+        words: qsTr("add a gap space separator between icons")
+
+        Button {
+            objectName: "add-gap"
+            text: qsTr("Add a gap")
+            enabled: Look.newGap(page.values) !== ""
+            pixels: page.pixels
+            onClicked: page.addGap()
         }
     }
 

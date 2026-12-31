@@ -25,7 +25,7 @@ Item {
     property int open: -1
     /*!
         The parts in the \c left, \c centre and \c right zone, in order, as Look.barLayout returns them: "workspaces",
-        "background", "applet:" and a folder, or the \c id of one of \l cells.
+        "background", "applet:" and a folder, a gap, or the \c id of one of \l cells.
     */
     property var zones: Look.barLayout(Look.settings("{}").values, [])
     /*! The workspaces, each with a \c name and whether it is \c active. */
@@ -254,11 +254,12 @@ Item {
         const found = { left: [], centre: [], right: [] };
         for (let place = 0; place < parts.count; place++) {
             const part = parts.itemAt(place);
-            if (!part)
+            // Without anything to say, what the desktop is doing is not a part that is missing beside a gap.
+            if (!part || part.name === "doing" && !part.wanted)
                 continue;
             const zone = zones.left.includes(part.name) ? found.left
                 : zones.centre.includes(part.name) ? found.centre : found.right;
-            zone.push({ name: part.name, width: dropped[part.name] ? 0
+            zone.push({ name: part.name, gap: Look.isGap(part.name), width: dropped[part.name] ? 0
                 : part.name !== "background" || real ? part.wanted
                 : BackgroundRules.split(background, 0).rest.length > 0 ? iconCell : 0 });
         }
@@ -404,7 +405,9 @@ Item {
 
         required property string name
         readonly property var told: bar.cells.find(cell => cell.id === name && (cell.text || cell.icon)) ?? null
-        readonly property bool isText: !["workspaces", "background"].includes(name) && !name.startsWith("applet:")
+        readonly property bool isGap: Look.isGap(name)
+        readonly property bool isText: !isGap && !["workspaces", "background"].includes(name)
+            && !name.startsWith("applet:")
         property Item made: null
         readonly property Item applet: made?.applet !== undefined ? made.applet : made
         // Whether the applet has been made wider than it says, and whether that is being done.
@@ -459,6 +462,7 @@ Item {
         visible: bar.places[name] !== undefined
         width: wanted
         height: bar.lineHeight - bar.pixels.line
+        objectName: isGap ? name : ""
 
         Connections {
             target: part.made
@@ -476,8 +480,9 @@ Item {
             id: content
             onImplicitWidthChanged: part.measure()
             sourceComponent: part.name === "workspaces" ? workspaceRow : part.name === "background" ? programRow
-                : part.isText ? textPart : null
+                : part.isGap ? gap : part.isText ? textPart : null
         }
+        Component { id: gap; Item { implicitWidth: bar.iconSign } }
         Component { id: workspaceRow; WorkspaceRow {} }
         Component { id: programRow; ProgramRow {} }
         Component { id: textPart; TextPart { told: part.told } }

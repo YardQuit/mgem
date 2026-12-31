@@ -16,9 +16,43 @@ const narrowest = 24;
 const givingWay = ["applet:", "awake", "layout", "vpn", "notices", "volume", "windows", "workspaces", "background",
     "doing", "battery"];
 
+// Returns the parts of a zone with the gaps that take no room now set to no width. A gap is empty room that the
+// person has put in. All of them count while nothing between two shown parts is missing. Where something that stands
+// among them is not shown, only the longest run of them counts, so that the room does not add up; at an end of the
+// zone, only the run that stands at that end.
+function spaced(parts) {
+    const found = parts.slice();
+    let start = 0;
+    for (let end = 0; end <= found.length; end++) {
+        const part = found[end];
+        if (part && (part.gap || part.width <= 0))
+            continue;
+        const runs = [];
+        let missing = false;
+        for (let place = start; place < end; place++) {
+            if (!found[place].gap)
+                missing = true;
+            else if (place > start && found[place - 1].gap)
+                runs[runs.length - 1].push(place);
+            else
+                runs.push([place]);
+        }
+        const gaps = [].concat(...runs);
+        const kept = !missing ? gaps
+            : start > 0 && end < found.length ? runs.reduce((most, run) => run.length > most.length ? run : most, [])
+            : start > 0 ? runs.find(run => run.includes(end - 1)) ?? []
+            : end < found.length ? runs.find(run => run.includes(start)) ?? [] : [];
+        for (const place of gaps)
+            if (!kept.includes(place))
+                found[place] = Object.assign({}, found[place], { width: 0 });
+        start = end + 1;
+    }
+    return found;
+}
+
 // Those of the parts that take room.
 function standing(parts) {
-    return parts.filter(part => part.width > 0);
+    return spaced(parts).filter(part => part.width > 0);
 }
 
 function widthOf(parts) {
@@ -46,10 +80,10 @@ function cap(widths, room) {
 /**
  * Returns what there is room for in a bar `width` wide. `menus` are the widths of the menu names, the first of which
  * is never cut short; where the others would have to be cut below `least`, the clock goes. `zones` has for `left`,
- * `centre` and `right` the parts in order, each with its `name` and `width`, 0 for one that is not shown;
- * "background" has the width of its arrow alone. `cell` is the room of one icon of a program. The result has the
- * `dropped` parts by name, the `limit` of a menu name, or 0 for none, and how many `icons` of programs there is room
- * for.
+ * `centre` and `right` the parts in order, each with its `name` and `width`, 0 for one that is not shown, and `gap`
+ * for a gap; "background" has the width of its arrow alone. `cell` is the room of one icon of a program. The result
+ * has the `dropped` parts by name, the `limit` of a menu name, or 0 for none, and how many `icons` of programs there is
+ * room for.
  */
 function fit(width, menus, least, zones, cell) {
     const left = Object.assign({}, zones), dropped = {};
@@ -66,6 +100,7 @@ function fit(width, menus, least, zones, cell) {
             if (needed(whole, left) > width)
                 drop(part);
     };
+    give(part => part.gap);
     for (const kind of givingWay)
         give(part => kind === "applet:" ? part.name.startsWith(kind) : part.name === kind);
     let limit = 0;

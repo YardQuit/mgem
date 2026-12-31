@@ -848,13 +848,19 @@ once. Drag a part to another box or to another place in its own, or choose it an
 the boxes: Left, Centre, Right, Not shown, Earlier and Later. With the keyboard the arrows choose a
 part and Shift with the arrows moves it. "The usual places" puts all back.
 
+"Add a gap" puts a little empty room, about as wide as an icon, before the chosen part, or at the right when the
+chosen part is not shown. A gap is moved as other parts are, and there can be 16. Two side by side give double room.
+"Delete", the Delete key or the box "Not shown" takes one away. Where a part beside a gap is not shown for the
+moment, such as the sign for a VPN while none is up, the gap takes no room at the end of its zone, and two gaps that
+only that part kept apart count as one.
+
 The menus are always first at the left, and the progress of a copy to the desktop stands first at the
 right, since a click there stops it. An applet that is not shown is not loaded at all. One that is newly
 installed comes to the right.
 
 Where there is too little room, such as for a program with many menus on a small screen, the centre
 moves aside and programs in the background go behind their arrow. After that, parts leave the bar until
-it fits: applets, the sign that the computer is kept awake, the keyboard layout, the VPN sign, the bell,
+it fits: gaps, applets, the sign that the computer is kept awake, the keyboard layout, the VPN sign, the bell,
 the volume, the list of windows, the workspaces, the arrow, the progress of a copy and the battery. Then the menu names are
 cut short, and the clock goes only when they cannot be cut enough. All of it comes back when there is
 room.
@@ -862,9 +868,10 @@ room.
 The setting is `barParts` in `~/.config/mgem/settings.json`, a list in the order of the bar, such as
 `[{"name": "clock", "zone": "centre"}, {"name": "vpn", "zone": "hidden"}]`, with the zones `left`,
 `centre`, `right` and `hidden`. The names are `workspaces`, `windows`, `notices`, `background`, `vpn`,
-`layout`, `volume`, `battery`, `clock`, `awake` and `applet:` with the name of a folder. A part that is not named
-is at the right. `barHidden` of earlier versions, a text such as `"volume,clock"`, still counts for the
-parts that `barParts` does not name.
+`layout`, `volume`, `battery`, `clock`, `awake`, `applet:` with the name of a folder, and `gapa` to `gapp` for
+gaps. A part that is not named is at the right, and a gap that is not named is not there. An older version of
+MGEM passes over the gaps and keeps them. `barHidden` of earlier versions, a text such as `"volume,clock"`, still
+counts for the parts that `barParts` does not name.
 
 ## The open windows
 
