@@ -85,10 +85,10 @@ func TestAdd(t *testing.T) {
 		t.Error("no free name, no error")
 	}
 	// Where a file can have no second name.
-	if err := plainly(name(1), []byte("new"), 0o600); err == nil {
+	if err := plainly(name(1), strings.NewReader("new"), 0o600); err == nil {
 		t.Error("written over")
 	}
-	if err := plainly(name(4), []byte("new"), 0o600); err != nil {
+	if err := plainly(name(4), strings.NewReader("new"), 0o600); err != nil {
 		t.Error(err)
 	}
 }
@@ -120,5 +120,55 @@ func TestAddLeavesNoOtherName(t *testing.T) {
 				t.Fatalf("%v was there for a moment", parts)
 			}
 		}
+	}
+}
+
+func TestAFileWrittenBitByBit(t *testing.T) {
+	folder, memory := t.TempDir(), t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", memory)
+	for _, elsewhere := range []bool{false, true} {
+		name := func(n int) string { return filepath.Join(folder, strconv.FormatBool(elsewhere)+strconv.Itoa(n)) }
+		file, err := New(folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if elsewhere {
+			// As on a file system that has no files without a name.
+			file.Close()
+			held, err := nameless(memory)
+			if err != nil {
+				t.Fatal(err)
+			}
+			file = &File{held, true}
+		}
+		for _, bit := range []string{"one ", "two"} {
+			if _, err := file.Write([]byte(bit)); err != nil {
+				t.Error(err)
+			}
+		}
+		if left, _ := os.ReadDir(memory); len(left) != 0 {
+			t.Error("it has a name:", left)
+		}
+		if err := os.WriteFile(name(1), []byte("old"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		path, err := file.Name(name, 0o600)
+		file.Close()
+		if err != nil || path != name(2) {
+			t.Error(path, err)
+		}
+		if data, _ := os.ReadFile(path); string(data) != "one two" {
+			t.Errorf("%q", data)
+		}
+		if data, _ := os.ReadFile(name(1)); string(data) != "old" {
+			t.Error("written over")
+		}
+		// One that is closed without a name is gone.
+		file, _ = New(folder)
+		file.Write([]byte("nothing"))
+		file.Close()
+	}
+	if left, _ := os.ReadDir(folder); len(left) != 4 {
+		t.Error("left behind:", left)
 	}
 }

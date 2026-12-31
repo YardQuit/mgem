@@ -4,7 +4,9 @@
 package whole
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -31,27 +33,69 @@ func Write(path string, data []byte, mode fs.FileMode) error {
 // in one folder. Until then the file has no name at all, so nothing is left of it by whatever ends
 // the program.
 func Add(name func(int) string, data []byte, mode fs.FileMode) (string, error) {
-	file, err := nameless(filepath.Dir(name(1)))
-	if err == nil {
-		defer file.Close()
-		if err := fill(file, data, mode); err != nil {
+	file, err := New(filepath.Dir(name(1)))
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	if _, err := file.Write(data); err != nil {
+		return "", err
+	}
+	return file.Name(name, mode)
+}
+
+// File is a file that is written bit by bit and has no name until it is whole. It goes when the
+// program ends before that, however it does.
+type File struct {
+	file *os.File
+	// elsewhere is whether it is not in its folder yet, as the file system there has no files without a
+	// name, such as that of most memory sticks.
+	elsewhere bool
+}
+
+// New begins a file for a folder.
+func New(folder string) (*File, error) {
+	file, err := nameless(folder)
+	elsewhere := errors.Is(err, syscall.EOPNOTSUPP) || errors.Is(err, syscall.EISDIR)
+	if elsewhere {
+		// In memory, and only the person can look into it.
+		file, err = nameless(os.Getenv("XDG_RUNTIME_DIR"))
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &File{file, elsewhere}, nil
+}
+
+func (f *File) Write(data []byte) (int, error) { return f.file.Write(data) }
+
+// Name gives the file its name and mode as Add does, once all of it is on the disk.
+func (f *File) Name(name func(int) string, mode fs.FileMode) (string, error) {
+	give := func(path string) error { return giveName(f.file, path) }
+	if f.elsewhere {
+		give = func(path string) error {
+			if _, err := f.file.Seek(0, io.SeekStart); err != nil {
+				return err
+			}
+			return plainly(path, f.file, mode)
+		}
+	} else if err := settle(f.file, mode); err != nil {
+		return "", err
+	}
+	for n := 1; ; n++ {
+		path := name(n)
+		err := give(path)
+		if err == nil {
+			return path, nil
+		}
+		if n == mostNames || !errors.Is(err, fs.ErrExist) {
 			return "", err
 		}
 	}
-	for n := 1; n <= mostNames; n++ {
-		if file != nil {
-			err = giveName(file, name(n))
-		}
-		if file == nil || err != nil && !errors.Is(err, fs.ErrExist) {
-			// The file system has no files without a name, such as that of most memory sticks.
-			err = plainly(name(n), data, mode)
-		}
-		if err == nil || !errors.Is(err, fs.ErrExist) {
-			return name(n), err
-		}
-	}
-	return "", err
 }
+
+// Close lets go of the file. One without a name is gone then.
+func (f *File) Close() error { return f.file.Close() }
 
 // mostNames is how many paths Add tries.
 const mostNames = 1000
@@ -59,7 +103,7 @@ const mostNames = 1000
 // nameless returns a new file in a folder that has no name there.
 func nameless(folder string) (*os.File, error) {
 	const temporary = 0x400000 | syscall.O_DIRECTORY // O_TMPFILE, which package syscall has not
-	fd, err := syscall.Open(folder, temporary|syscall.O_WRONLY|syscall.O_CLOEXEC, 0o600)
+	fd, err := syscall.Open(folder, temporary|syscall.O_RDWR|syscall.O_CLOEXEC, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +131,7 @@ func giveName(file *os.File, path string) error {
 }
 
 // plainly writes a file where there is none, and leaves nothing when that fails.
-func plainly(path string, data []byte, mode fs.FileMode) error {
+func plainly(path string, data io.Reader, mode fs.FileMode) error {
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return err
@@ -103,24 +147,23 @@ func beside(path string, data []byte, mode fs.FileMode) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return file.Name(), finish(file, data, mode)
+	return file.Name(), finish(file, bytes.NewReader(data), mode)
 }
 
-// fill writes all of a new file to the disk.
-func fill(file *os.File, data []byte, mode fs.FileMode) error {
-	_, err := file.Write(data)
-	if err == nil {
-		err = file.Chmod(mode)
+// settle gives a file its mode and waits until all of it is on the disk.
+func settle(file *os.File, mode fs.FileMode) error {
+	if err := file.Chmod(mode); err != nil {
+		return err
 	}
-	if err == nil {
-		err = file.Sync()
-	}
-	return err
+	return file.Sync()
 }
 
 // finish fills a new file and closes it, or removes it.
-func finish(file *os.File, data []byte, mode fs.FileMode) error {
-	err := fill(file, data, mode)
+func finish(file *os.File, data io.Reader, mode fs.FileMode) error {
+	_, err := io.Copy(file, data)
+	if err == nil {
+		err = settle(file, mode)
+	}
 	if closing := file.Close(); err == nil {
 		err = closing
 	}
