@@ -21,10 +21,12 @@ function look(values, colours, computer) {
     const pointers = values.pointers.map(own => `{ name = ${quoted(own.name)}, speed = ${own.pointerSpeed}, `
         + `acceleration = ${own.pointerAcceleration}, left_handed = ${own.leftHanded}, natural = ${own.natural} }`);
     const screens = values.stripScreens.map(own => `[${quoted(own.name)}] = ${own.windows}`);
-    // Hyprland is told only the widths. A name without a layout stands for none.
+    // Hyprland is told only the widths and the heights. A name without a layout stands for none.
     const layoutsUsed = values.stripUses.map(use => [use.name, Settings.StripLayouts.named(values, use.layout)])
-        .filter(([, layout]) => layout)
-        .map(([workspace, layout]) => `["${workspace}"] = { ${layout.widths.join(", ")} }`);
+        .filter(([, layout]) => layout);
+    const widthsUsed = layoutsUsed.map(([workspace, layout]) => `["${workspace}"] = { ${layout.widths.join(", ")} }`);
+    const rowsUsed = layoutsUsed.filter(([, layout]) => Settings.StripLayouts.heightsOf(layout).length > 0)
+        .map(([workspace, layout]) => `["${workspace}"] = ${rowsOf(layout)}`);
     const frame = Settings.Look.colourOf("frameColour", values.frameColour, colours);
     const title = style => `"${Toolkit.Titles.described(style, Object.assign({}, colours, { frame: frame }))}"`;
     // A colour of one's own for parts of a stack's title, and what is read on it. The theme's look is clear.
@@ -42,7 +44,7 @@ function look(values, colours, computer) {
         ["corners", values.corners], ["gap", values.gap], ["shadow", values.shadow],
         ["strip_titles", values.stripTitles], ["grid_titles", values.gridTitles],
         ["strip_windows", values.stripWindows], ["strip_screens", `{ ${screens.join(", ")} }`],
-        ["strip_layouts", `{ ${layoutsUsed.join(", ")} }`],
+        ["strip_layouts", `{ ${widthsUsed.join(", ")} }`], ["strip_rows", `{ ${rowsUsed.join(", ")} }`],
         ["title_style", title(values.titleStyle)], ["tiled_title_style", title(values.tiledTitleStyle)],
         ["active_frame", values.activeFrame], ["frame_width", values.frameWidth],
         ["stacks_stay", values.stacksStay], ["click_focus", values.clickFocus], ["dim_others", values.dimOthers],
@@ -60,10 +62,16 @@ function look(values, colours, computer) {
         + rows.map(([name, value]) => `    ${name} = ${value},\n`).join("") + "}\n";
 }
 
+// Returns the heights of the windows in those places of a layout that have several, as strip.lua has them.
+function rowsOf(layout) {
+    return `{ ${Settings.StripLayouts.heightsOf(layout)
+        .map(one => `[${one.place + 1}] = { ${one.heights.join(", ")} }`).join(", ")} }`;
+}
+
 /** Returns the Lua that readies a workspace for the programs of a layout, as StripWidths.ready has them. */
 function filled(workspace, layout, programs) {
     const places = programs.map((one, place) => one && `[${place + 1}] = { key = ${quoted(one.key)}, `
         + `classes = { ${one.classes.map(quoted).join(", ")} } }`).filter(one => one);
     return `return mgem.fill(${quoted(workspace)}, { `
-        + `widths = { ${layout.widths.join(", ")} }, programs = { ${places.join(", ")} } })`;
+        + `widths = { ${layout.widths.join(", ")} }, rows = ${rowsOf(layout)}, programs = { ${places.join(", ")} } })`;
 }

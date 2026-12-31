@@ -5,30 +5,33 @@ import Mgem.Launcher
 import Mgem.Settings
 import Mgem.Toolkit
 
-/*! A window to choose the program that starts in a place of a layout, or none. */
+/*! A window to choose the program that starts in a window of a layout, or none. */
 FrameWindow {
     id: choice
 
     /*! The programs, as ProgramList has them. */
     property var programs: []
-    /*! What it was asked for: the number of the place from 0, and the program there now. */
-    property int place
+    /*! What it was asked for: the number of the window from 0, its name, and the program there now. */
+    property int window
+    property string name
     property string current
 
     /*! The program with this id was chosen, or none with an empty text. */
     signal chosen(id: string)
 
-    /*! Asks for the program of a \a place of a \a layout, which stays the one that is asked for until it is chosen. */
-    function ask(layout: var, place: int) {
-        choice.place = place;
-        current = StripLayouts.programsOf(layout)[place] ?? "";
+    /*! Asks for the program of a \a window of a \a layout, which stays the one that is asked for until it is chosen. */
+    function ask(layout: var, window: int) {
+        const { name, program } = StripLayouts.windowsOf(layout)[window];
+        choice.window = window;
+        choice.name = name;
+        current = program;
         finder.text = "";
         visible = true;
         finder.takeFocus();
     }
 
     visible: false
-    title: qsTr("Program for place %1").arg(place + 1)
+    title: qsTr("Program for window %1").arg(name)
     form: Frame.Accessory
     implicitWidth: pixels.snap(Theme.fontSize * 34)
     implicitHeight: ok.y + ok.height + Theme.fontSize + 14 + 18

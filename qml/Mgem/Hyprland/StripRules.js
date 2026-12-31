@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Reads from what Hyprland tells which widths the windows of a strip have on the screen.
+// Reads from what Hyprland tells how the windows of a strip stand on the screen.
 .pragma library
 .import Mgem.Settings as Settings
 
 /**
- * Returns what is seen of the strip on a workspace, by its name: the `widths`, in the form that a layout has them, and
- * the `classes` of the windows there, or null when no window stands there. `text` is a JSON list of what
- * "hyprctl -j monitors" and "hyprctl -j clients" print. A window that is cut at the edge of the screen counts with the
- * part that is seen. The window of the process `asking`, if it has one in the strip, is left out: the others count as
- * they would stand without it.
+ * Returns what is seen of the strip on a workspace, by its name: the `layout` of its windows, without a name, and the
+ * `classes` of these, in the order of the windows of a layout, or null when no window stands there. `text` is a JSON
+ * list of what "hyprctl -j monitors" and "hyprctl -j clients" print. A window that is cut at the edge of the screen
+ * counts with the part that is seen. The window of the process `asking`, if it has one in the strip, is left out: the
+ * others count as they would stand without it.
  */
 function seen(text, workspace, asking) {
     let told = [];
@@ -23,16 +23,17 @@ function seen(text, workspace, asking) {
         return null;
     const wide = (monitor.transform % 2 === 1 ? monitor.height : monitor.width) / monitor.scale;
     const from = monitor.x + monitor.reserved[0], to = monitor.x + wide - monitor.reserved[2];
-    // The windows of a stack are all in one place, and so are the left and right of those above each other.
-    const widthAt = {}, classAt = {}, others = new Set();
+    // The windows of a stack are all in one place, and those above each other have the same left and right.
+    const widthAt = {}, rowsAt = {};
     for (const one of there) {
-        widthAt[one.at[0]] = one.size[0];
+        const [left, top] = one.at;
+        widthAt[left] = one.size[0];
         if (one.pid === asking)
             continue;
-        others.add(one.at[0]);
+        const rows = rowsAt[left] ?? (rowsAt[left] = {});
         // Of a stack the one in front is meant.
-        if (!(one.at[0] in classAt) || one.visible)
-            classAt[one.at[0]] = one.class ?? "";
+        if (!(top in rows) || one.visible)
+            rows[top] = one;
     }
     const columns = Object.keys(widthAt).map(left => ({ left: Number(left), right: Number(left) + widthAt[left] }))
         .sort((one, other) => one.left - other.left);
@@ -42,15 +43,33 @@ function seen(text, workspace, asking) {
     const rest = [];
     let moved = 0;
     for (const { left, right } of columns) {
-        if (others.has(left))
-            rest.push({ left: left - half - moved, right: right + half - moved, class: classAt[left] });
+        if (left in rowsAt)
+            rest.push({ left: left - half - moved, right: right + half - moved, rows: rowsOf(rowsAt[left]) });
         else
             moved = right - left + 2 * half;
     }
-    const room = moved > 0 && rest.length > 0 ? Math.max(0, Math.min(to - rest[rest.length - 1].right, from - rest[0].left)) : 0;
+    const room = moved > 0 && rest.length > 0
+        ? Math.max(0, Math.min(to - rest[rest.length - 1].right, from - rest[0].left)) : 0;
     const parts = rest
-        .map(one => ({ width: Math.min(to, one.right + room) - Math.max(from, one.left + room), class: one.class }))
+        .map(one => ({ width: Math.min(to, one.right + room) - Math.max(from, one.left + room), rows: one.rows }))
         .filter(part => part.width >= (to - from) * Settings.StripLayouts.least / 100);
     const widths = Settings.StripLayouts.checked(parts.map(part => part.width));
-    return widths && { widths: widths, classes: parts.map(part => part.class) };
+    if (!widths)
+        return null;
+    const layout = { widths: widths };
+    if (parts.some(part => part.rows.length > 1))
+        layout.below = Settings.StripLayouts.checkedBelow(parts.map(part => part.rows.slice(1)), layout);
+    // More windows than a layout has room for are left out.
+    return { layout: layout,
+        classes: Settings.StripLayouts.windowsOf(layout).map(one => parts[one.place].rows[one.row].class) };
+}
+
+// Returns the windows of a column, by where each begins, from top to bottom: the part of the height in percent that
+// each has, and its class.
+function rowsOf(rows) {
+    const list = Object.values(rows).sort((one, other) => one.at[1] - other.at[1]);
+    // To each belongs what is between two, which is a gap and a title.
+    const between = list.length > 1 ? list[1].at[1] - list[0].at[1] - list[0].size[1] : 0;
+    const whole = list.reduce((all, one) => all + one.size[1] + between, 0);
+    return list.map(one => ({ height: (one.size[1] + between) * 100 / whole, class: one.class ?? "" }));
 }

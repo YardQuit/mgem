@@ -140,14 +140,27 @@ A window that moves past another takes the width of its new place, and a stack c
 A window whose width was changed by hand keeps it until its place changes; Super+W, or "Widths of
 the layout" in the View menu, undoes that.
 
-"Save this layout..." makes a layout of what is seen of the strip and asks for its name. "Edit
+A place can be split into several windows above each other, each with its part of the height, such
+as 60 and 40 percent. The open windows then fill each place from the top and the places from the
+left. A window that you open comes below the one in use while its place has room, and beside it when
+it has none. Without such a place in the layout every new window stands beside, as before; windows
+that you put above each other yourself stay so in either case. A window comes back to its row and
+place after the whole screen, after floating or being hidden, after its stack was taken apart and
+after another mode. When another window has taken the row meanwhile, it stands beside. Super+W gives
+the heights again too.
+
+"Save this layout..." makes a layout of what is seen of the strip, with the windows that stand above
+each other, and asks for its name. "Edit
 layouts...", `mgem-layout` or the Control Panel under Appearance opens a window with all of them,
 where one can be made without any window open. Drag a border in the picture, or type a number: what
-one side gets, the other gives. + and - make one place more or less, from 1 to 20, and none is
-narrower than 5 percent. The row of numbers at the bottom puts it to use on a workspace, or takes it
-away again. Up and Down go through the list, Tab to the borders, which Left and Right move, and to
-the numbers; Ctrl+N makes a layout, Ctrl+D copies one, F2 gives it another name and Ctrl+Delete
-deletes it, after asking.
+one side gets, the other gives. + and - make one place more or less, and none is narrower than 5
+percent. Click a window in the picture and "Split", or Ctrl+E, makes two of it above each other;
+"Join", or Ctrl+J, makes one again of it and the one below, or above for the last. The border
+between them is dragged like the others, and the height of the chosen window is a number too. No
+window is lower than 15 percent, so a place has up to 6, and a layout has up to 20 in all. The row
+of numbers at the bottom puts it to use on a workspace, or takes it away again. Up and Down go
+through the list, Tab to the borders, which the arrows move, and to the numbers; Ctrl+N makes a
+layout, Ctrl+D copies one, F2 gives it another name and Ctrl+Delete deletes it, after asking.
 
 What you change in the picture, the numbers and the programs is tried there first, and the window
 says "Not saved". Save, or Ctrl+S, saves it, and the windows that use the layout follow; "Undo
@@ -158,11 +171,11 @@ or the deleted one back. "Reload MGEM" leaves the changes as they are, but loggi
 and they are lost.
 
 Each window of a layout can have a program: click it in the picture, or go there with Tab and choose
-it with Left and Right, and press "Program...", or Return. The row under the picture also moves the
-place with its program, or deletes it. A layout with programs has a sign before its name in the
-View menu. Chosen there, by its key, in a terminal or in the window on a workspace without
-windows, it makes a strip of the workspace and starts its programs. Each comes to its own place,
-whichever is first, also when you have gone to another workspace meanwhile. A place without a
+it with the arrows, and press "Program...", or Return. The row under the picture also moves the
+place with its windows and their programs, or deletes it. A layout with programs has a sign before
+its name in the View menu. Chosen there, by its key, in a terminal or in the window on a workspace
+without windows, it makes a strip of the workspace and starts its programs. Each comes to its own
+place, whichever is first, also when you have gone to another workspace meanwhile. A place without a
 program is for the next window that you open. Where there are windows, nothing is started: they get
 the widths. Dialogs, hidden windows and MGEM's small programs, such as the Layouts window, do not
 count.
@@ -194,11 +207,17 @@ In a terminal, `mgem layout Code` uses the layout Code, `mgem layout --none` non
 tells which one is in use. "Set a key..." in the Layouts window opens Shortcuts, which waits for the
 keys for this layout; when it has a key, "Change the key..." shows it there. In a terminal that is
 `mgem-shortcuts --layout Code`. "Add a shortcut..." has the layouts too, after the programs. They
-are kept in `~/.config/mgem/settings.json`, as `stripLayouts` and `stripUses`.
+are kept in `~/.config/mgem/settings.json`, as `stripLayouts` and `stripUses`. The windows below the
+first of each place are in `below` there. A layout from an MGEM that had no splits is read as it is.
+An older MGEM passes over `below` and has the first window of each place alone. It leaves the splits
+in the file when it changes a width, but they are lost for a layout that it renames, and a copy that
+it makes has none. When it moves or deletes a place, they stay with the number of the place.
 
-The widths of a layout are set by `mgem-frame`, the plugin described below. Without it, and after an
-update that brings it anew until the next login, windows in Strip have the same width, and a strip
-that is not in view follows a change once it is. The Layouts window and `mgem layout Code` say so.
+The widths and heights of a layout are set by `mgem-frame`, the plugin described below. Without it
+windows in Strip have the same width, and a strip that is not in view follows a change once it is.
+After the update that brings the splits, the old `mgem-frame` goes on until the next login: widths
+are set as before, and all windows stand side by side. The Layouts window and `mgem layout Code` say
+both.
 
 Other programs get the same title, close and full boxes and sizer from `mgem-frame`, a
 plugin for Hyprland with a package of its own. A program that can only draw its own title
@@ -251,10 +270,10 @@ Windows can share one place in a stack, with one of them in front, in every mode
 Super+Alt+Left stacks the window with its neighbour on the left, after the one in front, and
 so for the other sides. In a stack, Super+Alt+Left and Right move the window among the
 others; past the end it leaves the stack and stands beside it, and Super+Alt+Up and Down take
-it out at once. A stack with one window left is a window again. Super+S takes a stack apart,
-or makes a stack of one window, which others can come to; Super+S or Super+Alt and an arrow
-make that one a window again. A window that is opened while a stack is in use comes to that
-stack, but not a dialog.
+it out at once. Down puts it below the stack where the place of a layout has room for that. A
+stack with one window left is a window again. Super+S takes a stack apart, or makes a stack of
+one window, which others can come to; Super+S or Super+Alt and an arrow make that one a window
+again. A window that is opened while a stack is in use comes to that stack, but not a dialog.
 
 "Stacks stay", in the Control Panel under Windows, keeps a stack when its windows go. It is off
 at first. With it on, a stack with one window left is still a stack, and when that one closes

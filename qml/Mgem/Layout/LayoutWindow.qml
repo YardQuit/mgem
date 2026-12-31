@@ -32,15 +32,19 @@ SmallWindow {
     readonly property var layout: draft.layout
     /*! Whether something is not saved, a number that is being typed too. */
     readonly property bool unsaved: draft.changed || numbers.typing >= 0
-    /*! The widths while a border is dragged or a number typed, or null. */
+    /*! The layout as it would be while a border is dragged or a number typed, or null. */
     property var trying: null
     /*! What came of the last wish. */
     property string note: ""
 
-    /*! The place whose program can be changed, from 0. */
+    /*! The place of the chosen window and its row there, both from 0. */
     property int place: 0
+    property int row: 0
+    /*! The number of the chosen window. */
+    readonly property int window: layout === null ? 0 : StripLayouts.windowAt(layout, place, row)
+    readonly property var windows: layout === null ? [] : StripLayouts.windowsOf(layout)
     /*!
-        What is known of the program of each place, null for none: its \c name, \c icon and \c picture, and whether it
+        What is known of the program of each window, null for none: its \c name, \c icon and \c picture, and whether it
         is \c missing here.
     */
     readonly property var programs: layout === null ? [] : StripLayouts.programsOf(layout).map(id => {
@@ -62,14 +66,14 @@ SmallWindow {
     // It begins with the one that is in use where the window opens. Hyprland tells of that a moment later.
     property bool begun: false
     readonly property string here: modes.workspace
-    // Asked once, as the window opens.
-    property string lacking
     onHereChanged: begin()
     Component.onCompleted: {
-        lacking = strips.lacking();
         choose(layouts[0]?.name ?? "");
         begin();
     }
+
+    // Why the windows cannot stand as in this layout, or an empty text.
+    property string lacking
 
     function begin() {
         const used = StripLayouts.usedOn(values, here);
@@ -87,8 +91,14 @@ SmallWindow {
         draft.drop();
         programChoice.visible = false;
         note = "";
-        place = 0;
+        pick(0, 0);
         chosen = name;
+    }
+
+    // Chooses a window.
+    function pick(place: int, row: int) {
+        win.place = place;
+        win.row = row;
     }
 
     // Chooses one and goes to it in the list.
@@ -140,25 +150,39 @@ SmallWindow {
         leaving.visible = true;
     }
 
-    function setWidths(widths: var) {
+    function change(next: var) {
         if (layout)
-            draft.change(StripLayouts.edited(layout, widths));
+            draft.change(next);
         trying = null;
     }
 
-    // Moves the chosen place, with its width and its program, or takes it away with 0.
+    // Moves the place of the chosen window, with its width and its windows, or takes it away with 0.
     function movePlace(by: int) {
-        const from = place;
-        draft.change(StripLayouts.moved(layout, from, by));
-        place = Math.max(0, Math.min(from + by, layout.widths.length - 1));
+        const { place, row } = windows[window];
+        draft.change(StripLayouts.moved(layout, place, by));
+        pick(Math.max(0, Math.min(place + by, layout.widths.length - 1)), row);
+    }
+
+    // Makes two windows of the chosen one, of which the upper one stays chosen.
+    function split() {
+        const { place, row } = windows[window];
+        draft.change(StripLayouts.split(layout, window));
+        pick(place, row);
+    }
+
+    // Makes one window of the chosen one and that below it, or for the last one that above it.
+    function join() {
+        const { place, row } = windows[window];
+        draft.change(StripLayouts.joined(layout, window));
+        pick(place, Math.min(row, StripLayouts.windowsOf(layout).filter(one => one.place === place).length - 1));
     }
 
     // Makes a layout with a free name, as StripLayouts.freeName finds it.
-    function add(base: string, from: int, widths: var, programs: var): bool {
+    function add(base: string, from: int, layout: var): bool {
         let name = "";
         const done = save(values => {
             name = StripLayouts.freeName(values, base, from);
-            return StripLayouts.added(values, name, widths, programs);
+            return StripLayouts.added(values, name, layout);
         });
         if (done)
             show(name);
@@ -166,13 +190,13 @@ SmallWindow {
     }
 
     function addNew() {
-        leave(() => add(qsTr("Layout"), 1, StripLayouts.equal(2)));
+        leave(() => add(qsTr("Layout"), 1, { widths: StripLayouts.equal(2) }));
     }
 
     function copy() {
         const name = chosen;
         // Without its changes, one that was deleted elsewhere is gone.
-        leave(() => { if (chosen === name) add(name, 2, layout.widths, layout.programs); });
+        leave(() => { if (chosen === name) add(name, 2, layout); });
     }
 
     // Has the keys of a layout do so for its new name, or takes them away without one.
@@ -204,8 +228,8 @@ SmallWindow {
     title: qsTr("Layouts")
     flickable: page
     implicitWidth: Math.min(Theme.fontSize * 64, room.width)
-    implicitHeight: Math.min(Theme.fontSize * 41, room.height)
-    least: Qt.size(Math.min(implicitWidth, Theme.fontSize * 56), Math.min(implicitHeight, Theme.fontSize * 36))
+    implicitHeight: Math.min(Theme.fontSize * 46, room.height)
+    least: Qt.size(Math.min(implicitWidth, Theme.fontSize * 59), Math.min(implicitHeight, Theme.fontSize * 41))
     onCloseRequested: leave(() => finished())
     // Closed from outside, such as by a key of the desktop. It comes back when it has to ask.
     onClosed: {
@@ -213,8 +237,12 @@ SmallWindow {
         Qt.callLater(leave, () => finished());
     }
 
-    // Fewer places can be left by another program too.
-    onLayoutChanged: if (layout) place = Math.min(place, layout.widths.length - 1)
+    onLayoutChanged: {
+        lacking = layout === null ? "" : strips.lacking(layout);
+        // Fewer places can be left by another program too.
+        if (layout)
+            place = Math.min(place, layout.widths.length - 1);
+    }
 
     LayoutDraft {
         id: draft
@@ -243,17 +271,17 @@ SmallWindow {
         id: programChoice
         parentWindow: win
         programs: installed.items
-        onChosen: id => draft.change(StripLayouts.given(win.layout, place, id))
+        onChosen: id => draft.change(StripLayouts.given(win.layout, window, id))
     }
 
     Connections {
         target: win.strips
-        function onTold(workspace: string, widths: var) {
-            if (!widths)
+        function onTold(workspace: string, layout: var) {
+            if (!layout)
                 win.note = qsTr("No windows stand in a strip on this workspace.");
             else
                 win.leave(() => {
-                    if (win.add(qsTr("Layout"), 1, widths))
+                    if (win.add(qsTr("Layout"), 1, layout))
                         win.note = win.strips.use(win.chosen, workspace);
                 });
         }
@@ -264,16 +292,20 @@ SmallWindow {
     Shortcut { sequences: [StandardKey.Cancel]; onActivated: win.back() }
     Shortcut { sequences: [StandardKey.New]; enabled: newItem.enabled; onActivated: win.addNew() }
     Shortcut { sequence: "Ctrl+D"; enabled: copyItem.enabled; onActivated: win.copy() }
+    Shortcut { sequence: "Ctrl+E"; enabled: splitItem.enabled; onActivated: win.split() }
+    Shortcut { sequence: "Ctrl+J"; enabled: joinItem.enabled; onActivated: win.join() }
     Shortcut { sequence: "F2"; enabled: renameItem.enabled; onActivated: renaming.ask(win.chosen) }
     Shortcut { sequence: "Ctrl+Delete"; enabled: deleteItem.enabled; onActivated: deleting.visible = true }
 
     AppMenu {
         id: layoutMenu
         title: qsTr("Layout")
-        items: [newItem, openItem, copyItem, line, saveItem, undoItem, other, renameItem, deleteItem, another, close]
+        items: [newItem, openItem, copyItem, line, saveItem, undoItem, third, splitItem, joinItem, other, renameItem,
+            deleteItem, another, close]
         readonly property MenuItem line: MenuItem { line: true }
         readonly property MenuItem other: MenuItem { line: true }
         readonly property MenuItem another: MenuItem { line: true }
+        readonly property MenuItem third: MenuItem { line: true }
         readonly property MenuItem close: MenuItem {
             text: qsTr("Close")
             keys: "^W"
@@ -312,6 +344,20 @@ SmallWindow {
         keys: "^D"
         enabled: !win.full && win.layout !== null
         onTriggered: win.copy()
+    }
+    readonly property MenuItem splitItem: MenuItem {
+        id: splitItem
+        text: qsTr("Split")
+        keys: "^E"
+        enabled: win.layout !== null && StripLayouts.splits(win.layout, win.window)
+        onTriggered: win.split()
+    }
+    readonly property MenuItem joinItem: MenuItem {
+        id: joinItem
+        text: qsTr("Join")
+        keys: "^J"
+        enabled: win.layout !== null && StripLayouts.joins(win.layout, win.window)
+        onTriggered: win.join()
     }
     readonly property MenuItem renameItem: MenuItem {
         id: renameItem
@@ -393,7 +439,7 @@ SmallWindow {
     LeastHeight {
         id: page
         anchors.fill: parent
-        least: (win.narrow ? listHeight : 0) + Theme.fontSize * 33.5
+        least: (win.narrow ? listHeight : 0) + Theme.fontSize * 38.5
         // Of the list with its buttons, where it stands above.
         readonly property real listHeight: win.pixels.snap(Theme.fontSize * 18)
 
@@ -512,15 +558,15 @@ SmallWindow {
                 y: win.pixels.snap(saving.y + saving.height + 14)
                 width: win.pixels.snap(parent.width - 40)
                 height: win.pixels.snap(programRow.y - 10 - y)
-                widths: win.trying ?? win.layout?.widths ?? []
+                layout: win.trying ?? win.layout ?? { widths: [] }
                 programs: win.programs
-                chosen: win.place
-                onPicked: place => win.place = place
-                onAsked: programChoice.ask(win.layout, win.place)
+                chosen: win.window
+                onPicked: window => win.pick(win.windows[window].place, win.windows[window].row)
+                onAsked: programChoice.ask(win.layout, win.window)
                 desk: win.settings.colours.desk
                 pixels: win.pixels
-                onTried: widths => win.trying = widths
-                onWanted: widths => win.setWidths(widths)
+                onTried: layout => win.trying = layout
+                onWanted: layout => win.change(layout)
             }
             ProgramRow {
                 id: programRow
@@ -529,11 +575,16 @@ SmallWindow {
                 y: win.pixels.snap(scroll.y - 10 - height)
                 width: win.pixels.snap(parent.width - 40)
                 height: implicitHeight
-                place: win.place
+                place: win.windows[win.window]?.place ?? 0
+                called: win.windows[win.window]?.name ?? ""
                 count: win.layout?.widths.length ?? 1
-                program: win.programs[win.place] ?? null
+                splits: splitItem.enabled
+                joins: joinItem.enabled
+                program: win.programs[win.window] ?? null
                 pixels: win.pixels
-                onAsked: programChoice.ask(win.layout, win.place)
+                onAsked: programChoice.ask(win.layout, win.window)
+                onSplit: win.split()
+                onJoined: win.join()
                 onMoved: by => win.movePlace(by)
                 onDeleted: win.movePlace(0)
             }
@@ -564,11 +615,12 @@ SmallWindow {
                     id: numbers
                     objectName: "numbers"
                     width: parent.width - 16 // for the scroll bar
-                    saved: win.layout?.widths ?? []
-                    widths: win.trying ?? saved
+                    layout: win.layout ?? { widths: [] }
+                    shown: win.trying ?? layout
+                    chosen: win.window
                     pixels: win.pixels
-                    onTried: widths => win.trying = widths
-                    onWanted: widths => win.setWidths(widths)
+                    onTried: layout => win.trying = layout
+                    onWanted: layout => win.change(layout)
                 }
             }
             ScrollBar {
@@ -589,11 +641,11 @@ SmallWindow {
                 verticalAlignment: Text.AlignVCenter
                 wrapMode: Text.Wrap
                 text: win.note || (numbers.typing >= 0
-                    ? qsTr("From %1 to %2. Return keeps it, Escape puts %3 back.").arg(StripLayouts.least)
-                        .arg(StripLayouts.largest(numbers.saved)).arg(numbers.saved[numbers.typing] ?? "")
+                    ? qsTr("From %1 to %2. Return keeps it, Escape puts %3 back.").arg(numbers.limits.least)
+                        .arg(numbers.limits.most).arg(numbers.limits.was)
                     : draft.elsewhere || win.lacking
-                    || qsTr("Fewer windows share the screen by these widths. More begin again with place 1, "
-                        + "and the strip scrolls."))
+                    || qsTr("Windows fill the places from the left, and each place from the top. More begin "
+                        + "again with place 1, and the strip scrolls."))
                 readonly property string warning: draft.elsewhere || win.lacking
                 color: warning !== "" && (win.note === warning || !win.note && numbers.typing < 0) ? Theme.warning
                     : Theme.ink

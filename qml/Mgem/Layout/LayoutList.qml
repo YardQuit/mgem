@@ -2,9 +2,10 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Mgem.Files
+import Mgem.Settings
 import Mgem.Toolkit
 
-/*! The saved layouts below each other, each with a small picture of its widths. The arrows choose another. */
+/*! The saved layouts below each other, each with a small picture of its windows. The arrows choose another. */
 ListView {
     id: list
 
@@ -20,6 +21,11 @@ ListView {
 
     /*! Another one was chosen, by its name. */
     signal picked(name: string)
+
+    // The part of the whole that some percents are together.
+    function sum(percents: var): real {
+        return percents.reduce((all, one) => all + one, 0) / 100;
+    }
 
     function pick(index: int) {
         if (index >= 0 && index < layouts.length)
@@ -59,7 +65,9 @@ ListView {
         id: row
         required property int index
         readonly property var layout: list.layouts[index] ?? { name: "", widths: [] }
+        readonly property var windows: StripLayouts.windowsOf(layout)
         readonly property bool lit: ListView.isCurrentItem
+        readonly property bool changed: lit && list.changed
 
         objectName: "layout" + index
         width: list.width
@@ -67,7 +75,8 @@ ListView {
         color: Theme.paper
 
         Accessible.role: Accessible.ListItem
-        Accessible.name: layout.name + ", " + widths.text
+        Accessible.name: [layout.name, StripLayouts.described(layout)].concat(changed ? qsTr("Not saved") : [])
+            .join(", ")
         Accessible.selected: lit
 
         SelectionFill {
@@ -88,17 +97,20 @@ ListView {
             border.color: Theme.ink
 
             Repeater {
-                model: row.layout.widths.length
+                model: row.windows.length
                 Rectangle {
                     required property int index
-                    readonly property real from: row.layout.widths.slice(0, index)
-                        .reduce((all, one) => all + one, 0) / 100
+                    readonly property var window: row.windows[index]
+                    readonly property real from: list.sum(row.layout.widths.slice(0, window.place))
+                    readonly property real above: list.sum(row.windows
+                        .filter(one => one.place === window.place && one.row < window.row).map(one => one.height))
                     readonly property real room: picture.width - 2 * list.pixels.snap(2)
+                    readonly property real high: picture.height - 2 * list.pixels.snap(3)
                     readonly property real gap: list.pixels.snap(row.layout.widths.length > 8 ? 0 : 1)
                     x: list.pixels.snap(2 + room * from) + gap
-                    y: list.pixels.snap(3)
-                    width: list.pixels.snap(2 + room * (from + row.layout.widths[index] / 100)) - x - gap
-                    height: picture.height - 2 * y
+                    y: list.pixels.snap(3 + high * above) + (window.row > 0 ? list.pixels.snap(1) : 0)
+                    width: list.pixels.snap(2 + room * (from + row.layout.widths[window.place] / 100)) - x - gap
+                    height: list.pixels.snap(3 + high * (above + window.height / 100)) - y
                     radius: 2
                     color: Theme.paper
                     border.width: list.pixels.line
@@ -115,11 +127,10 @@ ListView {
             color: row.lit ? Theme.accentInk : Theme.ink
         }
         Label {
-            id: widths
             x: picture.x + picture.width + 16
             y: list.pixels.snap(row.height / 2 + 2)
             width: parent.width - x - 14
-            text: row.lit && list.changed ? qsTr("Not saved") : row.layout.widths.join("/") + "%"
+            text: row.changed ? qsTr("Not saved") : row.layout.widths.join("/") + "%"
             elide: Text.ElideRight
             font.pixelSize: Theme.smallFontSize
             color: row.lit ? Theme.accentInk : Theme.dim

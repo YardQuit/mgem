@@ -6,7 +6,7 @@ import Mgem.Settings
 import "Config.js" as Config
 import "StripRules.js" as Rules
 
-/*! Puts the saved layouts to use on workspaces, and reads the widths that windows have in a strip. */
+/*! Puts the saved layouts to use on workspaces, and reads how windows stand in a strip. */
 Scope {
     id: strip
 
@@ -14,20 +14,22 @@ Scope {
     required property Modes modes
 
     /*!
-        What \l read was asked for: the \a widths on a \a workspace as a layout has them, or null for no windows, and
-        the \a classes of the windows that have them.
+        What \l read was asked for: the \a layout that the windows on a \a workspace stand in, without a name and
+        programs, or null for no windows, and the \a classes of the windows in it.
     */
-    signal told(workspace: string, widths: var, classes: var)
+    signal told(workspace: string, layout: var, classes: var)
     /*!
         What \l ready was asked for: "true" if the \a workspace is free, so that the programs are to be started, "false"
         if not, and anything else where Hyprland did not say.
     */
     signal readied(workspace: string, free: string)
 
-    /*! Returns why a layout's widths cannot be given to any window, or an empty text. */
-    function lacking(): string {
-        return modes.setsWidths() ? ""
-            : qsTr("mgem-frame is missing or older than MGEM, so windows do not get the widths of a layout.");
+    /*! Returns why windows cannot stand as in a \a layout, or an empty text. Without one it is about the widths. */
+    function lacking(layout: var): string {
+        return !modes.sets("widths")
+            ? qsTr("mgem-frame is missing or older than MGEM, so windows do not get the widths of a layout.")
+            : layout && StripLayouts.heightsOf(layout).length > 0 && !modes.sets("rows")
+            ? qsTr("mgem-frame is still the old one until the next login, so no windows stand above each other.") : "";
     }
 
     /*!
@@ -41,12 +43,12 @@ Scope {
             modes.share(workspace);
         else
             problem = settings.save(values => StripLayouts.using(values, workspace, name));
-        return problem || (name === "" ? "" : lacking());
+        return problem || (name === "" ? "" : lacking(StripLayouts.named(settings.values, name)));
     }
 
     /*!
-        Reads the widths of the windows that are seen in the strip on a workspace, without that of this program. They
-        are \l told.
+        Reads how the windows stand that are seen in the strip on a workspace, without that of this program. It is
+        \l told.
     */
     function read(workspace: string) {
         reader.workspace = workspace;
@@ -79,7 +81,7 @@ Scope {
             onStreamFinished: {
                 const seen = strip.modes.of(reader.workspace) === "strip"
                     ? Rules.seen(text, reader.workspace, Quickshell.processId) : null;
-                strip.told(reader.workspace, seen?.widths ?? null, seen?.classes ?? []);
+                strip.told(reader.workspace, seen?.layout ?? null, seen?.classes ?? []);
             }
         }
     }

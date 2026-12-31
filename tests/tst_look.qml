@@ -340,7 +340,7 @@ TestCase {
         const text = Config.look(Look.settings(JSON.stringify({ gap: bad, corners: bad, layouts: bad, capsLock: bad })).values,
             Look.theme(JSON.stringify({ light: { ink: bad, desk: "#00000\n" } }), false).values, computer);
         verify(!text.includes("execute"));
-        compare(text.split("\n").length, 48);
+        compare(text.split("\n").length, 49);
     }
 
     function test_windows_side_by_side_on_a_screen() {

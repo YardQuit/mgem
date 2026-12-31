@@ -122,8 +122,8 @@ TestCase {
     function test_layouts_change() {
         let values = settings("{}").values;
         const put = changes => values = settings(Look.changed(JSON.stringify(values), changes)).values;
-        put(StripLayouts.added(values, "Code", [40, 25, 35]));
-        put(StripLayouts.added(values, "Halves", [50, 50]));
+        put(StripLayouts.added(values, "Code", { widths: [40, 25, 35] }));
+        put(StripLayouts.added(values, "Halves", { widths: [50, 50] }));
         put(StripLayouts.using(values, "2", "Code"));
         put(StripLayouts.using(values, "4", "Code"));
         compare(StripLayouts.workspacesOf(values, "Code"), ["2", "4"]);
@@ -184,7 +184,7 @@ TestCase {
         const code = () => StripLayouts.named(values, "Code");
         const store = layout => put(StripLayouts.stored(values, "Code", layout));
         const programs = () => StripLayouts.programsOf(code());
-        put(StripLayouts.added(values, "Code", [40, 25, 35], ["a", "", "c"]));
+        put(StripLayouts.added(values, "Code", { widths: [40, 25, 35], programs: ["a", "", "c"] }));
         store(StripLayouts.given(code(), 1, "b"));
         compare(programs(), ["a", "b", "c"]);
         store(StripLayouts.edited(code(), [30, 30, 40]));
@@ -235,7 +235,7 @@ TestCase {
     }
 
     function widthsSeen(text, workspace, asking) {
-        return StripRules.seen(text, workspace, asking)?.widths ?? null;
+        return StripRules.seen(text, workspace, asking)?.layout.widths ?? null;
     }
 
     function test_the_windows_are_told_with_the_widths() {
@@ -247,6 +247,132 @@ TestCase {
         clients[1][1].visible = false;
         clients[1].push(Object.assign({}, clients[1][1], { pid: 200, class: "front", visible: true }));
         compare(StripRules.seen(JSON.stringify(clients), "2").classes, ["p0", "front", "p2"]);
+    }
+
+    // A strip of three places on a screen of 1280 x 720: one window, two, and one.
+    function toldRows(heights, more) {
+        const list = JSON.parse(told([5, 513, 830, 1275], more));
+        const middle = list[1].splice(1, 1)[0];
+        let top = 38;
+        heights.forEach((height, row) => {
+            list[1].push(Object.assign({}, middle, { pid: 300 + row, class: "r" + row, at: [middle.at[0], top],
+                size: [middle.size[0], height] }));
+            top += height + 34;
+        });
+        return JSON.stringify(list);
+    }
+
+    function test_windows_above_each_other_are_read() {
+        const found = StripRules.seen(toldRows([378, 258]), "2");
+        compare(found.layout, { widths: [40, 25, 35], below: [[], [{ height: 41 }], []] });
+        compare(found.classes, ["", "r0", "r1", ""]);
+        const without = StripRules.seen(toldRows([300, 200, 100]), "2", 301);
+        compare(without.layout.below[1].length, 1, "the window that asks is left out");
+        compare(without.classes, ["", "r0", "r2", ""]);
+        const eight = StripRules.seen(toldRows(Array(8).fill(50)), "2");
+        compare(eight.layout.below[1].length, 5, "no more than a place has room for");
+        compare(eight.classes.length, 8, "and a class for each of those");
+        // A stack below another window: the one that is seen is told.
+        const stack = JSON.parse(toldRows([378, 258])), last = stack[1][stack[1].length - 1];
+        stack[1].push(Object.assign({}, last, { class: "front", visible: true }));
+        last.visible = false;
+        compare(StripRules.seen(JSON.stringify(stack), "2").classes, ["", "r0", "front", ""]);
+    }
+
+    readonly property var split: ({ name: "Code", widths: [40, 25, 35], programs: ["a", "b", ""],
+        below: [[], [{ height: 40, program: "c" }], []] })
+
+    function test_splits_are_read_data() {
+        const two = (...heights) => heights.map(height => ({ height: height }));
+        return [
+            { tag: "as they are", given: [[], [{ height: 40, program: "a" }]],
+                below: [[], [{ height: 40, program: "a" }]] },
+            { tag: "no program", given: [[{ height: 50, program: "a b/c\n" }]], below: [two(50)] },
+            { tag: "too low", given: [two(3)], below: [two(15)] },
+            { tag: "too high", given: [two(97)], below: [two(85)] },
+            { tag: "more than all", given: [two(80, 80)], below: [two(42, 43)] },
+            { tag: "what is no window", given: [[null, 7, {}, { height: "4" }, { height: 30 }], 5, "x"],
+                below: [two(30), [], []] }
+        ];
+    }
+
+    function test_splits_are_read(row) {
+        const layout = { widths: [40, 25, 35] }, below = StripLayouts.checkedBelow(row.given, layout);
+        if (row.tag === "more than all")
+            verify(below[0].every(one => one.height >= 15) && 100 - below[0][0].height - below[0][1].height >= 15);
+        else
+            compare(below, row.below);
+        compare(StripLayouts.checkedBelow(below, layout), below, "what is read stays");
+    }
+
+    function test_no_more_windows_than_places() {
+        const read = (count, below) => settings(JSON.stringify({ stripLayouts: [{ name: "A",
+            widths: StripLayouts.equal(count), below: below }] })).values.stripLayouts[0];
+        compare(StripLayouts.windowsOf(read(20, [[{ height: 40 }]])).length, StripLayouts.places,
+            "also with fewer lists than places");
+        compare(StripLayouts.windowsOf(read(19, [[{ height: 40 }, { height: 30 }]])).length, StripLayouts.places);
+        const layout = read(10, Array(10).fill(Array(9).fill({ height: 10 })));
+        compare(layout.below.map(one => one.length), [5, 5, 0, 0, 0, 0, 0, 0, 0, 0]);
+        compare(StripLayouts.windowsOf(layout).length, StripLayouts.places);
+        verify(StripLayouts.windowsOf(layout).every(one => one.height >= StripLayouts.leastHeight));
+        compare(StripLayouts.checkedBelow({}, layout), null);
+    }
+
+    function test_windows_of_a_layout() {
+        compare(StripLayouts.windowsOf(split).map(one => [one.name, one.place, one.row, one.height, one.program]),
+            [["1", 0, 0, 100, "a"], ["2a", 1, 0, 60, "b"], ["2b", 1, 1, 40, "c"], ["3", 2, 0, 100, ""]]);
+        compare(StripLayouts.programsOf(split), ["a", "b", "c", ""]);
+        compare(StripLayouts.heightsOf(split), [{ place: 1, heights: [60, 40] }]);
+        verify(StripLayouts.starts({ name: "A", widths: [100], below: [[{ height: 50, program: "a" }]] }));
+        compare(StripLayouts.described(split), "40/25:60+40/35%");
+        compare([[0, 1], [1, 0], [1, 1], [1, 9], [9, 9], [-1, -1]].map(at => StripLayouts.windowAt(split, ...at)),
+            [0, 1, 2, 2, 3, 0]);
+    }
+
+    function test_splits_change() {
+        const half = StripLayouts.split(split, 0);
+        compare(half.below, [[{ height: 50 }], [{ height: 40, program: "c" }], []]);
+        compare(half.programs, ["a", "b", ""], "the upper one keeps the program");
+        verify(StripLayouts.splits(split, 2));
+        verify(!StripLayouts.splits(StripLayouts.raised(split, 2, 29), 2), "halves of less than 15 are none");
+        verify(!StripLayouts.splits({ name: "A", widths: StripLayouts.equal(20) }, 0), "20 windows are the most");
+
+        verify(StripLayouts.joins(split, 1) && StripLayouts.joins(split, 2) && !StripLayouts.joins(split, 0));
+        for (const [window, program] of [[1, "b"], [2, "c"]]) {
+            const joined = StripLayouts.joined(split, window);
+            compare(joined.below, [], "an empty list, as one that is left out stays in the file");
+            compare(joined.programs, ["a", program, ""], "the chosen one keeps its program");
+        }
+        compare(StripLayouts.lowered(split, 1, 5).below[1][0].height, 35);
+        compare(StripLayouts.lowered(split, 1, 90).below[1][0].height, 15);
+        compare(StripLayouts.raised(split, 1, 70).below[1][0].height, 30);
+        compare(StripLayouts.highest(split, 1), 85);
+        compare(StripLayouts.given(split, 2, "d").below[1], [{ height: 40, program: "d" }]);
+        compare(StripLayouts.given(split, 2, "").below[1], [{ height: 40 }]);
+        compare(StripLayouts.moved(split, 1, -1).below, [[{ height: 40, program: "c" }], [], []]);
+        compare(StripLayouts.moved(split, 1, 0).below, [], "they go with their place");
+        compare(StripLayouts.edited(split, [40, 60]).below, split.below.slice(0, 2));
+        compare(split.below[1][0].height, 40, "what was given stays as it was");
+    }
+
+    function test_splits_are_saved() {
+        const values = { stripLayouts: [{ name: "One", widths: [50, 50] }, split], stripUses: [] };
+        verify(!("below" in StripLayouts.stored(values, "One", { name: "One", widths: [30, 70] }).stripLayouts[0]),
+            "a layout without splits is saved as before");
+        compare(StripLayouts.stored(values, "Code", StripLayouts.joined(split, 1)).stripLayouts[1].below, []);
+        compare(StripLayouts.added(values, "Two", split).stripLayouts[2].below, split.below);
+        compare(StripLayouts.renamed(values, "Code", "Three").stripLayouts[1].below, split.below);
+        verify(!StripLayouts.alike(split, StripLayouts.lowered(split, 1, 1)));
+        verify(StripLayouts.alike(StripLayouts.joined(StripLayouts.split(split, 0), 0), split));
+    }
+
+    function test_the_look_tells_hyprland_the_heights() {
+        const lua = Config.look(settings(JSON.stringify({ stripLayouts: [split],
+            stripUses: [{ name: "2", layout: "Code" }] })).values, Look.theme("{}", false).values,
+            Keyboard.computer("", ""));
+        verify(lua.includes('strip_rows = { ["2"] = { [2] = { 60, 40 } } },'), lua);
+        verify(Config.filled("2", split, [null, null, { key: "k", classes: ["c"] }, null])
+            .includes("rows = { [2] = { 60, 40 } }"));
     }
 
     function test_widths_on_the_screen() {

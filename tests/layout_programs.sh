@@ -117,13 +117,14 @@ print([round(end - start) for start, end in zip(born, till)])
 EOF
     )" "[60, 60, 60]"
     check "the workspace is in Strip" "$(mgem mode), $(mgem layout)" "strip, Work"
+    check "its places are kept" "$(grep -c '"sign"' "$XDG_RUNTIME_DIR/mgem-places.lua")" 1
     await Quick; check "the quickest fills the screen" "$(row 2)" "Quick 1258"
     await Middle; check "the next stands before it" "$(row 2)" "Middle 517, Quick 729"
     await Slow; check "the slowest is first" "$(row 2)" "Slow 496, Middle 306, Quick 432"
     check "the first that opened has the keyboard, and no other had it" "$(used), $(had)" "Quick, Quick"
     picture order
     expire
-    check "after the time nothing is kept" "$(grep -c layout "$XDG_RUNTIME_DIR/mgem-places.lua")" 0
+    check "after the time nothing is kept" "$(grep -c '"sign"' "$XDG_RUNTIME_DIR/mgem-places.lua")" 0
 }
 
 free() {
@@ -328,6 +329,7 @@ whole() {
     await Slow
     check "one that opens under the full screen has no keyboard" \
         "$(used) $(hyprctl -j activewindow | jq .fullscreen) $(had)" "Quick 2 "
+    check "and leaves the other one the whole screen" "$(hyprctl -j activewindow | jq -c .size)" "[1280,720]"
     lua 'mgem.fullscreen.whole()' 0.8
     check "and is in its place after it" "$(row 2)" "Slow 665, Quick 581"
     program asks "window Asks" "wait 2" "dialog Question"
@@ -563,10 +565,11 @@ window() {
     type -k Left -k Return; sleep 0.8; type "the app" -k Return; keep
     check "and the first" "$(saved)" '[[40,25,35],["apple","banana","gone"]]'
     picture window-programs
-    type -k Tab -k Tab -k space; keep
+    # Past Program... and Split.
+    type -k Tab -k Tab -k Tab -k space; keep
     check "a place moves with its program" "$(saved)" '[[25,40,35],["banana","apple","gone"]]'
     # Both arrows can be used in the middle.
-    type -M shift -k Tab -k Tab -k Tab -m shift; type -k Right -k Return; sleep 0.8; type -k Return; keep
+    type -M shift -k Tab -k Tab -k Tab -k Tab -m shift; type -k Right -k Return; sleep 0.8; type -k Return; keep
     check "\"No program\" takes one away" "$(saved)" '[[25,40,35],["banana","apple",""]]'
     act "focus({ window = 'class:mgem-layout' })"
     mgem layout Work; await Apple

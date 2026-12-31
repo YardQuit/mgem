@@ -27,12 +27,13 @@ function read(text) {
 }
 
 /**
- * Whether the same file says that the windows of a strip can be given widths one by one. It does not where
- * mgem-frame, which does that, is missing or older than hyprland/modes.lua. Without the file nothing is known.
+ * Whether the same file says that the windows of a strip can be given "widths" one by one, or be put above each other,
+ * in "rows". It does not where mgem-frame, which does that, is missing or older than hyprland/modes.lua. Without the
+ * file nothing is known.
  */
-function setsWidths(text) {
+function sets(text, what) {
     try {
-        return JSON.parse(text)?.widths !== false;
+        return JSON.parse(text)?.[what] !== false;
     } catch (error) {
         return true;
     }

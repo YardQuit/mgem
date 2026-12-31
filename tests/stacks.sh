@@ -443,7 +443,8 @@ stay_grid() {
 stay_desktop() {
     stay
     open a b; to b
-    super s; act 'window.resize({ x = 800, y = 520 })'; act 'window.move({ x = 420, y = 100 })'
+    # No smaller than the Layouts window can be.
+    super s; act 'window.resize({ x = 860, y = 580 })'; act 'window.move({ x = 390, y = 90 })'
     before="$(place b)"
     open c; end b
     check "a stack on a desktop with one window left" "$(place c), $(stacked c)" "$before, 1"

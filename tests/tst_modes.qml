@@ -14,9 +14,11 @@ TestCase {
     }
 
     function test_widths_one_by_one() {
-        verify(!Modes.setsWidths('{"1": "desktop", "widths": false}'));
+        verify(!Modes.sets('{"1": "desktop", "widths": false}', "widths"));
+        verify(Modes.sets('{"1": "desktop", "rows": false}', "widths"));
+        verify(!Modes.sets('{"1": "desktop", "rows": false}', "rows"));
         for (const text of ['{"widths": true}', '{"1": "grid"}', "", "{", "null"])
-            verify(Modes.setsWidths(text), text);
+            verify(Modes.sets(text, "widths"), text);
         compare(Modes.read('{"3": "grid", "widths": false}'), { "3": "grid" });
     }
 

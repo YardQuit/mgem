@@ -12,15 +12,18 @@ TestCase {
     height: 480
     visible: true
 
-    property var saved: [40, 25, 35]
+    property var layout: ({ name: "One", widths: [40, 25, 35] })
+    readonly property var saved: layout.widths
+    // What is shown while something is changed, as its widths.
+    readonly property var tried: trying?.widths ?? null
     property var trying: null
     property var asked: []
     property int programAsked: 0
 
     // As the window does it.
-    function take(widths) {
-        asked = asked.concat([widths]);
-        saved = widths;
+    function take(next) {
+        asked = asked.concat([next.widths]);
+        layout = next;
         trying = null;
     }
 
@@ -28,28 +31,30 @@ TestCase {
         id: editor
         width: 600
         height: 200
-        widths: test.trying ?? test.saved
-        onTried: widths => test.trying = widths
-        onWanted: widths => test.take(widths)
+        layout: test.trying ?? test.layout
+        onTried: layout => test.trying = layout
+        onWanted: layout => test.take(layout)
         programs: [{ name: "Mail", icon: "folder" }, null, { name: "gone", icon: "", missing: true }]
-        onPicked: place => chosen = place
+        onPicked: window => chosen = window
         onAsked: test.programAsked += 1
     }
     WidthsRow {
         id: row
         y: 220
         width: 600
-        saved: test.saved
-        widths: test.trying ?? saved
-        onTried: widths => test.trying = widths
-        onWanted: widths => test.take(widths)
+        layout: test.layout
+        shown: test.trying ?? layout
+        chosen: editor.chosen
+        onTried: layout => test.trying = layout
+        onWanted: layout => test.take(layout)
     }
     LayoutList {
         id: list
         y: 400
         width: 200
         height: 80
-        layouts: [{ name: "One", widths: [100] }, { name: "Two\u202e", widths: [50, 50] }]
+        layouts: [{ name: "One", widths: [100] },
+            { name: "Two\u202e", widths: [50, 50], below: [[], [{ height: 40 }]] }]
         onPicked: name => chosen = name
     }
 
@@ -58,7 +63,8 @@ TestCase {
     function init() {
         draft.drop();
         draft.stored = { name: "One", widths: [50, 50] };
-        saved = [40, 25, 35];
+        layout = { name: "One", widths: [40, 25, 35] };
+        editor.chosen = 0;
         trying = null;
         asked = [];
     }
@@ -107,11 +113,11 @@ TestCase {
         const grip = findChild(editor, "grip0");
         mousePress(grip, 6, 20);
         mouseMove(grip, 36, 20);
-        compare(trying, [45, 20, 35]);
+        compare(tried, [45, 20, 35]);
         compare(box(0).text, "45", "the numbers follow");
         // The grip has moved along, so this is a new place on the screen.
         mouseMove(grip, 36, 20);
-        compare(trying, [50, 15, 35]);
+        compare(tried, [50, 15, 35]);
         compare(asked.length, 0);
         mouseRelease(grip, 6, 20);
         compare(asked, [[50, 15, 35]]);
@@ -141,7 +147,7 @@ TestCase {
         box(0).forceActiveFocus();
         box(0).selectAll();
         type("60");
-        compare(trying, [60, 5, 35]);
+        compare(tried, [60, 5, 35]);
         compare(box(0).text, "60");
         compare(box(1).text, "5", "the others follow");
         verify(row.undo());
@@ -182,6 +188,73 @@ TestCase {
         compare(programAsked, 1);
     }
 
+    // 1, 2a above 2b, and 3.
+    function splitLayout() {
+        layout = { name: "One", widths: [40, 25, 35], below: [[], [{ height: 40, program: "b" }], []] };
+    }
+
+    function test_a_level_border() {
+        splitLayout();
+        const grip = findChild(editor, "level0");
+        mousePress(grip, 10, 6);
+        mouseMove(grip, 10, 26);
+        compare(trying.below, [[], [{ height: 30, program: "b" }], []]);
+        compare(asked.length, 0);
+        mouseRelease(grip, 10, 6);
+        compare(layout.below, [[], [{ height: 30, program: "b" }], []]);
+        compare(asked.length, 1);
+        keyClick(Qt.Key_Left);
+        compare(asked.length, 1, "the arrows along the border do nothing");
+        keyClick(Qt.Key_Up);
+        compare(layout.below[1][0].height, 31);
+        for (let step = 0; step < 60; step++)
+            keyClick(Qt.Key_Down);
+        compare(layout.below[1][0].height, 15, "no window is lower");
+        compare(saved, [40, 25, 35]);
+    }
+
+    function test_an_upright_border_keeps_the_heights() {
+        splitLayout();
+        findChild(editor, "grip1").forceActiveFocus();
+        keyClick(Qt.Key_Right);
+        compare(layout.widths, [40, 26, 34]);
+        compare(layout.below, [[], [{ height: 40, program: "b" }], []]);
+    }
+
+    function test_windows_above_each_other_are_chosen() {
+        splitLayout();
+        mouseClick(editor, 300, 180);
+        compare(editor.chosen, 2);
+        compare(findChild(editor, "title2").title, "2b");
+        const walk = [[Qt.Key_Up, 1], [Qt.Key_Up, 1], [Qt.Key_Down, 2], [Qt.Key_Down, 2], [Qt.Key_Right, 3],
+            [Qt.Key_Left, 1], [Qt.Key_Down, 2], [Qt.Key_Left, 0]];
+        for (const [key, window] of walk) {
+            keyClick(key);
+            compare(editor.chosen, window);
+        }
+    }
+
+    function test_a_height_is_typed() {
+        verify(!findChild(row, "height"), "a window alone in its place has none");
+        splitLayout();
+        verify(!findChild(row, "height"));
+        editor.chosen = 2;
+        const box = findChild(findChild(row, "height"), "input");
+        compare(box.text, "40");
+        box.forceActiveFocus();
+        box.selectAll();
+        type("55");
+        compare(trying.below[1][0].height, 55);
+        compare(row.limits, { was: 40, least: 15, most: 85 });
+        verify(row.undo());
+        compare(box.text, "40");
+        box.selectAll();
+        type("99");
+        keyClick(Qt.Key_Return);
+        compare(layout.below[1][0].height, 85, "the nearest that can be");
+        compare(saved, [40, 25, 35]);
+    }
+
     function test_places() {
         mouseClick(findChild(row, "less"));
         compare(saved, [62, 38]);
@@ -192,11 +265,11 @@ TestCase {
         compare(saved, [100]);
         verify(!findChild(row, "less").enabled);
         compare(findChild(editor, "grip0"), null);
-        saved = StripLayouts.equal(StripLayouts.places);
+        layout = { name: "One", widths: StripLayouts.equal(StripLayouts.places) };
         verify(!findChild(row, "more").enabled);
         verify(findChild(editor, "grip18").x < editor.width);
         verify(!findChild(editor, "title19").visible, "there is no room for its number");
-        saved = StripLayouts.equal(5);
+        layout = { name: "One", widths: StripLayouts.equal(5) };
         verify(findChild(editor, "title4").visible);
         verify(row.childrenRect.width <= row.width);
     }
@@ -210,5 +283,14 @@ TestCase {
         compare(list.chosen, "Two\u202e", "the last one stays");
         keyClick(Qt.Key_Home);
         compare(list.chosen, "One");
+    }
+
+    function test_the_list_is_read_aloud() {
+        list.chosen = "One";
+        list.changed = true;
+        compare(findChild(list, "layout0").Accessible.name, "One, 100%, Not saved");
+        compare(findChild(list, "layout1").Accessible.name, "Two\u202e, 50/50:60+40%");
+        list.changed = false;
+        compare(findChild(list, "layout0").Accessible.name, "One, 100%");
     }
 }

@@ -55,13 +55,16 @@ Scope {
             Hyprland.dispatch(`function() mgem.fullscreen.${how === "whole" ? "whole" : "within"}() end`);
     }
 
-    /*! Whether the windows of a strip can be given widths one by one, which takes mgem-frame. */
-    function setsWidths(): bool {
+    /*!
+        Whether the windows of a strip can be given "widths" one by one, or be put above each other, in "rows". Both
+        take mgem-frame.
+    */
+    function sets(what: string): bool {
         if (!running)
             return true;
         // Hyprland loads the plugin after it has first read the file that writes this, and tells of no change then.
         file.reload();
-        return Rules.setsWidths(file.text());
+        return Rules.sets(file.text(), what);
     }
 
     /*! Ends the session. */
