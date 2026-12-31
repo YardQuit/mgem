@@ -111,7 +111,6 @@ Page {
         step: 8
     }
     SettingSlider { page: page; label: qsTr("Corners"); words: qsTr("round radius border"); setting: "corners" }
-    SettingSlider { page: page; label: qsTr("Shadow"); words: qsTr("window depth"); setting: "shadow"; unit: "%" }
 
     SettingChoice {
         page: page

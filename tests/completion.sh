@@ -144,9 +144,9 @@ check "layouts, and the option" "$(offers 'mgem layout ')" '--none Code Wide\ on
 check "sizes" "$(offers 'mgem size ' | sorted)" "$(sorted <<< "1920x1080 1280x720 1080x1080 1080x1920 800x600")"
 check "programs that can be started" "$(offers 'mgem launch ')" '\$\(touch\ pwned\) editor two\ words'
 check "parts" "$(offers 'mgem reset ' | sorted)" \
-    "$(sorted <<< "look windows shortcuts screens bar keyboard all --undo --list")"
+    "$(sorted <<< "look windows depth shortcuts screens bar keyboard all --undo --list")"
 check "a second part, not the first again" "$(offers 'mgem reset look ' | sorted)" \
-    "$(sorted <<< "windows shortcuts screens bar keyboard all --yes")"
+    "$(sorted <<< "windows depth shortcuts screens bar keyboard all --yes")"
 check "after --undo and --list" "$(offers 'mgem reset --undo '); $(offers 'mgem reset --list ')" "--yes; --json"
 check "after what does not exist" "$(offers 'mgem nothing ')$(offers 'mgem theme clay ')$(offers 'mgem x theme ')" ""
 check "with a variable and another command before it" "$(offers 'A=1 mgem mo')" "mode"

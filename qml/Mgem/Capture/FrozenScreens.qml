@@ -5,8 +5,9 @@ import Quickshell
 import Mgem.Hyprland
 
 /*!
-    All screens as they are at the moment when this is made, each under what is laid over it, until this goes. A
-    screen that is pulled out takes its picture with it, and one that is plugged in meanwhile stays as it is.
+    All screens as they are at the moment when this is made, but without the dimming of windows, each under what is laid
+    over it, until this goes. A screen that is pulled out takes its picture with it, and one that is plugged in
+    meanwhile stays as it is.
 */
 Scope {
     id: all
@@ -15,6 +16,8 @@ Scope {
     property bool pointer: false
     /*! What lies over each of them, as FrozenScreen has it, or null when they are not to be seen. */
     property Component over: null
+    /*! Whether the windows stay as dim as they are, where no picture is kept. */
+    property bool dimmed: false
     /*! The windows on the screens, as pictures.seen in hyprland/pictures.lua has them. */
     property var windows: []
     /*! The name of the screen in use at that moment. */
@@ -40,9 +43,25 @@ Scope {
 
     // The pictures were taken before it is asked whether they may be.
     function look() {
-        if (!shown && screens.instances.length > 0 && screens.instances.every(one => one.ready))
-            facts.ask();
+        if (shown || screens.instances.length === 0 || !screens.instances.every(one => one.ready))
+            return;
+        if (over === null)
+            colours.item?.end();
+        facts.ask();
     }
+
+    // The windows are dimmed again under what is shown, so that nobody sees them change in between.
+    function cover() {
+        if (screens.instances.every(one => one.drawn))
+            colours.item?.end();
+    }
+
+    LazyLoader {
+        id: colours
+        active: !all.dimmed
+        TrueColours {}
+    }
+    onClosed: colours.item?.end()
 
     ScreenFacts {
         id: facts
@@ -66,18 +85,24 @@ Scope {
         onInstancesChanged: {
             if (all.begun.length > 0 && instances.length === 0)
                 all.closed("off");
-            else if (all.shown && !all.screen(all.used))
-                all.used = instances[0].modelData.name;
+            else if (all.shown) {
+                if (!all.screen(all.used))
+                    all.used = instances[0].modelData.name;
+                // The one that is gone may have been the last that was waited for.
+                all.cover();
+            }
         }
 
         FrozenScreen {
             required property ShellScreen modelData
             screen: modelData
+            open: all.dimmed || (colours.item?.there ?? false)
             pointer: all.pointer
             over: all.over
             shown: all.shown
             used: modelData.name === all.used
             onReadyChanged: all.look()
+            onDrawnChanged: all.cover()
         }
     }
 }

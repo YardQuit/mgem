@@ -69,14 +69,6 @@ Page {
         choices: [{ name: qsTr("By a click"), value: true }, { name: qsTr("Under the pointer"), value: false }]
     }
 
-    SettingSlider {
-        page: page
-        label: qsTr("Dim the others")
-        words: qsTr("inactive darker")
-        setting: "dimOthers"
-        unit: "%"
-        zero: qsTr("Off")
-    }
     SettingSlider { page: page; label: qsTr("Gap"); words: qsTr("space distance margin tiling"); setting: "gap" }
 
     SettingSlider {

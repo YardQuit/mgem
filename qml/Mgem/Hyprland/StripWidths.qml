@@ -26,9 +26,9 @@ Scope {
 
     /*! Returns why windows cannot stand as in a \a layout, or an empty text. Without one it is about the widths. */
     function lacking(layout: var): string {
-        return !modes.sets("widths")
+        return !modes.can("widths")
             ? qsTr("mgem-frame is missing or older than MGEM, so windows do not get the widths of a layout.")
-            : layout && StripLayouts.heightsOf(layout).length > 0 && !modes.sets("rows")
+            : layout && StripLayouts.heightsOf(layout).length > 0 && !modes.can("rows")
             ? qsTr("mgem-frame is still the old one until the next login, so no windows stand above each other.") : "";
     }
 

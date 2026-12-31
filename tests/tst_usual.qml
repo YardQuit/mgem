@@ -21,7 +21,7 @@ Item {
 
         // As "mgem reset --list --json" prints it.
         function known(own: var, undo: var): var {
-            return { parts: ["look", "windows", "shortcuts", "screens", "bar", "keyboard", "all"]
+            return { parts: ["look", "windows", "depth", "shortcuts", "screens", "bar", "keyboard", "all"]
                 .map(name => ({ name: name, own: own.includes(name), problem: "" })), undo: undo };
         }
 

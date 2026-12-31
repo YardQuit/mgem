@@ -40,6 +40,7 @@ Item {
     readonly property var parts: [
         { name: "look", title: qsTr("Look"), says: qsTr("Theme, colours, fonts, wallpaper, prompt") },
         { name: "windows", title: qsTr("Windows"), says: qsTr("Gaps, title bars, frames, windows in Strip") },
+        { name: "depth", title: qsTr("Depth"), says: qsTr("Shadows, dimming, black gap") },
         { name: "shortcuts", title: qsTr("Shortcuts"), says: qsTr("The keys of the desktop, and your own") },
         { name: "screens", title: qsTr("Screens"), says: qsTr("Resolution, scale, place, which are on") },
         { name: "bar", title: qsTr("Menu bar"), says: qsTr("What it shows, and its font") },

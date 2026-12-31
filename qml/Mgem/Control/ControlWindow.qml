@@ -200,6 +200,7 @@ SmallWindow {
 
     Component.onCompleted: {
         before = settings.snapshot();
+        panel.depthAble = modes.can("depth");
         panel.find();
     }
 
@@ -277,6 +278,7 @@ SmallWindow {
         onCancelled: win.finish(false)
     }
 
+    Modes { id: modes }
     Tools { id: tools }
 
     AppletList { id: barApplets }

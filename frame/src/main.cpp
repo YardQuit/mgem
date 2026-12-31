@@ -9,9 +9,11 @@
 // The windows of a stack, a group of Hyprland's, share one title whoever draws their own. With the
 // form none it is a low strip with a line for each.
 //
-// It also gives the windows of a strip their widths, for modes.lua.
+// It also gives the windows of a strip their widths, and all windows what makes them stand out from each other, for
+// modes.lua.
 //
 // Began as hyprbars, whose licence is in LICENSE.hyprbars.
+#include "Depth.hpp"
 #include "Drawing.hpp"
 #include "Frame.hpp"
 #include "Mouse.hpp"
@@ -29,6 +31,10 @@ static void addFrame(const PHLWINDOW& window) {
     HyprlandAPI::addWindowDecoration(g_state->handle, window, std::move(frame));
     if (KEPT)
         KEPT->refresh();
+    // After the frame, whose room it is around.
+    auto depth = makeShared<Depth>(window);
+    g_state->depths.emplace_back(depth);
+    HyprlandAPI::addWindowDecoration(g_state->handle, window, std::move(depth));
 }
 
 /// Has the frame of a window look again at what concerns it.
@@ -67,6 +73,7 @@ static void listen() {
     kept.push_back(events.window.open.listen([](PHLWINDOW window) { addFrame(window); }));
     kept.push_back(events.window.destroy.listen([](PHLWINDOWREF) {
         std::erase_if(g_state->frames, [](const auto& frame) { return frame.expired(); });
+        std::erase_if(g_state->depths, [](const auto& depth) { return depth.expired(); });
     }));
     kept.push_back(events.window.updateRules.listen([](PHLWINDOW window) {
         refresh(window);
@@ -136,6 +143,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     Mouse::start();
     Requests::start();
     Strip::start();
+    Depth::start();
     HyprlandAPI::addLuaFunction(handle, "mgem_frame", "draws", draws);
     HyprlandAPI::addLuaFunction(handle, "mgem_frame", "around", around);
     for (const auto& window : Desktop::windowState()->windows())
@@ -146,12 +154,18 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 APICALL EXPORT void PLUGIN_EXIT() {
     Mouse::stop();
     Requests::stop();
+    Depth::stop();
     g_state->listeners.clear();
     g_pHyprRenderer->context().m_pass.removeAllOfType("MgemFrameElement");
+    g_pHyprRenderer->context().m_pass.removeAllOfType("MgemGapElement");
     // Taken off here and not left to Hyprland, since they read g_state while they go.
     for (const auto& frame : std::vector{g_state->frames}) {
         if (frame)
             HyprlandAPI::removeWindowDecoration(g_state->handle, frame.get());
+    }
+    for (const auto& depth : std::vector{g_state->depths}) {
+        if (depth)
+            HyprlandAPI::removeWindowDecoration(g_state->handle, depth.get());
     }
     Drawing::forget();
     Desktop::Rule::windowEffects()->unregisterEffect(g_state->formRule);

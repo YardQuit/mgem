@@ -13,12 +13,13 @@ TestCase {
             compare(Modes.read(text), {}, text);
     }
 
-    function test_widths_one_by_one() {
-        verify(!Modes.sets('{"1": "desktop", "widths": false}', "widths"));
-        verify(Modes.sets('{"1": "desktop", "rows": false}', "widths"));
-        verify(!Modes.sets('{"1": "desktop", "rows": false}', "rows"));
+    function test_what_takes_the_plugin() {
+        verify(!Modes.can('{"1": "desktop", "widths": false}', "widths"));
+        verify(Modes.can('{"1": "desktop", "rows": false}', "widths"));
+        verify(!Modes.can('{"1": "desktop", "rows": false}', "rows"));
+        verify(!Modes.can('{"widths": true, "depth": false}', "depth"));
         for (const text of ['{"widths": true}', '{"1": "grid"}', "", "{", "null"])
-            verify(Modes.sets(text, "widths"), text);
+            verify(Modes.can(text, "widths"), text);
         compare(Modes.read('{"3": "grid", "widths": false}'), { "3": "grid" });
     }
 

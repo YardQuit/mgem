@@ -158,7 +158,7 @@ if [ -n "${1:-}" ]; then
 fi
 
 settings '{}'
-check "the usual values" "$(option input:follow_mouse) $(option input:repeat_delay) $(option decoration:dim_inactive)" "2 600 false"
+check "the usual values" "$(option input:follow_mouse) $(option input:repeat_delay) $(option decoration:dim_inactive)" "2 600 true"
 
 mkdir -p ~/one ~/two
 mgem mode grid > /dev/null

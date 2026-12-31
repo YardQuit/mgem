@@ -83,7 +83,7 @@ key)
     jq '.dark = true' $config/settings.json > /tmp/dark.json && cp /tmp/dark.json $config/settings.json; sleep 1
     check "and those of dark mode where that was chosen" "$(paper)" 080d15
     picture window
-    at 80 345; picture chosen
+    at 80 383; picture chosen
     at -60 -32 3; picture done
     check "all is as usual again" "$(ls $config) $(font) $(layouts)" " Cascadia Mono NF us"
     # The scale is now two, so that the window has to be smaller than it would.
@@ -130,6 +130,7 @@ damaged)
     for text in 'return { gap = "x", shadow = {}, dim_others = true, font = 3, corners = false }' \
         'return { pointers = { 3 }, strip_screens = { a = "b" } }' \
         'return { pointers = { { name = {} }, {} }, strip_layouts = { ["2"] = 5, ["3"] = { "a" }, ["4"] = {} } }' \
+        'return { depth = { all = { 1/0, 0/0, 1e300, -5 }, strip = { 400, 8, 25, 0 }, grid = 3, desktop = { "a" } } }' \
         'return 5' 'return {' 'error("no")' \
         'return { layouts = {}, title_style = {}, later = {}, [1] = 2 }'; do
         check "a look like $text" "$(try $state/hyprland-look.lua "$text")" "$whole 0"

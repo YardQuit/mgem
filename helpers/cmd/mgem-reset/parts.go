@@ -28,17 +28,21 @@ type part struct {
 const everything = "all"
 
 var parts = []part{
-	{"look", "theme, colours, fonts, corners, shadow, icons, wallpaper and the terminal prompt", []string{
+	{"look", "theme, colours, fonts, corners, icons, wallpaper and the terminal prompt", []string{
 		"theme", "dark", "deskColour", "accentColour", "font", "fontSize", "barFont", "barFontSize", "terminalFont",
-		"terminalFontSize", "fixedFont", "fixedFontSize", "documentFont", "documentFontSize", "corners", "shadow",
+		"terminalFontSize", "fixedFont", "fixedFontSize", "documentFont", "documentFontSize", "corners",
 		"iconSize", "sheets", "wallpaper", "wallpaperToned", "prompt", "promptSudo", "promptRemote", "promptContainer",
 		"promptGit", "promptCounts", "promptTime", "promptFolders", "promptLines", "terminalRemote",
 	}, []string{"green.json", "hyprland-look.lua"}},
 	{"windows", "gaps, title bars, frames, sizes, the windows in Strip, and how a window gets the keyboard", []string{
 		"gap", "stripTitles", "gridTitles", "stripWindows", "stripScreens", "stripUses", "titleStyle", "tiledTitleStyle",
 		"activeFrame", "frameColour", "otherFrames", "stackActive", "stackOther", "frameWidth", "clickFocus",
-		"stacksStay", "dimOthers", "browserTitle", "browserColours", "ownClose", "windowSizes",
+		"stacksStay", "browserTitle", "browserColours", "ownClose", "windowSizes",
 		"sizeFramed",
+	}, []string{"hyprland-look.lua"}},
+	// The last two are what older settings have.
+	{"depth", "how windows stand out: shadows, dimming, and the gap around them", []string{
+		"depth", "shadow", "dimOthers",
 	}, []string{"hyprland-look.lua"}},
 	{"shortcuts", "the keys of the whole desktop, and those of your own", nil,
 		[]string{"shortcuts.json", "hyprland-keys.lua"}},

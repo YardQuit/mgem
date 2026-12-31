@@ -19,6 +19,12 @@ PanelWindow {
     /*! What lies over the picture, as large as the screen. It is given this as \c frozen. */
     property Component over
 
+    /*! Whether the picture may be taken. It is of what is drawn after that. */
+    property bool open: true
+
+    /*! Whether what is \l shown has been drawn, over all that is under it. */
+    property bool drawn: false
+
     /*! Whether there is a picture. */
     readonly property alias ready: view.hasContent
     /*! The size of the picture in pixels, as Parts.js takes it. */
@@ -55,8 +61,15 @@ PanelWindow {
         ScreencopyView {
             id: view
             anchors.fill: parent
-            captureSource: win.screen
+            // Hyprland draws the whole screen anew for the first picture that is asked for, and gives that.
+            captureSource: win.open ? win.screen : null
             paintCursor: win.pointer
+        }
+
+        Connections {
+            target: view.Window.window
+            enabled: win.shown && !win.drawn
+            function onFrameSwapped() { win.drawn = true; }
         }
 
         Loader {

@@ -17,6 +17,7 @@ glass() { wait_for 1 layer mgem-capture; sleep 0.6; }
 pasted() { wl-paste --no-newline 2> /dev/null; }
 picture() { grim "/mgem/.project/tools/check/tmp-picker-$1.png" 2> /dev/null; }
 
+# Both are windows that are not in use, and dimmed until a colour is picked.
 window blue "#204060" 20 450 200 200
 # Beside the window of the program, which is in the middle.
 window red "#a01020" 1060 450 200 200

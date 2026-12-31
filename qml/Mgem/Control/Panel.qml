@@ -40,6 +40,8 @@ Item {
     readonly property alias stripScreen: windows.place
     /*! The screens that have or can have a number of their own, each with its \c name and \c title. */
     readonly property alias stripScreens: windows.places
+    /*! Whether Hyprland can do all that the page for the depth of windows offers. */
+    property bool depthAble: true
     /*! The connected screens, as ScreenRules.connected returns them. */
     property var screens: []
     /*! Why the screens were not changed, or empty. */
@@ -186,7 +188,7 @@ Item {
 
     /*! The sections, each with its pages and the programs, by name, that have a window of their own. */
     readonly property var sections: [
-        { title: qsTr("Appearance"), pages: [look, fonts, menuBar, windows], programs: ["mgem-layout"] },
+        { title: qsTr("Appearance"), pages: [look, fonts, menuBar, windows, depth], programs: ["mgem-layout"] },
         { title: qsTr("Displays"), pages: [displays], programs: [] },
         { title: qsTr("Sound"), pages: [sounds], programs: [] },
         { title: qsTr("Power"), pages: [powers], programs: [] },
@@ -522,6 +524,16 @@ Item {
                 pixels: panel.pixels
                 onColourRequested: setting => panel.colourRequested(setting)
                 onScreenRequested: panel.stripScreenRequested()
+                onChanged: changes => panel.changed(changes)
+            }
+
+            DepthPage {
+                id: depth
+                visible: panel.isShown(depth)
+                width: place.width
+                able: panel.depthAble
+                values: panel.values
+                pixels: panel.pixels
                 onChanged: changes => panel.changed(changes)
             }
 

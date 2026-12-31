@@ -78,7 +78,7 @@ print("some" if found > 1000 else "none")' "$1"
 
 colours() {
     mkdir -p ~/.config/mgem
-    set_look() { echo "{ \"gridTitles\": false, $1 }" > ~/.config/mgem/settings.json; sleep 1.5; }
+    set_look() { echo "{ \"gridTitles\": false, \"dimOthers\": 0, $1 }" > ~/.config/mgem/settings.json; sleep 1.5; }
     set_look '"frameColour": "#d6336c"'
     go 3; run kitty; run kitty
     check "the active frame has its colour, the other is grey" "$(seen d6336c) $(seen 737373) $(seen 2f6bff)" "some some none"

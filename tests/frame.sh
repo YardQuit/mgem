@@ -30,8 +30,8 @@ shot=/tmp/frame.png
 settings=~/.config/mgem/settings.json
 # Hyprland's notices would cover the titles.
 hyprctl dismissnotify > /dev/null
-# Without a shadow the desk has one colour up to the windows.
-echo '{"shadow": 0}' > "$settings"; sleep 1
+# Without a shadow the desk has one colour up to the windows, and those not in use have their own without dimming.
+echo '{"shadow": 0, "dimOthers": 0}' > "$settings"; sleep 1
 
 check() {
     if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi
@@ -294,7 +294,7 @@ titles() {
     check "the screen has the scale" "$(hyprctl -j monitors | jq ".[0].scale == $scale")" true
     pair Name 150 60 260
     for style in "${@:2}"; do
-        jq -n --arg style "$style" '{shadow: 0, titleStyle: $style}' > "$settings"; sleep 0.8
+        jq -n --arg style "$style" '{shadow: 0, dimOthers: 0, titleStyle: $style}' > "$settings"; sleep 0.8
         in_turn
         for name in first second; do
             cp "/tmp/$name.png" "$here/../.project/tools/check/tmp/title-$style-$scale-$name.png" 2> /dev/null
@@ -308,7 +308,7 @@ tiled() {
     terminal One; terminal Two
     mgem mode grid; sleep 0.6
     focus One
-    echo '{"shadow": 0, "tiledTitleStyle": "accent"}' > "$settings"; sleep 1.2
+    echo '{"shadow": 0, "dimOthers": 0, "tiledTitleStyle": "accent"}' > "$settings"; sleep 1.2
     local x y w other
     read -r x y w < <(of One '"\(.at[0]) \(.at[1]) \(.size[0])"' | tr -d '"')
     read -r other _ < <(of Two '"\(.at[0]) \(.at[1])"' | tr -d '"')
@@ -323,7 +323,7 @@ tiled() {
     put One 300 200; focus One; grim "$shot"
     check "also on a desktop, where it is another" "$(colour 330 175) $(colour 330 179)" "fafafa 000000"
     # The boxes on a title filled with ink: the full box, and the paper beside its mark, let go and held.
-    echo '{"shadow": 0, "titleStyle": "ink"}' > "$settings"; sleep 1.2
+    echo '{"shadow": 0, "dimOthers": 0, "titleStyle": "ink"}' > "$settings"; sleep 1.2
     grim "$shot"
     check "the full box can be seen on a filled title" "$(colour 786 181) $(colour 778 190)" "fafafa 000000"
     point 786 186; outer_hold 0 0 900 & sleep 0.6; grim "$shot"; wait $!
@@ -345,7 +345,7 @@ reload() {
     grim "$shot"
     check "the frame follows dark mode" "$(($(printf %d 0x"$(colour 330 175)") < 0x808080))" 1
     mgem light; sleep 1.5
-    jq -n '{shadow: 0, fontSize: 20}' > "$settings"; sleep 1.5
+    jq -n '{shadow: 0, dimOthers: 0, fontSize: 20}' > "$settings"; sleep 1.5
     check "and the size of the font" "$(title Terminal)" 34
     hyprctl plugin unload "$plugin" > /dev/null; sleep 1
     check "without the plugin there is no title" "$(title Terminal)" 0
@@ -560,7 +560,7 @@ print("yes" if close else "no")' "$2"
 }
 
 own_colours() {
-    set_look() { echo "{ \"shadow\": 0$1 }" > "$settings"; sleep 1.2; }
+    set_look() { echo "{ \"shadow\": 0, \"dimOthers\": 0$1 }" > "$settings"; sleep 1.2; }
     # The picture of the whole title.
     title_picture() { grim -g "300,172 500x28" - | md5sum; }
     # A place in each part, between its close box and its name, and the names and close marks.

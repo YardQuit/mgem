@@ -13,11 +13,11 @@ TestCase {
     function test_empty_settings_are_the_usual_ones() {
         const found = Look.settings("{}");
         compare(found.values, { theme: "green", dark: false, font: "Cascadia Mono NF", fontSize: 14, barFont: "", barFontSize: 0, terminalFont: "",
-            terminalFontSize: 0, fixedFont: "", fixedFontSize: 0, documentFont: "", documentFontSize: 0, firstMenu: "logo", barParts: [], barHidden: "", background: [], notDisturbed: false, notices: [], corners: 9, shadow: 22,
+            terminalFontSize: 0, fixedFont: "", fixedFontSize: 0, documentFont: "", documentFontSize: 0, firstMenu: "logo", barParts: [], barHidden: "", background: [], notDisturbed: false, notices: [], corners: 9, depth: [],
             stripLayouts: [], stripUses: [], windowSizes: [], sizeFramed: false, programList: true, collections: [], programCategories: [],
             iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, stripWindows: 2, stripScreens: [], titleStyle: "lines", tiledTitleStyle: "ink", activeFrame: true, frameColour: "theme", otherFrames: "theme", stackActive: "theme", stackOther: "theme", deskColour: "theme", accentColour: "theme",
             screenshotPointer: false, screenshotFrame: true, screenshotDelay: 0, recordPointer: true, pickerForm: "hex", textWrap: true, textNumbers: true,
-            frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", fileOrder: "name", oneClick: false, stacksStay: false, clickFocus: true, browserTitle: true, browserColours: true, ownClose: true, dimOthers: 0, volumeStep: 2, pointerSpeed: 0,
+            frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", fileOrder: "name", oneClick: false, stacksStay: false, clickFocus: true, browserTitle: true, browserColours: true, ownClose: true, volumeStep: 2, pointerSpeed: 0,
             pointerAcceleration: true, leftHanded: false, pointers: [], hidePointer: 0, hidePointerTyping: false, mouseNatural: false,
             padNatural: true, padTap: true, padDrag: true, padDragLock: false, padOffTyping: true, repeatDelay: 600,
             repeatRate: 25, layouts: "", layoutSwitch: "", capsLock: "", composeKey: "",
@@ -48,7 +48,7 @@ TestCase {
         request.send();
         // The first list of each part has its settings, the second its files.
         const lists = request.responseText.match(/", \[\]string\{[^}]*\}, (nil|\[\]string)/g), text = lists.join("");
-        compare(lists.length, 4);
+        compare(lists.length, 5);
         // Those of the whole file, that nobody is shut out by. A new setting goes into a part or in here.
         const rest = ["notDisturbed", "notices", "fileView", "fileOrder", "textWrap", "textNumbers", "volumeStep", "stripLayouts",
             "mainsDim", "mainsOff", "mainsSleep", "batteryDim", "batteryOff", "batterySleep", "powerKey", "lockAfter", "sleepLocks",
@@ -59,7 +59,7 @@ TestCase {
         for (const name of known)
             verify(quoted.includes(name) !== rest.includes(name), name);
         // What older settings have in place of a newer one goes with that.
-        const older = ["deskWord"];
+        const older = ["deskWord", "shadow", "dimOthers"];
         for (const name of quoted)
             verify(known.includes(name) || older.includes(name), name);
         verify(request.responseText.includes(`"${Look.settings("{}").values.theme}.json"`));
@@ -340,7 +340,7 @@ TestCase {
         const text = Config.look(Look.settings(JSON.stringify({ gap: bad, corners: bad, layouts: bad, capsLock: bad })).values,
             Look.theme(JSON.stringify({ light: { ink: bad, desk: "#00000\n" } }), false).values, computer);
         verify(!text.includes("execute"));
-        compare(text.split("\n").length, 49);
+        compare(text.split("\n").length, 48);
     }
 
     function test_windows_side_by_side_on_a_screen() {

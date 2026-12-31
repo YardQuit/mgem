@@ -35,8 +35,9 @@ local usual = { ["1"] = "desktop", ["2"] = "strip", ["3"] = "grid" }
 local layouts = { desktop = "scrolling", strip = "scrolling", grid = "dwindle" }
 
 local chosen, path, look = {}, nil, nil
--- Whether the windows of a strip can be given widths one by one, and be put above each other, as the file last said.
-local widths_set, rows_set = true, true
+-- What takes a mgem-frame that is as new as this file, and whether it can do that, as the file last said: give the
+-- windows of a strip widths one by one, put them above each other, and give each mode its own shadows and dimming.
+local able = { widths = true, rows = true, depth = true }
 
 -- How much of the frame mgem-frame draws in each mode, as WindowMode.qml has it for MGEM's
 -- own windows.
@@ -50,26 +51,32 @@ local function load()
     local file = io.open(path, "r")
     if not file then return end
     local text = file:read("a")
-    widths_set, rows_set = not text:find('"widths"%s*:%s*false'), not text:find('"rows"%s*:%s*false')
+    for what in pairs(able) do able[what] = not text:find('"' .. what .. '"%s*:%s*false') end
     for name, mode in text:gmatch('"(%d+)"%s*:%s*"(%a+)"') do
         if chosen[name] and layouts[mode] then chosen[name] = mode end
     end
     file:close()
 end
 
--- The modes, and whether the windows of a strip can be given widths one by one and be put above each other, which
--- MGEM's programs say when they cannot. Written beside the file and moved over it, so that nobody reads half of it.
+-- Returns mgem-frame's function for how windows stand out, or nil where the plugin is not there, or older than this
+-- file.
+local function depth_setter() return hl.plugin and hl.plugin.mgem_frame and hl.plugin.mgem_frame.depth end
+
+-- The modes, and what the plugin can do, which MGEM's programs say when it cannot. Written beside the file and moved
+-- over it, so that nobody reads half of it.
 local function save()
     -- "Hyprland --verify-config" runs this as well, without screens or plugins, and is to leave what was found.
-    if #hl.get_monitors() > 0 then widths_set, rows_set = strip.sets_widths(), strip.sets_rows() end
+    if #hl.get_monitors() > 0 then
+        able = { widths = strip.sets_widths(), rows = strip.sets_rows(), depth = depth_setter() ~= nil }
+    end
     local rows = {}
     for workspace = 1, last do
         rows[workspace] = string.format('    "%d": "%s"', workspace, chosen[tostring(workspace)])
     end
     local file = io.open(path .. ".new", "w")
     if not file then return end
-    file:write("{\n", table.concat(rows, ",\n"),
-        string.format(',\n    "widths": %s,\n    "rows": %s\n}\n', widths_set, rows_set))
+    file:write("{\n", table.concat(rows, ",\n"), string.format(',\n    "widths": %s,\n    "rows": %s,\n    "depth": %s\n}\n',
+        able.widths, able.rows, able.depth))
     file:close()
     os.rename(path .. ".new", path)
 end
@@ -100,9 +107,17 @@ local function soon()
     end, { timeout = 1, type = "oneshot" })
 end
 
+-- Has mgem-frame give the windows on a workspace the shadows, the dimming and the gap of a mode. With "" it is for the
+-- workspaces that are not numbered.
+local function stand_out(workspace, mode)
+    local depth = depth_setter()
+    if depth then depth(workspace, table.unpack(look.depth[mode])) end
+end
+
 -- Gives Hyprland its rules for a workspace. A rule with the same name is replaced.
 local function set_rules(workspace)
     local mode = chosen[workspace]
+    stand_out(workspace, mode)
     local clean = (mode == "strip" and not look.strip_titles) or (mode == "grid" and not look.grid_titles)
     -- Windows that meet have square corners, and would cast their shadows on each other.
     local meet = mode ~= "desktop" and look.gap == 0
@@ -332,6 +347,7 @@ function modes.start(file, values)
 
     places.start()
     strip.start(look, places, function(name) return chosen[name] == "strip" end)
+    stand_out("", "grid")
     for workspace = 1, last do set_rules(tostring(workspace)) end
     if windows.framed then
         hl.window_rule({ name = "frame-own", match = { class = "^mgem-.*", group = false },

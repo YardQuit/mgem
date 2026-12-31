@@ -432,10 +432,10 @@ Devices, Connections, Security, Programs, Region and time, and About. A section 
 settings and is scrolled. What is a window of its own, such as Network, is opened from its section.
 Type a word, such as "focus" or "hover", to find a setting; Return goes to it, and Ctrl+F begins
 another search. The panel sets the theme, light or dark mode, the fonts, the size of icons, corners,
-shadow, gap, title bars and the frame of the active window. The terminal and most GTK and Qt
-programs take on the same look. Firefox and Ladybird have MGEM's title bar, from their next start
-and in other desktops too; a new profile gets it at the next login. "Browsers' title" gives them
-back their own.
+gap, title bars, the frame of the active window, and how windows stand out from each other. The
+terminal and most GTK and Qt programs take on the same look. Firefox and Ladybird have MGEM's title
+bar, from their next start and in other desktops too; a new profile gets it at the next login.
+"Browsers' title" gives them back their own.
 
 Ladybird also gets the one of its own colour themes that is nearest the theme of MGEM's: Harbor with Green,
 Copper with Clay, Moss with Night and none with Mono, unless an accent colour of your own gives Mono one.
@@ -557,6 +557,43 @@ dark red-faint #342025
 The names are `paper`, `ink`, `desk`, `accent`, `accentInk`, `dim`, `frame` and those of the palette.
 It works outside an MGEM session too.
 
+### How windows stand out
+
+"Depth", under Appearance, has four strengths. Each has a value for light and one for dark, and is
+off at the far left:
+
+| Setting            | What it does                                                | Light | Dark |
+|--------------------|-------------------------------------------------------------|-------|------|
+| Shadow             | The shadow of windows, menus and notices                    | 22 %  | 22 % |
+| Windows not in use | Dims every window but the one in use                        | 8 %   | 14 % |
+| Behind a question  | Dims the window that a dialog belongs to, while that waits  | 25 %  | 40 % |
+| Black gap          | A black line, up to 8 wide, around a window over others     | off   | off  |
+
+The page shows the values of the mode in use; "Values for" shows the others. With "In" set to
+Desktop, Strip or Grid, each value is "That for all" or "Its own". A workspace has the values of its
+mode, also when two screens show workspaces in different modes. Menus and notices have the shadow of
+"All modes".
+
+A window in full screen is never dimmed, nor one that plays a film, as far as the program tells: it
+says that it shows a video, or keeps the screen lit. The window that was used last on another screen
+stays bright too. In Strip and Grid windows have no shadows when Gap is 0, since they meet, and the
+black gap is around those that float. Pictures of the screen and picked colours are without the
+dimming, and recordings are as you see the screen.
+
+`mgem-frame` does what is by mode, the dimming behind a question and the black gap. Without it, or
+after an update until the next login, the values for all modes count for shadows and windows not in
+use, and the page says what waits.
+
+The values are kept in `~/.config/mgem/settings.json` as `depth`, a list with what was chosen:
+
+```json
+"depth": [{ "name": "dark", "others": 20 }, { "name": "dark-strip", "shadow": 0, "gap": 4 }]
+```
+
+A name is `light` or `dark`, alone for all modes or with `-desktop`, `-strip` or `-grid`. The values
+are `shadow`, `others`, `behind` and `gap`. The older `shadow` and `dimOthers` count for both light
+and dark as long as there is no `depth`.
+
 ## The prompt in terminals
 
 Bash, in every terminal and also over SSH, has a prompt of MGEM's: tags for what is out of the
@@ -665,7 +702,8 @@ or click a window to take that. With the keyboard, Tab goes from window to windo
 the part and with Shift change its size, by ten pixels or with Ctrl by one, and Return takes it.
 Return alone takes the whole screen. Escape, the right button or Print once more leaves, and so does waiting for five minutes. Shift+Print
 takes the window in use and Super+Print the whole screen in use. The Shortcuts window changes these
-keys.
+keys. All windows have their own colours in it, also those that are dimmed on the screen: they are
+bright for the moment that it takes.
 
 A picture is saved in the folder Screenshots in your Pictures folder, under the date and the time, and
 is copied at once, so that it can be pasted. Only you can read the file, and no older one is ever
@@ -774,8 +812,8 @@ lies in Screenshots, and none that a link there leads to elsewhere.
 
 `mgem-picker`, or Colours among the programs, keeps colours in palettes. Pick (`P`) shows a magnifier
 over the screen, which stands still meanwhile: a click takes the pixel in the middle, the arrows move it
-by one or with Shift by ten, Return takes it and Escape leaves. A colour that is copied as `#35a152` or
-`rgb(53, 161, 82)` can be pasted with Ctrl+V.
+by one or with Shift by ten, Return takes it and Escape leaves. The colour is that of the program, also in
+a window that is dimmed. One that is copied as `#35a152` or `rgb(53, 161, 82)` can be pasted with Ctrl+V.
 
 The chosen colour is written in six forms: hex, decimal, HSL, HSV, OKLCH and as numbers from 0 to 1. A
 click on one copies it, and that form is then the one that Ctrl+C copies. Beside it is the name of the
@@ -1554,6 +1592,7 @@ press Ctrl+Alt+F3 and log in there.
 |----------------------------|-----------------------------------------------------------------|
 | `mgem reset look`          | Theme, colours, fonts, wallpaper, and the prompt in terminals   |
 | `mgem reset windows`       | Gaps, title bars, frames, sizes, and the windows in Strip       |
+| `mgem reset depth`         | Shadows, dimming, and the gap around windows                    |
 | `mgem reset shortcuts`     | The keys of the desktop, and your own                           |
 | `mgem reset screens`       | Resolution, scale and place, and which screens are on           |
 | `mgem reset bar`           | What the menu bar shows, and its font                           |

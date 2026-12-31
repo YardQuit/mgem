@@ -16,11 +16,14 @@ local look = {
     other_frames = "737373",
     stack_active = "00000000", stack_active_ink = "00000000", stack_other = "00000000", stack_other_ink = "00000000",
     font = "Cascadia Mono NF", font_size = 14,
-    corners = 9, gap = 10, shadow = 22,
+    corners = 9, gap = 10,
+    -- How windows stand out: the shadow, the dimming of those not in use and of the one behind a question, in percent,
+    -- and the width of the black gap around one that lies over others. For all modes, and as it is in each.
+    depth = { all = { 22, 8, 25, 0 }, desktop = { 22, 8, 25, 0 }, strip = { 22, 8, 25, 0 }, grid = { 22, 8, 25, 0 } },
     strip_titles = true, grid_titles = true, active_frame = true, frame_width = 3,
     strip_windows = 2, strip_screens = {}, strip_layouts = {}, -- the widths of a layout, by the name of the workspace
     strip_rows = {}, -- the heights in its places with several windows, by that name and the number of the place
-    stacks_stay = false, click_focus = true, dim_others = 0,
+    stacks_stay = false, click_focus = true,
     pointer_speed = 0, pointer_acceleration = true, left_handed = false,
     hide_pointer = 0, hide_pointer_typing = false, mouse_natural = false,
     pointers = {},
@@ -42,6 +45,7 @@ local function all_are(kind, list)
     end
     return true
 end
+local usual_depth = look.depth
 local found, saved = pcall(dofile, state .. "/hyprland-look.lua")
 if found and type(saved) == "table" then
     for name, value in pairs(saved) do
@@ -50,6 +54,13 @@ if found and type(saved) == "table" then
     end
     if not all_are("number", look.strip_screens) then look.strip_screens = {} end
     if not all_are("table", look.pointers) then look.pointers = {} end
+    for name, usual in pairs(usual_depth) do
+        local given = look.depth[name]
+        local fine = type(given) == "table" and #given == #usual and all_are("number", given)
+        -- One that is no number, or has no end, would stop Hyprland here.
+        for _, value in ipairs(fine and given or {}) do fine = fine and value >= 0 and value <= 100 end
+        if not fine then look.depth[name] = usual end
+    end
     for name, widths in pairs(look.strip_layouts) do
         if type(widths) ~= "table" or #widths == 0 or not all_are("number", widths) then look.strip_layouts[name] = nil end
     end
@@ -62,6 +73,11 @@ if found and type(saved) == "table" then
     end
 end
 local ink = "rgb(" .. look.ink .. ")"
+-- Hyprland has one strength for all workspaces, and at least half for the window behind a question. With mgem-frame
+-- each workspace gets those of its mode by modes.lua. Without it, or with one that is older than this file, this is
+-- what holds.
+local shadow, others, behind = table.unpack(look.depth.all)
+local by_plugin = hl.plugin and hl.plugin.mgem_frame and hl.plugin.mgem_frame.depth
 
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
 
@@ -168,13 +184,14 @@ hl.config({
     },
     decoration = {
         rounding = look.corners,
-        dim_inactive = look.dim_others > 0,
-        dim_strength = look.dim_others / 100,
+        dim_inactive = others > 0,
+        dim_strength = others / 100,
+        dim_modal = behind > 0 and not by_plugin,
         shadow = {
-            enabled = look.shadow > 0,
+            enabled = true, -- one of no strength is not drawn
             range = 40,
             render_power = 3,
-            color = string.format("rgba(000000%02x)", math.floor(look.shadow * 2.55 + 0.5)),
+            color = string.format("rgba(000000%02x)", math.floor(shadow * 2.55 + 0.5)),
             offset = { 0, 14 },
         },
         blur = { enabled = false },
@@ -277,6 +294,14 @@ hl.window_rule({ name = "own-front", match = { class = "^mgem-.*" }, focus_on_ac
 
 -- What mgem-shell shows floats in every mode, as dialogs do, and does not open in the stack in use.
 hl.window_rule({ name = "shell-floats", match = { class = "^mgem-shell$" }, float = true, tag = "+mgem-small", group = "barred" })
+
+-- A window in full screen, also within its frame, and a film are never dimmed. In both kinds of full screen the program
+-- has been told of it, see fullscreen.lua.
+for name, match in pairs({ full = { fullscreen_state_client = 2 }, film = { content = "video" } }) do
+    hl.window_rule({ name = "bright-" .. name, match = match, no_dim = true })
+end
+-- Of MGEM's own windows those that belong to another one ask something, and have no way to say so.
+if by_plugin then hl.window_rule({ name = "own-asks", match = { class = "^mgem-.*" }, ["mgem_frame:asks"] = true }) end
 
 local windows = dofile("/usr/share/mgem/hypr/windows.lua")
 mgem = dofile("/usr/share/mgem/hypr/modes.lua")

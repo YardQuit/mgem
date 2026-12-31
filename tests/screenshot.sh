@@ -4,6 +4,8 @@
 # Checks pictures of the screen in a real MGEM session, as screen_tools.sh says. The parts do not depend on each other:
 #   screenshot.sh keys      the three keys, the very pixels, the file, the clipboard and the notice
 #   screenshot.sh choose    a part by mouse and keyboard, and leaving
+#   screenshot.sh dimmed    windows that are dimmed have their own colours in a picture, and how long they are bright;
+#                           with NO_FRAME=1 too, where Hyprland dims them by itself
 #   screenshot.sh still     the screen stands still, two presses at once, and a program that is killed
 #   screenshot.sh hangs     a program that hangs, a second press, and a script that is killed
 #   screenshot.sh again     a second press after the choice, and which program it ends
@@ -159,6 +161,70 @@ choose)
     gone
     type "typed after" ; sleep 0.3
     check "and the keyboard is back" "$(hyprctl -j activewindow | jq -r .title)" one ;;
+dimmed)
+    # The colours in a picture of a window, of one behind a question and of the one in use.
+    seen() { # seen PICTURE [LEFT TOP]
+        local place left="${2:-0}" top="${3:-0}" found=()
+        for place in "150 550" "500 550" "900 550"; do
+            found+=("$(colour "$1" $((${place% *} - left)) $((${place#* } - top)))")
+        done
+        echo "${found[*]}"
+    }
+    now() { grim /tmp/now.png; seen /tmp/now.png; }
+    echo '{"depth": [{"name": "light", "others": 30, "behind": 40}]}' > "$settings"; sleep 1.5
+    window far "#204060" 40 420 250 250 -o hide_window_decorations=yes
+    hyprctl eval "hl.dispatch(hl.dsp.exec_cmd([[python3 $(dirname "$0")/depth.py window main 20a040 300 250 modal]]))" \
+        > /dev/null; sleep 2
+    hyprctl eval 'hl.dispatch(hl.dsp.window.move({ window = "title:^main$", x = 350, y = 420 }))
+        hl.dispatch(hl.dsp.window.move({ window = "title:^main-ask$", x = 400, y = 150 }))' > /dev/null
+    window used "#a01020" 750 420 300 250 -o hide_window_decorations=yes
+    point 1270 710; sleep 0.5
+    true="204060 20a040 a01020"
+    dim="$(now)"
+    check "two of the windows are dimmed" \
+        "$([ "${dim% *}" != "${true% *}" ] && [ "${dim%% *}" != 204060 ] && echo "${dim##* }")" a01020
+    for round in 1 2 3 4 5; do
+        mgem-screenshot screen & wait_for "$round" count; sleep 0.2
+        check "the whole screen has the true colours, time $round" "$(count) $(seen "$(newest)")" "$round $true"
+        check "and the windows are dimmed again, time $round" "$(now)" "$dim"
+    done
+    mgem-screenshot part & choosing
+    drag 20 400 1100 690; wait_for 6 count; sleep 0.3
+    check "a part has them" "$(count) $(seen "$(newest)" 20 400)" "6 $true"
+    mgem-screenshot part & choosing; point 150 550; click; wait_for 7 count; sleep 0.3
+    check "and a window that is clicked" "$(count) $(colour "$(newest)" 100 100)" "7 204060"
+    check "the windows are dimmed again" "$(now)" "$dim"
+    hyprctl eval 'hl.config({ animations = { enabled = true } })' > /dev/null; sleep 0.3
+    mgem-screenshot screen & wait_for 8 count; sleep 0.2
+    check "also where changes are animated" "$(count) $(seen "$(newest)")" "8 $true"
+    sleep 1.5
+    check "which goes on" "$(now) $(hyprctl repl 'return hl.get_config("animations.enabled")')" "$dim true"
+    hyprctl eval 'hl.config({ animations = { enabled = false } })' > /dev/null
+    mkdir /tmp/late
+    printf '#!/bin/sh\ncase "$*" in *undimmed*) sleep 1 ;; esac\nexec %s "$@"\n' "$(command -v hyprctl)" > /tmp/late/hyprctl
+    chmod +x /tmp/late/hyprctl
+    PATH="/tmp/late:$PATH" mgem-screenshot screen & wait_for 9 count; sleep 0.2
+    check "and where Hyprland answers late" "$(count) $(seen "$(newest)")" "9 $true"
+    # Somebody who is killed while a picture is taken.
+    first="$(hyprctl repl 'return mgem.pictures.undimmed()')"; sleep 0.2
+    check "a picture that is being taken has them bright" "$(now)" "$true"
+    second="$(hyprctl repl 'return mgem.pictures.undimmed()')"
+    hyprctl eval "mgem.pictures.dimmed($first)" > /dev/null; sleep 0.2
+    check "for as long as another is" "$(now)" "$true"
+    sleep 5.5
+    check "but not for longer than some seconds" "$(now) $((second - first))" "$dim 1"
+    hyprctl repl 'return mgem.pictures.undimmed()' > /dev/null
+    hyprctl reload > /dev/null; sleep 1
+    check "nor after the config was read again" "$(now)" "$dim"
+    # What is chosen for a recording is shown as it will be recorded.
+    mgem-screenshot record part & choosing; grim /tmp/veil.png
+    type -k Escape; wait_for 0 capture
+    point 1270 710; sleep 0.5
+    mgem-screenshot part & choosing; grim /tmp/veil-true.png
+    type -k Escape; wait_for 0 capture
+    check "a part for a recording is chosen on the screen as it is" \
+        "$([ "$(colour /tmp/veil.png 150 550)" != "$(colour /tmp/veil-true.png 150 550)" ] && echo dimmer)" dimmer
+    gone ;;
 still)
     one
     type -k Print; choosing

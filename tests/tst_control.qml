@@ -1225,6 +1225,57 @@ Item {
             verify(!findChild(panel, "stripScreen").visible);
         }
 
+        function test_depth_of_windows() {
+            // Each value has a slider, and for a mode a choice whether it has its own.
+            const shown = name => findChild(panel, name).visible;
+            press("depthDark-false");
+            press("depthMode-");
+            findChild(panel, "others").forceActiveFocus();
+            keyClick(Qt.Key_Home);
+            compare(scene.asked, { depth: [{ name: "light", others: 0 }] }, "off is at the far left");
+            verify(!shown("othersOwn-true"));
+
+            press("depthDark-true");
+            verify(shown("depthUnseen"), "it says that these are not seen now");
+            findChild(panel, "others").forceActiveFocus();
+            keyClick(Qt.Key_Right);
+            compare(scene.asked.depth, [{ name: "light", others: 0 }, { name: "dark", others: 15 }], "from the usual 14");
+
+            press("depthMode-strip");
+            verify(!shown("others"), "it has the value for all");
+            press("othersOwn-true");
+            compare(scene.asked.depth[2], { name: "dark-strip", others: 15 }, "it begins with that");
+            verify(shown("others"));
+            verify(!shown("behind"), "value by value");
+            findChild(panel, "others").forceActiveFocus();
+            keyClick(Qt.Key_Right);
+            compare(scene.asked.depth[2], { name: "dark-strip", others: 16 });
+            press("depthMode-grid");
+            verify(!shown("others"), "a grid has none of it");
+            press("depthMode-strip");
+            press("othersOwn-false");
+            compare(scene.asked.depth.length, 2);
+
+            verify(shown("shadowOwn-true"));
+            panel.values = Object.assign({}, panel.values, { gap: 0 });
+            verify(!shown("shadowOwn-true") && shown("depthShadowless"), "windows that meet cast no shadow");
+            press("depthMode-desktop");
+            verify(shown("shadowOwn-true") && !shown("depthShadowless"));
+
+            press("depthMode-");
+            panel.values = Object.assign({}, panel.values, { dark: true });
+            verify(!shown("depthUnseen"));
+            compare(findChild(panel, "depthDark-true").checked, true);
+            panel.values = Object.assign({}, panel.values, { dark: false });
+            compare(findChild(panel, "depthDark-false").checked, true, "the page follows the look in use");
+
+            verify(!shown("depthWaits"));
+            panel.depthAble = false;
+            verify(shown("depthWaits"));
+            panel.depthAble = true;
+            compare(searched("black gap"), ["Black gap around windows over others: Appearance, Depth"]);
+        }
+
         function test_slider_steps() {
             panel.current = 4;
             findChild(panel, "repeatDelay").forceActiveFocus();
@@ -1487,7 +1538,7 @@ Item {
         }
 
         function test_sliders_know_their_limits_data() {
-            const pages = [["fontSize", "barFontSize", "terminalFontSize", "fixedFontSize", "corners", "shadow"], ["dimOthers", "gap", "frameWidth"],
+            const pages = [["fontSize", "barFontSize", "terminalFontSize", "fixedFontSize", "corners"], ["gap", "frameWidth"],
                 ["pointerSpeed", "hidePointer", "volumeStep"], ["repeatDelay", "repeatRate"]];
             return [].concat(...pages.map((names, page) => names.map(name => ({ tag: name, page: page < 2 ? 0 : 4 }))));
         }

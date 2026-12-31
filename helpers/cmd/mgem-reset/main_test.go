@@ -1221,7 +1221,7 @@ func TestList(t *testing.T) {
 		return found, own
 	}
 	found, own := read()
-	want := map[string]bool{"look": false, "windows": true, "shortcuts": false, "screens": false, "bar": false, "keyboard": false, "all": true}
+	want := map[string]bool{"look": false, "windows": true, "depth": false, "shortcuts": false, "screens": false, "bar": false, "keyboard": false, "all": true}
 	if !maps.Equal(own, want) || found.Undo != nil {
 		t.Errorf("%v, %v", own, found.Undo)
 	}

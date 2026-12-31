@@ -14,11 +14,12 @@ SettingLine {
     property int step: 1
     /*! Shown in place of the number 0, if there is a word for it. */
     property string zero
+    /*! The limits of the setting, as Look.limits returns them. */
+    property var limits: Look.limits(setting)
     /*! The room for the number or the word at the right. */
     property real amountWidth: page.pixels.snap(Theme.fontSize * 4.5)
 
     readonly property int value: source.values[setting]
-    readonly property var limits: Look.limits(setting)
     // A setting that can be off has 0 one step below the smallest number.
     readonly property int lowest: limits.off ? limits.from - step : limits.from
 

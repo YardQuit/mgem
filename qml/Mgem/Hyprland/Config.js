@@ -27,6 +27,11 @@ function look(values, colours, computer) {
     const widthsUsed = layoutsUsed.map(([workspace, layout]) => `["${workspace}"] = { ${layout.widths.join(", ")} }`);
     const rowsUsed = layoutsUsed.filter(([, layout]) => Settings.StripLayouts.heightsOf(layout).length > 0)
         .map(([workspace, layout]) => `["${workspace}"] = ${rowsOf(layout)}`);
+    // The strengths for all modes, and those that hold in each.
+    const depths = [""].concat(Settings.Depth.modes).map(mode => {
+        const { shadow, others, behind, gap } = Settings.Depth.valuesIn(values.depth, values.dark, mode);
+        return `${mode || "all"} = { ${shadow}, ${others}, ${behind}, ${gap} }`;
+    });
     const frame = Settings.Look.colourOf("frameColour", values.frameColour, colours);
     const title = style => `"${Toolkit.Titles.described(style, Object.assign({}, colours, { frame: frame }))}"`;
     // A colour of one's own for parts of a stack's title, and what is read on it. The theme's look is clear.
@@ -41,13 +46,13 @@ function look(values, colours, computer) {
         ...fill("stack_active", "stackActive"), ...fill("stack_other", "stackOther"),
         ["other_frames", colour(Settings.Look.colourOf("otherFrames", values.otherFrames, colours))],
         ["font", `"${values.font}"`], ["font_size", values.fontSize],
-        ["corners", values.corners], ["gap", values.gap], ["shadow", values.shadow],
+        ["corners", values.corners], ["gap", values.gap], ["depth", `{ ${depths.join(", ")} }`],
         ["strip_titles", values.stripTitles], ["grid_titles", values.gridTitles],
         ["strip_windows", values.stripWindows], ["strip_screens", `{ ${screens.join(", ")} }`],
         ["strip_layouts", `{ ${widthsUsed.join(", ")} }`], ["strip_rows", `{ ${rowsUsed.join(", ")} }`],
         ["title_style", title(values.titleStyle)], ["tiled_title_style", title(values.tiledTitleStyle)],
         ["active_frame", values.activeFrame], ["frame_width", values.frameWidth],
-        ["stacks_stay", values.stacksStay], ["click_focus", values.clickFocus], ["dim_others", values.dimOthers],
+        ["stacks_stay", values.stacksStay], ["click_focus", values.clickFocus],
         ["pointer_speed", values.pointerSpeed], ["pointer_acceleration", values.pointerAcceleration],
         ["left_handed", values.leftHanded], ["hide_pointer", values.hidePointer],
         ["hide_pointer_typing", values.hidePointerTyping], ["mouse_natural", values.mouseNatural],

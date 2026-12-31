@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import Mgem.Region
 import Mgem.Toolkit
+import "Depth.js" as Depth
 import "Look.js" as Look
 
 /*!
@@ -153,7 +154,7 @@ Scope {
         Theme.barFontFamily = values.barFont || values.font;
         Theme.barFontSize = values.barFontSize || values.fontSize;
         Theme.corner = values.corners;
-        Theme.shadow = values.shadow / 100;
+        Theme.shadow = Depth.valuesIn(values.depth, values.dark, "").shadow / 100;
         Theme.iconSheets = values.sheets;
         Theme.iconSize = values.iconSize;
         // What mgem-session gave to the programs may be a region that was chosen before.

@@ -111,6 +111,7 @@ ShellRoot {
         FrozenScreens {
             id: screens
             pointer: settings.values.screenshotPointer
+            dimmed: root.recording
             over: ({ part: chooser, colour: magnifier })[root.wanted] ?? null
             onClosed: why => root.close(why)
             onReady: {

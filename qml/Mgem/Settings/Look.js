@@ -4,6 +4,7 @@
 // nothing passes on unchecked.
 .pragma library
 .import Mgem.Toolkit as Toolkit
+.import "Depth.js" as Depth
 .import "ProgramGroups.js" as ProgramGroups
 .import "StripLayouts.js" as StripLayouts
 .import "WindowSizes.js" as WindowSizes
@@ -123,7 +124,8 @@ const settingRules = {
         each: { name: { value: "", form: programKey }, show: { value: "yes", form: /^(yes|keep|never)$/ } }
     },
     corners: { value: 9, from: 0, to: 20 },
-    shadow: { value: 22, from: 0, to: 60 },
+    // Shadows, dimming and the gap around windows, where they are not as usual.
+    depth: { value: [], each: Depth.entryRules, most: 8, olderRules: Depth.olderRules, older: Depth.older },
     iconSize: { value: 48, from: 32, to: 96 },
     sheets: { value: 2, from: 1, to: 3 },
     gap: { value: 10, from: 0, to: 32 },
@@ -176,7 +178,6 @@ const settingRules = {
     browserColours: { value: true },
     // Whether programs that draw a title bar themselves have a close button in it.
     ownClose: { value: true },
-    dimOthers: { value: 0, from: 0, to: 60 },
     // By how many percent a step of the wheel over the menu bar changes the volume.
     volumeStep: { value: 2, from: 1, to: 10 },
     pointerSpeed: pointerRules.pointerSpeed,
@@ -316,7 +317,16 @@ function wrong(key, given, value) {
 function check(found, rules) {
     const values = {}, problems = [];
     for (const key of Object.keys(rules)) {
-        const rule = rules[key], given = found?.[key] === undefined ? rule.older?.(found) : found[key];
+        const rule = rules[key];
+        let given = found?.[key];
+        if (given === undefined && rule.olderRules) {
+            // What is wrong in the older ones is told by their own names.
+            const old = check(found, rule.olderRules);
+            problems.push(...old.problems);
+            given = rule.older(old.values);
+        } else if (given === undefined) {
+            given = rule.older?.(found);
+        }
         if (rule.value !== undefined)
             values[key] = rule.value;
         if (given === undefined)

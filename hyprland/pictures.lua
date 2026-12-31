@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 --
 -- What pictures of the screen may have in them, whichever program takes them, and where the windows are in one.
--- ScreenFacts.qml asks for that.
+-- ScreenFacts.qml asks for that, and TrueColours.qml for windows that are not dimmed in it.
 
 local pictures = {}
 
@@ -18,12 +18,57 @@ local asking = {
     "(org\\.hyprland\\.)?hyprpolkitagent",
 }
 
+-- Those that take a picture now, by a number for each, and the last number.
+-- The numbers begin anew at a reload, so a picture from before it can end the brightness of a later one early.
+local taking, last = {}, 0
+-- What is put back where Hyprland does the dimming, as without mgem-frame.
+local before
+
+-- Has no window be dimmed, or all as they were. What Hyprland draws after this has it.
+local function show_true(on)
+    local by_plugin = hl.plugin and hl.plugin.mgem_frame and hl.plugin.mgem_frame.true_colours
+    if by_plugin then
+        by_plugin(on)
+    elseif on then
+        before = {
+            decoration = { dim_inactive = hl.get_config("decoration.dim_inactive"),
+                dim_modal = hl.get_config("decoration.dim_modal") },
+            animations = { enabled = hl.get_config("animations.enabled") },
+        }
+        -- They would become bright by and by.
+        hl.config({ decoration = { dim_inactive = false, dim_modal = false }, animations = { enabled = false } })
+    elseif before then
+        hl.config(before)
+        before = nil
+    end
+end
+
+--- Dims no window until `dimmed` is called with the number that this returns, or for five seconds: whoever takes the
+--- picture can have been killed.
+function pictures.undimmed()
+    last = last + 1
+    local number = last
+    if not next(taking) then show_true(true) end
+    taking[number] = true
+    hl.timer(function() pictures.dimmed(number) end, { timeout = 5000, type = "oneshot" })
+    return number
+end
+
+--- Dims the windows again, once nobody else takes a picture.
+function pictures.dimmed(number)
+    if not taking[number] then return end
+    taking[number] = nil
+    if not next(taking) then show_true(false) end
+end
+
 --- Keeps the questions for a password out of every picture and recording: they are black there. A rule of a person's
 --- own can hide more windows in the same way.
 function pictures.start()
     hl.layer_rule({ name = "password-unseen", match = { namespace = "^mgem-password$" }, no_screen_share = true })
     hl.window_rule({ name = "asking-unseen", match = { class = "(?i)^(" .. table.concat(asking, "|") .. ")$" },
         no_screen_share = true })
+    -- When this file is read again, nobody is left who would dim the windows.
+    show_true(false)
 end
 
 -- Returns how much there is around what the program of a window draws: at the left, above, at the right and below.

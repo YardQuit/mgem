@@ -30,6 +30,7 @@ struct Stack {
 };
 
 class Brush;
+class Depth;
 class TitleStyle;
 
 /// The frame around one window: its title, and in Desktop mode an edge with the sizer. Hyprland
@@ -107,8 +108,8 @@ class Frame : public IHyprWindowDecoration {
     bool                      m_ours; ///< False for a program of X11 that draws its own frame.
     Spot                      m_pressed;
     Name                      m_name;
-    bool                      m_waiting  = false; ///< Whether refresh is about to be called.
-    Time::steady_tp           m_asked;            ///< When a picture last had it looked at who draws the frame.
+    UP<SEventLoopDoLaterLock> m_later; ///< Set while refresh is about to be called.
+    Time::steady_tp           m_asked; ///< When a picture last had it looked at who draws the frame.
 };
 
 /// The style of the active window's title, as one of the plugin's settings has it.
@@ -141,6 +142,8 @@ struct Shared {
     HANDLE                                  handle = nullptr;
     Desktop::Rule::CWindowRuleEffectContainer::storageType formRule = 0, alwaysRule = 0;
     std::vector<WP<Frame>>                  frames;
+    std::vector<WP<Depth>>                  depths;
+    UP<SEventLoopDoLaterLock>               depthsLater; ///< Set while all of these are about to be looked at.
     SP<Config::Values::CColorValue>         paper, ink, dim;
     Fill                                    stackActive, stackOther; ///< Of the window in front, and of the others.
     SP<Config::Values::CStringValue>        font;

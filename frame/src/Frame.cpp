@@ -14,7 +14,13 @@ using Measures::Pixels;
 /// Draws boxes and textures of one frame, each only where `clip` allows.
 class Brush {
   public:
-    Brush(Render::CRenderContext& ctx, float alpha) : m_ctx(ctx), m_alpha(alpha) {}
+    /// `window` is the one that the frame is around, and is as dim.
+    Brush(Render::CRenderContext& ctx, float alpha, const PHLWINDOW& window)
+        : m_ctx(ctx), m_alpha(alpha), m_light(1 - window->presentation().dimPercent()) {
+        ctx.m_data.currentWindow = window; // Hyprland dims textures by it.
+    }
+    ~Brush() { m_ctx.m_data.currentWindow.reset(); }
+    Brush(const Brush&) = delete;
 
     void box(const Box& box, CHyprColor colour, int round = 0, float power = 2) { this->box(box, colour, round, power, CRegion{toCBox(box)}); }
 
@@ -26,7 +32,8 @@ class Brush {
         const CRegion REGION = region(clip);
         if (box.empty() || REGION.empty())
             return;
-        colour.a *= m_alpha;
+        colour = CHyprColor{static_cast<float>(colour.r * m_light), static_cast<float>(colour.g * m_light),
+                            static_cast<float>(colour.b * m_light), static_cast<float>(colour.a * m_alpha)};
         Render::GL::g_pHyprOpenGL->renderRect(m_ctx, toCBox(box), colour, {.damage = &REGION, .round = round, .roundingPower = power});
     }
 
@@ -66,7 +73,7 @@ class Brush {
     CRegion region(const CRegion& clip) const { return m_ctx.m_data.damage.copy().intersect(clip); }
 
     Render::CRenderContext& m_ctx;
-    float                   m_alpha;
+    float                   m_alpha, m_light;
 };
 
 namespace {
@@ -312,16 +319,15 @@ void Frame::draw(Render::CRenderContext& ctx, PHLMONITOR, const float& alpha, co
     // A program can say later than at its first picture who draws the frame. No event tells, and
     // to ask can take long when a program has made very many decorations.
     const auto NOW = Time::steadyNow();
-    if (!m_waiting && NOW - m_asked > std::chrono::milliseconds(250)) {
+    if (!m_later && NOW - m_asked > std::chrono::milliseconds(250)) {
         m_asked = NOW;
         if (wantedForm() != m_form) {
-            m_waiting = true;
             // The window can go before the turn of this comes, and the plugin with it.
-            g_pEventLoopManager->doLater([frame = WP<Frame>{dynamicPointerCast<Frame>(self())}] {
+            m_later = g_pEventLoopManager->doLaterLock([frame = WP<Frame>{dynamicPointerCast<Frame>(self())}] {
                 const auto FRAME = frame.lock();
                 if (!FRAME || !g_state)
                     return;
-                FRAME->m_waiting = false;
+                FRAME->m_later.reset();
                 FRAME->refresh();
             });
         }
@@ -432,7 +438,7 @@ void Frame::render(Render::CRenderContext& ctx, float alpha, const Render::SWind
     const int    ROUND = std::round(WINDOW->presentation().rounding() * SCALE);
     const float  POWER = WINDOW->presentation().roundingPower();
 
-    Brush        brush{ctx, alpha};
+    Brush        brush{ctx, alpha, WINDOW};
     brush.box(outer, BACK, ROUND, POWER, PARTS.title);
     brush.box(outer, PAPER, ROUND, POWER, PARTS.edge);
 
