@@ -156,8 +156,8 @@ count.
 The first window that opens gets the keyboard, and none after it. Not even that one gets it while
 you do something else: when you are on another workspace, a window or a password box is in use, a
 menu, the launcher or the lock is there, a window fills the screen, or you have gone to a window or
-clicked the desktop since. A dialog that such a program opens by itself, as for a login, gets it
-when nothing else has it, or from its own program.
+clicked the desktop since. None of them opens in a stack that is in use. A dialog that such a
+program opens by itself, as for a login, gets it when nothing else has it, or from its own program.
 
 A place waits 60 seconds for its program; a window that comes later opens like any other. A window
 that you move to another workspace, float or hide gives up its place, and with an order of your own,

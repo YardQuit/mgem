@@ -35,6 +35,10 @@ local path = (os.getenv("XDG_RUNTIME_DIR") or "") .. "/mgem-places.lua"
 -- window that the person has gone to.
 local giving, shown = nil, nil
 
+-- Hyprland's group.auto_group, which puts a new window in the stack in use, while a window of a layout opens and it is
+-- off.
+local stacking = nil
+
 -- Returns the first line of a file, or nil where it cannot be read.
 local function line_of(name)
     local file = io.open(name, "r")
@@ -196,8 +200,6 @@ end
 
 -- Brings a window that opens to the workspace of its layout.
 local function bring(window, name)
-    -- It opened in the stack that is in use.
-    if window.group and window.group.size > 1 then window.group:remove(window) end
     if window.workspace.name ~= name then
         hl.dispatch(hl.dsp.window.move({ workspace = name, follow = false, window = window }))
     end
@@ -294,12 +296,14 @@ function places.arrive(workspace)
     shown = workspace and workspace.name
 end
 
---- Keeps the keyboard from a window that is about to open for a layout, unless it may have it. The strip gives it to a
---- new window as soon as that is laid out, which is before places.open.
+--- Keeps a window that is about to open for a layout out of the stack in use, and the keyboard from it unless it may
+--- have it. The strip gives it to a new window as soon as that is laid out, which is before places.open.
 function places.open_early(window)
     expire()
     local program = #state.awaited > 0 and program_of(window)
     if not program or not is_of_start(program) then return end
+    stacking = hl.get_config("group.auto_group")
+    hl.config({ group = { auto_group = false } })
     if may_have_it(window, program) then
         giving = window.address
         return
@@ -310,6 +314,10 @@ end
 
 --- Finds the place of a window that has just opened.
 function places.open(window)
+    if stacking ~= nil then
+        hl.config({ group = { auto_group = stacking } })
+        stacking = nil
+    end
     expire()
     if not window.workspace or #state.awaited == 0 and not next(state.held) then return end
     local program = program_of(window)

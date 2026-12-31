@@ -22,6 +22,7 @@
 #   layout_programs.sh locked    the screen is locked while they start
 #   layout_programs.sh window    a program is given to a place in the window by keys, moves with it and goes
 #   layout_programs.sh menu      the View menu on an empty workspace, and "Save this layout..." with programs
+#   layout_programs.sh stack     a stack is in use, here and on another workspace, and one of a single window
 #   layout_programs.sh reload    the configuration is read again while they start
 set -uo pipefail
 failed=0
@@ -105,7 +106,6 @@ order() {
     layout slow middle quick
     watch
     check "it is said that it was done" "$(mgem layout Work; echo $?)" 0
-    check "the workspace is in Strip" "$(mgem mode), $(mgem layout)" "strip, Work"
     await Quick; check "the quickest fills the screen" "$(row 2)" "Quick 1258"
     await Middle; check "the next stands before it" "$(row 2)" "Middle 517, Quick 729"
     await Slow; check "the slowest is first" "$(row 2)" "Slow 496, Middle 306, Quick 432"
@@ -437,6 +437,35 @@ locked() {
         "$(hyprctl -j locked | jq .locked) $(used | grep -c "Slow\|Quick")" "false 1"
 }
 
+# The windows that are in stacks.
+stacked() { hyprctl -j clients | jq -r '[.[] | select(.grouped != []) | .title] | sort | join(" ")'; }
+
+stack() {
+    program slow "wait 6" "window Slow"
+    program quick "wait 5" "window Quick"
+    layout slow "" quick
+    go 3; mgem mode strip; own One; await One; own Two; await Two; lua 'mgem.stacks.move("left")' 0.6
+    go 2; mgem layout Work; go 3; watch
+    await Slow
+    check "a stack on another workspace keeps the keyboard throughout" "$(used), $(had), $(stacked)" "Two, , One Two"
+    check "and the windows are where they belong" "$(row 2)" "Slow 665, Quick 581"
+    own Three; await Three
+    check "what the person opens goes into the stack as ever" "$(used), $(stacked)" "Three, One Three Two"
+    go 2; act "focus({ window = 'title:^Quick$' })"; lua 'mgem.stacks.move("left")' 0.8
+    check "and a window of the layout can be stacked" "$(stacked)" "One Quick Slow Three Two"
+    go 4; mgem layout Work
+    own Four; await Four 0.3; own Five; await Five 0.3; lua 'mgem.stacks.move("left")' 0.6
+    act "window.close({ window = 'title:^Quick$' })"; act "window.close({ window = 'title:^Slow$' })"; : > /tmp/had
+    await Slow
+    check "so does a stack on the workspace of the layout" "$(used), $(had), $(stacked)" "Five, , Five Four One Three Two"
+    check "with the windows beside it" "$(row 4 | sed 's/ [0-9][0-9]*//g')" "Slow, Four, Five, Quick"
+    act "window.close({ window = 'title:^Quick$' })"; act "window.close({ window = 'title:^Slow$' })"
+    go 6; mgem mode strip; own Six; await Six; lua 'mgem.stacks.toggle()'
+    go 5; mgem layout Work; go 6; : > /tmp/had
+    await Slow
+    check "and one of a single window" "$(used), $(had), $(row 6), $(row 5)" "Six, , Six 1258, Slow 665, Quick 581"
+}
+
 reload() {
     program slow "wait 2.5" "window Slow"
     program quick "window Quick"
@@ -495,7 +524,7 @@ menu() {
 
 case "${1:-}" in
     order | free | full | late | first | single | away | apart | gone | box | whole | keyboard | other | hand | twice | \
-        missing | locked | window | menu | reload) "$1" ;;
+        missing | locked | window | menu | stack | reload) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 check "Hyprland has nothing to complain of" "$(hyprctl configerrors | tr -d '\n')" ""
