@@ -28,6 +28,8 @@
 #   mgem eject FOLDER   let the drive go that this folder is on, to take it out
 #   mgem reload [--now] start the menu bar and the desktop again, with MGEM's files as they are now; --now also
 #                       when they hang while they copy files
+#   mgem reset PART...  put back the usual settings of a part, or of "all"; it works without a session too
+#   mgem reset --undo   put back what the last reset has moved away
 #   mgem --version      print the version and the build
 # Before any variable is set, which the terminal would get in place of a person's own of that name.
 [ "${1:-}" != terminal ] || { shift; exec mgem-open-terminal "$@"; }
@@ -36,7 +38,7 @@ own="${XDG_DATA_HOME:-$HOME/.local/share}/mgem/themes"
 shipped=/usr/share/mgem/themes
 
 usage() {
-    sed -n '4,31s/^# //p' "$0" >&2
+    sed -n '4,33s/^# //p' "$0" >&2
     exit 2
 }
 
@@ -124,6 +126,14 @@ give_size() {
     fail "Hyprland does not answer"
 }
 
+# The program that does it needs nothing else of MGEM's.
+reset() {
+    [ -x /usr/libexec/mgem-reset ] || fail "the package mgem-helpers is missing"
+    /usr/libexec/mgem-reset "$@" || exit
+    # Hyprland does not notice that the person's own file for it has come or gone.
+    [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || hyprctl reload > /dev/null 2>&1
+}
+
 case "$1:$#" in
     --version:1) version mgem ;;
     --version:2) version "$2" ;;
@@ -176,6 +186,7 @@ case "$1:$#" in
         folder=$(LC_ALL=C.UTF-8 gio info --attributes=standard::type "$folder" 2>/dev/null | sed -n '/^uri: /{s///p;q}')
         [ -n "$folder" ] || fail "\"$2\" cannot be read"
         tell drives eject "$folder" ;;
+    reset:*) shift; reset "$@" ;;
     reload:1) exec mgem-reload ;;
     reload:2) [ "$2" = --now ] || usage; exec mgem-reload --now ;;
     *) usage ;;
