@@ -47,6 +47,16 @@ function shown(name) {
     return name.replace(/[\x00-\x1f\x7f-\x9f\xad\u034f\u061c\u115f\u1160\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\u2800\u3164\ufeff\uffa0]|\udb40[\udc00-\udc7f]/g, "\ufffd");
 }
 
+/**
+ * Returns the command that runs `words`, a program which goes on until it is stopped, so that
+ * it ends with this one however this one ends; alone it would stay behind. The Process that runs
+ * it has its input open, with stdinEnabled: it is the closing of the input that is noticed.
+ */
+function tied(words) {
+    return ["sh", "-c", 'exec 3<&0; "$@" 3<&- & watch=$!; { read -r _ <&3; kill $watch; } & input=$!; '
+        + 'trap "kill $watch" TERM; wait $watch; kill $input', "sh", ...words];
+}
+
 /** Returns the URI of a path in the file system, spelled as GIO spells it. */
 function uriOf(path) {
     return "file://" + encodeURIComponent(path).replace(/%(2F|24|26|2B|2C|3A|3D|40)/g, decodeURIComponent);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import Quickshell.Io
+import "Listing.js" as Listing
 
 /*! Runs a command that prints a line for each change, and says so. */
 Process {
@@ -12,11 +13,7 @@ Process {
     /*! Something has changed. */
     signal noticed
 
-    // The input closes when this program ends, however it ends. The watching then
-    // ends too; the command alone would stay behind.
-    command: ["sh", "-c", 'exec 3<&0; "$@" 3<&- & watch=$!; '
-        + '{ read -r _ <&3; kill $watch; } & input=$!; trap "kill $watch" TERM; '
-        + 'wait $watch; kill $input', "sh", ...watching]
+    command: Listing.tied(watching)
     stdinEnabled: true
     stdout: SplitParser { onRead: watcher.noticed() }
 }

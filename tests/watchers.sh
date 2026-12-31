@@ -1,0 +1,32 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Checks that what mgem-shell starts to follow the system ends with it: such a program left behind keeps the
+# login session from closing after logout. Runs inside a session, started by "dev session":
+#   dev session x.png /mgem/tests/watchers.sh
+set -uo pipefail
+[ -e /run/.containerenv ] || { echo "This stops the shell, so it runs only in the container." >&2; exit 2; }
+failed=0
+check() {
+    if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; failed=1; fi
+}
+# The numbers of the processes whose command line is like the pattern.
+running() {
+    for process in /proc/[0-9]*; do
+        [[ "$({ tr '\0' ' ' < "$process/cmdline"; } 2> /dev/null)" != $1 ]] || echo "${process#/proc/}"
+    done
+}
+# Gives the number of monitors once it is this many, or what it is after three seconds.
+monitors() {
+    for _ in $(seq 30); do [ "$(running '@(|/usr/bin/)gdbus monitor --system*' | wc -l)" = "$1" ] && break; sleep 0.1; done
+    running '@(|/usr/bin/)gdbus monitor --system*' | wc -l
+}
+
+# A bus in the place of the system's, so that there is something to follow.
+. /mgem/tests/made_up_system.sh
+check "logind, NetworkManager and the drives are followed" "$(monitors 3)" 3
+# The script that starts the shell again, then the shell as at a logout: it is given no chance to tidy up.
+kill $(running '*bin/mgem-shell*')
+kill -KILL $(running 'quickshell*apps/shell.qml*')
+check "and no longer once the shell is gone" "$(monitors 0)" 0
+exit "$failed"

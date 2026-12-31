@@ -2,6 +2,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Mgem.Files
 import Mgem.System
 import "VpnRules.js" as Rules
 
@@ -21,7 +22,8 @@ Scope {
 
     Kept {
         wanted: watch.wanted
-        command: ["gdbus", "monitor", "--system", "--dest", "org.freedesktop.NetworkManager"]
+        command: Listing.tied(["gdbus", "monitor", "--system", "--dest", "org.freedesktop.NetworkManager"])
+        stdinEnabled: true
         // What there is already is not told of, and what changed while it did not run was missed.
         onStarted: soon.restart()
         stdout: SplitParser { onRead: line => { if (Rules.concerns(line)) soon.restart(); } }

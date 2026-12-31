@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import Mgem.Files
 import Mgem.System
 
 /*!
@@ -246,7 +247,8 @@ Scope {
     }
 
     Kept {
-        command: ["gdbus", "monitor", "--system", "--dest", "org.freedesktop.login1"]
+        command: Listing.tied(["gdbus", "monitor", "--system", "--dest", "org.freedesktop.login1"])
+        stdinEnabled: true
         // The end of a sleep may have been missed.
         onExited: {
             idle.listening = false;
