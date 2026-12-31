@@ -311,10 +311,12 @@ PanelWindow {
         MenuItem { text: qsTr("Control Panel..."); keys: win.keysOf.control; onTriggered: win.start("mgem-control") },
         ToolItem { text: qsTr("Network..."); program: "mgem-network" },
         ToolItem { text: qsTr("Bluetooth..."); program: "mgem-bluetooth" },
+        MenuItem { text: qsTr("Stay awake"); checked: win.awake; onTriggered: win.awakeRequested(!checked) },
+        MenuItem { text: qsTr("Reload MGEM"); onTriggered: win.start("mgem-reload") },
         MenuItem { line: true }
     ]
+    // The ways of leaving, which have the last section to themselves.
     readonly property list<MenuItem> sessionItems: [
-        MenuItem { text: qsTr("Stay awake"); checked: win.awake; onTriggered: win.awakeRequested(!checked) },
         MenuItem { text: qsTr("Lock screen"); keys: win.keysOf.lock; onTriggered: win.lockRequested() },
         MenuItem {
             text: qsTr("Suspend")
@@ -322,8 +324,6 @@ PanelWindow {
             present: win.computer.allows("suspend")
             onTriggered: win.powerRequested("suspend")
         },
-        MenuItem { line: true },
-        MenuItem { text: qsTr("Reload MGEM"); onTriggered: win.start("mgem-reload") },
         MenuItem { text: qsTr("Log out..."); onTriggered: win.logoutRequested() },
         MenuItem {
             text: qsTr("Restart...")

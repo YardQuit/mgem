@@ -1114,8 +1114,8 @@ in there and run `pkill -KILL -f apps/lock.qml`: a new lock screen starts.
 
 ## Suspend, restart and shut down
 
-The Desk menu has Suspend under Lock screen, and Restart and Shut down under Log out. What the
-system says cannot be done on this computer is left out.
+The last part of the Desk menu has the ways of leaving: Lock screen, Suspend, Log out, Restart and
+Shut down. What the system says cannot be done on this computer is left out.
 
 Suspend does it at once. The screen is locked first, unless Lock at sleep is off under Power.
 

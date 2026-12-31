@@ -54,10 +54,10 @@ menu() {
     echo '{"gap": 4}' > ~/.config/mgem/settings.json; sleep 1.5
     written() { stat -c %y ~/.local/state/mgem/hyprland-look.lua; }
     look="$(written)"
-    # Stay awake, then Reload MGEM above Log out.
+    # Stay awake, then Reload MGEM below it.
     point 30 14; click; type -k Up -k Up -k Up -k Up -k Up -k Up -k Up -k Return
     old="$(shells)"
-    point 30 14; click; sleep 0.3; picture menu; type -k Up -k Up -k Up -k Up
+    point 30 14; click; sleep 0.3; picture menu; type -k Up -k Up -k Up -k Up -k Up -k Up
     gap > /tmp/gap & type -k Return; wait $!
     sleep 1.5; picture after
     check "the Desk menu starts the shell again" "$(renewed)" "1 1 1"

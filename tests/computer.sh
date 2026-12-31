@@ -119,11 +119,11 @@ log=/tmp/shell.log
 [ "${1:-}" = password ] || start
 
 suspend() {
-    choose 5
+    choose 4
     check "Suspend sleeps at once, without a question" "$(done_) $(titles)" "suspend --no-ask-password locked false "
     set_to '{ "mainsDim": 0, "mainsOff": 0, "lockAfter": 0, "sleepLocks": true }'
     : > "$STAND/calls"
-    choose 5; sleep 1
+    choose 4; sleep 1
     check "it is locked before" "$(done_)" "suspend --no-ask-password locked true"
     unlock
     : > "$STAND/calls"; echo challenge > "$STAND/CanSuspend"
@@ -262,8 +262,8 @@ hidden() {
     choose 2
     check "no Restart between it and Log out" "$(titles)" "Log out"
     type -k Escape; sleep 0.5
-    choose 4
-    check "no Suspend between Reload MGEM and Lock screen" "$(locked) $(done_)" "true "
+    choose 3
+    check "no Suspend between Lock screen and Log out" "$(locked) $(done_)" "true "
 }
 
 looks() {
