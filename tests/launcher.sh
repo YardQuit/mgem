@@ -195,6 +195,13 @@ SH
     chmod +x "$1/bin/bwrap"
 }
 
+# The numbers of the processes that read, the first began the others. The keeper of notices is only given the path of
+# icons.py, and stays.
+readers() {
+    grep -lz "[i]cons.py" /proc/[0-9]*/cmdline 2> /dev/null | xargs -r grep -Lz "mgem-keep-notices" 2> /dev/null |
+        cut -d/ -f3 | sort -n
+}
+
 reading() {
     local work n first
     work="$(mktemp -d)"; sandbox "$work"
@@ -202,8 +209,6 @@ reading() {
     for n in $(seq 0 60); do drawing "$work/$n.svg" "$((n + 20))" '<rect width="100%" height="100%" fill="#f0f"/>'; done
     # A list of the icons from one number to another.
     some() { seq "$1" "$2" | jq -Rnc --arg work "$work" '[inputs | "\($work)/\(.).svg"]'; }
-    # The numbers of the processes that read, the first began the others.
-    readers() { grep -lz "[i]cons.py" /proc/[0-9]*/cmdline 2> /dev/null | cut -d/ -f3 | sort -n; }
     # Prints the places of those that were read, in their order.
     all() { echo "$1" | PATH="$work/bin:$PATH" timeout 100 python3 -I "$script" "$kept" all 2> /dev/null | tee "$work/told" |
         cut -d' ' -f1 | sort -n | paste -sd' '; }
@@ -350,7 +355,7 @@ pictures() {
     check "one that is new has its picture" "$(magenta 300)" drawn
     type -k BackSpace -k BackSpace -k BackSpace -k BackSpace "many"
     check "and so have the others" "$(magenta 4000)" drawn
-    check "nothing is still reading" "$(grep -lz "[i]cons.py" /proc/[0-9]*/cmdline 2> /dev/null | wc -l)" 0
+    check "nothing is still reading" "$(readers | wc -l)" 0
 }
 
 "$1"
