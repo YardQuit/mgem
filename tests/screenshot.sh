@@ -12,6 +12,7 @@
 #   screenshot.sh screens   a second screen with another scale, and one that goes while a part is chosen
 #   screenshot.sh start     the small window that asks what is wanted
 #   screenshot.sh edit      cutting, drawing, writing and covering up, undone and saved
+#   screenshot.sh notice    a click on the notice opens the picture
 #   screenshot.sh other     a picture that is not one of the screen, one that cannot be saved, and closing
 set -uo pipefail
 failed=0
@@ -353,6 +354,14 @@ print(*kinds)' "$file")" "IHDR IDAT IEND"
     check "saved, it closes at once" "$(opened)" 0
     check "and leaves nothing in memory" "$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'mgem-screenshot*')" ""
     check "without complaints" "$(complaints /tmp/editor.log)" "" ;;
+notice)
+    window one "#204060" 200 150 500 300
+    mgem-screenshot part & choosing; type -k Return; wait_for 1 layer mgem-notices; sleep 0.8
+    grim /tmp/notice.png
+    point 1100 70; click; wait_for 1 opened; sleep 1.5
+    check "a click on the notice opens the picture" "$(opened) $(hyprctl -j activewindow | jq -r .title | grep -c "$(basename "$(newest)")")" "1 1"
+    grim /tmp/opened.png
+    check "and the helper is gone" "$(ps -e -o comm= | grep -c '^mgem-keep-pictu')" 0 ;;
 other)
     odd=~/"Pictures/a'; touch hacked; '\$(touch hacked) <b>#%41.png"; picture "$odd"; before="$(sha256sum < "$odd")"
     edit "$odd"
@@ -379,6 +388,12 @@ other)
     mgem-screenshot /tmp/broken.png & wait_for 1 opened; sleep 2
     type u; type -k Right -k Return -M ctrl s -m ctrl; sleep 1
     check "of one that is no picture nothing is saved" "$(opened) $(count)" "1 2"
+    type -k Escape; wait_for 0 opened
+    python3 -I -c 'import cairo; cairo.ImageSurface(cairo.FORMAT_RGB24, 20000, 40).write_to_png("/tmp/long.png")'
+    mgem-screenshot /tmp/long.png & wait_for 1 opened; sleep 2.5
+    grim /tmp/long-shown.png
+    type u; type -k Right -k Return -M ctrl s -m ctrl; sleep 1
+    check "one that is too large is not made smaller" "$(opened) $(count)" "1 2"
     type -k Escape
     mgem-screenshot /tmp/none.png 2> /dev/null
     check "one that is not there is told" "$?" 1 ;;

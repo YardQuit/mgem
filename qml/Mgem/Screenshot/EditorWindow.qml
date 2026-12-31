@@ -47,9 +47,15 @@ FrameWindow {
     readonly property int penWidth: Math.round([2, 4, 8][breadth - 1] * devicePixelRatio)
     readonly property int textSize: Math.round([14, 22, 36][breadth - 1] * devicePixelRatio)
 
-    readonly property var want: ({ uri: picture, width: 16384, height: 16384 })
+    // The longest side that a graphics card takes for sure, and the points that the reader hands on. A larger picture
+    // would come smaller than it is, and be saved so.
+    readonly property int mostSide: 16384
+    readonly property int mostPoints: 60000000
+    readonly property var want: ({ uri: picture, width: mostSide, height: mostSide })
     readonly property var result: reader.result(want)
-    readonly property var size: result?.file ? [result.width, result.height] : [0, 0]
+    readonly property string trouble: result?.problem || (result && (Math.max(result.width, result.height) > mostSide
+        || result.width * result.height > mostPoints) ? qsTr("This picture is too large to be changed here.") : "")
+    readonly property var size: result?.file && !trouble ? [result.width, result.height] : [0, 0]
     readonly property bool ready: shown.ready && size[0] > 0
     readonly property var left: Marks.left(history.done, size)
 
@@ -162,7 +168,7 @@ FrameWindow {
     readonly property var menus: [fileMenu, editMenu, toolMenu, viewMenu]
 
     title: Listing.shown(Listing.nameOf(picture))
-    info: notice || (result?.problem ? "" : !ready ? qsTr("Reading...") : part ? qsTr("%1 x %2").arg(part[2]).arg(part[3])
+    info: notice || (trouble ? "" : !ready ? qsTr("Reading...") : part ? qsTr("%1 x %2").arg(part[2]).arg(part[3])
         : [qsTr("%1 x %2").arg(left[2]).arg(left[3]), Math.round(enlarged * devicePixelRatio * 100) + " %",
            changed ? qsTr("Not saved") : ""].filter(text => text).join("  "))
     implicitWidth: 900
@@ -297,6 +303,18 @@ FrameWindow {
             }
         }
 
+        // Where a picture ends that has the colour of the window.
+        Rectangle {
+            x: canvas.x - border.width
+            y: canvas.y - border.width
+            width: canvas.width + 2 * border.width
+            height: canvas.height + 2 * border.width
+            visible: win.ready
+            color: "transparent"
+            border.width: win.pixels.line
+            border.color: Theme.dim
+        }
+
         Item {
             id: canvas
             objectName: "canvas"
@@ -307,6 +325,8 @@ FrameWindow {
             visible: win.ready
             clip: true
             focus: true
+            // Nothing is drawn on a picture that could not be read.
+            enabled: win.ready
             activeFocusOnTab: true
             Accessible.role: Accessible.Canvas
             Accessible.name: win.title
@@ -316,7 +336,7 @@ FrameWindow {
                 id: shown
                 x: -win.left[0] * win.enlarged
                 y: -win.left[1] * win.enlarged
-                source: win.result?.file ?? ""
+                source: win.trouble ? "" : win.result?.file ?? ""
                 size: win.size
                 marks: win.history.done
                 enlarged: win.enlarged
@@ -449,7 +469,7 @@ FrameWindow {
         anchors.centerIn: view
         width: Math.min(implicitWidth, parent.width - 36)
         visible: text !== ""
-        text: win.result?.problem ?? ""
+        text: win.trouble
         color: Theme.error
         wrapMode: Text.Wrap
     }
