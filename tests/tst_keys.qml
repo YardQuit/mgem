@@ -233,6 +233,17 @@ TestCase {
         }
     }
 
+    function test_a_key_whose_file_has_moved_is_the_same() {
+        const old = ssh("print/kim", { fingerprint: "SHA256:k" });
+        const moved = ssh("print/keys%2Fkim", { fingerprint: "SHA256:k" });
+        const other = ssh("other", { fingerprint: "SHA256:o" });
+        compare(KeyRules.sameKey(old, [other, moved]).id, "print/keys%2Fkim");
+        compare(KeyRules.sameKey(old, [moved, old]).id, "print/kim", "the file that it was, when that is there");
+        compare(KeyRules.sameKey(old, [other]), undefined);
+        compare(KeyRules.sameKey(ssh("x", { fingerprint: "" }), [ssh("y", { fingerprint: "" })]), undefined);
+        compare(KeyRules.sameKey(undefined, [old]), undefined);
+    }
+
     function test_long_names_leave_room() {
         const long = "Anna " + "x".repeat(300) + " Lind";
         const evil = key("k", { name: long, address: long, others: Array(19).fill({ name: long, trusted: false }),

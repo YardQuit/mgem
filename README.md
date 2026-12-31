@@ -1151,6 +1151,8 @@ Your own that end within 30 days, or have ended, come first. Choose a key to see
 ends and whether its secret part is here, and press "What to do..." for the rest. Each choice says what it
 does, and what to do afterwards.
 
+The list is read again when you come back to the window, so a key that was moved or made elsewhere shows.
+
 For GPG keys:
 
 - "Make a GPG key..." asks for your name and mail address. The key is the kind that GnuPG itself chooses, holds

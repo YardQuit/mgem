@@ -15,6 +15,17 @@ function daysLeft(key, now) {
     return key.ends < now ? -Math.ceil((now - key.ends) / day) : Math.floor((key.ends - now) / day);
 }
 
+/**
+ * Returns the key among `keys` that is the one given, which was read before: the one with its id, or else one with the
+ * same fingerprint, as a file of a key can have moved. Undefined when there is none.
+ */
+function sameKey(key, keys) {
+    if (!key)
+        return undefined;
+    return keys.find(one => one.id === key.id)
+        ?? (key.fingerprint ? keys.find(one => one.kind === key.kind && one.fingerprint === key.fingerprint) : undefined);
+}
+
 /** Whether a secret part of a key is here that the person has not said to be theirs. */
 function isUnsaid(key) {
     return key.secret !== "none" && !key.own;

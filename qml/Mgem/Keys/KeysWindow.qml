@@ -36,6 +36,11 @@ ListWindow {
     // Keys that were taken in with a secret part, and are still to be asked about, one after the other.
     property var unasked: []
     readonly property bool askable: unasked.length > 0 && !busy && !sure.visible && !leaving
+    // How often something was done or read, by which an older look at the keys is told.
+    property int turns: 0
+    // Whether a question or a window for a file is open over this one.
+    readonly property bool covered: sure.visible || deleting.visible || replacing.visible || second.visible
+        || taking.visible || offer.visible || opening.visible || saving.visible
     // What was done last and what comes after it, and why something was not done.
     property string note
     property string trouble
@@ -44,6 +49,8 @@ ListWindow {
 
     // Who looks after each kind of key.
     readonly property var keepers: ({ gpg: gpgKeeper, ssh: sshKeeper })
+    // Others of the same, which only read, for a look that is not to make the window busy.
+    readonly property var watchers: ({ gpg: gpgWatch, ssh: sshWatch })
     readonly property bool busy: gpgKeeper.busy || sshKeeper.busy
     readonly property string server: settings.values.keyServer
     readonly property string serverName: server.replace(/^hkps?:\/\//, "")
@@ -70,6 +77,7 @@ ListWindow {
     function ask(kind: string, request: var, then: var) {
         note = "";
         trouble = "";
+        turns++;
         keepers[kind].ask(request, answer => {
             if (answer.problem)
                 trouble = Rules.refusal(answer.problem);
@@ -96,26 +104,77 @@ ListWindow {
         if (answers.some(([_, answer]) => answer.problem === "stopped"))
             return;
         const read = answers.filter(([_, answer]) => !answer.problem);
+        turns++;
         now = Date.now() / 1000;
+        const before = keys.find(key => key.id === value);
         keys = Rules.sorted([].concat(...read.map(([_, answer]) => answer.keys)), now);
         free = [].concat(...read.map(([kind, answer]) => answer.actions.map(action => kind + ":" + action)))
             .filter(action => action in Actions.free);
         known = true;
-        show("keys", keys.some(key => key.id === value) ? value : "");
+        show("keys", (Rules.sameKey(before, keys) ?? keys.find(key => key.id === value))?.id ?? "");
         note = words;
         trouble = answers.filter(([_, answer]) => answer.problem)
             .map(([_, answer]) => Rules.refusal(answer.problem))[0] ?? "";
         then?.();
     }
 
+    // Looks whether the keys are still as they are shown, without getting in the way: nothing says that it does, and the
+    // choice and the place in the list stay. The scripts that do things are left alone meanwhile.
+    function look() {
+        const kinds = Object.keys(watchers), answers = {};
+        if (!known || busy || covered || leaving || view === "found" || kinds.some(kind => watchers[kind].busy))
+            return;
+        const since = turns;
+        for (const kind of kinds)
+            watchers[kind].ask({ do: "list" }, answer => {
+                answers[kind] = answer;
+                if (kinds.every(one => one in answers) && since === turns)
+                    freshen(answers);
+            });
+    }
+
+    // Shows what was found by looking. Of a kind that could not be read, the keys stay as they were.
+    function freshen(answers: var) {
+        if (busy || covered || view === "found")
+            return;
+        const fresh = Rules.sorted([].concat(...Object.entries(answers).map(([kind, answer]) =>
+            answer.problem ? keys.filter(key => key.kind === kind) : answer.keys)), now);
+        if (JSON.stringify(fresh) === JSON.stringify(keys))
+            return;
+        const acted = view === "actions" ? subject : null, chosen = keys.find(key => key.id === panel.chosen);
+        keys = fresh;
+        if (acted) {
+            const still = Rules.sameKey(acted, fresh);
+            if (!still) {
+                show("keys", "");
+                return;
+            }
+            subject = still;
+            if (!still.actions.includes(panel.chosen))
+                panel.chosen = still.actions[0];
+        } else if (chosen) {
+            const still = Rules.sameKey(chosen, fresh);
+            if (still?.id !== chosen.id) {
+                panel.chosen = still?.id ?? "";
+                panel.light();
+            }
+        }
+    }
+
     // Does something with a key. What it wants beside the key is in "more".
     function act(action: string, key: var, more: var) {
         note = "";
         trouble = "";
+        turns++;
         keepers[key.kind].ask(Object.assign({ do: action, id: key.id }, more), answer => {
             if (answer.problem === "exists") {
                 replacing.wish = { action: action, key: key, more: more };
                 replacing.visible = true;
+            } else if (answer.problem === "gone") {
+                // What is shown is out of date.
+                offer.next = "";
+                read(key.id, "", () => trouble = chosen
+                    ? qsTr("The list was out of date and is read again. Try once more.") : Rules.refusal("gone"));
             } else if (["partly", "halfway", "kept", "remains", "changed"].includes(answer.problem)) {
                 read(key.id, Rules.refusal(answer.problem), null);
             } else if (answer.problem) {
@@ -175,7 +234,7 @@ ListWindow {
     signal left
 
     property bool leaving: false
-    readonly property bool resting: !gpgKeeper.running && !sshKeeper.running
+    readonly property bool resting: ![gpgKeeper, sshKeeper, gpgWatch, sshWatch].some(one => one.running)
 
     /*! Closes the window, and ends what is being done in a way that lets it clean up. */
     function leave() {
@@ -187,7 +246,7 @@ ListWindow {
             left();
             return;
         }
-        for (const keeper of Object.values(keepers))
+        for (const keeper of [...Object.values(keepers), ...Object.values(watchers)])
             keeper.stop();
         patience.start();
     }
@@ -328,6 +387,11 @@ ListWindow {
 
     Keeper { id: gpgKeeper; script: "gpg.py" }
     Keeper { id: sshKeeper; script: "ssh.py" }
+    Keeper { id: gpgWatch; script: "gpg.py" }
+    Keeper { id: sshWatch; script: "ssh.py" }
+
+    // What changed meanwhile shows when the window is come back to.
+    Item { Window.onActiveChanged: if (Window.active) win.look() }
 
     FilePicker {
         parentWindow: win

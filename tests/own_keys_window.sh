@@ -12,6 +12,7 @@
 #   own_keys_window.sh saved      that the key chosen before something is saved is the one chosen after it
 #   own_keys_window.sh ours       asking at once whether keys that came with a secret part are one's own
 #   own_keys_window.sh looks      pictures of that question and of the list, light and dark
+#   own_keys_window.sh moved      a key whose file is moved while the window is open
 #   own_keys_window.sh ssh        making, copying, renewing and deleting an SSH key
 #   own_keys_window.sh sshtake    taking in one, and what is shown when gpg cannot be asked
 #   own_keys_window.sh close      closing the window while something is being done
@@ -224,6 +225,23 @@ ours|looks)
     check "the first button of such a key asks the same" "$(asking)" 1
     type -k Return
     soon "and there Return answers, as before" "Anna Lind,Bo,Eva" mine ;;
+moved)
+    new_ssh_key kim Kim; new_ssh_key zed Zed; mkdir "$HOME/.ssh/keys"; open_window
+    copied() { timeout 3 wl-paste -n 2> /dev/null; }
+    row 1
+    mv "$HOME/.ssh/zed" "$HOME/.ssh/zed.pub" "$HOME/.ssh/keys/"
+    main; deed 0; main; sleep 1.8; picture moved-gone
+    check "nothing is done from a list that is out of date" "$(copied)" ""
+    main; deed 0; main; sleep 0.8
+    check "which is read again, with the same key chosen" "$(copied)" "$(cat "$HOME/.ssh/keys/zed.pub")"
+    wl-copy --clear
+    mkdir "$HOME/.ssh/later"; mv "$HOME/.ssh/keys/zed" "$HOME/.ssh/keys/zed.pub" "$HOME/.ssh/later/"
+    # Away to another window and back.
+    hyprctl eval "hl.exec_cmd('mgem-files $HOME')" > /dev/null; sleep 2.5
+    hyprctl eval "hl.dispatch(hl.dsp.window.close({ window = 'class:mgem-files' }))" > /dev/null; sleep 2
+    picture moved-back
+    main; deed 0; main; sleep 0.8
+    check "coming back to the window reads it, with the same key chosen" "$(copied)" "$(cat "$HOME/.ssh/later/zed.pub")" ;;
 ssh)
     there() { ls -A "$HOME/.ssh" 2> /dev/null | paste -sd,; }
     saved() { stat -c '%a %n' "$HOME"/*.key 2> /dev/null | sed "s|$HOME/||" | paste -sd,; }
