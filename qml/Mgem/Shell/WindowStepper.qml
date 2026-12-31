@@ -17,6 +17,7 @@ Scope {
     /*! Whether nothing may be shown over the windows now, such as while a password is asked for. */
     property bool quiet: false
 
+    property bool stepping: false
     property var windows: []
     property int at: -1
 
@@ -25,18 +26,19 @@ Scope {
         followsSteps: true
         onSteps: (windows, at) => {
             // Someone who knows where they go is not to see it flash by.
-            if (stepper.at < 0)
+            if (!stepper.stepping)
                 soon.restart();
+            stepper.stepping = true;
             stepper.windows = windows;
             stepper.at = at;
         }
-        onStepped: stepper.at = -1
+        onStepped: stepper.stepping = false
     }
 
     Timer { id: soon; interval: 150 }
 
     LazyLoader {
-        active: stepper.at >= 0 && !soon.running && !stepper.quiet
+        active: stepper.stepping && !soon.running && !stepper.quiet
 
         PanelWindow {
             id: win

@@ -30,7 +30,9 @@ Scope {
 
     /*!
         Someone steps through the \a windows, in the form that \l told has them, and is at the one with the position
-        \a at. It comes again with each step, until \l stepped. Only a list that \l followsSteps says so.
+        \a at, or -1 if that is none of them. It comes again with each step, until \l stepped. Of many windows it has
+        those around that one. Only a list that \l followsSteps says so. There is to be one such, which also tells
+        Hyprland's part what is no window.
     */
     signal steps(windows: var, at: int)
     /*! The key is let go, and Hyprland goes to the window. */
@@ -38,10 +40,34 @@ Scope {
     property bool followsSteps: false
 
     property bool asked: false
+    // The addresses that Hyprland has told in their order so far.
+    property string order: ""
+
+    // What Hyprland's part is to leave out, as Lua text.
+    readonly property string none: followsSteps ? Hyprland.toplevels.values.filter(window => window.wayland === null
+        && Rules.isAddress(window.address)).map(window => `"0x${window.address}"`).join(", ") : ""
+    onNoneChanged: settled.restart()
+
+    function leaveOut() {
+        Hyprland.dispatch(`function() mgem.switching.leave_out({ ${none} }) end`);
+    }
+
+    // Each window is for a moment one that only Hyprland knows.
+    Timer {
+        id: settled
+        property string told: ""
+        interval: 50
+        onTriggered: {
+            if (told !== list.none)
+                list.leaveOut();
+            told = list.none;
+        }
+    }
 
     /*! Asks which windows there are, for \l told. What changes later is not followed. */
     function look() {
         asked = true;
+        order = "";
         Hyprland.dispatch("function() mgem.switching.tell() end");
     }
 
@@ -87,18 +113,23 @@ Scope {
         enabled: list.asked || list.followsSteps
         function onRawEvent(event: HyprlandEvent) {
             // One that is read again has forgotten that someone steps.
-            if (event.name === "configreloaded")
+            if (event.name === "configreloaded") {
                 list.stepped();
+                if (list.none !== "")
+                    list.leaveOut();
+            }
             if (event.name !== "custom")
                 return;
             const [name, ...words] = event.data.split(" ");
             if (name === "mgem-order" && list.asked) {
+                list.order += words.join(" ") + " ";
+            } else if (name === "mgem-ordered" && list.asked) {
                 list.asked = false;
-                list.told(list.described(words.join(" ")));
+                list.told(list.described(list.order.trim()));
             } else if (name === "mgem-step" && list.followsSteps) {
-                const at = words.shift(), windows = list.described(words.join(" "));
-                list.steps(windows.filter(window => words.includes(window.address)),
-                    windows.findIndex(window => window.address === at));
+                const at = words.shift();
+                const windows = list.described(words.join(" ")).filter(window => words.includes(window.address));
+                list.steps(windows, windows.findIndex(window => window.address === at));
             } else if (name === "mgem-stepped") {
                 list.stepped();
             }
