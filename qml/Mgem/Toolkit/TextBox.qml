@@ -76,6 +76,7 @@ Item {
         verticalAlignment: TextInput.AlignVCenter
         clip: true
         activeFocusOnTab: true
+        cursorDelegate: Caret { field: input }
         selectByMouse: !box.secret
         echoMode: box.secret ? TextInput.Password : TextInput.Normal
         passwordCharacter: "\u2022"

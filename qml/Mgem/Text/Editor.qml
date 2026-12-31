@@ -252,6 +252,7 @@ Item {
         TextEdit {
             id: edit
             objectName: "edit"
+            cursorDelegate: Caret { field: edit }
             y: 6
             width: editor.wrap ? view.width : Math.max(view.width, Math.ceil(contentWidth) + leftPadding + rightPadding)
             height: Math.max(implicitHeight, view.height - y)

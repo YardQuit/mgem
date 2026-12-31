@@ -115,6 +115,7 @@ Item {
     TextInput {
         id: box
         objectName: "box"
+        cursorDelegate: Caret { field: box }
         anchors.fill: parent
         anchors.leftMargin: 2 * editor.enlarged
         anchors.rightMargin: anchors.leftMargin
@@ -152,6 +153,7 @@ Item {
         TextEdit {
             id: area
             objectName: "area"
+            cursorDelegate: Caret { field: area }
             width: scroller.width
             height: Math.max(implicitHeight, scroller.height)
             wrapMode: TextEdit.Wrap

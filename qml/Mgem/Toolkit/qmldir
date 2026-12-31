@@ -22,6 +22,7 @@ Search 1.0 Search.js
 ScrollBar 1.0 ScrollBar.qml
 SelectionFill 1.0 SelectionFill.qml
 Slider 1.0 Slider.qml
+Caret 1.0 Caret.qml
 TextBox 1.0 TextBox.qml
 TitleBand 1.0 TitleBand.qml
 Titles 1.0 Titles.js
