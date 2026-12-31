@@ -24,7 +24,7 @@ const usual = Object.assign(single({
     terminal: "SUPER + Return", launch: "SUPER + Space", programs: "SUPER + A", files: "SUPER + F",
     control: "SUPER + C", notices: "",
     close: "SUPER + Q", mode: "SUPER + M", titles: "SUPER + B", share: "SUPER + W",
-    dark: "SUPER + D",
+    dark: "SUPER + D", float: "SUPER + G",
     stack: "SUPER + S", stack_previous: "ALT + H", stack_next: "ALT + L",
     lock: "SUPER + Escape", leave: "SUPER + SHIFT + E",
     louder: "XF86AudioRaiseVolume", quieter: "XF86AudioLowerVolume", mute: "XF86AudioMute",

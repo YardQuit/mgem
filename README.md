@@ -59,6 +59,19 @@ three a third, also when one closes. With more, as many as the number are seen w
 number holds at once for the windows that are open. Super+W, or "Same width" in the View menu, does the same
 on the strip in use, also for windows whose size was changed by hand.
 
+### A floating window in Strip and Grid
+
+Super+G, or "Float window" in the View menu, floats the window in use over the others, with the
+frame of a desktop: a title to move it by and a sizer. The others close up behind it. The same
+key puts it back beside the window that it stood next to; in a grid its size there can be
+another than before. It goes on floating on other workspaces, when the mode changes and after
+MGEM has started again, and all of a stack floats as one. In Desktop, where every window
+floats, the key does nothing.
+
+If a line in your own `~/.config/mgem/hyprland.lua` binds Super+G too, both things happen. Move
+it to the Shortcuts window, where a key of your own takes the place of MGEM's, or give "Float
+the window" another key there.
+
 ### Layouts
 
 A layout is a name and the widths of windows side by side in Strip, such as 40, 25 and 35
@@ -110,6 +123,7 @@ end
 | Super+Ctrl+arrows   | Change its size                 |
 | Super+Q             | Close it                        |
 | Super+W             | Same width, or the layout's     |
+| Super+G             | Float it in Strip and Grid      |
 | Super+S             | Make a stack, or take it apart  |
 | Super+Alt+arrows    | Stack the window with the next  |
 | Alt+H, Alt+L        | Previous, next in the stack     |

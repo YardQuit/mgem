@@ -38,6 +38,11 @@ function windows.in_front(window)
     return not window.group or window.group.current == window
 end
 
+--- Returns the windows of a stack that a window is in, or it alone.
+function windows.together(window)
+    return window.group and window.group.members or { window }
+end
+
 --- Lets a window that fills the screen go back to its place.
 function windows.unfill(window)
     if (window.fullscreen or 0) > 0 then
@@ -73,8 +78,9 @@ end
 -- Hyprland's own memory of it is shifted by the layout.
 local place_form = "^mgem%-place_(%-?%d+)_(%-?%d+)_(%d+)_(%d+)$"
 
---- Remembers the place of a window.
+--- Remembers the place of a window, in place of the one before.
 function windows.keep_place(window)
+    windows.take_place(window)
     local place = windows.place(window)
     windows.tag(window, string.format("mgem-place_%d_%d_%d_%d", place.x, place.y, place.width, place.height))
 end

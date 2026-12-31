@@ -21,9 +21,11 @@ Scope {
     readonly property string mode: modes.of(own?.workspace?.name ?? modes.workspace)
     /*! Whether the window is in a stack. mgem-frame draws the title and the frame that its windows share. */
     readonly property bool stacked: (own?.lastIpcObject?.grouped ?? []).length > 0
+    /*! Whether it floats where others are laid out. It then has the frame of a desktop. */
+    readonly property bool floated: Rules.isFloated(own?.lastIpcObject)
     /*! How much of the frame is shown, a value of Frame.Form. */
-    readonly property int form: stacked || Rules.isClean(mode, values) ? Frame.Clean
-        : ({ desktop: Frame.Full, strip: Frame.Slim, grid: Frame.Thin })[mode]
+    readonly property int form: stacked || !floated && Rules.isClean(mode, values) ? Frame.Clean
+        : floated ? Frame.Full : ({ desktop: Frame.Full, strip: Frame.Slim, grid: Frame.Thin })[mode]
     /*! Radius of the corners. */
     readonly property real corner: Rules.corner(mode, values)
 

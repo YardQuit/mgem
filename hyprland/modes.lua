@@ -1,12 +1,14 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 --
 -- The mode of each workspace: "desktop", where windows float, "strip", where they
--- stand in a row, and "grid", where they share the screen. Dialogs float in every mode.
+-- stand in a row, and "grid", where they share the screen. Dialogs float in every mode, and so do the windows
+-- that the person floats, see floating.lua.
 --
 -- The modes are kept in a file, so that they outlast a reload and a session, and so
 -- that MGEM's programs can follow them.
 
 local windows = dofile("/usr/share/mgem/hypr/windows.lua")
+local floating = dofile("/usr/share/mgem/hypr/floating.lua")
 local has_tag, tag = windows.has_tag, windows.tag
 
 local modes = {}
@@ -102,7 +104,7 @@ end
 -- the tag on all its windows. Without a width the tag goes.
 local function mark(window, width)
     local wanted = width and mark_of(width)
-    for _, one in ipairs(window.group and window.group.members or { window }) do
+    for _, one in ipairs(windows.together(window)) do
         for _, found in ipairs(one.tags or {}) do
             if found:match("^mgem%-share_") and found ~= wanted then windows.untag(one, found) end
         end
@@ -156,7 +158,15 @@ local function lay(name, again, come)
     if not next(wrong) then return end
 
     local seen = come or workspace.last_window
-    if not seen or seen.floating or not seen.layout or not seen.layout.column then seen = columns[1][1] end
+    if not seen or seen.floating or not seen.layout or not seen.layout.column then
+        -- That one floats. Of the others it is the one that was used last.
+        seen = columns[1][1]
+        for _, column in ipairs(columns) do
+            for _, window in ipairs(column) do
+                if window.focus_history_id < seen.focus_history_id then seen = window end
+            end
+        end
+    end
     local place, done = seen.layout.column.index + 1, nil
     if lay_strip() then
         -- When only the one that has come gets a width, the strip stays where it is as far as it can. Else it is shown
@@ -240,7 +250,13 @@ local function set_rules(workspace)
             match = { class = "negative:^mgem-.*", workspace = workspace, float = mode == "desktop" },
             ["mgem_frame:form"] = clean and "none" or forms[mode],
         })
-        -- In a strip or a grid only dialogs float, and the plugin gives them this form.
+        -- One that the person floats has the frame of a desktop, also where the others have no title bars.
+        hl.window_rule({
+            name = "frame-floated-" .. workspace,
+            match = { class = "negative:^mgem-.*", workspace = workspace, float = true, tag = floating.TAG },
+            ["mgem_frame:form"] = "full",
+        })
+        -- The others that float in a strip or a grid are dialogs, and the plugin gives them this form.
         hl.window_rule({
             name = "frame-small-" .. workspace,
             match = { class = "negative:^mgem-.*", workspace = workspace, float = true, tag = "mgem-small" },
@@ -253,6 +269,12 @@ local function set_rules(workspace)
             ["mgem_frame:form"] = clean and "none" or forms[mode],
             border_size = not clean and 1 or nil,
         })
+        hl.window_rule({
+            name = "own-floated-stack-" .. workspace,
+            match = { class = "^mgem-.*", workspace = workspace, float = true, group = true, tag = floating.TAG },
+            ["mgem_frame:form"] = "full",
+            border_size = 1,
+        })
     end
 end
 
@@ -260,7 +282,7 @@ end
 local function settle(window)
     local mode = window.workspace and chosen[window.workspace.name]
     if not mode or window.pinned or has_tag(window, "mgem-small") then return end
-    local float = mode == "desktop"
+    local float = mode == "desktop" or floating.wanted(window)
     if window.floating == float then return end
     windows.unfill(window)
     if not float then
@@ -269,7 +291,7 @@ local function settle(window)
         return
     end
     local place
-    for _, one in ipairs(window.group and window.group.members or { window }) do
+    for _, one in ipairs(windows.together(window)) do
         place = windows.take_place(one) or place
     end
     place = place or windows.new_place(window)
@@ -304,6 +326,37 @@ end
 --- without a layout the same width.
 function modes.share(workspace)
     lay(tostring(workspace or hl.get_active_workspace().name), true)
+end
+
+--- Floats a window in a strip or a grid, by default the one in use, or lays it out again where it stood. `on` says
+--- which, by default the other of the two. On a desktop all windows float, and nothing is done.
+function modes.float(window, on)
+    window = window or hl.get_active_window()
+    if not floating.can_change(window) then return end
+    local name, used = window.workspace.name, hl.get_active_window()
+    if not chosen[name] or chosen[name] == "desktop" then return end
+    if on == nil then on = not window.floating end
+    if window.floating == on then return end
+    windows.unfill(window)
+    if on then
+        local closed_up = floating.leaves(window)
+        floating.want(window, true)
+        settle(window)
+        closed_up()
+        -- It has come to the front, where a dialog can be that waits for an answer.
+        for _, other in ipairs(hl.get_workspace_windows(name)) do
+            if has_tag(other, "mgem-small") then
+                hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = other }))
+            end
+        end
+    else
+        floating.want(window, false)
+        floating.returns(window, function() settle(window) end)
+        if used then hl.dispatch(hl.dsp.focus({ window = used })) end
+    end
+    mark(window, nil)
+    soon()
+    hl.dispatch(hl.dsp.event("mgem-window")) -- for Modes.qml, which looks again
 end
 
 --- Moves the window in use to a side, "left", "right", "up" or "down". Hyprland does not tell of that, and in a
@@ -360,6 +413,10 @@ function modes.start(file, values)
             scrolling_width = 1 / count })
     end
     hl.on("window.open", function(window)
+        -- It can have come to a stack that floats.
+        local members = windows.together(window)
+        local other = members[1] == window and members[2] or members[1]
+        if other and floating.follow(window, other) then hl.dispatch(hl.dsp.event("mgem-window")) end
         if window.workspace and chosen[window.workspace.name] == "strip" and not window.floating then
             -- The width that it opens with.
             mark(window, { part = 1, whole = count_for(window.monitor.name) })

@@ -391,6 +391,14 @@ PanelWindow {
             onTriggered: win.showLayouts(true)
             onMoreRequested: win.showLayouts(true)
         },
+        MenuItem { line: true },
+        MenuItem {
+            text: qsTr("Float window")
+            keys: win.keysOf.float
+            enabled: win.mode !== "desktop" && workspaces.hasWindow
+            checked: win.modes.floated
+            onTriggered: win.modes.toggleFloat()
+        },
         MenuItem { line: true }
     ]
 

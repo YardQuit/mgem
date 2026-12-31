@@ -49,6 +49,11 @@ function isClean(mode, values) {
     return setting !== "" && !values[setting];
 }
 
+/** Whether the person floats a window where others are laid out. `window` is what Hyprland tells of it, or undefined. */
+function isFloated(window) {
+    return (window?.tags ?? []).includes("mgem-floated");
+}
+
 /** Returns the radius of a window's corners. Windows that meet have square ones. */
 function corner(mode, values) {
     return mode !== "desktop" && values.gap === 0 ? 0 : values.corners;

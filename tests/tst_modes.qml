@@ -27,6 +27,12 @@ TestCase {
         verify(!Modes.isClean("desktop", values));
     }
 
+    function test_floated() {
+        verify(Modes.isFloated({ tags: ["mgem-share_1_2", "mgem-floated"] }));
+        for (const window of [undefined, null, {}, { tags: [] }, { tags: ["mgem-small"] }])
+            verify(!Modes.isFloated(window), JSON.stringify(window));
+    }
+
     function test_corners() {
         compare(Modes.corner("grid", { gap: 0, corners: 9 }), 0);
         compare(Modes.corner("grid", { gap: 1, corners: 9 }), 9);

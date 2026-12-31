@@ -5,6 +5,8 @@
 
 local windows = dofile("/usr/share/mgem/hypr/windows.lua")
 
+local floating = dofile("/usr/share/mgem/hypr/floating.lua")
+
 local stacks = {}
 
 -- How far the windows of a stack that is taken apart on a desktop stand from each other, so that
@@ -14,9 +16,7 @@ local STEP = 32
 local gap, follow = 0, nil
 
 -- Dialogs and pinned windows stay by themselves.
-local function can_stack(window)
-    return window and window.mapped and not window.pinned and not windows.has_tag(window, "mgem-small")
-end
+local can_stack = floating.can_change
 
 -- Returns the group of a window that shares it with others.
 local function shared(window)
@@ -107,8 +107,9 @@ local function join(window, side)
     end
     -- It has taken over a stack that filled the screen.
     windows.unfill(window)
-    -- From now on its place is that of the stack.
+    -- From now on its place is that of the stack, and it floats where the stack does.
     windows.take_place(window)
+    floating.follow(window, other)
     focus(window)
     changed()
 end

@@ -19,6 +19,8 @@ Scope {
     readonly property string workspace: running ? Hyprland.focusedWorkspace?.name ?? "" : ""
     /*! The mode of the workspace in use. */
     readonly property string current: of(workspace)
+    /*! Whether the window in use floats because the person wants it to, also where others are laid out. */
+    readonly property bool floated: running && Rules.isFloated(Hyprland.activeToplevel?.lastIpcObject)
     property var known: ({})
 
     /*! Returns the mode of a workspace, by its name. */
@@ -36,6 +38,12 @@ Scope {
     function share(name: string) {
         if (running && /^\d+$/.test(name))
             Hyprland.dispatch(`function() mgem.share("${name}") end`);
+    }
+
+    /*! Floats the window in use in a strip or a grid, or lays it out again. */
+    function toggleFloat() {
+        if (running)
+            Hyprland.dispatch("function() mgem.float() end");
     }
 
     /*! Whether the windows of a strip can be given widths one by one, which takes mgem-frame. */
@@ -64,6 +72,9 @@ Scope {
         function onRawEvent(event) {
             if (event.name === "custom" && event.data === "mgem-modes")
                 modes.read();
+            // The tags of a window are told only when asked for.
+            else if (event.name === "custom" && event.data === "mgem-window")
+                Hyprland.refreshToplevels();
         }
     }
 

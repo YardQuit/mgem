@@ -12,7 +12,7 @@ for name, wanted in pairs({
     control = "SUPER + C",
     close = "SUPER + Q", mode = "SUPER + M", titles = "SUPER + B",
     share = "SUPER + W",
-    dark = "SUPER + D",
+    dark = "SUPER + D", float = "SUPER + G",
     stack = "SUPER + S", stack_previous = "ALT + H", stack_next = "ALT + L",
     lock = "SUPER + Escape", leave = "SUPER + SHIFT + E",
     louder = "XF86AudioRaiseVolume", quieter = "XF86AudioLowerVolume", mute = "XF86AudioMute",
@@ -37,6 +37,7 @@ local actions = {
     mode = { function() mgem.next() end },
     titles = { run("mgem titles") },
     share = { function() mgem.share() end },
+    float = { function() mgem.float() end },
     -- Told to mgem-shell without a program between them, which would take longer than the change itself.
     dark = { hl.dsp.global("mgem:dark") },
     stack = { function() mgem.stacks.toggle() end },
