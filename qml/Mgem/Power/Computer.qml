@@ -27,8 +27,11 @@ Scope {
     /*! Whether that has taken so long that the person is to be told. */
     property bool waiting: false
 
-    /*! Nothing stands in the way of \a what, which is "reboot" or "poweroff". */
-    signal clear(what: string)
+    /*!
+        Nothing stands in the way of \a what, which is "reboot" or "poweroff". It ends the person's other
+        sessions too, which \a own names.
+    */
+    signal clear(what: string, own: var)
     /*! logind has taken \a what on, and does it within seconds: the session is to end now. */
     signal planned(what: string)
     /*! \a what cannot be done, and \a why says so to the person. Nothing is to be closed. */
@@ -123,7 +126,8 @@ Scope {
         property bool forGood
         script: 'id -u && ' + computer.call + ' ListInhibitors '
             + '&& all=$(loginctl list-sessions --no-legend) && echo "$all" | while read -r one rest; do '
-            + '[ -z "$one" ] || { loginctl show-session "$one" -p Id -p User -p Name -p Class -p State; echo; }; done'
+            + '[ -z "$one" ] || { loginctl show-session "$one" '
+            + '-p Id -p User -p Name -p Class -p State -p TTY -p Remote -p RemoteHost -p Service; echo; }; done'
         stdout: StdioCollector { id: seen }
         onExited: code => {
             const what = computer.wanted;
@@ -135,7 +139,7 @@ Scope {
             if (why)
                 computer.refused(what, why);
             else if (!forGood)
-                computer.clear(what);
+                computer.clear(what, found.own);
             else
                 planner.ask(what);
         }

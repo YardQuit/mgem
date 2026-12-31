@@ -58,7 +58,8 @@ case "$1" in
         [ ! -e "$STAND/other" ] || echo "2 4242 anna"
         [ ! -e "$STAND/own" ] || echo "3 $(id -u) me" ;;
     show-session)
-        if [ "$2" = 2 ]; then session 2 4242 anna; else session "$2" "$(id -u)" me; fi ;;
+        if [ "$2" = 2 ]; then session 2 4242 anna; else session "$2" "$(id -u)" me; fi
+        [ "$2" != 3 ] || printf 'TTY=\nRemote=yes\nRemoteHost=box\nService=sshd\n' ;;
     *) exit 1 ;;
 esac
 SH
@@ -157,7 +158,11 @@ ends() { # logind's word, the title of the question, command that asks, seconds 
 restart() {
     # polkit asks for a password, which takes 8 seconds to be given.
     touch "$STAND/password"
+    # The person's own session over ssh is named, and holds nothing off.
+    touch "$STAND/own"
     ends reboot Restart "choose 2" 10
+    check "the question names the other session" "$(said)" "Restart: Restart the computer now? Programs are closed, \
+and what is not saved in them is lost. | Also logged in as you: ssh from box. That ends too."
     check "the permission is asked for that alone" "$(cat "$STAND/asked_for")" org.freedesktop.login1.reboot
 }
 shutdown() {
@@ -185,10 +190,6 @@ refused() {
     ask reboot; picture others
     told "another person is logged in" Restart "Also logged in: anna"
     rm "$STAND/other"
-    touch "$STAND/own"
-    ask reboot
-    told "the person is logged in elsewhere too" Restart "Also logged in: me"
-    rm "$STAND/own"
     echo '["shutdown","PackageKit","An update","block",0,7]' > "$STAND/inhibitors"
     ask poweroff
     told "something holds it off" "Shut down" \

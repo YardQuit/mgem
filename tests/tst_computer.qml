@@ -37,7 +37,7 @@ TestCase {
     function test_nothing_in_the_way() {
         const sessions = session(1000, "me", "user", "active", "3") + session(1000, "me", "manager", "active")
             + session(974, "sddm", "greeter", "online") + session(1001, "gone", "user", "closing");
-        compare(Rules.obstacles(told([], sessions), "3"), { others: [], blockers: [] });
+        compare(Rules.obstacles(told([], sessions), "3"), { others: [], blockers: [], own: [] });
         compare(Rules.inTheWay("reboot", Rules.obstacles(told([], sessions), "3")), "");
     }
 
@@ -47,12 +47,17 @@ TestCase {
         compare(Rules.obstacles(told([], sessions), "3").others, ["anna", "bo"]);
     }
 
-    function test_the_persons_own_other_sessions_count() {
-        const sessions = session(1000, "me", "user", "active", "3") + session(1000, "me", "user", "online", "4")
-            + session(1000, "me", "user", "closing", "5");
-        compare(Rules.obstacles(told([], sessions), "3").others, ["me"]);
+    function test_the_persons_own_other_sessions_are_named_and_hold_nothing_off() {
+        const own = (id, more) => session(1000, "me", "user", "online", id).slice(0, -1) + more + "\n\n";
+        const sessions = own("3", "TTY=tty1\n") + own("4", "Remote=yes\nRemoteHost=box\nService=sshd\n")
+            + own("5", "TTY=tty3\nRemote=no\n") + own("6", "Remote=yes\nRemoteHost=\u202ehost\nService=cockpit\n")
+            + own("7", "") + session(1000, "me", "user", "closing", "8");
+        const found = Rules.obstacles(told([], sessions), "3");
+        compare(found.others, []);
+        compare(found.own, ["ssh from box", "tty3", "a remote login from \ufffdhost", "another session"]);
+        compare(Rules.inTheWay("reboot", found), "");
         // Which one is this cannot be told.
-        compare(Rules.obstacles(told([], sessions), "").others, []);
+        compare(Rules.obstacles(told([], sessions), "").own, []);
     }
 
     function test_what_holds_off_a_shutdown() {
@@ -101,10 +106,12 @@ TestCase {
 
     function test_the_question(row) {
         const lost = row.asked + " Programs are closed, and what is not saved in them is lost.";
-        compare(Rules.question(row.tag, false, 0), lost);
-        compare(Rules.question(row.tag, true, 0), lost + "\n\nFiles are still being copied. " + row.copying);
-        compare(Rules.question(row.tag, false, 1), lost + "\n\nOne window is hidden.");
-        compare(Rules.question(row.tag, true, 3),
-            lost + "\n\nFiles are still being copied. " + row.copying + "\n\n3 windows are hidden.");
+        compare(Rules.question(row.tag, false, 0, []), lost);
+        compare(Rules.question(row.tag, true, 0, []), lost + "\n\nFiles are still being copied. " + row.copying);
+        compare(Rules.question(row.tag, false, 1, []), lost + "\n\nOne window is hidden.");
+        compare(Rules.question(row.tag, false, 0, ["ssh from box", "tty3"]),
+            lost + "\n\nAlso logged in as you: ssh from box, tty3. That ends too.");
+        compare(Rules.question(row.tag, true, 3, ["tty3"]), lost + "\n\nFiles are still being copied. " + row.copying
+            + "\n\n3 windows are hidden.\n\nAlso logged in as you: tty3. That ends too.");
     }
 }

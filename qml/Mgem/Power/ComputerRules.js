@@ -29,15 +29,25 @@ function one(text) {
     return Array.from(Listing.shown(String(text))).slice(0, 200).join("");
 }
 
+// One of the person's own sessions, as they would know it, from what logind says of it.
+function place(told) {
+    if (told.Remote === "yes") {
+        const from = one(told.RemoteHost ?? "");
+        const how = told.Service === "sshd" ? "ssh" : qsTr("a remote login");
+        return from ? qsTr("%1 from %2").arg(how).arg(from) : how;
+    }
+    return one(told.TTY ?? "") || qsTr("another session");
+}
+
 /**
- * Returns who else is logged in, as `others`, and what holds off a shutdown, as `blockers` with `who`, `why` and
- * `process`. The person's own sessions count too, but the one with the number `own`; without that number they
- * cannot be told apart and do not. `text` has the number of the person's account on the first line, what
+ * Returns who else is logged in, as `others`, what holds off a shutdown, as `blockers` with `who`, `why` and
+ * `process`, and where the person is logged in besides, as `own`. Those are their sessions but the one with the
+ * number `current`; without that number they cannot be told apart and none is named. `text` has the number of the person's account on the first line, what
  * ListInhibitors answers on the second, and then what `loginctl show-session` says of each session, with an
  * empty line after each. Returns null for what cannot be read, so that nothing is taken to be free when logind
  * was not heard.
  */
-function obstacles(text, own) {
+function obstacles(text, current) {
     const lines = text.split("\n"), account = Number(lines[0]);
     let held;
     try {
@@ -47,24 +57,25 @@ function obstacles(text, own) {
     }
     if (lines[0] === "" || !Array.isArray(held))
         return null;
-    const others = [];
+    const others = [], own = [];
     for (const block of lines.slice(2).join("\n").split("\n\n")) {
         const told = {};
         for (const line of block.split("\n"))
             told[line.slice(0, line.indexOf("="))] = line.slice(line.indexOf("=") + 1);
         // The login screen and systemd's own manager are no persons.
+        const theirs = Number(told.User) !== account;
         if (!told.Class?.startsWith("user") || told.State === "closing"
-                || (Number(told.User) === account && (!own || told.Id === own)))
+                || (!theirs && (!current || told.Id === current)))
             continue;
-        const name = one(told.Name);
-        if (!others.includes(name))
-            others.push(name);
+        const list = theirs ? others : own, named = theirs ? one(told.Name) : place(told);
+        if (!list.includes(named))
+            list.push(named);
     }
     // logind passes over a weak block of the person's own.
     const blockers = held.filter(([what, , , mode, user]) => what.split(":").includes("shutdown")
             && (mode === "block" || (mode === "block-weak" && user !== account)))
         .map(([, who, why, , , process]) => ({ who: one(who), why: one(why), process: process }));
-    return { others: others, blockers: blockers };
+    return { others: others, blockers: blockers, own: own };
 }
 
 /** Returns the title of the windows that are about `what`, or about logging out, "logout". */
@@ -75,9 +86,10 @@ function title(what) {
 
 /**
  * Returns what is asked before the session ends, for "logout", "reboot" or "poweroff", with a word on files
- * when they are being `copying` and on the number of `hidden` windows, which close like the others.
+ * when they are being `copying`, on the number of `hidden` windows, which close like the others, and on the person's
+ * other sessions, as `obstacles` returned them in `own`.
  */
-function question(what, copying, hidden) {
+function question(what, copying, hidden, own) {
     const asked = ({ logout: qsTr("Log out now?"), reboot: qsTr("Restart the computer now?"),
         poweroff: qsTr("Shut down the computer now?") })[what];
     // A copy can go on after a logout, but not through a shutdown.
@@ -86,7 +98,8 @@ function question(what, copying, hidden) {
     return asked + " " + qsTr("Programs are closed, and what is not saved in them is lost.")
         + (copying ? "\n\n" + qsTr("Files are still being copied.") + " " + broken : "")
         + (hidden === 0 ? "" : "\n\n" + (hidden === 1 ? qsTr("One window is hidden.")
-            : qsTr("%1 windows are hidden.").arg(hidden)));
+            : qsTr("%1 windows are hidden.").arg(hidden)))
+        + (own.length > 0 ? "\n\n" + qsTr("Also logged in as you: %1. That ends too.").arg(own.join(", ")) : "");
 }
 
 /** Returns what is said while logind has not answered. */

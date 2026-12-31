@@ -75,7 +75,7 @@ ShellRoot {
 
     Computer {
         id: computer
-        onClear: what => ending.ask(what)
+        onClear: (what, own) => ending.ask(what, own)
         onPlanned: workspaceModes.logOut()
         onRefused: (what, why) => message.say(ComputerRules.title(what), why, what)
         onSuspendable: may => idle.suspend(may)
@@ -170,7 +170,7 @@ ShellRoot {
         onLockRequested: idle.lock()
         onLogoutRequested: {
             computer.drop();
-            ending.ask("logout");
+            ending.ask("logout", []);
         }
         computer: computer
         onPowerRequested: what => root.choose(what)
@@ -272,14 +272,17 @@ ShellRoot {
         // "logout", "reboot" or "poweroff".
         property string what: "logout"
         property bool copying: false
+        // The person's other sessions, which a restart or a shutdown ends too.
+        property var own: []
         // Shows the question, which first looks whether files are being copied.
-        function ask(wanted: string) {
+        function ask(wanted: string, sessions: var) {
             copies.wanted = wanted;
+            copies.sessions = sessions;
             copies.running = true;
         }
 
         title: ComputerRules.title(what)
-        text: ComputerRules.question(what, copying, hidden)
+        text: ComputerRules.question(what, copying, hidden, own)
         readonly property int hidden: stepper.list.hidden
         answer: ComputerRules.title(what)
         other: hidden > 0 ? qsTr("Show hidden") : ""
@@ -307,12 +310,14 @@ ShellRoot {
     Process {
         id: copies
         property string wanted
+        property var sessions: []
         command: ["flock", "--nonblock", "--conflict-exit-code", "9", Quickshell.env("XDG_RUNTIME_DIR") + "/mgem-copying", "true"]
         onExited: code => {
             // One that is open already waits anew before a Return counts.
             ending.visible = false;
             ending.what = wanted;
             ending.copying = code === 9;
+            ending.own = sessions;
             ending.visible = true;
         }
     }
