@@ -62,6 +62,10 @@ password)
     check "a wrong password does not unlock" "$(is_locked)" true
     answer "open sesam" 3
     check "nor does a part of the right one" "$(is_locked)" true
+    type "open sesame"
+    for _ in {1..11}; do type -k BackSpace; done
+    type -M ctrl -k z -m ctrl -k Return; sleep 3
+    check "nor the right one that was typed and deleted, by Ctrl+Z" "$(is_locked)" true
     type "xx" -k Escape
     answer "open sesame" 1.5
     check "the right one does, and Escape clears the box" "$(is_locked) $(screens)" "false 0"

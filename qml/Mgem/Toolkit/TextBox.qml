@@ -6,7 +6,7 @@ Item {
     id: box
 
     property alias text: input.text
-    /*! Whether dots are shown in place of the text. It cannot be copied then. */
+    /*! Whether dots are shown in place of the text. It cannot be copied then, and what was deleted does not come back. */
     property bool secret: false
     /*! Whether something can be pasted. A password is typed, but a key is too long for that. */
     property bool pasting: !secret
@@ -93,7 +93,16 @@ Item {
             event.accepted = false;
             box.keyPressed(event);
             if (!event.accepted)
-                event.accepted = !box.pasting && event.matches(StandardKey.Paste);
+                event.accepted = !box.pasting && event.matches(StandardKey.Paste)
+                    || box.secret && (event.matches(StandardKey.Undo) || event.matches(StandardKey.Redo));
+        }
+        // Setting the text forgets what was deleted, but only when it is another one.
+        onEchoModeChanged: {
+            if (!canUndo && !canRedo)
+                return;
+            const kept = text;
+            text = kept + " ";
+            text = kept;
         }
         onTextEdited: box.edited()
         onAccepted: box.accepted()

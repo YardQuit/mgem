@@ -66,6 +66,37 @@ Item {
             compare(dialog.typed, "");
         }
 
+        // The next one at the keyboard may be somebody else.
+        function test_a_password_that_was_deleted_does_not_come_back() {
+            const back = [[Qt.Key_Z, Qt.ControlModifier], [Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier],
+                [Qt.Key_Y, Qt.ControlModifier], [Qt.Key_Undo, Qt.NoModifier], [Qt.Key_Redo, Qt.NoModifier],
+                [Qt.Key_Backspace, Qt.AltModifier]];
+            for (const [key, held] of back) {
+                keyClick("a");
+                keyClick("b");
+                keyClick(Qt.Key_Backspace);
+                keyClick(Qt.Key_Backspace);
+                keyClick(key, held);
+                compare(dialog.typed, "", `${key}`);
+                // Nor when the box then asks for something that may be seen.
+                dialog.secret = false;
+                keyClick(key, held);
+                compare(input.displayText, "", `${key}, seen`);
+                dialog.secret = true;
+                keyClick("a");
+                keyClick("a", Qt.ControlModifier);
+                keyClick(Qt.Key_Delete);
+                keyClick(key, held);
+                compare(dialog.typed, "", `${key}, after all was deleted at once`);
+            }
+            dialog.secret = false;
+            keyClick("a");
+            keyClick("a", Qt.ControlModifier);
+            keyClick(Qt.Key_Delete);
+            keyClick(Qt.Key_Z, Qt.ControlModifier);
+            compare(dialog.typed, "a", "what is seen can be brought back");
+        }
+
         function test_not_ready() {
             dialog.ready = false;
             keyClick("a");
