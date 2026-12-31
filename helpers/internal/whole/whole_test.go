@@ -61,3 +61,33 @@ func TestLink(t *testing.T) {
 		t.Errorf("left behind: %v", entries)
 	}
 }
+
+func TestAdd(t *testing.T) {
+	folder := t.TempDir()
+	name := func(n int) string { return filepath.Join(folder, strings.Repeat("a", n)) }
+	os.WriteFile(name(1), []byte("theirs"), 0o600)
+	os.Symlink(filepath.Join(folder, "target"), name(2))
+	path, err := Add(name, []byte("new"), 0o640)
+	if err != nil || path != name(3) {
+		t.Fatal(path, err)
+	}
+	if facts, _ := os.Lstat(path); facts.Mode() != 0o640 {
+		t.Error(facts.Mode())
+	}
+	if data, _ := os.ReadFile(name(1)); string(data) != "theirs" {
+		t.Errorf("written over: %q", data)
+	}
+	if entries, _ := os.ReadDir(folder); len(entries) != 3 {
+		t.Errorf("left behind: %v", entries)
+	}
+	if _, err := Add(func(int) string { return name(1) }, nil, 0o600); err == nil {
+		t.Error("no free name, no error")
+	}
+	// Where a file can have no second name.
+	if err := plainly(name(1), []byte("new"), 0o600); err == nil {
+		t.Error("written over")
+	}
+	if err := plainly(name(4), []byte("new"), 0o600); err != nil {
+		t.Error(err)
+	}
+}

@@ -52,7 +52,7 @@ type Message struct {
 	// strings as map[string]string and a list of kinds with their details, a(sa{sv}), as []Detailed.
 	// It is nil when one of them is of another type, so look at Signature before taking one.
 	//
-	// Those that can be sent are string, ObjectPath, uint32, uint16, []string, Dict and Detailed.
+	// Those that can be sent are string, ObjectPath, uint32, int32, uint16, []string, Dict and Detailed.
 	Body []any
 }
 
@@ -197,6 +197,9 @@ func (e *encoder) value(v any) (string, error) {
 	case uint32:
 		e.uint32(v)
 		return "u", nil
+	case int32:
+		e.uint32(uint32(v))
+		return "i", nil
 	case bool:
 		var one uint32
 		if v {
