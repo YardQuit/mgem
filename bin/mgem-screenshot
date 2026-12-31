@@ -17,8 +17,14 @@ usage() {
 work() {
     MGEM_WORK="$1"
     trap 'rm -rf "$MGEM_WORK"' EXIT
-    trap 'exit 1' HUP INT TERM
+    trap 'kill "$shown" 2> /dev/null; exit 1' HUP INT TERM
     export MGEM_WORK
+}
+# Runs one of the programs in apps/ to its end. The shell acts on a signal only after a command, but at once in "wait".
+shown=
+run() {
+    quickshell --path "/usr/share/mgem/apps/$1" 9>&- >&2 & shown=$!
+    wait "$shown"
 }
 
 export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
@@ -46,7 +52,7 @@ part | window | screen)
     export MGEM_PICTURE
     folder=$(mktemp -d "$XDG_RUNTIME_DIR/mgem-screenshot.XXXXXX") || exit 1
     work "$folder"
-    quickshell --path /usr/share/mgem/apps/screenshot.qml >&2
+    run screenshot.qml
     [ -s "$MGEM_WORK/wanted" ] || exit 0
     read -r wanted MGEM_DELAY < "$MGEM_WORK/wanted"
     rm -rf "$MGEM_WORK" ;;
@@ -60,7 +66,7 @@ work "$XDG_RUNTIME_DIR/mgem-capture"
 rm -rf "$MGEM_WORK" && mkdir "$MGEM_WORK" || exit 1
 
 export MGEM_CAPTURE="$wanted" MGEM_DELAY
-quickshell --path /usr/share/mgem/apps/capture.qml 9>&- >&2 ||
+run capture.qml ||
     [ -s "$MGEM_WORK/problem" ] || echo "The program for pictures of the screen has failed" > "$MGEM_WORK/problem"
 if [ -s "$MGEM_WORK/problem" ]; then
     set -- say "$(cat "$MGEM_WORK/problem")"

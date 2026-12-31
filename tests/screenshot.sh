@@ -213,7 +213,12 @@ still)
     mkdir "$XDG_RUNTIME_DIR/mgem-capture"; echo old > "$XDG_RUNTIME_DIR/mgem-capture/part"
     mgem-screenshot part & choosing; type -k Escape; sleep 0.7
     check "what an earlier one left does not count" "$(count)" 1
-    gone "of that" ;;
+    gone "of that"
+    mgem-screenshot part & ending=$!; choosing; kill "$ending"; wait_for 0 capture; sleep 0.3
+    check "told to end, it does so at once" "$(layer mgem-capture) $(count)" "0 1"
+    gone "after it"
+    mgem-screenshot & ending=$!; wait_for 1 opened; kill "$ending"; wait_for 0 opened
+    check "as does its window" "$(opened)" 0 ;;
 secret)
     window one "#204060" 200 150 500 300
     question
