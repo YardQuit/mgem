@@ -178,7 +178,17 @@ const settingRules = {
     clockSeconds: { value: false },
     clockDate: { value: true },
     clockWeek: { value: false },
-    weekStart: { value: "", form: /^(|monday|saturday|sunday)$/ }
+    weekStart: { value: "", form: /^(|monday|saturday|sunday)$/ },
+    // The prompt of Bash, which mgem-prompt draws. It reads these itself, by the same usual values and limits.
+    prompt: { value: true },
+    promptSudo: { value: true },
+    promptRemote: { value: true },
+    promptContainer: { value: true },
+    promptGit: { value: true },
+    promptCounts: { value: true },
+    promptTime: { value: true },
+    promptFolders: { value: 3, from: 1, to: 5 },
+    promptLines: { value: 2, from: 1, to: 2 }
 };
 
 // How a theme turns the usual palette its way: how strong its colours are, and how far their hues are pulled

@@ -23,7 +23,9 @@ TestCase {
             mainsDim: 10, mainsOff: 15, mainsSleep: 0, batteryDim: 3, batteryOff: 5, batterySleep: 15,
             powerKey: "", lockAfter: 15, sleepLocks: true, fingerUnlock: true, lid: "", keyReminder: true,
             keyServer: "hkps://keys.openpgp.org",
-            region: "", clockHours: "", clockSeconds: false, clockDate: true, clockWeek: false, weekStart: "" });
+            region: "", clockHours: "", clockSeconds: false, clockDate: true, clockWeek: false, weekStart: "",
+            prompt: true, promptSudo: true, promptRemote: true, promptContainer: true, promptGit: true, promptCounts: true,
+            promptTime: true, promptFolders: 3, promptLines: 2 });
         compare(found.problems.length, 0);
         verify(!found.broken);
     }

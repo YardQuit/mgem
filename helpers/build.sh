@@ -21,3 +21,5 @@ go telemetry off
 mkdir -p "$OUT"
 # Each program from its folder in cmd, position independent and with its addresses filled in at the start.
 go build -trimpath -buildvcs=false -buildmode=pie -ldflags=-bindnow -o "$OUT/" ./cmd/...
+# mgem-prompt is also run in containers of other systems, from the computer's own files, so it needs nothing there.
+go build -trimpath -buildvcs=false -o "$OUT/" ./cmd/mgem-prompt
