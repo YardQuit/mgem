@@ -39,6 +39,9 @@ unplug() {
     sleep 0.3
 }
 plug() { wtype -s 3600000 -k F24 & sleep "$1"; }
+# The number of the lock screen, and what mgem-lock has told it.
+number() { cat "$XDG_RUNTIME_DIR/mgem-lock.guard"; }
+mentioned() { tr '\0' '\n' < "/proc/$(number)/environ" | grep '^MGEM_LOCK' | xargs; }
 keyboards() { hyprctl -j devices | jq '.keyboards | length'; }
 
 hyprctl eval "hl.dispatch(hl.dsp.exec_cmd('kitty --override allow_remote_control=no sh -c \"cat > /tmp/typed\"'))" > /dev/null
@@ -118,7 +121,7 @@ refused)
     check "the right one still does" "$(is_locked)" false ;;
 keyboard)
     type "open ses"
-    first="$(cat "$XDG_RUNTIME_DIR/mgem-lock.guard")"
+    first="$(number)"
     top() { grim -t ppm -g "600,4 1x1" - 2> /dev/null | tail -c 3 | od -An -tx1 | tr -d ' '; }
     (while [ ! -e /tmp/enough ]; do
         top >> /tmp/seen; hyprctl -j locked >> /tmp/states
@@ -127,10 +130,11 @@ keyboard)
     check "there is no keyboard" "$(keyboards) $(is_locked)" "0 true"
     sleep 3
     check "a new lock screen is there before the keyboard" \
-        "$([ "$(cat "$XDG_RUNTIME_DIR/mgem-lock.guard")" != "$first" ] && echo new) $(is_locked) $(screens)" "new true 1"
-    second="$(cat "$XDG_RUNTIME_DIR/mgem-lock.guard")"
+        "$([ "$(number)" != "$first" ] && echo new) $(is_locked) $(screens)" "new true 1"
+    check "and is not taken for one after a crash" "$(mentioned)" MGEM_LOCK_FINGERS=0
+    second="$(number)"
     sleep 2
-    check "and it stays while there is none" "$(cat "$XDG_RUNTIME_DIR/mgem-lock.guard")" "$second"
+    check "and it stays while there is none" "$(number)" "$second"
     plug 1
     answer "ame" 3
     check "what was typed before counts no more" "$(is_locked)" true
@@ -148,6 +152,21 @@ keyboard)
     check "nor does a short moment without one matter" "$(is_locked)" false
     unplug; mgem-lock wait; sleep 1; plug 1
     answer "open sesame" 1.5
-    check "nor a lock that begins without one" "$(is_locked) $(cat /tmp/typed)" "false " ;;
+    check "nor a lock that begins without one" "$(is_locked) $(cat /tmp/typed)" "false "
+    # Hyprland, which can be made not to say whether it is locked.
+    mkdir /tmp/quiet
+    printf '#!/bin/sh\n[ -e /tmp/quiet/on ] && [ "$2" = locked ] && exit 1\nexec %s "$@"\n' "$(command -v hyprctl)" > /tmp/quiet/hyprctl
+    chmod +x /tmp/quiet/hyprctl
+    PATH="/tmp/quiet:$PATH" MGEM_LOCK_FINGERS=-5 MGEM_LOCK_PLAIN=1 mgem-lock wait; sleep 1
+    check "what the session has set is not told" "$(mentioned)" ""
+    first="$(number)"
+    type "wrong" -k Return; unplug; sleep 0.5
+    check "a check under way is waited for" "$(number)" "$first"
+    touch /tmp/quiet/on; sleep 3.5; rm /tmp/quiet/on
+    check "and then a new one comes" "$([ "$(number)" != "$first" ] && echo new) $(is_locked)" "new true"
+    check "without the session in between, also when Hyprland did not answer" \
+        "$(hyprctl -j getoption misc:lockdead_screen_delay | jq -r .int)" 0
+    plug 1; answer "open sesame" 1.5
+    check "and the password opens it" "$(is_locked)" false ;;
 esac
 exit "$failed"

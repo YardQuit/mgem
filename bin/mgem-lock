@@ -6,8 +6,9 @@
 #   mgem-lock wait [SECONDS]   lock it, and end as soon as Hyprland has hidden the
 #                              session, or fail after so many seconds, 4 unless given
 #
-# One lock screen runs at a time. If it crashes, Hyprland keeps the session hidden and
-# a new one is started. Super+Escape does that too, when this script is gone as well.
+# One lock screen runs at a time. If it crashes, or ends because the last keyboard has
+# gone, Hyprland keeps the session hidden and a new one is started. Super+Escape does
+# that too, when this script is gone as well.
 [ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
 set -uo pipefail
 guard="${XDG_RUNTIME_DIR:?}/mgem-lock.guard"
@@ -68,7 +69,8 @@ export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}
 # A window with a crash report could not be seen, and an update must not reload a lock.
 export QS_DISABLE_CRASH_HANDLER=1 QS_DISABLE_FILE_WATCHER=1
 export QT_QPA_PLATFORM=wayland
-unset QT_QPA_PLATFORMTHEME
+# The last two are for this script to tell a new lock screen, not for the session.
+unset QT_QPA_PLATFORMTHEME MGEM_LOCK_FINGERS MGEM_LOCK_PLAIN
 # What a crash leaves on the disk could have the password in it.
 ulimit -c 0
 
@@ -88,7 +90,7 @@ tell locks &
 held=no
 tries=0
 while true; do
-    if is_hidden; then
+    if [ "$held" = yes ] || is_hidden; then
         held=yes
         # Hyprland shows the session for this long while a new lock screen takes over.
         hyprctl eval 'hl.config({ misc = { lockdead_screen_delay = 0 } })' > /dev/null 2>&1
