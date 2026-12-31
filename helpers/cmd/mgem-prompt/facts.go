@@ -226,8 +226,9 @@ var (
 )
 
 // sudoOpen returns when sudo last said that it works without a password, or 0 when it does not. It is asked after a
-// new command with sudo in it, and then once a minute for as long as it says yes, so that the tag goes when sudo
-// forgets. asked is what this returned for the prompt before, and now the time.
+// command with sudo in it, and then once a minute for as long as it says yes, so that the tag goes when sudo forgets.
+// history is the last command, with "?" before it where that can be an older one; then sudo is asked also about one
+// that tells it to forget. asked is what this returned for the prompt before, and now the time.
 func sudoOpen(history string, asked, now int64) int64 {
 	switch {
 	case forgetSudo.MatchString(history):

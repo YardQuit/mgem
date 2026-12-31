@@ -19,17 +19,17 @@ _mgem_prompt_is_system() {
 
 # Sets _mgem_prompt to what the program draws now, or to nothing when it is switched off or cannot run.
 _mgem_prompt_draw() {
-    local status=$1 took= out= new= number='\!'
-    # The number that the next command gets in the history. It grows only when a line was saved there, so that an
-    # older line with sudo in it is not taken for the last command.
+    local status=$1 took= out= sure= number='\!'
+    # The number that the next command gets in the history. It grows when a line was saved there. When it has not, the
+    # last line there can be the same command as this one, or an older one: then it comes with a "?" before it.
     number=${number@P}
     if [[ ${_mgem_prompt_start-} ]]; then
         took=$(((${EPOCHREALTIME//[!0-9]/} - _mgem_prompt_start) / 1000))
-        ((number <= _mgem_prompt_number)) || new=1
+        ((number > _mgem_prompt_number)) || sure='? '
     fi
     _mgem_prompt_number=$number
-    if [[ $new ]]; then
-        out=$({ HISTTIMEFORMAT= history 1 2> /dev/null || :; } |
+    if [[ ${_mgem_prompt_start-} ]]; then
+        out=$({ printf %s "$sure"; HISTTIMEFORMAT= history 1 2> /dev/null || :; } |
             "$_mgem_prompt_program" prompt "$status" "$took" "$_mgem_prompt_state" 2> /dev/null) || out=
     else
         out=$("$_mgem_prompt_program" prompt "$status" "$took" "$_mgem_prompt_state" 2> /dev/null < /dev/null) || out=

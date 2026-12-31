@@ -189,6 +189,8 @@ func TestAYesOfSudoHoldsForAMinute(t *testing.T) {
 	}{
 		{"1  ls", 0, 0, false}, {"1  sudo ls", 0, now, true}, {"", now - 59, now - 59, false},
 		{"1  sudo ls", now - 59, now, true}, {"", now - 60, now, true}, {"1  sudo -k", now - 1, 0, false},
+		// The last line of the history may be from before.
+		{"?   1  sudo ls", 0, now, true}, {"?   1  sudo -k", now - 1, now, true}, {"?   1  ls", 0, 0, false},
 		// The clock was set back.
 		{"", now + 5, now, true},
 	} {

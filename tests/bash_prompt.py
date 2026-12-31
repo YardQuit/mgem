@@ -131,15 +131,21 @@ before = asked()
 s.run("")
 check("and asks nothing", asked(), before)
 check("sudo that wants a password", s.run("echo sudo"), ["sudo", "~", "❯"])
-# A command that the history leaves out does not have the one before it asked about again.
-s.run("HISTCONTROL=ignoreboth")
+# The history does not take a command again that it has already, which can be the one that opens sudo.
+for control, between in ("ignoreboth", " true"), ("ignorespace:erasedups", "true"):
+    s.run(f"HISTCONTROL={control}")
+    s.run("sudo ls")
+    s.run(between)
+    os.remove(home + "/open")
+    # As if the answer were from long ago, by a line that is not kept.
+    check(f"no tag before, {control}", s.run(" _mgem_prompt_state=1"), ["~", "❯"])
+    check(f"sudo typed again, {control}", s.run("sudo ls")[-3:], ["sudo privileges", "~", "❯"])
+s.run("sudo -k")
+s.run("HISTCONTROL=")
 s.run("echo sudo")
 before = asked()
-s.run(" true")
-s.run("echo sudo")
 s.run("")
-check("only a new line of the history asks", asked(), before)
-s.run("HISTCONTROL=")
+check("Enter alone does not ask", asked(), before)
 s.run("HISTSIZE=3")
 for n in range(4):
     s.run(f"echo {n}")

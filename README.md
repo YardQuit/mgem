@@ -483,9 +483,9 @@ touched or copied without being changed is counted as changed until you run `git
 
 "sudo privileges" comes after a command with sudo in it, when sudo then works without a password, and
 goes within a minute when it no longer does. sudo is asked without running anything and without being
-made to remember longer. A command that the history leaves out, or keeps in place of the same one
-from before (`HISTCONTROL=erasedups`), is not seen, and a sudo too old to be asked in this way, as on
-Ubuntu 22.04, gives no tag.
+made to remember longer. The prompt knows the command from the history of Bash. One that you keep out of
+it, as with a space before it, is not seen, and a sudo too old to be asked in this way, as on Ubuntu 22.04,
+gives no tag.
 
 A toolbox or a Distrobox does not read the computer's `/etc/profile.d`. "Also in toolboxes" puts one
 line into `~/.bashrc` that loads the prompt from `/run/host` when the shell is in a container; "Off"
