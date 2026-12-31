@@ -2,12 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Switches a service of the system on or off, now and for later, says who may log in by SSH and
-# with what, or puts a person's account in groups. The windows for the firewall, SSH and users run it as root through pkexec, whose
+# with what, or changes a person's account. The windows for the firewall, SSH and users run it as root through pkexec, whose
 # prompt has its words for each of these from org.mgem.service.policy. It takes nothing else.
 #   mgem-service ssh-on | ssh-off | firewall-on | firewall-off
 #   mgem-service ssh-root-off | ssh-root-on              root never, or with a key only
 #   mgem-service ssh-passwords-off | ssh-passwords-on    keys only, or passwords too
 #   mgem-service user-groups ACCOUNT GROUP...
+#   mgem-service user-standard | user-remove ACCOUNT NUMBER    no administrator any more, or no account
+# An account that is there is named with its number, so that another one that has come to its name is left alone.
+# One's own account and the last administrator who can log in are neither removed nor made less than they are.
 set -u
 PATH=/usr/bin
 LC_ALL=C
@@ -42,6 +45,51 @@ join() { # the account and the groups, which are added to those it is in
         done
     ) 9>> /etc/.pwd.lock || exit
     exec usermod --append --groups "$(IFS=,; echo "$*")" "$user"
+}
+account() { # finds a person's account by its name and number, and lets no other of these commands change one meanwhile
+    umask 077
+    exec 8> /run/mgem-accounts.lock && flock --timeout 15 8 || refuse "Another account is being changed"
+    [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9._-]{0,31}$ && "$2" =~ ^[1-9][0-9]{3,4}$ ]] && (($2 >= 1000 && $2 < 60000)) \
+        && IFS=: read -r user _ id _ < <(getent passwd "$1") && [ "$user:$id" = "$1:$2" ] || refuse "There is no such account"
+}
+is_shell() { # whether somebody can log in with it
+    [[ "$1" == /* && "${1##*/}" != nologin && "${1##*/}" != false ]] && grep -qxF -- "$1" /etc/shells && [ -f "$1" ] && [ -x "$1" ]
+}
+can_log_in() { # whether an account has a password that works, a shell, and has not ended
+    local password changed most idle ends shell today=$((EPOCHSECONDS / 86400))
+    IFS=: read -r _ password changed _ most _ idle ends _ < <(getent shadow "$1") || return
+    [[ -n "$password" && "$password" != [*!]* ]] || return
+    [ -z "$ends" ] || ((ends > today)) || return
+    # A password that was not changed in time stops working some days later.
+    [ -z "$idle" ] || [ -z "$most" ] || ((changed == 0 || changed + most + idle >= today)) || return
+    shell="$(getent passwd "$1" | cut -d: -f7)"
+    is_shell "${shell:-/bin/sh}"
+}
+administrators() { # the people who are one, a name on each line
+    local number members name
+    IFS=: read -r _ _ number members < <(getent group wheel) || return
+    { tr , '\n' <<< "$members"; getent passwd | awk -F: -v number="$number" '$4 == number { print $1 }'; } | sort -u |
+        while read -r name; do
+            number="$(id -u "$name" 2> /dev/null)" && ((number >= 1000 && number < 60000)) && echo "$name"
+        done
+}
+spare() { # refuses for one's own account, and for an administrator without whom none could log in
+    local name names
+    [ "$id" != "${PKEXEC_UID:-}" ] || refuse "This is your own account"
+    mapfile -t names < <(administrators)
+    [[ " ${names[*]} " == *" $user "* ]] || return 0
+    for name in "${names[@]}"; do [ "$name" != "$user" ] && can_log_in "$name" && return; done
+    refuse "No other administrator can log in"
+}
+make_standard() {
+    account "$@"; spare
+    usermod --remove --groups wheel "$user" || refuse "The account could not be changed"
+    ! administrators | grep -qxF "$user" || refuse "The account belongs to the administrators by its own group"
+}
+remove() { # by the service for accounts, which takes its picture and settings along and leaves the files
+    account "$@"; spare
+    busctl --quiet call org.freedesktop.Accounts /org/freedesktop/Accounts org.freedesktop.Accounts DeleteUser xb "$id" false \
+        || refuse "The account could not be removed"
 }
 present() { # those of the units that the computer has
     for unit; do [ "$(systemctl show --property=LoadState --value -- "$unit")" = loaded ] && echo "$unit"; done
@@ -139,6 +187,8 @@ ssh_rule() { # "root" and "no" or "prohibit-password", or "passwords" and "yes" 
 }
 [ "${1:-}" = user-groups ] && (($# > 2)) && join "${@:2}"
 case "$#:${1:-}" in
+3:user-standard) make_standard "$2" "$3"; exit ;;
+3:user-remove) remove "$2" "$3"; exit ;;
 1:ssh-on) exec systemctl enable --now sshd.service ;;
 # The socket would start it again for whoever calls.
 1:ssh-off) mapfile -t units < <(present sshd.socket sshd.service) ;;
