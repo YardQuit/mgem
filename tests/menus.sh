@@ -134,7 +134,8 @@ mouse)
     point 30 14; click; sleep 0.3; point 600 600; click; sleep 0.3
     type "a"; check "a menu closed without a choice gives the keyboard back too" "$(titles)" "New text *"
     mgem-control > /dev/null 2>&1 & sleep 2; place mgem-control 100 30
-    point 800 500; click; undo
+    # Where the Control Panel, which is 1000 wide, does not lie over it.
+    point 1180 500; click; undo
     check "over another window it does the same" "$(titles)" "Control Panel / New text"
     type "a"; check "and the window in use stays so" "$(titles)" "Control Panel / New text *"
     [ "$failed" = 0 ] || picture menus-mouse ;;
