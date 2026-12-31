@@ -322,6 +322,15 @@ hl.on("window.open", function(window)
     end, { timeout = 100, type = "oneshot" })
 end)
 
+-- When this file is read again, a window over one that fills the screen loses the keyboard, and no other gets it.
+-- It gets it back here, after a while: a Qt program that has it again at once hears no key.
+local in_use = hl.get_active_window()
+if in_use then
+    hl.timer(function()
+        if in_use.mapped and not hl.get_active_window() then hl.dispatch(hl.dsp.focus({ window = in_use })) end
+    end, { timeout = 250, type = "oneshot" })
+end
+
 -- Hyprland leaves the keyboard with the desktop when a window is opened from there, and
 -- still calls the window used before the active one. mgem-shell sets desktop_used.
 hl.on("window.open", function(window)

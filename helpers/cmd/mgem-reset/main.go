@@ -7,11 +7,13 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"slices"
 	"strings"
@@ -171,10 +173,18 @@ func (h homes) reset(w wish, in io.Reader, out io.Writer) error {
 
 const asUsual = "These have their usual settings already."
 
-// follow says what a session that runs does not notice by itself: that one's own file for Hyprland has come or gone.
+// follow has the session that runs read one's own file for Hyprland again, as it does not notice that this has come
+// or gone. All else mgem-shell sees by itself. From outside the session it says how.
 func (h homes) follow(out io.Writer, changes []change) {
 	if !slices.ContainsFunc(changes, func(c change) bool { return c.name == configFolder || c.name == "hyprland.lua" }) {
 		return
+	}
+	if os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") != "" {
+		limit, stop := context.WithTimeout(context.Background(), 3*time.Second)
+		defer stop()
+		if exec.CommandContext(limit, "hyprctl", "reload").Run() == nil {
+			return
+		}
 	}
 	if h.shellRuns() {
 		fmt.Fprintln(out, "The session that is running follows after \"mgem reload\" in it, or a new login.")

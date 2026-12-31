@@ -129,9 +129,7 @@ give_size() {
 # The program that does it needs nothing else of MGEM's.
 reset() {
     [ -x /usr/libexec/mgem-reset ] || fail "the package mgem-helpers is missing"
-    /usr/libexec/mgem-reset "$@" || exit
-    # Hyprland does not notice that the person's own file for it has come or gone.
-    [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || hyprctl reload > /dev/null 2>&1
+    exec /usr/libexec/mgem-reset "$@"
 }
 
 case "$1:$#" in

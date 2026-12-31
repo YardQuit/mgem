@@ -623,6 +623,30 @@ func TestChangedSinceTheCut(t *testing.T) {
 	}
 }
 
+// Only a change of one's own file for Hyprland has it read its files again, and it does not matter if that fails.
+func TestHyprlandFollows(t *testing.T) {
+	for _, ends := range []string{"0", "4"} {
+		h := person(t, messy())
+		tools := t.TempDir()
+		lay(t, filepath.Join(tools, "hyprctl"), "#!/bin/sh\necho \"$@\" >> \"$HOME/told\"\nexit "+ends+"\n")
+		os.Chmod(filepath.Join(tools, "hyprctl"), 0o755)
+		t.Setenv("PATH", tools+":"+os.Getenv("PATH"))
+		t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "gone")
+		told := func() string {
+			text, _ := os.ReadFile(filepath.Join(h.home, "told"))
+			return string(text)
+		}
+		do(t, h, "", "--list")
+		do(t, h, "", "look", "--yes")
+		if told() != "" {
+			t.Errorf("Hyprland was told %q for nothing", told())
+		}
+		if code, said := do(t, h, "", "all", "--yes"); code != 0 || told() != "reload\n" {
+			t.Errorf("%d, Hyprland was told %q: %s", code, told(), said)
+		}
+	}
+}
+
 func TestTwoAtOnce(t *testing.T) {
 	h := person(t, messy())
 	unlock, err := h.lock()

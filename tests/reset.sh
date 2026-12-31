@@ -65,6 +65,14 @@ key)
     way_back
     check "but one opens the usual settings" "$(titles)" "Control Panel/Usual settings/"
     check "the window has the keyboard" "$(hyprctl -j activewindow | jq -r .class)" mgem-control
+    # Escape has to close it over a window that fills the screen, also when Hyprland's settings are read again.
+    type -k Escape; kitty sh -c 'sleep 60' > /dev/null 2>&1 & kitty=$!; sleep 2
+    hyprctl dispatch 'hl.dsp.window.fullscreen({})' > /dev/null; sleep 0.5
+    way_back; type -k Escape; sleep 0.5
+    check "over a full screen it has the keyboard" "$(hyprctl -j clients | jq -r '[.[].class] | join(" ")')" kitty
+    way_back; hyprctl reload > /dev/null; sleep 0.8; type -k Escape; sleep 0.5
+    check "also after Hyprland's settings were read again" "$(hyprctl -j clients | jq -r '[.[].class] | join(" ")')" kitty
+    kill $kitty; sleep 0.5; way_back
     picture window
     at 80 345; picture chosen
     at -60 -32 3; picture done
