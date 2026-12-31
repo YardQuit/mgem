@@ -928,6 +928,99 @@ func TestCopyOfNoRun(t *testing.T) {
 	}
 }
 
+// A copy that a run has moved before it failed is told of by the error, and by --list for as long as it is there.
+func TestCopyOfAFailedRun(t *testing.T) {
+	defer func(was func(*os.File) error) { flush = was }(flush)
+	found := 0
+	for step := range 12 {
+		flush = func(*os.File) error { return nil }
+		h, _ := elsewhere(t, messy())
+		lay(t, partOf(filepath.Join(h.home, settingsPath)), "mine")
+		count := 0
+		flush = func(*os.File) error {
+			if count++; count == step+1 {
+				return syscall.EIO
+			}
+			return nil
+		}
+		code, said := do(t, h, "", "look", "--yes")
+		_, listed := do(t, h, "", "--list")
+		for _, run := range h.folders() {
+			for _, path := range h.copies(run) {
+				if code != 0 {
+					found++
+				}
+				if !strings.Contains(said, path) || !strings.Contains(listed, path) {
+					t.Errorf("%d, flush %d: %s is not told of: %s\n%s", code, step, path, said, listed)
+				}
+			}
+		}
+	}
+	if found == 0 {
+		t.Error("no run has failed after it")
+	}
+}
+
+// Folders that nobody may write to do not stay in the way on two drives, and what a link leads to keeps its rights.
+func TestFoldersWithoutTheRightToWrite(t *testing.T) {
+	noRoot(t)
+	made := map[string]string{"dotfiles/hyprland.lua": "x", ".config/mgem": "->../dotfiles"}
+	h, now := elsewhere(t, made)
+	do(t, h, "", "all", "--yes")
+	other := filepath.Join(h.home, "Documents")
+	lay(t, filepath.Join(other, "letter"), "dear")
+	lay(t, filepath.Join(h.config, "own", "notes", "file"), "mine")
+	os.Symlink(other, filepath.Join(h.config, "own", "link"))
+	for _, folder := range []string{other, filepath.Join(h.config, "own", "notes"), filepath.Join(h.config, "own")} {
+		os.Chmod(folder, 0o500)
+	}
+	defer os.Chmod(other, 0o700)
+	since := now()
+	for round := range 6 {
+		if code, said := do(t, h, "", "--undo", "--yes"); code != 0 {
+			t.Fatal(round, said)
+		}
+		if round%2 == 1 {
+			same(t, "there again", now(), since)
+			if facts, err := os.Stat(filepath.Join(h.config, "own")); err != nil || facts.Mode().Perm() != 0o500 {
+				t.Error("the rights have changed", facts, err)
+			}
+		}
+	}
+	if facts, _ := os.Stat(other); facts.Mode().Perm() != 0o500 {
+		t.Error("the rights of what a link leads to have changed")
+	}
+	filepath.WalkDir(filepath.Dir(h.config), func(path string, entry fs.DirEntry, _ error) error {
+		if strings.HasPrefix(entry.Name(), partMark) {
+			t.Error(path, "is left")
+		}
+		if entry.IsDir() {
+			os.Chmod(path, 0o700)
+		}
+		return nil
+	})
+	filepath.WalkDir(h.state, func(path string, entry fs.DirEntry, _ error) error {
+		if entry.IsDir() {
+			os.Chmod(path, 0o700)
+		}
+		return nil
+	})
+}
+
+// The start of a large file that is whole in its place is no copy to tell of.
+func TestLargeFileCutShort(t *testing.T) {
+	large := strings.Repeat("0123456789", 1<<19)
+	h, _ := elsewhere(t, map[string]string{settingsPath: large})
+	folder := filepath.Join(h.aside(), "2099-01-01_000000")
+	lay(t, filepath.Join(folder, recordName), `{"doing":"reset","items":[{"name":"settings.json","had":true}]}`)
+	os.Mkdir(filepath.Join(folder, comingName), 0o700)
+	lay(t, partOf(filepath.Join(folder, "settings.json")), large[:len(large)-7])
+	if taken, err := h.mend(); !taken || err != nil || there(folder) {
+		t.Error(taken, err)
+	}
+	same(t, "in its place", files(t, h), map[string]string{settingsPath: large})
+}
+
 // Whatever a person does, and wherever it is cut off, also by a drive that loses a name, each thing they had is there
 // after the next command, and what is under a name of a copy is told of.
 func TestRandomRuns(t *testing.T) {

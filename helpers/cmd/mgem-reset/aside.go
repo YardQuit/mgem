@@ -138,14 +138,20 @@ func (h homes) put(doing string, asked []string, changes []change, now time.Time
 	if err != nil {
 		return "", unchanged(err)
 	}
+	return name, h.withCopies(name, h.fill(name, doing, asked, changes))
+}
+
+// fill makes the changes, with the folder of this name for what was there.
+func (h homes) fill(name, doing string, asked []string, changes []change) error {
 	folder := filepath.Join(h.aside(), name)
 	if err := h.prepare(folder, record{Doing: doing, Parts: asked}, changes); err != nil {
 		h.clear(folder, changes)
-		return "", unchanged(err)
+		return unchanged(err)
 	}
 	places := h.places()
 	for at, c := range changes {
-		if err = swap(places[c.name].path, folder, c); err == nil {
+		err := swap(places[c.name].path, folder, c)
+		if err == nil {
 			continue
 		}
 		var stuck error
@@ -153,15 +159,15 @@ func (h homes) put(doing string, asked []string, changes []change, now time.Time
 			stuck = errors.Join(stuck, swapBack(places[done.name].path, folder, done))
 		}
 		if stuck != nil {
-			return "", fmt.Errorf("%w. Not all of it could be put back (%w): what is missing is in %s", err, stuck, h.shown(folder))
+			return fmt.Errorf("%w. Not all of it could be put back (%w): what is missing is in %s", err, stuck, h.shown(folder))
 		}
 		h.clear(folder, changes)
-		return "", unchanged(err)
+		return unchanged(err)
 	}
 	between()
 	// This marks it as done, and takes no room on the disk.
 	os.Remove(filepath.Join(folder, comingName))
-	return name, nil
+	return nil
 }
 
 // prepare writes the record and all that is to come. The record is first: a folder that comes back is moved, not
@@ -337,7 +343,7 @@ func move(from, to string) error {
 		return os.Remove(from)
 	}
 	if err := discard(from); err != nil {
-		os.RemoveAll(to)
+		deleteAll(to)
 		return err
 	}
 	return nil
@@ -351,8 +357,20 @@ func discard(path string) error {
 		}
 		between()
 	}
-	os.RemoveAll(partOf(path))
+	deleteAll(partOf(path))
 	return nil
+}
+
+// deleteAll deletes what is at a path. A folder in it that nobody may write to would stay, and be in the way later, so
+// the person's own get that right first. What a link leads to is not touched.
+func deleteAll(path string) {
+	filepath.WalkDir(path, func(inside string, entry fs.DirEntry, err error) error {
+		if err == nil && entry.IsDir() {
+			os.Chmod(inside, 0o700)
+		}
+		return nil
+	})
+	os.RemoveAll(path)
 }
 
 // partOf returns the name beside a path for a copy that is not whole, or that is no longer wanted.
@@ -372,11 +390,11 @@ func bring(from, to string) error {
 		err = os.Rename(part, to)
 	}
 	if err != nil {
-		os.RemoveAll(part)
+		deleteAll(part)
 		return err
 	}
 	if err = settle(filepath.Dir(to)); err != nil {
-		os.RemoveAll(to)
+		deleteAll(to)
 	}
 	return err
 }
@@ -437,7 +455,7 @@ func copyOfFolder(from, to string, facts fs.FileInfo) error {
 func alike(one, other string) bool { return within(one, other) && within(other, one) }
 
 // within says whether all that is at a path is at another too. A file can be the beginning of the other one, and a
-// folder can have less in it, as a copy that was cut off. What cannot be read, or is larger than readFile takes, is not.
+// folder can have less in it, as a copy that was cut off. What cannot be read is not.
 func within(copy, whole string) bool {
 	one, err := os.Lstat(copy)
 	other, missing := os.Lstat(whole)
@@ -455,11 +473,33 @@ func within(copy, whole string) bool {
 			return !within(filepath.Join(copy, entry.Name()), filepath.Join(whole, entry.Name()))
 		})
 	case one.Mode().IsRegular():
-		start, err := readFile(copy)
-		all, missing := readFile(whole)
-		return err == nil && missing == nil && bytes.HasPrefix(all, start)
+		return begins(whole, copy)
 	}
 	return false
+}
+
+// begins says whether a file, however large, begins with all that is in another.
+func begins(whole, start string) bool {
+	long, err := os.Open(whole)
+	if err != nil {
+		return false
+	}
+	defer long.Close()
+	short, err := os.Open(start)
+	if err != nil {
+		return false
+	}
+	defer short.Close()
+	some, other := make([]byte, 1<<16), make([]byte, 1<<16)
+	for {
+		count, err := io.ReadFull(short, some)
+		if _, missing := io.ReadFull(long, other[:count]); missing != nil || !bytes.Equal(some[:count], other[:count]) {
+			return false
+		}
+		if err != nil {
+			return err == io.EOF || err == io.ErrUnexpectedEOF
+		}
+	}
 }
 
 // spare deletes a copy, whole or not, if all of it is at one of the other paths too. Else it stays, with a name of its
@@ -492,6 +532,14 @@ func (h homes) copies(run string) (shown []string) {
 		shown = append(shown, h.shown(path))
 	}
 	return shown
+}
+
+// withCopies adds to an error where the copies in the folder of that run are.
+func (h homes) withCopies(run string, err error) error {
+	if found := h.copies(run); err != nil && len(found) > 0 {
+		return fmt.Errorf("%w\n%s:\n%s", err, foundCopies, strings.Join(found, "\n"))
+	}
+	return err
 }
 
 // fingerprint returns what tells a file by what is in it, or a link by where it leads. Folders are all alike.

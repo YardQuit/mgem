@@ -248,10 +248,15 @@ func (h homes) undo(w wish, in io.Reader, out io.Writer) error {
 	return nil
 }
 
-// tellCopies says where copies are that a run has found beside the places and that are like nothing else.
-func (h homes) tellCopies(out io.Writer, run string) {
-	for _, path := range h.copies(run) {
-		fmt.Fprintf(out, "A copy that is like nothing else, and may not be whole, was found and is kept as\n%s\n", path)
+// foundCopies is said before the paths of what spare has kept.
+const foundCopies = "A copy that is like nothing else, and may not be whole, was found and is kept as"
+
+// tellCopies says where the copies in the folders of these runs are.
+func (h homes) tellCopies(out io.Writer, runs ...string) {
+	for _, run := range runs {
+		for _, path := range h.copies(run) {
+			fmt.Fprintf(out, "%s\n%s\n", foundCopies, path)
+		}
 	}
 }
 
@@ -334,6 +339,7 @@ func (h homes) list(w wish, out io.Writer) error {
 			fmt.Fprintf(out, "  %s  %s of %s\n", one.name, one.Doing, strings.Join(one.Parts, ", "))
 		}
 	}
+	h.tellCopies(out, h.folders()...)
 	return nil
 }
 

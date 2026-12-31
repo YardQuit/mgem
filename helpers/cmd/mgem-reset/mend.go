@@ -51,7 +51,7 @@ func (h homes) mend() (bool, error) {
 		done, err := h.takeBack(one)
 		if err != nil {
 			return false, fmt.Errorf("what was cut off on %s cannot be taken back, and is in %s: %w",
-				one.moment(), h.shown(folder), err)
+				one.moment(), h.shown(folder), h.withCopies(name, err))
 		}
 		if some && name == newest.name {
 			taken = done
