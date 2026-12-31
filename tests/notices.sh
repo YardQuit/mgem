@@ -122,6 +122,10 @@ bell)
     check "the notices have gone" "$(shows)" 0
     point "$x" 14; click; sleep 0.4; picture bell
     check "a menu hangs from it" "$(colour $((x + 60)) 180)" "$(colour 640 14)"
+    send name=Later title="One more" > /dev/null
+    check "and stays when another notice comes" "$(colour $((x + 60)) 180)" "$(colour 640 14)"
+    point 600 400; click; sleep 8
+    point "$x" 14; click; sleep 0.4
     type -k Down -k Return
     check "Not disturbed is on" "$(jq .notDisturbed $settings)" true
     send name=Mail title=Quiet > /dev/null
@@ -129,12 +133,12 @@ bell)
     send name=Power title=Battery urgency=2 > /dev/null
     check "but what is critical" "$(shows)" 1
     point 1251 57; click
-    check "all are kept" "$(titles .title)" "Battery Quiet Anna wrote 3 new letters"
+    check "all are kept" "$(titles .title)" "Battery Quiet One more Anna wrote 3 new letters"
     point "$x" 14; click; sleep 0.4
-    # After Not disturbed and three unread ones.
-    type -k Down -k Down -k Down -k Down -k Down -k Return; sleep 0.5
-    check "all are read" "$(titles .unread)" "false false false false"
-    check "and the dot is gone" "$(point 600 400; grim -t ppm -g "$((x - 12)),2 26x23" - | md5sum)" "$plain"
+    # After Not disturbed and four unread ones.
+    type -k Down -k Down -k Down -k Down -k Down -k Down -k Return; sleep 0.5
+    check "all are read" "$(titles .unread)" "false false false false false"
+    check "and the dot is gone" "$(point 600 400; sleep 0.5; grim -t ppm -g "$((x - 12)),2 26x23" - | md5sum)" "$plain"
     point "$x" 14; click; type "all" -k Return; sleep 2.5
     check "the window opens" "$(hyprctl -j clients | jq -r '.[].class')" mgem-notices
     echo '{"barHidden": "notices"}' > $settings; sleep 1

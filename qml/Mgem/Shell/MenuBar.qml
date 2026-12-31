@@ -254,24 +254,29 @@ Item {
     }
 
     component Texts: Repeater {
+        id: texts
         property var cells: []
-        model: cells.filter(cell => cell.text || cell.icon)
+        // By number, so that a cell stays the same item while a text changes: a press on it is not lost, and what
+        // hangs from it stays. One without anything to show is hidden.
+        model: cells.length
         Cell {
             id: status
-            required property var modelData
-            objectName: "cell-" + modelData.id
-            text: modelData.text
-            icon: modelData.icon ?? ""
-            spoken: modelData.spoken ?? text
-            lit: bar.openCell === modelData.id
-            onClicked: bar.cellClicked(modelData.id, status)
+            required property int index
+            readonly property var told: texts.cells[index] ?? { id: "", text: "" }
+            readonly property string key: told.id
+            visible: text !== "" || icon !== ""
+            objectName: visible ? "cell-" + key : ""
+            text: told.text
+            icon: told.icon ?? ""
+            spoken: told.spoken ?? text
+            lit: bar.openCell === key
+            onClicked: bar.cellClicked(key, status)
 
             MouseArea {
                 anchors.fill: parent
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onClicked: mouse => mouse.button === Qt.RightButton ? bar.cellRightClicked(status.modelData.id)
-                    : status.clicked()
-                onWheel: wheel => bar.cellTurned(status.modelData.id, wheel.angleDelta.y / 120)
+                onClicked: mouse => mouse.button === Qt.RightButton ? bar.cellRightClicked(status.key) : status.clicked()
+                onWheel: wheel => bar.cellTurned(status.key, wheel.angleDelta.y / 120)
             }
         }
     }
@@ -284,15 +289,17 @@ Item {
         Texts { cells: bar.leading }
 
         Repeater {
-            model: bar.workspaces
+            // By number too: the list is made anew when anything in it changes.
+            model: bar.workspaces.length
             Cell {
                 id: workspace
-                required property var modelData
-                objectName: "workspace" + modelData.name
-                text: modelData.name
-                lit: modelData.active
+                required property int index
+                readonly property var told: bar.workspaces[index] ?? { name: "", active: false }
+                objectName: "workspace" + told.name
+                text: told.name
+                lit: told.active
                 space: 8
-                onClicked: bar.workspaceRequested(modelData.name)
+                onClicked: bar.workspaceRequested(told.name)
 
                 MouseArea {
                     anchors.fill: parent

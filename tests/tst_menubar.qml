@@ -142,6 +142,44 @@ Item {
             bar.openCell = "";
         }
 
+        function pressed(item, change) {
+            waitForPolish(bar.Window.window);
+            scene.log = [];
+            mousePress(item, item.width - 4, 10);
+            change();
+            waitForPolish(bar.Window.window);
+            mouseRelease(item, item.width - 4, 10);
+            return scene.log.join();
+        }
+
+        // Texts such as how far a copy is change while the button is down.
+        function test_a_press_holds_while_texts_change() {
+            const cells = bar.cells, workspaces = bar.workspaces;
+            const texts = (doing, volume) => [{ id: "doing", text: doing }, { id: "volume", text: volume },
+                { id: "clock", text: "10:36" }];
+            bar.cells = texts("Copying 45 %", "40%");
+            compare(pressed(findChild(bar, "cell-doing"), () => bar.cells = texts("Copying 46 %", "45%")), "click doing");
+            compare(pressed(findChild(bar, "cell-volume"), () => bar.cells = texts("", "45%")), "click volume",
+                "also when another goes");
+            compare(findChild(bar, "cell-doing"), null);
+            compare(pressed(findChild(bar, "workspace2"), () => bar.workspaces = [{ name: "1", active: false },
+                { name: "2", active: true }]), "workspace 2");
+            bar.cells = cells;
+            bar.workspaces = workspaces;
+        }
+
+        // The menu of the bell hangs from it, and goes with it.
+        function test_the_bell_stays_the_same() {
+            const told = unread => [{ id: "notices", icon: "mgem-bell-symbolic", text: "", spoken: unread + " unread" }];
+            bar.leading = told(1);
+            const bell = findChild(bar, "cell-notices");
+            bar.leading = told(2);
+            waitForPolish(bar.Window.window);
+            compare(findChild(bar, "cell-notices"), bell);
+            compare(bell.Accessible.name, "2 unread");
+            bar.leading = [];
+        }
+
         function programs(count) {
             return Array.from({ length: count }, (_, i) => ({ number: i + 1, key: "p" + i, name: "Program " + i, place: "bar",
                 passive: false, attention: i === 1, sign: { drawing: "", picture: "" } }));
