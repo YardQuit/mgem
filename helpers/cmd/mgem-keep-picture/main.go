@@ -7,7 +7,7 @@
 //	mgem-keep-picture [--tell LOCK] new SIZE PART FOLDER   a new file in the folder, named after the time
 //	mgem-keep-picture over SIZE PART FOLDER FILE           the same, but in the place of a file of the folder
 //	mgem-keep-picture [--tell LOCK] record SIZE PART FOLDER SCREEN POINTER WINDOW
-//	mgem-keep-picture recorded FOLDER FILE                 whether a file can be such a recording
+//	mgem-keep-picture recorded FOLDER FILE COPY            copies such a recording, to be played
 //	mgem-keep-picture say TITLE TEXT                       a notice of its own
 //
 // The pixels are read from the standard input, as a binary PPM. SIZE is what there has to be of
@@ -26,7 +26,8 @@
 // button in the menu bar is pressed, when there is a file mgem-recording.stop in $XDG_RUNTIME_DIR, or by
 // itself, and stands still for as long as the bar does not show it or a password is asked for.
 //
-// With "recorded" it prints where FILE truly is when that is in FOLDER and it begins as a GIF. Else it ends with 1.
+// With "recorded" FILE has to lie in FOLDER and to begin as a GIF, and there is no COPY yet. Else it says why it has made
+// none and ends with 1.
 //
 // It ends with 1 when the picture could not be saved. It is copied all the same where that can be
 // done, and the reason is on standard error.
@@ -56,13 +57,11 @@ func main() {
 		}
 		return
 	}
-	if len(arguments) == 3 && arguments[0] == "recorded" {
-		real, err := recorded(arguments[1], arguments[2])
-		if err != nil {
+	if len(arguments) == 4 && arguments[0] == "recorded" {
+		if err := takeRecording(arguments[1], arguments[2], arguments[3]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
-		fmt.Println(real)
 		return
 	}
 	tells, lock := len(arguments) > 1 && arguments[0] == "--tell", 0
@@ -88,7 +87,7 @@ func main() {
 	if wrong != nil {
 		fmt.Fprintln(os.Stderr, wrong)
 		fmt.Fprintln(os.Stderr, "mgem-keep-picture [--tell LOCK] new SIZE PART FOLDER, over SIZE PART FOLDER FILE,",
-			"record SIZE PART FOLDER SCREEN POINTER WINDOW, recorded FOLDER FILE, or say TITLE TEXT")
+			"record SIZE PART FOLDER SCREEN POINTER WINDOW, recorded FOLDER FILE COPY, or say TITLE TEXT")
 		os.Exit(2)
 	}
 	if tells {

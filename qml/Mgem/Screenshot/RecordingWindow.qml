@@ -7,7 +7,8 @@ import Mgem.Toolkit
 
 /*!
     A window that plays a recording over and over, no larger than it is. Qt reads it here, without a sandbox, so only a
-    GIF that lies in the folder for recordings is shown, and nothing from elsewhere.
+    GIF that lies in the folder for recordings is shown, and nothing from elsewhere. What it reads is a copy that
+    nobody else changes.
 */
 SmallWindow {
     id: win
@@ -16,12 +17,16 @@ SmallWindow {
     required property string recording
     /*! The path of the folder for recordings. */
     required property string folder
+    /*! The path of a folder in memory, for a copy of the recording. */
+    required property string work
 
     /*! The window is done with. */
     signal finished
 
-    property bool refused: false
-    readonly property bool unreadable: refused || film.status === AnimatedImage.Error
+    // Why it is not shown, in the words of the helper.
+    property string refusal: ""
+    readonly property string copied: work + "/played.gif"
+    readonly property bool unreadable: refusal !== "" || film.status === AnimatedImage.Error
     // In units of length, one pixel of the recording to one of the screen.
     readonly property size natural: Qt.size(film.sourceSize.width / devicePixelRatio,
         film.sourceSize.height / devicePixelRatio)
@@ -43,13 +48,13 @@ SmallWindow {
 
     Process {
         running: true
-        command: ["/usr/libexec/mgem-keep-picture", "recorded", win.folder, Listing.pathOf(win.recording)]
-        stdout: StdioCollector { id: real }
+        command: ["/usr/libexec/mgem-keep-picture", "recorded", win.folder, Listing.pathOf(win.recording), win.copied]
+        stderr: StdioCollector { id: said }
         onExited: code => {
             if (code)
-                win.refused = true;
+                win.refusal = said.text.trim() || qsTr("This recording cannot be played.");
             else
-                film.source = Listing.uriOf(real.text.replace(/\n$/, ""));
+                film.source = Listing.uriOf(win.copied);
         }
     }
 
@@ -89,8 +94,7 @@ SmallWindow {
         width: parent.width - 24
         wrapMode: Text.Wrap
         horizontalAlignment: Text.AlignHCenter
-        text: win.refused ? qsTr("Only recordings in Screenshots are played here.")
-            : qsTr("This recording cannot be played. It may be gone.")
+        text: win.refusal || qsTr("This recording cannot be played.")
     }
 
     AppMenu {

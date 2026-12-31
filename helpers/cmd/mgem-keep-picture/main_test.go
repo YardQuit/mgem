@@ -479,23 +479,46 @@ func TestWhatIsPlayed(t *testing.T) {
 		}
 		return path
 	}
+	copied := filepath.Join(other, "copy")
 	good := write(filepath.Join(folder, "a.gif"), "GIF89a and more")
 	link := filepath.Join(other, "to.gif")
 	os.Symlink(good, link)
 	for _, path := range []string{good, link} {
-		if real, err := recorded(folder, path); err != nil || filepath.Base(real) != "a.gif" {
-			t.Error(path, real, err)
+		if err := takeRecording(folder, path, copied); err != nil {
+			t.Error(path, err)
 		}
+		// What is shown is what was looked at, also when something else has taken its place.
+		write(good, "<svg/>")
+		if data, _ := os.ReadFile(copied); string(data) != "GIF89a and more" {
+			t.Errorf("copied: %q", data)
+		}
+		write(good, "GIF89a and more")
+		os.Remove(copied)
 	}
 	elsewhere := write(filepath.Join(other, "b.gif"), "GIF89a")
-	out := filepath.Join(folder, "out.gif")
+	out, pipe := filepath.Join(folder, "out.gif"), filepath.Join(folder, "pipe.gif")
 	os.Symlink(elsewhere, out)
+	if err := syscall.Mkfifo(pipe, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	huge := write(filepath.Join(folder, "huge.gif"), "GIF89a")
+	if err := os.Truncate(huge, 2*largest+1); err != nil {
+		t.Fatal(err)
+	}
 	for _, path := range []string{write(filepath.Join(folder, "svg.gif"), "<svg xmlns='http://www.w3.org/2000/svg'/>"),
 		write(filepath.Join(folder, "short.gif"), "GIF8"), write(filepath.Join(folder, "old.gif"), "GIF87a"),
-		elsewhere, out, folder, folder + "/none.gif", "", folder + "/../" + filepath.Base(other) + "/b.gif"} {
-		if real, err := recorded(folder, path); err == nil || real != "" {
+		elsewhere, out, pipe, huge, folder, folder + "/none.gif", "",
+		folder + "/../" + filepath.Base(other) + "/b.gif"} {
+		if err := takeRecording(folder, path, copied); err == nil {
 			t.Error("played:", path)
 		}
+		if _, err := os.Lstat(copied); err == nil {
+			t.Error("a copy is left:", path)
+		}
+	}
+	write(copied, "theirs")
+	if err := takeRecording(folder, good, copied); err == nil {
+		t.Error("written over")
 	}
 }
 

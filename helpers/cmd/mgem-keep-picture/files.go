@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -87,23 +88,46 @@ func within(folder, path string) (string, bool) {
 	return real, err == nil && facts.Mode().IsRegular() && home != "" && strings.HasPrefix(real, home+"/")
 }
 
-// recorded returns where a recording truly is, or an error for what cannot be one that this program has made: it
-// lies in the folder and begins as a GIF.
-func recorded(folder, path string) (string, error) {
-	real, lies := within(folder, path)
-	if !lies {
-		return "", fmt.Errorf("%s is no file in %s", path, folder)
-	}
-	file, err := os.Open(real)
+// errNotOurs is about a file that this program cannot have recorded.
+var errNotOurs = errors.New("Only recordings in Screenshots are played here.")
+
+// takeRecording copies a recording to a new file, for a program that must not read anything else. It lies in the folder
+// and begins as a GIF. The file is opened once, so that what is copied is what was looked at, whatever is put in its
+// place meanwhile.
+func takeRecording(folder, path, to string) (err error) {
+	// One that waits for somebody to write is not waited for.
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return "", err
+		return reason(path, err)
 	}
 	defer file.Close()
+	real, err := os.Readlink(fmt.Sprintf("/proc/self/fd/%d", file.Fd()))
+	if err != nil {
+		return err
+	}
+	facts, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	// The last picture of a recording can go beyond the largest size.
+	most := 2 * largest
+	if _, lies := within(folder, real); !lies || !facts.Mode().IsRegular() || facts.Size() > most {
+		return errNotOurs
+	}
 	head := make([]byte, len(film.Begins))
 	if _, err := io.ReadFull(file, head); err != nil || string(head) != film.Begins {
-		return "", fmt.Errorf("%s is no GIF", path)
+		return errNotOurs
 	}
-	return real, nil
+	copied, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, private)
+	if err != nil {
+		return reason(to, err)
+	}
+	_, err = io.Copy(copied, io.MultiReader(bytes.NewReader(head), io.LimitReader(file, most)))
+	if err = errors.Join(err, copied.Close()); err != nil {
+		os.Remove(to)
+		return reason(to, err)
+	}
+	return nil
 }
 
 // saveAs writes a picture into a folder under a name, or with a number after it where there is one.
