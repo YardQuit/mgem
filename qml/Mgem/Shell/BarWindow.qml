@@ -482,7 +482,7 @@ PanelWindow {
     // The layouts take the place of what is in the menu, with a line at the end that leads back.
     readonly property var layoutUsed: StripLayouts.usedOn(settings.values, workspaces.active)
     // Whether a layout can be chosen for its programs here, which makes a strip of the workspace.
-    readonly property bool startable: !workspaces.hasWindow && settings.values.stripLayouts.some(StripLayouts.starts)
+    readonly property bool startable: workspaces.free && settings.values.stripLayouts.some(StripLayouts.starts)
     property bool layoutsShown: false
     property var layoutItems: []
 

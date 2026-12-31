@@ -55,6 +55,14 @@ function isFloated(window) {
 }
 
 /**
+ * Whether a window, as Hyprland tells of it, leaves its workspace free for the programs of a layout, as is_free in
+ * hyprland/modes.lua has it: a dialog, one of MGEM's small programs, or one that is on every workspace.
+ */
+function isAside(window) {
+    return (window?.pinned ?? false) || (window?.tags ?? []).some(tag => /^mgem-(small\*?$|size_)/.test(tag));
+}
+
+/**
  * Returns how a window, as Hyprland tells of it, has the full screen: "whole", "within" for one whose program is in
  * full screen inside its frame, or an empty text.
  */

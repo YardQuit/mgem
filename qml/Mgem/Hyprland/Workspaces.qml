@@ -2,6 +2,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import "Modes.js" as ModeRules
 
 /*! The numbered workspaces of a screen, and what can be done with them. */
 Scope {
@@ -18,6 +19,10 @@ Scope {
         .map(workspace => ({ name: workspace.name, active: workspace.name === active }))
     /*! Whether there is a window on the workspace the screen shows. */
     readonly property bool hasWindow: (monitor?.activeWorkspace?.toplevels.values.length ?? 0) > 0
+
+    /*! Whether there is none, or none but dialogs and MGEM's small programs, so that a layout can start its programs. */
+    readonly property bool free: (monitor?.activeWorkspace?.toplevels.values ?? [])
+        .every(window => ModeRules.isAside(window.lastIpcObject))
 
     readonly property HyprlandMonitor monitor: Hyprland.monitorFor(screen)
 

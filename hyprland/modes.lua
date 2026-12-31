@@ -415,7 +415,9 @@ end
 --- programs tell it. The window is named as Hyprland's selectors do.
 function modes.keep_size(selector, width, height)
     local window = hl.get_window(selector)
-    if window then windows.keep_size(window, width, height) end
+    if not window then return end
+    windows.keep_size(window, width, height)
+    hl.dispatch(hl.dsp.event("mgem-window")) -- for Modes.qml, which looks again
 end
 
 --- Goes from Desktop to Strip, to Grid and back to Desktop.

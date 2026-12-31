@@ -33,6 +33,14 @@ TestCase {
             verify(!Modes.isFloated(window), JSON.stringify(window));
     }
 
+    function test_aside() {
+        for (const window of [{ tags: ["mgem-small"] }, { tags: ["mgem-small*"] }, { tags: ["mgem-size_300_200"] },
+            { pinned: true, tags: [] }])
+            verify(Modes.isAside(window), JSON.stringify(window));
+        for (const window of [undefined, {}, { tags: [] }, { tags: ["mgem-floated", "mgem-smaller"], pinned: false }])
+            verify(!Modes.isAside(window), JSON.stringify(window));
+    }
+
     function test_full_screen() {
         compare(Modes.fullScreen({ fullscreen: 2, fullscreenClient: 2 }), "whole");
         compare(Modes.fullScreen({ fullscreen: 2, fullscreenClient: 0 }), "whole");
