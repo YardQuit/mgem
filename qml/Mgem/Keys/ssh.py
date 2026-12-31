@@ -30,7 +30,8 @@ from sshkey import KEYGEN, MOST_KEY, SECRET, Public, examined, lent, opened, pub
 from sshplaces import admitted, hosts  # noqa: E402
 
 ADD = "/usr/bin/ssh-add"
-# Files that are looked at, how deep in folders below ~/.ssh, letters of a name, and names that are tried for a new file.
+# Files that are looked at, how deep in folders below ~/.ssh, letters of a name, and names that are tried for a new
+# file.
 MOST_FILES, MOST_DEPTH, MOST_LABEL, MOST_TRIES = 1000, 3, 100, 100
 # In bytes, so that a file system takes the name of a certificate for it too.
 MOST_NAME = 100
@@ -466,7 +467,8 @@ def remake(id):
     together for a while."""
     old = chosen(id, "remake")
     label = re.sub(r" \d{4}-\d\d-\d\d$", "", " ".join(old.label.split()))
-    return made_in(os.path.dirname(old.name), (label if plain(label) else "SSH key")[:MOST_LABEL - 11].strip() + time.strftime(" %Y-%m-%d"))
+    name = (label if plain(label) else "SSH key")[:MOST_LABEL - 11].strip()
+    return made_in(os.path.dirname(old.name), name + time.strftime(" %Y-%m-%d"))
 
 
 def password(id):
@@ -651,5 +653,5 @@ def delete(id, typed):
 
 if __name__ == "__main__":
     clear()
-    serve({"list": show_all, "propose": propose, "make": make, "remake": remake, "password": password, "copy": copy, "export": export,
-           "backup": backup, "load": load, "unload": unload, "look": look, "import": take, "delete": delete})
+    serve({"list": show_all, "propose": propose, "make": make, "remake": remake, "password": password, "copy": copy,
+           "export": export, "backup": backup, "load": load, "unload": unload, "look": look, "import": take, "delete": delete})

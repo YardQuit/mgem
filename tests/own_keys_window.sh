@@ -190,7 +190,8 @@ ours|looks)
     question() { hyprctl -j clients | jq -r '.[] | select(.class == "mgem-keys" and .size[0] < 500) | '"$1"; }
     asking() { question .title | wc -l; }
     # The button that agrees, at the right below.
-    agree() { local qx qy wide high; read -r qx qy wide high < <(question '"\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"')
+    agree() { local qx qy wide high
+        read -r qx qy wide high < <(question '"\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"')
         point $((qx + wide - 60)) $((qy + high - 34)); click; }
     take_in() {
         open_window; row 2; main; sleep 1; type "zzz" -k Return; sleep 1.5; main; sleep 0.8; type -k Return; sleep 1.8
@@ -242,7 +243,8 @@ moved)
     hyprctl eval "hl.dispatch(hl.dsp.window.close({ window = 'class:mgem-files' }))" > /dev/null; sleep 2
     picture moved-back
     main; deed 0; main; sleep 0.8
-    check "coming back to the window reads it, with the same key chosen" "$(copied)" "$(cat "$HOME/.ssh/later/zed.pub")" ;;
+    check "coming back to the window reads it, with the same key chosen" "$(copied)" \
+        "$(cat "$HOME/.ssh/later/zed.pub")" ;;
 ssh)
     there() { ls -A "$HOME/.ssh" 2> /dev/null | paste -sd,; }
     saved() { stat -c '%a %n' "$HOME"/*.key 2> /dev/null | sed "s|$HOME/||" | paste -sd,; }

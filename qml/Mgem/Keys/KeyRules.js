@@ -22,8 +22,8 @@ function daysLeft(key, now) {
 function sameKey(key, keys) {
     if (!key)
         return undefined;
-    return keys.find(one => one.id === key.id)
-        ?? (key.fingerprint ? keys.find(one => one.kind === key.kind && one.fingerprint === key.fingerprint) : undefined);
+    const alike = one => one.kind === key.kind && one.fingerprint === key.fingerprint;
+    return keys.find(one => one.id === key.id) ?? (key.fingerprint ? keys.find(alike) : undefined);
 }
 
 /** Whether a secret part of a key is here that the person has not said to be theirs. */
@@ -176,7 +176,8 @@ function sshFacts(key, date) {
         warnings(key),
         key.also?.length ? fill(qsTr("Its public part is also in %1."), key.also.map(brief).join(", ")) : "",
         unfound(key),
-        found ? telling(key, date) : key.hosts.length ? fill(qsTr("Used for: %1."), key.hosts.map(brief).join(", ")) : ""
+        found ? telling(key, date)
+            : key.hosts.length ? fill(qsTr("Used for: %1."), key.hosts.map(brief).join(", ")) : ""
     ].filter(line => line !== "").join("\n");
 }
 

@@ -182,7 +182,8 @@ TestCase {
     function test_what_is_missing_for_a_key_to_be_ones_own() {
         const told = more => KeyRules.facts(key("a", Object.assign({ own: false }, more)), now, date);
         verify(told().includes("Both parts are here. All that is missing is your word that it is yours."), told());
-        verify(told({ secret: "card" }).includes("on a card. All that is missing is your word"), told({ secret: "card" }));
+        verify(told({ secret: "card" }).includes("on a card. All that is missing is your word"),
+            told({ secret: "card" }));
         const part = told({ secret: "part" });
         verify(part.includes("not all of it") && !part.includes("Both parts"), part);
         // Such a key is most likely somebody else's, so it is not made to sound like a formality.
@@ -215,7 +216,8 @@ TestCase {
     function test_an_ssh_key_tells_where_else_it_is_and_how_ssh_finds_it() {
         const told = more => KeyRules.facts(ssh("a", more), now, date);
         verify(!told().includes("also in") && !told().includes("config"), told());
-        verify(told({ also: ["Kim.pub"] }).includes("Its public part is also in Kim.pub."), told({ also: ["Kim.pub"] }));
+        verify(told({ also: ["Kim.pub"] }).includes("Its public part is also in Kim.pub."),
+            told({ also: ["Kim.pub"] }));
         const lost = told({ setting: "IdentityFile ~/.ssh/keys/work" });
         verify(lost.includes("ssh does not find it by itself. For that, ~/.ssh/config needs the line:\n"
             + "IdentityFile ~/.ssh/keys/work"), lost);

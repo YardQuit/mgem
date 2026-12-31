@@ -118,8 +118,8 @@ ListWindow {
         then?.();
     }
 
-    // Looks whether the keys are still as they are shown, without getting in the way: nothing says that it does, and the
-    // choice and the place in the list stay. The scripts that do things are left alone meanwhile.
+    // Looks whether the keys are still as they are shown, without getting in the way: nothing says that it does, and
+    // the choice and the place in the list stay. The scripts that do things are left alone meanwhile.
     function look() {
         const kinds = Object.keys(watchers), answers = {};
         if (!known || busy || covered || leaving || view === "found" || kinds.some(kind => watchers[kind].busy))
@@ -459,7 +459,8 @@ ListWindow {
         id: sure
         property string action
         property var key: null
-        // With "unbidden" nobody pressed anything for this question, so a Return may have been meant for something else.
+        // With "unbidden" nobody pressed anything for this question, so a Return may have been meant for something
+        // else.
         function about(action: string, key: var, unbidden: bool) {
             sure.action = action;
             sure.key = key;

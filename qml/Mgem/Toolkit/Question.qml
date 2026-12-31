@@ -3,8 +3,8 @@ import QtQuick
 
 /*!
     A small window with a text and up to three buttons, and a box to type in when it asks for
-    a name. Return gives the answer, unless \l returnAnswers is off; Escape and the close box do not. It waits half a second with
-    that and with the other answer, so that a key or a click that was meant for something else gives
+    a name. Return gives the answer, unless \l returnAnswers is off; Escape and the close box do not. It waits half a
+    second with that and with the other answer, so that a key or a click that was meant for something else gives
     neither. A text that does not fit on the screen scrolls, so put first what has to be seen.
 */
 FrameWindow {
