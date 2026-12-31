@@ -8,4 +8,4 @@
 export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
 page=control
 case "${1:-}" in "") ;; --usual) page=usual ;; *) echo "mgem-control [--usual]" >&2; exit 2 ;; esac
-exec quickshell --path "/usr/share/mgem/apps/$page.qml"
+exec quickshell --no-detailed-logs --path "/usr/share/mgem/apps/$page.qml"

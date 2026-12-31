@@ -22,4 +22,4 @@ MGEM_WORK=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/mgem-pictures.XXXXXX") || exit 1
 trap 'rm -rf "$MGEM_WORK"' EXIT
 trap : HUP INT TERM
 export MGEM_FOLDER MGEM_PICTURE MGEM_WORK QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
-quickshell --path /usr/share/mgem/apps/pictures.qml
+quickshell --no-detailed-logs --path /usr/share/mgem/apps/pictures.qml

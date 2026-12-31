@@ -4,4 +4,4 @@
 # Shows the keyboard shortcuts, and changes them.
 [ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
 export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
-exec quickshell --path /usr/share/mgem/apps/shortcuts.qml
+exec quickshell --no-detailed-logs --path /usr/share/mgem/apps/shortcuts.qml

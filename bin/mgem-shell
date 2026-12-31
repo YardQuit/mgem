@@ -37,7 +37,7 @@ ends=""
 while true; do
     asked=no
     rm -f "$leaves"
-    quickshell --path /usr/share/mgem/apps/shell.qml
+    quickshell --no-detailed-logs --path /usr/share/mgem/apps/shell.qml
     code=$?
     ended="$(date +%s)"
     [ "$asked" = no ] && [ ! -e "$leaves" ] || afresh

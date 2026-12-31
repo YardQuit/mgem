@@ -4,4 +4,4 @@
 # Shows and changes what other computers may reach on this one.
 [ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
 export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
-exec quickshell --path /usr/share/mgem/apps/firewall.qml
+exec quickshell --no-detailed-logs --path /usr/share/mgem/apps/firewall.qml

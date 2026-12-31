@@ -10,4 +10,4 @@ export MGEM_NOTICE="${1:-0}" QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PA
 window=/usr/share/mgem/apps/notices.qml
 answer="$(timeout 3 quickshell ipc --path "$window" call window open "$MGEM_NOTICE" 2> /dev/null)" &&
     [ "$(echo "$answer" | tail -n 1)" = ok ] && exit
-exec quickshell --path "$window"
+exec quickshell --no-detailed-logs --path "$window"

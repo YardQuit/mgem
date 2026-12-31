@@ -5,6 +5,7 @@
 # screen and those that MGEM's programs hand to it. A screen that rests gets none, save where something on it
 # changes. Runs inside a session started with FRAMES=1, which makes Hyprland say what it draws:
 #   rest.sh shell      the menu bar with its parts and the clock, and with seconds. The battery is made up
+#   rest.sh titles     the menu bar while a program changes its title fifty times a second
 #   rest.sh boxes      the box that starts programs and the Control Panel
 #   rest.sh lock       the lock screen
 #   rest.sh terminal   mgem-terminal with its cursor, in "terminal/dev session"
@@ -76,6 +77,20 @@ case "${1:-}" in
         settings ', "layouts": "us,se", "clockSeconds": true'; sleep 3
         rest "the clock with seconds" /tmp/shell.log
         upower_end
+        ;;
+    titles)
+        hyprctl eval "hl.exec_cmd([[kitty sh -c 'while :; do printf \"\\\\033]2;busy \$((n += 1))\\\\007\"; sleep 0.02; done']])" > /dev/null
+        sleep 4
+        title() { hyprctl -j clients | jq -r '.[0].title'; }
+        logs() { du -bs "$XDG_RUNTIME_DIR/quickshell" | cut -f1; }
+        first=$(title); before=$(drawn /tmp/shell.log); size=$(logs)
+        sleep 10
+        if [ "$(title)" != "$first" ]; then echo "PASS the title changes"; else echo "FAIL the title changes"; failed=1; fi
+        pictures=$(($(drawn /tmp/shell.log) - before)); grown=$(($(logs) - size))
+        if [ "$pictures" -le 2 ]; then echo "PASS the menu bar rests"; else
+            echo "FAIL the menu bar rests: $pictures pictures in 10 s"; failed=1; fi
+        if [ "$grown" -lt 2000 ]; then echo "PASS nothing is written of it"; else
+            echo "FAIL nothing is written of it: $grown bytes in 10 s"; failed=1; fi
         ;;
     boxes)
         quickshell ipc --path /usr/share/mgem/apps/shell.qml call launcher toggle > /dev/null 2>&1; sleep 20

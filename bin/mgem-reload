@@ -30,10 +30,11 @@ tell() { # what to say, seconds
 refuse() { tell "$@"; exit 1; }
 # Prints the numbers of this session's bin/mgem-shell, or of the Quickshell that it runs.
 running() { # mgem-shell or quickshell
-    local process name
+    # One from before an update has no --no-detailed-logs.
+    local process name shell='^quickshell (--no-detailed-logs )?--path /usr/share/mgem/apps/shell\.qml $'
     for process in /proc/[0-9]*; do
         read -r name < "$process/comm" && [ "$name" = "$1" ] || continue
-        [ "$1" = mgem-shell ] || [ "$(tr '\0' ' ' < "$process/cmdline")" = "quickshell --path /usr/share/mgem/apps/shell.qml " ] || continue
+        [ "$1" = mgem-shell ] || [[ $(tr '\0' ' ' < "$process/cmdline") =~ $shell ]] || continue
         grep -qzxF -- "$session" "$process/environ" && echo "${process#/proc/}"
     done 2> /dev/null
 }

@@ -94,7 +94,7 @@ while true; do
         hyprctl eval 'hl.config({ misc = { lockdead_screen_delay = 0 } })' > /dev/null 2>&1
     fi
     rm -f "$locked"
-    setsid quickshell --path /usr/share/mgem/apps/lock.qml &
+    setsid quickshell --no-detailed-logs --path /usr/share/mgem/apps/lock.qml &
     shown=$!
     echo "$shown" > "$guard"
     wait "$shown"

@@ -23,7 +23,7 @@ check() {
 shells() { # the numbers of the shells; with an argument, sends them a signal
     local process
     for process in /proc/[0-9]*; do
-        [ "$(tr '\0' ' ' < "$process/cmdline")" = "quickshell --path /usr/share/mgem/apps/shell.qml " ] || continue
+        [ "$(tr '\0' ' ' < "$process/cmdline")" = "quickshell --no-detailed-logs --path /usr/share/mgem/apps/shell.qml " ] || continue
         echo "${process#/proc/}"
         [ $# = 0 ] || kill "$1" "${process#/proc/}"
     done 2> /dev/null

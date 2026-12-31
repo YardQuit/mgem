@@ -385,7 +385,7 @@ if [ "$1" = lost ]; then
     # A Quickshell that cannot show the bar while there is this file, and what is told without the shell.
     cat > "$POWER/bin/quickshell" <<'SH'
 #!/bin/bash
-[ "$*" != "--path /usr/share/mgem/apps/shell.qml" ] || [ ! -e "$POWER/fails" ] || exit 1
+[ "$*" != "--no-detailed-logs --path /usr/share/mgem/apps/shell.qml" ] || [ ! -e "$POWER/fails" ] || exit 1
 exec -a quickshell /usr/bin/quickshell "$@"
 SH
     printf '#!/bin/sh\necho "$*" >> "$POWER/journal"\n' > "$POWER/bin/logger"

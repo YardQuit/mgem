@@ -15,4 +15,4 @@ if echo "$about" | grep -q '^type: regular'; then
     case "$MGEM_FOLDER" in *://*/*) ;; *) MGEM_FOLDER="$MGEM_FOLDER/" ;; esac
 fi
 export MGEM_FOLDER QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
-exec quickshell --path /usr/share/mgem/apps/files.qml
+exec quickshell --no-detailed-logs --path /usr/share/mgem/apps/files.qml
