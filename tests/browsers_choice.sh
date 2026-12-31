@@ -1,8 +1,8 @@
 #!/usr/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Checks in a real MGEM session that the setting reaches the profiles of Firefox and Ladybird at once, and that
-# the Control Panel has it. Runs inside a session, started by "dev session".
+# Checks in a real MGEM session that the settings reach the profiles of Firefox and Ladybird at once, and that
+# the Control Panel has them. Runs inside a session, started by "dev session".
 set -uo pipefail
 failed=0
 . "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
@@ -13,7 +13,8 @@ settings() { mkdir -p ~/.config/mgem; echo "$1" > ~/.config/mgem/settings.json; 
 base=~/.config/mozilla/firefox
 bird=~/.config/Ladybird/Profiles/default
 mkdir -p $base/one $bird
-draws() { grep -o 'decorations.*' $bird/Settings.json; }
+draws() { jq -c '.configVariables."ui.window.use_client_side_decorations"' $bird/Settings.json; }
+theme() { jq -r .appearance.colorTheme $bird/Settings.json; }
 # Whether the shell starts the program that tells the browsers, in three seconds.
 telling() {
     local end=$((SECONDS + 3)) process
@@ -41,9 +42,19 @@ check "it is told once and then left alone" "$(telling)" ""
 check "MGEM's when nothing was chosen" "$(cat $base/one/user.js)" 'user_pref("browser.tabs.inTitlebar", 0); // MGEM'
 settings '{"browserTitle": false}'
 check "its own again" "$(ls -A $base/one)" ""
-check "and Ladybird's" "$(draws)" 'decorations": true}}'
+check "and Ladybird's" "$(draws)" true
+check "which has the theme's colours all the same" "$(theme)" harbor
+settings '{"browserTitle": false, "theme": "clay"}'
+check "they follow the theme" "$(theme)" copper
+check "they are told once and then left alone" "$(telling)" ""
+settings '{"browserTitle": false, "theme": "mono", "accentColour": "#d6336c"}'
+check "and the accent" "$(theme)" cherry
+settings '{"browserTitle": false, "dark": true}'
+check "in dark mode too" "$(theme)" harbor
+settings '{"browserTitle": false, "browserColours": false}'
+check "Ladybird's own colours when that is chosen" "$(theme)" neutral
 settings '{"browserTitle": true}'
-check "MGEM's for Ladybird" "$(draws)" 'decorations": false}}'
+check "MGEM's for Ladybird" "$(draws)" false
 settings '{"browserTitle": false}'
 login
 check "also at the next login, without a moment of ours" "$(ls -A $base/one)$(find $base/one -mmin -30)" ""

@@ -1,7 +1,8 @@
 #!/usr/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Checks how Firefox and Ladybird are told whose title bar they have, in a home folder made for it.
+# Checks how Firefox and Ladybird are told whose title bar they have, and Ladybird its colours, in a home folder made
+# for it.
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 failed=0
@@ -11,7 +12,9 @@ check() {
 HOME="$(mktemp -d)"; export HOME
 unset XDG_CONFIG_HOME XDG_STATE_HOME
 trap 'rm -r "$HOME"' EXIT
-say() { python3 -I /mgem/qml/Mgem/Programs/browsers.py "$@" 2>&1; }
+browsers() { python3 -I /mgem/qml/Mgem/Programs/browsers.py "$@" 2>&1; }
+# The title bar alone, with the colours left to the browser.
+say() { browsers "$1" own; }
 line() { echo "user_pref(\"browser.tabs.inTitlebar\", $1);"; }
 
 check "without Firefox nothing is made" "$(say desktop) $(ls -A "$HOME")" " "
@@ -95,5 +98,100 @@ rm -r "$bird" "$flat"; mkdir "$HOME/bin"; printf '#!/bin/sh\n' > "$HOME/bin/lady
 PATH="$HOME/bin:$PATH" say desktop
 check "the first start of an installed Ladybird has it too" \
     "$(draws "$bird/default") $(stat -c %a "$bird/default")" "false 700"
+
+rm -r "$bird" "$HOME/bin" "$HOME/.local"
+known="$HOME/.local/state/mgem/ladybird-colours.json"
+# A profile as a new one of Ladybird's, or with no settings at all.
+fresh() {
+    rm -rf "$bird" "$known"; mkdir -p "$bird/default"
+    [ -z "${1-}" ] || echo "$1" > "$bird/default/Settings.json"
+}
+theme() { grep -oP '"colorTheme": *"\K\w+' "$bird/default/Settings.json"; }
+# As Ladybird writes it, and a person who has chosen there.
+set_theme() { sed -i --follow-symlinks "s/\(\"colorTheme\": *\"\)\w*/\1$1/" "$bird/default/Settings.json"; }
+tell() { browsers own "$1"; }
+
+fresh; tell harbor
+check "a profile without settings gets the colours" "$(theme)" harbor
+fresh '{"appearance":{"colorTheme":"neutral","showHomeButton":true},"x":1}'; tell harbor
+check "so does a neutral one, and the rest stays" "$(cat "$bird/default/Settings.json")" \
+    '{"appearance": {"colorTheme": "harbor", "showHomeButton": true}, "x": 1}'
+before="$(stat -c %i "$bird/default/Settings.json" "$known")"; tell harbor
+check "it is not written again" "$(stat -c %i "$bird/default/Settings.json" "$known")" "$before"
+tell copper
+check "they follow the theme" "$(theme)" copper
+tell neutral; tell moss
+check "also by way of neutral" "$(theme)" moss
+tell own
+check "turned off, the usual ones are back" "$(theme)" neutral
+tell harbor
+check "and on again" "$(theme)" harbor
+
+set_theme cherry; tell harbor
+check "a theme chosen after ours is left" "$(theme)" cherry
+set_theme neutral; tell moss; tell own; tell moss
+check "now and later" "$(theme)" neutral
+fresh; tell harbor; set_theme neutral; tell harbor
+check "neutral chosen after ours is a choice too" "$(theme)" neutral
+fresh; tell harbor; set_theme cherry; tell own
+check "turning off leaves a chosen one" "$(theme)" cherry
+fresh '{"appearance":{"colorTheme":"lagoon"}}'; tell harbor
+check "a theme chosen before ours is left" "$(theme)" lagoon
+set_theme neutral; tell harbor
+check "also after it is given up" "$(theme)" neutral
+fresh '{"appearance":{"colorTheme":"harbor"}}'; tell harbor; tell copper
+check "the one we would have set, chosen before, is the person's" "$(theme)" harbor
+fresh; tell own
+check "off, nothing is made or remembered" "$(ls -A "$bird/default") $(ls "$known" 2> /dev/null)" " "
+
+# An open Ladybird: a script has its own name as that of its process.
+mkdir -p "$HOME/open"; printf '#!/bin/sh\nread _\n' > "$HOME/open/ladybird"; chmod +x "$HOME/open/ladybird"
+mkfifo "$HOME/pipe"
+open() { "$HOME/open/ladybird" < "$HOME/pipe" & exec 9> "$HOME/pipe"; sleep 0.3; }
+close() { exec 9>&-; wait; }
+fresh '{"appearance":{"colorTheme":"neutral"}}'; open
+tell harbor; tell copper
+set_theme neutral; tell copper
+check "the value that an open Ladybird writes back is no choice" "$(theme)" copper
+set_theme harbor; tell moss
+check "nor one of ours that stood between" "$(theme)" moss
+set_theme neutral; close; tell moss
+check "nor after it has closed" "$(theme)" moss
+set_theme neutral; tell moss
+check "then neutral is a choice again" "$(theme)" neutral
+fresh; open; tell harbor; set_theme cherry; tell harbor; close
+check "a new theme chosen in an open one is a choice" "$(theme)" cherry
+fresh; open; tell harbor; tell own
+set_theme harbor; tell own
+check "turned off, an open one does not keep ours" "$(theme)" neutral
+close; tell own
+check "and once it has closed we forget" "$(cat "$known")" "{}"
+
+fresh '{"appearance":{"colorTheme":"neutral"}}'
+mv "$bird/default/Settings.json" "$HOME/dots/bird.json"; ln -s "$HOME/dots/bird.json" "$bird/default/Settings.json"
+chmod 640 "$HOME/dots/bird.json"; tell harbor
+check "a link stays one, with its rights" "$(readlink "$bird/default/Settings.json")" "$HOME/dots/bird.json"
+check "and it has the colours" "$(theme) $(stat -c %a "$HOME/dots/bird.json")" "harbor 640"
+chmod 400 "$HOME/dots/bird.json"
+check "read-only settings are left and told of" "$(tell copper | cut -d: -f2) $(theme)" " Permission denied harbor"
+chmod 600 "$HOME/dots/bird.json"; tell copper
+check "and are not taken for chosen afterwards" "$(theme)" copper
+chmod 400 "$known"; rm "$HOME/dots/bird.json" "$bird/default/Settings.json"
+check "nothing is set that could not be remembered" \
+    "$(tell moss | grep -c Permission) $(ls -A "$bird/default")" "1 "
+chmod 600 "$known"; echo '["' > "$known"; echo '{}' > "$bird/default/Settings.json"; tell moss
+check "a damaged memory is begun again" "$(theme)" moss
+echo '[]' > "$known"; tell copper
+check "and what it no longer knows of is left" "$(theme)" moss
+echo '{"appear' > "$bird/default/Settings.json"; rm "$known"
+check "damaged settings are left and told of" \
+    "$(tell moss | grep -c '^The colours .*cannot be read') $(cat "$bird/default/Settings.json")" '1 {"appear'
+
+fresh; browsers desktop harbor
+check "title and colours together" "$(draws "$bird/default") $(theme)" "false harbor"
+browsers own harbor
+check "colours alone" "$(draws "$bird/default") $(theme)" "true harbor"
+browsers desktop own
+check "title alone" "$(draws "$bird/default") $(theme)" "false neutral"
 check "nothing of ours is left there" "$(find "$HOME" -name '.Settings.json.*' -o -name '.ladybird*')" ""
 exit "$failed"

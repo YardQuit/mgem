@@ -6,6 +6,7 @@ import Mgem.Settings
 import "Gtk.js" as Gtk
 import "Icons.js" as Icons
 import "Kitty.js" as Kitty
+import "Ladybird.js" as Ladybird
 
 /*!
     Passes the look on to other programs.
@@ -26,7 +27,8 @@ import "Kitty.js" as Kitty
 
     Programs that draw a title bar themselves are told there too which buttons it has.
 
-    Firefox and Ladybird are told in their profiles whether they have the desktop's title bar.
+    Firefox and Ladybird are told in their profiles whether they have the desktop's title bar, and Ladybird which
+    of its colour themes to have.
 */
 Scope {
     id: look
@@ -94,7 +96,23 @@ Scope {
         return files.map(file => `${folder}/${file.path}\n${file.text}\x1e`).join("") + "\x1e";
     }
 
+    // What Firefox and Ladybird are told, as browsers.py takes it: the title bar, and Ladybird's colour theme, which
+    // goes by the dark colours in either mode, as Ladybird.js says. follow sets it, when the settings and the colours
+    // are both the new ones.
+    property var forBrowsers: []
+
+    function followBrowsers() {
+        const wanted = [values.browserTitle ? "desktop" : "own",
+            values.browserColours ? Ladybird.theme(settings.themeColours(true, "")) : "own"];
+        // At each start too, for profiles that are new.
+        if (wanted.join() !== forBrowsers.join()) {
+            forBrowsers = wanted;
+            browsers.tell();
+        }
+    }
+
     function follow() {
+        followBrowsers();
         const before = themes;
         themes = themesFor(colours);
         if (before && before.values.dark !== values.dark)
@@ -135,21 +153,13 @@ Scope {
     // Settings and theme change together.
     onValuesChanged: Qt.callLater(follow)
     onColoursChanged: Qt.callLater(follow)
-    Component.onCompleted: {
-        Qt.callLater(follow);
-        browsers.tell();
-    }
+    Component.onCompleted: Qt.callLater(follow)
 
     GeneratedFile {
         name: "kitty/kitty.conf"
         text: Kitty.config(look.values, look.colours,
             (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/kitty/kitty.conf")
     }
-
-    // At each start too, for profiles that are new.
-    readonly property bool browserTitle: values.browserTitle
-    // Later, when the command has it too.
-    onBrowserTitleChanged: Qt.callLater(browsers.tell)
 
     Process {
         id: browsers
@@ -162,7 +172,7 @@ Scope {
                 running = true;
         }
         command: ["/usr/bin/python3", "-I", Qt.resolvedUrl("browsers.py").toString().replace("file://", ""),
-            look.browserTitle ? "desktop" : "own"]
+            ...look.forBrowsers]
         onExited: {
             if (again) {
                 again = false;

@@ -1,12 +1,16 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Says whether Firefox and Ladybird have the desktop's title bar, in the profiles of the person.
+"""Says whether Firefox and Ladybird have the desktop's title bar, and which colours Ladybird has, in the profiles of
+the person.
 
-    browsers.py desktop    the desktop's title bar
-    browsers.py own        the browser's own again, where "desktop" was said before
+    browsers.py TITLE COLOURS
 
-They read it when they start, and all else in their files stays as it is. After "own" the usual value is set once, since
-both keep the last one. When that has been done, the choice in the browser itself works again."""
+TITLE is "desktop" for the desktop's title bar, or "own" for the browser's own again, where "desktop" was said before.
+COLOURS is one of Ladybird's colour themes, such as "harbor" or "neutral", or "own" to take back what was said before.
+
+The browsers read it when they start, and all else in their files stays as it is. After "own" the usual value is set
+once, since both keep the last one. When that has been done, the choice in the browser itself works again. A colour
+theme that was chosen in Ladybird is never changed."""
 import configparser
 import errno
 import glob
@@ -32,6 +36,10 @@ KEPT = re.compile(rb'^user_pref\("' + re.escape(NAME) + rb'", *0\);', re.MULTILI
 # the profiles where we have set it are listed in a file of MGEM's.
 VARIABLES, DRAWS = "configVariables", "ui.window.use_client_side_decorations"
 TOLD = STATE + "/mgem/ladybird-title.json"
+# The colour theme. Each profile that we have written it in has here what we wrote, and the values that stood there
+# before and that a Ladybird which was open then can write back. Where the person has chosen, it has false.
+COLOURED = STATE + "/mgem/ladybird-colours.json"
+USUAL = "neutral"
 
 
 def firefox_profiles():
@@ -124,11 +132,16 @@ def told_profiles():
     return told if isinstance(told, list) else []
 
 
-def tell_ladybird(folder, desktop):
-    """Changes the settings of a profile, when that is needed."""
+def ladybird_settings(folder):
+    """Returns where the settings of a profile are, and what they say."""
     place = os.path.realpath(folder + "/Settings.json")
+    return place, json.loads(read(place) or b"{}")
+
+
+def ladybird_title(folder, desktop):
+    """Changes who draws the title bar in a profile, when that is needed."""
     told = told_profiles()
-    settings = json.loads(read(place) or b"{}")
+    place, settings = ladybird_settings(folder)
     variables = settings.setdefault(VARIABLES, {})
     draws = variables.get(DRAWS, True)
     # Where the person had chosen the desktop's in Ladybird itself, it is not ours to take away.
@@ -142,20 +155,88 @@ def tell_ladybird(folder, desktop):
         write(TOLD, json.dumps([one for one in told if one != folder]).encode())
 
 
+def coloured_profiles():
+    """Returns what is known of the colours in each profile, and nothing when the file is damaged."""
+    try:
+        known = json.loads(read(COLOURED) or b"{}")
+    except ValueError:
+        return {}
+    if not isinstance(known, dict):
+        return {}
+    return {folder: one for folder, one in known.items()
+            if one is False or isinstance(one, dict) and "wrote" in one and isinstance(one.get("old"), list)}
+
+
+def ladybird_is_open():
+    """Whether the person has a Ladybird running."""
+    for process in glob.glob("/proc/[0-9]*"):
+        try:
+            if os.stat(process).st_uid == os.getuid() and read(process + "/comm") == b"ladybird\n":
+                return True
+        except OSError:
+            # It has ended meanwhile.
+            pass
+    return False
+
+
+def ladybird_colours(folder, theme):
+    """Changes the colour theme of a profile, when that is needed and the person has not chosen one."""
+    known = coloured_profiles()
+    before = known.get(folder)
+    if before is False or before is None and theme == "own":
+        return
+    place, settings = ladybird_settings(folder)
+    appearance = settings.setdefault("appearance", {})
+    found = appearance.get("colorTheme", USUAL)
+
+    def remember(entry):
+        if entry is None:
+            known.pop(folder, None)
+        else:
+            known[folder] = entry
+        if entry != before:
+            write(COLOURED, json.dumps(known).encode())
+
+    # An open Ladybird does not read the file again, and writes all of it from memory at its next change. So a value
+    # that stood there before ours, while one was open, is not taken for a choice.
+    if found != (before["wrote"] if before else USUAL) and not (before and found in before["old"]):
+        remember(False)
+        return
+    wanted = USUAL if theme == "own" else theme
+    if before is None and found == wanted:
+        return
+    held = [one for one in (before["old"] if before else []) if one != wanted]
+    if found != wanted:
+        # Known before it is written, so that it is told apart also when the writing fails.
+        entry = {"wrote": wanted, "old": held if found in held else [*held, found]}
+        remember(entry)
+        before, held = entry, entry["old"]
+        appearance["colorTheme"] = wanted
+        write(place, json.dumps(settings, ensure_ascii=False).encode())
+    if ladybird_is_open():
+        remember({"wrote": wanted, "old": held})
+    else:
+        remember(None if theme == "own" else {"wrote": wanted, "old": []})
+
+
 def main():
-    if sys.argv[1:] not in (["desktop"], ["own"]):
-        sys.exit("browsers.py desktop | own")
+    if len(sys.argv) != 3 or sys.argv[1] not in ("desktop", "own"):
+        sys.exit("browsers.py desktop|own COLOURS|own")
+    title, colours = sys.argv[1] == "desktop", sys.argv[2]
     failed = False
-    for name, folders, tell in (("Firefox", firefox_profiles(), tell_firefox),
-                                ("Ladybird", ladybird_profiles(), tell_ladybird)):
+    birds = ladybird_profiles()
+    for what, name, folders, tell, wanted in (
+            ("title bar", "Firefox", firefox_profiles(), tell_firefox, title),
+            ("title bar", "Ladybird", birds, ladybird_title, title),
+            ("colours", "Ladybird", birds, ladybird_colours, colours)):
         for folder in folders:
             try:
-                tell(folder, sys.argv[1] == "desktop")
+                tell(folder, wanted)
             except OSError as error:
-                print(f"The title bar of {name} is not set in {folder}: {error.strerror}", file=sys.stderr)
+                print(f"The {what} of {name} is not set in {folder}: {error.strerror}", file=sys.stderr)
                 failed = True
             except (ValueError, AttributeError, TypeError):
-                print(f"The title bar of {name} is not set in {folder}: its settings cannot be read", file=sys.stderr)
+                print(f"The {what} of {name} is not set in {folder}: its settings cannot be read", file=sys.stderr)
                 failed = True
     sys.exit(failed)
 

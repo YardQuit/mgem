@@ -182,6 +182,15 @@ Page {
         choices: [{ name: qsTr("Its own"), value: false }, { name: qsTr("MGEM's"), value: true }]
     }
 
+    // In Ladybird, from its next start.
+    SettingChoice {
+        page: page
+        label: qsTr("Browsers' colours")
+        words: qsTr("ladybird theme colors")
+        setting: "browserColours"
+        choices: [{ name: qsTr("Its own"), value: false }, { name: qsTr("MGEM's"), value: true }]
+    }
+
     // In programs with a title bar of their own, from their next start.
     SettingChoice {
         page: page

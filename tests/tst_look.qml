@@ -17,7 +17,7 @@ TestCase {
             stripLayouts: [], stripUses: [], windowSizes: [], sizeFramed: false,
             iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, stripWindows: 2, stripScreens: [], titleStyle: "lines", tiledTitleStyle: "ink", activeFrame: true, frameColour: "theme", otherFrames: "theme", stackActive: "theme", stackOther: "theme", deskColour: "theme", accentColour: "theme",
             screenshotPointer: false, screenshotFrame: true, screenshotDelay: 0, pickerForm: "hex", textWrap: true, textNumbers: true,
-            frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", fileOrder: "name", oneClick: false, clickFocus: true, browserTitle: true, ownClose: true, dimOthers: 0, volumeStep: 2, pointerSpeed: 0,
+            frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", fileOrder: "name", oneClick: false, clickFocus: true, browserTitle: true, browserColours: true, ownClose: true, dimOthers: 0, volumeStep: 2, pointerSpeed: 0,
             pointerAcceleration: true, leftHanded: false, pointers: [], hidePointer: 0, hidePointerTyping: false, mouseNatural: false,
             padNatural: true, padTap: true, padDrag: true, padDragLock: false, padOffTyping: true, repeatDelay: 600,
             repeatRate: 25, layouts: "", layoutSwitch: "", capsLock: "", composeKey: "",

@@ -305,7 +305,17 @@ another search. The panel sets the theme, light or dark mode, the fonts, the siz
 shadow, gap, title bars and the frame of the active window. The terminal and most GTK and Qt
 programs take on the same look. Firefox and Ladybird have MGEM's title bar, from their next start
 and in other desktops too; a new profile gets it at the next login. "Browsers' title" gives them
-back their own. "Own buttons" takes the close button out of the title bars that programs draw
+back their own.
+
+Ladybird also gets the one of its own colour themes that is nearest the theme of MGEM's: Harbor with Green,
+Copper with Clay, Moss with Night and none with Mono, unless an accent colour of your own gives Mono one.
+It is the same by day and by night. Ladybird does not read its settings again while it is open, so the
+colours come at its next start. An open one can also write the old ones back, and then they come at the
+start after your next login. A colour theme that you choose in Ladybird, Neutral too, is left as it is from
+then on. Should MGEM put its own back over Neutral, because Ladybird was open when the theme changed,
+choose it once more. "Browsers' colours" set to "Its own" leaves them to Ladybird.
+
+"Own buttons" takes the close button out of the title bars that programs draw
 themselves, such as VSCodium's under MGEM's title. They have none to minimize or enlarge. Super+Q
 closes such a window. In a terminal, `mgem theme` lists the themes, `mgem theme clay` changes to
 one, and `mgem dark` and `mgem light` switch the mode. Super+D, or `mgem light-or-dark`, turns it

@@ -878,6 +878,9 @@ Item {
             press("browserTitle-false");
             compare(scene.asked, { browserTitle: false });
             compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0);
+            press("browserColours-false");
+            compare(scene.asked, { browserColours: false });
+            compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0);
         }
 
         function test_own_buttons() {
