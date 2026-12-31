@@ -38,7 +38,7 @@ Item {
     signal finished
 
     readonly property var parts: [
-        { name: "look", title: qsTr("Look"), says: qsTr("Theme, colours, fonts, corners, shadow, wallpaper") },
+        { name: "look", title: qsTr("Look"), says: qsTr("Theme, colours, fonts, wallpaper, prompt") },
         { name: "windows", title: qsTr("Windows"), says: qsTr("Gaps, title bars, frames, windows in Strip") },
         { name: "shortcuts", title: qsTr("Shortcuts"), says: qsTr("The keys of the desktop, and your own") },
         { name: "screens", title: qsTr("Screens"), says: qsTr("Resolution, scale, place, which are on") },

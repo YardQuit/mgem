@@ -992,7 +992,7 @@ press Ctrl+Alt+F3 and log in there.
 
 | Command                    | What it does                                                    |
 |----------------------------|-----------------------------------------------------------------|
-| `mgem reset look`          | Theme, colours, fonts, corners, shadow and wallpaper            |
+| `mgem reset look`          | Theme, colours, fonts, wallpaper, and the prompt in terminals   |
 | `mgem reset windows`       | Gaps, title bars, frames and the windows in Strip               |
 | `mgem reset shortcuts`     | The keys of the desktop, and your own                           |
 | `mgem reset screens`       | Resolution, scale and place, and which screens are on           |

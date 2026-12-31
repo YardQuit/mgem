@@ -28,10 +28,11 @@ type part struct {
 const everything = "all"
 
 var parts = []part{
-	{"look", "theme, colours, fonts, corners, shadow, icons and wallpaper", []string{
+	{"look", "theme, colours, fonts, corners, shadow, icons, wallpaper and the terminal prompt", []string{
 		"theme", "dark", "deskColour", "accentColour", "font", "fontSize", "barFont", "barFontSize", "terminalFont",
 		"terminalFontSize", "fixedFont", "fixedFontSize", "documentFont", "documentFontSize", "corners", "shadow",
-		"iconSize", "sheets", "wallpaper", "wallpaperToned",
+		"iconSize", "sheets", "wallpaper", "wallpaperToned", "prompt", "promptSudo", "promptRemote", "promptContainer",
+		"promptGit", "promptCounts", "promptTime", "promptFolders", "promptLines",
 	}, []string{"green.json", "hyprland-look.lua"}},
 	{"windows", "gaps, title bars, frames, the number of windows in Strip, and how a window gets the keyboard", []string{
 		"gap", "stripTitles", "gridTitles", "stripWindows", "stripScreens", "stripUses", "titleStyle", "tiledTitleStyle",
@@ -43,7 +44,7 @@ var parts = []part{
 	{"screens", "resolution, scale, place and which screens are on", nil,
 		[]string{"screens.json", "screens-before.json", "hyprland-screens.lua"}},
 	{"bar", "what the menu bar shows, and its font", []string{
-		"barHidden", "background", "deskWord", "barFont", "barFontSize",
+		"barParts", "barHidden", "background", "deskWord", "barFont", "barFontSize",
 	}, nil},
 	{"keyboard", "layouts, special keys and repeating, and the mouse and the touchpad", []string{
 		"layouts", "layoutSwitch", "capsLock", "composeKey", "repeatDelay", "repeatRate", "pointerSpeed",

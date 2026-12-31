@@ -164,6 +164,21 @@ func TestAPartLeavesTheOthers(t *testing.T) {
 	same(t, "after the shortcuts", files(t, h), want)
 }
 
+// The refresh rate of a screen and the one on battery are in the same file as its place.
+func TestWhatAPartHas(t *testing.T) {
+	const screens = `{"DP-1": {"vrr": "always", "battery": 60}}`
+	h := person(t, map[string]string{settingsPath: `{"barParts": ["clock"], "promptLines": 1, "prompt": false}`,
+		".config/mgem/screens.json": screens})
+	for _, step := range []struct{ part, settings string }{
+		{"screens", `{"barParts": ["clock"], "promptLines": 1, "prompt": false}`},
+		{"look", "{\n    \"barParts\": [\n        \"clock\"\n    ]\n}\n"},
+		{"bar", "{}\n"},
+	} {
+		do(t, h, "", step.part, "--yes")
+		same(t, step.part, files(t, h), map[string]string{settingsPath: step.settings})
+	}
+}
+
 func TestAllAndBackAndForth(t *testing.T) {
 	h := person(t, messy())
 	if code, said := do(t, h, "yes\n", "all"); code != 0 {
