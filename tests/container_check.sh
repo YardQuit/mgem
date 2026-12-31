@@ -18,8 +18,9 @@ going_on() {
             *.py) run=python3 ;;
             *) run=bash ;;
         esac
-        HOME="$(mktemp -d)" timeout 5 "$run" "$script" < /dev/null > /dev/null 2>&1
-        [ $? = 2 ] || echo -n "$script "
+        # By what it says: many end with 2 also without a check, where no part is named.
+        said="$(HOME="$(mktemp -d)" timeout 5 "$run" "$script" 2>&1 < /dev/null > /dev/null)"
+        [[ "$said" == *"$(sed -n 's/.*echo "\(This runs only[^"]*\)".*/\1/p' tests/container.sh)"* ]] || echo -n "$script "
     done
 }
 check() {
