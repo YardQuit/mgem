@@ -67,6 +67,7 @@ Item {
             compare(input().parent.label, "Password");
             const word = findChild(login, "asked");
             verify(word.visible);
+            verify(word.Accessible.ignored, "the box says it to screen readers");
             compare(word.text, "Password");
             verify(word.mapToItem(input(), 0, word.height).y <= 0, "the word stands above the box");
             keyClick(Qt.Key_Return);
@@ -117,6 +118,13 @@ Item {
             login.step = "password";
             tryVerify(() => input().displayText !== "m");
             compare(findChild(login, "name").text, "Someone else", "the typed name is not repeated");
+            compare(findChild(login, "asked").text, "Password");
+        }
+
+        function test_trouble() {
+            verify(!Trouble.words("refused", true).includes("username"));
+            verify(Trouble.words("refused", false).includes("username"), "a typed one can be what is wrong");
+            compare(Trouble.words("", true), undefined);
         }
 
         function test_nobody_to_choose() {

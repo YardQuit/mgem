@@ -1,3 +1,4 @@
 module Mgem.Login
 Login 1.0 Login.qml
 LoginDialog 1.0 LoginDialog.qml
+Trouble 1.0 Trouble.js

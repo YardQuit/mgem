@@ -91,13 +91,7 @@ ShellRoot {
                 root.ask("person");
         }
         onTroubleChanged: {
-            // The same words for all who are refused, or they would tell which accounts there are.
-            const said = ({
-                refused: qsTr("Not the password, or this account cannot log in now."),
-                slow: qsTr("Could not check the password. Ctrl+Alt+F3 has a text login."),
-                session: qsTr("The session could not be started. Choose another."),
-                greetd: qsTr("Nobody can be logged in now. Press Ctrl+Alt+F3 for a text login.")
-            })[trouble];
+            const said = Trouble.words(trouble, root.person > 0);
             if (said)
                 root.message = said;
         }
