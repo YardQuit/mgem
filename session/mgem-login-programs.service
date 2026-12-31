@@ -13,4 +13,5 @@ ConditionEnvironment=!MGEM_SHELL_PLAIN=1
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/mgem-login-programs start
-ExecStop=/usr/libexec/mgem-login-programs stop
+# Also where the session ends while they start.
+ExecStopPost=/usr/libexec/mgem-login-programs stop

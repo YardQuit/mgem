@@ -6,28 +6,44 @@
 #
 #   mgem-login-programs start|stop
 [ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
-# What ran before this session started anything. Another desktop of the same person shares the units.
-before="${XDG_RUNTIME_DIR:?}/mgem-login-programs.before"
+# The units that this session started, and so ends. Another desktop of the same person shares them.
+ours="${XDG_RUNTIME_DIR:?}/mgem-login-programs.started"
 running() {
     systemctl --user list-units --plain --no-legend --full --state=active,activating,reloading \
         'app-*@autostart.service' | awk '{ print $1 }'
 }
+# Keeps the lines of the first list that are not in the second.
+without() {
+    printf '%s\n' "$1" | grep -vxF -e "$2"
+}
 
+# The names of units have no spaces, and their backslashes stay, so they are passed as words.
+# shellcheck disable=SC2046,SC2086
 case "${1:-}" in
     start)
         # For programs with an icon in the menu bar. Without the bar's place for those they start all the same.
         gdbus wait --session --timeout=10 org.kde.StatusNotifierWatcher
         # The units are made anew: systemd's part of the login can last from one session to the next.
         systemctl --user daemon-reload
-        running > "$before"
-        # A program that hangs or fails holds nothing up.
-        exec systemctl --user start --no-block mgem-login-programs.target ;;
+        before=$(running)
+        # By their names: systemd does not go through them again where another desktop has brought them in.
+        all=$(systemctl --user list-dependencies --plain xdg-desktop-autostart.target |
+            awk '$1 ~ /^app-.*@autostart\.service$/ { print $1 }')
+        new=$(without "$all" "$before")
+        [ -n "$new" ] || exit 0
+        # Said first, for a session that ends while they start.
+        printf '%s\n' $new > "$ours"
+        # One that fails holds nothing up.
+        systemctl --user start $new
+        # Only those that run: what was passed over may later be started by another desktop.
+        printf '%s\n' $new | grep -xF -e "$(running)" > "$ours"
+        exit 0 ;;
     stop)
-        [ -e "$before" ] || exit 0
-        # The names have no spaces, and their backslashes stay.
-        ours=$(running | grep -vxF -f "$before")
-        # shellcheck disable=SC2086
-        [ -z "$ours" ] || systemctl --user stop $ours
-        rm -f "$before" ;;
+        [ -s "$ours" ] || exit 0
+        # One that does not answer is killed soon, so that the next login is not held up by it.
+        # The job to stop it goes on after timeout. No second one is asked for: it would cancel what
+        # another desktop may be starting by then.
+        timeout 2 systemctl --user stop $(cat "$ours") || systemctl --user kill --signal=KILL $(cat "$ours")
+        rm -f "$ours" ;;
     *) echo "usage: mgem-login-programs start|stop" >&2; exit 2 ;;
 esac

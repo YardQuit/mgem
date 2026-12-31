@@ -103,6 +103,15 @@ sed -i s/Type=Application/Type=Link/ /etc/xdg/autostart/link-type.desktop
 entry /etc/xdg/autostart crashes Exec=/usr/bin/false
 entry /etc/xdg/autostart no-program Exec=no-such-program
 entry /usr/share/applications added "Exec=/usr/local/bin/stays added %U"
+# Programs that are found by their names: one where the person has told systemd to look, one that
+# only the login finds.
+mkdir -p /home/dev/env-bin /home/dev/login-bin /home/dev/.config/environment.d
+printf 'PATH=/home/dev/env-bin:/usr/local/bin:/usr/bin\n' > /home/dev/.config/environment.d/path.conf
+ln -s /usr/local/bin/stays /home/dev/env-bin/told
+ln -s /usr/local/bin/stays /home/dev/login-bin/unseen
+entry /etc/xdg/autostart told "Exec=told told"
+entry /etc/xdg/autostart unseen "Exec=unseen unseen"
+chown -R dev:dev /home/dev/env-bin /home/dev/login-bin /home/dev/.config
 
 # The person's systemd then lasts from one session to the next, as it can.
 systemctl start systemd-logind "user@$id"
@@ -136,38 +145,47 @@ become() { # names, tries
 started() { LC_ALL=C sort /tmp/started | paste -sd , -; }
 listed() {
     autostart list | python3 -c 'import json, sys
-print(",".join(sorted(one["name"].removesuffix(".desktop") for one in json.load(sys.stdin) if one["on"])))'
+print(",".join(sorted(one["name"].removesuffix(".desktop") for one in json.load(sys.stdin)
+    if one["on"] and not one["lost"])))'
 }
 
-stays="added,for-hyprland,hangs,not-kde,phase,plain,with space"
+stays="added,for-hyprland,hangs,not-kde,phase,plain,told,with space"
 start
 check "the session does not wait for them" "$(user is-active mgem-session.target) $(wc -l < /tmp/started)" "active 0"
 check "what is for this desktop runs" "$(become "$stays")" "$stays"
 check "and was started when the menu bar took icons" "$(started)" \
-    "added with-bar,for-hyprland with-bar,hangs with-bar,not-kde with-bar,phase with-bar,plain with-bar,with space with-bar"
+    "added with-bar,for-hyprland with-bar,hangs with-bar,not-kde with-bar,phase with-bar,plain with-bar,told with-bar,with space with-bar"
 # The one that fails is on too, and has ended.
 check "mgem-autostart lists just what systemd starts" "$(listed)" \
-    "added,crashes,for-hyprland,hangs,not-kde,phase,plain,with space"
+    "added,crashes,for-hyprland,hangs,not-kde,phase,plain,told,with space"
+check "and says of one that only the login finds that it does not start" \
+    "$(as_dev env PATH=/home/dev/login-bin:/usr/bin "$HELPER" list | python3 -c 'import json, sys
+print(",".join(sorted(one["name"] for one in json.load(sys.stdin) if one["lost"])))')" \
+    "no-program.desktop,unseen.desktop"
 check "the one that failed holds nothing up" \
     "$(user show -P Result 'app-crashes@autostart.service') $(user is-active mgem-login-programs.service)" "exit-code active"
 stop
-# The one that does not answer is killed after some seconds.
+# The one that does not answer is killed soon, so a login right after does not wait long for it.
+since=$(date +%s%N)
+start
+check "the next login is not held up by it" "$(( ($(date +%s%N) - since) / 1000000 < 4000 ))" 1
+become "$stays" > /dev/null
+stop
 left() { for _ in $(seq 80); do pgrep -f 'usr/local/bin/[s]tays' > /dev/null || break; sleep 0.1; done; pgrep -fc 'usr/local/bin/[s]tays'; }
 check "all of them end with the session, also the one that does not answer" "$(become "") $(left)" " 0"
-check "and systemd's target with them" "$(user is-active xdg-desktop-autostart.target)" inactive
 
 # One that a program adds by itself, between two logins.
 entry /home/dev/.config/autostart by-itself "Exec=/usr/local/bin/stays by-itself"
 autostart off plain.desktop || echo "FAIL off"
 autostart on switched-off.desktop || echo "FAIL on"
-stays="added,by-itself,for-hyprland,hangs,not-kde,phase,switched-off,with space"
+stays="added,by-itself,for-hyprland,hangs,not-kde,phase,switched-off,told,with space"
 : > /tmp/started
 start
 check "the next login starts them anew, with what was changed" "$(become "$stays")" "$stays"
 stop
 autostart on plain.desktop || echo "FAIL on"
 
-stays="added,by-itself,for-hyprland,hangs,not-kde,phase,plain,switched-off,with space"
+stays="added,by-itself,for-hyprland,hangs,not-kde,phase,plain,switched-off,told,with space"
 start
 become "$stays" > /dev/null
 first="$(user show -P MainPID 'app-plain@autostart.service')"
@@ -183,18 +201,32 @@ become "" > /dev/null
 # Another desktop of the same person, with a screen and a program of its own that runs.
 printf '%s\n' '[Unit]' PartOf=graphical-session.target '[Service]' 'ExecStart=/usr/bin/sleep infinity' \
     > '/etc/systemd/user/app-theirs@autostart.service'
-# Its part of systemd holds graphical-session.target, as that of KDE or GNOME does.
-printf '%s\n' '[Unit]' BindsTo=graphical-session.target Wants=app-theirs@autostart.service > /etc/systemd/user/other.target
+# Its part of systemd holds graphical-session.target and has been through the autostart folders, as
+# that of KDE or GNOME does.
+printf '%s\n' '[Unit]' BindsTo=graphical-session.target \
+    'Wants=app-theirs@autostart.service xdg-desktop-autostart.target' Before=xdg-desktop-autostart.target \
+    > /etc/systemd/user/other.target
 login other /usr/bin/sleep infinity
 user daemon-reload
+user set-environment XDG_CURRENT_DESKTOP=KDE
 user start other.target
+# Those of them that are for KDE, and what it has of its own.
+theirs="added,by-itself,for-kde,hangs,not-here,phase,plain,switched-off,theirs,told,with space"
+become "$theirs" > /dev/null
+# One of its own has ended before ours begin.
+user stop 'app-for\x2dkde@autostart.service'
 start
-both="added,by-itself,for-hyprland,hangs,not-kde,phase,plain,switched-off,theirs,with space"
+check "it has brought in systemd's target" "$(user is-active xdg-desktop-autostart.target)" active
+both="added,by-itself,for-hyprland,hangs,not-here,not-kde,phase,plain,switched-off,theirs,told,with space"
 check "beside another desktop ours start too" "$(become "$both")" "$both"
+# It starts one of its own from the autostart folders while ours runs.
+user set-environment XDG_CURRENT_DESKTOP=KDE
+user start 'app-for\x2dkde@autostart.service'
 stop
-check "and end alone, while its own go on" "$(become theirs) $(user is-active graphical-session.target)" "theirs active"
+check "and end alone, while its own go on" \
+    "$(become "$theirs") $(user is-active graphical-session.target)" "$theirs active"
 systemctl stop other
-user stop other.target 'app-theirs@autostart.service'
+user stop graphical-session.target other.target xdg-desktop-autostart.target
 
 touch /tmp/no-bar
 : > /tmp/started

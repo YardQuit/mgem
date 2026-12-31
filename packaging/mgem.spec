@@ -165,4 +165,3 @@ printf '%%s\n' '# Written by packaging/mgem.spec.' 'version=%{release_version}' 
 %{_datadir}/xdg-terminal-exec/mgem-xdg-terminals.list
 %{_prefix}/lib/systemd/user/mgem-session.target
 %{_prefix}/lib/systemd/user/mgem-login-programs.service
-%{_prefix}/lib/systemd/user/mgem-login-programs.target
