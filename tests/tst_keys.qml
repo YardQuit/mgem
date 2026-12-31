@@ -63,15 +63,15 @@ TestCase {
 
     function test_detail() {
         const said = more => KeyRules.detail(key("a", more), now, date);
-        compare(said({}), "Yours");
-        compare(said({ ends: now + 3 * day }), "Ends in 3 days");
-        compare(said({ secret: "none" }), "Trusted");
-        compare(said({ own: false }), "Not said to be yours", "a secret part does not say it");
-        compare(said({ own: false, secret: "part", trusted: false }), "Not said to be yours");
-        compare(said({ secret: "none", trusted: false }), "Public part, not verified");
-        compare(said({ secret: "none", ends: now - 1 }), "Ended day 20833");
-        compare(said({ state: "revoked", ends: now - 1 }), "Taken back");
-        compare(said({ state: "unusable" }), "Cannot be used");
+        compare(said({}), "GPG, yours");
+        compare(said({ ends: now + 3 * day }), "GPG, ends in 3 days");
+        compare(said({ secret: "none" }), "GPG, trusted");
+        compare(said({ own: false }), "GPG, not said to be yours", "a secret part does not say it");
+        compare(said({ own: false, secret: "part", trusted: false }), "GPG, not said to be yours");
+        compare(said({ secret: "none", trusted: false }), "GPG, not verified");
+        compare(said({ secret: "none", ends: now - 1 }), "GPG, ended day 20833");
+        compare(said({ state: "revoked", ends: now - 1 }), "GPG, taken back");
+        compare(said({ state: "unusable" }), "GPG, cannot be used");
     }
 
     function test_hostile_names() {
@@ -283,7 +283,8 @@ TestCase {
     function test_ssh_in_the_list() {
         const as = more => KeyRules.detail(ssh("a", more), now, date);
         compare([as({}), as({ weak: true }), as({ secret: "none", own: false }), as({ certificate: true }),
-            as({ state: "unusable" })], ["SSH", "SSH, weak", "SSH, public part", "SSH, certificate", "Cannot be used"]);
+            as({ state: "unusable" })], ["SSH, yours", "SSH, weak", "SSH, public part", "SSH, certificate",
+            "SSH, cannot be used"]);
         compare(KeyRules.due([ssh("a", { ends: null })], now, []), [], "the reminder leaves them out");
         compare(KeyRules.wholeName(ssh("a", { name: "Anna" })), "Anna (id_a)");
         compare(KeyRules.wholeName(ssh("a", { name: "id_a" })), "id_a");

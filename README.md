@@ -1145,7 +1145,8 @@ are made at once, after an administrator's password.
 
 `mgem-keys`, also in the Desk menu and in the Control Panel under Security, shows the GPG keys you have,
 your own, by which you sign and others write to you in secret, and those of others that you have taken in. It also
-shows the SSH keys in `~/.ssh` and the folders below it, by which you log in to other computers. `mgem-ssh` is for who may log in to this one.
+shows the SSH keys in `~/.ssh` and the folders below it, by which you log in to other computers. Each line in the list
+says which kind it is, such as "GPG, yours" or "SSH, public part". `mgem-ssh` is for who may log in to this one.
 Your own that end within 30 days, or have ended, come first. Choose a key to see what it is for, when it
 ends and whether its secret part is here, and press "What to do..." for the rest. Each choice says what it
 does, and what to do afterwards.
@@ -1162,13 +1163,13 @@ For GPG keys:
   secret key, one that cannot be read, or one in `~/.ssh`, in GnuPG's folder or below them: choose another name.
 - "Take in GPG keys from a file..." shows what is in the file before anything is taken in. It asks first when that
   changes a key you have, such as its end, or brings a secret part.
-- A key that was made on this computer counts as yours. One from a backup or another computer is listed as "Not
+- A key that was made on this computer counts as yours. One from a backup or another computer is listed as "GPG, not
   said to be yours" until you choose "This key is mine". Before that it is not renewed or saved, and deleting it
   leaves its secret part where it is. The question says when that part is also used by another key or by SSH:
   then the key is most likely somebody else's. In gpg's words, a key of yours has ultimate trust.
 - Trust is for others' keys. Compare the fingerprint with its owner, by telephone or face to face. It holds
   for the names that the key has then, on this computer only. A key with more than 20 names cannot be trusted here.
-  Until then the key is listed as "Public part, not verified". If it is your own, only its public part is
+  Until then the key is listed as "GPG, not verified". If it is your own, only its public part is
   here: take in a backup that has the secret part, then "This key is mine".
 - Deleting asks for the name of the key or the last eight digits of its fingerprint, and offers a backup first.
   A secret part that another key, SSH or a mail certificate also uses stays, and the question names what does. A key

@@ -84,17 +84,23 @@ function ending(key, now, date) {
         : qsTr("Ends in %1 days").arg(left);
 }
 
-/** Returns what stands beside a key in the list. */
+/** Returns what stands beside a key in the list: its kind, and how it is with it. */
 function detail(key, now, date) {
+    const word = standing(key, now, date);
+    return fill(qsTr("%1, %2"), key.kind.toUpperCase(), word.charAt(0).toLowerCase() + word.slice(1));
+}
+
+/** Returns how it is with a key, without its kind. */
+function standing(key, now, date) {
     if (key.state !== "good")
         return key.state === "revoked" ? qsTr("Taken back") : qsTr("Cannot be used");
     if (key.kind === "ssh")
-        return key.weak ? qsTr("SSH, weak") : key.certificate ? qsTr("SSH, certificate")
-            : !key.own ? qsTr("SSH, public part") : qsTr("SSH");
+        return key.weak ? qsTr("Weak") : key.certificate ? qsTr("Certificate")
+            : !key.own ? qsTr("Public part") : qsTr("Yours");
     if (isPressing(key, now) || daysLeft(key, now) < 0)
         return ending(key, now, date);
     return key.own ? qsTr("Yours") : isUnsaid(key) ? qsTr("Not said to be yours")
-        : key.trusted ? qsTr("Trusted") : qsTr("Public part, not verified");
+        : key.trusted ? qsTr("Trusted") : qsTr("Not verified");
 }
 
 const uses = { sign: qsTr("signing"), encrypt: qsTr("encrypting"), login: qsTr("logging in"),
