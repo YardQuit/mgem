@@ -323,14 +323,27 @@ hl.on("window.open", function()
         { timeout = 100, type = "oneshot" })
 end)
 
+-- Whether another window that floats lies over a laid out one at a place of the screen.
+local function covered(window, place)
+    if window.floating then return false end
+    for _, other in ipairs(hl.get_workspace_windows(window.workspace.name)) do
+        local x, y = place.x - other.at.x, place.y - other.at.y
+        if other.floating and other.mapped and x >= 0 and y >= 0 and x < other.size.x and y < other.size.y then
+            return true
+        end
+    end
+    return false
+end
+
 -- A window that opens under the pointer is told of it when the pointer moves, and a click before that
--- goes to what was there. So the pointer is put where it is.
+-- goes to what was there. So the pointer is put where it is. With a window that floats between them, that
+-- one would get the keyboard back.
 hl.on("window.open", function(window)
     hl.timer(function()
         local place = hl.get_cursor_pos()
         if not window.mapped or not place then return end
         local x, y = place.x - window.at.x, place.y - window.at.y
-        if x >= 0 and y >= 0 and x < window.size.x and y < window.size.y then
+        if x >= 0 and y >= 0 and x < window.size.x and y < window.size.y and not covered(window, place) then
             hl.dispatch(hl.dsp.cursor.move({ x = place.x, y = place.y }))
         end
     end, { timeout = 100, type = "oneshot" })

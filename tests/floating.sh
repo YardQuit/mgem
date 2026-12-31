@@ -63,6 +63,9 @@ strip() {
     act 'window.resize({ x = 500, y = 300 })'; act 'window.move({ x = 300, y = 200 })'
     super g; super g
     check "it floats where it did the last time" "$(place c)" "300 200 500 300"
+    point 700 300; open under
+    check "one that opens below it, with the pointer there, is in use" "$(used)" under
+    act 'window.close()'; to c
 
     look '{"stripLayouts": [{"name": "Code", "widths": [60, 40]}], "stripUses": [{"name": "2", "layout": "Code"}]}'
     super g; to e; open f
