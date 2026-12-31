@@ -11,7 +11,8 @@ for tool in cairo cmp drag file flock grim gio hyprctl jq kitty mgem-lock mgem-p
     python3 quickshell type wl-copy wl-paste; do
     case "$tool" in
     cairo) python3 -I -c 'import cairo' ;;
-    *) type -P "$tool" > /dev/null ;;
+    # Not by "type", which is the function here that types.
+    *) command -v "$tool" > /dev/null ;;
     esac || { echo "FAIL $tool is not here"; exit 1; }
 done
 
