@@ -5,6 +5,7 @@ package whole
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -35,6 +36,28 @@ func TestWrite(t *testing.T) {
 		t.Error("a folder was replaced")
 	}
 	if entries, _ := os.ReadDir(folder); len(entries) != 3 {
+		t.Errorf("left behind: %v", entries)
+	}
+}
+
+func TestLink(t *testing.T) {
+	folder := t.TempDir()
+	path := filepath.Join(folder, "file")
+	os.WriteFile(path, []byte("kept"), 0o600)
+	// Longer than a link can be.
+	if Link(strings.Repeat("a", 5000), path) == nil {
+		t.Error("no error")
+	}
+	if data, _ := os.ReadFile(path); string(data) != "kept" {
+		t.Errorf("the file is gone: %q", data)
+	}
+	if err := Link("/nowhere", path); err != nil {
+		t.Fatal(err)
+	}
+	if led, _ := os.Readlink(path); led != "/nowhere" {
+		t.Errorf("%q", led)
+	}
+	if entries, _ := os.ReadDir(folder); len(entries) != 1 {
 		t.Errorf("left behind: %v", entries)
 	}
 }

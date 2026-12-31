@@ -7,7 +7,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"syscall"
@@ -16,7 +15,11 @@ import (
 // largest is the most that is read of a .desktop file.
 const largest = 256 << 10
 
-const group = "[Desktop Entry]"
+const (
+	group = "[Desktop Entry]"
+	// mark is the sign of the byte order.
+	mark = "\ufeff"
+)
 
 // entry is what counts of a .desktop file.
 type entry struct {
@@ -54,7 +57,8 @@ func read(path string) (entry, error) {
 func parse(text string) entry {
 	e := entry{text: text, keys: map[string]string{}}
 	inGroup := false
-	for line := range strings.Lines(text) {
+	// An editor can put a sign of the byte order first, which systemd reads past.
+	for line := range strings.Lines(strings.TrimPrefix(text, mark)) {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "[") {
 			inGroup = line == group
@@ -90,66 +94,10 @@ func (e entry) says(key string) (yes, broken bool) {
 	return false, found
 }
 
-// hidden reports whether the file says that nothing is to be started. So does one with a yes or
-// no that cannot be told, which systemd leaves out.
-func (e entry) hidden() bool {
-	hidden, broken := e.says("Hidden")
-	_, unclear := e.says("X-systemd-skip")
-	return hidden || broken || unclear
-}
-
-// starts reports whether systemd would start this on a desktop of these names, if the file were
-// not hidden.
-func (e entry) starts(desktops []string) bool {
-	if skip, _ := e.says("X-systemd-skip"); skip || e.keys["Type"] != "Application" {
-		return false
-	}
-	if tried := e.value("TryExec"); tried != "" && !runs(tried) {
-		return false
-	}
-	return runs(program(e.value("Exec"))) && shownIn(desktops, names(e.value("OnlyShowIn")), names(e.value("NotShowIn")))
-}
-
-// runs reports whether there is a program of this name or at this path.
-func runs(name string) bool {
-	if name == "" {
-		return false
-	}
-	_, err := exec.LookPath(name)
-	// One that is found beside the folder that is in use is there too.
-	return err == nil || errors.Is(err, exec.ErrDot)
-}
-
-// program returns the first word of an Exec line.
-func program(line string) string {
-	line = strings.TrimSpace(line)
-	if rest, quoted := strings.CutPrefix(line, `"`); quoted {
-		word, _, closed := strings.Cut(rest, `"`)
-		if !closed {
-			return ""
-		}
-		return word
-	}
-	word, _, _ := strings.Cut(line, " ")
-	return word
-}
-
-func names(list string) []string {
-	return slices.DeleteFunc(strings.Split(list, ";"), func(name string) bool { return name == "" })
-}
-
-// shownIn is the rule of OnlyShowIn and NotShowIn: the first of the desktop's names that is in
-// either list decides.
-func shownIn(desktops, only, not []string) bool {
-	for _, desktop := range desktops {
-		if slices.Contains(only, desktop) {
-			return true
-		}
-		if slices.Contains(not, desktop) {
-			return false
-		}
-	}
-	return len(only) == 0
+// saysOff reports whether the file itself says that nothing is to be started.
+func (e entry) saysOff() bool {
+	off, broken := e.says("Hidden")
+	return off || broken
 }
 
 // lines calls change for each line of the file, with the key of a line in the group Desktop
@@ -158,7 +106,7 @@ func (e entry) lines(change func(line, key string) string) string {
 	var out strings.Builder
 	inGroup := false
 	for line := range strings.Lines(e.text) {
-		trimmed, key := strings.TrimSpace(line), ""
+		trimmed, key := strings.TrimSpace(strings.TrimPrefix(line, mark)), ""
 		if strings.HasPrefix(trimmed, "[") {
 			inGroup = trimmed == group
 		} else if name, _, found := strings.Cut(trimmed, "="); found && inGroup && !strings.HasPrefix(trimmed, "#") {
@@ -191,7 +139,7 @@ func (e entry) switchedOff() (string, error) {
 		case key == "Hidden":
 			put = true
 			return off
-		case !there && !put && strings.TrimSpace(line) == group:
+		case !there && !put && strings.TrimSpace(strings.TrimPrefix(line, mark)) == group:
 			put = true
 			return strings.TrimSuffix(line, "\n") + "\n" + off
 		}
@@ -206,7 +154,7 @@ func (e entry) switchedOff() (string, error) {
 // onlyOff reports whether the file says nothing but that a program is not to start, as the one
 // that is written over a file of the computer.
 func (e entry) onlyOff() bool {
-	for line := range strings.Lines(e.text) {
+	for line := range strings.Lines(strings.TrimPrefix(e.text, mark)) {
 		line = strings.TrimSpace(line)
 		key, _, _ := strings.Cut(line, "=")
 		key, _, _ = strings.Cut(strings.TrimSpace(key), "[")

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 )
@@ -21,7 +22,12 @@ func made(t *testing.T) (folders, string) {
 	f := folders{
 		autostart:    []string{filepath.Join(root, "own"), filepath.Join(root, "system")},
 		applications: []string{filepath.Join(root, "apps-own"), filepath.Join(root, "apps")},
-		desktops:     []string{"MGEM", "Hyprland"},
+		desktops:     "MGEM:Hyprland",
+		environment:  []string{"PATH=/usr/bin:/bin", "HOME=" + root},
+		generator:    generator,
+	}
+	if _, err := os.Stat(generator); err != nil {
+		t.Fatal("these tests need systemd's generator: ", err)
 	}
 	return f, root
 }
@@ -54,13 +60,26 @@ func text(t *testing.T, path string) string {
 	return string(data)
 }
 
-// state is what is listed, as "name:on" and "name:off".
-func state(f folders) []string {
+func list(t *testing.T, f folders) []shownProgram {
+	t.Helper()
+	listed, err := f.list()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return listed
+}
+
+// state is what is listed, as "name:on" and "name:off", with ":lost" for one that does not start.
+func state(t *testing.T, f folders) []string {
+	t.Helper()
 	var found []string
-	for _, one := range f.list() {
+	for _, one := range list(t, f) {
 		on := ":off"
 		if one.On {
 			on = ":on"
+		}
+		if one.Lost {
+			on += ":lost"
 		}
 		found = append(found, strings.TrimSuffix(one.Name, ".desktop")+on)
 	}
@@ -70,7 +89,7 @@ func state(f folders) []string {
 
 func want(t *testing.T, f folders, listed ...string) {
 	t.Helper()
-	if got := state(f); !slices.Equal(got, listed) {
+	if got := state(t, f); !slices.Equal(got, listed) {
 		t.Errorf("listed: %q, not %q", got, listed)
 	}
 }
@@ -99,13 +118,13 @@ func TestWhatStarts(t *testing.T) {
 	put(t, filepath.Join(root, "system", "no-exec.desktop"), "[Desktop Entry]", "Type=Application")
 	put(t, filepath.Join(root, "system", "link.desktop"), "[Desktop Entry]", "Type=Link", "Exec=sh")
 	put(t, filepath.Join(root, "system", "elsewhere.desktop"), "[Desktop Action x]", "Type=Application", "Exec=sh")
-	want(t, f, "for-hyprland:on", "not-kde:on", "plain:on", "quoted:on", "try:on")
+	want(t, f, "for-hyprland:on", "no-program:on:lost", "not-kde:on", "plain:on", "quoted:on", "try:on")
 
 	// The person's file decides, also over a name without .desktop.
 	write(t, filepath.Join(root, "own", "plain.desktop"), "Own", "Hidden=true")
 	write(t, filepath.Join(root, "own", "kde.desktop"), "Now here")
 	write(t, filepath.Join(root, "own", "try"), "No suffix", "OnlyShowIn=KDE;")
-	want(t, f, "for-hyprland:on", "kde:on", "not-kde:on", "plain:off", "quoted:on")
+	want(t, f, "for-hyprland:on", "kde:on", "no-program:on:lost", "not-kde:on", "plain:off", "quoted:on")
 }
 
 func TestOffAndOn(t *testing.T) {
@@ -169,8 +188,8 @@ func TestOfTheComputer(t *testing.T) {
 	if got := text(t, own); !strings.Contains(got, "Hidden=true\n") || strings.Contains(got, "Exec=") {
 		t.Errorf("the file of one's own: %q", got)
 	}
-	if list := f.list(); list[0].Title != "Agent" || list[0].Command != "sh -c true" || list[0].Icon != "x" {
-		t.Errorf("told of by the computer's file: %+v", list[0])
+	if listed := list(t, f); listed[0].Title != "Agent" || listed[0].Command != "sh -c true" || listed[0].Icon != "x" {
+		t.Errorf("told of by the computer's file: %+v", listed[0])
 	}
 	if err := f.on("a.desktop"); err != nil {
 		t.Fatal(err)
@@ -207,7 +226,7 @@ func TestCopyOfAnotherDesktop(t *testing.T) {
 	}
 }
 
-func TestLink(t *testing.T) {
+func TestOwnLink(t *testing.T) {
 	f, root := made(t)
 	target := filepath.Join(root, "apps", "a.desktop")
 	before := write(t, target, "Linked")
@@ -294,7 +313,7 @@ func TestHostile(t *testing.T) {
 	os.Symlink("/dev/zero", filepath.Join(own, "zero.desktop"))
 	os.Symlink("loop.desktop", filepath.Join(own, "loop.desktop"))
 	want(t, f, "a:on")
-	one := f.list()[0]
+	one := list(t, f)[0]
 	if strings.ContainsAny(one.Title, "\n\u202e\x1b") || len([]rune(one.Title)) > longestName {
 		t.Errorf("the name: %q", one.Title)
 	}
@@ -360,8 +379,11 @@ func TestAddWhereTheComputerHasOne(t *testing.T) {
 func TestCommands(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_DIRS", "relative:/nowhere")
-	f := fromEnvironment()
-	if len(f.autostart) != 2 || f.autostart[1] != "/nowhere/autostart" {
+	// What systemd started with decides where it looks, which a container has not.
+	f, _ := made(t)
+	f.autostart = listFolders([]string{"HOME=/h", "XDG_CONFIG_DIRS=relative:/nowhere"},
+		"XDG_CONFIG_HOME", ".config", "XDG_CONFIG_DIRS", "/etc/xdg", "autostart")
+	if !slices.Equal(f.autostart, []string{"/h/.config/autostart", "/nowhere/autostart"}) {
 		t.Errorf("folders: %v", f.autostart)
 	}
 	var out bytes.Buffer
@@ -376,5 +398,182 @@ func TestCommands(t *testing.T) {
 		if run(words, f, &out) == nil {
 			t.Errorf("%q was taken", words)
 		}
+	}
+}
+
+// What systemd reads and a simpler reader would not.
+func TestAsSystemdReads(t *testing.T) {
+	f, root := made(t)
+	entry := func(name string, lines ...string) {
+		put(t, filepath.Join(root, "system", name+".desktop"), lines...)
+	}
+	entry("single", "[Desktop Entry]", "Type=Application", "Exec='sh' -c true")
+	entry("inside", "[Desktop Entry]", "Type=Application", `Exec=s"h" -c true`)
+	entry("marked", "\ufeff[Desktop Entry]", "Type=Application", "Exec=sh")
+	entry("empty-try", "[Desktop Entry]", "Type=Application", "Exec=sh", "TryExec=")
+	want(t, f, "inside:on", "marked:on", "single:on")
+	for _, name := range []string{"inside", "marked", "single"} {
+		if err := f.off(name + ".desktop"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want(t, f, "inside:off", "marked:off", "single:off")
+	if err := f.on("marked.desktop"); err != nil {
+		t.Fatal(err)
+	}
+	want(t, f, "inside:off", "marked:on", "single:off")
+}
+
+func TestOnlyWhatSystemdTakes(t *testing.T) {
+	f, root := made(t)
+	own := filepath.Join(root, "own")
+	for _, name := range []string{"a.desktop~", "b.desktop.bak", "c.desktop.rpmsave", ".d.desktop", ".e.desktop-1.part",
+		"f.desktop"} {
+		write(t, filepath.Join(own, name), name)
+	}
+	listed := state(t, f)
+	for _, name := range listed {
+		if strings.ContainsAny(name, "~") || strings.HasPrefix(name, ".") || strings.Contains(name, ".rpmsave") {
+			t.Errorf("a backup is listed: %q", listed)
+		}
+	}
+}
+
+func TestProgramNotFound(t *testing.T) {
+	f, root := made(t)
+	login := filepath.Join(root, "bin")
+	program := filepath.Join(login, "mine")
+	put(t, program, "#!/bin/sh")
+	os.Chmod(program, 0o755)
+	t.Setenv("PATH", login+":/usr/bin")
+	put(t, filepath.Join(root, "apps", "mine.desktop"), "[Desktop Entry]", "Type=Application", "Name=Mine",
+		"TryExec=mine", "Exec=mine --hidden")
+	put(t, filepath.Join(root, "system", "bare.desktop"), "[Desktop Entry]", "Type=Application", "Exec=mine")
+	put(t, filepath.Join(root, "system", "bare-kde.desktop"), "[Desktop Entry]", "Type=Application", "Exec=mine",
+		"OnlyShowIn=KDE;")
+	// Only the login finds it, not systemd.
+	want(t, f, "bare:on:lost")
+	if err := f.add("mine"); err != nil {
+		t.Fatal(err)
+	}
+	want(t, f, "bare:on:lost", "mine:on")
+	got := text(t, filepath.Join(root, "own", "mine.desktop"))
+	if !strings.Contains(got, "\nTryExec="+program+"\n") || !strings.Contains(got, "\nExec="+program+" --hidden\n") {
+		t.Errorf("%q", got)
+	}
+	if err := f.off("bare.desktop"); err != nil {
+		t.Fatal(err)
+	}
+	want(t, f, "bare:off:lost", "mine:on")
+}
+
+func TestLinkedApplications(t *testing.T) {
+	f, root := made(t)
+	write(t, filepath.Join(root, "dotfiles", "apps", "a.desktop"), "A")
+	write(t, filepath.Join(root, "dotfiles", "vendor", "b.desktop"), "B")
+	if err := os.Symlink(filepath.Join(root, "dotfiles", "apps"), filepath.Join(root, "apps-own")); err != nil {
+		t.Fatal(err)
+	}
+	os.Mkdir(filepath.Join(root, "apps"), 0o700)
+	os.Symlink(filepath.Join(root, "dotfiles", "vendor"), filepath.Join(root, "apps", "vendor"))
+	// In a circle.
+	os.Symlink(".", filepath.Join(root, "apps", "again"))
+	for _, id := range []string{"a", "vendor-b"} {
+		if err := f.add(id); err != nil {
+			t.Error(err)
+		}
+	}
+	want(t, f, "a:on", "vendor-b:on")
+	if f.add("none") == nil {
+		t.Error("none was added")
+	}
+}
+
+func TestLinkComesBack(t *testing.T) {
+	for name, more := range map[string]string{"with a Hidden line": "Hidden=false", "that is off itself": "Hidden=true"} {
+		t.Run(name, func(t *testing.T) {
+			f, root := made(t)
+			target := filepath.Join(root, "apps", "a.desktop")
+			before := write(t, target, "Linked", more)
+			own := filepath.Join(root, "own", "a.desktop")
+			os.MkdirAll(filepath.Dir(own), 0o700)
+			os.Symlink(target, own)
+			if more == "Hidden=false" {
+				if err := f.off("a.desktop"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := f.on("a.desktop"); err != nil {
+				t.Fatal(err)
+			}
+			want(t, f, "a:on")
+			led, _ := os.Readlink(own)
+			if back := more == "Hidden=false"; back != (led == target) {
+				t.Errorf("the link: %q", led)
+			}
+			if text(t, target) != before {
+				t.Error("written through the link")
+			}
+		})
+	}
+}
+
+// Two windows switching at once.
+func TestOffAtOnce(t *testing.T) {
+	for range 20 {
+		f, root := made(t)
+		target := filepath.Join(root, "apps", "a.desktop")
+		write(t, target, "Linked")
+		own := filepath.Join(root, "own", "a.desktop")
+		os.MkdirAll(filepath.Dir(own), 0o700)
+		os.Symlink(target, own)
+		var both sync.WaitGroup
+		for range 2 {
+			both.Go(func() {
+				if err := f.off("a.desktop"); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		both.Wait()
+		if err := f.on("a.desktop"); err != nil {
+			t.Fatal(err)
+		}
+		if led, _ := os.Readlink(own); led != target || t.Failed() {
+			t.Fatalf("the link: %q", led)
+		}
+	}
+}
+
+func TestUnreadableOfOnesOwn(t *testing.T) {
+	f, root := made(t)
+	write(t, filepath.Join(root, "system", "a.desktop"), "Agent")
+	path := filepath.Join(root, "own", "a.desktop")
+	write(t, path, "Own")
+	if err := os.Chmod(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	// It holds its name, so that the computer's is not shown as what starts.
+	want(t, f)
+}
+
+func TestNameThatIsNotText(t *testing.T) {
+	f, root := made(t)
+	write(t, filepath.Join(root, "system", "a\xff%2F.desktop"), "Odd")
+	listed := list(t, f)
+	if len(listed) != 1 {
+		t.Fatal(listed)
+	}
+	data, _ := json.Marshal(listed)
+	var back []shownProgram
+	json.Unmarshal(data, &back)
+	if err := f.off(back[0].Name); err != nil {
+		t.Fatal(err)
+	}
+	if listed = list(t, f); listed[0].On {
+		t.Error("still on")
+	}
+	if err := f.on(back[0].Name); err != nil {
+		t.Fatal(err)
 	}
 }

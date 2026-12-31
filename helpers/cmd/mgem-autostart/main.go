@@ -7,8 +7,8 @@
 //	mgem-autostart on NAME    it starts again
 //	mgem-autostart add ID     an installed program, by the id of its .desktop file, is to start
 //
-// The files are those of the XDG autostart specification. Which of them start is judged as
-// systemd does, which starts them. Only the person's own folder is written to.
+// The files are those of the XDG autostart specification. Which of them start is asked of
+// systemd's generator, which makes units of them. Only the person's own folder is written to.
 package main
 
 import (
@@ -31,7 +31,11 @@ func main() {
 func run(arguments []string, f folders, out io.Writer) error {
 	switch {
 	case len(arguments) == 1 && arguments[0] == "list":
-		return json.NewEncoder(out).Encode(f.list())
+		list, err := f.list()
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(list)
 	case len(arguments) == 2 && arguments[0] == "off":
 		return f.off(arguments[1])
 	case len(arguments) == 2 && arguments[0] == "on":

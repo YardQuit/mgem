@@ -7,10 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
+	"unicode/utf8"
 
 	"mgem/helpers/internal/shown"
 	"mgem/helpers/internal/whole"
@@ -25,92 +29,111 @@ const (
 // linked begins the line in which a file that took the place of a link says where that led.
 const linked = "# mgem-link: "
 
-// folders are where the files are looked for.
+// deepest is how far down installed programs are looked for, since links can lead in a circle.
+const deepest = 5
+
+// folders are where the files are looked for, and what judges them.
 type folders struct {
 	// autostart has the folders with what starts, the person's own first.
 	autostart []string
 	// applications has the folders with what is installed.
 	applications []string
-	// desktops has the names of the desktop in use.
-	desktops []string
+	// desktops has the names of the desktop in use, with colons between them.
+	desktops string
+	// environment and generator are what systemd judges the files with.
+	environment []string
+	generator   string
+}
+
+// listFolders returns the folders of the XDG specification in this environment, each with sub
+// added. A relative one does not count.
+func listFolders(env []string, own, ownUsual, all, allUsual, sub string) []string {
+	first := variable(env, own)
+	if !filepath.IsAbs(first) {
+		first = filepath.Join(variable(env, "HOME"), ownUsual)
+	}
+	found := []string{filepath.Join(first, sub)}
+	for _, folder := range filepath.SplitList(cmp.Or(variable(env, all), allUsual)) {
+		if filepath.IsAbs(folder) {
+			found = append(found, filepath.Join(folder, sub))
+		}
+	}
+	return found
 }
 
 func fromEnvironment() folders {
-	home, _ := os.UserHomeDir()
-	// The folders of a list, each with sub added. A relative one does not count.
-	list := func(own, ownUsual, all, allUsual, sub string) []string {
-		first := os.Getenv(own)
-		if !filepath.IsAbs(first) {
-			first = filepath.Join(home, ownUsual)
-		}
-		found := []string{filepath.Join(first, sub)}
-		for _, folder := range filepath.SplitList(cmp.Or(os.Getenv(all), allUsual)) {
-			if filepath.IsAbs(folder) {
-				found = append(found, filepath.Join(folder, sub))
-			}
-		}
-		return found
-	}
+	// What starts is where systemd looks; what is installed is where the programs of the login look.
+	systemd := systemdEnvironment()
 	return folders{
-		autostart:    list("XDG_CONFIG_HOME", ".config", "XDG_CONFIG_DIRS", "/etc/xdg", "autostart"),
-		applications: list("XDG_DATA_HOME", ".local/share", "XDG_DATA_DIRS", "/usr/local/share:/usr/share", "applications"),
-		desktops:     strings.Split(os.Getenv("XDG_CURRENT_DESKTOP"), ":"),
+		autostart:    listFolders(systemd, "XDG_CONFIG_HOME", ".config", "XDG_CONFIG_DIRS", "/etc/xdg", "autostart"),
+		applications: listFolders(os.Environ(), "XDG_DATA_HOME", ".local/share", "XDG_DATA_DIRS", "/usr/local/share:/usr/share", "applications"),
+		desktops:     os.Getenv("XDG_CURRENT_DESKTOP"),
+		environment:  systemd,
+		generator:    generator,
 	}
 }
 
-// found is one program of the autostart folders: the file that counts, and the one of the
-// computer that it stands before, if there is one.
+// found is one program of the autostart folders.
 type found struct {
-	name  string
-	own   bool
-	file  entry
-	below *entry
+	verdict
+	// file is what it is told of by.
+	file entry
+	on   bool
 }
 
-// all returns what is in the folders by the name without .desktop, which is how systemd tells
-// one from another: the first folder that has a name decides.
-func (f folders) all() map[string]*found {
+// all returns what starts and what would if the person had not switched it off, by stem.
+func (f folders) all() (map[string]*found, error) {
+	now, err := f.judge(nil)
+	if err != nil {
+		return nil, err
+	}
 	all := map[string]*found{}
-	for place, folder := range f.autostart {
-		entries, _ := os.ReadDir(folder)
-		for _, one := range entries {
-			name := one.Name()
-			stem := strings.TrimSuffix(name, ".desktop")
-			// What a write of ours has left, or is busy with.
-			if strings.HasPrefix(name, ".") && strings.HasSuffix(name, ".part") {
+	add := func(judged map[string]verdict, on bool) {
+		for stem, one := range judged {
+			if all[stem] != nil {
 				continue
 			}
-			already := all[stem]
-			if already != nil && (place == 0 || already.below != nil || !already.own) {
-				continue
-			}
-			file, err := read(filepath.Join(folder, name))
-			if err != nil {
-				continue
-			}
-			if already != nil {
-				already.below = &file
-			} else {
-				all[stem] = &found{name: name, own: place == 0, file: file}
+			// The person's own file, unless it was left out of what was judged.
+			file, err := read(filepath.Join(f.autostart[one.place], one.name))
+			if err == nil {
+				all[stem] = &found{verdict: one, file: file, on: on}
 			}
 		}
 	}
-	return all
-}
-
-// told returns what a program is told of by: its own file, or the computer's where its own
-// only switches it off.
-func (one *found) told() entry {
-	if one.below != nil && one.file.hidden() && one.file.keys["Exec"] == "" {
-		return *one.below
+	add(now, true)
+	// What the person's own files switch off is judged again without that.
+	lifted := map[string]*string{}
+	entries, _ := os.ReadDir(f.autostart[0])
+	for _, one := range entries {
+		file, err := read(filepath.Join(f.autostart[0], one.Name()))
+		if _, off := file.keys["Hidden"]; err != nil || !off {
+			continue
+		}
+		if file.onlyOff() && f.below(one.Name()) != "" {
+			lifted[one.Name()] = nil
+		} else {
+			text := file.without("Hidden")
+			lifted[one.Name()] = &text
+		}
 	}
-	return one.file
+	if len(lifted) > 0 {
+		would, err := f.judge(lifted)
+		if err != nil {
+			return nil, err
+		}
+		add(would, false)
+	}
+	return all, nil
 }
 
-// listed reports whether a program starts, or would if the person had not switched it off.
-func (f folders) listed(one *found) bool {
-	// What the computer keeps off is none of the person's to switch on.
-	return one != nil && (one.own || !one.file.hidden()) && one.told().starts(f.desktops)
+// below returns the path of the computer's file of this name, or nothing.
+func (f folders) below(name string) string {
+	for _, folder := range f.autostart[1:] {
+		if path := filepath.Join(folder, name); exists(path) {
+			return path
+		}
+	}
+	return ""
 }
 
 // shownProgram is what the Control Panel shows of one.
@@ -120,43 +143,75 @@ type shownProgram struct {
 	Command string `json:"command"`
 	Icon    string `json:"icon"`
 	On      bool   `json:"on"`
+	Lost    bool   `json:"lost"`
 }
 
-func (f folders) list() []shownProgram {
+// handedOver returns a file name as it is listed and taken back. JSON holds only UTF-8, so
+// another name is escaped, after a sign that no name has.
+func handedOver(name string) string {
+	if utf8.ValidString(name) {
+		return name
+	}
+	return "/" + url.PathEscape(name)
+}
+
+func (f folders) list() ([]shownProgram, error) {
+	all, err := f.all()
+	if err != nil {
+		return nil, err
+	}
 	list := []shownProgram{}
-	for stem, one := range f.all() {
-		if !f.listed(one) {
-			continue
-		}
-		told := one.told()
+	for stem, one := range all {
 		list = append(list, shownProgram{
-			Name:    one.name,
-			Title:   cmp.Or(shown.Text(told.value("Name"), longestName, 1), shown.Text(stem, longestName, 1)),
-			Command: shown.Text(told.value("Exec"), longestCommand, 1),
-			Icon:    shown.Text(told.value("Icon"), longestCommand, 1),
-			On:      !one.file.hidden(),
+			Name:    handedOver(one.name),
+			Title:   cmp.Or(shown.Text(one.file.value("Name"), longestName, 1), shown.Text(stem, longestName, 1)),
+			Command: shown.Text(one.file.value("Exec"), longestCommand, 1),
+			Icon:    shown.Text(one.file.value("Icon"), longestCommand, 1),
+			On:      one.on,
+			Lost:    one.lost,
 		})
 	}
 	slices.SortFunc(list, func(a, b shownProgram) int {
 		return cmp.Or(strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)), strings.Compare(a.Name, b.Name))
 	})
-	return list
+	return list, nil
 }
 
-// named returns the program of this file name, which must be listed.
-func (f folders) named(name string) (*found, error) {
-	one := f.all()[strings.TrimSuffix(name, ".desktop")]
-	if !f.listed(one) || one.name != name {
-		return nil, fmt.Errorf("%s is not among what starts at login.", shown.Text(name, longestName, 1))
+// named returns the program of this file name, as listed. It must be listed.
+func (f folders) named(given string) (*found, error) {
+	name := given
+	if escaped, is := strings.CutPrefix(given, "/"); is {
+		name, _ = url.PathUnescape(escaped)
 	}
-	return one, nil
+	all, err := f.all()
+	if err != nil {
+		return nil, err
+	}
+	if one := all[stem(name)]; one != nil && one.name == name {
+		return one, nil
+	}
+	return nil, fmt.Errorf("%s is not among what starts at login.", shown.Text(given, longestName, 1))
+}
+
+// lock keeps others from switching until what it returns is called: a switch reads a file and
+// then writes it.
+func (f folders) lock() (func(), error) {
+	if err := os.MkdirAll(f.autostart[0], 0o700); err != nil {
+		return nil, err
+	}
+	folder, err := os.Open(f.autostart[0])
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(folder.Fd()), syscall.LOCK_EX); err != nil {
+		folder.Close()
+		return nil, err
+	}
+	return func() { folder.Close() }, nil
 }
 
 // write puts a file in the person's own folder.
 func (f folders) write(name, text string) error {
-	if err := os.MkdirAll(f.autostart[0], 0o700); err != nil {
-		return err
-	}
 	path := filepath.Join(f.autostart[0], name)
 	mode := fs.FileMode(0o644)
 	if info, err := os.Stat(path); err == nil {
@@ -166,81 +221,129 @@ func (f folders) write(name, text string) error {
 }
 
 // off keeps a program from starting, by Hidden=true in a file of the person's own.
-func (f folders) off(name string) error {
-	one, err := f.named(name)
-	if err != nil || one.file.hidden() {
-		return err
-	}
-	path := filepath.Join(f.autostart[0], one.name)
-	if !one.own {
-		if exists(path) {
-			return fmt.Errorf("%s cannot be read, so it is left as it is.", path)
-		}
-		// Only what says that it is off. The computer's file goes on to be the one that tells the rest.
-		return f.write(one.name, "# Written by MGEM to keep this program from starting at login.\n"+group+
-			"\nType=Application\nName="+one.file.keys["Name"]+"\nHidden=true\n")
-	}
-	text, err := one.file.switchedOff()
+func (f folders) off(given string) error {
+	unlock, err := f.lock()
 	if err != nil {
 		return err
 	}
-	// A link is not written through: what it leads to may be a file of another program.
-	if target, err := os.Readlink(path); err == nil {
-		text = linked + target + "\n" + text
+	defer unlock()
+	one, err := f.named(given)
+	if err != nil || !one.on {
+		return err
+	}
+	path := filepath.Join(f.autostart[0], one.name)
+	there := exists(path)
+	var text string
+	if !there {
+		// Only what says that it is off. The computer's file goes on to be the one that tells the rest.
+		text = "# Written by MGEM to keep this program from starting at login.\n" + group +
+			"\nType=Application\nName=" + one.file.keys["Name"] + "\nHidden=true\n"
+	} else {
+		own, err := read(path)
+		if err != nil {
+			return fmt.Errorf("%s cannot be read, so it is left as it is.", path)
+		}
+		if text, err = own.switchedOff(); err != nil {
+			return err
+		}
+		// A link is not written through: what it leads to may be a file of another program.
+		if target, err := os.Readlink(path); err == nil {
+			text = linked + target + "\n" + text
+		}
+	}
+	// Asked of systemd first, so that no file is left that does not do what was asked.
+	judged, err := f.judge(map[string]*string{one.name: &text})
+	if err != nil {
+		return err
+	}
+	if _, still := judged[stem(one.name)]; still {
+		return fmt.Errorf("%s cannot be switched off here; its file is left as it is.", shown.Text(one.name, longestName, 1))
 	}
 	return f.write(one.name, text)
 }
 
 // on takes back what keeps a program from starting.
-func (f folders) on(name string) error {
-	one, err := f.named(name)
-	if err != nil || !one.file.hidden() {
+func (f folders) on(given string) error {
+	unlock, err := f.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	one, err := f.named(given)
+	if err != nil || one.on {
 		return err
 	}
 	path := filepath.Join(f.autostart[0], one.name)
-	text := parse(one.file.without("Hidden"))
-	if rest, was := strings.CutPrefix(text.text, linked); was {
+	own, err := read(path)
+	if err != nil {
+		return err
+	}
+	text := own.without("Hidden")
+	below := f.below(one.name)
+	if rest, was := strings.CutPrefix(text, linked); was {
 		target, rest, _ := strings.Cut(rest, "\n")
 		at := target
 		if !filepath.IsAbs(at) {
 			at = filepath.Join(f.autostart[0], at)
 		}
-		// The link comes back if the file has nothing that it lacks.
-		if led, err := read(at); err == nil && led.text == rest {
-			if err := os.Remove(path); err != nil {
-				return err
-			}
-			return os.Symlink(target, path)
+		// The link comes back if the file has nothing that it lacks, and is not off itself.
+		if led, err := read(at); err == nil && led.without("Hidden") == rest && !led.saysOff() {
+			return whole.Link(target, path)
 		}
 		return f.write(one.name, rest)
 	}
-	if one.below != nil && (one.file.onlyOff() || text.text == one.below.text) {
-		return os.Remove(path)
+	if below != "" {
+		if computers, err := read(below); own.onlyOff() || err == nil && text == computers.text {
+			return os.Remove(path)
+		}
 	}
-	// systemd also leaves out a file with a yes or no that cannot be told.
-	if text.hidden() {
-		return fmt.Errorf("%s has a mistake in it and is left as it is.", path)
-	}
-	return f.write(one.name, text.text)
+	return f.write(one.name, text)
 }
 
 // installed returns the .desktop file of the installed program with this id.
 func (f folders) installed(id string) (entry, error) {
-	for _, folder := range f.applications {
-		var path string
-		filepath.WalkDir(folder, func(at string, one fs.DirEntry, err error) error {
-			below, _ := filepath.Rel(folder, at)
-			if err == nil && !one.IsDir() && strings.ReplaceAll(below, "/", "-") == id+".desktop" {
-				path = at
-				return filepath.SkipAll
+	// Folders and files can be links, such as into a folder of dotfiles.
+	var find func(folder, before string, depth int) string
+	find = func(folder, before string, depth int) string {
+		entries, _ := os.ReadDir(folder)
+		for _, one := range entries {
+			path := filepath.Join(folder, one.Name())
+			info, err := os.Stat(path)
+			switch {
+			case err != nil:
+			case info.IsDir() && depth < deepest:
+				if found := find(path, before+one.Name()+"-", depth+1); found != "" {
+					return found
+				}
+			case !info.IsDir() && before+one.Name() == id+".desktop":
+				return path
 			}
-			return nil
-		})
-		if path != "" {
+		}
+		return ""
+	}
+	for _, folder := range f.applications {
+		if path := find(folder, "", 0); path != "" {
 			return read(path)
 		}
 	}
 	return entry{}, fmt.Errorf("%s is not installed.", shown.Text(id, longestName, 1))
+}
+
+// whole returns the path to write in place of a program's name that the login finds and systemd
+// does not, or the name.
+func (f folders) whole(name string) string {
+	if name == "" || strings.ContainsAny(name, `/"'\ `) {
+		return name
+	}
+	for _, folder := range filepath.SplitList(variable(f.environment, "PATH")) {
+		if info, err := os.Stat(filepath.Join(folder, name)); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
+			return name
+		}
+	}
+	if path, err := exec.LookPath(name); err == nil && filepath.IsAbs(path) && !strings.ContainsAny(path, `"'\ `) {
+		return path
+	}
+	return name
 }
 
 // add has an installed program start at login, by a copy of its .desktop file.
@@ -248,10 +351,18 @@ func (f folders) add(id string) error {
 	if id == "" || strings.ContainsAny(id, "/\x00") || strings.HasPrefix(id, ".") {
 		return errors.New(usage)
 	}
-	one := f.all()[id]
-	if f.listed(one) {
-		return f.on(one.name)
+	all, err := f.all()
+	if err != nil {
+		return err
 	}
+	if one := all[id]; one != nil {
+		return f.on(handedOver(one.name))
+	}
+	unlock, err := f.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	file, err := f.installed(id)
 	if err != nil {
 		return err
@@ -262,13 +373,29 @@ func (f folders) add(id string) error {
 	}
 	// What the file says of other desktops and of systemd is not meant for one that is added here.
 	copied := parse(file.without("Hidden", "OnlyShowIn", "NotShowIn", "X-systemd-skip"))
-	if !copied.starts(f.desktops) {
+	text := copied.lines(func(line, key string) string {
+		if key != "Exec" && key != "TryExec" {
+			return line
+		}
+		_, value, _ := strings.Cut(strings.TrimRight(line, "\r\n"), "=")
+		first, rest, spaced := strings.Cut(strings.TrimSpace(value), " ")
+		if spaced {
+			rest = " " + rest
+		}
+		return key + "=" + f.whole(first) + rest + "\n"
+	})
+	name := id + ".desktop"
+	judged, err := f.judge(map[string]*string{name: &text})
+	if err != nil {
+		return err
+	}
+	if one, starts := judged[id]; !starts || one.place != 0 || one.lost {
 		return fmt.Errorf("%s cannot be started at login.", title)
 	}
-	path := filepath.Join(f.autostart[0], id+".desktop")
+	path := filepath.Join(f.autostart[0], name)
 	// One that only switches off what the computer no longer has is of no use.
-	if exists(path) && (one == nil || one.name != id+".desktop" || !one.own || one.below != nil || !one.file.onlyOff()) {
+	if old, err := read(path); exists(path) && (err != nil || !old.onlyOff() || f.below(name) != "") {
 		return fmt.Errorf("%s is there already and is left as it is.", path)
 	}
-	return f.write(id+".desktop", copied.text)
+	return f.write(name, text)
 }

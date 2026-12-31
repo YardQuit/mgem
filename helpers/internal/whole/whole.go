@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 )
 
 // Write puts a file with this mode in the place of the one at path, once all of it is on the
@@ -35,6 +36,21 @@ func Write(path string, data []byte, mode fs.FileMode) error {
 		os.Remove(file.Name())
 	}
 	return err
+}
+
+// Link puts a link to target in the place of the file at path, which stays where that fails.
+func Link(target, path string) error {
+	before, after := Parts(path)
+	// A name of its own: what a link cut off has left does not stand in the way.
+	part := filepath.Join(filepath.Dir(path), before+"link"+strconv.Itoa(os.Getpid())+after)
+	if err := os.Symlink(target, part); err != nil {
+		return err
+	}
+	if err := os.Rename(part, path); err != nil {
+		os.Remove(part)
+		return err
+	}
+	return nil
 }
 
 // Parts returns how the name of a file that is to take the place of the one at path begins and

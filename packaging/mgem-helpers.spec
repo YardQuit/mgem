@@ -20,6 +20,8 @@ BuildRequires:  golang >= 1.25
 # For the tests.
 BuildRequires:  dbus-daemon
 BuildRequires:  git-core
+# Its generator, which says what starts at login.
+BuildRequires:  systemd
 
 # mgem-background-portal answers the desktop portal, which from 1.20 writes the autostart files itself.
 Requires:       xdg-desktop-portal >= 1.20
