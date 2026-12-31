@@ -571,7 +571,7 @@ you take the next one.
 
 `mgem-screenshot`, or Screenshot among the programs, asks in a small window what is wanted. There you
 also choose whether to wait 3, 5 or 10 seconds, such as to open a menu first, whether the pointer is in
-the pictures, and whether a window has its frame. The frame is there unless you switch it off, the
+the pictures and in recordings, and whether a window has its frame. The frame is there unless you switch it off, the
 shadow never, as what lies behind the window would be seen in it. In a terminal it is
 `mgem-screenshot part`, `window` or `screen`, with `--delay` and a number of seconds up to 60.
 
@@ -600,6 +600,27 @@ window that has a rule for it in `~/.config/mgem/hyprland.lua`:
 ```lua
 hl.window_rule({ match = { class = "^org.keepassxc.KeePassXC$" }, no_screen_share = true })
 ```
+
+### Recordings
+
+`mgem-screenshot record part`, `window` or `screen`, and the same choices in the small window, record the
+screen as a moving GIF without sound, with ten pictures a second. A part is chosen as for a picture. No key does
+this until you give it one in the Shortcuts window. While it records, a red button with the time is in the
+menu bar. A click on that ends it, and so does the key or the command again. It ends by itself after 60
+seconds or at 50 MB. Then it is saved in Screenshots, copied as a file, and a notice says where it is and
+what ended it. A click on the notice plays it, as does `mgem-screenshot play` with the name of the file.
+While it is saved the button says so, and a click breaks that off, which leaves no file.
+
+A window is followed when it moves, and shows black where it is made smaller. While it is on another workspace or
+another screen the recording waits. It also waits while a password is asked for, and while the menu bar
+does not show it, such as when `mgem-shell` is started again. Ten seconds without the menu bar end it, as do
+the lock, screens that go off, a closed window and a screen that is unplugged or gets another size. What was
+recorded before that is saved. A program that fills the screen covers the menu bar, and the button with it.
+
+A GIF has 256 colours in each picture. Flat ones, such as those of windows, stay as they are, and
+photographs become a little coarse. Ten seconds of typing are a tenth of a megabyte, and ten of a text that
+scrolls or a film that fills the screen are five or six. What `play` is given is read without a sandbox, so
+it is for recordings made here and not for a GIF from elsewhere.
 
 ## Colours
 

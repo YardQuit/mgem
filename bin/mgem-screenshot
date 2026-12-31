@@ -1,29 +1,35 @@
 #!/usr/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Takes a picture of the screen, saves it in Screenshots in the folder for pictures and copies it:
+# Takes a picture of the screen, or a recording as a moving GIF, saves it in Screenshots in the folder for pictures and
+# copies it:
 #   mgem-screenshot                            a small window that asks for all of this
 #   mgem-screenshot part [--delay SECONDS]     a part that is drawn, or a window that is clicked
 #   mgem-screenshot window [--delay SECONDS]   the window in use
 #   mgem-screenshot screen [--delay SECONDS]   the whole screen in use
+#   mgem-screenshot record part|window|screen [--delay SECONDS]
+#                                              a recording of that, up to a minute long
+#   mgem-screenshot play FILE                  a window that plays a recording
 #   mgem-screenshot colour                     prints the colour of a point that is clicked, as #rrggbb
 #   mgem-screenshot FILE                       a window to cut a picture, draw on it and cover parts of it
-# The screen stands still while something is chosen. To start it once more then ends that.
+# The screen stands still while something is chosen. To start it once more then ends that. A recording ends when one is
+# started again, and by its button in the menu bar.
 [ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
 
 usage() {
     sed -n '4,/^\[/s/^# \{0,1\}//p' "$0" >&2
     exit 2
 }
-# A folder in memory that only this person can read, which goes with this script.
+# A folder in memory that only this person can read, which goes with this script, as does what a second press has left.
+asked=
 work() {
     MGEM_WORK="$1"
-    trap 'rm -rf "$MGEM_WORK"' EXIT
+    trap 'rm -rf "$MGEM_WORK" ${asked:+"$asked"}' EXIT
     trap 'stop; exit 1' HUP INT TERM
     export MGEM_WORK
 }
 # No program that is started gets the locks, as each of them can live longer than the script.
-pause() { sleep 0.2 8>&- 9>&-; }
+pause() { sleep 0.2 7>&- 8>&- 9>&-; }
 # Ends a program that this script has started, also when it hangs and does not hear of it.
 end() {
     kill "$1"
@@ -34,7 +40,7 @@ end() {
 shown=
 stop() {
     [ -n "$shown" ] || return
-    end "$shown" 8>&- 9>&- &
+    end "$shown" 7>&- 8>&- 9>&- &
     wait "$shown"
 }
 # Ends the capture when its key is pressed again, when it hangs, or after five minutes: it lies over the whole screen
@@ -70,7 +76,13 @@ ulimit -c 0
 umask 077
 : "${XDG_RUNTIME_DIR:?}"
 
-wanted="${1:-}" MGEM_DELAY=0 MGEM_KEEP=
+MGEM_DELAY=0 MGEM_KEEP='' MGEM_RECORD='' MGEM_PLAY=''
+case "${1:-}" in
+record) MGEM_RECORD=1; shift; case "${1:-}" in part | window | screen) ;; *) usage ;; esac ;;
+play) MGEM_PLAY=1; shift; [ $# = 1 ] || usage ;;
+esac
+wanted="${1:-}"
+[ -z "$MGEM_PLAY" ] || case "$wanted" in /*) ;; *) wanted="./$wanted" ;; esac
 case "$wanted" in
 part | window | screen)
     if [ $# -gt 1 ]; then
@@ -87,7 +99,7 @@ colour)
         MGEM_PICTURE=$(LC_ALL=C.UTF-8 gio info --attributes=standard::type "$wanted" | sed -n '/^uri: /{s///p;q}')
         [ -n "$MGEM_PICTURE" ] || exit 1
     fi
-    export MGEM_PICTURE
+    export MGEM_PICTURE MGEM_PLAY
     # What was left by those that were killed. The lock of one lasts as long as the script or its window.
     for lock in "$XDG_RUNTIME_DIR"/mgem-screenshot.*/lock; do
         [ ! -e "$lock" ] || flock -n "$lock" rm -rf "${lock%/lock}"
@@ -104,11 +116,22 @@ colour)
     wait "$shown"
     shown=
     [ -s "$MGEM_WORK/wanted" ] || exit 0
-    read -r wanted MGEM_DELAY < "$MGEM_WORK/wanted"
+    read -r wanted MGEM_DELAY MGEM_RECORD < "$MGEM_WORK/wanted"
     rm -rf "$MGEM_WORK"
     exec 8>&- ;;
 esac
 
+# One recording at a time, from the choice until it is saved. The helper that makes it looks for this file.
+if [ -n "$MGEM_RECORD" ]; then
+    exec 7>> "$XDG_RUNTIME_DIR/mgem-recording.lock"
+    if ! flock -n 7; then
+        true > "$XDG_RUNTIME_DIR/mgem-recording.stop"
+        # It may be chosen still.
+        { true > "$XDG_RUNTIME_DIR/mgem-capture/again"; } 2> /dev/null
+        exit 0
+    fi
+    asked="$XDG_RUNTIME_DIR/mgem-recording.stop"
+fi
 # One at a time. That one has the lock until its picture is saved, and is told of a second press by a file.
 exec 9>> "$XDG_RUNTIME_DIR/mgem-capture.lock"
 if ! flock -n 9; then
@@ -119,8 +142,8 @@ work "$XDG_RUNTIME_DIR/mgem-capture"
 # What one that was killed has left goes first.
 rm -rf "$MGEM_WORK" && mkdir "$MGEM_WORK" || exit 1
 
-export MGEM_CAPTURE="$wanted" MGEM_DELAY MGEM_KEEP
-quickshell --no-detailed-logs --path /usr/share/mgem/apps/capture.qml >&2 9>&- & shown=$!
+export MGEM_CAPTURE="$wanted" MGEM_DELAY MGEM_KEEP MGEM_RECORD
+quickshell --no-detailed-logs --path /usr/share/mgem/apps/capture.qml >&2 7>&- 9>&- & shown=$!
 # This has the lock too, and lets go of it only when the program has ended.
 watch "$shown" & watching=$!
 wait "$shown"
@@ -141,8 +164,14 @@ if [ -s "$MGEM_WORK/colour" ]; then
     [ -s "$MGEM_WORK/problem" ] || exit 0
     set -- say "Colour copied but not kept" "$(cat "$MGEM_WORK/problem")"
 elif [ -s "$MGEM_WORK/problem" ]; then
-    [ "$wanted" = colour ] && title="No colour" || title="No picture"
+    title="No picture"
+    [ "$wanted" != colour ] || title="No colour"
+    [ -z "$MGEM_RECORD" ] || title="No recording"
     set -- say "$title" "$(cat "$MGEM_WORK/problem")"
+elif [ -s "$MGEM_WORK/part" ] && [ -n "$MGEM_RECORD" ]; then
+    { read -r size && read -r part && read -r folder && read -r screen && read -r pointer; read -r window; } \
+        < "$MGEM_WORK/part"
+    set -- --tell 7 record "$size" "$part" "$folder" "$screen" "$pointer" "$window"
 elif [ -s "$MGEM_WORK/part" ] && [ -s "$MGEM_WORK/pixels.ppm" ]; then
     { read -r size && read -r part && read -r folder; } < "$MGEM_WORK/part"
     set -- --tell 9 new "$size" "$part" "$folder"
@@ -151,6 +180,8 @@ else
     exit 0
 fi
 # The pixels are gone when the helper has read them.
-rm -rf "$MGEM_WORK"
-[ "$1" = --tell ] || exec 9>&-
+rm -rf "$MGEM_WORK" ${asked:+"$asked"}
+# Pictures can be taken while something is recorded.
+[ "$1 $2" = "--tell 9" ] || exec 9>&-
+[ "$1 $2" = "--tell 7" ] || exec 7>&-
 exec /usr/libexec/mgem-keep-picture "$@"

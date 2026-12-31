@@ -4,8 +4,10 @@
 // with in MGEM_CAPTURE what is wanted: "part", "window", "screen" or "colour". What came of it is in files in the
 // folder MGEM_WORK: "pixels.ppm" has the whole screen, and "part" on a line each its size, which part of it is wanted
 // and the folder for that. A colour is in "colour": as #rrggbb, and on the next line in the form that is copied. With
-// MGEM_KEEP it is kept too. "problem" says why there is none, or why the colour could not be kept. When it was left,
-// there is nothing. "alive" changes every second, by which the script knows that this does not hang.
+// MGEM_KEEP it is kept too. With MGEM_RECORD something is only chosen, to be recorded: there are no pixels, and "part"
+// has three lines more, the name of the screen, "yes" when the pointer is wanted, and the window, if it is one, as its
+// id and what Parts.around returns. "problem" says why there is none, or why the colour could not be kept. When it was
+// left, there is nothing. "alive" changes every second, by which the script knows that this does not hang.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -20,6 +22,9 @@ ShellRoot {
 
     readonly property string wanted: Quickshell.env("MGEM_CAPTURE") ?? ""
     readonly property string work: Quickshell.env("MGEM_WORK") ?? ""
+
+    // Whether it is chosen for a recording.
+    readonly property bool recording: (Quickshell.env("MGEM_RECORD") ?? "") !== ""
 
     // The seconds before it.
     readonly property int delay: Number(Quickshell.env("MGEM_DELAY")) || 0
@@ -65,9 +70,18 @@ ShellRoot {
         Qt.quit();
     }
 
-    function take(screen: FrozenScreen, part: var) {
+    // \a window is the one that the part is of, or null.
+    function take(screen: FrozenScreen, part: var, window: var) {
         if (!screen)
             return;
+        if (recording) {
+            const around = window ? [window.id].concat(Parts.around(window, settings.values.screenshotFrame,
+                screen.devicePixelRatio)) : [];
+            chosen.setText([screen.size.join(","), part.join(","), CaptureFolder.path, screen.screen.name,
+                settings.values.recordPointer ? "yes" : "no", around.join(",")].join("\n") + "\n");
+            Qt.quit();
+            return;
+        }
         // By this the script knows that something is chosen, before the pixels are there.
         chosen.setText([screen.size.join(","), part.join(","), CaptureFolder.path].join("\n") + "\n");
         screen.save(work + "/pixels.ppm", done => {
@@ -102,13 +116,13 @@ ShellRoot {
             onReady: {
                 if (root.wanted === "screen") {
                     const one = screen(used);
-                    root.take(one, [0, 0, one.size[0], one.size[1]]);
+                    root.take(one, [0, 0, one.size[0], one.size[1]], null);
                 } else if (root.wanted === "window") {
                     const window = windows.find(window => window.used), one = screen(window?.screen ?? "");
                     const part = one ? Parts.ofWindow(window, settings.values.screenshotFrame, one.devicePixelRatio,
                         one.size) : null;
                     if (part)
-                        root.take(one, part);
+                        root.take(one, part, window);
                     else
                         root.fail(qsTr("No window is in use on the screen."));
                 }
@@ -148,9 +162,9 @@ ShellRoot {
                     windows: screens.windows
                     framed: settings.values.screenshotFrame
                     pixels: PixelGrid { ratio: frozenScreen.devicePixelRatio }
-                    onChosen: part => {
+                    onChosen: (part, window) => {
                         taken = true;
-                        root.take(frozenScreen, part);
+                        root.take(frozenScreen, part, window);
                     }
                     onAbandoned: Qt.quit()
                 }

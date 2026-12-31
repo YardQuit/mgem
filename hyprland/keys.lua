@@ -65,6 +65,10 @@ local actions = {
     picture_window = { run("mgem-screenshot window") },
     picture_screen = { run("mgem-screenshot screen") },
     pick_colour = { run("mgem-picker pick") },
+    -- Each of them ends the recording that is made.
+    record_part = { run("mgem-screenshot record part") },
+    record_window = { run("mgem-screenshot record window") },
+    record_screen = { run("mgem-screenshot record screen") },
     leave = { hl.dsp.exit() },
     suspend = { computer("suspend") },
     restart = { computer("reboot") },
@@ -86,6 +90,7 @@ local actions = {
 
 -- These have none until the person gives them one.
 keys.usual.notices, keys.usual.window_size, keys.usual.pick_colour = {}, {}, {}
+keys.usual.record_part, keys.usual.record_window, keys.usual.record_screen = {}, {}, {}
 keys.usual.suspend, keys.usual.restart, keys.usual.shut_down = {}, {}, {}
 
 local steps = { left = { -40, 0 }, right = { 40, 0 }, up = { 0, -40 }, down = { 0, 40 } }

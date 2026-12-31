@@ -36,6 +36,7 @@ const usual = Object.assign(single({
     window_hide: "SUPER + N", window_show_hidden: "SUPER + SHIFT + N",
     stack: "SUPER + S", stack_previous: "ALT + H", stack_next: "ALT + L",
     picture_part: "Print", picture_window: "SHIFT + Print", picture_screen: "SUPER + Print", pick_colour: "",
+    record_part: "", record_window: "", record_screen: "",
     lock: "SUPER + Escape", leave: "SUPER + SHIFT + E", suspend: "", restart: "", shut_down: "",
     louder: "XF86AudioRaiseVolume", quieter: "XF86AudioLowerVolume", mute: "XF86AudioMute",
     microphone: "XF86AudioMicMute", brighter: "XF86MonBrightnessUp", darker: "XF86MonBrightnessDown"

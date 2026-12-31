@@ -1,6 +1,7 @@
 module Mgem.Screenshot
 EditorWindow 1.0 EditorWindow.qml
 PartChooser 1.0 PartChooser.qml
+RecordingWindow 1.0 RecordingWindow.qml
 StartWindow 1.0 StartWindow.qml
 MarkedPicture 1.0 MarkedPicture.qml
 internal PictureSaver PictureSaver.qml

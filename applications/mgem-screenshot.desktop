@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=Screenshot
-Comment=Takes pictures of the screen, cuts them and draws on them
-Keywords=screen;capture;picture;snapshot;crop;arrow;print;
+Comment=Takes pictures of the screen, cuts them and draws on them, and records it as a GIF
+Keywords=screen;capture;picture;snapshot;crop;arrow;print;record;gif;
 Icon=mgem-screenshot
 Exec=mgem-screenshot %f
 TryExec=hyprctl

@@ -21,8 +21,8 @@ Item {
     property bool framed: true
     property PixelGrid pixels: PixelGrid {}
 
-    /*! This \a part was chosen. */
-    signal chosen(part: var)
+    /*! This \a part was chosen. \a window is one of \l windows when it is that window, and otherwise null. */
+    signal chosen(part: var, window: var)
     /*! None is wanted. */
     signal abandoned
 
@@ -31,8 +31,9 @@ Item {
     // The place where the mouse was pressed, or null, and whether it has moved since.
     property var from: null
     property bool drawing: false
-    // The window that Tab has gone to.
+    // The window that Tab has gone to, by its place among those that are seen, and the one that the part is, or null.
     property int tabbed: -1
+    property var taken: null
 
     readonly property var mine: windows.filter(window => window.screen === screenName)
     readonly property var under: area.containsMouse && !from && !part
@@ -46,12 +47,13 @@ Item {
 
     function press(key: int, held: int): bool {
         const next = Parts.pressed(part, key, held, size);
-        if (next)
+        if (next) {
             part = next;
-        else if (key === Qt.Key_Tab || key === Qt.Key_Backtab)
+            taken = null;
+        } else if (key === Qt.Key_Tab || key === Qt.Key_Backtab)
             tab(key === Qt.Key_Tab ? 1 : -1);
         else if (key === Qt.Key_Return || key === Qt.Key_Enter || key === Qt.Key_Space)
-            chosen(part ?? [0, 0, size[0], size[1]]);
+            chosen(part ?? [0, 0, size[0], size[1]], taken);
         else if (key === Qt.Key_Escape)
             abandoned();
         else
@@ -64,7 +66,8 @@ Item {
         if (!seen.length)
             return;
         tabbed = tabbed < 0 ? (by > 0 ? 0 : seen.length - 1) : (tabbed + by + seen.length) % seen.length;
-        part = partOf(seen[tabbed]);
+        taken = seen[tabbed];
+        part = partOf(taken);
     }
 
     focus: true
@@ -168,7 +171,7 @@ Item {
                 chooser.part = chooser.partOf(window);
             // A click beside all windows chooses nothing.
             if (drawn || window)
-                chooser.chosen(chooser.part);
+                chooser.chosen(chooser.part, window);
         }
         onCanceled: {
             chooser.from = null;

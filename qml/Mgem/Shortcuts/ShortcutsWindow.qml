@@ -58,6 +58,8 @@ ListWindow {
         stack_previous: qsTr("Window before in the stack"), stack_next: qsTr("Next window in the stack"),
         picture_part: qsTr("Picture of a part of the screen"), picture_window: qsTr("Picture of the window"),
         picture_screen: qsTr("Picture of the screen"), pick_colour: qsTr("Pick a colour from the screen"),
+        record_part: qsTr("Record a part of the screen, or stop"), record_window: qsTr("Record the window, or stop"),
+        record_screen: qsTr("Record the screen, or stop"),
         lock: qsTr("Lock the screen"), leave: qsTr("Leave the session at once"),
         suspend: qsTr("Suspend the computer"), restart: qsTr("Restart the computer"),
         shut_down: qsTr("Shut down the computer"),

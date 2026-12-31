@@ -156,6 +156,8 @@ const settingRules = {
     screenshotPointer: { value: false },
     screenshotFrame: { value: true },
     screenshotDelay: { value: 0, from: 0, to: 60 },
+    // Whether the pointer is in recordings, which mostly show how something is done.
+    recordPointer: { value: true },
     // How a colour is written that is copied, as Picker/ColourForms.js has it.
     pickerForm: { value: "hex", form: /^(hex|rgb|hsl|hsv|oklch|unit)$/ },
     textWrap: { value: true },

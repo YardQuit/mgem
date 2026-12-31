@@ -20,18 +20,35 @@ function between(from, to, ratio, size) {
     return within(x, y, Math.max(x + 1, right), Math.max(y + 1, bottom), size);
 }
 
+// Returns the edges of a window in pixels, [left, top, right, bottom], and how far those of its part are outside of
+// them.
+function edges(window, framed, ratio) {
+    const [x, y, width, height] = window.place, [left, above, right, below] = framed ? window.around : [0, 0, 0, 0];
+    const pixels = value => Math.round(value * ratio);
+    const own = [pixels(x), pixels(y), pixels(x + width), pixels(y + height)];
+    // As they are drawn: the window and its frame as one box in whole pixels, and Hyprland's line in whole pixels around
+    // that. The frame has nothing at the sides, so what is there is the line, which is as wide on all four.
+    const line = pixels(left);
+    const outer = [own[0] - line, pixels(y - above + left) - line, own[2] + pixels(right),
+        pixels(y + height + below - right) + pixels(right)];
+    return { own: own, around: outer.map((edge, side) => Math.abs(edge - own[side])) };
+}
+
 /**
  * Returns the part that a window has, as pictures.seen has it, with the frame around it or without, or null when
  * nothing of it is on the screen.
  */
 function ofWindow(window, framed, ratio, size) {
-    const [x, y, width, height] = window.place, [left, above, right, below] = framed ? window.around : [0, 0, 0, 0];
-    const pixels = value => Math.round(value * ratio);
-    // As they are drawn: the window and its frame as one box in whole pixels, and Hyprland's line in whole pixels around
-    // that. The frame has nothing at the sides, so what is there is the line, which is as wide on all four.
-    const line = pixels(left);
-    return within(pixels(x) - line, pixels(y - above + left) - line, pixels(x + width) + pixels(right),
-        pixels(y + height + below - right) + pixels(right), size);
+    const { own, around } = edges(window, framed, ratio);
+    return within(own[0] - around[0], own[1] - around[1], own[2] + around[2], own[3] + around[3], size);
+}
+
+/**
+ * Returns the same as [left, above, right, below], how many pixels the part of a window has outside of the window. With
+ * that one can find it again when the window has moved.
+ */
+function around(window, framed, ratio) {
+    return edges(window, framed, ratio).around;
 }
 
 /** Returns the window in front at a place on a screen, or null. Those that can be seen are listed from the front. */

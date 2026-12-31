@@ -71,7 +71,7 @@ QtObject {
         },
         "mgem-screenshot": {
             name: qsTr("Screenshot"), icon: "mgem-screenshot",
-            sentence: qsTr("Takes pictures of the screen, cuts them and draws on them.")
+            sentence: qsTr("Takes pictures of the screen, cuts them and draws on them, and records it as a GIF.")
         },
         "mgem-shortcuts": {
             name: qsTr("Shortcuts"), icon: "preferences-desktop-keyboard-shortcuts",

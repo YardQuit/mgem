@@ -64,6 +64,18 @@ Item {
             compare(Parts.windowAt(page.windows, "ONE", { x: 5, y: 5 }), null);
         }
 
+        // A recording finds its part again by the window, so the two have to agree at every scale.
+        function test_around() {
+            compare(Parts.around(page.windows[2], true, 1), [1, 29, 1, 18]);
+            compare(Parts.around(page.windows[2], false, 1.25), [0, 0, 0, 0]);
+            for (const ratio of [1, 1.25, 1.5, 1.6, 2]) {
+                const window = page.windows[2], [left, above, right, below] = Parts.around(window, true, ratio);
+                const own = Parts.ofWindow(window, false, ratio, [4000, 4000]);
+                compare(Parts.ofWindow(window, true, ratio, [4000, 4000]),
+                    [own[0] - left, own[1] - above, own[2] + left + right, own[3] + above + below], ratio);
+            }
+        }
+
         function test_moving() {
             compare(Parts.moved([5, 5, 100, 100], -10, 10, page.size), [0, 15, 100, 100]);
             compare(Parts.moved([690, 5, 100, 100], 50, 0, page.size), [700, 5, 100, 100]);
@@ -115,6 +127,7 @@ Item {
         function init() {
             mouseMove(chooser, 5, 5);
             chooser.part = null;
+            chooser.taken = null;
             chooser.tabbed = -1;
             chooser.forceActiveFocus();
             chosen.clear();
@@ -130,6 +143,7 @@ Item {
             mouseRelease(chooser, 20, 40);
             compare(chosen.count, 1);
             compare(chosen.signalArguments[0][0], [25, 50, 100, 75]);
+            compare(chosen.signalArguments[0][1], null, "no window, though it lies over one");
         }
 
         function test_a_click_takes_a_window() {
@@ -137,6 +151,7 @@ Item {
             compare(chooser.lit, [250, 125, 125, 63]);
             mouseClick(chooser, 250, 120);
             compare(chosen.signalArguments[0][0], [250, 125, 125, 63]);
+            compare(chosen.signalArguments[0][1], page.windows[0]);
             // A hand that shakes draws nothing.
             chosen.clear();
             chooser.part = null;
@@ -176,6 +191,12 @@ Item {
             }
             keyClick(Qt.Key_Backtab);
             compare(chooser.part, parts[2]);
+            keyClick(Qt.Key_Return);
+            compare(chosen.signalArguments[0][1], page.windows[3]);
+            // Moved with the arrows it is a part like any other.
+            keyClick(Qt.Key_Left);
+            keyClick(Qt.Key_Return);
+            compare(chosen.signalArguments[1][1], null);
         }
 
         function test_return_alone_takes_the_screen() {
