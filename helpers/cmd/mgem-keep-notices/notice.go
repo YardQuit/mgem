@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"mgem/helpers/internal/dbus"
+	"mgem/helpers/internal/shown"
 )
 
 // What is kept of a notice, in letters and lines.
@@ -113,14 +114,14 @@ func read(call *dbus.Message, from identity, now time.Time) (*notice, drawing) {
 	entry, _ := hints["desktop-entry"].(string)
 	n := &notice{
 		Time: now.UnixMilli(), App: from.app, Sender: call.Sender, Unread: true, Open: true,
-		Name: clean(call.Body[0].(string), maxName, 1), Title: clean(title, maxTitle, 1),
-		Text:     clean(text, maxText, maxLines),
+		Name: shown.Text(call.Body[0].(string), maxName, 1), Title: shown.Text(title, maxTitle, 1),
+		Text:     shown.Text(text, maxText, maxLines),
 		Critical: number(hints["urgency"]) == 2, Resident: number(hints["resident"]) == 1,
 		Actions: actions(call.Body[5].([]string)), passing: number(hints["transient"]) == 1,
 	}
 	// The desktop portal gives no name, and has the id of the app here. A choice for that app is kept under
 	// the same id, so it has to be whole.
-	for _, name := range []string{clean(entry, maxApp, 1), from.file} {
+	for _, name := range []string{shown.Text(entry, maxApp, 1), from.file} {
 		if n.Name == "" {
 			n.Name = name
 		}
@@ -184,7 +185,7 @@ func wait(asked int32) int {
 func actions(given []string) []action {
 	var found []action
 	for i := 0; i+1 < len(given) && len(found) < maxActions; i += 2 {
-		one := action{Key: given[i], Text: clean(given[i+1], maxAction, 1)}
+		one := action{Key: given[i], Text: shown.Text(given[i+1], maxAction, 1)}
 		if len(one.Key) <= maxKey && (one.Text != "" || one.Key == defaultKey) {
 			found = append(found, one)
 		}

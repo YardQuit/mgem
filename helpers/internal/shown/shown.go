@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package main
+// Package shown makes text from elsewhere fit to be shown.
+package shown
 
 import (
 	"strings"
@@ -14,10 +15,10 @@ const maxMarks = 3
 // blank has the letters that count as such and yet cannot be seen.
 const blank = "\u034f\u115f\u1160\u2800\u3164\uffa0"
 
-// clean returns a text from a program as it can be shown, with at most so many letters on at
+// Text returns a text from elsewhere as it can be shown, with at most so many letters on at
 // most so many lines. Letters that cannot be seen, or that turn the direction of the text, are
 // left out. Markup stays as it stands: it is text.
-func clean(text string, letters, lines int) string {
+func Text(text string, letters, lines int) string {
 	// What is far too long is not looked at as a whole.
 	if most := 8 * letters; len(text) > most {
 		text = text[:most]

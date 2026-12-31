@@ -13,6 +13,9 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"mgem/helpers/internal/shown"
+	"mgem/helpers/internal/whole"
 )
 
 // What is kept: for how long, how many, how many of one program, and about how many bytes.
@@ -86,8 +89,8 @@ func (s *store) load(bus string, now time.Time) error {
 // check puts a notice from the file within the limits for one from a program.
 func (n *notice) check(now time.Time) {
 	// A name can be the id of an app, which is longer than the names that programs give.
-	n.App, n.Name = clean(n.App, maxApp, 1), clean(n.Name, maxApp, 1)
-	n.Title, n.Text = clean(n.Title, maxTitle, 1), clean(n.Text, maxText, maxLines)
+	n.App, n.Name = shown.Text(n.App, maxApp, 1), shown.Text(n.Name, maxApp, 1)
+	n.Title, n.Text = shown.Text(n.Title, maxTitle, 1), shown.Text(n.Text, maxText, maxLines)
 	n.Time = min(n.Time, now.UnixMilli())
 	n.Wait = min(max(n.Wait, 0), maxWait)
 	if !iconName.MatchString(n.Icon) {
@@ -118,41 +121,13 @@ func (s *store) save(bus string) error {
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return err
 	}
-	return replace(s.path, data)
+	return whole.Write(s.path, data, 0o600)
 }
 
-// replace puts a file with mode 600 in the place of the one at path, once all of it is on the
-// disk.
-func replace(path string, data []byte) error {
-	// It is made anew with that mode, under a name that nobody else has.
-	before, after := partOf(path)
-	file, err := os.CreateTemp(filepath.Dir(path), before+"*"+after)
-	if err != nil {
-		return err
-	}
-	_, err = file.Write(data)
-	if err == nil {
-		err = file.Sync()
-	}
-	if closing := file.Close(); err == nil {
-		err = closing
-	}
-	if err == nil {
-		err = os.Rename(file.Name(), path)
-	}
-	if err != nil {
-		os.Remove(file.Name())
-	}
-	return err
-}
-
-// partOf returns how the name of a file that is to take the place of the one at path begins and ends.
-func partOf(path string) (string, string) { return "." + filepath.Base(path) + "-", ".part" }
-
-// clearParts deletes what replace has left beside the file at path when it was cut off. Nobody else
+// clearParts deletes what a write has left beside the file at path when it was cut off. Nobody else
 // may be writing the file.
 func clearParts(path string) {
-	before, after := partOf(path)
+	before, after := whole.Parts(path)
 	entries, _ := os.ReadDir(filepath.Dir(path))
 	for _, entry := range entries {
 		if name := entry.Name(); strings.HasPrefix(name, before) && strings.HasSuffix(name, after) {

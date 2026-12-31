@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"slices"
+
+	"mgem/helpers/internal/shown"
 )
 
 const (
@@ -79,7 +81,7 @@ func (n *notice) brief() brief {
 	if title == "" {
 		title = n.Text
 	}
-	return brief{n.ID, n.Rev, n.Time, n.App, n.Name, clean(title, maxHeadline, 1)}
+	return brief{n.ID, n.Rev, n.Time, n.App, n.Name, shown.Text(title, maxHeadline, 1)}
 }
 
 // seen returns the notice as the shell has it. What the program calls its actions is of no use there,

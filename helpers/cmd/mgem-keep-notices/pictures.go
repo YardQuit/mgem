@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"mgem/helpers/internal/whole"
 )
 
 const (
@@ -180,7 +182,7 @@ func (p *pictures) write(picture *image.NRGBA) (string, error) {
 	if err := png.Encode(&data, picture); err != nil {
 		return "", err
 	}
-	return name, replace(path, []byte(data.String()))
+	return name, whole.Write(path, []byte(data.String()), 0o600)
 }
 
 // tidy deletes the PNGs that are not among those in use. The newest stay, as their notice may

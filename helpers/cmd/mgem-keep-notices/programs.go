@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"mgem/helpers/internal/shown"
 )
 
 // identity is what is known of a program that sends notices, other than what it says itself.
@@ -38,11 +40,11 @@ func identify(proc string, process uint32) identity {
 				value, _ := strconv.ParseUint(code[2:], 16, 8)
 				return string([]byte{byte(value)})
 			})
-			found.app = clean(name, maxApp, 1)
+			found.app = shown.Text(name, maxApp, 1)
 		}
 	}
 	if path, err := os.Readlink(filepath.Join(folder, "exe")); err == nil {
-		found.file = clean(filepath.Base(strings.TrimSuffix(path, " (deleted)")), maxName, 1)
+		found.file = shown.Text(filepath.Base(strings.TrimSuffix(path, " (deleted)")), maxName, 1)
 	}
 	return found
 }
