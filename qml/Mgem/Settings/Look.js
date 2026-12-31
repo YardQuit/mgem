@@ -188,6 +188,8 @@ const settingRules = {
     clockHours: { value: "", form: /^(|12|24)$/ },
     clockSeconds: { value: false },
     clockDate: { value: true },
+    // Without the date the time is shown, whatever this says.
+    clockTime: { value: true },
     clockWeek: { value: false },
     weekStart: { value: "", form: /^(|monday|saturday|sunday)$/ },
     // The prompt of Bash, which mgem-prompt draws. It reads these itself, by the same usual values and limits.

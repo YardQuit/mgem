@@ -52,6 +52,21 @@ TestCase {
         }
     }
 
+    // The clock of the menu bar, without one of the two that it says.
+    function test_the_clock_of_the_menu_bar() {
+        Format.region = "en_US";
+        const moment = new Date(2026, 0, 5, 23, 59);
+        const clock = (date, time) => Format.clock(moment, { clockDate: date, clockTime: time, clockWeek: false,
+            clockSeconds: false });
+        compare(clock(true, true), "Mon 5 Jan  11:59\u202fPM");
+        compare(clock(true, false), "Mon 5 Jan");
+        compare(clock(false, true), "11:59\u202fPM");
+        compare(clock(false, false), "11:59\u202fPM", "never nothing");
+        compare(Format.clock(new Date(2026, 0, 6, 0, 0), { clockDate: true, clockTime: false, clockWeek: true,
+            clockSeconds: true }), "Tue 6 Jan  Week 2", "the date alone, after midnight");
+        Format.region = "";
+    }
+
     function test_files_follow_the_clock() {
         const seconds = afternoon.getTime() / 1000;
         Format.hours = "24";

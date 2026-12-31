@@ -24,7 +24,7 @@ TestCase {
             mainsDim: 10, mainsOff: 15, mainsSleep: 0, batteryDim: 3, batteryOff: 5, batterySleep: 15,
             powerKey: "", lockAfter: 15, sleepLocks: true, fingerUnlock: true, lid: "", keyReminder: true,
             keyServer: "hkps://keys.openpgp.org",
-            region: "", clockHours: "", clockSeconds: false, clockDate: true, clockWeek: false, weekStart: "",
+            region: "", clockHours: "", clockSeconds: false, clockDate: true, clockTime: true, clockWeek: false, weekStart: "",
             prompt: true, promptSudo: true, promptRemote: true, promptContainer: true, promptGit: true, promptCounts: true,
             promptTime: true, promptFolders: 3, promptLines: 2 });
         compare(found.problems.length, 0);
@@ -53,7 +53,7 @@ TestCase {
         const rest = ["notDisturbed", "notices", "fileView", "fileOrder", "textWrap", "textNumbers", "volumeStep", "stripLayouts",
             "mainsDim", "mainsOff", "mainsSleep", "batteryDim", "batteryOff", "batterySleep", "powerKey", "lockAfter", "sleepLocks",
             "fingerUnlock", "lid", "keyReminder", "keyServer", "region", "clockHours", "clockSeconds", "clockDate",
-            "clockWeek", "weekStart", "screenshotPointer", "screenshotFrame", "screenshotDelay", "pickerForm"];
+            "clockTime", "clockWeek", "weekStart", "screenshotPointer", "screenshotFrame", "screenshotDelay", "pickerForm"];
         const known = Object.keys(Look.settings("{}").values), quoted = text.match(/"[A-Za-z]+"/g).map(name => name.slice(1, -1));
         for (const name of known)
             verify(quoted.includes(name) !== rest.includes(name), name);

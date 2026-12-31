@@ -19,6 +19,9 @@ Page {
     /*! How wide the page is with its boxes side by side. */
     readonly property real wanted: boxes.wanted
 
+    /*! The clock's own settings, on their page, were asked for. */
+    signal clockRequested
+
     title: qsTr("Menu bar")
     words: qsTr("top panel hide show move order zone left centre right")
 
@@ -155,6 +158,13 @@ Page {
             enabled: boxes.place < page.barLayout[boxes.zone].length - 1
             pixels: page.pixels
             onClicked: boxes.send(boxes.zone, boxes.place + 1)
+        }
+        Button {
+            objectName: "clock-settings"
+            visible: boxes.selected === "clock"
+            text: qsTr("Date and time...")
+            pixels: page.pixels
+            onClicked: page.clockRequested()
         }
     }
 

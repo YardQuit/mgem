@@ -11,7 +11,7 @@ SettingLine {
     required property string setting
     /*! The value that is shown as chosen. */
     property var chosen: source.values[setting]
-    /*! The choices, each with its \c name on the button and its \c value. */
+    /*! The choices, each with its \c name on the button and its \c value, and \c off for one that cannot be had. */
     property var choices: [{ name: qsTr("On"), value: true }, { name: qsTr("Off"), value: false }]
     /*! Asks for a value. */
     property var ask: value => source.changed({ [setting]: value })
@@ -23,6 +23,7 @@ SettingLine {
             objectName: line.setting + "-" + modelData.value
             text: modelData.name
             checked: line.chosen === modelData.value
+            enabled: !modelData.off
             pixels: line.page.pixels
             onClicked: line.ask(modelData.value)
         }

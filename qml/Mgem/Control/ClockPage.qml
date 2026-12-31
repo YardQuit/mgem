@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
+import Mgem.Region
 import Mgem.Toolkit
 
 /*! What the clock in the menu bar shows, and how times are written in all of MGEM. */
@@ -18,17 +19,29 @@ Page {
     }
     SettingChoice {
         page: page
+        label: qsTr("Time")
+        fullName: qsTr("Time in the clock")
+        words: qsTr("hours minutes hide menu bar")
+        setting: "clockTime"
+        chosen: Format.timed(page.values)
+        // Not both the time and the date can be left out.
+        choices: [{ name: qsTr("On"), value: true }, { name: qsTr("Off"), value: false, off: !page.values.clockDate }]
+    }
+    SettingChoice {
+        page: page
         label: qsTr("Seconds")
         fullName: qsTr("Seconds in the clock")
         words: qsTr("time")
         setting: "clockSeconds"
+        offered: Format.timed(page.values)
     }
     SettingChoice {
         page: page
         label: qsTr("Date")
         fullName: qsTr("Date in the clock")
-        words: qsTr("day menu bar")
+        words: qsTr("day hide menu bar")
         setting: "clockDate"
+        choices: [{ name: qsTr("On"), value: true }, { name: qsTr("Off"), value: false, off: !page.values.clockTime }]
     }
     SettingChoice { page: page; label: qsTr("Week number"); words: qsTr("calendar"); setting: "clockWeek" }
     SettingChoice {

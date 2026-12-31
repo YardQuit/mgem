@@ -31,13 +31,18 @@ QtObject {
     }
 
     /*!
-        Returns what the clock of the menu bar says at \a date, by the settings \a values: the time, with the date,
-        the week and the seconds as they say.
+        Returns what the clock of the menu bar says at \a date, by the settings \a values: the date, the week and the
+        time, with its seconds, as they say. Without the date the time is always there.
     */
     function clock(date: date, values: var): string {
         return [values.clockDate ? day(date, "ddd d MMM") : "",
             values.clockWeek ? qsTr("Week %1").arg(week(date)) : "",
-            time(date, values.clockSeconds)].filter(part => part !== "").join("  ");
+            timed(values) ? time(date, values.clockSeconds) : ""].filter(part => part !== "").join("  ");
+    }
+
+    /*! Whether the clock of the menu bar says the time, by the settings \a values. */
+    function timed(values: var): bool {
+        return values.clockTime || !values.clockDate;
     }
 
     /*! Returns a date and its time, both short. */

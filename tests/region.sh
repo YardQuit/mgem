@@ -37,6 +37,10 @@ clock() {
     settings '{ "clockDate": false }'; picture bare
     check "without the date it is another" "$([ "$(bar)" != "$usual" ] && echo yes)" yes
     check "and stands still again" "$(moves)" no
+    local bare; bare="$(bar)"
+    settings '{ "clockTime": false, "clockSeconds": true }'; picture date
+    check "the date alone is another" "$([ "$(bar)" != "$bare" ] && [ "$(bar)" != "$usual" ] && echo yes)" yes
+    check "and stands still, with seconds asked for" "$(moves)" no
 }
 
 # Puts a stand-in for "locale -av" in front, with these regions.

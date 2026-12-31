@@ -344,6 +344,32 @@ Item {
             panel.applets = [];
         }
 
+        function test_the_clock_from_the_menu_bar() {
+            panel.values = Look.settings("{}").values;
+            const places = menuBar();
+            places.select("volume");
+            verify(!findChild(panel, "clock-settings").visible);
+            places.select("clock");
+            press("clock-settings");
+            compare(panel.sections[panel.current].title, "Region and time");
+        }
+
+        // Not both the time and the date can be left out of the clock.
+        function test_the_time_of_the_clock() {
+            panel.values = Look.settings("{}").values;
+            menuBar().select("clock");
+            press("clock-settings");
+            press("clockTime-false");
+            compare(scene.asked, { clockTime: false });
+            panel.values = Look.settings('{"clockTime": false}').values;
+            verify(!findChild(panel, "clockDate-false").enabled);
+            panel.values = Look.settings('{"clockDate": false}').values;
+            verify(!findChild(panel, "clockTime-false").enabled);
+            verify(findChild(panel, "clockDate-false").enabled);
+            panel.values = Look.settings('{"clockDate": false, "clockTime": false}').values;
+            verify(findChild(panel, "clockTime-true").checked, "without the date the time is there");
+        }
+
         function drag(part, item, x, y) {
             const from = chip(part), places = findChild(panel, "places");
             panel.reveal(from);

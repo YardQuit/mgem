@@ -507,6 +507,8 @@ Item {
                 background: panel.background
                 pixels: panel.pixels
                 onChanged: changes => panel.changed(changes)
+                onClockRequested: panel.go({ section: panel.sections.findIndex(one => one.pages.includes(clocks)),
+                    item: clocks })
             }
 
             WindowsPage {

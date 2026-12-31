@@ -47,7 +47,10 @@ Scope {
         changeOutput({ volume: (output?.volume ?? 0) + steps * values.volumeStep });
     }
 
-    SystemClock { id: time; precision: status.values.clockSeconds ? SystemClock.Seconds : SystemClock.Minutes }
+    SystemClock {
+        id: time
+        precision: status.values.clockSeconds && Format.timed(status.values) ? SystemClock.Seconds : SystemClock.Minutes
+    }
     Sound { id: sound }
     Power { id: power }
     Tools { id: looking }

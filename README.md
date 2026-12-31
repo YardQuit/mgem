@@ -391,7 +391,9 @@ The list has a city or more for each country, not every city. The time comes fro
 is set by hand once that is off. This holds for everyone who uses the computer, so the system may
 ask for a password, and Cancel does not take it back.
 
-"Clock" says what the menu bar shows: seconds, the date and the number of the week. Times have
+"Clock" says what the menu bar shows: the date, the time with or without seconds, and the number of the
+week. The date or the time can be left out, not both. "Date and time..." on the page Menu bar, with the
+clock chosen, leads here. Times have
 12 or 24 hours everywhere in MGEM, also in file windows and on the locked screen, as you choose
 or as the region has them. Weeks that begin on a Monday are numbered as ISO 8601 does; of others,
 the first is the one with the first of January.
