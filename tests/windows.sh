@@ -120,6 +120,8 @@ list() {
     act 'focus({ workspace = 1 })'; open e; lua 'mgem.fullscreen.whole()'
     lua 'mgem.switching.go(hl.get_window("title:^b$").address)'
     check "a window comes over one that fills the screen" "$(used) $(typing)" "b on 1 b"
+    sleep 3.5
+    check "and keeps the keyboard when the hint on the full screen goes" "$(used) $(typing)" "b on 1 b"
     lua 'mgem.switching.go("0x1234")'; lua 'mgem.switching.go("nothing")'
     check "an address that no window has does nothing" "$(used)" "b on 1"
 }
