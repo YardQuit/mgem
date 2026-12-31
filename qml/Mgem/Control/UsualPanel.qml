@@ -61,6 +61,9 @@ Item {
 
     readonly property real edge: 18
 
+    /*! What is scrolled where there is not room for all. */
+    readonly property Flickable view: scroll
+
     implicitWidth: pixels.snap(Theme.fontSize * 46)
     implicitHeight: pixels.snap(body.height + foot.height + 2 * edge + 24)
 

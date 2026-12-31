@@ -183,6 +183,18 @@ FocusScope {
         Accessible.role: Accessible.List
         Accessible.name: qsTr("Groups of programs")
 
+        // A page further down or up, for the window's keys.
+        function page(by: int): bool {
+            const places = side.lines.map((line, at) => line.key === undefined ? -1 : at).filter(at => at >= 0);
+            const from = places.indexOf(side.at(side.cursor));
+            const row = rows.itemAt(side.at(""));
+            const next = PageKeys.further(from, by * PageKeys.rows(height, row?.height ?? 1), places.length);
+            if (next < 0 || next === from)
+                return false;
+            side.go(places[next]);
+            return true;
+        }
+
         // A list view would go back to its top whenever a line comes or goes.
         Column {
             id: column

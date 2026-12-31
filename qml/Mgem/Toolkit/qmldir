@@ -18,6 +18,7 @@ LeastHeight 1.0 LeastHeight.qml
 ListPanel 1.0 ListPanel.qml
 ListWindow 1.0 ListWindow.qml
 SmallWindow 1.0 SmallWindow.qml
+PageKeys 1.0 PageKeys.js
 PenArea 1.0 PenArea.qml
 PickList 1.0 PickList.qml
 PixelGrid 1.0 PixelGrid.qml

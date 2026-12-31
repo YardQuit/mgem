@@ -190,11 +190,19 @@ Item {
 
         Accessible.role: Accessible.List
 
+        // A page further down or up, for the window's keys.
+        function page(by: int): bool {
+            if (count === 0)
+                return false;
+            arranging.go(arranging.present + by * PageKeys.rows(height, cellHeight) * arranging.columns, 0);
+            return true;
+        }
+
         Keys.onPressed: event => {
             const { key, modifiers } = event, row = arranging.columns, at = arranging.present;
             const by = { [Qt.Key_Left]: -1, [Qt.Key_H]: -1, [Qt.Key_Right]: 1, [Qt.Key_L]: 1, [Qt.Key_Up]: -row,
                 [Qt.Key_K]: -row, [Qt.Key_Down]: row, [Qt.Key_J]: row }[key];
-            const rows = Math.max(1, Math.floor(height / cellHeight)) * row;
+            const rows = PageKeys.rows(height, cellHeight) * row;
             const to = { [Qt.Key_Home]: 0, [Qt.Key_End]: count - 1, [Qt.Key_PageUp]: at - rows,
                 [Qt.Key_PageDown]: at + rows }[key];
             event.accepted = true;

@@ -23,6 +23,7 @@ FrameWindow {
     minimumSize: Qt.size(implicitWidth, implicitHeight)
     maximumSize: minimumSize
     onCloseRequested: finished()
+    paged: panel.view
     onClosed: finished()
 
     Shortcut { sequences: [StandardKey.Close, StandardKey.Cancel]; onActivated: win.finished() }

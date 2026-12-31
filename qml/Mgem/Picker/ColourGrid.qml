@@ -27,6 +27,16 @@ GridView {
     Accessible.role: Accessible.List
     Accessible.name: qsTr("Colours")
 
+    /*! Chooses the colour a page further down, or up with \a by -1. Returns whether there is another. */
+    function page(by: int): bool {
+        const columns = Math.max(1, Math.floor(width / cellWidth));
+        const next = PageKeys.further(currentIndex, by * PageKeys.rows(height, cellHeight) * columns, count);
+        if (next < 0 || next === currentIndex)
+            return false;
+        picked(colours[next].colour);
+        return true;
+    }
+
     Keys.onPressed: event => {
         const row = Math.max(1, Math.floor(width / cellWidth));
         const by = { [Qt.Key_Left]: -1, [Qt.Key_Right]: 1, [Qt.Key_Up]: -row, [Qt.Key_Down]: row }[event.key];

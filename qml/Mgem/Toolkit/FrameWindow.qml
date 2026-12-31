@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import Quickshell
+import "PageKeys.js" as PageKeys
+import "Places.js" as Places
 
 /*!
     A window with MGEM's frame. It moves, changes size and fills the screen by
     itself. What its close box does is left to the program: a file window goes
     up a folder first.
+
+    Page Down and Page Up go a page in what has the keyboard or in \l paged, as
+    PageKeys has it.
 */
 FloatingWindow {
     id: win
@@ -26,6 +31,8 @@ FloatingWindow {
     property alias outlined: frame.outlined
     /*! Radius of the corners. */
     property alias corner: frame.corner
+    /*! What a page down or up moves where nothing around the keyboard can be moved. */
+    property Item paged: flickable
     /*! The pixels of the screen the window is on. */
     readonly property alias pixels: frame.pixels
     /*! How large a window can be and still be seen whole, with its frame, on the screen under the menu bar. */
@@ -37,6 +44,15 @@ FloatingWindow {
 
     color: "transparent"
     minimumSize: Qt.size(200, 150)
+
+    function turnPage(by: int) {
+        PageKeys.turn(frame.Window.activeFocusItem, frame, paged, by, frame.pixels.snap(Theme.fontSize + 16))
+    }
+
+    // Keys reach the frame only from what is in it, so these are for when nothing there has the keyboard.
+    readonly property bool idle: !Places.within(frame.Window.activeFocusItem, frame)
+    Shortcut { sequence: "PgDown"; enabled: win.idle; onActivated: win.turnPage(1) }
+    Shortcut { sequence: "PgUp"; enabled: win.idle; onActivated: win.turnPage(-1) }
 
     ActiveLook {
         id: look
@@ -50,6 +66,13 @@ FloatingWindow {
         // same, so one that does more than close the window has to ask whether it is visible.
         enabled: win.visible
         title: win.title
+        // What the focused item and those around it leave.
+        Keys.onPressed: event => {
+            const by = PageKeys.way(event.key, event.modifiers);
+            event.accepted = by !== 0;
+            if (by)
+                win.turnPage(by);
+        }
         focused: look.active
         // The screen's own devicePixelRatio is rounded up at 1.25 and 1.5.
         ratio: win.devicePixelRatio

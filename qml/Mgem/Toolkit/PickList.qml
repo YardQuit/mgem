@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma ComponentBehavior: Bound
 import QtQuick
+import "PageKeys.js" as PageKeys
 
 /*!
     A long list to choose one from. Typing the beginning of a name goes to it.
@@ -78,6 +79,17 @@ ListView {
         if (currentIndex < 0 && count > 0)
             currentIndex = 0;
         forceActiveFocus();
+    }
+
+    /*! Selects the one a page further down, or up with \a by -1. Returns whether there is another. */
+    function page(by: int): bool {
+        settle();
+        const next = PageKeys.further(currentIndex, by * PageKeys.rows(height, rowHeight), count);
+        if (next < 0 || next === currentIndex)
+            return false;
+        currentIndex = next;
+        positionViewAtIndex(next, ListView.Contain);
+        return true;
     }
 
     function choose() {

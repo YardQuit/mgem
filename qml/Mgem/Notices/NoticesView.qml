@@ -106,6 +106,25 @@ Item {
         list.positionViewAtIndex(place, ListView.Contain);
     }
 
+    // Goes a page down or up in the list, for the window's keys. A notice that is shown alone is scrolled instead.
+    function page(by: int): bool {
+        if (turned)
+            return false;
+        let id = chosen;
+        let place = lines.findIndex(line => line.notice && line.notice.id === chosen);
+        for (let left = PageKeys.rows(list.height, Theme.fontSize + 16); left > 0; left--) {
+            const other = next(place < 0 ? 0 : place + by, place < 0 ? 1 : by);
+            if (other === 0)
+                break;
+            id = other;
+            place = lines.findIndex(line => line.notice?.id === other);
+        }
+        if (id === chosen)
+            return false;
+        move(id);
+        return true;
+    }
+
     function remove() {
         if (!notice || trouble !== "")
             return;

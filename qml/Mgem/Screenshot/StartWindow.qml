@@ -40,6 +40,7 @@ SmallWindow {
     info: trouble || qsTr("Saved in Screenshots and copied")
     implicitWidth: pixels.snap(Theme.fontSize * 34)
     implicitHeight: pixels.snap(rows.implicitHeight + 36 + 3 * Theme.fontSize)
+    paged: view
     onCloseRequested: finished()
     onClosed: finished()
 

@@ -52,9 +52,12 @@ Item {
         pixels: finder.pixels
         onAccepted: list.choose()
         Keys.onPressed: event => {
-            const by = { [Qt.Key_Down]: 1, [Qt.Key_Up]: -1, [Qt.Key_PageDown]: 8, [Qt.Key_PageUp]: -8 }[event.key];
-            event.accepted = by !== undefined;
-            if (event.accepted && list.count > 0)
+            const turned = PageKeys.way(event.key, event.modifiers);
+            const by = { [Qt.Key_Down]: 1, [Qt.Key_Up]: -1 }[event.key];
+            event.accepted = turned !== 0 || by !== undefined;
+            if (turned)
+                list.page(turned);
+            else if (by && list.count > 0)
                 list.currentIndex = Math.max(0, Math.min(list.count - 1, list.currentIndex + by));
         }
     }

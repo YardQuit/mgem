@@ -271,6 +271,14 @@ Item {
             activeFocusOnTab: false
             focus: true
             Accessible.name: qsTr("Text")
+            // The cursor goes a page down or up, and the view with it.
+            function page(by: int): bool {
+                const at = cursorRectangle, step = by * Math.max(at.height, view.height - 2 * at.height);
+                const before = cursorPosition;
+                view.contentY = Math.max(0, Math.min(view.contentHeight - view.height, view.contentY + step));
+                cursorPosition = positionAt(at.x, at.y + at.height / 2 + step);
+                return cursorPosition !== before;
+            }
             onTextChanged: {
                 editor.changes++;
                 editor.countLines();

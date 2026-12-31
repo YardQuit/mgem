@@ -54,6 +54,8 @@ SmallWindow {
     readonly property var keysOf: ShortcutRules.keysOf(shortcuts.saved, StripLayouts.command(chosen))
     readonly property var users: StripLayouts.workspacesOf(values, chosen)
 
+    paged: list
+
     /*! The menus of the program, a list of AppMenu. */
     readonly property var menus: [layoutMenu]
 

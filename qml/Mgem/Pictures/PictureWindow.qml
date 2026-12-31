@@ -203,6 +203,13 @@ FrameWindow {
         clip: true
         focus: !win.overview
 
+        // A picture that is shown large is left for the next one, as by Page Down and Page Up.
+        function page(by: int): bool {
+            if (!menu.visible)
+                win.step(by);
+            return true;
+        }
+
         Image {
             id: image
 
@@ -292,8 +299,8 @@ FrameWindow {
     }
 
     // An open menu has the arrows.
-    Shortcut { sequences: ["Right", "Down", "L", "J", "PgDown", "Space"]; enabled: !win.overview && !menu.visible; onActivated: win.step(1) }
-    Shortcut { sequences: ["Left", "Up", "H", "K", "PgUp", "Backspace"]; enabled: !win.overview && !menu.visible; onActivated: win.step(-1) }
+    Shortcut { sequences: ["Right", "Down", "L", "J", "Space"]; enabled: !win.overview && !menu.visible; onActivated: win.step(1) }
+    Shortcut { sequences: ["Left", "Up", "H", "K", "Backspace"]; enabled: !win.overview && !menu.visible; onActivated: win.step(-1) }
     Shortcut { sequences: ["+", "=", "Ctrl++"]; enabled: !win.overview; onActivated: win.enlargeBy(1.25) }
     Shortcut { sequences: ["-", "Ctrl+-"]; enabled: !win.overview; onActivated: win.enlargeBy(0.8) }
     Shortcut { sequences: ["0", "Ctrl+0"]; enabled: !win.overview; onActivated: win.enlarge(0, 0, 0) }

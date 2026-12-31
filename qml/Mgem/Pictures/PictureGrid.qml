@@ -41,6 +41,15 @@ GridView {
             positionViewAtIndex(currentIndex, GridView.Contain);
     }
 
+    /*! Selects the one a page further down, or up with \a by -1. Returns whether there is one. */
+    function page(by: int): bool {
+        const next = PageKeys.further(currentIndex, by * PageKeys.rows(height, cellHeight) * columns, count);
+        if (next < 0)
+            return false;
+        currentIndex = next;
+        return true;
+    }
+
     /*! Reads again what has changed. */
     function refresh() {
         reader.refresh();
@@ -84,9 +93,12 @@ GridView {
             event.accepted = true;
             return;
         }
-        const rows = Math.max(1, Math.floor(height / cellHeight));
-        const to = { [Qt.Key_Home]: 0, [Qt.Key_End]: count - 1, [Qt.Key_PageDown]: Math.min(count - 1, currentIndex + rows * columns),
-            [Qt.Key_PageUp]: Math.max(0, currentIndex - rows * columns) }[event.key];
+        const by = event.key === Qt.Key_PageDown ? 1 : event.key === Qt.Key_PageUp ? -1 : 0;
+        if (by) {
+            event.accepted = page(by);
+            return;
+        }
+        const to = { [Qt.Key_Home]: 0, [Qt.Key_End]: count - 1 }[event.key];
         if (to === undefined || count === 0)
             return;
         currentIndex = to;

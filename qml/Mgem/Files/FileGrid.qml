@@ -254,7 +254,7 @@ GridView {
     // Goes where a key leads. Returns whether it is one that does.
     function travel(key: int): bool {
         const arrow = [Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].includes(key);
-        const page = Math.max(1, Math.floor(height / cellHeight)) * columns, last = count - 1;
+        const page = PageKeys.rows(height, cellHeight) * columns, last = count - 1;
         const goal = key === Qt.Key_Home || arrow && currentIndex < 0 ? 0 : key === Qt.Key_End ? last
             : key === Qt.Key_PageDown ? Math.min(last, Math.max(0, currentIndex) + page)
             : key === Qt.Key_PageUp ? Math.max(0, currentIndex - page) : -1;
@@ -269,6 +269,11 @@ GridView {
         if (currentIndex === before)
             mark(before);
         return true;
+    }
+
+    /*! Goes a page further down, or up with \a by -1. Returns whether there is anything to go among. */
+    function page(by: int): bool {
+        return count > 0 && travel(by > 0 ? Qt.Key_PageDown : Qt.Key_PageUp);
     }
 
     Keys.onPressed: event => take(event)

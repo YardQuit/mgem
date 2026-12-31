@@ -110,6 +110,11 @@ LeastHeight {
         list.forceActiveFocus();
     }
 
+    /*! Goes a page in the list, as PickList does. */
+    function page(by: int): bool {
+        return list.page(by);
+    }
+
     /*! Brings the chosen one into view and lights it. */
     function reveal() {
         list.showCurrent();

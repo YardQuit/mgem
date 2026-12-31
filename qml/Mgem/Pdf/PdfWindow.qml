@@ -1504,8 +1504,6 @@ FrameWindow {
     Key { sequence: "0"; onActivated: win.fitWidth() }
     Key { sequence: "1"; onActivated: win.resetSize() }
     Key { sequence: "2"; onActivated: win.fitWindow() }
-    ReadingKey { sequence: "PgDown"; onActivated: win.scroll(view.height * 0.9) }
-    ReadingKey { sequence: "PgUp"; onActivated: win.scroll(-view.height * 0.9) }
     ReadingKey { sequences: ["Ctrl++", "Ctrl+="]; onActivated: win.enlargeBy(1.25) }
     ReadingKey { sequence: "Ctrl+-"; onActivated: win.enlargeBy(0.8) }
     ReadingKey { sequence: "Ctrl+0"; onActivated: win.resetSize() }

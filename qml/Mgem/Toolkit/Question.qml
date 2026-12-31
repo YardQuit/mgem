@@ -70,6 +70,7 @@ FrameWindow {
     minimumSize: Qt.size(implicitWidth, implicitHeight)
     maximumSize: minimumSize
     onCloseRequested: visible = false
+    paged: scroll
     // Closed from outside, such as by a key of the desktop.
     onClosed: visible = false
 
@@ -83,8 +84,6 @@ FrameWindow {
 
     Shortcut { sequence: "Up"; onActivated: bar.step(-1) }
     Shortcut { sequence: "Down"; onActivated: bar.step(1) }
-    Shortcut { sequence: "PgUp"; onActivated: bar.page(-1) }
-    Shortcut { sequence: "PgDown"; onActivated: bar.page(1) }
 
     Flickable {
         id: scroll

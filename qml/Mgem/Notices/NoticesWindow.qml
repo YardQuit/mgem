@@ -39,6 +39,7 @@ SmallWindow {
     implicitWidth: Math.min(Theme.fontSize * 57, room.width)
     implicitHeight: Math.min(Theme.fontSize * 40, room.height)
     least: Qt.size(Math.min(Theme.fontSize * 46, room.width), Math.min(Theme.fontSize * 26, room.height))
+    paged: inside
     onCloseRequested: finished()
     onClosed: finished()
 

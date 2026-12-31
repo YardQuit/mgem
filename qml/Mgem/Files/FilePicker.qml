@@ -101,6 +101,8 @@ FrameWindow {
     // Closed from outside, such as by a key of the desktop.
     onClosed: visible = false
 
+    paged: grid
+
     Shortcut { sequences: [StandardKey.Cancel, StandardKey.Close]; onActivated: win.visible = false }
     Shortcut { sequence: "Alt+Up"; onActivated: win.go(Listing.parentOf(win.folder)) }
     Shortcut { sequence: "Backspace"; enabled: grid.activeFocus; onActivated: win.go(Listing.parentOf(win.folder)) }

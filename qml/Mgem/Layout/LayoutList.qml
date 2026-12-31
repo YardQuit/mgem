@@ -26,6 +26,16 @@ ListView {
             picked(layouts[index].name);
     }
 
+    /*! Chooses the one a page further down, or up with \a by -1. Returns whether there is another. */
+    function page(by: int): bool {
+        const next = PageKeys.further(currentIndex, by * PageKeys.rows(height, pixels.snap(Theme.fontSize * 2 + 24)),
+            layouts.length);
+        if (next < 0 || next === currentIndex)
+            return false;
+        pick(next);
+        return true;
+    }
+
     model: layouts.length
     currentIndex: layouts.findIndex(one => one.name === chosen)
     acceptedButtons: Qt.NoButton

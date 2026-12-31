@@ -299,6 +299,12 @@ The keys for volume, mute, the microphone and brightness work too. Super+Ctrl+Sh
 [the window that puts back usual settings](#when-settings-are-messed-up), and cannot be changed or
 given to something else.
 
+### A page at a time
+
+In MGEM's windows Page Down and Page Up scroll, or in a list with a marked line move the mark, by
+what is seen less one line. In the picture window they go to the next picture and the one before,
+and in a text they take the cursor along. The terminal hands both to its programs.
+
 ## Programs
 
 Super+Space, or `mgem launch`, opens a box to type a part of a program's name or of what it
