@@ -13,7 +13,7 @@ import (
 
 // The line in ~/.bashrc is put there once and taken away again, and nothing else changes.
 func TestTheLineForContainers(t *testing.T) {
-	for _, before := range []string{"", "a=1\n", "a=1", "a=1\n\n", "\n", containerLine + " not\n"} {
+	for _, before := range []string{"", "a=1\n", "a=1\n\n", "\n", "# " + containerLine + "\n"} {
 		with := withLine(before)
 		if !hasLine(with) || withLine(with) != with {
 			t.Errorf("%q: not there once: %q", before, with)
@@ -21,6 +21,10 @@ func TestTheLineForContainers(t *testing.T) {
 		if after := withoutLine(with); after != before {
 			t.Errorf("%q comes back as %q", before, after)
 		}
+	}
+	// A last line without its end gets one, so that the line is one of its own.
+	if got := withLine("a=1"); got != "a=1\n"+containerLine+"\n" {
+		t.Errorf("%q", got)
 	}
 	// Put in the middle by hand, or followed by more.
 	if got := withoutLine("a\n" + containerLine + "\nb\n"); got != "a\nb\n" {
@@ -57,7 +61,7 @@ func TestBashrcIsWrittenWhereItIs(t *testing.T) {
 	link, err := os.Readlink(rc)
 	info, _ := os.Stat(real)
 	text, _ := os.ReadFile(real)
-	if err != nil || link != "dotfiles/bashrc" || info.Mode().Perm() != 0o640 || string(text) != "a=1\n"+containerLine {
+	if err != nil || link != "dotfiles/bashrc" || info.Mode().Perm() != 0o640 || string(text) != "a=1\n"+containerLine+"\n" {
 		t.Fatalf("%q %v %v %q", link, err, info.Mode(), text)
 	}
 	// Once there, it is not written again.
@@ -70,7 +74,7 @@ func TestBashrcIsWrittenWhereItIs(t *testing.T) {
 	if found, err := toolboxesIn(t, "off"); err != nil || found.On {
 		t.Fatal(found, err)
 	}
-	if text, _ := os.ReadFile(real); string(text) != "a=1" {
+	if text, _ := os.ReadFile(real); string(text) != "a=1\n" {
 		t.Errorf("%q", text)
 	}
 	if left, _ := filepath.Glob(filepath.Join(home, "dotfiles", ".bashrc-mgem-*")); len(left) != 0 {
@@ -132,5 +136,36 @@ func TestContainerNames(t *testing.T) {
 	os.WriteFile(filepath.Join(runFolder, ".toolboxenv"), nil, 0o600)
 	if _, kind := containerHere(); kind != "toolbox" {
 		t.Error(kind)
+	}
+}
+
+// Nothing is put after a last line that goes on: it would take the line as its own, or be broken by it.
+func TestBashrcThatGoesOnIsLeftAlone(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	rc := filepath.Join(home, ".bashrc")
+	for _, text := range []string{"a=1 \\\n", "a=1 \\", "a='open\n", "cat <<END\nx\n", "if true; then\n"} {
+		os.WriteFile(rc, []byte(text), 0o600)
+		_, err := toolboxesIn(t, "on")
+		if found, _ := os.ReadFile(rc); err == nil || string(found) != text {
+			t.Errorf("%q: %v, now %q", text, err, found)
+		}
+	}
+	for _, text := range []string{"a=1 \\\\\n", "cat <<END\nx\nEND\n", "shopt -s extglob\nls !(a)\n"} {
+		os.WriteFile(rc, []byte(text), 0o600)
+		if found, err := toolboxesIn(t, "on"); err != nil || !found.On {
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+}
+
+// Off says that it is on while the file still loads the prompt.
+func TestOffTellsWhatTheFileSays(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	text := containerLine + "echo more\n"
+	os.WriteFile(filepath.Join(home, ".bashrc"), []byte(text), 0o600)
+	if found, err := toolboxesIn(t, "off"); err != nil || !found.On {
+		t.Fatal(found, err)
 	}
 }
