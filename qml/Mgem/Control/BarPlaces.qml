@@ -323,8 +323,9 @@ Item {
         x: (places.target?.line.x ?? 0) + places.chipGap
         y: places.pixels.snap((places.target?.line.y ?? 0) - height / 2)
         width: places.boxWidth - 2 * places.chipGap
-        height: places.pixels.snap(3)
-        color: Theme.ink
+        height: places.pixels.snap(4)
+        radius: height / 2
+        color: Theme.accent
     }
 
     Face {
