@@ -143,36 +143,18 @@ FrameWindow {
         }
         Ink {
             anchors.fill: parent
-            strokes: win.lines.map(line => line.map(([x, y]) => [x / width, y / height]))
+            strokes: win.lines.concat(pen.line.length ? [pen.line] : []).map(line => line.map(([x, y]) => [x / width, y / height]))
             pen: 3
         }
-        MouseArea {
+        PenArea {
+            id: pen
             anchors.fill: parent
-            cursorShape: Qt.CrossCursor
-            preventStealing: true
-
-            function add(x: real, y: real, first: bool) {
-                const place = [Math.max(0, Math.min(width, x)), Math.max(0, Math.min(height, y))];
-                const line = first ? [] : win.lines[win.lines.length - 1], last = line[line.length - 1];
-                // A hand that rests adds nothing.
-                if (last && Math.abs(last[0] - place[0]) + Math.abs(last[1] - place[1]) < 1)
-                    return;
-                if (win.lines.reduce((sum, one) => sum + one.length, 0) >= Drawing.MOST - 1)
-                    return;
-                win.lines = (first ? win.lines : win.lines.slice(0, -1)).concat([line.concat([place])]);
-            }
-
-            onPressed: event => {
+            most: Drawing.MOST - win.lines.reduce((sum, line) => sum + line.length, 0)
+            onPressed: {
                 paper.forceActiveFocus();
                 win.kept = false;
-                add(event.x, event.y, true);
             }
-            onPositionChanged: event => { if (win.lines.length) add(event.x, event.y, false); }
-            onReleased: event => {
-                // A point is a short line, or nothing would be seen of it.
-                if (win.lines[win.lines.length - 1]?.length === 1)
-                    add(event.x > 2 ? event.x - 1.5 : event.x + 1.5, event.y, false);
-            }
+            onDrawn: line => win.lines = win.lines.concat([line])
         }
     }
 

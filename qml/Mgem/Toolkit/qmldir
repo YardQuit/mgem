@@ -7,6 +7,7 @@ FactRows 1.0 FactRows.qml
 Places 1.0 Places.js
 FindBar 1.0 FindBar.qml
 Icon 1.0 Icon.qml
+Ink 1.0 Ink.qml
 Label 1.0 Label.qml
 Menu 1.0 Menu.qml
 MenuItem 1.0 MenuItem.qml
@@ -15,6 +16,7 @@ LeastHeight 1.0 LeastHeight.qml
 ListPanel 1.0 ListPanel.qml
 ListWindow 1.0 ListWindow.qml
 SmallWindow 1.0 SmallWindow.qml
+PenArea 1.0 PenArea.qml
 PickList 1.0 PickList.qml
 PixelGrid 1.0 PixelGrid.qml
 Question 1.0 Question.qml

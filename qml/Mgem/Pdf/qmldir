@@ -2,7 +2,6 @@ module Mgem.Pdf
 PdfWindow 1.0 PdfWindow.qml
 internal DrawingWindow DrawingWindow.qml
 internal FieldEditor FieldEditor.qml
-internal Ink Ink.qml
 internal PageGrid PageGrid.qml
 internal PdfPage PdfPage.qml
 internal PdfReader PdfReader.qml

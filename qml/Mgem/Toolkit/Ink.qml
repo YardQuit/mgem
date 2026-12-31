@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Shapes
 
-/*! Lines drawn by hand, as in Drawing.js, over all of this item. They are black, as on paper. */
+/*! Lines drawn by hand, over all of this item. */
 Shape {
     id: ink
 
@@ -10,11 +10,12 @@ Shape {
     property var strokes: []
     /*! How wide the pen is. */
     property real pen: 1
+    property color colour: "black"
 
     preferredRendererType: Shape.CurveRenderer
 
     ShapePath {
-        strokeColor: "black"
+        strokeColor: ink.colour
         strokeWidth: ink.pen
         fillColor: "transparent"
         capStyle: ShapePath.RoundCap
