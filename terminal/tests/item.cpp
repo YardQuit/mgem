@@ -213,11 +213,12 @@ private slots:
     // However many letters a program shows for the first time, the window goes on answering.
     void newLettersWithoutEnd() {
         QFETCH(QString, letter);
+        // Before the window, which counts in it from the thread that draws until it is gone.
+        std::atomic<int> pictures = 0;
         Shown shown("exec python3 -c \"\nimport random\nany = random.Random(1).randrange\nwhile True:\n"
             " print(''.join(" + letter + " for _ in range(4000)), end='')\n\"");
         shown.window.resize(2500, 1350);
         shown.terminal->setSize({2500, 1350});
-        std::atomic<int> pictures = 0;
         connect(&shown.window, &QQuickWindow::frameSwapped, this, [&] { ++pictures; }, Qt::DirectConnection);
         // The best of three spells, as another program may hold the machine up in one.
         qint64 longest = std::numeric_limits<qint64>::max();
