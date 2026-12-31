@@ -153,6 +153,7 @@ PanelWindow {
                     onActiveChanged: {
                         if (active) {
                             win.clicked = true;
+                            workspaces.desktopClicked();
                             left = point.pressedButtons === Qt.LeftButton;
                         } else {
                             win.asking = left && !contents.active;

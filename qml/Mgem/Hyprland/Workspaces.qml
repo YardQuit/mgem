@@ -36,6 +36,11 @@ Scope {
         Hyprland.dispatch(`function() mgem.desktop_used = ${used ? `"${screen.name}"` : false} end`);
     }
 
+    /*! Tells that the desktop was clicked. The programs that a layout is starting then leave the keyboard there. */
+    function desktopClicked() {
+        Hyprland.dispatch("function() mgem.desktop_clicked() end");
+    }
+
     /*! Asks the window in use to close. */
     function closeWindow() {
         Hyprland.dispatch("hl.dsp.window.close()");

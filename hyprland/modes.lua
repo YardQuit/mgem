@@ -198,7 +198,7 @@ function modes.follow()
         places.arrange(name, columns_of(name), look.strip_layouts[name], function(window) mark(window, nil) end)
         lay(name)
     end
-    places.finish()
+    places.release()
 end
 
 -- Hyprland has given a window its place, or taken it out, right after it tells of it.
@@ -354,13 +354,16 @@ end
 --- started.
 function modes.fill(workspace, wish)
     local name = tostring(workspace)
-    local free = chosen[name] ~= nil and not places.waits(name, wish.layout) and is_free(name)
+    local free = chosen[name] ~= nil and not places.waits(name, wish) and is_free(name)
     if free then
         modes.set("strip", name)
         places.begin(name, wish)
     end
     return free
 end
+
+--- Notes a click on the desktop, for the programs that a layout is starting. mgem-shell tells it.
+modes.desktop_clicked = places.touch
 
 --- Gives the windows in the strip on a workspace, by default the one in use, the widths of its layout again, or
 --- without a layout the same width.
@@ -473,9 +476,8 @@ function modes.start(file, values)
         places.open(window)
         soon()
     end)
-    hl.on("window.close", places.close)
-    -- Programs can have come to it meanwhile. Hyprland gives a window the keyboard right after this.
-    hl.on("workspace.active", function() hl.timer(places.finish, { timeout = 1, type = "oneshot" }) end)
+    hl.on("window.active", places.use)
+    hl.on("workspace.active", places.arrive)
     hl.on("window.close", soon)
     -- One was floated or laid out again, by a key or by dragging it to another place.
     hl.on("window.update_state", soon)
@@ -507,6 +509,7 @@ function modes.start(file, values)
     -- Hyprland gives the window a place of its own right after this event.
     hl.on("window.move_to_workspace", function(window)
         hl.timer(function()
+            places.leave(window)
             settle(window)
             -- It has the width that it opened with, which may be another screen's.
             mark(window, nil)

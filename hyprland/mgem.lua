@@ -339,6 +339,8 @@ end
 -- goes to what was there. So the pointer is put where it is. With a window that floats between them, that
 -- one would get the keyboard back.
 hl.on("window.open", function(window)
+    -- Hyprland gives a window that floats the keyboard for this, and any where the keyboard follows the pointer.
+    if windows.has_tag(window, windows.QUIET) then return end
     hl.timer(function()
         local place = hl.get_cursor_pos()
         if not window.mapped or not place then return end
@@ -371,6 +373,7 @@ hl.on("layer.opened", keep_keyboard)
 -- still calls the window used before the active one. mgem-shell sets desktop_used, to the
 -- name of the screen, or to false.
 hl.on("window.open", function(window)
+    if windows.has_tag(window, windows.QUIET) then return end
     if mgem.desktop_used or not hl.get_active_window() then hl.dispatch(hl.dsp.focus({ window = window })) end
 end)
 

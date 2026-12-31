@@ -7,6 +7,10 @@ local windows = {}
 
 local look = nil
 
+--- The tag of a window that opens for a layout while the person does something else. It is to leave the keyboard and
+--- what is seen as they are.
+windows.QUIET = "mgem-quiet"
+
 --- Takes the look, and sees whether the plugin mgem-frame is there. Its rules are unknown without it.
 function windows.start(values)
     look = values

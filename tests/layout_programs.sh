@@ -3,13 +3,20 @@
 #
 # Checks that a layout of Strip starts its programs, each in its own place, in a real MGEM session with made-up
 # programs. Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session". The parts:
-#   layout_programs.sh order     the slowest is the first place, the quickest the last; the first gets the keyboard
+#   layout_programs.sh order     the slowest is the first place, the quickest the last; who has the keyboard
 #   layout_programs.sh free      a place without a program is for the next window that the person opens
 #   layout_programs.sh full      with windows there nothing starts, small ones do not count
 #   layout_programs.sh late      a program that never opens a window or fails, and one that comes too late
 #   layout_programs.sh first     a splash screen, a login, a second window
 #   layout_programs.sh single    one that runs already opens the window, and the same program in two places
 #   layout_programs.sh away      the person goes to another workspace, opens a window there and comes back
+#   layout_programs.sh apart     the person is on an empty workspace, and on one whose desktop was clicked
+#   layout_programs.sh gone      a window is sent to another workspace, one is hidden, and one was before
+#   layout_programs.sh box       a password box has the keyboard, and one of a program of the layout
+#   layout_programs.sh whole     a window fills the screen
+#   layout_programs.sh keyboard  the launcher has the keyboard, the desktop was clicked, it follows the pointer
+#   layout_programs.sh other     another layout, and another mode, while the programs start
+#   layout_programs.sh hand      the person starts the same program, and the file with the places is of another form
 #   layout_programs.sh twice     the layout is used twice, a window is closed, the person arranges the windows
 #   layout_programs.sh missing   one that is not installed, and a wrapped one
 #   layout_programs.sh locked    the screen is locked while they start
@@ -47,8 +54,12 @@ layout() {
     sleep 1.5
     go 2
 }
-# Opens a window as the person does.
-own() { hyprctl eval "hl.exec_cmd('python3 /mgem/tests/made_up_program.py ${2:-own} \"window $1\"')" > /dev/null; }
+# Changes the settings as jq says.
+change() { jq -c "$1" "$settings" > /tmp/new && cp /tmp/new "$settings"; sleep "${2:-1.5}"; }
+# Opens a window, or a dialog, as the person does, of a program with this name.
+opens() { hyprctl eval "hl.exec_cmd('python3 /mgem/tests/made_up_program.py $2 \"$1\"')" > /dev/null; }
+own() { opens "window $1" "${2:-own}"; }
+dialog() { opens "dialog $1" "${2:-own}"; }
 titles() { hyprctl -j clients | jq -r '[.[].title] | sort | join(" ")'; }
 await() { # title
     for _ in $(seq 80); do
@@ -67,9 +78,24 @@ used() { hyprctl -j activewindow | jq -r '.title // ""'; }
 place() { hyprctl -j activeworkspace | jq -r .name; }
 # Makes the time to wait for programs run out.
 expire() {
-    sed -i 's/\["till"\] = [0-9]*/["till"] = 1/g' "$XDG_RUNTIME_DIR/mgem-places.lua"
+    sed -i 's/\["till"\] = [0-9.]*/["till"] = 1/g' "$XDG_RUNTIME_DIR/mgem-places.lua"
     hyprctl reload config-only > /dev/null; sleep 0.8
 }
+# Notes each window that has the keyboard from now on, for `had`.
+watch() {
+    : > /tmp/had
+    python3 -c '
+import os, socket
+events = socket.socket(socket.AF_UNIX)
+events.connect(os.environ["XDG_RUNTIME_DIR"] + "/hypr/" + os.environ["HYPRLAND_INSTANCE_SIGNATURE"] + "/.socket2.sock")
+for line in events.makefile(errors="replace"):
+    if line.startswith("activewindow>>") and line.count(",") and line.strip() != "activewindow>>,":
+        with open("/tmp/had", "a") as had:
+            print(line.strip().split(",", 1)[1], file=had)
+' &
+    sleep 0.4
+}
+had() { uniq /tmp/had | paste -sd' '; }
 picture() { grim "/mgem/.project/tools/check/tmp-layout-programs-$1.png"; }
 
 order() {
@@ -77,13 +103,13 @@ order() {
     program middle "wait 1.2" "window Middle"
     program quick "window Quick"
     layout slow middle quick
+    watch
     check "it is said that it was done" "$(mgem layout Work; echo $?)" 0
     check "the workspace is in Strip" "$(mgem mode), $(mgem layout)" "strip, Work"
     await Quick; check "the quickest fills the screen" "$(row 2)" "Quick 1258"
     await Middle; check "the next stands before it" "$(row 2)" "Middle 517, Quick 729"
-    check "and has the keyboard" "$(used)" Middle
     await Slow; check "the slowest is first" "$(row 2)" "Slow 496, Middle 306, Quick 432"
-    check "the first place has the keyboard" "$(used)" Slow
+    check "the first that opened has the keyboard, and no other had it" "$(used), $(had)" "Quick, Quick"
     picture order
     expire
     check "after the time nothing is kept" "$(grep -c layout "$XDG_RUNTIME_DIR/mgem-places.lua")" 0
@@ -110,12 +136,13 @@ full() {
     layout quick "" ""; mgem mode grid
     own Mine; await Mine
     mgem layout Work 2> /tmp/said; sleep 1
-    check "with a window in a grid nothing starts" "$(titles), $(cat /tmp/said)" "Mine, mgem: Layouts are for a workspace in Strip."
+    check "with a window in a grid nothing starts" \
+        "$(titles), $(cat /tmp/said)" "Mine, mgem: Layouts are for a workspace in Strip."
     mgem mode strip; sleep 0.5
     mgem layout Work; sleep 1
     check "nor in Strip" "$(titles), $(mgem layout)" "Mine, Work"
     act "window.close()"; go 3
-    hyprctl eval "hl.exec_cmd('python3 /mgem/tests/made_up_program.py own \"dialog Small\"')" > /dev/null; await Small
+    dialog Small own; await Small
     mgem layout Plain 2> /tmp/said
     check "a layout without programs is for Strip" "$(cat /tmp/said)" "mgem: Layouts are for a workspace in Strip."
     mgem layout Work; await Quick
@@ -152,16 +179,17 @@ late() {
 first() {
     program splash "dialog Splash" "wait 1.5" "window Real" "close Splash"
     program login "window Login" "wait 2" "window Inside" "close Login"
-    program two "wait 0.3" "window One" "window Two"
+    program two "wait 1.2" "window One" "wait 1.5" "window Two"
     layout splash login two
     mgem layout Work
     await Splash 0.2
     check "a splash screen takes no place" "$(small)" "Splash on 2"
     go 3
     await Inside 1
-    check "each program has its place, a second window comes last" "$(row 2 | sed 's/ [0-9][0-9]*//g')" "Real, Inside, One, Two"
+    check "each program has its place, a second window comes last" \
+        "$(row 2 | sed 's/ [0-9][0-9]*//g')" "Real, Inside, One, Two"
     check "the widths are those of the places" "$(row 2 | grep -o '[0-9]*' | head -3 | paste -sd' ')" "496 306 432"
-    check "nothing came here" "$(row 3)" ""
+    check "nothing came here" "$(row 3) $(place)" " 3"
 }
 
 single() {
@@ -172,8 +200,9 @@ single() {
     hyprctl eval "hl.exec_cmd('python3 /mgem/tests/made_up_program.py --single one \"window Before\"')" > /dev/null; await Before
     go 2
     # The process from before takes its own steps again, as its first start said.
-    mgem layout Work; sleep 3
+    watch; mgem layout Work; sleep 3
     check "the old process fills both places" "$(row 2 | sed 's/ [0-9][0-9]*//g')" "Before, Quick, Before"
+    check "one window has had the keyboard" "$(had | wc -w)" 1
     check "its first window stays" "$(row 4)" "Before 1258"
     check "with the widths of the layout" "$(row 2 | grep -o '[0-9]*' | paste -sd' ')" "496 306 432"
 }
@@ -190,7 +219,170 @@ away() {
     check "they come where they belong" "$(row 2)" "Slow 496, Middle 306, Quick 432"
     check "the person stays" "$(place) $(used)" "3 Mine"
     go 2
-    check "the first place has the keyboard then" "$(used)" Slow
+    check "one of them has the keyboard then" "$(used | grep -c "Slow\|Middle\|Quick")" 1
+    act "focus({ window = 'title:^Middle$' })"; sleep 0.5
+    check "and the one that the person goes to" "$(used)" Middle
+}
+
+apart() {
+    program slow "wait 2.5" "window Slow"
+    program quick "wait 1.5" "window Quick"
+    layout slow "" quick; go 3
+    # Hyprland gives it to an empty workspace of its own accord.
+    go 2; mgem layout Work; go 3; watch
+    await Slow
+    check "an empty workspace stays in view" "$(place), $(row 2 | tr -d '0-9 '), $(had)" "3, Slow,Quick, "
+    act "window.close({ window = 'title:Slow' })"; act "window.close({ window = 'title:Quick' })"
+    program slow2 "wait 4.5" "window Slow"
+    program quick2 "wait 3.5" "window Quick"
+    layout slow2 "" quick2; mgem layout Work; go 3
+    # When the settings with the layout are read, what is known of the desktop is lost. So it is the click that counts.
+    sleep 1.5
+    touched() { grep -o '"touched"\] = [0-9.]*' "$XDG_RUNTIME_DIR/mgem-places.lua"; }
+    before="$(touched)"; point 640 500; click; sleep 0.5
+    check "a click on the desktop is noted" "$([ "$(touched)" != "$before" ] && echo yes)" yes
+    : > /tmp/had
+    await Slow
+    check "so does one whose desktop was clicked" "$(place), $(row 2 | tr -d '0-9 '), $(had)" "3, Slow,Quick, "
+    act "window.close({ window = 'title:Slow' })"; act "window.close({ window = 'title:Quick' })"
+    go 2; mgem layout Work; go 3; own Mine; await Mine
+    await Slow
+    lua 'for _, window in ipairs(hl.get_windows()) do if window.title == "Quick" then mgem.switching.go(window.address) end end' 0.8
+    check "going to a window from there leads to it" "$(place) $(used)" "2 Quick"
+    act "window.close({ window = 'title:Slow' })"; act "window.close({ window = 'title:Quick' })"
+    mgem layout Work; go 3
+    check "a window there has the keyboard" "$(used)" Mine
+    go 2; await Quick
+    check "back in time, the first that opens gets it all the same" "$(used)" Quick
+}
+
+gone() {
+    program quick "window Quick"
+    program slow "wait 4" "window Slow"
+    layout slow "" quick
+    mgem layout Work; await Quick
+    act "window.move({ workspace = 3, follow = false })" 0.8
+    check "one that is sent away is let go" "$(place), $(row 3), $(row 2)" "2, Quick 1258, "
+    await Slow
+    check "it leaves the next one its turn no more" "$(place), $(row 2), $(used)" "2, Slow 1258, "
+    act "window.move({ workspace = 2, follow = false, window = 'title:Quick' })" 0.8
+    check "and has no place when it comes back" \
+        "$(hyprctl -j clients | jq -r '.[] | select(.title == "Quick") | .tags[]' | grep -c spot)" 0
+    act "window.close({ window = 'title:Slow' })"; act "window.close({ window = 'title:Quick' })"
+    mgem layout Work; await Quick
+    lua 'mgem.hiding.hide()' 0.8
+    check "one that is hidden stays that" "$(place), $(row 2), $(row special:mgem-hidden | cut -d' ' -f1)" "2, , Quick"
+    act "exec_cmd('true')" 4
+    act "window.close({ window = 'title:Slow' })"
+    program other "window Other"
+    layout "" other ""
+    check "a workspace with none but a hidden one is free" "$(mgem layout Work; await Other; row 2)" "Other 1258"
+}
+
+box() {
+    program quick "wait 1" "window Quick"
+    program slow "wait 2" "window Slow"
+    layout slow "" quick
+    dialog Password asks; await Password
+    check "a password box has the keyboard" "$(used)" Password
+    watch; mgem layout Work; await Slow
+    check "and keeps it while the programs open" \
+        "$(used), $(had | grep -c "Slow\|Quick"), $(row 2 | tr -d '0-9 ')" "Password, 0, Slow,Quick"
+    go 3
+    program login "wait 0.5" "dialog Login" "wait 2" "window Inside" "close Login"
+    layout login "" ""; go 3
+    mgem layout Work; await Login
+    check "a login gets it where nobody has it" "$(used)" Login
+    await Inside
+    check "and then the window has it" "$(used) $(row 3)" "Inside Inside 1258"
+    act "window.close({ window = 'title:Inside' })"
+    program asks "window Asks" "wait 1.5" "dialog Question"
+    layout asks "" ""; go 3; mgem layout Work; await Question
+    check "a dialog gets it from its own program" "$(used)" Question
+    program mail "window Mail"
+    program late "wait 1.5" "dialog Late"
+    layout mail late ""; go 5; mgem layout Work; point 640 380; await Late
+    check "nor does one of another program, under the pointer" "$(used)" Mail
+    act "window.close({ window = 'title:Mail' })"; act "window.close({ window = 'title:Late' })"
+    layout login "" ""; go 4; mgem layout Work; go 5; : > /tmp/had; await Login
+    check "but not on another workspace" "$(place), $(used), $(had)" "5, , "
+}
+
+whole() {
+    program quick "window Quick"
+    program slow "wait 2.5" "window Slow"
+    layout slow "" quick
+    mgem layout Work; await Quick 0.3
+    lua 'mgem.fullscreen.whole()' 0.5; watch
+    await Slow
+    check "one that opens under the full screen has no keyboard" \
+        "$(used) $(hyprctl -j activewindow | jq .fullscreen) $(had)" "Quick 2 "
+    lua 'mgem.fullscreen.whole()' 0.8
+    check "and is in its place after it" "$(row 2)" "Slow 665, Quick 581"
+    program asks "window Asks" "wait 2" "dialog Question"
+    layout asks "" ""; go 3; mgem layout Work; await Asks 0.3
+    lua 'mgem.fullscreen.whole()' 0.5
+    await Question
+    check "nor has a dialog of the program that fills it" "$(used) $(hyprctl -j activewindow | jq .fullscreen)" "Asks 2"
+}
+
+keyboard() {
+    program quick "wait 1" "window Quick"
+    program slow "wait 2" "window Slow"
+    layout slow "" quick
+    watch; mgem layout Work
+    mgem launch; await Quick; await Slow
+    check "the launcher keeps it" \
+        "$(hyprctl repl 'return dofile("/usr/share/mgem/hypr/windows.lua").keyboard_taken()'), $(used), $(had)" "true, , "
+    type -k Escape; sleep 0.8
+    check "and once it is closed one of them has it" "$(used | grep -c "Slow\|Quick")" 1
+    act "window.close({ window = 'title:Slow' })"; act "window.close({ window = 'title:Quick' })"
+    mgem layout Work; point 640 500; click; : > /tmp/had
+    await Slow
+    check "so does the desktop once it is clicked" "$(had)" ""
+    act "window.close({ window = 'title:Slow' })"; act "window.close({ window = 'title:Quick' })"
+    change '. + {"clickFocus": false}'
+    go 3; own Mine; await Mine; go 2
+    dialog Password asks; await Password
+    point 640 380; sleep 0.3; act "focus({ window = 'title:Password' })"
+    mgem layout Work; point 645 380; sleep 0.2; act "focus({ window = 'title:Password' })"; : > /tmp/had
+    await Slow
+    check "a box keeps it where the keyboard follows the pointer" "$(used) $(had | grep -c "Slow\|Quick")" "Password 0"
+}
+
+other() {
+    program one "wait 2" "window One"
+    program two "wait 2.6" "window Two"
+    program three "wait 0.2" "window Three"
+    echo '{"stripLayouts": [{"name": "Work", "widths": [40, 25, 35], "programs": ["one", "two", ""]},
+        {"name": "Other", "widths": [30, 30, 40], "programs": ["", "three", ""]}]}' > "$settings"; sleep 1.5
+    go 2; mgem layout Work; mgem layout Other; go 3; watch
+    await Two
+    check "what the first layout started opens there too" \
+        "$(place), $(row 3), $(row 2 | grep -o "One\|Two\|Three" | sort | paste -sd' ')" "3, , One Three Two"
+    check "without the keyboard" "$(had)" ""
+    go 4; mgem layout Work; mgem mode grid; go 3; : > /tmp/had
+    sleep 4
+    check "so does what was started before another mode" \
+        "$(place), $(row 3), $(row 4 | grep -o "One\|Two" | sort | paste -sd' '), $(had)" "3, , One Two, "
+}
+
+hand() {
+    program slow "wait 3" "window Slow"
+    program quick "window Quick"
+    layout slow "" quick
+    mgem layout Work; await Quick; go 3
+    own Same slow; await Same
+    check "the same program started by hand opens where the person is" "$(row 3), $(used)" "Same 1258, Same"
+    await Slow
+    check "and that of the layout has its place" "$(row 2)" "Slow 665, Quick 581"
+    echo 'return { ["2"] = { layout = "x" } }' > "$XDG_RUNTIME_DIR/mgem-places.lua"
+    hyprctl reload config-only > /dev/null; sleep 0.8
+    go 4; mgem mode strip; mgem layout Plain; own A; await A; own B; await B
+    change '.stripLayouts[1].widths = [70, 30]'
+    check "a file of another form does not stop the strips" "$(row 4)" "A 877, B 369"
+    check "and is put away" \
+        "$(grep -c layout "$XDG_RUNTIME_DIR/mgem-places.lua"), $(grep -c "of another form" /tmp/hyprland.log)" "0, 1"
 }
 
 twice() {
@@ -198,8 +390,11 @@ twice() {
     program quick "wait 0.8" "window Quick"
     layout slow "" quick
     mgem layout Work; mgem layout Work
-    await Slow; sleep 0.5
-    check "used twice it starts once" "$(titles)" "Quick Slow"
+    change '.stripLayouts[0].name = "Renamed" | .stripUses[].layout = "Renamed"' 0.4
+    mgem layout Renamed
+    await Slow; sleep 0.8
+    check "used twice, and by a new name, it starts once" "$(titles)" "Quick Slow"
+    change '.stripLayouts[0].name = "Work" | .stripUses[].layout = "Work"'
     act "window.close({ window = 'title:Slow' })" 0.8
     check "one that is closed leaves the rest" "$(row 2)" "Quick 1258"
     own Mine; await Mine
@@ -221,12 +416,13 @@ missing() {
     wrap="bwrap --dev-bind / / --unshare-pid " program boxed "wait 1.5" "window Boxed"
     layout gone bare boxed
     mgem layout Work; await Boxed
-    check "one without its environment is known by its class, one in a sandbox by its key" "$(row 2)" "Bare 517, Boxed 729"
+    check "one without its environment is like any other, one in a sandbox is known" "$(row 2)" "Bare 665, Boxed 581"
     sleep 2.2
-    check "one notice says what is not there" "$(jq -c '[.notices[] | [.title, .text]]' ~/.local/state/mgem/notices.json)" \
+    check "one notice says what is not there" \
+        "$(jq -c '[.notices[] | [.title, .text]]' ~/.local/state/mgem/notices.json)" \
         '[["Layouts","gone is not installed, so its place stays free."]]'
     own Mine; await Mine
-    check "the place is free" "$(row 2)" "Mine 496, Bare 306, Boxed 432"
+    check "its own place stays that of its program" "$(row 2)" "Bare 496, Boxed 433, Mine 305"
 }
 
 locked() {
@@ -237,7 +433,8 @@ locked() {
     mgem-lock wait; sleep 4
     check "they open behind the lock" "$(row 2)" "Slow 665, Quick 581"
     type "open sesame" -k Return; sleep 2
-    check "the first place has the keyboard after it" "$(hyprctl -j locked | jq .locked) $(used)" "false Slow"
+    check "one of them has the keyboard after it" \
+        "$(hyprctl -j locked | jq .locked) $(used | grep -c "Slow\|Quick")" "false 1"
 }
 
 reload() {
@@ -248,7 +445,7 @@ reload() {
     hyprctl reload config-only > /dev/null
     await Slow
     check "the places outlast it" "$(row 2)" "Slow 770, Quick 476"
-    check "and the keyboard goes to the first" "$(used)" Slow
+    check "and the keyboard stays with the first that opened" "$(used)" Quick
 }
 
 saved() { jq -c '.stripLayouts[0] | [.widths, .programs]' "$settings"; }
@@ -278,13 +475,15 @@ window() {
     check "\"No program\" takes one away" "$(saved)" '[[25,40,35],["banana","apple",""]]'
     act "focus({ window = 'class:mgem-layout' })"
     mgem layout Work; await Apple
-    check "with this window alone there the programs start" "$(row 2 | sed 's/ [0-9][0-9]*//g')" "Banana, Apple, Layouts"
+    check "with this window alone there the programs start" \
+        "$(row 2 | sed 's/ [0-9][0-9]*//g')" "Banana, Apple, Layouts"
 }
 
 menu() {
     program apple "window Apple"
     program banana "wait 0.5" "window Banana"
     layout apple "" banana; go 3
+    dialog Small own; await Small
     point 140 14; click; type -k l -k Return; sleep 0.4; picture menu
     type -k w -k Return; await Banana
     check "the menu starts them where Strip was not chosen" "$(mgem mode), $(row 3)" "strip, Apple 665, Banana 581"
@@ -295,7 +494,8 @@ menu() {
 }
 
 case "${1:-}" in
-    order | free | full | late | first | single | away | twice | missing | locked | window | menu | reload) "$1" ;;
+    order | free | full | late | first | single | away | apart | gone | box | whole | keyboard | other | hand | twice | \
+        missing | locked | window | menu | reload) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 check "Hyprland has nothing to complain of" "$(hyprctl configerrors | tr -d '\n')" ""

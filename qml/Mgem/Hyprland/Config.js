@@ -64,6 +64,6 @@ function look(values, colours, computer) {
 function filled(workspace, layout, programs) {
     const places = programs.map((one, place) => one && `[${place + 1}] = { key = ${quoted(one.key)}, `
         + `classes = { ${one.classes.map(quoted).join(", ")} } }`).filter(one => one);
-    return `return mgem.fill(${quoted(workspace)}, { layout = ${quoted(layout.name)}, `
+    return `return mgem.fill(${quoted(workspace)}, { `
         + `widths = { ${layout.widths.join(", ")} }, programs = { ${places.join(", ")} } })`;
 }

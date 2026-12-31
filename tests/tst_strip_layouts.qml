@@ -187,7 +187,7 @@ TestCase {
     function test_no_code_gets_into_the_lua_for_programs() {
         const lua = Config.filled("2", { name: 'a"]] os.exit() --', widths: [60, 40] },
             [null, { key: "k-1", classes: ['x" .. os.exit() .. "'] }]);
-        verify(lua.includes('layout = "a\\"]] os.exit() --"'), lua);
+        verify(!lua.includes("os.exit() --"), "the name of the layout is not told: " + lua);
         verify(lua.includes('programs = { [2] = { key = "k-1", classes = { "x\\" .. os.exit() .. \\"" } } }'), lua);
     }
 

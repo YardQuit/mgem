@@ -1,29 +1,53 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 --
--- The places of a layout whose programs were started: which window belongs in which, whatever comes first. modes.lua
--- begins this for a workspace without windows and asks for it when it lays out the strip there. It ends when every
--- place has its window, or in time when the person arranges the windows in another way.
+-- The programs that a layout has started, until their windows are there: which workspace each belongs on, which place
+-- in the strip, and whether it may have the keyboard. modes.lua begins this for a workspace without windows and asks
+-- for the order when it lays out the strip there.
 --
 -- A program is known by the variable MGEM_PLACE that mgem-shell has started it with, which its processes inherit. One
--- that hands over to a process from before is known by its class. A window has its place in a tag, so that it outlasts
--- a reload, as the rest does in a file.
+-- that hands over to a process from before is known by its class.
+--
+-- Nothing here moves the keyboard. A window opens with it or without, and whoever has it keeps it. See may_have_it.
 
 local windows = dofile("/usr/share/mgem/hypr/windows.lua")
 
 local places = {}
 
--- For how many seconds a place waits for its program. Later its window is one like any other.
+-- For how many seconds a program is waited for. Later its window is one like any other.
 local LIMIT = 60
 -- For how many seconds after its first window others of a program go where that one went.
 local TOGETHER = 3
 
--- By the name of the workspace: the name of the `layout`, its `widths`, the `programs` by their places, each with its
--- `key`, its `classes` and when it `came`, and until when they are waited for, `till`. `loose` says that windows have
--- got places that they do not stand in yet, and `arranged` that the person has given them another order, which stays:
--- the programs that are waited for still come to this workspace, as to any strip. `focus` is the address of the window
--- that had the keyboard when this last gave it, "" for none, or false once the person has given it to another.
-local held = {}
+-- What is written to the file, as a reload makes Lua anew:
+-- `awaited` lists the programs, those that were started first in front. Each has its `key`, its `classes`, its `home`,
+--   which is the name of a workspace, when it was `born`, `till` when it is waited for, when it `came`, and its `place`
+--   in the strip for as long as places are kept there.
+-- `held` has the places that are kept, by the name of the workspace: the `widths` of the layout, the `programs`, which
+--   are the places that had one, whether the workspace has `used` the layout yet, whether a window was `given` the
+--   keyboard, and whether the windows are `loose`, which means not in their order yet. The place of a window is in a
+--   tag.
+-- `touched` is when the person last went to a window or to the desktop.
+local state = { awaited = {}, held = {}, touched = 0 }
 local path = (os.getenv("XDG_RUNTIME_DIR") or "") .. "/mgem-places.lua"
+
+-- The address of the window that last got the keyboard by itself, and the name of the workspace that is shown. A window
+-- on another one gets the keyboard from Hyprland as that comes into view, just before it is told of. Neither is a
+-- window that the person has gone to.
+local giving, shown = nil, nil
+
+-- Returns the first line of a file, or nil where it cannot be read.
+local function line_of(name)
+    local file = io.open(name, "r")
+    if not file then return nil end
+    local text = file:read("l")
+    file:close()
+    return text
+end
+
+-- Returns the seconds since the computer started. The clock on the wall can be set.
+local function now()
+    return tonumber((line_of("/proc/uptime") or ""):match("^[%d.]+")) or 0
+end
 
 -- Returns a value as Lua reads it.
 local function written(value)
@@ -36,12 +60,50 @@ end
 local function save()
     local file = io.open(path, "w")
     if not file then return end
-    file:write("return ", written(held), "\n")
+    file:write("return ", written(state), "\n")
     file:close()
 end
 
-local function is_waiting(hold)
-    return os.time() <= hold.till
+-- Whether a value is a table whose entries all pass a test.
+local function all(value, test)
+    if type(value) ~= "table" then return false end
+    for key, one in pairs(value) do
+        if not test(one, key) then return false end
+    end
+    return true
+end
+
+local function is_number(value) return type(value) == "number" end
+local function is_text(value) return type(value) == "string" end
+
+-- Whether what a file had is a state as above. One from before an update of MGEM can have another form.
+local function is_state(kept)
+    return type(kept) == "table" and is_number(kept.touched)
+        and all(kept.awaited, function(one, index)
+            return is_number(index) and type(one) == "table" and is_text(one.key) and all(one.classes, is_text)
+                and is_text(one.home) and is_number(one.born) and is_number(one.till) and is_number(one.came or 0)
+                and is_number(one.place or 0)
+        end)
+        and all(kept.held, function(hold, name)
+            return is_text(name) and type(hold) == "table" and all(hold.widths, is_number)
+                and all(hold.programs, function(_, place) return is_number(place) end)
+        end)
+end
+
+-- Forgets the programs that are not waited for any more.
+local function expire()
+    local time = now()
+    for index = #state.awaited, 1, -1 do
+        if time > state.awaited[index].till then table.remove(state.awaited, index) end
+    end
+end
+
+-- Whether a program with a place on this workspace is still waited for.
+local function is_waiting(name)
+    for _, one in ipairs(state.awaited) do
+        if one.home == name and one.place then return true end
+    end
+    return false
 end
 
 -- The tags for the place that a window has, and for the one that it gets when the window there goes.
@@ -49,46 +111,40 @@ local function tag_of(kind, name, place)
     return string.format("mgem-%s_%s_%d", kind, name, place)
 end
 
--- Returns the place on a workspace that a window has by its tag, or nil. Tags for others are taken away.
+-- Returns the place on a workspace that a window has by its tag, or nil.
 local function place_of(window, name)
-    local found
     for _, tag in ipairs(window.tags or {}) do
         local workspace, place = tag:match("^mgem%-spot_(%d+)_(%d+)$")
-        if workspace == name then found = tonumber(place)
-        elseif workspace then windows.untag(window, tag) end
-    end
-    return found
-end
-
--- Returns the window with a tag, or nil.
-local function tagged(tag)
-    for _, window in ipairs(hl.get_windows()) do
-        if window.mapped and windows.has_tag(window, tag) then return window end
+        if workspace == name then return tonumber(place) end
     end
 end
 
-local function window_in(name, place)
-    return tagged(tag_of("spot", name, place))
-end
-
--- Lets windows have the keyboard again that were kept from it as they opened.
-local function release()
-    for _, window in ipairs(hl.get_windows()) do
-        if windows.has_tag(window, "mgem-quiet") then
-            hl.dispatch(hl.dsp.window.set_prop({ prop = "no_focus", value = "unset", window = window }))
-            windows.untag(window, "mgem-quiet")
-        end
+-- Returns the window on a workspace with a tag for this place there, or nil.
+local function tagged(kind, name, place)
+    for _, window in ipairs(hl.get_workspace_windows(name)) do
+        if window.mapped and windows.has_tag(window, tag_of(kind, name, place)) then return window end
     end
 end
 
--- Returns what the process of a window was started with as MGEM_PLACE, or nil. The file of a process that is
--- another's cannot be read.
+-- Returns what the process of a window was started with as MGEM_PLACE, an empty text for nothing, or nil where it does
+-- not let that be read.
 local function key_of(window)
     local file = window.pid > 1 and io.open("/proc/" .. window.pid .. "/environ", "r")
-    if not file then return nil end
-    local text = file:read("a")
-    file:close()
-    return text and ("\0" .. text):match("\0MGEM_PLACE=([%w-]+)")
+    local text = file and file:read("a")
+    if file then file:close() end
+    return text and (("\0" .. text):match("\0MGEM_PLACE=([%w-]+)") or "")
+end
+
+-- Whether the process of a window was there before a moment. It counts as such where that is not known.
+local function is_older(window, moment)
+    local after = (line_of("/proc/" .. window.pid .. "/stat") or ""):match("^.*%)(.*)$")
+    local count = 0
+    for word in (after or ""):gmatch("%S+") do
+        count = count + 1
+        -- In hundredths of a second, see proc_pid_stat(5).
+        if count == 20 then return tonumber(word) / 100 < moment end
+    end
+    return true
 end
 
 local function has_class(window, program)
@@ -98,34 +154,44 @@ local function has_class(window, program)
     return false
 end
 
--- Returns the place that waits for a window and the one whose program it is of, each a table with `hold`, `name` of the
--- workspace, `place` and `window`, the one that is there. Either can be nil.
-local function find(window)
-    local key, wanted, own = key_of(window), nil, nil
-    for name, hold in pairs(held) do
-        for place = 1, is_waiting(hold) and #hold.widths or 0 do
-            local program = hold.programs[place]
-            if program then
-                local found = { hold = hold, name = name, place = place, window = window_in(name, place) }
-                if key == program.key then own = found
-                elseif not found.window and not wanted and has_class(window, program) then wanted = found end
+-- Returns the program of those waited for that has opened a window, or nil. By its class it is one that has shown none
+-- yet, and only where another process can have been handed the start: one from before, one that a layout has started
+-- too, or one that does not tell. What the person starts meanwhile is none of these.
+local function program_of(window)
+    local key, own = key_of(window), nil
+    for _, one in ipairs(state.awaited) do
+        if one.key == key then own = one end
+    end
+    if own and not (own.came and own.place and tagged("spot", own.home, own.place)) then return own end
+    if not windows.has_tag(window, "mgem-small") then
+        for _, one in ipairs(state.awaited) do
+            if not one.came and has_class(window, one) and (own or not key or is_older(window, one.born)) then
+                return one
             end
         end
     end
-    if own and not own.window then wanted = own end
-    return wanted, own
+    return own
 end
 
--- Returns the name of the workspace that a window which opens belongs on, or nil when that is where the person is.
--- `wanted` and `own` are what `find` has found.
-local function home_of(window, wanted, own)
-    local came = own and own.hold.programs[own.place].came
-    if windows.has_tag(window, "mgem-small") then
-        -- What a program shows before its window, such as a login. Later ones belong where the person is.
-        return own and not came and own.name or nil
+-- Whether a window that a program has just opened belongs to its start, and so on its workspace.
+local function is_of_start(program)
+    return not program.came or now() - program.came <= TOGETHER
+end
+
+-- Whether a window that opens for a layout may have the keyboard. It must not when the person does something else:
+-- another workspace is shown, something else has the keyboard, a window fills the screen, or the person has gone to a
+-- window or the desktop since the layout was chosen. Of the windows of a layout only the first gets it. A dialog, such
+-- as a login, gets it from its own program too, and leaves the turn of the first window as it is.
+local function may_have_it(window, program)
+    local workspace, small = hl.get_active_workspace(), windows.has_tag(window, "mgem-small")
+    if not workspace or workspace.name ~= program.home or workspace.has_fullscreen or windows.keyboard_taken() then
+        return false
     end
-    if wanted then return wanted.name end
-    return came and os.time() - came <= TOGETHER and own.name or nil
+    -- Hyprland goes on to call a window the active one while the desktop has the keyboard.
+    local used = not mgem.desktop_used and hl.get_active_window()
+    if used then return small and (used.pid == window.pid or key_of(used) == program.key) end
+    local hold = state.held[program.home]
+    return state.touched < program.born and (small or not (hold and hold.given))
 end
 
 -- Brings a window that opens to the workspace of its layout.
@@ -139,105 +205,158 @@ end
 
 local function give(window, name, place)
     windows.tag(window, tag_of("spot", name, place))
-    held[name].loose = true
+    state.held[name].loose = true
 end
 
 -- Returns the first place on a workspace that has no window and never had a program, or nil. That of a program that
 -- did not come is let go, and takes no other window.
 local function free_place(name)
-    local hold = held[name]
+    local hold = state.held[name]
     for place = 1, hold and #hold.widths or 0 do
-        if not hold.programs[place] and not window_in(name, place) then return place end
+        if not hold.programs[place] and not tagged("spot", name, place) then return place end
     end
 end
 
---- Whether the programs of a layout were started on a workspace and none has shown a window so far.
-function places.waits(name, layout)
-    local hold = held[name]
-    if not hold or hold.layout ~= layout or not is_waiting(hold) then return false end
-    for _, program in pairs(hold.programs) do
-        if program.came then return false end
-    end
-    return next(hold.programs) ~= nil
+-- Whether two lists have the same in the same order.
+local function same(one, other)
+    return table.concat(one, "\n") == table.concat(other, "\n")
 end
 
---- Forgets the places on a workspace. Its windows are those of any strip from then on.
-function places.drop(name)
-    if not held[name] then return end
-    held[name] = nil
-    for _, window in ipairs(hl.get_windows()) do
-        for _, tag in ipairs(window.tags or {}) do
-            if tag:match("^mgem%-spot_" .. name .. "_") or tag:match("^mgem%-next_" .. name .. "_") then
-                windows.untag(window, tag)
-            end
+--- Whether the programs of a layout were started on a workspace and none has shown a window so far. `wish` is as
+--- places.begin has it. The name of the layout does not count, which can have been changed.
+function places.waits(name, wish)
+    expire()
+    local hold, count = state.held[name], 0
+    if not hold or not same(hold.widths, wish.widths) then return false end
+    for _, one in ipairs(state.awaited) do
+        if one.home == name and one.place then
+            local wanted = wish.programs[one.place]
+            if one.came or not wanted or not same(one.classes, wanted.classes) then return false end
+            count = count + 1
         end
     end
+    for _ in pairs(wish.programs) do count = count - 1 end
+    return count == 0
+end
+
+--- Forgets the places on a workspace. Its windows are those of any strip from then on. What is still to come opens
+--- there all the same, as in any strip.
+function places.drop(name)
+    if not state.held[name] then return end
+    state.held[name] = nil
+    for _, one in ipairs(state.awaited) do
+        if one.home == name then one.place = nil end
+    end
+    for _, kind in ipairs({ "spot", "next" }) do
+        windows.take_tags(hl.get_windows(), "^mgem%-" .. kind .. "_" .. name .. "_%d+$")
+    end
     save()
 end
 
---- Keeps the places on a workspace for the programs that are about to be started. `wish` has the name of the `layout`,
---- its `widths` and the `programs` by their places, each with its `key` and its `classes`.
+--- Keeps the places on a workspace for the programs that are about to be started. `wish` has the `widths` of the layout
+--- and the `programs` by their places, each with its `key` and its `classes`.
 function places.begin(name, wish)
-    local used = hl.get_active_window()
-    held[name] = { layout = wish.layout, widths = wish.widths, programs = wish.programs, till = os.time() + LIMIT,
-        loose = false, focus = used and used.address or "" }
+    places.drop(name)
+    expire()
+    local time, programs = now(), {}
+    for place, program in pairs(wish.programs) do
+        programs[place] = true
+        table.insert(state.awaited, { key = program.key, classes = program.classes, home = name, place = place,
+            born = time, till = time + LIMIT })
+    end
+    -- The same program in two places fills the first one first.
+    table.sort(state.awaited, function(one, other)
+        if one.born ~= other.born then return one.born < other.born end
+        return (one.place or 0) < (other.place or 0)
+    end)
+    state.held[name] = { widths = wish.widths, programs = programs, used = false, given = false, loose = false }
     save()
 end
 
---- Keeps the keyboard from a window that is about to open for a layout. The strip gives it to a new window as soon as
---- that is laid out, which is before places.open.
+--- Notes that the person has gone to the desktop.
+function places.touch()
+    expire()
+    if #state.awaited == 0 then return end
+    state.touched = now()
+    save()
+end
+
+--- Notes that a window has got the keyboard.
+function places.use(window)
+    if window and window.workspace and window.workspace.name == shown and window.address ~= giving
+        and not windows.has_tag(window, "mgem-small") then
+        places.touch()
+    end
+end
+
+--- Notes that another workspace comes into view.
+function places.arrive(workspace)
+    shown = workspace and workspace.name
+end
+
+--- Keeps the keyboard from a window that is about to open for a layout, unless it may have it. The strip gives it to a
+--- new window as soon as that is laid out, which is before places.open.
 function places.open_early(window)
-    if not next(held) or not home_of(window, find(window)) then return end
-    windows.tag(window, "mgem-quiet")
+    expire()
+    local program = #state.awaited > 0 and program_of(window)
+    if not program or not is_of_start(program) then return end
+    if may_have_it(window, program) then
+        giving = window.address
+        return
+    end
+    windows.tag(window, windows.QUIET)
     hl.dispatch(hl.dsp.window.set_prop({ prop = "no_focus", value = "true", window = window }))
 end
 
 --- Finds the place of a window that has just opened.
 function places.open(window)
-    if not next(held) or not window.workspace then return end
-    local wanted, own = find(window)
-    local home = home_of(window, wanted, own)
-    if home then bring(window, home) end
+    expire()
+    if not window.workspace or #state.awaited == 0 and not next(state.held) then return end
+    local program = program_of(window)
+    if program and is_of_start(program) then bring(window, program.home) end
     if windows.has_tag(window, "mgem-small") then return end
-    if wanted then
-        give(window, wanted.name, wanted.place)
-        local taken = wanted.hold.programs[wanted.place]
-        taken.came = taken.came or os.time()
-    else
-        if own then windows.tag(window, tag_of("next", own.name, own.place)) end
-        -- Another window of a program that is there is not the next one that the person opens.
-        local name, further = window.workspace.name, own and own.window and own.window.pid == window.pid
-        local place = not further and not window.floating and free_place(name)
+    local name = window.workspace.name
+    local hold = state.held[name]
+    if program and program.home == name then
+        if hold and not windows.has_tag(window, windows.QUIET) then hold.given = true end
+        if program.place then
+            local taken = tagged("spot", name, program.place)
+            if not taken then give(window, name, program.place)
+            else windows.tag(window, tag_of("next", name, program.place)) end
+        end
+        program.came = program.came or now()
+    elseif not window.floating then
+        local place = free_place(name)
         if place then give(window, name, place) end
-        if held[name] and not own then held[name].focus = false end
     end
     -- Hyprland has put it beside the window in use, which can be between two places.
-    local here = held[window.workspace.name]
-    if here and is_waiting(here) then here.loose = true end
+    if hold and is_waiting(name) then hold.loose = true end
     save()
 end
 
---- Notes that a window closes: the keyboard goes to another by itself.
-function places.close(window)
-    for _, hold in pairs(held) do
-        if hold.focus == window.address then hold.focus = "" end
+--- Notes that a window has come to another workspace. It has no place on the one before any more.
+function places.leave(window)
+    local name = window.workspace and window.workspace.name
+    for _, one in ipairs(windows.together(window)) do
+        for _, tag in ipairs(one.tags or {}) do
+            local workspace = tag:match("^mgem%-spot_(%d+)_%d+$") or tag:match("^mgem%-next_(%d+)_%d+$")
+            if workspace and workspace ~= name then windows.untag(one, tag) end
+        end
     end
 end
 
 -- Takes places from windows that float by the person's wish, and gives one that has become empty to the window that
--- the same program has opened since.
-local function renew(name, hold)
+-- the same program has opened since, as after a login.
+local function renew(name)
     for _, window in ipairs(hl.get_workspace_windows(name)) do
         local place = place_of(window, name)
         if place and windows.has_tag(window, "mgem-floated") then windows.untag(window, tag_of("spot", name, place)) end
     end
-    if not is_waiting(hold) then return end
-    for place in pairs(hold.programs) do
-        local after = not window_in(name, place) and tagged(tag_of("next", name, place))
-        if after and not after.floating and after.workspace.name == name then
+    for _, one in ipairs(state.awaited) do
+        local place = one.home == name and one.place
+        local after = place and not tagged("spot", name, place) and tagged("next", name, place)
+        if after and not after.floating then
             windows.untag(after, tag_of("next", name, place))
-            local before = place_of(after, name)
-            if before then windows.untag(after, tag_of("spot", name, before)) end
             give(after, name, place)
         end
     end
@@ -259,41 +378,31 @@ local function places_in(columns, name)
     return found
 end
 
--- Whether every place has a window, or none has one, and no program is waited for.
+-- Whether nothing more is to come to the places: no program is waited for, and all have a window or none has.
 local function is_over(name, hold)
-    if is_waiting(hold) then return false end
+    if is_waiting(name) then return false end
     local count = 0
     for place = 1, #hold.widths do
-        if window_in(name, place) then count = count + 1 end
+        if tagged("spot", name, place) then count = count + 1 end
     end
     return count == 0 or count == #hold.widths
 end
 
--- Lets the windows be as the person has arranged them.
-local function leave(hold)
-    hold.arranged, hold.focus = true, false
-    save()
-end
-
 --- Brings the columns of the strip on a workspace in the order of their places, those without one last. `widths` are
 --- those of the layout that the workspace has, or nil. `moved` is called with each window that has changed its column.
+--- Once the person has given them another order, or the workspace another layout, no places are kept there.
 function places.arrange(name, columns, widths, moved)
-    local hold = held[name]
+    local hold = state.held[name]
     if not hold then return end
+    expire()
     -- The layout is put to use a moment after this began.
-    hold.used = hold.used or widths and #widths == #hold.widths
-    if hold.used and #(widths or {}) ~= #hold.widths then
-        places.drop(name)
-        return
-    end
-    if hold.arranged and not is_waiting(hold) then places.drop(name) end
-    if hold.arranged or columns[1] and columns[1][1].workspace.has_fullscreen then return end
-    renew(name, hold)
+    local fits = widths ~= nil and same(widths, hold.widths)
+    if hold.used and not fits then return places.drop(name) end
+    hold.used = hold.used or fits
+    if columns[1] and columns[1][1].workspace.has_fullscreen then return end
+    renew(name)
     local found = places_in(columns, name)
-    if not found then
-        leave(hold)
-        return
-    end
+    if not found then return places.drop(name) end
     local fronts = {}
     for index, column in ipairs(columns) do
         fronts[index] = { window = column[1], place = found[index] or math.huge }
@@ -302,11 +411,8 @@ function places.arrange(name, columns, widths, moved)
         for at = index, 2, -1 do
             local one, other = fronts[at], fronts[at - 1]
             if one.place >= other.place or other.place == math.huge and not hold.loose then break end
-            if not hold.loose then
-                -- The person has moved a window past another.
-                leave(hold)
-                return
-            end
+            -- The person has moved a window past another.
+            if not hold.loose then return places.drop(name) end
             hl.dispatch(hl.dsp.window.swap({ target = other.window, window = one.window }))
             fronts[at], fronts[at - 1] = other, one
             moved(one.window)
@@ -321,8 +427,8 @@ end
 --- without one has the width of the first place that has no window yet, and then of the first ones again. `count` is
 --- how many places the layout has now.
 function places.of(name, columns, count)
-    local hold = held[name]
-    local found = hold and not hold.arranged and #hold.widths == count and places_in(columns, name)
+    local hold = state.held[name]
+    local found = hold and #hold.widths == count and places_in(columns, name)
     if not found then return nil end
     local rest, used = {}, {}
     for _, place in ipairs(found) do
@@ -341,33 +447,31 @@ function places.of(name, columns, count)
     return found
 end
 
---- Gives the keyboard to the first place on the workspace in view, unless the person has given it to another window.
---- To be called when all have been laid out, and when a workspace comes into view.
-function places.finish()
-    release()
-    local name = hl.get_active_workspace().name
-    local hold = held[name]
-    if not hold or hold.focus == false or not is_waiting(hold) then return end
-    local first
-    for place = #hold.widths, 1, -1 do first = window_in(name, place) or first end
-    local used = hl.get_active_window()
-    if not first or used and used.address == first.address and hold.focus == used.address then return end
-    if used and hold.focus ~= used.address and not (hold.focus == "" and place_of(used, name)) then
-        hold.focus = false
-    else
-        hl.dispatch(hl.dsp.focus({ window = first }))
-        used = hl.get_active_window()
-        -- Nothing gets it while the screen is locked or the launcher has it.
-        if used and used.address == first.address then hold.focus = first.address end
+--- Lets windows have the keyboard from now on that were kept from it as they opened. To be called when all have been
+--- laid out.
+function places.release()
+    for _, window in ipairs(hl.get_windows()) do
+        if windows.has_tag(window, windows.QUIET) then
+            hl.dispatch(hl.dsp.window.set_prop({ prop = "no_focus", value = "unset", window = window }))
+            windows.untag(window, windows.QUIET)
+        end
     end
-    save()
 end
 
 --- Reads what was kept before a reload.
 function places.start()
-    local found, kept = pcall(dofile, path)
-    if found and type(kept) == "table" then held = kept end
-    release()
+    if line_of(path) then
+        local fine, kept = pcall(dofile, path)
+        if fine and is_state(kept) then
+            state = kept
+        else
+            -- Hyprland's own log, where print writes, is off as a rule.
+            io.stderr:write("mgem: ", path, " is of another form and is passed over\n")
+            save()
+        end
+    end
+    places.arrive(hl.get_active_workspace())
+    places.release()
 end
 
 return places

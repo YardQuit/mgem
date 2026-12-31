@@ -148,18 +148,32 @@ it with Left and Right, and press "Program...", or Return. The row under the pic
 place with its program, or deletes it. A layout with programs has a sign before its name in the
 View menu. Chosen there, by its key, in a terminal or in the window on a workspace without
 windows, it makes a strip of the workspace and starts its programs. Each comes to its own place,
-whichever is first, also when you have gone to another workspace meanwhile, and none takes the
-keyboard there. A place without a program is for the next window that you open. The first place has
-the keyboard afterwards, unless you have used another window. Where there are windows, nothing is
-started: they get the widths. Dialogs and MGEM's small programs, such as the Layouts window, do not
+whichever is first, also when you have gone to another workspace meanwhile. A place without a
+program is for the next window that you open. Where there are windows, nothing is started: they get
+the widths. Dialogs, hidden windows and MGEM's small programs, such as the Layouts window, do not
 count.
 
-A place waits 60 seconds for its program; a window that comes later opens like any other. A splash
-screen takes no place, and a second window of a program stands behind the others. A program that
-runs already and opens the window itself is known by the class of the window, which is the name of
-its .desktop file or its `StartupWMClass`. One that is not installed is shown as such, and a notice
-says that its place stays free. "Save this layout..." can save the programs of the windows too,
-where they are known in that way.
+The first window that opens gets the keyboard, and none after it. Not even that one gets it while
+you do something else: when you are on another workspace, a window or a password box is in use, a
+menu, the launcher or the lock is there, a window fills the screen, or you have gone to a window or
+clicked the desktop since. A dialog that such a program opens by itself, as for a login, gets it
+when nothing else has it, or from its own program.
+
+A place waits 60 seconds for its program; a window that comes later opens like any other. A window
+that you move to another workspace, float or hide gives up its place, and with an order of your own,
+another mode or another layout no places are kept any more. What is still starting then opens on the
+workspace where you chose the layout. A splash screen takes no place, and a second window of a
+program stands behind the others.
+
+A program is known by a mark that MGEM starts it with. One that runs already and opens the window
+itself is known by the class of the window, which is the name of its .desktop file or its
+`StartupWMClass`. So for that minute the next window that you open yourself from such a program goes
+to the layout. What you start anew meanwhile stays where you are, unless the program hides what it
+was started with, as some password managers do. One that is started without the mark, by a script
+that clears the environment, has no place and opens like any other.
+
+One that is not installed is shown as such, and a notice says that its place stays free. "Save this
+layout..." can save the programs of the windows too, where the class tells them.
 
 In a terminal, `mgem layout Code` uses the layout Code, `mgem layout --none` none, and `mgem layout`
 tells which one is in use. "Set a key..." in the Layouts window opens Shortcuts, which waits for the
