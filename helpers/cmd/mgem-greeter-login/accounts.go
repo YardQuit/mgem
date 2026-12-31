@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"mgem/helpers/internal/shown"
 	"mgem/helpers/internal/whole"
@@ -38,7 +39,9 @@ type account struct {
 type accounts struct {
 	// known has the lines of /etc/passwd and of every other place with accounts, and limits those of /etc/login.defs.
 	known, limits string
-	err           error
+	// shells has the lines of /etc/shells. PAM lets nobody in whose shell is not there.
+	shells string
+	err    error
 }
 
 func system() accounts {
@@ -46,12 +49,13 @@ func system() accounts {
 	defer stop()
 	known, err := exec.CommandContext(limit, "/usr/bin/getent", "passwd").Output()
 	limits, _ := os.ReadFile("/etc/login.defs")
-	return accounts{string(known), string(limits), err}
+	shells, _ := os.ReadFile("/etc/shells")
+	return accounts{string(known), string(limits), string(shells), err}
 }
 
 // people returns the persons among the accounts, in the order of their numbers, by their full names. Who has none is
-// left out, and so is one whose full name is a login name, since anyone can change the own full name and nobody is
-// to read a login name here. Two whose names look the same get a number.
+// left out, and so is one whose full name is a single word that looks like a login name, since anyone can change the own
+// full name and nobody is to read a login name here. Two whose names look the same get a number.
 func (a accounts) people() ([]account, error) {
 	least, most := a.limit("UID_MIN", 1000), a.limit("UID_MAX", 60000)
 	logins := map[string]bool{}
@@ -66,12 +70,12 @@ func (a accounts) people() ([]account, error) {
 			continue
 		}
 		uid, err := strconv.ParseUint(parts[2], 10, 32)
-		if err != nil || uid < least || uid > most || !logsIn(parts[6]) {
+		if err != nil || uid < least || uid > most || !a.logsIn(parts[6]) {
 			continue
 		}
 		full, _, _ := strings.Cut(parts[4], ",")
 		full = shown.Text(full, longestName, 1)
-		if full == "" || logins[alike(full)] {
+		if full == "" || logins[alike(full)] && !severalWords(full) {
 			continue
 		}
 		found = append(found, account{uint32(uid), parts[0], full})
@@ -103,9 +107,23 @@ func (a accounts) limit(name string, usual uint64) uint64 {
 	return usual
 }
 
+// severalWords reports whether a name has two words or more, as that of a person. Signs and figures make no word.
+func severalWords(name string) bool {
+	words := 0
+	for _, word := range strings.Fields(name) {
+		if strings.ContainsFunc(word, unicode.IsLetter) {
+			words++
+		}
+	}
+	return words > 1
+}
+
 // logsIn reports whether a shell is one to work in. An account without one has /bin/sh.
-func logsIn(shell string) bool {
-	return !slices.Contains([]string{"nologin", "false", "true", "sync", "halt", "shutdown"}, path.Base(shell))
+func (a accounts) logsIn(shell string) bool {
+	if shell == "" {
+		shell = "/bin/sh"
+	}
+	return !slices.Contains([]string{"nologin", "false"}, path.Base(shell)) && slices.Contains(strings.Split(a.shells, "\n"), shell)
 }
 
 // keep writes down who and what was chosen, for the next time.

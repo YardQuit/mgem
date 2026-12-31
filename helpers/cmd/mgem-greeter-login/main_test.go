@@ -176,28 +176,30 @@ func TestPeople(t *testing.T) {
 		"erik:x:1001:1001:Erik Lindqvist:/home/erik:/bin/zsh", "tricky:x:1002:1002:Erik Lindqvist (2):/home/t:",
 		"nameless:x:1004:1004::/home/n:/bin/bash", "Bare:x:1005:1005:bare:/home/b:/bin/bash", "off:x:1006:1006:Off:/home/o:/bin/false",
 		"turn:x:1007:1007:Eve \u202etxt\x1b[31m<b>:/home/turn:/bin/bash", "high:x:60001:60001:High:/home/high:/bin/bash", "nobody:x:65534:65534:Nobody:/:/bin/bash",
-		"short:x:1008", "", "blank:x:1009:1009:\u200b \u3164:/home/blank:/bin/bash",
+		"other:x:1010:1010:Other Shell:/home/o:/usr/bin/menu", "short:x:1008", "", "blank:x:1009:1009:\u200b \u3164:/home/blank:/bin/bash",
 	}, "\n")
-	got, err := accounts{known: known, limits: "# UID_MIN 5\nUID_MIN\t\t 1000\nUID_MAX 60000\n"}.people()
+	const shells = "# those there are\n/bin/sh\n/bin/bash\n/bin/zsh\n/usr/sbin/nologin\n"
+	got, err := accounts{known: known, shells: shells, limits: "# UID_MIN 5\nUID_MIN\t\t 1000\nUID_MAX 60000\n"}.people()
 	want := []account{{1000, "anna", "Anna Lindqvist"}, {1001, "erik", "Erik Lindqvist"}, {1002, "tricky", "Erik Lindqvist (2)"},
 		{1003, "erik2", "Erik Lindqvist (3)"}, {1007, "turn", "Eve txt[31m<b>"}}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("%q, %v", got, err)
 	}
-	if got, _ := (accounts{known: known, limits: "UID_MIN 1003\nUID_MAX 1003\n"}).people(); len(got) != 1 {
+	if got, _ := (accounts{known: known, shells: shells, limits: "UID_MIN 1003\nUID_MAX 1003\n"}).people(); len(got) != 1 {
 		t.Errorf("%q", got)
 	}
 }
 
-// Nobody can have the login name of another shown by taking it for a full name, however it is written.
+// Nobody can have the login name of another shown by taking it for a full name, however it is written. Two words are a
+// name, as many a login is made of them.
 func TestPeopleAlike(t *testing.T) {
 	const anna, erik = "annal:x:1000:1000:Anna Lindqvist:/home/a:/bin/bash\n", "erik:x:1001:1001:%:/home/e:/bin/bash\n"
 	system := "polkitd:x:114:114:Polkit:/:/usr/sbin/nologin\nbob.b:x:1002:1002::/home/b:/bin/bash\n"
 	for name, listed := range map[string]string{
-		"annal": "", "AnnaL": "", "an nal": "", "Anna-L.": "", "аnnаl": "", "ａｎｎａｌ": "", "a\u0301nnal": "", "annaI": "", "polkitd": "",
-		"Bob B": "", "Annal Berg": "Annal Berg", "Anna": "Anna", "Åsa": "Åsa", "Аnna Lindqvist": "Аnna Lindqvist (2)", "安娜": "安娜",
+		"annal": "", "AnnaL": "", "Anna-L.": "", "annal .": "", "Erik": "", "polkitd 1": "polkitd 1", "Bob B.": "Bob B.", "E. Rik": "E. Rik", "аnnаl": "", "ａｎｎａｌ": "", "a\u0301nnal": "", "annaI": "", "polkitd": "",
+		"bob.b": "", "Annal Berg": "Annal Berg", "Anna": "Anna", "Åsa": "Åsa", "Аnna Lindqvist": "Аnna Lindqvist (2)", "安娜": "安娜",
 	} {
-		got, _ := accounts{known: anna + strings.Replace(erik, "%", name, 1) + system}.people()
+		got, _ := accounts{known: anna + strings.Replace(erik, "%", name, 1) + system, shells: "/bin/bash"}.people()
 		want := []account{{1000, "annal", "Anna Lindqvist"}}
 		if listed != "" {
 			want = append(want, account{1001, "erik", listed})
