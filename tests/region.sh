@@ -67,7 +67,7 @@ region() {
     check "a region is chosen" "$(jq -r .region ~/.config/mgem/settings.json)" sv_SE
     check "the bar has its names of days" "$([ "$(bar)" != "$usual" ] && echo yes)" yes
     check "it is kept for the next login" "$(cat ~/.local/state/mgem/region)" sv_SE
-    point $((x + 550)) $((y + 505)); click; sleep 1
+    point $((x + 850)) $((y + 505)); click; sleep 1
     check "Cancel takes it back" "$(jq -r .region ~/.config/mgem/settings.json),$(cat ~/.local/state/mgem/region)" "null,"
 }
 
@@ -114,18 +114,18 @@ zones() {
     # Prints what the service was told, once there is something.
     asked() { for _ in $(seq 30); do [ -s "$state/told" ] && break; sleep 0.1; done; paste -sd, "$state/told" 2> /dev/null; rm -f "$state/told"; }
     open_panel; picture time
-    point $((x + 400)) $((y + 349)); click; sleep 0.4
+    point $((x + 400)) $((y + 331)); click; sleep 0.4
     picture zones; type "tokyo jap"; picture searched; type -k Return
     check "a zone is found by city and country" "$(asked)" "SetTimezone Asia/Tokyo True"
     sleep 0.4; picture tokyo
-    point $((x + 422)) $((y + 389)); click
+    point $((x + 422)) $((y + 371)); click
     check "the network is left" "$(asked)" "SetNTP False True"
-    sleep 0.4; point $((x + 400)) $((y + 429)); click; type -M ctrl a -m ctrl; type "2026-02-31 10:00"; type -k Return; sleep 0.3
+    sleep 0.4; point $((x + 400)) $((y + 411)); click; type -M ctrl a -m ctrl; type "2026-02-31 10:00"; type -k Return; sleep 0.3
     picture misread
     check "a day that does not exist is not set" "$(cat "$state/told" 2> /dev/null)" ""
     type -M ctrl a -m ctrl; type "2027-01-02 03:04"; type -k Return
     check "the clock is set" "$(asked)" "SetTime $(date -d "2027-01-02 03:04" +%s)000000 False True"
-    touch "$state/refuse"; sleep 0.4; point $((x + 365)) $((y + 389)); click; sleep 0.6; picture refused
+    touch "$state/refuse"; sleep 0.4; point $((x + 365)) $((y + 371)); click; sleep 0.6; picture refused
     check "a refusal changes nothing" "$(cat "$state/told" 2> /dev/null)" ""
 }
 
