@@ -37,7 +37,8 @@ Scope {
 
             function hear(line: string) {
                 const found = /^(recording|paused|saving) (\d{1,4})$/.exec(line);
-                if (!found)
+                // While one is shown there is no answer for another, which then does not record.
+                if (!found || recording.link && recording.link !== helper)
                     return;
                 recording.link = helper;
                 recording.told = [found[1], Number(found[2])];
