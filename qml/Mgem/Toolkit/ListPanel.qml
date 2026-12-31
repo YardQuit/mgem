@@ -324,7 +324,7 @@ LeastHeight {
         y: list.y + 5
         height: Math.max(0, list.height - 10)
         overlay: true
-        flickable: list
+        flickable: panel.instead ? null : list
         pixels: panel.pixels
     }
 

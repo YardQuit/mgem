@@ -321,7 +321,7 @@ ListWindow {
             ...(administers ? [deed("password", qsTr("Password..."))] : []), deed("open", qsTr("Open"), true)];
     }
 
-    implicitHeight: Theme.fontSize * 46
+    implicitHeight: Math.min(Theme.fontSize * 46, room.height)
     title: step === "groups" ? qsTr("Users: groups of %1").arg(Listing.shown(person?.name ?? chosen?.name ?? ""))
         : step === "picture" || step === "cut" ? qsTr("Users: picture of %1").arg(Listing.shown(chosen?.name ?? ""))
         : step === "shell" ? qsTr("Users: shell of %1").arg(Listing.shown(chosen?.name ?? "")) : qsTr("Users")
