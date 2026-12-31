@@ -410,7 +410,7 @@ to() { act "focus({ window = 'title:^$1\$' })"; }
 hide_key() { type -M logo -k n -m logo; sleep 0.5; }
 show_key() { type -M logo -M shift -k n -m shift -m logo; sleep 0.6; }
 
-# Asks to log out, by the line at the lower end of the first menu.
+# Asks to log out, by "Log out...", third from the lower end of the first menu.
 leave() { point 30 14; click; type -k Up -k Up -k Up -k Return; sleep 1.5; }
 # Has that question show the hidden windows.
 show_hidden() {

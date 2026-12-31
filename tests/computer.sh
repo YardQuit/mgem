@@ -9,6 +9,7 @@
 #   computer.sh hidden     what logind says cannot be done is not in the menu
 #   computer.sh slow       a logind that is slow to answer, or does not
 #   computer.sh answered   what can go wrong once the question was answered
+#   computer.sh closed     a Return after the question was closed
 #   computer.sh password   no key does anything while a password is asked for
 #   computer.sh looks      pictures of the menu and of the question, light and dark
 # systemctl, busctl, loginctl, pkcheck and gdbus are stand-ins: nothing goes to sleep, restarts or shuts down. Runs
@@ -167,19 +168,35 @@ ends() { # logind's word, the title of the question, command that asks, seconds 
     check "logind takes it on while the session is there, then the session ends" "$(done_) $(running)" \
         "shutdown $1 in 4 session there 0"
 }
+# Has the question show the hidden windows.
+show_hidden() {
+    local x y; read -r x y < <(hyprctl -j activewindow | jq -r '"\(.at[0] + 60) \(.at[1] + .size[1] - 30)"')
+    point "$x" "$y"; click; sleep 0.8
+}
+# A question that was closed takes no answer from a Return that comes later.
+closed() {
+    local nothing="|1"
+    choose 2
+    check "Restart... asks on an empty desktop" "$(titles)" Restart
+    type -k Escape; sleep 1.5; type -k Return; sleep 1.5
+    check "a Return after Escape schedules nothing" "$(done_)|$(running)" "$nothing"
+    hyprctl eval 'hl.exec_cmd("mgem-files")' > /dev/null; sleep 1.5
+    hyprctl eval 'mgem.hiding.hide()' > /dev/null; sleep 0.8
+    choose 2; show_hidden
+    type -k Return; sleep 1.5
+    check "nor does one after Show hidden" "$(titles)|$(done_)|$(running)" "Home/|$nothing"
+}
 # The question before a restart or a shutdown, $1, tells of a hidden window as the one before logging out does.
 hidden_told() {
     hyprctl eval 'hl.exec_cmd("mgem-files")' > /dev/null; sleep 1.5
     hyprctl eval 'mgem.hiding.hide()' > /dev/null; sleep 0.8
     ask "$1"
     check "a hidden window is told of" "$(said | grep -c 'One window is hidden\.')" 1
-    local x y; read -r x y < <(hyprctl -j activewindow | jq -r '"\(.at[0] + 60) \(.at[1] + .size[1] - 30)"')
-    point "$x" "$y"; click; sleep 0.8
+    show_hidden
+    local hidden='[.[] | select(.workspace.name == "special:mgem-hidden")] | length'
     check "and shown when asked to, with nothing else done" \
-        "$(titles)|$(hyprctl -j clients | jq '[.[] | select(.workspace.name == "special:mgem-hidden")] | length')|$(done_)" \
-        "Home/|0|"
-    # By its title: a window that came back need not have the keyboard.
-    hyprctl dispatch "hl.dsp.window.close({ window = 'title:^Home/\$' })" > /dev/null; sleep 0.8
+        "$(titles)|$(hyprctl -j clients | jq "$hidden")|$(done_)" "Home/|0|"
+    hyprctl dispatch 'hl.dsp.window.close()' > /dev/null; sleep 0.5
 }
 restart() {
     hidden_told reboot
@@ -342,7 +359,7 @@ looks() {
 }
 
 case "${1:-}" in
-    suspend | restart | shutdown | refused | hidden | slow | answered | password | looks) "$1" ;;
+    suspend | restart | shutdown | refused | hidden | slow | answered | closed | password | looks) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 exit "$failed"
