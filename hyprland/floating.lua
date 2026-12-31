@@ -21,6 +21,26 @@ function floating.can_change(window)
     return window and window.mapped and not window.pinned and not windows.has_tag(window, "mgem-small")
 end
 
+-- The tag of a window whose program opens floating in every mode.
+local ALWAYS = "mgem-floats"
+
+--- Has the windows of a program, by their class, open floating in every mode, in the middle of the screen in use and
+--- outside the stack that is in use. The person can lay each out like any other. Its dialogs stay dialogs.
+function floating.always(class)
+    hl.window_rule({
+        name = "floats-" .. class,
+        match = { class = "^" .. class:gsub("%p", "\\%0") .. "$" },
+        float = true,
+        tag = "+" .. ALWAYS,
+        group = "barred",
+    })
+end
+
+--- Whether a window that opens, and would be laid out, is to float for that.
+function floating.opens(window)
+    return windows.has_tag(window, ALWAYS)
+end
+
 local function set(window, on)
     if on then windows.tag(window, floating.TAG) else windows.untag(window, floating.TAG) end
 end

@@ -44,7 +44,13 @@ Each workspace has a mode, which is kept for the next session:
 MGEM's small programs, such as the Control Panel, Keys and Network, have a small frame of their own on a
 desktop. In a strip or a grid they take their place and look like any other window. In a narrow one the
 Control Panel has a button with the name of the section, which lists the others, and Notices shows the list
-or one notice. Dialogs float in every mode.
+or one notice. Dialogs float in every mode, and so does Screenshot, in the middle of the screen, until
+Super+G lays it out. A line in your own `~/.config/mgem/hyprland.lua` does the same for the windows of
+any other program, by their class:
+
+```lua
+mgem.always_float("org.gnome.Calculator")
+```
 
 Workspace 1 starts as a desktop, 2 as a strip, 3 as a grid and the others, up to 9,
 as desktops. The View menu changes the mode, and so do Super+M and, in a terminal,

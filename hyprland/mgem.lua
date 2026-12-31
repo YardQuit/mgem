@@ -274,6 +274,7 @@ local windows = dofile("/usr/share/mgem/hypr/windows.lua")
 mgem = dofile("/usr/share/mgem/hypr/modes.lua")
 mgem.start(state .. "/modes.json", look)
 mgem.fit = fit
+mgem.always_float("mgem-screenshot")
 
 -- Someone logs out, by MGEM or by a key or program of their own. bin/mgem-session looks for the file, as an end without
 -- it soon after the start is a fault. This does not come when Hyprland crashes or is told to stop from outside.

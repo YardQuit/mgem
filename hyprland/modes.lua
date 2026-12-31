@@ -372,6 +372,9 @@ function modes.share(workspace)
     lay(tostring(workspace or hl.get_active_workspace().name), true)
 end
 
+--- Has the windows of a program, by their class, float in every mode from the start.
+modes.always_float = floating.always
+
 --- Floats a window in a strip or a grid, by default the one in use, or lays it out again where it stood. `on` says
 --- which, by default the other of the two. On a desktop all windows float, and with false it is laid out in the next
 --- strip or grid.
@@ -455,7 +458,11 @@ function modes.start(file, values)
 
     hl.on("window.open_early", function(window)
         local numbered = window.workspace and chosen[window.workspace.name]
-        if numbered and not has_tag(window, "mgem-laid-out") then tag(window, "mgem-small") end
+        if numbered and not has_tag(window, "mgem-laid-out") then
+            tag(window, "mgem-small")
+        elseif numbered and floating.opens(window) then
+            floating.want(window, true)
+        end
         places.open_early(window)
     end)
     hl.on("window.open", windows.show_title)

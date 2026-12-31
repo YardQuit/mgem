@@ -11,6 +11,7 @@
 #   floating.sh frames    what the frame has, of other programs and of MGEM's own
 #   floating.sh dialogs   that dialogs stay in front, and are not laid out
 #   floating.sh keys      the key, one's own use of it, and the View menu
+#   floating.sh always    a program that floats in every mode, by a line in one's own hyprland.lua
 set -uo pipefail
 failed=0
 . "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
@@ -243,6 +244,41 @@ PY
     check "a pinned window stays as it is" "$(of a '[.floating, .pinned]')" "[true,true]"
 }
 
+always() {
+    echo 'mgem.always_float("org.example.Calc")' >> ~/.config/mgem/hyprland.lua
+    hyprctl reload > /dev/null; sleep 1
+    calc() { act "exec_cmd('kitty --class $1 --title $2 -o remember_window_size=no -o initial_window_width=400 -o initial_window_height=300')" 0.9; }
+    middle() { of "$1" '[(.at[0] * 2 + .size[0] - 1280 | fabs) < 3, (.at[1] * 2 + .size[1] - 748 | fabs) < 3]'; }
+    act 'focus({ workspace = 2 })'; open a
+    calc org.example.Calc b; calc orgXexample.Calc c
+    check "it floats in a strip, and one of another class does not" "$(row 2)" "a c | b"
+    check "in the middle under the menu bar" "$(middle b)" "[true,true]"
+    at="$(place b)"
+    to a; lua 'mgem.stacks.toggle()'; calc org.example.Calc d
+    check "another one stays out of the stack in use" "$(of d '[.floating, .grouped]')" "[true,[]]"
+    act 'window.close()'; to a; lua 'mgem.stacks.toggle()'
+    mgem mode grid; sleep 0.6
+    check "it floats on in a grid" "$(row 2 | grep -o '|.*'), $(place b)" "| b, $at"
+    mgem mode desktop; sleep 0.6; mgem mode strip; sleep 0.6
+    check "and by way of a desktop" "$(row 2), $(place b)" "a c | b, $at"
+    to b; super n
+    check "it can be hidden" "$(row 2)" "a c | "
+    type -M logo -M shift -k n -m shift -m logo; sleep 0.6
+    check "and comes back where it was" "$(row 2), $(place b)" "a c | b, $at"
+    to b; act 'window.fullscreen({ mode = "fullscreen" })' 0.8
+    check "it fills the screen" "$(place b)" "0 0 1280 720"
+    act 'window.fullscreen({ mode = "fullscreen" })' 0.8
+    check "and no longer" "$(row 2), $(place b)" "a c | b, $at"
+    act 'window.move({ workspace = 3 })'
+    check "it floats on another workspace" "$(row 3), $(place b)" " | b, $at"
+    super g
+    check "Super+G lays it out" "$(row 3)" "b | "
+    mgem mode strip; sleep 0.6
+    check "and so it stays" "$(row 3)" "b | "
+    super g
+    check "until the key floats it again" "$(row 3)" " | b"
+}
+
 keys() {
     bound() { hyprctl -j binds | jq -r --arg name "mgem: $1" '.[] | select(.description == $name) | "\(.modmask) \(.key)"'; }
     check "Super+G is the usual key" "$(bound float)" "64 G"
@@ -263,7 +299,7 @@ keys() {
 }
 
 case "${1:-}" in
-    strip | grid | kept | stacks | frames | dialogs | keys) "$1" ;;
+    strip | grid | kept | stacks | frames | dialogs | keys | always) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 check "Hyprland has nothing to complain of" "$(hyprctl configerrors | tr -d '\n')" ""

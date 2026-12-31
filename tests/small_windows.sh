@@ -56,10 +56,36 @@ small() {
     done
 }
 
+# Those that float in every mode, until they are laid out by hand.
+floating=" mgem-screenshot "
+always() {
+    local where place
+    for where in desktop strip grid; do
+        mode "$where"
+        start "$1"
+        place="$(of "$1" '[.at, .size]')"
+        check "$1 floats where it opens, $where" "$(floats "$1"), $(frame "$1")" "floats, title close sizer"
+        check "in the middle, $where" "$(of "$1" '[(.at[0] * 2 + .size[0] - 1280 | fabs) < 3,
+            (.at[1] * 2 + .size[1] - 748 | fabs) < 3]')" "[true,true]"
+        for other in strip grid desktop; do
+            mode "$other"
+            check "and stays there, $where to $other" "$(floats "$1"), $(of "$1" '[.at, .size]')" "floats, $place"
+        done
+        mode "$where"
+        if [ "$where" != desktop ]; then
+            hyprctl eval 'mgem.float()' > /dev/null; sleep 0.6
+            check "until it is laid out, $where" "$(floats "$1")" "laid out"
+        fi
+        end
+    done
+    mode desktop
+}
+
 forms() {
     local program place
     for program in $(small | awk -v part="$1" 'NR % 3 == part - 1'); do
         look '{}' 0.2
+        [[ $floating != *" $program "* ]] || { always "$program"; continue; }
         start "$program"
         place="$(of "$program" '[.at, .size]')"
         check "$program on a desktop" "$(floats "$program"), $(frame "$program")" "floats, title close sizer"
