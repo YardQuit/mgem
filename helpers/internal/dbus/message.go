@@ -47,16 +47,20 @@ type Message struct {
 	Sender      string
 	// Signature gives the types of the arguments as they arrived.
 	Signature string
-	// Body holds the arguments as string, ObjectPath, uint32, uint16, int32, bool, byte, []byte,
-	// []string and Dict. It is nil when one of them is of another type, so look at Signature
-	// before taking one.
+	// Body holds the arguments as string, ObjectPath, uint32, uint64, uint16, int32, bool, byte,
+	// []byte, [][]byte, []string, Dict and Objects. It is nil when one of them is of another type,
+	// so look at Signature before taking one.
 	Body []any
 }
 
 // Dict is a dictionary of variants, as many calls take one for what more there is to say. A
-// value has one of the types of Body but this, or is a []any for a struct of them. One of
-// another type is nil.
+// value has one of the types of Body but this and Objects, or is a []any for a struct of them.
+// One of another type is nil.
 type Dict map[string]any
+
+// Objects is what GetManagedObjects of org.freedesktop.DBus.ObjectManager answers with: for
+// each object, the properties of each of its interfaces.
+type Objects map[ObjectPath]map[string]Dict
 
 // Err returns what an error says, or nil for a message that is none.
 func (m *Message) Err() error {
@@ -116,6 +120,10 @@ const (
 // maxItems is how many strings or entries are taken of one array. Empty ones take up far more
 // room here than on the bus.
 const maxItems = 10000
+
+// maxElements is how many are taken of all the arrays of one body together, since arrays
+// inside arrays multiply.
+const maxElements = 200000
 
 // What the specification allows the fields of the header, and a whole message, to take up.
 const (
@@ -258,7 +266,9 @@ type decoder struct {
 	data  []byte
 	at    int
 	order binary.ByteOrder
-	err   error
+	// elements counts the items of all arrays that were read.
+	elements int
+	err      error
 }
 
 func (d *decoder) take(n int) []byte {
@@ -526,14 +536,16 @@ func (m *Message) decodeBody(data []byte, order binary.ByteOrder) error {
 // isPlain reports whether value can read a type and that is no dictionary.
 func isPlain(signature string) bool {
 	switch signature {
-	case "s", "o", "u", "q", "i", "b", "y", "ay", "as":
+	case "s", "o", "u", "t", "q", "i", "b", "y", "ay", "aay", "as":
 		return true
 	}
 	return false
 }
 
 // isKnown reports whether value can read a type.
-func isKnown(signature string) bool { return isPlain(signature) || signature == "a{sv}" }
+func isKnown(signature string) bool {
+	return isPlain(signature) || signature == "a{sv}" || signature == "a{oa{sa{sv}}}"
+}
 
 // value reads one value of a type that isKnown.
 func (d *decoder) value(signature string) any {
@@ -544,6 +556,12 @@ func (d *decoder) value(signature string) any {
 		return d.path()
 	case "u":
 		return d.uint32()
+	case "t":
+		d.align(8)
+		if b := d.take(8); b != nil {
+			return d.order.Uint64(b)
+		}
+		return uint64(0)
 	case "i":
 		return int32(d.uint32())
 	case "b":
@@ -562,11 +580,34 @@ func (d *decoder) value(signature string) any {
 		return d.byte()
 	case "ay":
 		return d.take(int(d.uint32()))
+	case "aay":
+		var list [][]byte
+		d.items(4, func() { list = append(list, d.take(int(d.uint32()))) })
+		return list
 	case "as":
 		var list []string
 		d.items(4, func() { list = append(list, d.string()) })
 		return list
+	case "a{sv}":
+		return d.dict()
 	}
+	objects := Objects{}
+	d.items(8, func() {
+		d.align(8)
+		path := d.path()
+		interfaces := map[string]Dict{}
+		d.items(8, func() {
+			d.align(8)
+			name := d.string()
+			interfaces[name] = d.dict()
+		})
+		objects[path] = interfaces
+	})
+	return objects
+}
+
+// dict reads a dictionary of variants.
+func (d *decoder) dict() Dict {
 	dict := Dict{}
 	d.items(8, func() {
 		d.align(8)
@@ -582,7 +623,8 @@ func (d *decoder) items(align int, one func()) {
 	d.align(align)
 	end := d.at + length
 	for count := 0; d.err == nil && d.at < end; count++ {
-		if count == maxItems {
+		d.elements++
+		if count == maxItems || d.elements > maxElements {
 			d.err = errMalformed
 			return
 		}

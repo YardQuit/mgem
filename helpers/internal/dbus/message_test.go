@@ -400,3 +400,108 @@ func TestTooLargeIsRefused(t *testing.T) {
 		t.Errorf("got %+v, %v, refused %+v", m, err, refused)
 	}
 }
+
+// objectsBody puts together what GetManagedObjects answers, by the specification: one object
+// with one interface and these properties.
+func objectsBody(properties func(entry func(name, kind string, value func(*encoder)))) []byte {
+	array := func(e *encoder, content func()) {
+		e.uint32(0)
+		at := e.Len() - 4
+		e.align(8)
+		start := e.Len()
+		content()
+		binary.LittleEndian.PutUint32(e.Bytes()[at:], uint32(e.Len()-start))
+	}
+	var e encoder
+	array(&e, func() {
+		e.align(8)
+		e.string("/org/a")
+		array(&e, func() {
+			e.align(8)
+			e.string("org.example.Block")
+			array(&e, func() {
+				properties(func(name, kind string, value func(*encoder)) {
+					e.align(8)
+					e.string(name)
+					e.signature(kind)
+					value(&e)
+				})
+			})
+		})
+	})
+	return e.Bytes()
+}
+
+// byteArrays writes an array of arrays of bytes.
+func byteArrays(e *encoder, arrays ...string) {
+	e.uint32(0)
+	at := e.Len() - 4
+	start := e.Len()
+	for _, one := range arrays {
+		e.uint32(uint32(len(one)))
+		e.WriteString(one)
+	}
+	binary.LittleEndian.PutUint32(e.Bytes()[at:], uint32(e.Len()-start))
+}
+
+func objectsMessage(body []byte) []byte {
+	return raw(body, path, member, field{fieldSignature, "g", func(e *encoder) { e.signature("a{oa{sa{sv}}}") }})
+}
+
+func TestObjects(t *testing.T) {
+	body := objectsBody(func(entry func(string, string, func(*encoder))) {
+		entry("Size", "t", func(e *encoder) { e.align(8); e.Write(binary.LittleEndian.AppendUint64(nil, 1<<40)) })
+		entry("MountPoints", "aay", func(e *encoder) { byteArrays(e, "/a\x00", "", "/bc\x00") })
+		entry("Configuration", "a(sa{sv})", func(e *encoder) { e.uint32(0); e.align(8) })
+		entry("Device", "ay", func(e *encoder) { e.uint32(2); e.WriteString("d\x00") })
+	})
+	m, err := after(objectsMessage(body))
+	want := []any{Objects{"/org/a": {"org.example.Block": {
+		"Size": uint64(1 << 40), "MountPoints": [][]byte{[]byte("/a\x00"), {}, []byte("/bc\x00")},
+		"Configuration": nil, "Device": []byte("d\x00"),
+	}}}}
+	if err != nil || !reflect.DeepEqual(m.Body, want) {
+		t.Errorf("got %#v, %v", m, err)
+	}
+}
+
+// Arrays inside arrays may each be within the limit and still hold too much together.
+func TestTooManyElements(t *testing.T) {
+	for arrays, kept := range map[int]bool{maxElements/maxItems - 1: true, maxElements/maxItems + 1: false} {
+		body := objectsBody(func(entry func(string, string, func(*encoder))) {
+			for range arrays {
+				entry("x", "aay", func(e *encoder) { byteArrays(e, make([]string, maxItems-1)...) })
+			}
+			for range arrays {
+				entry("y", "y", func(e *encoder) { e.WriteByte(1) })
+			}
+		})
+		if len(body) > maxBody {
+			t.Fatal("the body is over the limit by its size")
+		}
+		m, err := after(objectsMessage(body))
+		if err != nil || (m.Member == "Member") != kept {
+			t.Errorf("%d arrays: got %v, %v", arrays, m.Member, err)
+		}
+	}
+}
+
+func FuzzObjects(f *testing.F) {
+	f.Add(objectsBody(func(entry func(string, string, func(*encoder))) {
+		entry("Size", "t", func(e *encoder) { e.align(8); e.Write(make([]byte, 8)) })
+		entry("MountPoints", "aay", func(e *encoder) { byteArrays(e, "/a\x00") })
+		entry("Drive", "o", func(e *encoder) { e.string("/") })
+		entry("Deep", "v", func(e *encoder) { e.signature("a{sv}"); e.uint32(0); e.align(8) })
+	}))
+	f.Fuzz(func(t *testing.T, body []byte) {
+		if len(body) > maxBody {
+			return
+		}
+		m := &Message{Signature: "a{oa{sa{sv}}}"}
+		if err := m.decodeBody(body, binary.LittleEndian); err == nil {
+			if _, ok := m.Body[0].(Objects); !ok {
+				t.Fatalf("got %#v", m.Body)
+			}
+		}
+	})
+}
