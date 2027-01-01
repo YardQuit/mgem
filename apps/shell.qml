@@ -212,6 +212,7 @@ ShellRoot {
         doing: desktop?.doing ?? ""
         onDoingClicked: stopping.visible = desktop?.copying ?? false
         awake: idle.awake
+        sleeping: idle.sleeping
         quiet: root.quiet
         hidden: idle.hiding || passwords.asking
         onAwakeRequested: on => idle.awake = on

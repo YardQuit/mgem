@@ -30,6 +30,8 @@ Scope {
     property string doing
     /*! Whether the computer is kept awake. */
     property bool awake: false
+    /*! Whether the computer is on its way to sleep. */
+    property bool sleeping: false
     /*! Whether something else needs the keyboard alone. No menu opens then, and one that is open closes. */
     property bool quiet: false
     /*!
@@ -76,7 +78,7 @@ Scope {
             bars.instances.find(bar => bar.screen.name === screen && bar.visible)?.openByKey();
     }
 
-    Status { id: readings; values: root.settings.values }
+    Status { id: readings; values: root.settings.values; sleeping: root.sleeping }
     Layouts { id: keyboardLayouts }
     Recording { id: screenRecording }
     Sharing { id: screenSharing }

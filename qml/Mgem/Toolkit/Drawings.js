@@ -56,6 +56,39 @@ const network = {
         + `<path d="${slash}" fill="none" stroke-width="2.1"/>`
 };
 
+// Bluetooth in the menu bar: its sign alone while it is on, struck through while it is off, and in a filled capsule
+// while a device is connected.
+const rune = 'M6.5 7.5L17 16l-5 4.5v-17L17 8 6.5 16.5';
+const runeLine = `<path d="${rune}" fill="none" stroke-width="2"/>`;
+const bluetooth = {
+    "off": runeLine + `<path d="${slash}" fill="none" stroke="@paper" stroke-width="5.4"/>`
+        + `<path d="${slash}" fill="none" stroke-width="2.1"/>`,
+    "on": runeLine,
+    "connected": '<rect x="3.5" y="0.5" width="17" height="23" rx="8.5" fill="@ink" stroke="none"/>'
+        + '<path d="M8 8.6l8 6.8-4 3.6V5l4 3.6-8 6.8" fill="none" stroke="@paper" stroke-width="1.9"/>'
+};
+
+// What a device is, before its name in the menu of Bluetooth.
+const device = {
+    "headphones": '<path d="M4 15v-2a8 8 0 0 1 16 0v2" fill="none" stroke-width="1.9"/>'
+        + '<path d="M3.5 13.5h4.5v7H3.5zM16 13.5h4.5v7H16z" fill="@ink" stroke="none"/>',
+    "headset": '<path d="M4 13v-1a8 8 0 0 1 16 0v1" fill="none" stroke-width="1.9"/>'
+        + '<path d="M3.5 11.5h4.5v6.5H3.5zM16 11.5h4.5v6.5H16z" fill="@ink" stroke="none"/>'
+        + '<path d="M18.5 18q0 3.5-6 3.5" fill="none" stroke-width="1.8"/>',
+    "speaker": '<rect x="5.5" y="2.5" width="13" height="19" rx="1.5" fill="none" stroke-width="1.8"/>'
+        + '<circle cx="12" cy="14.5" r="3.8" fill="none" stroke-width="1.8"/>'
+        + '<circle cx="12" cy="7" r="1.6" fill="@ink" stroke="none"/>',
+    "keyboard": '<rect x="2" y="6" width="20" height="12.5" rx="1.5" fill="none" stroke-width="1.8"/>'
+        + '<path d="M5.5 10h2M11 10h2M16.5 10h2M7 14.5h10" fill="none" stroke-width="1.8"/>',
+    "mouse": '<rect x="6" y="2.5" width="12" height="19" rx="6" fill="none" stroke-width="1.8"/>'
+        + '<path d="M12 6v4.5" fill="none" stroke-width="2"/>',
+    "gaming": '<path d="M7 7h10a5 5 0 0 1 5 5l-.5 6q-2.5 2-5-3h-9q-2.5 5-5 3L2 12a5 5 0 0 1 5-5z" fill="none" '
+        + 'stroke-width="1.8"/><path d="M7.5 9.8v4M5.5 11.8h4M16 11.8h2" fill="none" stroke-width="1.6"/>',
+    "phone": '<rect x="6.5" y="2" width="11" height="20" rx="2" fill="none" stroke-width="1.8"/>'
+        + '<path d="M10.5 18.5h3" fill="none" stroke-width="1.8"/>',
+    "computer": '<path d="M5 5h14v10.5H5zM2 19h20" fill="none" stroke-width="1.8"/>'
+};
+
 // The rod that turns a wheel, and a game pad with a face: each is drawn in colour and in ink alone.
 const rod = 'M5.67 16.49L12.06 10.11A3.8 3.8 0 1 1 13.89 11.94L7.51 18.33A2.6 2.6 0 1 1 5.67 16.49z';
 const pad = 'M7.5 4.5q1.4 0 2 1.3h5q.6-1.3 2-1.3 2.7 0 3.6 2.9 1.4 4.3 1.4 8.6 0 3.5-2.6 3.5-1.7 0-3-2.6-3.9 1-7.8 0-1.3 2.6-3 2.6-2.6 0-2.6-3.5 0-4.3 1.4-8.6.9-2.9 3.6-2.9z';
@@ -189,6 +222,11 @@ const drawings = new Map(Object.entries({
     "mgem": stoneTile,
     "mgem-symbolic": pixels => stone("@ink", pixels, 1, 0)
 }));
+
+for (const sign of Object.keys(bluetooth))
+    drawings.set(`mgem-bluetooth-${sign}-symbolic`, bluetooth[sign]);
+for (const kind of Object.keys(device))
+    drawings.set(`mgem-device-${kind}-symbolic`, device[kind]);
 
 for (const sign of Object.keys(network))
     drawings.set(`mgem-network-${sign}-symbolic`, network[sign]);

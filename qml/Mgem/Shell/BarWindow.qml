@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import Mgem.Background
+import Mgem.Bluetooth
 import Mgem.Drives
 import Mgem.Files
 import Mgem.Hyprland
@@ -79,6 +80,7 @@ PanelWindow {
         { id: "volume", popup: volumePopup, show: item => volumePopup.openUnder(item) },
         { id: "notices", popup: noticeMenu, show: item => noticeMenu.openMenu(item) },
         { id: "windows", popup: windowMenu, show: item => windowMenu.openMenu(item) },
+        { id: "bluetooth", popup: bluetoothMenu, show: item => bluetoothMenu.openUnder(item), stepped: true },
         { id: "network", popup: networkMenu, show: item => networkMenu.openUnder(item), stepped: true },
         { id: "sharing", popup: sharingMenu, show: item => sharingMenu.openUnder(item), byRight: true }
     ]
@@ -262,6 +264,9 @@ PanelWindow {
             { id: "awake", text: win.awake ? qsTr("Awake") : "" },
             { id: "vpn", text: win.status.vpn },
             { id: "layout", text: win.layouts.text },
+            { id: "bluetooth", text: "",
+                icon: win.status.bluetooth.sign ? "mgem-bluetooth-" + win.status.bluetooth.sign + "-symbolic" : "",
+                spoken: BluetoothMenuRules.spoken(win.status.bluetooth.sign) },
             { id: "network", text: "",
                 icon: win.status.network.sign ? "mgem-network-" + win.status.network.sign + "-symbolic" : "",
                 spoken: NetworkMenuRules.spoken(win.status.network.sign) },
@@ -336,6 +341,15 @@ PanelWindow {
         background: win.background
         onActivated: program => win.activate(program, anchor.item)
         most: Math.floor((win.screen.height - win.height - 40) / (Theme.barFontSize + 13))
+    }
+
+    BluetoothMenu {
+        id: bluetoothMenu
+        status: win.status.bluetooth
+        minimumWidth: Theme.barFontSize * 20
+        maximumWidth: Math.min(win.screen.width - 40, Theme.barFontSize * 34)
+        onSideRequested: by => win.step(bluetoothMenu, by, namesFirst)
+        onNameRequested: letter => win.named(letter)
     }
 
     NetworkMenu {

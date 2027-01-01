@@ -53,8 +53,15 @@ Scope {
         find(key)?.connect();
     }
 
+    /*! Disconnects a device, or gives up connecting it. */
     function disconnect(key: string) {
-        find(key)?.disconnect();
+        const device = find(key);
+        if (device?.connected)
+            device.disconnect();
+        // Quickshell says nothing to BlueZ of one that is not connected yet. The key is the path that BlueZ gave it.
+        else if (device)
+            Quickshell.execDetached(["busctl", "--system", "call", "org.bluez", key,
+                "org.bluez.Device1", "Disconnect"]);
     }
 
     function forget(key: string) {

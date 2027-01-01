@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import Quickshell
+import Mgem.Bluetooth
 import Mgem.Network
 import Mgem.Power
 import Mgem.Programs
@@ -27,6 +28,12 @@ Scope {
 
     /*! Says that a VPN is up. */
     readonly property string vpn: tunnels.up ? qsTr("VPN") : ""
+
+    /*! Whether the computer is on its way to sleep. */
+    property bool sleeping: false
+
+    /*! Bluetooth, as BluetoothStatus has it. */
+    readonly property alias bluetooth: radio
 
     /*! The network, as NetworkStatus has it. */
     readonly property alias network: online
@@ -57,6 +64,7 @@ Scope {
     }
     Sound { id: sound }
     Power { id: power }
+    BluetoothStatus { id: radio; wanted: !Look.hides(status.values, "bluetooth"); sleeping: status.sleeping }
     Tools { id: looking }
     // Quickshell looks for NetworkManager once, when it is first asked, so it is not asked before that is there.
     NetworkStatus { id: online; wanted: !Look.hides(status.values, "network") && tunnels.there }

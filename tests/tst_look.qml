@@ -126,7 +126,7 @@ TestCase {
     }
 
     readonly property var usual: ["background", "notices", "windows", "workspaces", "applet:a", "applet:b", "awake", "vpn",
-        "layout", "network", "volume", "battery", "clock"]
+        "layout", "bluetooth", "network", "volume", "battery", "clock"]
 
     function test_the_usual_places_of_the_menu_bar() {
         compare(Look.barLayout(bar({}), ["a", "b"]), { left: [], centre: [], right: usual, hidden: [] });
@@ -154,20 +154,36 @@ TestCase {
         compare(layout.hidden, ["battery"]);
         // What is not named comes to the right, before the first there that it usually stands before.
         compare(layout.right, ["background", "notices", "windows", "applet:a", "awake", "vpn", "layout", "clock",
-            "network", "volume"]);
+            "bluetooth", "network", "volume"]);
     }
 
     // A bar that was arranged before there was a network in it gets it beside the volume.
     function test_the_network_stands_beside_the_volume() {
         const layout = list => Look.barLayout(bar({ barParts: list }), []);
         const at = (name, zone) => ({ name: name, zone: zone });
-        compare(layout([at("volume", "left")]).left, ["network", "volume"]);
+        compare(layout([at("volume", "left")]).left, ["bluetooth", "network", "volume"]);
         compare(layout([at("clock", "right"), at("volume", "right"), at("battery", "right")]).right.slice(-3),
             ["network", "volume", "battery"]);
         const away = layout([at("volume", "hidden")]);
         compare([away.hidden, away.right.includes("network")], [["volume"], true]);
-        compare(layout([at("network", "centre"), at("volume", "left")]).centre, ["network"], "where it was put");
+        compare(layout([at("network", "centre"), at("volume", "left")]).centre, ["bluetooth", "network"],
+            "where it was put");
         compare(Look.barLayout(bar({ barHidden: "network" }), []).hidden, ["network"]);
+    }
+
+    // Bluetooth came after the network and belongs with it, and where that is not shown, where it would have stood.
+    function test_bluetooth_stands_beside_the_network() {
+        const layout = list => Look.barLayout(bar({ barParts: list }), []);
+        const at = (name, zone) => ({ name: name, zone: zone });
+        compare(layout([]).right.slice(-5), ["bluetooth", "network", "volume", "battery", "clock"]);
+        compare(layout([at("network", "left")]).left, ["bluetooth", "network"]);
+        compare(layout([at("volume", "left")]).left, ["bluetooth", "network", "volume"]);
+        compare(layout([at("network", "hidden"), at("volume", "centre")]).centre, ["bluetooth", "volume"]);
+        compare(layout([at("network", "hidden"), at("volume", "hidden")]).right.slice(-3),
+            ["bluetooth", "battery", "clock"]);
+        compare(layout([at("bluetooth", "centre")]).centre, ["bluetooth"], "where it was put");
+        const without = Look.barLayout(bar({ barHidden: "bluetooth" }), []);
+        compare([without.hidden, without.right.includes("network")], [["bluetooth"], true]);
     }
 
     function test_gaps_of_the_menu_bar() {
@@ -237,7 +253,7 @@ TestCase {
         compare(layout.hidden, ["vpn"], "what was chosen before stays");
         layout = move("volume", "right", "notices");
         compare(layout.right, ["background", "volume", "notices", "windows", "workspaces", "applet:a",
-            "awake", "layout", "network", "battery"]);
+            "awake", "layout", "bluetooth", "network", "battery"]);
         layout = move("vpn", "left", "");
         compare([layout.left, layout.hidden], [["vpn"], []]);
         layout = move("applet:a", "hidden", "");

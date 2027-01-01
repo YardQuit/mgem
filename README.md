@@ -1378,6 +1378,23 @@ library and nothing else. `packaging/build-helpers-rpm.sh` builds the package on
 a network. Without a package, `helpers/build.sh FOLDER` puts the programs in a folder; MGEM looks
 for them in `/usr/libexec`. MGEM needs them: `mgem-polkit-agent` among them asks for passwords.
 
+### Bluetooth in the menu bar
+
+Where there is a Bluetooth adapter and BlueZ, the menu bar has the Bluetooth sign, to the left of the
+network's: plain while Bluetooth is on, struck through while it is off, and white in a filled
+capsule while a device is connected. A click opens its menu, and so do H and L from the menus of the
+bar (Super+X).
+
+- The paired devices are listed, each with a picture of what it is. Choose one to connect it, and a
+  connected one, marked "*", to disconnect it. Choosing one that says "Working..." gives it up.
+- The charge of a connected device's battery stands at the right, where the device tells it.
+- "Turn Bluetooth off" and "on" switch the adapter. "Bluetooth..." opens the window, where new
+  devices are paired. The menu does not look for devices.
+- Two devices with names that look alike are told apart by the end of their address.
+- A connection that fails is told in a notice.
+
+Without an adapter there is no sign.
+
 ## Drives
 
 `homeport list` shows the drives of the computer, what is on them and where they are mounted, and
@@ -1470,14 +1487,14 @@ that, so it should leave no margin of its own. What it draws outside its part is
 
 ## The parts of the menu bar
 
-"Menu bar", under Appearance in the Control Panel, says where each part of the bar stands: at the left
-after the menus, in the centre, at the right, or nowhere. The parts are the workspaces, the list
-of open windows, the bell for notices, the icons of programs in the background, the sign that a VPN is up, the keyboard layout, the
-network, the volume, the battery, the clock, the sign that the computer is kept awake, and each applet, by the name
-of its folder. There is a box for each place, with a picture of the bar above them that follows at
-once. Drag a part to another box or to another place in its own, or choose it and use the buttons under
-the boxes: Left, Centre, Right, Not shown, Earlier and Later. With the keyboard the arrows choose a
-part and Shift with the arrows moves it. "The usual places" puts all back.
+"Menu bar", under Appearance in the Control Panel, says where each part of the bar stands: at the left after the
+menus, in the centre, at the right, or nowhere. The parts are the workspaces, the list of open windows, the bell for
+notices, the icons of programs in the background, the sign that a VPN is up, the keyboard layout, Bluetooth, the
+network, the volume, the battery, the clock, the sign that the computer is kept awake, and each applet, by the name of
+its folder. There is a box for each place, with a picture of the bar above them that follows at once. Drag a part to
+another box or to another place in its own, or choose it and use the buttons under the boxes: Left, Centre, Right, Not
+shown, Earlier and Later. With the keyboard the arrows choose a part and Shift with the arrows moves it. "The usual
+places" puts all back.
 
 "Add a gap" puts a little empty room, about as wide as an icon, before the chosen part, or at the right when the
 chosen part is not shown. A gap is moved as other parts are, and there can be 16. Two side by side give double room.
@@ -1489,20 +1506,19 @@ The menus are always first at the left, and the progress of a copy to the deskto
 right, since a click there stops it. An applet that is not shown is not loaded at all. One that is newly
 installed comes to the right.
 
-Where there is too little room, such as for a program with many menus on a small screen, the centre
-moves aside and programs in the background go behind their arrow. After that, parts leave the bar until
-it fits: gaps, applets, the sign that the computer is kept awake, the keyboard layout, the VPN sign, the bell,
-the volume, the network, the list of windows, the workspaces, the arrow, the progress of a copy and the battery. Then the menu names are
-cut short, and the clock goes only when they cannot be cut enough. All of it comes back when there is
-room.
+Where there is too little room, such as for a program with many menus on a small screen, the centre moves aside and
+programs in the background go behind their arrow. After that, parts leave the bar until it fits: gaps, applets, the
+sign that the computer is kept awake, the keyboard layout, the VPN sign, the bell, the volume, Bluetooth, the network,
+the list of windows, the workspaces, the arrow, the progress of a copy and the battery. Then the menu names are cut
+short, and the clock goes only when they cannot be cut enough. All of it comes back when there is room.
 
 The setting is `barParts` in `~/.config/mgem/settings.json`, a list in the order of the bar, such as
-`[{"name": "clock", "zone": "centre"}, {"name": "vpn", "zone": "hidden"}]`, with the zones `left`,
-`centre`, `right` and `hidden`. The names are `workspaces`, `windows`, `notices`, `background`, `vpn`,
-`layout`, `network`, `volume`, `battery`, `clock`, `awake`, `applet:` with the name of a folder, and `gapa` to `gapp` for
-gaps. A part that is not named is at the right, and a gap that is not named is not there. An older version of
-MGEM passes over the gaps and keeps them. `barHidden` of earlier versions, a text such as `"volume,clock"`, still
-counts for the parts that `barParts` does not name.
+`[{"name": "clock", "zone": "centre"}, {"name": "vpn", "zone": "hidden"}]`, with the zones `left`, `centre`, `right` and
+`hidden`. The names are `workspaces`, `windows`, `notices`, `background`, `vpn`, `layout`, `bluetooth`, `network`,
+`volume`, `battery`, `clock`, `awake`, `applet:` with the name of a folder, and `gapa` to `gapp` for gaps. A part that
+is not named is at the right, and a gap that is not named is not there. An older version of MGEM passes over the gaps
+and keeps them. `barHidden` of earlier versions, a text such as `"volume,clock"`, still counts for the parts that
+`barParts` does not name.
 
 ## The open windows
 

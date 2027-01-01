@@ -552,11 +552,12 @@ function isGap(part) {
 // said.
 function usualParts(applets) {
     return ["background", "notices", "windows", "workspaces", ...applets.map(name => "applet:" + name), "awake", "vpn", "layout",
-        "network", "volume", "battery", "clock"];
+        "bluetooth", "network", "volume", "battery", "clock"];
 }
 
-// A part that came later stands at first beside the one it belongs with, also in a bar that has been arranged.
-const beside = { network: "volume" };
+// A part that came later stands at first beside the one it belongs with, also in a bar that has been arranged. One that
+// stands beside another of these comes after it here.
+const beside = { network: "volume", bluetooth: "network" };
 
 /**
  * Returns what is in each zone of the menu bar, `left`, `centre` and `right`, and what is not shown, `hidden`: lists
@@ -569,18 +570,22 @@ function barLayout(values, applets) {
         if (parts.includes(one.name) || isGap(one.name) && one.zone !== "hidden")
             layout[one.zone].push(one.name);
     const unsaid = parts.filter(part => !values.barParts.some(one => one.name === part));
-    const here = part => barZones.find(zone => zone !== "hidden" && layout[zone].includes(beside[part]));
-    for (const part of unsaid) {
-        if (beside[part])
-            continue;
-        const zone = layout[zoneOf(values, part)];
-        const next = zone.findIndex(other => parts.indexOf(other) > parts.indexOf(part));
-        zone.splice(next < 0 ? zone.length : next, 0, part);
-    }
-    for (const part of unsaid.filter(part => beside[part])) {
-        const zone = zoneOf(values, part) !== "hidden" && here(part) || zoneOf(values, part);
-        const at = layout[zone].indexOf(beside[part]);
+    const shownIn = part => barZones.find(zone => zone !== "hidden" && layout[zone].includes(part));
+    // Before the part `by` where the zone has it, else before the first that it usually stands before.
+    const put = (part, zone, by) => {
+        let at = layout[zone].indexOf(by);
+        if (at < 0)
+            at = layout[zone].findIndex(other => parts.indexOf(other) > parts.indexOf(part));
         layout[zone].splice(at < 0 ? layout[zone].length : at, 0, part);
+    };
+    for (const part of unsaid.filter(part => !beside[part]))
+        put(part, zoneOf(values, part));
+    for (const part of Object.keys(beside).filter(part => unsaid.includes(part))) {
+        // Where the neighbour is not shown, beside the one that the neighbour belongs with.
+        let by = beside[part];
+        while (beside[by] && !shownIn(by))
+            by = beside[by];
+        put(part, zoneOf(values, part) !== "hidden" && shownIn(by) || zoneOf(values, part), by);
     }
     return layout;
 }

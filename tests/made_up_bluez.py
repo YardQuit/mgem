@@ -96,6 +96,8 @@ def change(path, key, value, interface=None):
 
 
 def add_adapter():
+    if ADAPTER in objects:
+        return
     export(ADAPTER, "org.bluez.Adapter1", {
         "Address": "00:00:00:00:00:01", "Name": "made-up", "Alias": "made-up", "Powered": True, "PowerState": "on",
         "Discovering": False, "Discoverable": False, "Pairable": False,

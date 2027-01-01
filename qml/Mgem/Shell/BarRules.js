@@ -14,9 +14,8 @@ const narrowest = 24;
 // The parts that leave the bar where even so there is too little room, the first of them first. The clock leaves only
 // when the menu names cannot be cut short any more, and is not here. A recording and what is shared never leave: nobody
 // is to be seen by others without knowing it.
-const givingWay = ["applet:", "awake", "layout", "vpn", "notices", "volume", "network", "windows", "workspaces",
-    "background",
-    "doing", "battery"];
+const givingWay = ["applet:", "awake", "layout", "vpn", "notices", "volume", "bluetooth", "network", "windows",
+    "workspaces", "background", "doing", "battery"];
 
 // Returns the parts of a zone with the gaps that take no room now set to no width. A gap is empty room that the
 // person has put in. All of them count while nothing between two shown parts is missing. Where something that stands
