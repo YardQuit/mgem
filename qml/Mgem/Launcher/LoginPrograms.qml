@@ -19,7 +19,8 @@ Scope {
     /*!
         The programs, each with its \c name, the file's, its \c title, its \c command, its \c icon and \c picture, as
         Icon takes them, whether it is \c on, in \c lost why it does not start all the same, or empty, and in
-        \c portal what mgem-autostart says of a Flatpak's leave to run in the background. Null until they are read.
+        \c portal what mgem-autostart says of a Flatpak's leave to run in the background. One that is the person's
+        \c own can be changed and deleted, and has in \c line its command as it is typed. Null until they are read.
     */
     property var found: null
     /*! The installed programs that do not start at login yet, in the form of the items of ProgramList. */
@@ -32,6 +33,9 @@ Scope {
     /*! Why something could not be read or changed, or empty. */
     property string trouble
 
+    /*! A change that was asked for has been made, or, with \a why, has not or not wholly. */
+    signal done(why: string)
+
     // What the helper said last, before the pictures are put beside it.
     property var told: null
 
@@ -43,6 +47,21 @@ Scope {
     /*! Has the installed program with this \a id start at login. */
     function add(id: string) {
         run(["add", id]);
+    }
+
+    /*! Has a command, typed as in a terminal, start at login under a \a name. */
+    function addCommand(name: string, line: string) {
+        run(["add-command", name, line]);
+    }
+
+    /*! Gives the program with this \a file name, one of one's own, another \a name and command. */
+    function change(file: string, name: string, line: string) {
+        run(["change", file, name, line]);
+    }
+
+    /*! Deletes the file with this name, one of one's own. */
+    function remove(file: string) {
+        run(["delete", file]);
     }
 
     function run(words: var) {
@@ -104,7 +123,10 @@ Scope {
     Process {
         id: change
         stderr: StdioCollector { onStreamFinished: if (text.trim() !== "") root.trouble = Listing.shown(text.trim()) }
-        onExited: root.read()
+        onExited: code => {
+            root.done(code === 0 ? "" : root.trouble);
+            root.read();
+        }
     }
 
     // The autostart folders, the person's own first. Empty until they are read.

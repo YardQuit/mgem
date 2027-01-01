@@ -14,20 +14,68 @@ Page {
     signal loginAsked(name: string, on: bool)
     /*! A program to add is to be chosen from the list. */
     signal addRequested
+    /*! A command is to be typed: a new one where \a program is null, else that of one of \l logins. */
+    signal commandRequested(program: var)
+    /*! One of \l logins is to be deleted, which is to be asked about first. */
+    signal deleteRequested(program: var)
+
+    // The button that a command was asked for with, and the name of the one that is to be deleted.
+    property Item asker: null
+    property string doomed
+
+    /*! Gives the keyboard back to the button that \l commandRequested came from. */
+    function comeBack() {
+        asker?.forceActiveFocus(Qt.TabFocusReason);
+    }
+
+    // One line for each name, which stays, with the keyboard on it, whatever comes and goes around it.
+    function follow() {
+        const names = (logins.found ?? []).map(one => one.name);
+        for (let i = lines.count - 1; i >= 0; i--) {
+            if (names.includes(lines.get(i).name))
+                continue;
+            const gone = lines.get(i).name === doomed;
+            lines.remove(i);
+            if (gone)
+                Qt.callLater(standAt, i);
+        }
+        names.forEach((name, i) => {
+            let at = i;
+            while (at < lines.count && lines.get(at).name !== name)
+                at++;
+            if (at === lines.count)
+                lines.insert(i, { name: name });
+            else if (at !== i)
+                lines.move(at, i, 1);
+        });
+    }
+
+    // After a deletion the keyboard goes to the line that took its place, or to the one before.
+    function standAt(place: int) {
+        const line = shownLines.itemAt(Math.min(place, lines.count - 1));
+        (line?.nextItemInFocusChain() ?? addProgram).forceActiveFocus(Qt.TabFocusReason);
+    }
+
+    readonly property var found: logins.found
+    onFoundChanged: follow()
+    Component.onCompleted: follow()
 
     title: qsTr("Start at login")
-    words: qsTr("autostart startup programs run automatically background")
+    words: qsTr("autostart startup programs run automatically background command delete change")
 
-    // By their places, so that a line stays, with the keyboard on it, when its program is switched.
+    ListModel { id: lines }
+
     Repeater {
-        model: page.logins.found?.length ?? 0
+        id: shownLines
+        model: lines
 
         SettingChoice {
             id: line
 
-            required property int index
-            readonly property var modelData: page.logins.found?.[index]
-                ?? ({ name: "", title: "", command: "", icon: "", picture: "", on: false, lost: "", portal: "" })
+            required property string name
+            readonly property var modelData: page.logins.found?.find(one => one.name === name)
+                ?? ({ name: "", title: "", command: "", icon: "", picture: "", on: false, lost: "", portal: "",
+                    own: false, line: "" })
 
             page: page
             setting: "login-" + modelData.name
@@ -37,6 +85,29 @@ Page {
             chosen: modelData.on
             ask: on => page.loginAsked(line.modelData.name, on)
 
+            Button {
+                objectName: "delete-" + line.modelData.name
+                visible: !!line.modelData.own
+                text: qsTr("Delete")
+                pixels: line.page.pixels
+                onClicked: {
+                    page.doomed = line.modelData.name;
+                    page.deleteRequested(line.modelData);
+                }
+            }
+
+            Button {
+                id: changing
+                objectName: "change-" + line.modelData.name
+                visible: !!line.modelData.own
+                text: qsTr("Change...")
+                pixels: line.page.pixels
+                onClicked: {
+                    page.asker = changing;
+                    page.commandRequested(line.modelData);
+                }
+            }
+
             height: run.y + run.height + (remark.visible ? remark.height : 0) + 2
 
             // Below the buttons and not beside them: what is run.
@@ -44,8 +115,8 @@ Page {
                 id: run
                 parent: line
                 x: line.page.labelWidth
-                // Clear of the line under a button.
-                y: line.page.lineHeight + 6
+                // Clear of the line under a button, and below the buttons where they take more than one row.
+                y: Math.max(line.page.lineHeight, line.rows) + 6
                 width: line.width - x
                 height: Math.max(picture.height, command.height)
 
@@ -63,7 +134,8 @@ Page {
                     objectName: "command-" + line.modelData.name
                     x: picture.width + 6
                     width: parent.width - x
-                    text: line.modelData.command
+                    // One's own is shown as it was typed, and not as the file has it.
+                    text: line.modelData.own ? line.modelData.line : line.modelData.command
                     elide: Text.ElideRight
                     color: Theme.dim
                 }
@@ -100,12 +172,30 @@ Page {
         text: qsTr("No program starts at login.")
     }
 
-    Button {
-        objectName: "addLogin"
-        text: qsTr("Add a program...")
-        enabled: !!page.logins.found && !page.logins.busy
-        pixels: page.pixels
-        onClicked: page.addRequested()
+    Flow {
+        width: page.width
+        spacing: 10
+
+        Button {
+            id: addProgram
+            objectName: "addLogin"
+            text: qsTr("Add a program...")
+            enabled: !!page.logins.found && !page.logins.busy
+            pixels: page.pixels
+            onClicked: page.addRequested()
+        }
+
+        Button {
+            id: addCommand
+            objectName: "addCommand"
+            text: qsTr("Add a command...")
+            enabled: addProgram.enabled
+            pixels: page.pixels
+            onClicked: {
+                page.asker = addCommand;
+                page.commandRequested(null);
+            }
+        }
     }
 
     Label {
@@ -119,7 +209,8 @@ Page {
 
     Label {
         width: page.width
-        text: qsTr("A switch holds at once, and Cancel does not take it back. It counts from the next login.")
+        text: qsTr("A switch, a change or a deletion holds at once, and Cancel does not take it back. "
+            + "It counts from the next login.")
         wrapMode: Text.Wrap
     }
 }

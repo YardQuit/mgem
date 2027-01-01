@@ -444,7 +444,7 @@ folders that your shell adds to `PATH`, or will not load its unit, such as one
 that you have masked. "Add a program..." takes one of those
 that are installed, and writes the whole path of its program where that is
 needed. A switch holds at once, Cancel does not take it back, and it counts from
-the next login. Off writes `Hidden=true` in a file of your own in
+the next login; so do a change and a deletion. Off writes `Hidden=true` in a file of your own in
 `~/.config/autostart`, as other desktops do, and On takes just that back; the
 computer's files are left as they are. A file that is a link is replaced by a
 copy while it is off. One that is off in the file it leads to stays a copy.
@@ -464,6 +464,29 @@ program that uses it can switch itself on again, and the page says so.
 The page needs the package `mgem-helpers`. A session started with
 `MGEM_SHELL_PLAIN=1`, which also leaves out applets, starts none of these
 programs.
+
+### Commands, changes and deleting
+
+"Add a command..." takes a name and a command, typed as in a terminal, such as
+`tuatara --daemon` or `backup --to "/mnt/My disk"`. The program can be named
+alone, or by its whole path, which can begin with `~/`. No shell runs the
+command: what is run are the words that a terminal would see. So pipes, `&&`,
+redirections, variables such as `$HOME`, patterns such as `*.txt` and a variable
+before the program are refused, and what is meant as it stands goes in quotes.
+A `~` is understood alone or before a `/` at the start of a word. A `$` or a
+backquote cannot be passed at all, as systemd does not hand them on; a script
+of your own can do what needs them. A program that goes on in the background,
+as a daemon does, stays until you log out.
+
+A line of your own has "Delete" and "Change..." too. It is yours when its file
+is in `~/.config/autostart` and the computer has none of the same name: what you
+added here, and what a program put there itself. The computer's own can only be
+switched off. "Change..." gives it another name or command and leaves all else in
+the file; a program added from the list can so get an option. "Delete" asks
+first and removes that file, and of a link only the link. The program stays
+installed. A Flatpak then has to ask before it starts itself again, as after
+Off; another program may put its file back when you next use it. What runs now
+goes on, until you log out.
 
 ## Settings
 

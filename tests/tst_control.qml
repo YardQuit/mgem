@@ -59,6 +59,8 @@ Item {
     SignalSpy { id: loginAsks; target: panel; signalName: "loginAsked" }
     SignalSpy { id: permitAsks; target: panel; signalName: "permissionAsked" }
     SignalSpy { id: addAsks; target: panel; signalName: "loginRequested" }
+    SignalSpy { id: commandAsks; target: panel; signalName: "loginCommandRequested" }
+    SignalSpy { id: deleteAsks; target: panel; signalName: "loginDeleteRequested" }
     SignalSpy { id: toolboxAsks; target: panel; signalName: "toolboxesAsked" }
     SignalSpy { id: promptAsks; target: panel; signalName: "promptComputerAsked" }
     SignalSpy { id: toolAsks; target: panel; signalName: "toolAsked" }
@@ -1000,6 +1002,85 @@ Item {
             waitForPolish(panel.Window.window);
             verify(!add.enabled);
             verify(findChild(panel, "loginTrouble").visible);
+            panel.logins = {};
+        }
+
+        // Lines of one's own have Delete and Change..., and stay by their names as others come and go.
+        function test_start_at_login_own() {
+            const one = (name, own) => ({ name: name, title: name, on: true, command: name, own: own, line: name + " -x",
+                icon: "application-x-executable", picture: "" });
+            const theirs = one("a.desktop", false), mine = one("b.desktop", true), next = one("c.desktop", false);
+            const last = one("d.desktop", true);
+            const show = found => {
+                panel.logins = { found: found, busy: false, trouble: "" };
+                waitForPolish(panel.Window.window);
+            };
+            const button = name => findChild(panel, name);
+            panel.current = 7;
+            show([theirs, mine, next, last]);
+            verify(!button("delete-a.desktop").visible && !button("change-a.desktop").visible, "the computer's");
+            verify(button("delete-b.desktop").visible && button("change-b.desktop").visible, "one's own");
+            compare(button("command-a.desktop").text, "a.desktop");
+            compare(button("command-b.desktop").text, "b.desktop -x", "as it was typed");
+
+            press("change-b.desktop");
+            compare(commandAsks.count, 1);
+            compare(commandAsks.signalArguments[0][0].line, "b.desktop -x");
+            button("addLogin").forceActiveFocus();
+            panel.returnToLogins();
+            verify(button("change-b.desktop").activeFocus, "the keyboard comes back");
+            press("addCommand");
+            compare(commandAsks.signalArguments[1][0], null);
+
+            // Tab goes On, Off, Delete, Change and then to the next line.
+            button("login-b.desktop-true").forceActiveFocus();
+            for (const name of ["login-b.desktop-false", "delete-b.desktop", "change-b.desktop", "login-c.desktop-true"]) {
+                keyClick(Qt.Key_Tab);
+                verify(button(name).activeFocus, name);
+            }
+
+            const kept = button("login-c.desktop-true");
+            button("delete-b.desktop").forceActiveFocus();
+            press("delete-b.desktop");
+            compare(deleteAsks.count, 1);
+            compare(deleteAsks.signalArguments[0][0].name, "b.desktop");
+            show([theirs, next, last]);
+            tryVerify(() => kept.activeFocus, 1000, "the keyboard goes to the next line");
+            compare(button("login-c.desktop-true"), kept, "which is the one that was there");
+
+            button("delete-d.desktop").forceActiveFocus();
+            press("delete-d.desktop");
+            show([theirs, next]);
+            tryVerify(() => kept.activeFocus, 1000, "after the last line, to the one before");
+
+            // One that goes by itself takes no keyboard along.
+            button("addLogin").forceActiveFocus();
+            show([next]);
+            wait(50);
+            verify(button("addLogin").activeFocus);
+
+            // Lines change places, as when a name is changed.
+            const first = button("login-c.desktop-true");
+            show([theirs, next]);
+            compare(button("login-c.desktop-true"), first);
+            show([next, theirs]);
+            const from = name => button(name).mapToItem(panel, 0, 0).y;
+            verify(from("login-c.desktop-true") < from("login-a.desktop-true"), "in the order of the list");
+
+            panel.logins = { found: [mine], busy: false, trouble: "" };
+            for (const [width, size] of [[400, 13], [600, 24]]) {
+                const font = Theme.fontSize;
+                panel.width = width;
+                Theme.fontSize = size;
+                waitForPolish(panel.Window.window);
+                const change = button("change-b.desktop"), run = button("command-b.desktop").parent;
+                tryVerify(() => outside(panel).length === 0, 1000, `${width} at ${size}: ${outside(panel)}`);
+                verify(run.y >= change.parent.height, "the command is below all the buttons");
+                Theme.fontSize = font;
+            }
+            panel.width = Qt.binding(() => panel.implicitWidth);
+            deleteAsks.clear();
+            commandAsks.clear();
             panel.logins = {};
         }
 

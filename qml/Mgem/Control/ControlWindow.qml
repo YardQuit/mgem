@@ -40,7 +40,8 @@ SmallWindow {
     /*!
         What is being chosen in place of the pages: "font", "layout", "mode", "output", "input", "pointer", "stripScreen",
         "program", "login", "zone", "region" or "computerRegion" from a list, or the "colour" for the setting
-        \l colouring, "promptPut" or "promptRemove" for a computer and the prompt, or empty.
+        \l colouring, "promptPut" or "promptRemove" for a computer and the prompt, "command" for one to start at
+        login, or empty.
     */
     property string choosing: ""
     property string colouring: "frameColour"
@@ -72,11 +73,25 @@ SmallWindow {
     property var regions: []
 
     readonly property bool reaching: choosing === "promptPut" || choosing === "promptRemove"
+    readonly property bool typingCommand: choosing === "command"
+    /*! The program whose command is being changed, or null for a new command. */
+    property var changing: null
+
+    function typeCommand(program: var) {
+        changing = program;
+        logins.trouble = "";
+        choose("command");
+    }
+
+    function endCommand() {
+        choosing = "";
+        panel.returnToLogins();
+    }
 
     function choose(what: string) {
         choosing = what;
         finder.text = "";
-        if (reaching)
+        if (reaching || typingCommand)
             return;
         if (what === "colour") {
             colours.takeFocus();
@@ -184,6 +199,8 @@ SmallWindow {
     function back() {
         if (reaching && reach.item)
             reach.item.back();
+        else if (typingCommand)
+            endCommand();
         else if (choosing !== "")
             choosing = "";
         else if (!panel.stopFinding())
@@ -198,13 +215,14 @@ SmallWindow {
         : choosing === "pointer" ? qsTr("Control Panel/Pointing device/")
         : choosing === "stripScreen" ? qsTr("Control Panel/Screen/")
         : choosing === "program" ? qsTr("Control Panel/Default program/")
-        : choosing === "login" ? qsTr("Control Panel/Start at login/")
+        : choosing === "login" || typingCommand ? qsTr("Control Panel/Start at login/")
         : choosing === "region" ? qsTr("Control Panel/Region/")
         : choosing === "computerRegion" ? qsTr("Control Panel/Region of the computer/")
         : choosing === "zone" ? qsTr("Control Panel/Time zone/")
         : reaching ? qsTr("Control Panel/Prompt on a computer/")
         : choosing === "input" ? qsTr("Control Panel/Input/") : qsTr("Control Panel")
     flickable: choosing === "colour" ? colourPage : reaching ? reach.item?.shown ?? null
+        : typingCommand ? commandBox.item
         : choosing !== "" ? picker : panel.view
     implicitWidth: Math.min(panel.implicitWidth, room.width)
     implicitHeight: Math.min(panel.implicitHeight + Theme.fontSize + 16, room.height)
@@ -282,6 +300,11 @@ SmallWindow {
         logins: logins
         onLoginAsked: (name, on) => logins.set(name, on)
         onLoginRequested: win.choose("login")
+        onLoginCommandRequested: program => win.typeCommand(program)
+        onLoginDeleteRequested: program => {
+            deleting.program = program;
+            deleting.visible = true;
+        }
         permissions: ({ trouble: permissions.trouble, found: permissions.found?.map(program =>
             Object.assign({ title: installed.known(program.id)?.name ?? "" }, program)) ?? null })
         onPermissionAsked: (kind, value, id) => permissions.set(kind, value, id)
@@ -320,7 +343,7 @@ SmallWindow {
         id: picker
         anchors.fill: parent
         anchors.topMargin: win.searching ? win.pixels.snap(finder.y + finder.height + 14) : 0
-        visible: win.choosing !== "" && win.choosing !== "colour" && !win.reaching
+        visible: win.choosing !== "" && win.choosing !== "colour" && !win.reaching && !win.typingCommand
         clip: true
         first: finder.text !== ""
         searched: finder.text
@@ -378,6 +401,60 @@ SmallWindow {
         }
     }
 
+    Loader {
+        id: commandBox
+        anchors.fill: parent
+        active: win.typingCommand
+        sourceComponent: StepPanel {
+            id: box
+            // Why the last try was not taken.
+            property string why
+            pixels: win.pixels
+            lines: [{ name: "", detail: win.changing ? qsTr("What starts at login can be changed here.")
+                : qsTr("A command of your own, to start at login.") }]
+            fields: [{ id: "name", name: qsTr("Name"), text: win.changing?.title ?? "" },
+                { id: "command", name: qsTr("Command"), text: win.changing?.line ?? "" }]
+            words: why || qsTr("Type the command as in a terminal. No shell runs it.")
+            wrong: why !== ""
+            actions: [{ id: "cancel", name: qsTr("Cancel") },
+                { id: "keep", name: win.changing ? qsTr("Change") : qsTr("Add"), primary: true,
+                    off: logins.busy || !(box.entries.name ?? "").trim() || !(box.entries.command ?? "").trim() }]
+            onActed: id => {
+                if (id === "cancel")
+                    win.endCommand();
+                else if (win.changing)
+                    logins.change(win.changing.name, box.entries.name, box.entries.command);
+                else
+                    logins.addCommand(box.entries.name, box.entries.command);
+            }
+            Component.onCompleted: begin()
+
+            Connections {
+                target: logins
+                function onDone(why) {
+                    if (why === "") {
+                        win.endCommand();
+                    } else {
+                        box.why = why;
+                        logins.trouble = "";
+                    }
+                }
+            }
+        }
+    }
+
+    Question {
+        id: deleting
+        parentWindow: win
+        property var program: null
+        title: qsTr("Delete")
+        text: qsTr("Delete \"%1\"? It no longer starts at login. The program itself stays installed.\n\n"
+            + "The command is lost with it:\n%2").arg(program?.title ?? "").arg(program?.line ?? "")
+        answer: qsTr("Delete")
+        careful: true
+        onAnswered: logins.remove(program.name)
+    }
+
     ComputerKeyboard { id: computer }
     ScreenList { id: screenList }
     Pointers {
@@ -416,7 +493,7 @@ SmallWindow {
     DefaultPrograms { id: defaults; installed: installed; whole: panel.programsShown || panel.finding }
     TerminalPrompt { id: terminalPrompt; whole: panel.promptShown || panel.finding; values: panel.values }
     Fingers { id: fingers; whole: win.visible }
-    LoginPrograms { id: logins; installed: installed; whole: panel.loginsShown || panel.finding || win.choosing === "login" }
+    LoginPrograms { id: logins; installed: installed; whole: panel.loginsShown || panel.finding || win.choosing === "login" || win.typingCommand }
 
     Permissions { id: permissions; whole: panel.permissionsShown || panel.finding }
 

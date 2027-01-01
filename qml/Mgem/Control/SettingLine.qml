@@ -25,6 +25,8 @@ Item {
     /*! Whether the name is shown as selected, for a moment, as what was searched for. */
     property bool lit: false
     property alias spacing: row.spacing
+    /*! How high the row of what is put in it is, or the rows. */
+    readonly property alias rows: row.height
     default property alias content: row.data
 
     visible: offered

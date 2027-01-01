@@ -7,7 +7,7 @@
 #            bar takes icons, end with the session, start anew at the next login and leave those of another
 #            desktop alone. Hyprland and the menu bar are stand-ins. "dev network /mgem/tests/autostart.sh system"
 #   page     in an MGEM session: the Control Panel's page shows them, switches them off and on, follows a
-#            program that adds itself and adds an installed one. "dev session x.png '/mgem/tests/autostart.sh page'"
+#            program that adds itself and adds an installed one. A command is added, changed and deleted. "dev session x.png '/mgem/tests/autostart.sh page'"
 #
 # Both need the helpers first: "go/run helpers/build.sh dist/helpers". It runs only in a container that is
 # thrown away.
@@ -322,6 +322,50 @@ stop
 start
 check "and are there again after that" "$(become "$stays")" "$stays"
 stop
+become "" > /dev/null
+
+# Commands of one's own: what is run has to be what was typed, word by word, and one that goes to the
+# background by itself, as a daemon does, lives on until the session ends.
+cat > /usr/local/bin/says <<'END'
+#!/usr/bin/python3
+import json, sys
+open("/tmp/said", "w").write(json.dumps(sys.argv[1:]))
+END
+cat > /usr/local/bin/goes-back <<'END'
+#!/usr/bin/python3
+import os, time
+if os.fork() == 0:
+    os.setsid()
+    if os.fork() == 0:
+        open("/tmp/daemon", "a").write("up\n")
+        time.sleep(1000)
+END
+chmod +x /usr/local/bin/says /usr/local/bin/goes-back
+: > /tmp/daemon
+: > /tmp/said
+chmod 666 /tmp/daemon /tmp/said
+line="$(cat <<'END'
+says "/mnt/My disk" "it's" 'q"' a\\b 'c\d' 100% %f %h '*?' "" ~ ~/x ';' '|' '&&' x\ y é
+END
+)"
+words='["/mnt/My disk", "it'\''s", "q\"", "a\\b", "c\\d", "100%", "%f", "%h", "*?", "", "/home/dev", "/home/dev/x", ";", "|", "&&", "x y", "\u00e9"]'
+autostart add-command Says "$line" || echo "FAIL add-command"
+autostart add-command "Goes back" goes-back || echo "FAIL add-command"
+daemons() { pgrep -fc 'usr/local/bin/[g]oes-back'; }
+start
+for _ in $(seq 100); do [ -s /tmp/said ] && [ -s /tmp/daemon ] && break; sleep 0.1; done
+sleep 1
+check "a typed command is run word by word" "$(cat /tmp/said)" "$words"
+check "one that goes to the background lives on" "$(daemons) $(user is-active 'app-mgem_command_goes_back@mgem.service')" \
+    "1 active"
+# Asked to start it again, by hand and as the start of the login's programs does.
+user start 'app-mgem_command_goes_back@mgem.service'
+as_dev /usr/libexec/mgem-login-programs start
+sleep 2
+check "and is not started twice" "$(daemons) $(wc -l < /tmp/daemon)" "1 1"
+stop
+for _ in $(seq 100); do [ "$(daemons)" = 0 ] && break; sleep 0.1; done
+check "and ends with the session" "$(daemons)" 0
 }
 
 # What the page is to show, of a program's own and of the computer's.
@@ -381,7 +425,8 @@ type -M ctrl f -m ctrl; type "mail notifier at login"; type -k Return; sleep 0.5
 type -k Tab -k space; wait_for '[ "$(hidden "$own/mail.desktop")" = 1 ]'
 check "a program that adds itself is there at once" "$(hidden "$own/mail.desktop")" 1
 type -M ctrl f -m ctrl; type "vault at login"; type -k Return; sleep 0.5
-type -k Tab -k Tab -k space; sleep 1
+# Past Off, Delete and Change.
+type -k Tab -k Tab -k Tab -k Tab -k space; sleep 1
 picture choose
 type "aardvark"; sleep 0.5; type -k Return; wait_for '[ -e "$own/aardvark.desktop" ]'
 check "an installed program is added" "$(grep -c '^Exec=/usr/bin/sleep 100$' "$own/aardvark.desktop" 2> /dev/null)" 1
@@ -417,6 +462,50 @@ touch "$talk"; sleep 1.5
 picture flatpak-no
 type -M shift -k Tab -m shift -k space; wait_for '[ "$(hidden "$talk")" = 0 ]'; sleep 1
 check "On allows one that might not run in the background" "$(hidden "$talk") $(leave)" '0 as 1 "yes"'
+# A command of one's own, from the button under the lines.
+command_file="$own/mgem_command_tuatara_daemon.desktop"
+to_add_command() {
+    type -M ctrl f -m ctrl; type "vault at login"; type -k Return; sleep 0.5
+    type -k Tab -k Tab -k Tab -k Tab -k Tab -k space; sleep 1
+}
+to_add_command
+type "Tuatara daemon"; type -k Tab; type "sleep 100 | true"; sleep 0.7; type -k Return; sleep 1.5
+picture refused
+check "a command that needs a shell is not taken" "$([ -e "$command_file" ] && echo written || echo none)" none
+type -M ctrl a -m ctrl; type "sleep 100"; sleep 0.5
+picture box
+type -k Return; wait_for '[ -e "$command_file" ]'
+check "the box adds a command" "$(grep '^Exec=\|^Name=' "$command_file" 2> /dev/null | paste -sd ,)" \
+    "Name=Tuatara daemon,Exec=sleep 100"
+sleep 1
+picture with-command
+# Escape leaves the box and writes nothing.
+to_add_command
+type "Nothing"; type -k Escape; sleep 1
+check "Escape leaves the box" "$(ls "$own" | grep -c nothing)" 0
+# A program from the list gets another command.
+type -M ctrl f -m ctrl; type "aardvark chat at login"; type -k Return; sleep 0.5
+type -k Tab -k Tab -k Tab -k space; sleep 1
+picture change
+type -k Tab; type -M ctrl a -m ctrl; type "sleep 100 --daemon"; sleep 0.7; type -k Return
+wait_for 'grep -q daemon "$own/aardvark.desktop"'
+check "Change writes the command and leaves the rest" \
+    "$(grep '^Exec=\|^Name=\|^Icon=' "$own/aardvark.desktop" | paste -sd ,)" \
+    "Name=Aardvark chat,Exec=sleep 100 --daemon,Icon=internet-chat"
+# Delete asks, and Return cancels.
+type -M ctrl f -m ctrl; type "tuatara daemon at login"; type -k Return; sleep 0.5
+type -k Tab -k Tab -k space; sleep 1.5
+picture question
+type -k Return; sleep 1
+check "Return cancels the question" "$([ -e "$command_file" ] && echo there)" there
+type -k space; sleep 1.5
+type -k Tab -k Tab -k space; wait_for '[ ! -e "$command_file" ]'
+check "Delete removes the file" "$([ -e "$command_file" ] && echo there || echo gone)" gone
+sleep 1
+picture deleted
+# The line after it, that of Vault, has the keyboard: Off is beside it.
+type -k Tab -k space; wait_for '[ "$(hidden "$own/vault.desktop")" = 1 ]'
+check "the keyboard goes to the next line" "$(hidden "$own/vault.desktop")" 1
 check "the page has no complaints" "$(grep -ciE 'typeerror|referenceerror|binding loop|is not a type|unavailable' /tmp/control.log)" 0
 }
 

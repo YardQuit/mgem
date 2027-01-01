@@ -152,6 +152,10 @@ Item {
     signal loginAsked(name: string, on: bool)
     /*! Another program to start at login is to be chosen from the list. */
     signal loginRequested
+    /*! A command to start at login is to be typed, for a new one where \a program is null. */
+    signal loginCommandRequested(program: var)
+    /*! A program that starts at login is to be deleted, which is to be asked about. */
+    signal loginDeleteRequested(program: var)
     /*! A \a value is to be kept of a \a kind of permission for the program with this \a id. */
     signal permissionAsked(kind: string, value: string, id: string)
     /*! The prompt is to be loaded in toolboxes too, or no longer. */
@@ -170,6 +174,11 @@ Item {
     /*! Changes the resolution of \l screen, on the page. */
     function setMode(mode: string) {
         displays.setMode(mode);
+    }
+
+    /*! Gives the keyboard back to the button that a command to start at login was asked for with. */
+    function returnToLogins() {
+        starts.comeBack();
     }
 
     /*! Shows the settings of the pointing device with this \a name. */
@@ -641,6 +650,8 @@ Item {
                 pixels: panel.pixels
                 onLoginAsked: (name, on) => panel.loginAsked(name, on)
                 onAddRequested: panel.loginRequested()
+                onCommandRequested: program => panel.loginCommandRequested(program)
+                onDeleteRequested: program => panel.loginDeleteRequested(program)
             }
 
             PromptPage {
