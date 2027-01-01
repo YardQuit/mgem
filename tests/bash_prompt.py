@@ -40,6 +40,8 @@ env = {"HOME": home, "PATH": home + "/bin:/usr/bin:/bin", "TERM": "xterm-256colo
        "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@b"}
 SYSTEM = "PS1='[\\u@\\h \\W]\\$ '\n"
 LOAD = f". {script}\n"
+DEBIAN = ("PS1='${debian_chroot:+($debian_chroot)}\\[\\033[01;32m\\]\\u@\\h\\[\\033[00m\\]:"
+          "\\[\\033[01;34m\\]\\w\\[\\033[00m\\]\\$ '\n")
 
 
 def write(path, text, mode=0o644):
@@ -255,6 +257,9 @@ for what, system in [
     ("Toolbox's", "PS1='\\[\\e[35m\\]⬢ \\[\\e[0m\\][\\u@\\h \\W]\\$ '\n"),
     ("Distrobox's", "PS1='📦[\\u@box \\W]\\$ '\n"),
     ("Debian's", "PS1='${debian_chroot:+($debian_chroot)}\\u@\\h:\\w\\$ '\n"),
+    ("the coloured one of Debian's ~/.bashrc", DEBIAN),
+    ("the one of Raspberry Pi OS", DEBIAN.replace("\\[\\033[00m\\]\\$ '", " \\$\\[\\033[00m\\] '")),
+    ("Debian's with the title of the window", DEBIAN + 'PS1="\\[\\e]0;${debian_chroot:+($debian_chroot)}\\u@\\h: \\w\\a\\]$PS1"\n'),
 ]:
     d = Shell(system + LOAD)
     check(what + " makes way", d.screen.text()[-2:], ["~", "❯"])
@@ -262,6 +267,7 @@ for what, system in [
 for what, more, rc in [
     ("a terminal without colours", {"TERM": "dumb"}, SYSTEM + LOAD),
     ("a shell in the manner of sh", {}, SYSTEM + "set -o posix\n" + LOAD),
+    ("Debian's in a chroot with a name", {}, "debian_chroot=jail\n" + DEBIAN + LOAD),
 ]:
     d = Shell(rc, more)
     check(what + " keeps the system's", d.screen.text()[-1].endswith("$"), True)

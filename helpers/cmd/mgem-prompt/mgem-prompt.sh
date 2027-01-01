@@ -13,6 +13,9 @@ _mgem_prompt_is_system() {
         '[\u@\h \W]\$ ' | '\s-\v\$ ' | '${debian_chroot:+($debian_chroot)}\u@\h:\w\$ ' | '\h:\w\$ ') ;;
         # Fedora's bash-color-prompt, Toolbox and Distrobox.
         '${PROMPT_START@P}'*'\$${PROMPT_END:+\[\e[0m\]} ' | *'⬢ '*'[\u@\h \W]\$ ' | '📦[\u@'*' \W]\$ ') ;;
+        # The coloured ones that Debian and Ubuntu, and Raspberry Pi OS, put into each new ~/.bashrc.
+        '${debian_chroot:+($debian_chroot)}\[\033[01;32m\]\u@\h\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ ') ;;
+        '${debian_chroot:+($debian_chroot)}\[\033[01;32m\]\u@\h\[\033[00m\]:\[\033[01;34m\]\w \$\[\033[00m\] ') ;;
         *) return 1 ;;
     esac
 }
@@ -53,15 +56,19 @@ _mgem_prompt_command() {
         [[ $_mgem_prompt ]] && shopt -q promptvars || PS1=${PS1/"$mark"/"$_mgem_prompt_system"}
     else
         inner=${PS1-}
-        # VTE and systemd put something before and after the system's prompt, which stays there.
-        local before='\[\e]133;D;$?\e\\\e]133;A\e\\\]' after='\[\e]133;B\e\\\]'
+        # VTE and systemd put something before and after the system's prompt, and Debian's ~/.bashrc the title of the
+        # window before it, which stays there.
+        local before='\[\e]133;D;$?\e\\\e]133;A\e\\\]' after='\[\e]133;B\e\\\]' title='\[\e]0;\u@\h: \w\a\]'
         [[ $inner != "$before"* ]] || head+=$before inner=${inner#"$before"}
         [[ $inner != *"$after" ]] || tail=$after inner=${inner%"$after"}
         [[ -z ${SHELL_PROMPT_PREFIX-} || $inner != "$SHELL_PROMPT_PREFIX"* ]] ||
             head+=$SHELL_PROMPT_PREFIX inner=${inner#"$SHELL_PROMPT_PREFIX"}
         [[ -z ${SHELL_PROMPT_SUFFIX-} || $inner != *"$SHELL_PROMPT_SUFFIX" ]] ||
             tail=$SHELL_PROMPT_SUFFIX$tail inner=${inner%"$SHELL_PROMPT_SUFFIX"}
-        if [[ $fixed != *r* ]] && _mgem_prompt_is_system "$inner" && shopt -q promptvars; then
+        [[ $inner != "$title"* ]] || head+=$title inner=${inner#"$title"}
+        # Debian's shows the name of a chroot, which ours does not, so there it stays.
+        if [[ $fixed != *r* && ! (${debian_chroot-} && $inner == *debian_chroot*) ]] &&
+            _mgem_prompt_is_system "$inner" && shopt -q promptvars; then
             _mgem_prompt_draw "$status"
             if [[ $_mgem_prompt ]]; then
                 _mgem_prompt_system=$inner
