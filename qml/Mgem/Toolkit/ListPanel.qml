@@ -87,6 +87,11 @@ LeastHeight {
     /*! A button was pressed, or Return in the box, which stands for the primary one. */
     signal acted(id: string)
 
+    /*! Presses the primary button, for a Return somewhere else in the window. */
+    function answer() {
+        buttons.answer();
+    }
+
     /*!
         Lets the primary button, and Return in the box, do nothing for half a second. It is for a step that has just
         come in the place of another, where a click or a key was meant for what was there.
