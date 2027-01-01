@@ -19,6 +19,8 @@ Item {
     property var windows: []
     /*! Whether a window is taken with its frame. */
     property bool framed: true
+    /*! Whether Return takes the whole screen while nothing is chosen. */
+    property bool whole: true
     property PixelGrid pixels: PixelGrid {}
 
     /*! This \a part was chosen. \a window is one of \l windows when it is that window, and otherwise null. */
@@ -52,9 +54,10 @@ Item {
             taken = null;
         } else if (key === Qt.Key_Tab || key === Qt.Key_Backtab)
             tab(key === Qt.Key_Tab ? 1 : -1);
-        else if (key === Qt.Key_Return || key === Qt.Key_Enter || key === Qt.Key_Space)
-            chosen(part ?? [0, 0, size[0], size[1]], taken);
-        else if (key === Qt.Key_Escape)
+        else if (key === Qt.Key_Return || key === Qt.Key_Enter || key === Qt.Key_Space) {
+            if (part || whole)
+                chosen(part ?? [0, 0, size[0], size[1]], taken);
+        } else if (key === Qt.Key_Escape)
             abandoned();
         else
             return false;
@@ -104,29 +107,19 @@ Item {
     Around { lines: 1; border.color: "#000000" }
     Around { lines: 2; border.color: "#ffffff" }
 
-    // Words on paper, which do not take the mouse.
-    component Note: Rectangle {
-        property alias text: words.text
-        width: chooser.pixels.snap(words.implicitWidth + 24)
-        height: chooser.pixels.snap(words.implicitHeight + 14)
-        radius: 6
-        color: Theme.paper
-        border.width: chooser.pixels.line
-        border.color: Theme.ink
-        Label { id: words; anchors.centerIn: parent; horizontalAlignment: Text.AlignHCenter }
-    }
-
-    Note {
+    ScreenNote {
         objectName: "hint"
+        pixels: chooser.pixels
         x: chooser.pixels.snap((parent.width - width) / 2)
         y: chooser.pixels.snap(parent.height - height - 40)
         visible: chooser.part === null && chooser.from === null
         text: qsTr("Draw a part, or click a window.\nArrows and Tab choose too, Return takes it, Escape leaves.")
     }
 
-    Note {
+    ScreenNote {
         objectName: "size"
         readonly property real below: chooser.box[1] + chooser.box[3] + 8
+        pixels: chooser.pixels
         x: chooser.pixels.snap(Math.max(4, Math.min(parent.width - width - 4, chooser.box[0])))
         // Below the part, else above it, else in it.
         y: chooser.pixels.snap(below + height < parent.height ? below

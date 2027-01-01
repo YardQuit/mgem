@@ -6,8 +6,9 @@
 // and the folder for that. A colour is in "colour": as #rrggbb, and on the next line in the form that is copied. With
 // MGEM_KEEP it is kept too. With MGEM_RECORD something is only chosen, to be recorded: there are no pixels, and "part"
 // has three lines more, the name of the screen, "yes" when the pointer is wanted, and the window, if it is one, as its
-// id and what Parts.around returns. "problem" says why there is none, or why the colour could not be kept. When it was
-// left, there is nothing. "alive" changes every second, by which the script knows that this does not hang.
+// id and what Parts.around returns. "problem" says why there is none, or why the colour could not be kept. When the
+// person left it, there is "left". MGEM_FOR is what the program is called that has asked for it, if it was one, and is
+// shown. "alive" changes every second, by which the script knows that this does not hang.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -29,6 +30,9 @@ ShellRoot {
     // The seconds before it.
     readonly property int delay: Number(Quickshell.env("MGEM_DELAY")) || 0
 
+    // What the program is called that gets what is chosen, or empty. It says so itself, so it is not to be trusted.
+    readonly property string asker: Quickshell.env("MGEM_FOR") ?? ""
+
     Settings { id: settings }
 
     component Answer: FileView {
@@ -40,6 +44,7 @@ ShellRoot {
     Answer { id: chosen; path: root.work + "/part" }
     Answer { id: picked; path: root.work + "/colour" }
     Answer { id: problem; path: root.work + "/problem" }
+    Answer { id: abandoned; path: root.work + "/left" }
 
     Answer { id: alive; path: root.work + "/alive" }
     Timer {
@@ -67,6 +72,11 @@ ShellRoot {
 
     function fail(text: string) {
         problem.setText(text + "\n");
+        Qt.quit();
+    }
+
+    function leave() {
+        abandoned.setText("\n");
         Qt.quit();
     }
 
@@ -104,6 +114,21 @@ ShellRoot {
 
     Loader { id: keeping; active: false; sourceComponent: KeptColours {} }
 
+    StillHands { id: still }
+
+    // Over what it is chosen with, for another program. One's own key is followed by one's own choice, which waits for
+    // nothing: this is not visible then, and gets no keys.
+    component Asking: Asker {
+        required property FrozenScreen frozenScreen
+        readonly property bool seen: frozenScreen.drawn
+        onSeenChanged: still.anew()
+        visible: root.asker !== ""
+        hands: still
+        text: (root.wanted === "colour" ? qsTr("%1 asks for a colour from the screen.")
+            : qsTr("%1 asks for a picture of the screen.")).arg(root.asker)
+        onAbandoned: root.leave()
+    }
+
     LazyLoader {
         id: freezing
         active: root.delay === 0
@@ -138,7 +163,7 @@ ShellRoot {
                     form: settings.values.pickerForm
                     pixels: PixelGrid { ratio: frozenScreen.devicePixelRatio }
                     onChosen: colour => root.takeColour(colour)
-                    onAbandoned: Qt.quit()
+                    onAbandoned: root.leave()
                     // Its colours are read from the pixels as they are saved.
                     Component.onCompleted: {
                         const path = `${root.work}/${screens.begun.indexOf(frozenScreen.screen.name)}.ppm`;
@@ -149,14 +174,18 @@ ShellRoot {
                                 root.fail(qsTr("The pixels of the screen could not be read."));
                         });
                     }
+                    Keys.forwardTo: [askingColour]
+                    Asking { id: askingColour; frozenScreen: glass.frozenScreen; pixels: glass.pixels }
                 }
             }
 
             readonly property Component chooser: Component {
                 PartChooser {
+                    id: parts
                     readonly property FrozenScreen frozenScreen: parent.frozen
                     // Nothing more is chosen while the pixels are written.
                     enabled: !taken
+                    whole: root.asker === ""
                     property bool taken: false
                     screenName: frozenScreen.screen.name
                     size: frozenScreen.size
@@ -167,7 +196,9 @@ ShellRoot {
                         taken = true;
                         root.take(frozenScreen, part, window);
                     }
-                    onAbandoned: Qt.quit()
+                    onAbandoned: root.leave()
+                    Keys.forwardTo: [askingPart]
+                    Asking { id: askingPart; frozenScreen: parts.frozenScreen; pixels: parts.pixels }
                 }
             }
         }

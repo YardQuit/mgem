@@ -16,7 +16,10 @@
 # The screen stands still while something is chosen. To start it once more then ends that. A recording ends when one is
 # started again, and by its button in the menu bar.
 # The window ends before anything is taken, so it is in no picture, and starts again with what came of it. It has this
-# script do the taking, with MGEM_HOLD as the folder in memory for the file.
+# script do the taking, with MGEM_HOLD as the folder in memory for the file. Two lines are printed then, the path, or an
+# empty one, and why there is none. So does mgem-screenshot-portal, for a program that has asked the desktop portal,
+# with MGEM_FOR as what that is called. A colour is printed in the place of the path, and nothing when the person left.
+# It ends with 75 when something else is being taken.
 [ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
 
 usage() {
@@ -144,7 +147,10 @@ watch() {
             end "$1"
         elif [ -e "$MGEM_WORK/again" ]; then
             # Not at once, as a key can bounce, nor when something is chosen already.
-            [ "$age" -lt 10 ] || [ -e "$MGEM_WORK/part" ] || [ -e "$MGEM_WORK/colour" ] || end "$1"
+            if [ "$age" -ge 10 ] && [ ! -e "$MGEM_WORK/part" ] && [ ! -e "$MGEM_WORK/colour" ]; then
+                true > "$MGEM_WORK/left"
+                end "$1"
+            fi
             rm -f "$MGEM_WORK/again"
         fi
     done
@@ -156,7 +162,7 @@ export QS_DISABLE_CRASH_HANDLER=1
 ulimit -c 0
 umask 077
 
-MGEM_HOLD="${MGEM_HOLD:-}" MGEM_DELAY=0 MGEM_KEEP='' MGEM_RECORD='' MGEM_PLAY=''
+MGEM_HOLD="${MGEM_HOLD:-}" MGEM_FOR="${MGEM_FOR:-}" MGEM_DELAY=0 MGEM_KEEP='' MGEM_RECORD='' MGEM_PLAY=''
 case "${1:-}" in
 record) MGEM_RECORD=1; shift; case "${1:-}" in part | window | screen) ;; *) usage ;; esac ;;
 play) MGEM_PLAY=1; shift; [ $# = 1 ] || usage ;;
@@ -256,16 +262,28 @@ if [ -n "$MGEM_RECORD" ]; then
     fi
     asked="$XDG_RUNTIME_DIR/mgem-recording.stop"
 fi
-# One at a time. That one has the lock until its picture is saved, and is told of a second press by a file.
-exec 9>> "$XDG_RUNTIME_DIR/mgem-capture.lock"
+# One at a time. That one has the lock until its picture is saved, and is told of a second press by a file. There is
+# something in the lock's own file while a program takes a picture that nobody chooses. That is over in a moment, and
+# the person's own waits for it, so that no program can take the keys for pictures away. One that hangs is ended after
+# some five seconds.
+turn="$XDG_RUNTIME_DIR/mgem-capture.lock"
+exec 9>> "$turn"
 if ! flock -n 9; then
-    if [ -n "$MGEM_HOLD" ]; then
-        say "" "Something else is being taken already."
+    soon=
+    [ -n "$MGEM_FOR" ] || [ ! -s "$turn" ] || soon=1
+    if [ -z "$soon" ] || ! flock -w 8 9; then
+        if [ -n "$MGEM_HOLD$soon" ]; then
+            say "$(nothing)" "Something else is being taken already."
+            exit 75
+        fi
+        { true > "$XDG_RUNTIME_DIR/mgem-capture/again"; } 2> /dev/null
         exit 0
     fi
-    { true > "$XDG_RUNTIME_DIR/mgem-capture/again"; } 2> /dev/null
-    exit 0
 fi
+case "$MGEM_FOR:$wanted" in
+?*:window | ?*:screen) echo soon > "$turn" ;;
+*) true > "$turn" ;;
+esac
 work "$XDG_RUNTIME_DIR/mgem-capture"
 rm -rf "$MGEM_WORK" && mkdir "$MGEM_WORK" || exit 1
 need_room
@@ -306,6 +324,8 @@ elif [ -s "$MGEM_WORK/part" ] && [ -s "$MGEM_WORK/pixels.ppm" ]; then
     set -- new "$size" "$part" "${MGEM_HOLD:-$folder}"
     exec < "$MGEM_WORK/pixels.ppm"
 else
+    # Under the lock nobody is told why, but a program that has asked is not to think that the person left it.
+    [ -z "$MGEM_FOR" ] || [ -e "$MGEM_WORK/left" ] || say "" "$failed"
     exit 0
 fi
 # The pixels are gone when the helper has read them.

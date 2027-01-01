@@ -22,6 +22,9 @@ Item {
         { screen: "ONE", used: false, place: [900, 300, 200, 200], around: [1, 1, 1, 1] }
     ]
 
+    StillHands { id: hands }
+    SignalSpy { id: unwanted; target: asker; signalName: "abandoned" }
+
     SignalSpy { id: chosen; target: chooser; signalName: "chosen" }
     SignalSpy { id: abandoned; target: chooser; signalName: "abandoned" }
 
@@ -32,6 +35,16 @@ Item {
         size: page.size
         windows: page.windows
         pixels: PixelGrid { ratio: 1.25 }
+        whole: !asker.visible
+        Keys.forwardTo: [asker]
+
+        // As over a choice for another program.
+        Asker {
+            id: asker
+            visible: false
+            text: "org.a.B asks"
+            hands: hands
+        }
     }
 
     TestCase {
@@ -85,6 +98,101 @@ Item {
             compare(Parts.sized([5, 5, 10, 10], -20, 9999, page.size), [5, 5, 1, 445]);
             compare(Parts.pressed(null, Qt.Key_Up, 0, page.size), [200, 112, 400, 225]);
             compare(Parts.pressed([5, 5, 10, 10], Qt.Key_Tab, 0, page.size), undefined);
+        }
+    }
+
+    TestCase {
+        name: "ForAnotherProgram"
+        when: windowShown
+
+        function init() {
+            asker.visible = true;
+            mouseMove(chooser, 250, 120);
+            chooser.part = null;
+            chooser.taken = null;
+            chooser.forceActiveFocus();
+            hands.forget("");
+            for (const spy of [chosen, abandoned, unwanted])
+                spy.clear();
+        }
+        function cleanup() { asker.visible = false; }
+
+        function test_what_comes_too_early_is_dropped() {
+            const note = findChild(asker, "asks"), before = note.text;
+            for (let i = 0; i < 4; i++) {
+                wait(400);
+                keyClick(Qt.Key_Right);
+                keyClick(Qt.Key_Return);
+                mouseClick(chooser, 250, 120);
+            }
+            verify(!hands.over);
+            compare(chooser.part, null);
+            compare(chosen.count, 0);
+            tryCompare(hands, "over", true);
+            verify(note.text !== before);
+            mouseClick(chooser, 250, 120);
+            compare(chosen.count, 1);
+        }
+
+        function test_what_is_held_is_in_use() {
+            keyPress(Qt.Key_Shift);
+            wait(1300);
+            verify(!hands.over);
+            keyRelease(Qt.Key_Shift);
+            mousePress(chooser, 250, 120);
+            wait(1300);
+            verify(!hands.over);
+            mouseRelease(chooser, 250, 120);
+            compare(chosen.count, 0);
+            tryCompare(hands, "over", true);
+            // Let go here, and pressed before this came up.
+            keyRelease(Qt.Key_Space);
+            verify(!hands.over);
+        }
+
+        function test_movement_is_no_use() {
+            for (let i = 0; i < 12; i++) {
+                wait(100);
+                mouseMove(chooser, 20 + i, 20);
+            }
+            tryCompare(hands, "over", true, 200);
+        }
+
+        function test_leaving_at_once() {
+            mouseClick(chooser, 250, 120, Qt.RightButton);
+            compare(unwanted.count, 1);
+            keyClick(Qt.Key_Escape);
+            compare(abandoned.count, 1);
+        }
+
+        function test_the_whole_screen_has_to_be_drawn() {
+            tryCompare(hands, "over", true);
+            keyClick(Qt.Key_Return);
+            keyClick(Qt.Key_Space);
+            compare(chosen.count, 0);
+            keyClick(Qt.Key_Right, Qt.ControlModifier);
+            keyClick(Qt.Key_A);
+            verify(!hands.over, "a letter is meant for something else");
+            keyClick(Qt.Key_Return);
+            compare(chosen.count, 0);
+            tryCompare(hands, "over", true);
+            keyClick(Qt.Key_Return);
+            compare(chosen.signalArguments[0][0], [200, 112, 400, 225]);
+        }
+
+        function test_up_and_return_are_meant_for_a_terminal_data() {
+            return [{ tag: "Return", key: Qt.Key_Return }, { tag: "Enter", key: Qt.Key_Enter },
+                { tag: "Space", key: Qt.Key_Space }];
+        }
+        function test_up_and_return_are_meant_for_a_terminal(data) {
+            tryCompare(hands, "over", true);
+            keyClick(Qt.Key_Up);
+            keyClick(data.key);
+            compare(chosen.count, 0);
+            verify(!hands.over, "it says to wait");
+            tryCompare(hands, "over", true);
+            keyClick(data.key);
+            compare(chosen.count, 1);
         }
     }
 
