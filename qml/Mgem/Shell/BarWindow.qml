@@ -72,9 +72,18 @@ PanelWindow {
     /*! The menus are to be closed, those of the other screens' bars too. */
     signal closeRequested
 
-    readonly property bool menuOpen: !quiet && (switching || bar.open >= 0 || volumePopup.visible
-        || backgroundMenu.visible || noticeMenu.visible || windowMenu.visible || networkMenu.visible
-        || sharingMenu.visible)
+    // The signs of the bar from which something hangs: the cell, what hangs and how it is opened, by a click or,
+    // with \c byRight, by a right click only. H and L of the menus go on to those that are \c stepped, in the order in
+    // which they stand.
+    readonly property var signMenus: [
+        { id: "volume", popup: volumePopup, show: item => volumePopup.openUnder(item) },
+        { id: "notices", popup: noticeMenu, show: item => noticeMenu.openMenu(item) },
+        { id: "windows", popup: windowMenu, show: item => windowMenu.openMenu(item) },
+        { id: "network", popup: networkMenu, show: item => networkMenu.openUnder(item), stepped: true },
+        { id: "sharing", popup: sharingMenu, show: item => sharingMenu.openUnder(item), byRight: true }
+    ]
+    readonly property var shownPopup: everyPopup().find(popup => popup?.visible) ?? null
+    readonly property bool menuOpen: !quiet && (switching || shownPopup !== null)
     // While one menu takes the place of another. The bar keeps the keyboard and the sheet stays: without them
     // Hyprland would give the keyboard to what lies under the pointer.
     property bool switching: false
@@ -118,17 +127,26 @@ PanelWindow {
         popups[index].namesFirst = namesFirst;
     }
 
-    // Beside the menu at \a place, \a by -1 or 1. The network's, where the bar shows it, comes after the named ones.
-    function step(place: int, by: int, namesFirst: bool) {
-        const sign = bar.cellAt("network");
-        const count = popups.length + (sign ? 1 : 0);
-        const next = (place + by + count) % count;
+    // Beside the menu \a from, \a by -1 or 1: the named ones, and after them those of the signs that the bar shows.
+    function step(from: var, by: int, namesFirst: bool) {
+        const left = one => bar.cellAt(one.id).mapToItem(bar, 0, 0).x;
+        const signs = signMenus.filter(one => one.stepped && bar.cellAt(one.id)).sort((a, b) => left(a) - left(b));
+        const ring = popups.concat(signs.map(one => one.popup));
+        const next = (ring.indexOf(from) + by + ring.length) % ring.length;
         if (next < popups.length) {
             moveTo(next, namesFirst);
         } else {
-            hang(false, () => networkMenu.openUnder(sign));
-            networkMenu.namesFirst = namesFirst;
+            const sign = signs[next - popups.length], cell = bar.cellAt(sign.id);
+            hang(false, () => sign.show(cell));
+            sign.popup.namesFirst = namesFirst;
         }
+    }
+
+    // A letter in the menu of a sign, which is none of the named ones.
+    function named(letter: string) {
+        const next = BarRules.named(bar.menus, -1, letter);
+        if (next >= 0)
+            moveTo(next, true);
     }
 
     // Every menu of the bar opens here, by \a show, or only closes when it was the one that was open.
@@ -147,8 +165,7 @@ PanelWindow {
     onQuietChanged: if (quiet) closeMenus()
 
     function everyPopup(): var {
-        return [deskMenu, fileMenu, viewMenu, volumePopup, backgroundMenu, noticeMenu, windowMenu, networkMenu,
-            sharingMenu].concat(programPopups);
+        return [deskMenu, fileMenu, viewMenu, backgroundMenu].concat(signMenus.map(one => one.popup), programPopups);
     }
 
     function closeMenus() {
@@ -216,20 +233,12 @@ PanelWindow {
         HoverHandler { id: pointer }
         anchors.fill: parent
         focus: true
-        Keys.forwardTo: open >= 0 ? [win.popups[open].keyTarget]
-            : volumePopup.visible ? [volumePopup.keyTarget]
-            : backgroundMenu.visible ? [backgroundMenu.keyTarget]
-            : noticeMenu.visible ? [noticeMenu.keyTarget]
-            : networkMenu.visible ? [networkMenu.keyTarget]
-            : windowMenu.visible ? [windowMenu.keyTarget]
-            : sharingMenu.visible ? [sharingMenu.keyTarget] : []
+        Keys.forwardTo: win.shownPopup ? [win.shownPopup.keyTarget] : []
         pixels: win.pixels
         menus: JSON.parse(win.titles)
         firstMenu: win.settings.values.firstMenu
         open: win.popups.findIndex(popup => popup.visible)
-        openCell: volumePopup.visible ? "volume" : noticeMenu.visible ? "notices"
-            : windowMenu.visible ? "windows" : networkMenu.visible ? "network"
-            : sharingMenu.visible ? "sharing" : ""
+        openCell: win.signMenus.find(one => one.popup.visible)?.id ?? ""
         background: win.background.programs
         openBackground: backgroundMenu.visible ? backgroundMenu.from : null
         zones: Look.barLayout(win.settings.values, applets.found)
@@ -268,20 +277,9 @@ PanelWindow {
             workspaces.go(name);
         }
         onCellClicked: (id, item) => {
-            if (id === "volume") {
-                win.hang(volumePopup.visible, () => volumePopup.openUnder(item));
-                return;
-            }
-            if (id === "network") {
-                win.hang(networkMenu.visible, () => networkMenu.openUnder(item));
-                return;
-            }
-            if (id === "notices") {
-                win.hang(noticeMenu.visible, () => noticeMenu.openMenu(item));
-                return;
-            }
-            if (id === "windows") {
-                win.hang(windowMenu.visible, () => windowMenu.openMenu(item));
+            const sign = win.signMenus.find(one => one.id === id);
+            if (sign && !sign.byRight) {
+                win.hang(sign.popup.visible, () => sign.show(item));
                 return;
             }
             win.closeRequested();
@@ -301,8 +299,10 @@ PanelWindow {
         onCellRightClicked: (id, item) => {
             if (id === "volume")
                 win.status.toggleMute();
-            else if (id === "sharing")
-                win.hang(sharingMenu.visible, () => sharingMenu.openUnder(item));
+            else if (id === "sharing") {
+                const sign = win.signMenus.find(one => one.id === id);
+                win.hang(sign.popup.visible, () => sign.show(item));
+            }
         }
         onBackgroundListRequested: item => win.openBackground(null, item)
         onBackgroundClicked: (program, button, item) => {
@@ -343,12 +343,8 @@ PanelWindow {
         network: win.status.network
         minimumWidth: Theme.barFontSize * 20
         maximumWidth: Math.min(win.screen.width - 40, Theme.barFontSize * 34)
-        onSideRequested: by => win.step(win.popups.length, by, namesFirst)
-        onNameRequested: letter => {
-            const next = BarRules.named(bar.menus, -1, letter);
-            if (next >= 0)
-                win.moveTo(next, true);
-        }
+        onSideRequested: by => win.step(networkMenu, by, namesFirst)
+        onNameRequested: letter => win.named(letter)
     }
 
     NoticeMenu {
@@ -378,7 +374,7 @@ PanelWindow {
         grabs: false
         fontFamily: Theme.barFontFamily
         fontSize: Theme.barFontSize
-        onSideRequested: by => win.step(place, by, namesFirst)
+        onSideRequested: by => win.step(menu, by, namesFirst)
         onNameRequested: letter => {
             const next = BarRules.named(bar.menus, place, letter);
             // To open the one that is open would close it.
