@@ -26,6 +26,11 @@ Scope {
     property bool known: false
     /*! The names of the settings that have a mistake in the file, and so their usual values. */
     property var mistaken: []
+    /*!
+        Why the file that is there is not read and never written over: it is no ordinary file, or cannot be opened. Empty
+        for one that is read, and where there is none.
+    */
+    property string barred: ""
     /*! The name and colours of the theme, as Look.dressed returns them. */
     property var colours: Look.dressed(Look.theme("{}", false).values, Look.settings("{}").values)
 
@@ -41,7 +46,7 @@ Scope {
             take(text);
         // Another program can have saved something in that time.
         const now = onDisk(), wanted = now === before ? text : changed(now, changes);
-        const problem = wanted === null ? refusal(now, changes) : write(wanted);
+        const problem = wanted === null ? refusal(now, changes) : write(wanted, now);
         if (problem !== "" || wanted !== text)
             read();
         return problem;
@@ -54,11 +59,13 @@ Scope {
 
     // Returns the text of a settings file with the changes, or null for one that is not to be written over.
     function changed(text: string, changes: var): var {
-        return Look.changed(text, made(text, changes));
+        return barred ? null : Look.changed(text, made(text, changes));
     }
 
     // Why a file that is not to be written over is left, with what is wrong where that can be told.
     function refusal(text: string, changes: var): string {
+        if (barred)
+            return file.path + " is left as it is, as " + barred + ".";
         const why = Look.mistake(text, made(text, changes));
         return why ? file.path + " is left as it is, as " + why + "."
             : file.path + " has a mistake in it and is left as it is.";
@@ -69,11 +76,13 @@ Scope {
         return file.text();
     }
 
-    // Writes the file. Returns why it cannot, or an empty text.
-    function write(text: string): string {
+    // Writes the file, which has the text `before`. Returns why it cannot, or an empty text.
+    function write(text: string, before: string): string {
         file.failed = false;
         file.setText(text);
-        if (!file.failed)
+        // A disk without room is not always told of, so it is seen whether the file is still as it was. What another
+        // program has written since is a change too.
+        if (!file.failed && (text === before || onDisk() !== before))
             return "";
         // Until then it has the text that was to be written.
         file.reload();
@@ -100,9 +109,10 @@ Scope {
     */
     function restore(text: string, names: var) {
         const now = onDisk(), back = Look.restored(now, text, names);
-        if (back === null || back === now)
+        // One that is not read looks empty, and would be given the old settings alone.
+        if (barred || back === null || back === now)
             return;
-        write(back || "{}\n");
+        write(back || "{}\n", now);
         read();
     }
 
@@ -115,7 +125,7 @@ Scope {
         const found = Look.settings(modeOnly ? Look.modeOnly(text) : text);
         if (found.broken) {
             if (!file.absent)
-                console.warn(file.path + " is not valid JSON and is not used.");
+                console.warn(file.path + " is not used, as " + (barred || "it is not valid JSON") + ".");
             if (!known)
                 dress();
             return;
@@ -181,8 +191,14 @@ Scope {
         onSaveFailed: failed = true
         // Known as soon as text returns.
         property bool absent: false
-        onLoaded: absent = false
-        onLoadFailed: error => absent = error === FileViewError.FileNotFound
+        onLoaded: {
+            absent = false;
+            settings.barred = "";
+        }
+        onLoadFailed: error => {
+            absent = error === FileViewError.FileNotFound;
+            settings.barred = absent ? "" : error === FileViewError.NotAFile ? "it is no ordinary file" : "it cannot be read";
+        }
     }
 
     // A file that is not there and one in a folder that cannot be opened fail alike, and so does "." in such a folder.
