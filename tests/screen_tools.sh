@@ -57,11 +57,12 @@ print(f"{red:02x}{green:02x}{blue:02x}")
 P
 }
 # Moves the pointer on to a place in steps of some units, as a hand does; "point" has it there at once. Not by
-# Hyprland, which tells a window nothing of each step then.
-walk() { # walk X Y STEP
+# Hyprland, which tells a window nothing of each step then. A busy window is told of several steps as one, so where each
+# of them matters there is a PAUSE in seconds after it.
+walk() { # walk X Y STEP [PAUSE]
     local x y
     IFS=', ' read -r x y < <(hyprctl cursorpos)
-    while read -r x y; do WAYLAND_DISPLAY=wayland-0 wlrctl pointer move "$x" "$y"; done \
+    while read -r x y; do WAYLAND_DISPLAY=wayland-0 wlrctl pointer move "$x" "$y"; sleep "${4:-0}"; done \
         < <(python3 -I -c 'import math, sys
 x, y, step = map(int, sys.argv[1:])
 steps = math.ceil(math.hypot(x, y) / step)

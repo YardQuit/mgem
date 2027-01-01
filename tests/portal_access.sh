@@ -256,28 +256,32 @@ meant)
         read -r x y <<< "$(button allow)"
     }
     once() {
-        sleep 1.4; fast; sleep 0.5
-        check "$what answers at the first click" "$(cat /tmp/answer) $(kept devices camera $first)" "0 'yes'"
+        wait_for mgem-permission front; sleep 1.4; fast; wait_for "0 'yes'" given
+        check "$what answers at the first click" "$(given)" "0 'yes'"
         type -k Escape
     }
+    given() { echo "$(cat /tmp/answer) $(kept devices camera $first)"; }
+    front() { hyprctl -j activewindow | jq -r .class; }
     come "who walks to Allow"; lead "$x" "$y"; once
-    come "who comes slowly from below"; point "$x" $((y + 40)); walk "$x" $((y + 12)) 2; once
-    come "who comes from the right"; point $((x + 60)) "$y"; walk $((x + 24)) "$y" 4; once
+    come "who comes slowly from below"; point "$x" $((y + 40)); walk "$x" $((y + 12)) 2 0.04; once
+    come "who comes from the right"; point $((x + 60)) "$y"; walk $((x + 24)) "$y" 2 0.04; once
     come "a quick hand"
     for left in 200 140 85 45 24 12 5 1 0; do point $((x - left)) $((y - left)); done; once
     come "who sets the pointer right at the end"; lead "$x" "$y"; sleep 1; walk $((x + 2)) "$y" 1; once
     come "who was there before"; lead "$x" "$y"; sleep 4; once
-    other() { hyprctl eval 'hl.dispatch(hl.dsp.focus({ window = "title:^one$" }))' > /dev/null; sleep 0.5; }
+    follows() { hyprctl -j getoption input:follow_mouse | jq .int; }
+    settings() { mkdir -p ~/.config/mgem; echo "$1" > ~/.config/mgem/settings.json; }
+    other() { hyprctl eval 'hl.dispatch(hl.dsp.focus({ window = "title:^one$" }))' > /dev/null; wait_for kitty front; sleep 0.5; }
     come "who clicks it to the front first"; other; lead $((x - 200)) $((y - 90)); fast; sleep 0.3; lead "$x" "$y"; once
-    hyprctl eval 'hl.config({ input = { follow_mouse = 1 } })' > /dev/null
+    settings '{"clickFocus": false}'; wait_for 1 follows
     # The keyboard comes right before the pointer or right after it, by chance.
     for _ in 1 2 3 4; do
         come "who comes from below, with the keyboard by the pointer"; other
-        point "$x" $((y + 40)); walk "$x" $((y + 12)) 2; once
+        point "$x" $((y + 40)); walk "$x" $((y + 12)) 2 0.04; once
         come "who comes from the right, with the keyboard by the pointer"; other
-        point $((x + 60)) "$y"; walk $((x + 24)) "$y" 4; once
+        point $((x + 60)) "$y"; walk $((x + 24)) "$y" 2 0.04; once
     done
-    hyprctl eval 'hl.config({ input = { follow_mouse = 2 } })' > /dev/null
+    settings '{}'; wait_for 2 follows
     # The pointer comes to lie on Allow without a hand.
     come keys; point "$x" "$y"; sleep 1.4; fast; sleep 0.5; picture still
     check "a pointer that was not moved does not" "$(cat /tmp/answer) $(asked)" " 1"
