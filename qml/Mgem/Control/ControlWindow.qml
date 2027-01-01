@@ -19,7 +19,7 @@ import Mgem.Toolkit
 
 /*!
     The Control Panel. A change is saved at once, so that the whole desktop shows
-    it. Save keeps it; Cancel and the close box put back what was there before. The
+    it. Save keeps it and the window stays; Cancel and the close box put back what was there before. The
     screens, the sound, the power profile, the region and the name of the computer, the time, the usual programs, the
     prompt in toolboxes, what programs may do and the fingers are not among the settings and stay as they were made.
 */
@@ -31,7 +31,7 @@ SmallWindow {
     /*! The window is done with. */
     signal finished
 
-    /*! The settings file as it was when the window opened. */
+    /*! The settings file as it was when the window opened, or when Save was last pressed. */
     property string before: ""
     /*! What was asked for and is not saved yet. */
     property var waiting: ({})
@@ -143,7 +143,7 @@ SmallWindow {
         choosing = "";
     }
 
-    // The names of the settings that were changed here since it opened.
+    // The names of the settings that were changed here since then.
     property var changed: []
 
     function change(changes: var) {
@@ -161,18 +161,23 @@ SmallWindow {
         waiting = {};
     }
 
-    function finish(keep: bool) {
-        if (keep) {
-            write();
-            // A file with a mistake in it takes nothing; the panel says so.
-            if (problem !== "")
-                return;
-        } else {
-            pace.stop();
-            settings.restore(before, changed);
-        }
+    // From here on nothing is taken back that was changed earlier.
+    function begin() {
         before = settings.snapshot();
         changed = [];
+    }
+
+    function keep() {
+        write();
+        // A file with a mistake in it takes nothing; the panel says so.
+        if (problem === "")
+            begin();
+    }
+
+    function leave() {
+        pace.stop();
+        settings.restore(before, changed);
+        begin();
         finished();
     }
 
@@ -182,7 +187,7 @@ SmallWindow {
         else if (choosing !== "")
             choosing = "";
         else if (!panel.stopFinding())
-            finish(false);
+            leave();
     }
 
     title: choosing === "font" ? qsTr("Control Panel/Font/")
@@ -204,8 +209,8 @@ SmallWindow {
     implicitWidth: Math.min(panel.implicitWidth, room.width)
     implicitHeight: Math.min(panel.implicitHeight + Theme.fontSize + 16, room.height)
     least: Qt.size(Math.min(panel.leastWidth, implicitWidth), implicitHeight)
-    onCloseRequested: entirely => entirely ? finish(false) : back()
-    onClosed: finish(false)
+    onCloseRequested: entirely => entirely ? leave() : back()
+    onClosed: leave()
 
     Component.onCompleted: {
         before = settings.snapshot();
@@ -216,7 +221,7 @@ SmallWindow {
     // A slider asks for more changes than need saving.
     Timer { id: pace; interval: 80; onTriggered: win.write() }
 
-    Shortcut { sequences: [StandardKey.Close]; onActivated: win.finish(false) }
+    Shortcut { sequences: [StandardKey.Close]; onActivated: win.leave() }
     Shortcut { sequences: [StandardKey.Cancel]; onActivated: win.back() }
     Shortcut { sequences: [StandardKey.Find]; enabled: win.choosing === ""; onActivated: panel.find() }
 
@@ -288,8 +293,8 @@ SmallWindow {
         onPromptComputerAsked: remove => win.choose(remove ? "promptRemove" : "promptPut")
         tools: tools.items
         onToolAsked: program => Quickshell.execDetached([program])
-        onSaved: win.finish(true)
-        onCancelled: win.finish(false)
+        onSaved: win.keep()
+        onCancelled: win.leave()
     }
 
     Modes { id: modes }
