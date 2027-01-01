@@ -824,7 +824,7 @@ func TestTheBar(t *testing.T) {
 func TestWhatGoes(t *testing.T) {
 	for name, goes := range map[string]func(w *world){
 		"its window":  func(w *world) { fmt.Fprintln(w.events, "closewindow>>a1") },
-		"its leave":   func(w *world) { sharing.Ask(time.Second, sharing.EndOf, "org.a.C") },
+		"its leave":   func(w *world) { go sharing.Ask(time.Second, sharing.EndOf, "org.a.C") },
 		"nothing yet": nil,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -849,6 +849,51 @@ func TestWhatGoes(t *testing.T) {
 				t.Errorf("left are %+v", left)
 			}
 		})
+	}
+}
+
+// Who takes the leave to share back deletes what the portal keeps of it, which the portal still writes after the end.
+func TestTheEndOfOneWaitsForThePortal(t *testing.T) {
+	usual := settling
+	settling = 300 * time.Millisecond
+	t.Cleanup(func() { settling = usual })
+	w := newWorld(t)
+	x := w.shares(app, theScreen)
+	for _, answers := range []bool{true, false} {
+		ended := make(chan error, 1)
+		go func() {
+			_, err := sharing.Ask(5*time.Second, sharing.EndOf, x.id)
+			ended <- err
+		}()
+		late := time.AfterFunc(5*time.Second, func() { w.front.Close() })
+		for {
+			m, err := w.front.Read()
+			if err != nil {
+				t.Fatal("the portal is not asked: ", err)
+			}
+			if m.Type == dbus.Signal && m.Member == "Closed" {
+				w.gone = append(w.gone, string(m.Path))
+			}
+			if m.Type != dbus.MethodCall {
+				continue
+			}
+			if !slices.Equal(w.gone, []string{string(x.session)}) {
+				t.Errorf("the portal is asked when it was told of %q", w.gone)
+			}
+			select {
+			case err := <-ended:
+				t.Errorf("it has not waited: %v", err)
+			case <-time.After(100 * time.Millisecond):
+			}
+			if answers {
+				w.front.Send(m.Reply(portal.Argument("v", []any{"u", 6})))
+			}
+			break
+		}
+		late.Stop()
+		if err := <-ended; (err == nil) != answers {
+			t.Errorf("the portal answers: %v, and it says %v", answers, err)
+		}
 	}
 }
 

@@ -232,6 +232,24 @@ func (p *Part) Owner(ctx context.Context, name string) (string, error) {
 	return owner, nil
 }
 
+// Settled waits until the portal has dealt with all signals that it was sent before.
+func (p *Part) Settled(ctx context.Context) error {
+	reply, err := p.AskBus(ctx, "GetNameOwner", frontend)
+	if reply == nil {
+		return err
+	}
+	owner, running := reply.Body[0].(string)
+	if err != nil || !running {
+		return nil
+	}
+	// It takes signals and questions for a property in the order that they come. The answer itself does not matter.
+	if reply, err = p.Ask(ctx, &dbus.Message{Destination: owner, Path: Path, Interface: properties, Member: "Get",
+		Body: []any{"org.freedesktop.portal.ScreenCast", "version"}}); reply == nil {
+		return err
+	}
+	return nil
+}
+
 func toBus(member string, arguments ...any) *dbus.Message {
 	return &dbus.Message{Destination: dbus.Bus, Path: "/org/freedesktop/DBus", Interface: dbus.Bus, Member: member,
 		Body: arguments}

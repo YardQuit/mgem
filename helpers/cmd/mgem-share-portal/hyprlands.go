@@ -22,11 +22,12 @@ const hyprlandsName = "org.freedesktop.impl.portal.desktop.mgem"
 // hyprlandsFile is the program itself, in the package mgem-hyprland. A test has its own.
 var hyprlandsFile = "/usr/lib64/mgem/hyprland/libexec/xdg-desktop-portal-hyprland"
 
-// asker is what is needed of a portal.Part to ask others.
+// asker is what is needed of a portal.Part to ask others, and the portal itself.
 type asker interface {
 	Ask(ctx context.Context, m *dbus.Message) (*dbus.Message, error)
 	AskBus(ctx context.Context, member string, arguments ...any) (*dbus.Message, error)
 	Owner(ctx context.Context, name string) (string, error)
+	Settled(ctx context.Context) error
 }
 
 // open has Hyprland's portal share what it is given by way of TakeChoice, in a session of its own with the same path,

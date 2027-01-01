@@ -21,7 +21,8 @@ const (
 const (
 	// EndAll ends all that is shared and every question for it, as the screen is being locked.
 	EndAll = "EndAll"
-	// EndOf ends what the program with an ID shares. All without one have an empty ID.
+	// EndOf ends what the program with an ID shares. All without one have an empty ID. What the portal keeps of a
+	// sharing it writes when that ends, and has written by the time of the answer.
 	EndOf = "EndOf"
 	// TakeChoice returns what the person has just chosen, in the form that Choice of mgem-share-portal writes, for
 	// what Hyprland's portal starts to ask. It is given once.

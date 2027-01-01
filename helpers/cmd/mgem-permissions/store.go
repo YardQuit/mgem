@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"mgem/helpers/internal/permissions"
+	"mgem/helpers/internal/sharing"
 )
 
 // program is what one may do, as it is printed.
@@ -82,6 +83,12 @@ func set(name, choice, id string) error {
 	if k.entry == "" && choice == yes {
 		// It is there already, or is not ours to give.
 		return nil
+	}
+	if k.name == "sharing" {
+		// First, as the portal writes what it keeps of a sharing anew when that ends.
+		if _, err := sharing.Ask(8*time.Second, sharing.EndOf, id); err != nil {
+			return err
+		}
 	}
 	store, err := permissions.Open()
 	if err != nil {

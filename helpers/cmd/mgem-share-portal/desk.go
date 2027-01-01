@@ -132,6 +132,12 @@ func (d *desk) take(m *dbus.Message) {
 		wait := d.endThose(func(s *session) bool { return s.id == m.Body[0] && s.shared != nil })
 		go func() {
 			wait()
+			ctx, cancel := context.WithTimeout(context.Background(), settling)
+			defer cancel()
+			if err := d.bus.Settled(ctx); err != nil {
+				d.send(m.Refuse("org.freedesktop.DBus.Error.Failed", "the desktop portal: "+err.Error()))
+				return
+			}
 			d.send(m.Reply())
 		}()
 	case "TakeChoice":
