@@ -15,7 +15,7 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(HYPRLAND REQUIRED IMPORTED_TARGET hyprland libeis-1.0 pangocairo)
 
 add_library(mgem-frame MODULE src/main.cpp src/Decorations.cpp src/Depth.cpp src/Drawing.cpp src/Frame.cpp src/Mouse.cpp
-    src/Requests.cpp src/Strip.cpp)
+    src/Requests.cpp src/Stacks.cpp src/Strip.cpp)
 # Its symbols are not hidden: the plugin shares Hyprland's global objects by them.
 set_target_properties(mgem-frame PROPERTIES PREFIX "")
 target_precompile_headers(mgem-frame PRIVATE src/Hyprland.hpp)

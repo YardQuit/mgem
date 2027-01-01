@@ -7,7 +7,7 @@
 // for full screen on a screen that it names.
 //
 // The windows of a stack, a group of Hyprland's, share one title whoever draws their own. With the
-// form none it is a low strip with a line for each.
+// form none it is a low strip with a line for each. stacks.lua has it put a window in a stack behind the one in front.
 //
 // It also gives the windows of a strip their widths, and all windows what makes them stand out from each other, for
 // modes.lua.
@@ -18,6 +18,7 @@
 #include "Frame.hpp"
 #include "Mouse.hpp"
 #include "Requests.hpp"
+#include "Stacks.hpp"
 #include "Strip.hpp"
 
 #include <lua.hpp>
@@ -142,6 +143,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     listen();
     Mouse::start();
     Requests::start();
+    Stacks::start();
     Strip::start();
     Depth::start();
     HyprlandAPI::addLuaFunction(handle, "mgem_frame", "draws", draws);
