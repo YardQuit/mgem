@@ -133,6 +133,8 @@ func newWorld(t *testing.T) *world {
 		"WAYLAND_DISPLAY": "wayland-9", "PATH": w.folder + ":" + os.Getenv("PATH")} {
 		t.Setenv(name, value)
 	}
+	// Without logind there is one person at the computer.
+	t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path="+filepath.Join(w.folder, "no-bus"))
 	w.put("hyprctl", hyprctl)
 	os.Chmod(filepath.Join(w.folder, "hyprctl"), 0o755)
 	w.put("screens", madeScreens)
@@ -678,11 +680,13 @@ func TestWhileItMayNot(t *testing.T) {
 		return file
 	}
 	for name, close := range map[string]func(*world){
-		"the guard":  func(w *world) { guard(w) },
-		"locked":     func(w *world) { w.put("locked", `{"locked": true}`) },
-		"password":   func(w *world) { w.put("seen", `{"closed": "password"}`) },
-		"no answer":  func(w *world) { w.put("locked", `unknown request`) },
-		"odd answer": func(w *world) { w.put("seen", `{}`) },
+		"the guard":       func(w *world) { guard(w) },
+		"locked":          func(w *world) { w.put("locked", `{"locked": true}`) },
+		"password":        func(w *world) { w.put("seen", `{"closed": "password"}`) },
+		"another person":  func(w *world) { w.logind("Active", false) },
+		"a silent logind": func(w *world) { w.logind("") },
+		"no answer":       func(w *world) { w.put("locked", `unknown request`) },
+		"odd answer":      func(w *world) { w.put("seen", `{}`) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)

@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"mgem/helpers/internal/dbus"
 	"mgem/helpers/internal/portal"
 )
 
@@ -16,6 +17,7 @@ import (
 var (
 	errLocked   = errors.New("the screen is locked")
 	errPassword = errors.New("a password is asked for, or the screens go off")
+	errAway     = errors.New("another person has the computer, or logind does not say")
 )
 
 func guardFile() string { return filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "mgem-lock.guard") }
@@ -25,6 +27,9 @@ func guardFile() string { return filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "mg
 func mayBegin() error {
 	if isHeld() {
 		return errLocked
+	}
+	if isAway() {
+		return errAway
 	}
 	var session struct{ Locked *bool }
 	if err := portal.AskHyprland(&session, "-j", "locked"); err != nil {
@@ -42,6 +47,30 @@ func mayBegin() error {
 		return errPassword
 	}
 	return nil
+}
+
+// isAway reports whether another session has the screen and the keyboard. Without logind nobody can take them so.
+func isAway() bool {
+	const logind = "org.freedesktop.login1"
+	bus, err := dbus.SystemUntil(time.Now().Add(time.Second))
+	if err != nil {
+		return !errors.Is(err, os.ErrNotExist) && !errors.Is(err, syscall.ECONNREFUSED)
+	}
+	defer bus.Close()
+	var refusal *dbus.Refusal
+	owner, err := bus.Owner(logind)
+	if err != nil {
+		return !errors.As(err, &refusal)
+	}
+	// "auto" is the session on the screen also for what systemd has started beside it. Without a session there is
+	// nobody to take it from.
+	reply, err := bus.Request(&dbus.Message{Destination: owner, Path: "/org/freedesktop/login1/session/auto",
+		Interface: "org.freedesktop.DBus.Properties", Member: "Get", Body: []any{logind + ".Session", "Active"}})
+	if err != nil {
+		return !errors.As(err, &refusal) || refusal.Name != "org.freedesktop.DBus.Error.UnknownObject"
+	}
+	values, err := reply.Plain()
+	return err != nil || len(values) != 1 || values[0] != true
 }
 
 // isHeld reports whether mgem-lock has its guard. "mgem-lock wait" takes it for a moment only to look, so it is tried

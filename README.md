@@ -990,7 +990,8 @@ since when, and ends the one that you click. "Stop sharing" is in the Desk menu 
 
 Locking the screen ends all sharing before the lock screen shows, also before sleep and after the time that
 you set for it, and so does another person who takes over the computer. Nothing begins while the screen is
-locked or a password is asked for, not even for a program that is not asked about any more. Once you have
+locked, while a password is asked for or while another person has the computer, not even for a program that
+is not asked about any more. Once you have
 unlocked the screen, a notice says what has ended. Start it again in the program.
 
 - If MGEM's part of it or Hyprland's fails, all sharing ends, and the programs can ask again.

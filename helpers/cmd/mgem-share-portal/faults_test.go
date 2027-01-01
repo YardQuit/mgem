@@ -4,10 +4,49 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"mgem/helpers/internal/portal"
 )
+
+// logind makes one that says this of the session, or nothing where it is not given a value.
+func (w *world) logind(property string, value ...any) {
+	w.t.Helper()
+	bus := own(w.t, "org.freedesktop.login1")
+	w.t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", os.Getenv("DBUS_SESSION_BUS_ADDRESS"))
+	go func() {
+		for {
+			m, err := bus.Read()
+			if err != nil {
+				return
+			}
+			if m.Member == "Get" && m.Path == "/org/freedesktop/login1/session/auto" && m.Body[1] == property &&
+				len(value) == 1 {
+				bus.Send(m.Reply(portal.Argument("v", []any{"b", value[0]})))
+			} else if m.Member == "Get" && property != "" {
+				bus.Send(m.Refuse(property, "no"))
+			}
+		}
+	}()
+}
+
+// The person who is at the computer can share, and so can one where no logind knows of sessions.
+func TestWhoIsAtTheComputer(t *testing.T) {
+	for name, login := range map[string]func(w *world){
+		"this one":   func(w *world) { w.logind("Active", true) },
+		"no logind":  func(w *world) { w.t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", os.Getenv("DBUS_SESSION_BUS_ADDRESS")) },
+		"no session": func(w *world) { w.logind("org.freedesktop.DBus.Error.UnknownObject") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			login(w)
+			w.shares(app, theScreen)
+		})
+	}
+}
 
 // notices is a made-up list of notices. It returns what waits for the next one and gives its text.
 func (w *world) notices() func() string {

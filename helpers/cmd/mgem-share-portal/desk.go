@@ -338,7 +338,7 @@ func (d *desk) share(ctx context.Context, s *session, m *dbus.Message, c picked,
 	defer d.turn.Unlock()
 	who, _ := d.who(ctx, s)
 	reply, err := d.shareAs(ctx, s, m, c, by, who)
-	known := slices.ContainsFunc([]error{errTaken, errStopped, errLocked, errPassword},
+	known := slices.ContainsFunc([]error{errTaken, errStopped, errLocked, errPassword, errAway},
 		func(one error) bool { return errors.Is(err, one) })
 	if err != nil && !known && ctx.Err() == nil && (!by.used || d.hasEnded(s)) {
 		go d.warn(who, err)
