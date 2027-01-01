@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Checks what the desktop portal offers programs in an MGEM session, by session/mgem-portals.conf, and that with MGEM's
-# part of it a program that was refused leave to run without a window is ended only when it has none. The portal is the
+# part of it a program that was refused leave to run without a window is ended only when it has none. What programs get
+# that ask for a picture is for portal_pictures.sh. The portal is the
 # system's own; hyprctl and the Flatpaks are made up, and the other desktop parts are only named. Runs only in a
 # container that is thrown away, with the image of the session, after "helpers/build.sh dist/helpers":
 # "dev root /mgem/tests/portals.sh".
@@ -10,9 +11,10 @@ set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 [ "$(id -u)" = 0 ] || { echo "This is for the root of a container." >&2; exit 2; }
 project="$(cd "$(dirname "$0")/.." && pwd)"
-part="$project/helpers/cmd/mgem-background-portal"
-program="$project/dist/helpers/mgem-background-portal"
-[ -x "$program" ] || { echo "FAIL there is no $program"; exit 1; }
+parts="$project/helpers/cmd"
+for name in mgem-background-portal mgem-screenshot-portal; do
+    [ -x "$project/dist/helpers/$name" ] || { echo "FAIL there is no dist/helpers/$name"; exit 1; }
+done
 WORK="$(mktemp -d)"
 apps=()
 trap 'rm -rf "$WORK"' EXIT
@@ -20,9 +22,9 @@ export HOME="$WORK" XDG_RUNTIME_DIR="$WORK" XDG_DATA_HOME="$WORK/data" XDG_CONFI
 export XDG_CURRENT_DESKTOP=MGEM:Hyprland XDG_DESKTOP_PORTAL_DIR="$WORK/portals" PATH="$WORK/bin:$PATH"
 unset HYPRLAND_INSTANCE_SIGNATURE
 mkdir -p "$XDG_DESKTOP_PORTAL_DIR" "$XDG_DATA_HOME/dbus-1/services" "$WORK/bin" "$WORK/.flatpak"
-cp "$project/session/mgem-portals.conf" "$part/mgem-background.portal" "$XDG_DESKTOP_PORTAL_DIR/"
-for service in "$part"/*.service; do
-    sed "s|^Exec=.*|Exec=$program|" "$service" > "$XDG_DATA_HOME/dbus-1/services/${service##*/}"
+cp "$project/session/mgem-portals.conf" "$parts"/*-portal/*.portal "$XDG_DESKTOP_PORTAL_DIR/"
+for service in "$parts"/*-portal/*.service; do
+    sed "s|^Exec=/usr/libexec/|Exec=$project/dist/helpers/|" "$service" > "$XDG_DATA_HOME/dbus-1/services/${service##*/}"
 done
 # The background portal is offered only where there is one that asks the person, too.
 printf '[portal]\nDBusName=org.mgem.MadeUp.gtk\nInterfaces=%s\n' \
@@ -34,8 +36,11 @@ check() { # what, command...
     if "$@"; then echo "PASS $what"; else echo "FAIL $what"; failed=1; fi
 }
 # Without the line the portal takes any part that offers it, with a warning.
-named="$(sed -n 's/^org\.freedesktop\.impl\.portal\.Background=//p' "$project/session/mgem-portals.conf")"
-check "mgem-portals.conf names MGEM's background portal" test -f "$part/$named.portal"
+for wanted in Background Screenshot; do
+    named="$(sed -n "s/^org\.freedesktop\.impl\.portal\.$wanted=//p" "$project/session/mgem-portals.conf")"
+    check "mgem-portals.conf names MGEM's part for $wanted" \
+        grep -qs "^Interfaces=org\.freedesktop\.impl\.portal\.$wanted;$" "$XDG_DESKTOP_PORTAL_DIR/$named.portal"
+done
 
 # A process in a sandbox of a kind, with the ID in its .flatpak-info, and what Flatpak says of it.
 running() { # id
@@ -83,10 +88,13 @@ result="$(timeout 60 dbus-run-session -- bash -c '
     alive "$windowless" && echo "left: windowless"
     kill "${apps[@]}" "${lockers[@]}" "$portal" 2> /dev/null')"
 
-for wanted in FileChooser Background; do
+for wanted in FileChooser Background Screenshot; do
     # Without Background a program such as Pika Backup cannot be started at login, and schedules nothing.
     check "$wanted is offered" grep -q "interface org.freedesktop.portal.$wanted " <<< "$result"
 done
+# From version 2 on the portal asks the person about pictures that they do not choose.
+version="$(sed -n '/interface org.freedesktop.portal.Screenshot /,/^  };/s/.* version = //p' <<< "$result")"
+check "the portal knows the version of MGEM's part for pictures" test "$version" = "3;"
 check "a refused program without a window is ended" test -z "$(grep -x 'left: windowless' <<< "$result")"
 check "a refused program with a window goes on, whatever its class" grep -qx 'left: windowed' <<< "$result"
 [ "$failed" = 0 ] || cat "$WORK/portal.log"

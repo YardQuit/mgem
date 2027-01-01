@@ -21,14 +21,15 @@ BuildRequires:  golang >= 1.25
 BuildRequires:  dbus-daemon
 BuildRequires:  git-core
 
-# mgem-background-portal answers the desktop portal, which from 1.20 writes the autostart files itself.
+# mgem-background-portal and mgem-screenshot-portal answer the desktop portal, which from 1.20 writes the autostart files itself.
 Requires:       xdg-desktop-portal >= 1.20
 Requires:       mgem-prompt%{?_isa} = %{version}-%{release}
 
 %description
 The programs that MGEM's windows start to speak with the system. mgem-pair pairs with a
 Bluetooth device, mgem-keep-notices takes the notices of programs, mgem-keep-picture saves
-pictures and recordings of the screen, mgem-background-portal lets programs go on without a window,
+pictures and recordings of the screen, mgem-screenshot-portal has them taken for other programs,
+mgem-background-portal lets programs go on without a window,
 mgem-autostart says which programs start at login and switches them off and on,
 mgem-polkit-agent asks for a password or a finger when polkit wants one, mgem-greeter-login
 logs a person in for the login screen, mgem-password changes one's own password by the
@@ -78,10 +79,9 @@ chmod 0644 %{buildroot}%{_libexecdir}/mgem-prompt.*
 mkdir -p %{buildroot}%{_bindir}
 ln -s ../libexec/mgem-prompt %{buildroot}%{_bindir}/mgem-prompt
 install -Dpm 0755 -t %{buildroot}%{_bindir} built/homeport
-# MGEM's part of the desktop portal, which D-Bus starts and session/mgem-portals.conf names.
-install -Dpm 0644 -t %{buildroot}%{_datadir}/xdg-desktop-portal/portals helpers/cmd/mgem-background-portal/mgem-background.portal
-install -Dpm 0644 -t %{buildroot}%{_datadir}/dbus-1/services \
-    helpers/cmd/mgem-background-portal/org.freedesktop.impl.portal.desktop.mgem.background.service
+# MGEM's parts of the desktop portal, which D-Bus starts and session/mgem-portals.conf names.
+install -Dpm 0644 -t %{buildroot}%{_datadir}/xdg-desktop-portal/portals helpers/cmd/*-portal/*.portal
+install -Dpm 0644 -t %{buildroot}%{_datadir}/dbus-1/services helpers/cmd/*-portal/*.service
 # After the other files there, which set the system's prompt.
 install -Dpm 0644 helpers/cmd/mgem-prompt/mgem-prompt.sh %{buildroot}%{_sysconfdir}/profile.d/zz-mgem-prompt.sh
 
@@ -95,6 +95,9 @@ install -Dpm 0644 helpers/cmd/mgem-prompt/mgem-prompt.sh %{buildroot}%{_sysconfd
 %{_libexecdir}/mgem-keep-notices
 %{_libexecdir}/mgem-keep-picture
 %{_libexecdir}/mgem-pair
+%{_libexecdir}/mgem-screenshot-portal
+%{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.mgem.screenshot.service
+%{_datadir}/xdg-desktop-portal/portals/mgem-screenshot.portal
 # Those that are not readable have a password in their memory, or an administrator's leave to change something. The
 # kernel then keeps the person's other programs out of them.
 %attr(0711, root, root) %{_libexecdir}/mgem-change

@@ -799,6 +799,38 @@ MGEM's screenshots clears what is left.
 Where the computer moves memory to a swap file on the disk, a picture can come there with the rest.
 The keys above do as ever while the window is open: they save and copy at once.
 
+### Pictures and colours for other programs
+
+A program that asks the desktop portal for a picture of the screen, such as one from Flatpak or a
+browser, gets it in MGEM's way: the screen stands still, and you draw a part, click a window, or choose
+with the arrows or Tab and press Return. For the whole screen draw from corner to corner. When it asks
+for a colour you get the magnifier. At the top you read which program it is, by its ID. Programs outside
+of a sandbox can give a false one. Escape tells the program that you did not want it, and so do the
+right button and Print.
+
+It can come up while you are typing or clicking somewhere else. So nothing is taken until no key and no
+button has been used for one second, and the line at the top says when you can choose. A letter that you
+type begins that second anew, and so does Return in the second after an arrow or Tab.
+
+Some programs want to take a picture without your choosing. The portal then asks you whether they may,
+once, and remembers the answer. One that is allowed gets the whole screen in use, or the window in use,
+with nothing shown. You take that back with `flatpak permission-set screenshot screenshot ID no`, or
+with `ask` in the place of `no` to be asked each time. What is allowed to a program without an ID would
+count for all of those, so there you choose each time.
+
+- The picture is for that program alone: it is not in Screenshots, not copied, and no notice comes. It
+  is in memory, in a folder in `$XDG_RUNTIME_DIR` that only you can read, until the program deletes it,
+  which one from Flatpak cannot, until there are eight newer ones, or until you log out.
+- There is no picture, and no colour, while the screen is locked, a password is asked for or the screens
+  go off. The program is told so at once, and nothing comes up afterwards.
+- One is chosen at a time. Another program that asks meanwhile, or while you take a picture yourself, is
+  refused.
+- A program that asks again and again is held back. When you leave a choice, none can ask for one second.
+  Leave another one and it is four seconds, then sixteen, up to five minutes. That is forgotten ten
+  minutes after the last of these times.
+- While a program that is allowed takes its picture, your own waits for it, a moment as a rule and eight
+  seconds at the most. If that was not enough, a notice says so.
+
 ### Changing a picture
 
 A click on the notice, "Edit picture" under the right button in a file window or in the window for

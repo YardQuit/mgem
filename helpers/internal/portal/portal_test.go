@@ -17,19 +17,42 @@ func call(member, signature string) *dbus.Message {
 }
 
 func TestCallsThatAreNone(t *testing.T) {
-	p := &Part{Methods: map[string]Method{"Ask": {Interface: made, Takes: "s"}}}
+	p := &Part{Methods: map[string]Method{"Ask": {Interface: made, Takes: "s"}, "Close": Close,
+		"Secret": {Interface: made, Guarded: true}}}
+	closing := call("Close", "")
+	closing.Path, closing.Interface = "/request/1", requestInterface
 	elsewhere, other, unnamed := call("Ask", "s"), call("Ask", "s"), call("Ask", "s")
 	elsewhere.Path, other.Interface, unnamed.Interface = "/a", "org.a.B", ""
 	for _, one := range []struct {
-		call *dbus.Message
-		want string
+		call    *dbus.Message
+		trusted bool
+		want    string
 	}{
-		{call("Ask", "s"), ""}, {unnamed, ""}, {elsewhere, "UnknownMethod"}, {other, "UnknownMethod"},
-		{call("Quit", ""), "UnknownMethod"}, {call("Ask", ""), "InvalidArgs"}, {call("Ask", "ss"), "InvalidArgs"},
+		{call("Ask", "s"), false, ""}, {unnamed, false, ""}, {elsewhere, true, "UnknownMethod"},
+		{other, true, "UnknownMethod"}, {call("Quit", ""), true, "UnknownMethod"},
+		{call("Ask", ""), true, "InvalidArgs"}, {call("Ask", "ss"), true, "InvalidArgs"},
+		{call("Secret", ""), true, ""}, {call("Secret", ""), false, "AccessDenied"},
+		{closing, true, ""}, {closing, false, "AccessDenied"}, {call("Close", ""), true, "UnknownMethod"},
 	} {
-		if got, _ := p.wrong(one.call); got != one.want {
+		if got, _ := p.wrong(asked{one.call, one.trusted}); got != one.want {
 			t.Errorf("%+v: %q, not %q", one.call, got, one.want)
 		}
+	}
+}
+
+// What came before the portal went is taken before that is said.
+func TestThePortalGoes(t *testing.T) {
+	var got []string
+	p := &Part{Methods: map[string]Method{"Ask": {Interface: made}}, Gone: func() { got = append(got, "gone") }}
+	p.Take = func(calls []*dbus.Message) {
+		for range calls {
+			got = append(got, "call")
+		}
+	}
+	one, gone := asked{Message: call("Ask", "")}, asked{Message: &dbus.Message{Type: dbus.Signal}}
+	p.take([]asked{one, one, gone, one})
+	if all := strings.Join(got, " "); all != "call call gone call" {
+		t.Error(all)
 	}
 }
 
