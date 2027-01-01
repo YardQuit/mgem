@@ -58,6 +58,7 @@ ListWindow {
         page_down: qsTr("Page down"), page_up: qsTr("Page up"),
         stack: qsTr("Make a stack or take it apart"),
         stack_previous: qsTr("Window before in the stack"), stack_next: qsTr("Next window in the stack"),
+        screenshot: qsTr("Screenshot window"),
         picture_part: qsTr("Picture of a part of the screen"), picture_window: qsTr("Picture of the window"),
         picture_screen: qsTr("Picture of the screen"), pick_colour: qsTr("Pick a colour from the screen"),
         record_part: qsTr("Record a part of the screen, or stop"), record_window: qsTr("Record the window, or stop"),

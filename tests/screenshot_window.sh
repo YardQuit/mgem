@@ -346,6 +346,9 @@ print(bytes(cairo.ImageSurface.create_from_png("/tmp/seen.png").get_data()).coun
     check "what is typed there does not reach the window" "$(hyprctl -j locked | jq .locked) $(opened) $(holding) $(count)" "false 1 0 0" ;;
 keys)
     one
+    type -M logo -M shift -k p -m shift -m logo; wait_for 1 opened; sleep 1
+    check "Super+Shift+P opens the window" "$(opened) $(capture)" "1 0"
+    type -k Escape; wait_for 0 opened; sleep 0.5
     begin
     type -k Print; choosing
     check "Print lets one choose while the window asks" "$(layer mgem-capture) $(opened)" "1 1"
@@ -574,7 +577,7 @@ record)
     press 454 355
     gone "of it"
     begin; press 289 61; type -k Return; choosing; drag 100 100 500 400; sleep 2.5
-    type -M logo -M shift -k p -m shift -m logo; wait_for 1 opened; sleep 1.5
+    type -M logo -M shift -k Print -m shift -m logo; wait_for 1 opened; sleep 1.5
     check "a part of the screen" "$(size_of "$(held)") $(holding)" "400 x 300 1"
     type -k Escape; sleep 0.9
     check "it is asked about as well" "$(opened)" 2

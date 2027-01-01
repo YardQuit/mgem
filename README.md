@@ -264,10 +264,10 @@ end
 | Shift+Print         | Picture of the window           |
 | Super+Print         | Picture of the screen           |
 | Super+Shift+Print   | Record a part of it, or stop    |
+| Super+Shift+P       | The Screenshot window           |
 | Super+Escape        | Lock the screen                 |
 
-H, J, K and L do the same as the arrows: left, down, up and right. F11 does the same as Z, and
-Super+Shift+P the same as Super+Shift+Print, for a keyboard without Print.
+H, J, K and L do the same as the arrows: left, down, up and right. F11 does the same as Z.
 
 ### Stacks
 
@@ -764,8 +764,9 @@ hl.window_rule({ match = { class = "^org.keepassxc.KeePassXC$" }, no_screen_shar
 
 ### The Screenshot window
 
-`mgem-screenshot`, or Screenshot among the programs, asks what you want: a picture or a recording, of a
-part, the window in use or the screen, at once or after 3, 5 or 10 seconds, such as to open a menu first.
+Super+Shift+P, Screenshot among the programs or `mgem-screenshot` asks what you want: a picture or a
+recording, of a part, the window in use or the screen, at once or after 3, 5 or 10 seconds, such as to
+open a menu first.
 You also choose whether the pointer is in it, for pictures and recordings apart, and whether a window has
 its frame. The shadow never is, as what lies behind the window would be seen in it. These choices hold
 for the keys as well.
@@ -817,8 +818,7 @@ to a side cannot be changed here.
 
 `mgem-screenshot record part`, `window` or `screen`, and Recording in the Screenshot window, record the
 screen as a moving GIF without sound, with ten pictures a second. A part is chosen as for a picture.
-Super+Shift+Print and Super+Shift+P record a part. The window and the screen get a key in the Shortcuts
-window. While it records, a red button with the time is in the menu bar. A click on that ends it, and so
+Super+Shift+Print records a part. The window and the screen get a key in the Shortcuts window. While it records, a red button with the time is in the menu bar. A click on that ends it, and so
 does the key or the command again. It ends by itself after 60 seconds or at 50 MB. One from the Screenshot
 window then waits there for what you decide, while its pictures lie in memory. Any other is saved in
 Screenshots, copied as a file, and a notice says where it is and what ended it. A click on the notice

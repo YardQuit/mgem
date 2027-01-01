@@ -20,6 +20,7 @@ for name, wanted in pairs({
     window_next = "SUPER + Tab", window_previous = "SUPER + SHIFT + Tab",
     window_hide = "SUPER + N", window_show_hidden = "SUPER + SHIFT + N",
     stack = "SUPER + S", stack_previous = "ALT + H", stack_next = "ALT + L",
+    screenshot = "SUPER + SHIFT + P", record_part = "SUPER + SHIFT + Print",
     picture_part = "Print", picture_window = "SHIFT + Print", picture_screen = "SUPER + Print",
     page_down = "SUPER + V", page_up = "SUPER + SHIFT + V",
     lock = "SUPER + Escape", leave = "SUPER + SHIFT + E",
@@ -64,6 +65,7 @@ local actions = {
     stack = { function() mgem.stacks.toggle() end },
     stack_previous = { function() return mgem.stacks.turn(false) end },
     stack_next = { function() return mgem.stacks.turn(true) end },
+    screenshot = { run("mgem-screenshot") },
     picture_part = { run("mgem-screenshot part") },
     picture_window = { run("mgem-screenshot window") },
     picture_screen = { run("mgem-screenshot screen") },
@@ -93,8 +95,6 @@ local actions = {
     brighter = { run(light .. "5%+"), { locked = true, repeating = true } },
     darker = { run(light .. "5%-"), { locked = true, repeating = true } },
 }
-
-keys.usual.record_part = { "SUPER + SHIFT + Print", "SUPER + SHIFT + P" }
 
 -- These have none until the person gives them one.
 keys.usual.notices, keys.usual.window_size, keys.usual.pick_colour = {}, {}, {}
