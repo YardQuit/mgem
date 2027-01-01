@@ -610,16 +610,24 @@ ways() {
     end f; to e; open g
     check "a stack that floats in a strip does so again" "$(place g), $(stacked g), $(row 2)" "$before, 1, e G"
     lua 'mgem.float()'; end g
-    lua 'mgem.set("grid")'; to e; open h
-    check "in another mode it is a stack too" "$(stacked h), $(row 2)" "1, e H"
-    lua 'mgem.set("desktop")'
+    lua 'mgem.set("grid", "5")'
+    check "another workspace gets another mode, and it is kept" "$(remembered)" 2
+    lua 'mgem.set("grid")'
+    check "its own gets one, and it is forgotten" "$(remembered)" ""
+    to e; open h
+    check "so the next window is one like others there" "$(stacked h)" 0
+    super s; lua 'mgem.set("desktop")'
     act 'window.move({ x = 500, y = 300 })'; before="$(place h)"
-    end h; lua 'mgem.set("strip")'; to e; open i
-    check "from a desktop to a strip" "$(stacked i), $(row 2)" "1, e I"
+    lua 'mgem.set("strip")'
+    check "a stack with a window stays one in every mode" "$(stacked h)" 1
+    end h; to e; open i
+    check "and its place in a strip is begun again" "$(stacked i), $(row 2)" "1, e I"
     lua 'mgem.set("desktop")'
-    check "and back it has its place there" "$(place i)" "$before"
+    check "with the one that it had on a desktop" "$(place i)" "$before"
+    end e i; lua 'mgem.set("strip")'
+    check "an empty desktop forgets it too" "$(seen), $(remembered)" "no, "
 
-    lua 'mgem.set("strip")'; end e i; open j
+    open j; super s
     lua 'hl.config({ group = { auto_group = false } })'
     open k; super s; to j
     check "two stacks beside each other" "$(row 2), $(stacked j) $(stacked k)" "J K, 1 1"

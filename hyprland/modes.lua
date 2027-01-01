@@ -229,7 +229,8 @@ function modes.of(workspace)
     return chosen[tostring(workspace or hl.get_active_workspace().name)] or "grid"
 end
 
---- Gives a workspace, by default the one in use, another mode. Its windows follow.
+--- Gives a workspace, by default the one in use, another mode. Its windows follow. It forgets the place of a stack
+--- without windows, which belongs to the mode that it was left in.
 function modes.set(mode, workspace)
     local name = tostring(workspace or hl.get_active_workspace().name)
     if not layouts[mode] or not chosen[name] or chosen[name] == mode then return end
@@ -239,8 +240,7 @@ function modes.set(mode, workspace)
     save()
     set_rules(name)
     hl.dispatch(hl.dsp.event("mgem-modes")) -- for Modes.qml, which reads the file again
-    -- In another mode a remembered stack stands elsewhere.
-    if modes.stacks then modes.stacks.tell() end
+    if modes.stacks then modes.stacks.let_go(name) end
     for _, window in ipairs(hl.get_workspace_windows(name)) do
         settle(window)
         -- Hyprland lays them out a moment later, with the widths that they had when they opened.
