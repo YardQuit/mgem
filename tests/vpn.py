@@ -287,6 +287,10 @@ def routes():
     for name, uuid in kinds.items():
         check(f"{name} is not up by itself", helper.vpn(uuid)["state"], "down")
         check(f"{name} comes up", helper.up(uuid), True)
+        if name == "WireGuard":
+            helper.until(lambda: len(helper.vpn(uuid)["addresses"]) == 2, 5)
+            check("the addresses that it gives are told", sorted(helper.vpn(uuid)["addresses"]),
+                  ["10.9.0.2", "fd09::2"])
         check(f"{name}: Tailscale goes inside", ways(), "in in in in")
         check(f"{name}: what is on the LAN stays there, for Tailscale too",
               (leads("192.168.50.9"), leads("192.168.50.9", MARK)),
@@ -301,6 +305,8 @@ def routes():
                 break
             time.sleep(0.5)
         check(f"{name}: all is as before when it is down", laid() ^ before, set())
+        if name == "WireGuard":
+            check("and none when it is down", helper.vpn(uuid)["addresses"], [])
         if name in ("WireGuard", "OpenVPN"):
             helper.ask("change", uuid=uuid, tailscale=False)
             helper.until(lambda: not helper.vpn(uuid)["inside"])

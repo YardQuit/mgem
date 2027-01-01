@@ -29,7 +29,8 @@ certain networks; "carries", for IPv4 and IPv6 whether all of it goes through, a
 names, null where only the server of the VPN knows; "stops", for IPv4 and IPv6 whether what is not carried is stopped;
 "inside", whether Tailscale goes through it; "login", whether it asks for a password, and "keep", whether that is kept;
 "username", null where none is wanted; "apart", whether it uses files that are not deleted with it; "named", whether the
-server of a WireGuard VPN is found by a name; and "silent", whether the server does not answer.
+server of a WireGuard VPN is found by a name; "silent", whether the server does not answer; and "addresses", those that
+this computer has in it while it is up.
 
 NetworkManager keeps the connections in files that only root can read. Passwords and keys come by standard input and go
 to it over the bus. They are in no command, no answer and no message of an error.
@@ -263,7 +264,7 @@ class Vpns:
     def configured(self, active, _, what):
         """Follows what a VPN has got from its server for IPv4 or IPv6, which comes bit by bit."""
         if config := active.get_property(what):
-            for part in ("routes", "nameservers"):
+            for part in ("addresses", "routes", "nameservers"):
                 config.connect(f"notify::{part}", self.changed)
         self.changed()
 
@@ -324,6 +325,8 @@ class Vpns:
                  "dns": None, "inside": laying.inside(connection), "login": False, "keep": False, "username": None,
                  "apart": False, "named": False, "silent": state == "up" and self.silent(connection, active)}
         configs = [active.get_ip4_config(), active.get_ip6_config()] if state == "up" else []
+        facts["addresses"] = [one.get_address() for config in configs if config for one in config.get_addresses()
+                              if not one.get_address().startswith("fe80:")]
         if kind == "wireguard":
             facts["dns"] = any(setting.get_num_dns() for setting, _, _ in laying.families(connection))
             facts["named"] = None in laying.endpoints(connection)
