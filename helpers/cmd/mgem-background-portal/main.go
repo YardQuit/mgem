@@ -44,7 +44,10 @@ func run() error {
 			part.Send(reply)
 		}
 	}
-	part.Changed = func() {
+	part.Heard = func(event, _ string) {
+		if event != "openwindow" && event != "closewindow" {
+			return
+		}
 		part.Send(&dbus.Message{Type: dbus.Signal, Path: portal.Path, Interface: interfaceName,
 			Member: "RunningApplicationsChanged"})
 	}

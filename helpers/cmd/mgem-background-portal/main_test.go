@@ -133,16 +133,6 @@ func TestEveryProgramMayRun(t *testing.T) {
 	}
 }
 
-func TestWhatHyprlandPrints(t *testing.T) {
-	got, err := listed([]byte(`[{"class": "org.a.B", "title": "x", "pid": 7}, {"class": "", "pid": -1}]`))
-	if err != nil || !reflect.DeepEqual(got, []window{{"org.a.B", 7}, {"", -1}}) {
-		t.Errorf("got %+v, %v", got, err)
-	}
-	if _, err := listed([]byte("unknown request")); err == nil {
-		t.Error("what is no list was taken")
-	}
-}
-
 // The files that D-Bus and the portal find the program by have the name that it takes.
 func TestTheNameInTheFiles(t *testing.T) {
 	for file, line := range map[string]string{

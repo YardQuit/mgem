@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"mgem/helpers/internal/dbus"
+	"mgem/helpers/internal/portal"
 )
 
 const app = "org.a.B"
@@ -172,7 +173,7 @@ func TestAColour(t *testing.T) {
 		t.Errorf("asked for %+v", got)
 	}
 	got.ended <- nil
-	if got, want := d.answered(done), (dbus.Dict{"color": argument("(ddd)", []any{number("0.2"), number("0"),
+	if got, want := d.answered(done), (dbus.Dict{"color": portal.Argument("(ddd)", []any{number("0.2"), number("0"),
 		number("1")})}); !reflect.DeepEqual(got, want) {
 		t.Errorf("%v, not %v", got, want)
 	}
@@ -363,25 +364,5 @@ func TestAskedAtTheEnd(t *testing.T) {
 	}
 	if left, _ := os.ReadDir(os.Getenv("XDG_RUNTIME_DIR")); len(left) != 0 || len(d.shots) != 0 {
 		t.Errorf("%d have begun, and %v is left", len(d.shots), left)
-	}
-}
-
-func TestTheFacts(t *testing.T) {
-	d := newMade(t)
-	get := func(member string, arguments ...any) *dbus.Message {
-		d.take(&dbus.Message{Type: dbus.MethodCall, Serial: 1, Sender: ":1.2", Member: member, Body: arguments})
-		return d.next()
-	}
-	if got := get("GetAll", interfaceName); !reflect.DeepEqual(got.Body, []any{dbus.Dict{"version": uint32(3),
-		"AvailableTargets": uint32(15)}}) {
-		t.Errorf("got %+v", got)
-	}
-	if got := get("Get", interfaceName, "version"); !reflect.DeepEqual(got.Body, []any{variant("u", number("3"))}) {
-		t.Errorf("got %+v", got)
-	}
-	for _, other := range [][]any{{interfaceName, "other"}, {"org.a.B", "version"}} {
-		if got := get("Get", other...); got.Type != dbus.Error {
-			t.Errorf("%v: %+v", other, got)
-		}
 	}
 }

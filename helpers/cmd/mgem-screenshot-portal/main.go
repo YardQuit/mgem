@@ -25,7 +25,6 @@ import (
 const (
 	busName       = "org.freedesktop.impl.portal.desktop.mgem.screenshot"
 	interfaceName = "org.freedesktop.impl.portal.Screenshot"
-	properties    = "org.freedesktop.DBus.Properties"
 )
 
 func main() {
@@ -40,9 +39,7 @@ func run() error {
 		"Screenshot": {Interface: interfaceName, Takes: "ossa{sv}", Guarded: true},
 		"PickColor":  {Interface: interfaceName, Takes: "ossa{sv}", Guarded: true},
 		"Close":      portal.Close,
-		"Get":        {Interface: properties, Takes: "ss"},
-		"GetAll":     {Interface: properties, Takes: "s"},
-	}}
+	}, Facts: portal.Facts{Interface: interfaceName, Values: facts}}
 	desk := newDesk(part.Send)
 	defer desk.end()
 	part.Take = func(calls []*dbus.Message) {

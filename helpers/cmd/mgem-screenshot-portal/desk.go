@@ -100,34 +100,7 @@ func (d *desk) take(m *dbus.Message) {
 		d.begin(m, "colour", nil)
 	case "Close":
 		d.close(m)
-	case "Get":
-		value, known := facts[m.Body[1].(string)].(uint32)
-		if m.Body[0] != interfaceName || !known {
-			d.send(m.Refuse("org.freedesktop.DBus.Error.UnknownProperty", "Unknown property"))
-			return
-		}
-		d.send(m.Reply(variant("u", json.Number(strconv.Itoa(int(value))))))
-	case "GetAll":
-		if m.Body[0] != interfaceName {
-			d.send(m.Reply(dbus.Dict{}))
-			return
-		}
-		d.send(m.Reply(facts))
 	}
-}
-
-// variant returns a value of this type as an argument that says its type itself.
-func variant(kind string, value any) any {
-	return argument("v", []any{kind, value})
-}
-
-// argument returns a value of a type that Go has no one type for, as dbus.Arguments takes it.
-func argument(kind string, value any) any {
-	body, err := dbus.Arguments(kind, []any{value})
-	if err != nil {
-		panic(err) // Only what is written here comes in.
-	}
-	return body[0]
 }
 
 // wanted returns what mgem-screenshot is to take for a program with this ID: "screen" or "window" at
@@ -251,7 +224,7 @@ func colour(written string) (dbus.Dict, error) {
 		part := float64(bits>>shift&0xff) / 0xff
 		parts = append(parts, json.Number(strconv.FormatFloat(part, 'g', -1, 64)))
 	}
-	return dbus.Dict{"color": argument("(ddd)", parts)}, nil
+	return dbus.Dict{"color": portal.Argument("(ddd)", parts)}, nil
 }
 
 // close ends the request with the handle that is called, and answers once nothing is left of it. Where

@@ -148,8 +148,8 @@ func TestWithoutEvents(t *testing.T) {
 }
 
 func TestAHyprctlThatHangs(t *testing.T) {
-	patience = 500 * time.Millisecond
-	t.Cleanup(func() { patience = 5 * time.Second })
+	portal.Patience = 500 * time.Millisecond
+	t.Cleanup(func() { portal.Patience = 5 * time.Second })
 	s, listener := start(t, "exec sleep 60", true)
 	events, err := listener.Accept()
 	if err != nil {
@@ -167,7 +167,7 @@ func TestAHyprctlThatHangs(t *testing.T) {
 		}
 	}
 	// One look for the first call, one for those that waited meanwhile.
-	if took := time.Since(began); took > 4*patience {
+	if took := time.Since(began); took > 4*portal.Patience {
 		t.Errorf("the answers took %v", took)
 	}
 	if asked, err := os.ReadFile(filepath.Join(s.folder, "asked")); err != nil || strings.Count(string(asked), "\n") > 2 {
