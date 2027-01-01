@@ -21,8 +21,10 @@ MenuPopup {
     /*! Whether other lines have only just come, so that a second click must not go to one of them. */
     readonly property bool settling: pause.running
 
-    /*! Says that other lines are about to come under the pointer. */
+    /*! Says that other lines have come under the pointer. None of them is highlighted yet. */
     function settle() {
+        // As many lines as before are the same items, which keep the highlight.
+        reset();
         pause.restart();
     }
 

@@ -61,9 +61,14 @@ PopupWindow {
         visible = false;
     }
 
+    /*! Highlights nothing and shows the menu from its beginning. */
+    function reset() {
+        menu.reset();
+    }
+
     function show(item: Item, x: real, y: real) {
         close();
-        menu.reset();
+        reset();
         anchor.item = item;
         anchor.rect.x = Math.round(x) - leftRoom;
         anchor.rect.y = Math.round(y) - (menu.hanging ? 0 : room);
