@@ -1032,9 +1032,9 @@ Item {
             press("addCommand");
             compare(commandAsks.signalArguments[1][0], null);
 
-            // Tab goes On, Off, Delete, Change and then to the next line.
+            // Tab goes On, Off, Change, Delete and then to the next line.
             button("login-b.desktop-true").forceActiveFocus();
-            for (const name of ["login-b.desktop-false", "delete-b.desktop", "change-b.desktop", "login-c.desktop-true"]) {
+            for (const name of ["login-b.desktop-false", "change-b.desktop", "delete-b.desktop", "login-c.desktop-true"]) {
                 keyClick(Qt.Key_Tab);
                 verify(button(name).activeFocus, name);
             }

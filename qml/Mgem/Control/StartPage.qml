@@ -86,17 +86,6 @@ Page {
             ask: on => page.loginAsked(line.modelData.name, on)
 
             Button {
-                objectName: "delete-" + line.modelData.name
-                visible: !!line.modelData.own
-                text: qsTr("Delete")
-                pixels: line.page.pixels
-                onClicked: {
-                    page.doomed = line.modelData.name;
-                    page.deleteRequested(line.modelData);
-                }
-            }
-
-            Button {
                 id: changing
                 objectName: "change-" + line.modelData.name
                 visible: !!line.modelData.own
@@ -105,6 +94,17 @@ Page {
                 onClicked: {
                     page.asker = changing;
                     page.commandRequested(line.modelData);
+                }
+            }
+
+            Button {
+                objectName: "delete-" + line.modelData.name
+                visible: !!line.modelData.own
+                text: qsTr("Delete")
+                pixels: line.page.pixels
+                onClicked: {
+                    page.doomed = line.modelData.name;
+                    page.deleteRequested(line.modelData);
                 }
             }
 

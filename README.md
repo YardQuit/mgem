@@ -478,7 +478,7 @@ backquote cannot be passed at all, as systemd does not hand them on; a script
 of your own can do what needs them. A program that goes on in the background,
 as a daemon does, stays until you log out.
 
-A line of your own has "Delete" and "Change..." too. It is yours when its file
+A line of your own has "Change..." and "Delete" too. It is yours when its file
 is in `~/.config/autostart` and the computer has none of the same name: what you
 added here, and what a program put there itself. The computer's own can only be
 switched off. "Change..." gives it another name or command and leaves all else in

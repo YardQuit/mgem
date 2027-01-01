@@ -425,7 +425,7 @@ type -M ctrl f -m ctrl; type "mail notifier at login"; type -k Return; sleep 0.5
 type -k Tab -k space; wait_for '[ "$(hidden "$own/mail.desktop")" = 1 ]'
 check "a program that adds itself is there at once" "$(hidden "$own/mail.desktop")" 1
 type -M ctrl f -m ctrl; type "vault at login"; type -k Return; sleep 0.5
-# Past Off, Delete and Change.
+# Past Off, Change and Delete.
 type -k Tab -k Tab -k Tab -k Tab -k space; sleep 1
 picture choose
 type "aardvark"; sleep 0.5; type -k Return; wait_for '[ -e "$own/aardvark.desktop" ]'
@@ -485,7 +485,7 @@ type "Nothing"; type -k Escape; sleep 1
 check "Escape leaves the box" "$(ls "$own" | grep -c nothing)" 0
 # A program from the list gets another command.
 type -M ctrl f -m ctrl; type "aardvark chat at login"; type -k Return; sleep 0.5
-type -k Tab -k Tab -k Tab -k space; sleep 1
+type -k Tab -k Tab -k space; sleep 1
 picture change
 type -k Tab; type -M ctrl a -m ctrl; type "sleep 100 --daemon"; sleep 0.7; type -k Return
 wait_for 'grep -q daemon "$own/aardvark.desktop"'
@@ -494,7 +494,7 @@ check "Change writes the command and leaves the rest" \
     "Name=Aardvark chat,Exec=sleep 100 --daemon,Icon=internet-chat"
 # Delete asks, and Return cancels.
 type -M ctrl f -m ctrl; type "tuatara daemon at login"; type -k Return; sleep 0.5
-type -k Tab -k Tab -k space; sleep 1.5
+type -k Tab -k Tab -k Tab -k space; sleep 1.5
 picture question
 type -k Return; sleep 1
 check "Return cancels the question" "$([ -e "$command_file" ] && echo there)" there

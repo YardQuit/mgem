@@ -414,7 +414,8 @@ SmallWindow {
                 : qsTr("A command of your own, to start at login.") }]
             fields: [{ id: "name", name: qsTr("Name"), text: win.changing?.title ?? "" },
                 { id: "command", name: qsTr("Command"), text: win.changing?.line ?? "" }]
-            words: why || qsTr("Type the command as in a terminal. No shell runs it.")
+            words: why || qsTr("Type the command as in a terminal. Pipes, && and $NAMES do not work here; "
+                + "put those in a script.")
             wrong: why !== ""
             actions: [{ id: "cancel", name: qsTr("Cancel") },
                 { id: "keep", name: win.changing ? qsTr("Change") : qsTr("Add"), primary: true,
