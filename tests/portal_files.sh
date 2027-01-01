@@ -6,6 +6,7 @@
 #   portal_files.sh open      one file by mouse and by keys, and types of files
 #   portal_files.sh hidden    hidden files, links, what cannot be read, and a path that is typed
 #   portal_files.sh several   several files, by mouse and by keys
+#   portal_files.sh pages     a page down and up, among the files and the places
 #   portal_files.sh folder    a folder, and one for several files that a program saves
 #   portal_files.sh save      a new file, a name that is typed, and more choices
 #   portal_files.sh where     a new file in another folder, by mouse, by its path and in a folder that is made for it
@@ -182,6 +183,28 @@ several)
     # Longer than one that hangs would be left alone.
     ask OpenFile; ready; sleep 34; row 2; double
     check "and one after a long thought" "$(given)" "0 a.pdf" ;;
+pages)
+    # Super+V and Super+Shift+V send these keys, which pagekeys.sh checks.
+    down() { type -k Next; sleep 0.3; }
+    up() { type -k Prior; sleep 0.3; }
+    many=~/many; mkdir "$many"; touch "$many"/p{01..40}
+    ask OpenFile "current_folder=$many"; ready; type -k Home; down; picture pages; by_keys
+    check "Page Down goes a page down among the files" "$(given)" "0 $many/p11"
+    ask OpenFile "current_folder=$many"; ready; type -k Home; down; down; up; by_keys
+    check "and Page Up a page up" "$(given)" "0 $many/p11"
+    ask OpenFile "current_folder=$many"; ready; type -k Home -k Return; down; sleep 1.2; type -k space; sleep 0.3
+    check "after it Space does not answer for another file" "$(none; chooser)" 1
+    type -k Escape; answer > /dev/null; gone
+    # The places are before the files. What is shown in the end is what the button gives.
+    ask OpenFile directory=true; ready; type -M shift -k Tab -m shift; down; type -k Return; sleep 1; picture places; press right
+    check "Page Down goes to the last of the places" "$(given)" "0 /"
+    ask OpenFile directory=true; ready; type -M shift -k Tab -m shift; down; up; type -k Return; sleep 1; press right
+    check "and Page Up to the first" "$(given)" "0 $HOME"
+    # Documents is the one that is shown, and Desktop and Downloads are beside it.
+    for keys in k:Desktop j:Downloads D:Desktop; do
+        ask OpenFile directory=true; ready; type -M shift -k Tab -m shift; type "${keys%:*}" -k Return; sleep 1; press right
+        check "${keys%:*} goes to ${keys#*:} among the places" "$(given)" "0 $HOME/${keys#*:}"
+    done ;;
 folder)
     ask OpenFile directory=true; ready; picture folder; by_keys; sleep 0.3
     check "Return gives no folder while none is chosen" "$(none; chooser)" 1
