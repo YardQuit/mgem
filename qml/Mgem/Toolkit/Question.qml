@@ -25,7 +25,7 @@ FrameWindow {
     property bool returnAnswers: true
 
     /*! Whether this is a question to stop at: Return cancels then, wherever the keyboard is, and only a click or Space
-        gives the answer. */
+        gives the answer. The half second begins anew each time that the window gets the keyboard. */
     property bool careful: false
 
     /*! Whether something is to be typed. */
@@ -115,11 +115,11 @@ FrameWindow {
         boundsBehavior: Flickable.StopAtBounds
 
         Window.onActiveChanged: {
-            if (Window.active && question.coming) {
-                question.coming = false;
-                if (!question.typing)
-                    pause.restart();
-            }
+            if (!Window.active)
+                return;
+            if (question.careful || question.coming && !question.typing)
+                pause.restart();
+            question.coming = false;
         }
 
         Label {
