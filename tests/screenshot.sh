@@ -337,7 +337,8 @@ print(bytes(picture.get_data()).count(b"\xff\x00\xff"))')" 0
     try_all
     check "none while the screens go off" "$(count) $(told)" "0 No picture The screens are going off."
     kill "$question"; wait_for 0 layer mgem-dim
-    before="$(notices)"
+    # Those of the tries before can still be on their way.
+    sleep 2; before="$(notices)"
     mgem-screenshot part & choosing
     mgem-lock wait; sleep 1
     check "so does the lock" "$(hyprctl -j locked | jq .locked) $(count)" "true 0"
@@ -461,7 +462,12 @@ screens)
     sleep 1.5
     # The mouse is that of a window as large as the first screen, and cannot leave it.
     there() { hyprctl eval 'hl.dispatch(hl.dsp.focus({ monitor = "SECOND" }))' > /dev/null; sleep 0.5; }
-    there; grim -o SECOND /tmp/second.png
+    there
+    # The menu bar still changes for a moment after that, longer on a busy computer.
+    for _ in $(seq 20); do
+        grim -o SECOND /tmp/second.png; sleep 0.3; grim -o SECOND /tmp/later.png
+        cmp -s /tmp/second.png /tmp/later.png && break
+    done
     type -M logo -k Print -m logo; wait_for 1 count; sleep 0.5
     check "the screen in use, at its own scale" "$(compare "$(newest)" /tmp/second.png 0,0,1600,900)" \
         "1600x900, 0 differ"
