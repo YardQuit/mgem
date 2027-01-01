@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"mgem/helpers/internal/dbus"
+	"mgem/helpers/internal/permissions"
 	"mgem/helpers/internal/portal"
 	"mgem/helpers/internal/shown"
 )
@@ -37,19 +38,27 @@ const (
 // How many sessions there can be at a time, which a program makes without the person seeing it.
 const mostSessions = 64
 
-// How long a question stays without an answer, and how long Hyprland's portal may take to begin. Tests shorten them.
+// How long a question stays without an answer, how long Hyprland's portal may take to begin, and how long what the
+// portal has kept counts after it has handed it over, as the Permissions page does not show it from then on. Tests
+// shorten them.
 var (
 	patience  = 5 * time.Minute
 	beginning = 15 * time.Second
+	fresh     = 10 * time.Second
 )
+
+// lasting is the one way to share again that is offered: until it is taken back. What is to hold until the program ends
+// the portal keeps to itself, so it could be neither shown nor taken back.
+const lasting = uint32(2)
 
 // wishes are what a program has asked for in a session.
 type wishes struct {
 	types, cursor uint32
-	// persist is how long it wants to share the same again without a question: 0 for never.
+	// persist is how long it wants to share the same again without a question, such as lasting, or 0 for never.
 	persist uint32
-	// kept is what the portal has kept for that from the last time, or empty.
-	kept string
+	// kept is what the portal has kept for that from the last time, or empty, and since when it has handed it over.
+	kept  string
+	since time.Time
 }
 
 // session is one of a program, which shares one thing at the most.
@@ -90,6 +99,9 @@ type desk struct {
 
 	lock     sync.Mutex
 	sessions map[dbus.ObjectPath]*session
+	// asks has the IDs of the programs that the person has stopped. What is kept for them does not count until the
+	// person has allowed it again.
+	asks map[string]bool
 	// offered is what TakeChoice returns next, or empty.
 	offered string
 	last    int
@@ -98,7 +110,8 @@ type desk struct {
 // newDesk returns one that asks others over bus and answers calls with send.
 func newDesk(bus asker, send func(*dbus.Message)) *desk {
 	d := &desk{bus: bus, send: send, queue: portal.NewQueue(send), show: show, look: look, may: mayBegin,
-		tell: tellEnded, warn: tellFailed, stop: stopHyprlands, sessions: map[dbus.ObjectPath]*session{}}
+		tell: tellEnded, warn: tellFailed, stop: stopHyprlands, sessions: map[dbus.ObjectPath]*session{},
+		asks: map[string]bool{}}
 	d.bar = newBar(d.stopNumber)
 	return d
 }
@@ -106,6 +119,7 @@ func newDesk(bus asker, send func(*dbus.Message)) *desk {
 var (
 	errTaken   = errors.New("it was taken back")
 	errSession = errors.New("there is no such session, or it is not its turn")
+	errStopped = errors.New("the person has stopped it meanwhile")
 )
 
 // take answers a call, or begins what answers it later.
@@ -130,7 +144,9 @@ func (d *desk) take(m *dbus.Message) {
 			d.send(m.Reply())
 		}()
 	case "EndOf":
-		wait := d.endThose(func(s *session) bool { return s.id == m.Body[0] && s.shared != nil })
+		id := m.Body[0].(string)
+		d.askNext([]string{id})
+		wait := d.endThose(func(s *session) bool { return s.id == id })
 		go func() {
 			wait()
 			ctx, cancel := context.WithTimeout(context.Background(), settling)
@@ -187,6 +203,7 @@ func (d *desk) choose(m *dbus.Message) {
 	from, _ := options["restore_data"].([]any)
 	if len(from) == 3 && from[0] == keeper && from[1] == uint32(version) {
 		w.kept, _ = from[2].(string)
+		w.since = time.Now()
 	}
 	d.lock.Lock()
 	defer d.lock.Unlock()
@@ -211,10 +228,14 @@ func (d *desk) begin(m *dbus.Message) {
 	s.start = m.Body[0].(dbus.ObjectPath)
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
+	kept := ""
+	if s.id != "" && s.wants.persist == lasting && !d.asks[s.id] && time.Since(s.wants.since) < fresh {
+		kept = s.wants.kept
+	}
 	d.lock.Unlock()
 	go func() {
-		if s.wants.kept != "" && s.id != "" {
-			reply, err := d.again(ctx, s, m)
+		if kept != "" {
+			reply, err := d.again(ctx, s, m, kept)
 			if err == nil {
 				d.send(reply)
 				return
@@ -250,16 +271,16 @@ func (d *desk) hasEnded(s *session) bool {
 }
 
 // again shares the screen that the person has allowed to be shared without a question.
-func (d *desk) again(ctx context.Context, s *session, m *dbus.Message) (*dbus.Message, error) {
+func (d *desk) again(ctx context.Context, s *session, m *dbus.Message, kept string) (*dbus.Message, error) {
 	there, err := d.look()
 	if err != nil {
 		return nil, err
 	}
-	c, known := there.again(s.wants.kept)
+	c, known := there.again(kept)
 	if !known || s.wants.types&screens == 0 {
 		return nil, errNotThere
 	}
-	return d.share(ctx, s, m, c, leave{used: true, keep: s.wants.persist > 0})
+	return d.share(ctx, s, m, c, leave{used: true, keep: true})
 }
 
 // ask has the person choose, and shares that.
@@ -303,7 +324,7 @@ func (d *desk) share(ctx context.Context, s *session, m *dbus.Message, c picked,
 	defer d.turn.Unlock()
 	who, _ := d.who(ctx, s)
 	reply, err := d.shareAs(ctx, s, m, c, by, who)
-	known := slices.ContainsFunc([]error{errTaken, errLocked, errPassword},
+	known := slices.ContainsFunc([]error{errTaken, errStopped, errLocked, errPassword},
 		func(one error) bool { return errors.Is(err, one) })
 	if err != nil && !known && ctx.Err() == nil && (!by.used || d.hasEnded(s)) {
 		go d.warn(who, err)
@@ -363,6 +384,12 @@ func (d *desk) shareAs(ctx context.Context, s *session, m *dbus.Message, c picke
 	d.lock.Lock()
 	if err == nil && s.ended != nil {
 		err = errTaken
+	}
+	if err == nil && by.used && d.asks[s.id] {
+		err = errStopped
+	}
+	if err == nil && by.keep {
+		delete(d.asks, s.id)
 	}
 	var closed <-chan struct{}
 	if err != nil {
@@ -500,15 +527,85 @@ func (d *desk) endThose(which func(*session) bool) func() {
 	}
 }
 
+// stopThose does the same where the person ends it. What is kept for these programs is taken away as well.
+func (d *desk) stopThose(which func(*session) bool) func() {
+	d.lock.Lock()
+	var ids []string
+	for _, s := range d.sessions {
+		if s.id != "" && which(s) && (s.shared != nil || s.wants != nil && s.wants.kept != "") {
+			ids = append(ids, s.id)
+		}
+	}
+	d.lock.Unlock()
+	d.askNext(ids)
+	wait := d.endThose(which)
+	if len(ids) > 0 {
+		go d.forget(ids)
+	}
+	return wait
+}
+
+// askNext has programs ask the next time, whatever the portal has kept for them.
+func (d *desk) askNext(ids []string) {
+	d.lock.Lock()
+	defer d.lock.Unlock()
+	for _, id := range ids {
+		d.asks[id] = true
+	}
+	for _, s := range d.sessions {
+		if s.wants != nil && d.asks[s.id] {
+			s.wants.kept = ""
+		}
+	}
+}
+
+// forget takes away what the portal keeps for these programs, which it writes anew when a sharing ends. It holds also
+// when this program has ended, and the Permissions page shows it.
+func (d *desk) forget(ids []string) {
+	ctx, cancel := context.WithTimeout(context.Background(), settling)
+	defer cancel()
+	err := d.bus.Settled(ctx)
+	if err == nil {
+		err = d.forgetNow(ids)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "what is kept of sharing is still there:", err)
+	}
+}
+
+func (d *desk) forgetNow(ids []string) error {
+	store, err := permissions.Open()
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	for _, id := range ids {
+		d.lock.Lock()
+		again := !d.asks[id]
+		d.lock.Unlock()
+		if again {
+			continue // The person has allowed it anew meanwhile.
+		}
+		if err := store.ForgetAll("screencast", id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // endAll ends all sessions and questions, and returns what waits for that. When it is for the lock, the person is told
 // of it once the screen is open.
 func (d *desk) endAll(locks bool) func() {
-	if was := d.list(); locks && len(was) > 0 {
+	all := func(*session) bool { return true }
+	if !locks {
+		defer d.queue.Drop()
+		return d.endThose(all)
+	}
+	if was := d.list(); len(was) > 0 {
 		go d.tell(was)
 	}
-	wait := d.endThose(func(*session) bool { return true })
-	d.queue.Drop()
-	return wait
+	defer d.queue.Drop()
+	return d.stopThose(all)
 }
 
 // end is endAll for when this program ends.
@@ -520,7 +617,7 @@ func (d *desk) end() {
 
 // stopNumber ends what the bar knows by a number, or all that is shared with 0.
 func (d *desk) stopNumber(number int) {
-	d.endThose(func(s *session) bool { return s.shared != nil && (number == 0 || s.shared.Number == number) })
+	d.stopThose(func(s *session) bool { return s.shared != nil && (number == 0 || s.shared.Number == number) })
 }
 
 // lost ends what was shared when Hyprland's portal has ended.

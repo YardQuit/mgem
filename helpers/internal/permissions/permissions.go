@@ -83,6 +83,17 @@ func (s *Store) Forget(table, entry, program string) error {
 	return err
 }
 
+// ForgetAll takes away what all entries of a table have for a program.
+func (s *Store) ForgetAll(table, program string) error {
+	entries, err := s.Entries(table)
+	for _, entry := range entries {
+		if err = s.Forget(table, entry, program); err != nil {
+			break
+		}
+	}
+	return err
+}
+
 // Entries returns the names of all that is in a table.
 func (s *Store) Entries(table string) ([]string, error) {
 	return wordsOf(s.request("List", table))

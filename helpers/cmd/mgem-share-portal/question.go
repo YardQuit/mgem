@@ -49,7 +49,7 @@ type answer struct {
 // question returns the one for a session of a program.
 func (f facts) question(asker string, named bool, s *session) question {
 	q := question{Asker: asker, Named: named, Class: s.id, WantsScreens: s.wants.types&screens != 0,
-		WantsWindows: s.wants.types&windows != 0, Again: s.id != "" && s.wants.persist > 0,
+		WantsWindows: s.wants.types&windows != 0, Again: s.id != "" && s.wants.persist == lasting,
 		Screens: []screenLine{}, Windows: []windowLine{}}
 	for _, one := range f.screens {
 		if !one.Disabled {

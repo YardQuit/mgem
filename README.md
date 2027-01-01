@@ -978,7 +978,11 @@ and one that gives none is called by its file.
   press "Share", nothing is, and a notice says that sharing did not begin.
 - "Next time, share this screen without asking" is for a whole screen and for a program with an ID. The
   program then gets that screen at once the next time. The menu bar shows it as ever, and "Permissions" in
-  the Control Panel takes it back, which also ends what that program shares just then.
+  the Control Panel takes it back, which also ends what that program shares just then. Some programs want
+  this only for as long as they run. They are asked about each time, and have no such box, as such a leave
+  could not be shown in "Permissions".
+- A program that you have stopped has to ask the next time, whatever it was allowed before. That goes for
+  "Stop sharing", for the lock and for "Permissions". Tick the box again to allow it anew.
 
 While something is shared, "Stop sharing" stands in the menu bar, also when the bar has too little room for
 the rest. A click on it ends all sharing. The right button opens a menu that says what each program sees and
