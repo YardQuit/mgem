@@ -13,8 +13,14 @@ ShellRoot {
     Settings { id: config }
 
     NetworkWindow {
+        id: window
         mode: WindowMode { values: config.values }
         onFinished: Qt.quit()
+    }
+
+    Summoned {
+        program: "mgem-network"
+        onChosen: which => window.choose(which)
     }
 
     ProgramMenus { program: "mgem-network" }

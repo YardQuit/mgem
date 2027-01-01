@@ -1265,7 +1265,9 @@ desktop there is no bar at the top, and so no About.
 Connections and Devices, show what is connected and what is near. Choose a network and type its
 password; it is kept by NetworkManager. Put a Bluetooth device in pairing mode, choose it and press
 Pair. When both show a number, compare them before you press Yes. A network that wants a name as
-well as a password is set up with `nmtui`. The windows need NetworkManager and BlueZ.
+well as a password is set up with `nmtui`. The windows need NetworkManager and BlueZ. There is one
+window of each for networks and VPNs: `mgem-network NAME` and `mgem-vpn NAME` open it with that one
+chosen, and bring it to the front when it is open.
 
 Pairing is done by `mgem-pair`, from the package `mgem-helpers`. It is written in Go with Go's own
 library and nothing else. `packaging/build-helpers-rpm.sh` builds the package on Fedora 45 without

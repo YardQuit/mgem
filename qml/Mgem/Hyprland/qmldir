@@ -20,6 +20,7 @@ Screens 1.0 Screens.qml
 Settled 1.0 Settled.qml
 StripRules 1.0 StripRules.js
 StripWidths 1.0 StripWidths.qml
+Summoned 1.0 Summoned.qml
 TrueColours 1.0 TrueColours.qml
 WindowList 1.0 WindowList.qml
 WindowMode 1.0 WindowMode.qml

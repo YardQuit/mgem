@@ -27,6 +27,8 @@ Scope {
         shown: Listing.shown(network.name),
         strength: network.signalStrength,
         lock: lockOf(network.security),
+        // Whether the security is known. It arrives after the name.
+        sure: network.security !== WifiSecurityType.Unknown,
         saved: network.known ? savedLock(network.nmSettings) : "",
         connected: network.connected,
         known: network.known,

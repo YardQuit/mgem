@@ -15,7 +15,34 @@ ListWindow {
 
     title: qsTr("Network")
 
-    Networks { id: networks; looking: win.visible }
+    // What is to be chosen once it is found.
+    property string sought
+
+    /*! Chooses the network with this key or name, now or when it is found. An empty text chooses nothing. */
+    function choose(which: string) {
+        sought = which;
+        seek();
+    }
+
+    function seek() {
+        const found = sought === "" ? null : networks.list.find(network => network.key === sought)
+            ?? networks.list.find(network => network.name === sought);
+        // What is picked is held to the security it has then, so wait until that is known.
+        if (!found?.sure)
+            return;
+        sought = "";
+        pick(found.key);
+        // Without taking the keyboard from the box for a password.
+        panel.light();
+    }
+
+    function pick(value: string) {
+        const network = networks.list.find(one => one.key === value);
+        agreed = network ? Rules.lockOf(network) : "";
+        panel.chosen = value;
+    }
+
+    Networks { id: networks; looking: win.visible; onListChanged: win.seek() }
 
     panel {
         label: networks.hasWifi ? qsTr("Wi-Fi") : ""
@@ -35,9 +62,9 @@ ListWindow {
         actions: win.offer.actions
         onSwitched: on => networks.setWifi(on)
         onPicked: value => {
-            const network = networks.list.find(one => one.key === value);
-            win.agreed = network ? Rules.lockOf(network) : "";
-            panel.chosen = value;
+            // Whoever picks one has no use for another that is still looked for.
+            win.sought = "";
+            win.pick(value);
         }
         onActed: id => {
             if (id === "connect")

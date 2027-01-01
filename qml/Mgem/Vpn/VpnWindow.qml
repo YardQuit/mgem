@@ -64,6 +64,27 @@ ListWindow {
     // One can be removed while its settings are shown.
     onChosenChanged: if (view === "settings" && !chosen) show("vpns", "")
 
+    // What is to be chosen once it is found.
+    property string sought
+
+    /*!
+        Chooses the VPN with this uuid or name, now or when it is found. An empty text chooses nothing, and so does any
+        while a new one is being typed or a password is asked for.
+    */
+    function choose(which: string) {
+        sought = which;
+        seek();
+    }
+
+    function seek() {
+        const found = sought === "" ? null : vpns.find(sought) ?? vpns.list.find(vpn => vpn.name === sought);
+        if (!found)
+            return;
+        sought = "";
+        if (view !== "fields" && !question)
+            show("vpns", found.uuid);
+    }
+
     function turnTo(what: string) {
         view = what;
         naming = connecting = false;
@@ -243,6 +264,7 @@ ListWindow {
 
     Vpns {
         id: vpns
+        onListChanged: win.seek()
         onFailed: (uuid, reason) => {
             const why = Rules.failure(reason);
             // What is being typed stays.
@@ -345,6 +367,7 @@ ListWindow {
         pasting: question === null
         actions: buttons()
         onPicked: value => {
+            win.sought = "";
             // While something is asked for, the window is about that.
             if (question)
                 return;

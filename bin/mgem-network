@@ -2,9 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Shows and changes the networks of the computer.
+#   mgem-network [NAME]    with this network, by its name, chosen
+# There is one window: a second start brings it to the front.
 [ "${1:-}" != --version ] || exec mgem --version "${0##*/}"
 export QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
 # Passwords are typed here, which must not end up in what a crash leaves on the disk.
 export QS_DISABLE_CRASH_HANDLER=1
 ulimit -c 0
-exec quickshell --no-detailed-logs --path /usr/share/mgem/apps/network.qml
+app=/usr/share/mgem/apps/network.qml
+# The name can be anyone's: it is handed on as it is and is never part of a command.
+export MGEM_CHOOSE="${1:-}"
+quickshell ipc --path "$app" call window front -- "$MGEM_CHOOSE" > /dev/null 2>&1 && exit 0
+exec quickshell --no-duplicate --no-detailed-logs --path "$app"

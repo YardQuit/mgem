@@ -13,8 +13,14 @@ ShellRoot {
     Settings { id: config }
 
     VpnWindow {
+        id: window
         mode: WindowMode { values: config.values }
         onFinished: Qt.quit()
+    }
+
+    Summoned {
+        program: "mgem-vpn"
+        onChosen: which => window.choose(which)
     }
 
     ProgramMenus { program: "mgem-vpn" }

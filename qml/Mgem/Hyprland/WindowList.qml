@@ -85,6 +85,13 @@ Scope {
             Hyprland.dispatch(`function() mgem.switching.go("0x${address}") end`);
     }
 
+    /*! Goes to a window of the program with this application id, such as "mgem-text", when there is one. */
+    function goTo(program: string) {
+        const found = open.find(window => window.wayland.appId === program);
+        if (found)
+            go(found.address);
+    }
+
     /*! Hides the window in use. It comes back with \l go. */
     function hide() {
         Hyprland.dispatch("function() mgem.hiding.hide() end");
