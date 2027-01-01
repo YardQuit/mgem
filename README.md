@@ -960,6 +960,42 @@ time.
 - While a program that is allowed takes its picture, your own waits for it, a moment as a rule and eight
   seconds at the most. If that was not enough, a notice says so.
 
+### Sharing the screen
+
+When a program wants to share the screen, such as a browser in a call or one that records, a window comes up
+and asks what it may see: a screen, a window, or a part of a screen that you draw. Choose one and press
+"Share". The first line says which program asks, by its ID. One outside of a sandbox can give a false one,
+and one that gives none is called by its file.
+
+- It waits for still hands and a moved pointer, as the questions for permission below do. Return shares
+  nothing, and Escape leaves without sharing.
+- A window is shared alone, also when others lie over it. While it is hidden, on another workspace or
+  beyond the edge of the screen, the others may see its last picture. In the list one beyond the edge has
+  the icon of its program in place of a small picture. Windows that ask for a password are not in the list.
+  Sharing ends when the window is closed.
+- The part of a screen stands still while you draw it, and shows all that comes into it afterwards.
+- "Next time, share this screen without asking" is for a whole screen and for a program with an ID. The
+  program then gets that screen at once the next time. The menu bar shows it as ever, and "Permissions" in
+  the Control Panel takes it back, which also ends what that program shares just then.
+
+While something is shared, "Stop sharing" stands in the menu bar, also when the bar has too little room for
+the rest. A click on it ends all sharing. The right button opens a menu that says what each program sees and
+since when, and ends the one that you click. "Stop sharing" is in the Desk menu too, for the keyboard.
+
+Locking the screen ends all sharing before the lock screen shows, also before sleep and after the time that
+you set for it, and so does another person who takes over the computer. Nothing begins while the screen is
+locked or a password is asked for, not even for a program that is not asked about any more. Once you have
+unlocked the screen, a notice says what has ended. Start it again in the program.
+
+- If MGEM's part of it or Hyprland's fails, all sharing ends, and the programs can ask again.
+- A program outside of a sandbox can take pictures of the screen without asking anybody, and nothing in the
+  menu bar tells of it. What is said here is for programs that ask the desktop portal, as those from
+  Flatpak have to.
+- No sound is shared, and no program can move the pointer or type in what it sees.
+
+This needs the package `mgem-helpers`. Without it no program can share the screen by the portal, as nothing
+would end it when the screen is locked.
+
 ### When a program asks for permission
 
 A program that wants to use the camera, take pictures of the screen by itself or know where the computer

@@ -30,8 +30,9 @@ The programs that MGEM's windows start to speak with the system. mgem-pair pairs
 Bluetooth device, mgem-keep-notices takes the notices of programs, mgem-keep-picture saves
 pictures and recordings of the screen, mgem-screenshot-portal has them taken for other programs,
 mgem-background-portal lets programs go on without a window, mgem-files-portal has files chosen for them,
-mgem-access-portal asks whether a program may do something, mgem-permissions shows and changes what was answered,
-mgem-autostart says which programs start at login and switches them off and on,
+mgem-share-portal lets them share the screen, mgem-access-portal asks whether a program may do something,
+mgem-permissions shows and changes what was answered, mgem-autostart says which programs start at login and
+switches them off and on,
 mgem-polkit-agent asks for a password or a finger when polkit wants one, mgem-greeter-login
 logs a person in for the login screen, mgem-password changes one's own password by the
 system's passwd, mgem-change makes one change through the services of the system, mgem-faces
@@ -84,6 +85,10 @@ install -Dpm 0755 -t %{buildroot}%{_bindir} built/homeport
 # MGEM's parts of the desktop portal, which D-Bus starts and session/mgem-portals.conf names.
 install -Dpm 0644 -t %{buildroot}%{_datadir}/xdg-desktop-portal/portals helpers/cmd/*-portal/*.portal
 install -Dpm 0644 -t %{buildroot}%{_datadir}/dbus-1/services helpers/cmd/*-portal/*.service
+# What begins and ends the one for sharing together with Hyprland's portal, and the settings of that.
+install -Dpm 0644 -t %{buildroot}%{_prefix}/lib/systemd/user helpers/cmd/mgem-share-portal/units/mgem-share-portal.service
+install -Dpm 0644 -t %{buildroot}%{_prefix}/lib/systemd/user/mgem-portal.service.d helpers/cmd/mgem-share-portal/units/mgem-share.conf
+install -Dpm 0644 -t %{buildroot}%{_datadir}/mgem/portal/hypr helpers/cmd/mgem-share-portal/units/xdph.conf
 # After the other files there, which set the system's prompt.
 install -Dpm 0644 helpers/cmd/mgem-prompt/mgem-prompt.sh %{buildroot}%{_sysconfdir}/profile.d/zz-mgem-prompt.sh
 
@@ -107,6 +112,14 @@ install -Dpm 0644 helpers/cmd/mgem-prompt/mgem-prompt.sh %{buildroot}%{_sysconfd
 %{_libexecdir}/mgem-screenshot-portal
 %{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.mgem.screenshot.service
 %{_datadir}/xdg-desktop-portal/portals/mgem-screenshot.portal
+%{_libexecdir}/mgem-share-portal
+%{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.mgem.share.service
+%{_datadir}/xdg-desktop-portal/portals/mgem-share.portal
+%{_prefix}/lib/systemd/user/mgem-share-portal.service
+%dir %{_prefix}/lib/systemd/user/mgem-portal.service.d
+%{_prefix}/lib/systemd/user/mgem-portal.service.d/mgem-share.conf
+%dir %{_datadir}/mgem
+%{_datadir}/mgem/portal
 # Those that are not readable have a password in their memory, or an administrator's leave to change something. The
 # kernel then keeps the person's other programs out of them.
 %attr(0711, root, root) %{_libexecdir}/mgem-change
