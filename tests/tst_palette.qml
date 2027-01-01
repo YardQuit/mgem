@@ -45,16 +45,16 @@ TestCase {
                     + "#b9bdc4",
                 "-faint": "#f0d3d0 #ebdecd #e8e0cd #d3e3d7 #cfe2e5 #cfe3ed #cfdff0 #cfdbeb #e4d5f7 #e2d6ef #e7e0da "
                     + "#e0e2e4"
-            }, terminal: "#000000 #c5210f #1f7a35 #946c00 #0a66c2 #7d2ae8 #0b7285 #717171 #4b4b4b #9e1a0c #19622a "
-                + "#765600 #08529b #6422ba #095b6a #717171" },
+            }, terminal: "#000000 #c5210f #1f7a35 #946c00 #0a7ab3 #7d2ae8 #0a4fa8 #717171 #5d5d5d #c5210f #1f7a35 "
+                + "#946c00 #0a7ab3 #7d2ae8 #0a4fa8 #717171" },
             { tag: "dark", dark: true, tones: {
                 "": "#fa7970 #ff9000 #ffba00 #5fc97a #53c2c9 #45b1e8 #6eb0ff #99c7ff #d2a8ff #a870e8 #b8946e #838a97",
                 "-middle": "#753e3e #77480c #775b0c #2f6242 #2a5e66 #235774 #36567e #49617e #63537e #503a74 #574a3d "
                     + "#3f4550",
                 "-faint": "#342025 #342511 #342c11 #182f27 #162e35 #132b3b #1a2a3f #222e3f #2c293f #251f3b #282525 "
                     + "#1e242c"
-            }, terminal: "#3d4046 #fa7970 #5fc97a #ffba00 #6eb0ff #d2a8ff #53c2c9 #9b9d9f #7c7e81 #fb948d #7fd495 "
-                + "#ffc833 #8bc0ff #dbb9ff #75ced4 #c5c6c6" }
+            }, terminal: "#3d4046 #fa7970 #5fc97a #ffba00 #45b1e8 #d2a8ff #99c7ff #dadada #838a97 #fa7970 #5fc97a "
+                + "#ffba00 #45b1e8 #d2a8ff #99c7ff #f4f4f4" }
         ];
     }
 
@@ -63,6 +63,17 @@ TestCase {
         for (const tone of Object.keys(row.tones))
             compare(hues.map(hue => found[hue + tone]).join(" "), row.tones[tone], tone);
         compare(Palette.terminal(green).join(" "), row.terminal);
+    }
+
+    function test_black_and_white_of_a_terminal_data() {
+        return themes();
+    }
+
+    // Programs write with either of them on the other.
+    function test_black_and_white_of_a_terminal(row) {
+        const found = Palette.terminal(colours(row.theme, row.dark));
+        for (const white of [7, 15])
+            verify(Contrast.contrast(found[0], found[white]) >= 3, `${found[0]} and ${found[white]}`);
     }
 
     function test_every_accent_can_be_read_on_data() {

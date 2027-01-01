@@ -539,9 +539,10 @@ A theme is a small file; `themes/` has the ones that come with MGEM. Your own go
 `~/.local/share/mgem/themes`.
 
 Beside its own few colours, MGEM has a palette for what a colour tells, such as a kind of word in code
-or that something went wrong, and terminals take theirs from it: red, orange, yellow, green, cyan, sky,
-blue, crystal, purple, violet, brown and grey, each also in a weaker tone, `red-middle`, and a faint one,
-`red-faint`. All can be read on the paper. A theme can turn them its way with
+or that something went wrong: red, orange, yellow, green, cyan, sky, blue, crystal, purple, violet, brown
+and grey, each also in a weaker tone, `red-middle`, and a faint one, `red-faint`. All can be read on the
+paper. Terminals take theirs from it, with sky as their blue and crystal as their cyan, as Tuatara has with
+its MGEM themes. A theme can turn the colours its way with
 `"turn": { "strength": 0.85, "pull": 0.22, "towards": 55 }`: how strong they are, from 0 to 1.5, how far
 their hues are pulled towards one of its own, from 0 to 1, and that hue in degrees. Under `light` and
 `dark` it can give any of them itself, such as `"red": "#b02020"`.

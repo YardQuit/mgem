@@ -93,15 +93,17 @@ function palette(colours) {
 
 /**
  * Returns the 16 colours of a terminal: black, red, green, yellow, blue, magenta,
- * cyan and white, then their bright forms. Programs use the first and the last for
- * text as well as for backgrounds, so both can be told from the paper.
+ * cyan and white, then their bright forms. Blue is the palette's sky and cyan its crystal, and a bright hue is as
+ * the plain one, as the MGEM themes for Tuatara have them. Programs use black and white for text as well as for
+ * backgrounds, so both can be told from the paper, and each can be read on the other.
  */
 function terminal(colours) {
-    const dark = Contrast.isDark(colours), found = palette(colours);
-    const hues = ["red", "green", "yellow", "blue", "purple", "cyan"].map(name => found[name]);
-    const bright = hues.map(hue => Contrast.mix(hue, dark ? "#ffffff" : "#000000", 0.2));
-    const grey = [0.25, 0.7, 0.55, 0.9].map(share => Contrast.mix(colours.paper, colours.ink, share));
-    const [black, white, brightBlack, brightWhite] = dark ? grey : [colours.ink, grey[2], grey[1], grey[2]];
-    return [black, ...hues, white, brightBlack, ...bright, brightWhite]
+    const dark = Contrast.isDark(colours), found = palette(colours), { paper, ink } = colours;
+    const hues = ["red", "green", "yellow", "sky", "purple", "crystal"].map(name => found[name]);
+    const grey = Contrast.mix(paper, ink, 0.55);
+    const [black, white, brightBlack, brightWhite] = dark
+        ? [Contrast.mix(paper, ink, 0.25), ink, found.grey, Contrast.mix(ink, "#ffffff", 0.7)]
+        : [ink, grey, Contrast.mix(paper, ink, 0.63), grey];
+    return [black, ...hues, white, brightBlack, ...hues, brightWhite]
         .map((colour, i) => i === 0 && dark ? colour : Contrast.readable(colour, colours, 4.5));
 }
