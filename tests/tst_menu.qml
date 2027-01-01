@@ -438,6 +438,20 @@ Item {
             compare(keys.color, Theme.accentInk, "on the marked line they go with the name");
         }
 
+        function test_a_picture_beside_the_mark() {
+            const item = own.createObject(menu, { checked: true }), before = Array.from(menu.items);
+            menu.items = [item].concat(before);
+            const row = findChild(menu, "row0"), picture = findChild(row, "picture").parent;
+            const label = text => Array.from(row.children).find(one => one.text === text);
+            compare([picture.x, label("Own").x], [9, 9 + menu.signSize + 8], "the picture is where the mark would be");
+            menu.marksBesideSigns = true;
+            verify(picture.x >= label("*").x + label("*").width, "the picture stands after the mark");
+            compare(label("Own").x, picture.x + menu.signSize + 8);
+            menu.marksBesideSigns = false;
+            menu.items = before;
+            item.destroy();
+        }
+
         function test_a_menu_of_its_own() {
             const item = own.createObject(menu), before = Array.from(menu.items), width = menu.width;
             menu.items = [item].concat(before);

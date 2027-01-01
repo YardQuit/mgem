@@ -51,7 +51,13 @@ Item {
     readonly property real edge: pixels.line
     readonly property real padding: pixels.snap(5)
     readonly property real signSize: pixels.snap(fontSize + 4)
-    readonly property real indent: 9 + (items.some(item => item.sign) ? signSize + 8 : textWidth("* ", metrics))
+    /*!
+        Whether a picture stands after the mark of an item that is checked, and not in its place, for a menu whose
+        items have both.
+    */
+    property bool marksBesideSigns: false
+    readonly property real signAt: 9 + (marksBesideSigns ? textWidth("* ", metrics) : 0)
+    readonly property real indent: items.some(item => item.sign) ? signAt + signSize + 8 : 9 + textWidth("* ", metrics)
     readonly property list<real> tops: {
         const found = [padding];
         for (const item of items)
@@ -388,7 +394,7 @@ Item {
                 }
 
                 Loader {
-                    x: 9
+                    x: menu.signAt
                     y: menu.pixels.snap((parent.height - menu.signSize) / 2)
                     sourceComponent: row.item.sign
                     onLoaded: {
