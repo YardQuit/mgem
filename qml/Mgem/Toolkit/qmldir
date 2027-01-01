@@ -9,11 +9,13 @@ Faces 1.0 Faces.js
 FactRows 1.0 FactRows.qml
 Places 1.0 Places.js
 FindBar 1.0 FindBar.qml
+Headline 1.0 Headline.qml
 Icon 1.0 Icon.qml
 Ink 1.0 Ink.qml
 Label 1.0 Label.qml
 singleton LastUsed 1.0 LastUsed.qml
 Lined 1.0 Lined.qml
+Lit 1.0 Lit.qml
 Menu 1.0 Menu.qml
 MenuButton 1.0 MenuButton.qml
 MenuItem 1.0 MenuItem.qml

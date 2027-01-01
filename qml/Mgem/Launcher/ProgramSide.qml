@@ -214,7 +214,7 @@ FocusScope {
 
                     objectName: "line" + index
                     width: list.width
-                    height: side.pixels.snap(heading ? Theme.fontSize + 20 : 2 * Theme.fontSize)
+                    height: side.pixels.snap(heading ? headline.height + 12 : 2 * Theme.fontSize)
 
                     Accessible.role: heading ? Accessible.Heading : Accessible.ListItem
                     Accessible.name: heading ? line.heading
@@ -222,24 +222,16 @@ FocusScope {
                     Accessible.selected: lit
                     Accessible.onPressAction: if (!heading) side.press(line)
 
-                    Rectangle {
-                        x: 12
-                        y: side.pixels.snap(6)
-                        width: parent.width - 24
-                        height: side.pixels.line
+                    Headline {
+                        id: headline
+                        x: 8
+                        y: side.pixels.snap(8)
+                        width: parent.width - 2 * x - list.barRoom
                         visible: row.heading
-                        color: Theme.ink
-                        opacity: 0.25
-                    }
-                    Label {
-                        x: 16
-                        y: side.pixels.snap(13)
-                        width: parent.width - 28
-                        visible: row.heading
-                        elide: Text.ElideRight
                         text: row.line.heading ?? ""
-                        font.bold: true
-                        font.pixelSize: Theme.smallFontSize
+                        pixels: side.pixels
+                        // The line says it.
+                        Accessible.ignored: true
                     }
 
                     SelectionFill {

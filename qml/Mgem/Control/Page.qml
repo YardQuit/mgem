@@ -36,13 +36,12 @@ Column {
 
     spacing: 12
 
-    Label {
-        id: name
+    Headline {
+        objectName: "name"
         visible: page.named
+        width: page.width
         text: page.title
-        color: page.lit ? Theme.accentInk : Theme.ink
-        Lit { z: -1; on: page.lit; label: name; x: -4; y: -2 }
-        font.bold: true
-        Accessible.role: Accessible.Heading
+        lit: page.lit
+        pixels: page.pixels
     }
 }

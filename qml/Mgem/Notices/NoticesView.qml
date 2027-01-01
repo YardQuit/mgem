@@ -295,22 +295,25 @@ Item {
 
             objectName: "line" + index
             width: list.width
-            height: view.pixels.snap(Theme.fontSize + (notice ? 16 : 14))
+            height: notice ? view.pixels.snap(Theme.fontSize + 16) : view.pixels.snap(day.height + 12)
 
             Accessible.role: notice ? Accessible.ListItem : Accessible.Heading
             Accessible.name: notice ? [name.text, title.text, time.text, notice.unread ? qsTr("unread") : ""]
                 .filter(text => text !== "").join(", ") : day.text
             Accessible.selected: lit
 
-            Label {
+            Headline {
                 id: day
                 objectName: "day"
-                x: view.edge
-                y: view.pixels.snap(parent.height - height - 4)
+                x: view.pixels.snap(view.edge - 8)
+                y: view.pixels.snap(8)
+                // The scroll bar lies beside it.
+                width: parent.width - x - view.edge
                 visible: row.notice === null
                 text: row.line?.day ? NoticeLook.dayOf(row.line.day, row.line.ago) : ""
-                color: Theme.dim
-                font.pixelSize: Theme.smallFontSize
+                pixels: view.pixels
+                // The line says it.
+                Accessible.ignored: true
             }
 
             SelectionFill {

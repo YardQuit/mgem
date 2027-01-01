@@ -47,7 +47,7 @@ open() {
 line() { point $((X + 72)) $((Y + $1)); }
 icon() { point $((X + 275 + 113 * $1)) $((Y + 149)); }
 # The lines, when there are no collections, one or two.
-all=120 first=182 second=210
+all=120 first=191 second=219
 press() { type -k "$1"; }
 keys() { local key; for key in "$@"; do type -k "$key"; done; }
 # Starts the first program of those that are shown, by the keys of the search.
@@ -63,11 +63,11 @@ new() {
     open
     point $((X + 63)) $((Y + 149)); click; press Return
     check "a new user sees the programs alone" "$(started) $(kept programList)" "apple "
-    press F9; line 244; click
+    press F9; line 262; click
     check "F9 shows the list, and that is kept" "$(starts) $(kept programList)" "cherry true"
     press Escape; type -M ctrl w -m ctrl; sleep 1
     hyprctl eval "hl.exec_cmd('mgem-programs >> /tmp/programs.log 2>&1')" > /dev/null; sleep 2.5
-    line 244; click
+    line 262; click
     check "it is there in the next window too" "$(starts)" cherry
     finish
 }
@@ -75,9 +75,9 @@ new() {
 list() {
     open '{"collections": [{"name": "Work", "programs": ["gone", "cherry", "banana"]}]}'
     # With one collection the categories begin with Internet at 272.
-    line 272; click
+    line 290; click
     check "a category shows its own programs" "$(starts)" cherry
-    line 300; click
+    line 318; click
     check "and another one its own" "$(starts)" banana
     line $first; click
     check "a collection shows what is in it" "$(starts)" banana
@@ -87,7 +87,7 @@ list() {
     check "and the choice is shown when the search is emptied" "$(starts)" banana
     line $all; click
     check "all programs" "$(starts)" apple
-    line 272; click; type "apple"; press Return
+    line 290; click; type "apple"; press Return
     check "what is typed in the list goes to the search" "$(started)" apple
     press Escape; line $all; click
     press F9; sleep 0.5
@@ -122,7 +122,7 @@ follow() {
     point $((X + 63)) $((Y + 149)); click; press Return
     check "a narrow window has no list" "$(started) $(kept programList)" "apple true"
     echo '{}' > "$file"; sleep 1
-    press F9; line 244; click
+    press F9; line 262; click
     check "but it can be asked for, which is not kept" "$(starts) $(kept programList)" "cherry null"
     finish
 }

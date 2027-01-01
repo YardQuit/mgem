@@ -100,15 +100,15 @@ SmallWindow {
                     required property int index
                     required property var modelData
                     readonly property bool isDrive: modelData.kind === "drive"
-                    readonly property bool isTitle: isDrive || modelData.kind === "heading"
-                    readonly property real indent: isTitle && !isDrive ? 0 : win.pixels.snap(44)
+                    readonly property bool isHeading: modelData.kind === "heading"
                     // A new drive stands a little away from the one before.
-                    readonly property real gap: isTitle && index > 0 ? win.pixels.snap(12) : 0
+                    readonly property real gap: (isDrive || isHeading) && index > 0 ? win.pixels.snap(12) : 0
 
                     width: column.width
-                    height: gap + win.pixels.snap(Math.max(isDrive ? 32 : 0, names.height, state.height))
+                    height: gap + (isHeading ? headline.height
+                        : win.pixels.snap(Math.max(isDrive ? 32 : 0, names.height, state.height)))
 
-                    Accessible.role: Accessible.ListItem
+                    Accessible.role: isHeading ? Accessible.Heading : Accessible.ListItem
                     Accessible.name: [modelData.name, modelData.detail, modelData.state].filter(part => part).join(", ")
 
                     Icon {
@@ -119,16 +119,27 @@ SmallWindow {
                         ratio: win.pixels.ratio
                     }
 
+                    Headline {
+                        id: headline
+                        y: row.gap
+                        width: parent.width
+                        visible: row.isHeading
+                        text: row.modelData.name
+                        pixels: win.pixels
+                        // The line says it.
+                        Accessible.ignored: true
+                    }
                     Column {
                         id: names
-                        x: row.indent
+                        visible: !row.isHeading
+                        x: win.pixels.snap(44)
                         y: row.gap
                         width: parent.width - x - state.width - 12
                         Label {
                             width: parent.width
                             text: row.modelData.name
                             wrapMode: Text.Wrap
-                            font.bold: row.isTitle
+                            font.bold: row.isDrive
                         }
                         Label {
                             width: parent.width

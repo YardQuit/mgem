@@ -15,7 +15,6 @@ internal FingersPage FingersPage.qml
 internal FontsPage FontsPage.qml
 internal KeyboardPage KeyboardPage.qml
 internal LineText LineText.qml
-internal Lit Lit.qml
 internal LookPage LookPage.qml
 internal Page Page.qml
 internal PermissionsPage PermissionsPage.qml
