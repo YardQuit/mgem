@@ -133,6 +133,23 @@ Item {
             compare(login.person, 1);
         }
 
+        function test_another_person_by_the_name_data() {
+            return [{ tag: "beginning", x: 1 }, { tag: "middle", x: 0.5 }, { tag: "gap", x: -4 }];
+        }
+
+        function test_another_person_by_the_name(row) {
+            const name = findChild(login, "name");
+            mouseClick(name, row.x < 0 ? name.width - row.x : row.x < 1 ? name.width * row.x : row.x);
+            compare(lists.count, 1);
+            tryVerify(() => findChild(login, "people")?.count === 4);
+        }
+
+        function test_the_name_alone_opens_nothing() {
+            login.people = [];
+            mouseClick(findChild(login, "name"));
+            compare(lists.count, 0, "there is nobody else to choose");
+        }
+
         function test_someone_else() {
             login.step = "person";
             tryVerify(() => findChild(login, "people")?.activeFocus);

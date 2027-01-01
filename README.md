@@ -1757,7 +1757,7 @@ It lists people by their full names and their pictures, which are in Users. Some
 name is a single word that looks like a login name on this computer, is not in the list: choose
 "Someone else..." and type the username, for which no picture is shown. Someone whose shell is not in `/etc/shells` cannot log
 in here; `mgem-greeter on` names them and the line to add. Login names are never shown. Escape or
-the arrow beside the name goes back to the list. Below are the desktops that are installed for
+a click on the name, or on the arrow beside it, goes back to the list. Below are the desktops that are installed for
 Wayland, and Suspend, Restart and Shut down.
 
 The login screen has the colours, light or dark, of whoever logged in last, and those of another

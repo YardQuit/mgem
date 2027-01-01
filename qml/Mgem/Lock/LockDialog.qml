@@ -149,6 +149,12 @@ Item {
                     text: dialog.name
                     elide: Text.ElideRight
                     font.weight: Font.DemiBold
+                    // The arrow alone is small. It is what screen readers are told of.
+                    MouseArea {
+                        anchors { fill: parent; margins: -who.spacing }
+                        enabled: dialog.others
+                        onClicked: dialog.personRequested()
+                    }
                 }
                 MarkButton {
                     id: other
