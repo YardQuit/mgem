@@ -1,4 +1,5 @@
 module Mgem.Settings
+Command 1.0 Command.js
 ComputerKeyboard 1.0 ComputerKeyboard.qml
 Depth 1.0 Depth.js
 Folders 1.0 Folders.qml

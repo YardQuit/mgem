@@ -5,14 +5,12 @@
 .pragma library
 .import Mgem.Toolkit as Toolkit
 .import "Depth.js" as Depth
+.import "Names.js" as Names
 .import "ProgramGroups.js" as ProgramGroups
 .import "StripLayouts.js" as StripLayouts
 .import "WindowSizes.js" as WindowSizes
 
 const colour = /^#[0-9a-fA-F]{6}$/;
-const frameColour = /^(theme|ink|#[0-9a-fA-F]{6})$/;
-const otherFrames = /^(theme|ink|none|#[0-9a-fA-F]{6})$/;
-const themeOrOwn = /^(theme|#[0-9a-fA-F]{6})$/;
 // A part of the menu bar: MGEM's by a word, an applet by "applet:" and the name of its folder.
 const barPart = /^([a-z]+|applet:[A-Za-z0-9._-]+)$/;
 // Several of them with commas between.
@@ -26,9 +24,21 @@ const themeId = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const path = /^(\/[^\x00-\x1f\x7f]{1,4000})?$/;
 const layouts = /^([A-Za-z0-9_-]+(\([A-Za-z0-9_-]+\))?(,(?=.)|$)){0,4}$/;
 const plain = /^[^\x00-\x1f\x7f"\\]{1,100}$/;
-const titleStyle = new RegExp(`^(${Toolkit.Titles.names().join("|")})$`);
+
+// A rule of a text that is one of a few words, which its words are for. None may hold what a pattern reads as more.
+function oneOf(value, ...words) {
+    return { value: value, words: words, form: new RegExp(`^(${words.join("|")})$`) };
+}
+
+// A rule of a colour of one's own, or one of the words.
+function colourOr(value, ...words) {
+    return { value: value, words: words, form: new RegExp(`^(${words.join("|")}|#[0-9a-fA-F]{6})$`),
+        says: "a colour written as #rrggbb" };
+}
+
 // The name of a font, or empty for the one that would be used anyway.
-const ownFont = /^[^\x00-\x1f\x7f"\\]{0,100}$/;
+const ownFont = { value: "", form: /^[^\x00-\x1f\x7f"\\]{0,100}$/,
+    says: "the name of a font, up to 100 signs without \" and \\, or empty" };
 // The size of such a font, where 0 stands for the same.
 const ownSize = { value: 0, from: 10, to: 20, off: true };
 
@@ -81,52 +91,63 @@ const useRules = {
 };
 
 const settingRules = {
-    theme: { value: "green", form: themeId },
+    theme: {
+        value: "green", form: themeId,
+        says: "the file name of a theme without .json, as \"mgem theme\" lists them"
+    },
     dark: { value: false },
-    deskColour: { value: "theme", form: themeOrOwn },
-    accentColour: { value: "theme", form: themeOrOwn },
-    font: { value: "Cascadia Mono NF", form: plain },
+    deskColour: colourOr("theme", "theme"),
+    accentColour: colourOr("theme", "theme"),
+    font: { value: "Cascadia Mono NF", form: plain, says: "the name of a font, 1 to 100 signs without \" and \\" },
     fontSize: { value: 14, from: 10, to: 20 },
     // The menu bar, terminals and programs that want a fixed width go by the two above unless these say otherwise.
-    barFont: { value: "", form: ownFont },
+    barFont: ownFont,
     barFontSize: ownSize,
-    terminalFont: { value: "", form: ownFont },
+    terminalFont: ownFont,
     terminalFontSize: ownSize,
-    fixedFont: { value: "", form: ownFont },
+    fixedFont: ownFont,
     fixedFontSize: ownSize,
     // Without a font here, programs keep the one for documents that they had before MGEM, and its size.
-    documentFont: { value: "", form: ownFont },
+    documentFont: ownFont,
     documentFontSize: ownSize,
     // What stands for the first menu of the bar: MGEM's logo, its name, Desk, or both. Older settings have only whether
     // it is the name.
-    firstMenu: {
-        value: "logo", form: /^(logo|name|both)$/,
-        older: found => found?.deskWord === true ? "name" : undefined
-    },
+    firstMenu: Object.assign(oneOf("logo", "logo", "name", "both"),
+        { older: found => found?.deskWord === true ? "name" : undefined }),
     // Where the parts of the menu bar are. Those of one zone stand in the order they have here. A part that is not
     // named is at the right, such as an applet that is new. A gap is empty room, and is there only where it is named.
     barParts: {
-        value: [], most: 64,
-        each: { name: { value: "", form: barPart }, zone: { value: "right", form: /^(left|centre|right|hidden)$/ } }
+        value: [], most: 64, each: { name: { value: "", form: barPart }, zone: oneOf("right", ...barZones) },
+        says: 'a list of up to 64 parts of the menu bar, in their order: {"name": "clock" or "applet:FOLDER",'
+            + ' "zone": "left", "centre", "right" or "hidden"}'
     },
     // What older settings leave out of the bar. barParts goes before it, part by part.
-    barHidden: { value: "", form: barNames },
+    barHidden: {
+        value: "", form: barNames,
+        says: "parts of the menu bar with commas between, such as volume,clock, or empty"
+    },
     // Where the icons of programs in the background are, for those that are not in the menu bar: in the list behind
     // its arrow, or nowhere.
     background: {
         value: [], most: 64,
-        each: { name: { value: "", form: programKey }, place: { value: "bar", form: /^(bar|list|hidden)$/ } }
+        each: { name: { value: "", form: programKey }, place: oneOf("bar", "bar", "list", "hidden") },
+        says: 'a list of up to 64 programs: {"name": the program and its id, "place": "bar", "list" or "hidden"}'
     },
     // Whether only critical notices of programs come on the screen.
     notDisturbed: { value: false },
     // What becomes of the notices of a program that are not shown as they come: only kept, or not even that.
     notices: {
         value: [], most: 64,
-        each: { name: { value: "", form: programKey }, show: { value: "yes", form: /^(yes|keep|never)$/ } }
+        each: { name: { value: "", form: programKey }, show: oneOf("yes", "yes", "keep", "never") },
+        says: 'a list of up to 64 programs: {"name": its id or what it calls itself, "show": "yes", "keep" or "never"}'
     },
     corners: { value: 9, from: 0, to: 20 },
     // Shadows, dimming and the gap around windows, where they are not as usual.
-    depth: { value: [], each: Depth.entryRules, most: 8, olderRules: Depth.olderRules, older: Depth.older },
+    depth: {
+        value: [], each: Depth.entryRules, most: 8, olderRules: Depth.olderRules, older: Depth.older,
+        says: 'a list of up to 8: {"name": "light" or "dark", also "-desktop", "-strip" or "-grid" after it,'
+            + ' "shadow", "others", "behind": 0 to 60, "gap": 0 to 8, each only where it is wanted}'
+    },
     iconSize: { value: 48, from: 32, to: 96 },
     sheets: { value: 2, from: 1, to: 3 },
     gap: { value: 10, from: 0, to: 32 },
@@ -134,26 +155,43 @@ const settingRules = {
     gridTitles: { value: true },
     stripWindows: stripWindows,
     // The screens whose number is not the one above, by name.
-    stripScreens: { value: [], each: screenRules, most: 16 },
+    stripScreens: {
+        value: [], each: screenRules, most: 16,
+        says: 'a list of up to 16 screens: {"name": as screens.json has it, "windows": 1 to 6}'
+    },
     // The saved layouts, and the workspaces that use one in place of that number.
-    stripLayouts: { value: [], each: layoutRules, most: StripLayouts.most },
-    stripUses: { value: [], each: useRules, most: 9 },
+    stripLayouts: {
+        value: [], each: layoutRules, most: StripLayouts.most,
+        says: `a list of up to ${StripLayouts.most} layouts: {"name": up to ${Names.longest} signs that do not`
+            + ` begin with - or a space, "widths": up to ${StripLayouts.places} whole percents, each`
+            + ` ${StripLayouts.least} or more, that make 100, and where wanted "programs", "below" and "stacks",`
+            + ' as the window for layouts writes them}'
+    },
+    stripUses: {
+        value: [], each: useRules, most: 9,
+        says: 'a list of up to 9: {"name": "1" to "9", the workspace, "layout": the name of a saved layout}'
+    },
     // The sizes of one's own for a window, such as "1000x700", and whether the last one was measured with the frame.
-    windowSizes: { value: [], each: { name: { value: "", form: { test: WindowSizes.isSize } } }, most: WindowSizes.most },
-    sizeFramed: { value: false },
+    // What is \c kept is remembered by a window, and says how it is changed. "mgem set" leaves it alone.
+    windowSizes: {
+        value: [], each: { name: { value: "", form: { test: WindowSizes.isSize } } }, most: WindowSizes.most,
+        says: `a list of up to ${WindowSizes.most} sizes: {"name": "WIDTHxHEIGHT" in pixels, such as "1000x700"}`,
+        kept: 'the box that "mgem size" opens'
+    },
+    sizeFramed: { value: false, kept: 'the box that "mgem size" opens' },
     // The title of the active window: in Desktop, also of dialogs and accessories, and in Strip and Grid.
-    titleStyle: { value: "lines", form: titleStyle },
-    tiledTitleStyle: { value: "ink", form: titleStyle },
+    titleStyle: oneOf("lines", ...Toolkit.Titles.names()),
+    tiledTitleStyle: oneOf("ink", ...Toolkit.Titles.names()),
     activeFrame: { value: true },
-    frameColour: { value: "theme", form: frameColour },
-    otherFrames: { value: "theme", form: otherFrames },
+    frameColour: colourOr("theme", "theme", "ink"),
+    otherFrames: colourOr("theme", "theme", "ink", "none"),
     // Whether a stack is still one with a single window left, and its workspace remembers it when that closes.
     stacksStay: { value: false },
     // The title of a stack: the part of the window in front, and those of the others.
-    stackActive: { value: "theme", form: frameColour },
-    stackOther: { value: "theme", form: frameColour },
+    stackActive: colourOr("theme", "theme", "ink"),
+    stackOther: colourOr("theme", "theme", "ink"),
     frameWidth: { value: 3, from: 1, to: 8 },
-    wallpaper: { value: "", form: path },
+    wallpaper: { value: "", form: path, says: "the path of a picture, / and up to 4000 signs after it, or empty" },
     wallpaperToned: { value: false },
     // Whether MGEM's login screen has the person's colours when the person is chosen there.
     loginColours: { value: true },
@@ -161,10 +199,17 @@ const settingRules = {
     // another category than their own.
     programList: { value: false },
     // Lists of what a person made are \c whole: one that cannot all be read is not written over.
-    collections: { value: [], each: collectionRules, most: ProgramGroups.most, whole: true },
-    programCategories: { value: [], each: movedRules, most: ProgramGroups.mostMoved, whole: true },
-    fileView: { value: "icons", form: /^(icons|list|details)$/ },
-    fileOrder: { value: "name", form: /^(name|date|size|type)$/ },
+    collections: {
+        value: [], each: collectionRules, most: ProgramGroups.most, whole: true,
+        says: `a list of up to ${ProgramGroups.most} collections:`
+            + ' {"name": its name, "programs": a list of ids, each once}'
+    },
+    programCategories: {
+        value: [], each: movedRules, most: ProgramGroups.mostMoved, whole: true,
+        says: `a list of up to ${ProgramGroups.mostMoved}: {"name": the id of a program, "category": such as "games"}`
+    },
+    fileView: oneOf("icons", "icons", "list", "details"),
+    fileOrder: oneOf("name", "name", "date", "size", "type"),
     oneClick: { value: false },
     // Pictures of the screen: whether the pointer is in them, whether a window has its frame, and after how many seconds.
     screenshotPointer: { value: false },
@@ -173,7 +218,7 @@ const settingRules = {
     // Whether the pointer is in recordings, which mostly show how something is done.
     recordPointer: { value: true },
     // How a colour is written that is copied, as Picker/ColourForms.js has it.
-    pickerForm: { value: "hex", form: /^(hex|rgb|hsl|hsv|oklch|unit)$/ },
+    pickerForm: oneOf("hex", "hex", "rgb", "hsl", "hsv", "oklch", "unit"),
     textWrap: { value: true },
     textNumbers: { value: true },
     clickFocus: { value: true },
@@ -187,7 +232,11 @@ const settingRules = {
     pointerAcceleration: pointerRules.pointerAcceleration,
     leftHanded: pointerRules.leftHanded,
     // The pointing devices that do not follow the settings for all, by name.
-    pointers: { value: [], each: pointerRules, most: 64 },
+    pointers: {
+        value: [], each: pointerRules, most: 64,
+        says: 'a list of up to 64 devices: {"name": as Hyprland has it, "pointerSpeed": -10 to 10,'
+            + ' "pointerAcceleration", "leftHanded" and "natural": true or false}'
+    },
     hidePointer: { value: 0, from: 0, to: 30 },
     hidePointerTyping: { value: false },
     mouseNatural: { value: false },
@@ -198,10 +247,13 @@ const settingRules = {
     padOffTyping: { value: true },
     repeatDelay: { value: 600, from: 150, to: 1000 },
     repeatRate: { value: 25, from: 10, to: 60 },
-    layouts: { value: "", form: layouts },
-    layoutSwitch: { value: "", form: /^(|grp:(alt_shift|ctrl_shift|caps)_toggle)$/ },
-    capsLock: { value: "", form: /^(|none|ctrl:nocaps|caps:escape)$/ },
-    composeKey: { value: "", form: /^(|none|compose:(ralt|menu))$/ },
+    layouts: {
+        value: "", form: layouts,
+        says: "up to 4 keyboard layouts with commas between, such as us,se or de(nodeadkeys), or empty"
+    },
+    layoutSwitch: oneOf("", "", "grp:alt_shift_toggle", "grp:ctrl_shift_toggle", "grp:caps_toggle"),
+    capsLock: oneOf("", "", "none", "ctrl:nocaps", "caps:escape"),
+    composeKey: oneOf("", "", "none", "compose:ralt", "compose:menu"),
     // In minutes, 0 for never.
     mainsDim: { value: 10, from: 0, to: 60 },
     mainsOff: { value: 15, from: 0, to: 60 },
@@ -209,25 +261,28 @@ const settingRules = {
     batteryDim: { value: 3, from: 0, to: 60 },
     batteryOff: { value: 5, from: 0, to: 60 },
     batterySleep: { value: 15, from: 0, to: 120 },
-    powerKey: { value: "", form: /^(|sleep|none)$/ },
+    powerKey: oneOf("", "", "sleep", "none"),
     // In minutes, on mains and on battery alike.
     lockAfter: { value: 15, from: 0, to: 120 },
     sleepLocks: { value: true },
     fingerUnlock: { value: true },
-    lid: { value: "", form: /^(|none)$/ },
+    lid: oneOf("", "", "none"),
     // Whether the session tells of one's own keys that end soon.
     keyReminder: { value: true },
     // The server that is asked for the keys of others.
-    keyServer: { value: "hkps://keys.openpgp.org", form: /^hkps?:\/\/[a-z0-9.-]{1,200}(:[0-9]{1,5})?$/ },
+    keyServer: {
+        value: "hkps://keys.openpgp.org", form: /^hkps?:\/\/[a-z0-9.-]{1,200}(:[0-9]{1,5})?$/,
+        says: "the address of a server for keys, such as hkps://keys.openpgp.org"
+    },
     // The locale that dates, numbers and money are written by, or empty for that of the session.
-    region: { value: "", form: /^(|[a-z]{2,3}_[A-Z]{2})$/ },
-    clockHours: { value: "", form: /^(|12|24)$/ },
+    region: { value: "", form: /^(|[a-z]{2,3}_[A-Z]{2})$/, says: "a locale such as sv_SE, or empty" },
+    clockHours: oneOf("", "", "12", "24"),
     clockSeconds: { value: false },
     clockDate: { value: true },
     // Without the date the time is shown, whatever this says.
     clockTime: { value: true },
     clockWeek: { value: false },
-    weekStart: { value: "", form: /^(|monday|saturday|sunday)$/ },
+    weekStart: oneOf("", "", "monday", "saturday", "sunday"),
     // The prompt of Bash, which mgem-prompt draws. It reads these itself, by the same usual values and limits.
     prompt: { value: true },
     promptSudo: { value: true },
@@ -439,6 +494,39 @@ function limits(name) {
     return settingRules[name];
 }
 
+/** Returns the names of the settings, in the order of the table. */
+function names() {
+    return Object.keys(settingRules);
+}
+
+/** Returns the rule of the setting called `name`, or null where there is none. */
+function ruleOf(name) {
+    return Object.prototype.hasOwnProperty.call(settingRules, name) ? settingRules[name] : null;
+}
+
+/** Returns a sentence for each thing that is wrong in `value` as the setting called `name`. */
+function problemsOf(name, value) {
+    return check({ [name]: value }, { [name]: settingRules[name] }).problems;
+}
+
+/** Returns the values of a setting that can be listed: its words, or true and false, and otherwise none. */
+function wordsOf(name) {
+    const rule = settingRules[name];
+    return rule.words ?? (typeof rule.value === "boolean" ? ["true", "false"] : []);
+}
+
+/** Returns what the setting called `name` can be, in words that end a sentence such as "It is ...". */
+function right(name) {
+    const rule = settingRules[name];
+    if (typeof rule.value === "number")
+        return `a whole number from ${rule.from} to ${rule.to}` + (rule.off ? ", or 0" : "");
+    const all = wordsOf(name).map(word => word === "" ? '""' : word);
+    if (rule.says)
+        all.push(rule.says);
+    const last = all.pop() ?? "";
+    return all.length ? `${all.join(", ")} or ${last}` : last;
+}
+
 /** Whether a theme's file may have this name, without its ending. A path may not. */
 function isThemeId(id) {
     return themeId.test(id);
@@ -574,7 +662,7 @@ function mistake(text, changes) {
     const found = text.trim() ? objectIn(text) : {};
     for (const key of found ? Object.keys(changes) : []) {
         const rule = settingRules[key];
-        const problem = rule?.whole ? check({ [key]: found[key] }, { [key]: rule }).problems[0] : undefined;
+        const problem = rule?.whole ? problemsOf(key, found[key])[0] : undefined;
         if (problem)
             return problem;
     }
@@ -582,8 +670,9 @@ function mistake(text, changes) {
 }
 
 /**
- * Returns the text of a settings file with some values changed. What MGEM does
- * not know stays in it, also in an entry of a list, which is known by its name.
+ * Returns the text of a settings file with some values changed, and those that
+ * are undefined taken out. What MGEM does not know stays in it, also in an
+ * entry of a list, which is known by its name.
  * Returns null for a file that is broken, or that has a mistake in a list that is
  * to be changed and kept whole, so that what someone wrote is not lost.
  */
@@ -593,8 +682,11 @@ function changed(text, changes) {
         return null;
     for (const [key, value] of Object.entries(changes)) {
         const before = Array.isArray(found[key]) ? found[key] : [];
-        found[key] = settingRules[key]?.each
-            ? value.map(entry => Object.assign({}, before.find(old => old?.name === entry.name), entry)) : value;
+        if (value === undefined)
+            delete found[key];
+        else
+            found[key] = settingRules[key]?.each
+                ? value.map(entry => Object.assign({}, before.find(old => old?.name === entry.name), entry)) : value;
     }
     return JSON.stringify(found, null, 4) + "\n";
 }

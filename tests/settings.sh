@@ -8,6 +8,7 @@
 #   settings.sh fonts     what follows the fonts, and what is given back
 #   settings.sh chooser   choosing fonts on their page
 #   settings.sh together  two programs that save at the same moment
+#   settings.sh command   what "mgem set" changes is seen in the session at once
 set -uo pipefail
 failed=0
 . "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
@@ -148,10 +149,29 @@ END
     chmod 755 ~/.config/mgem
 }
 
+commands() {
+    bar() { hyprctl -j monitors | jq -c '.[0].reserved'; }
+    sleep 1
+    local usual
+    usual=$(bar)
+    check "a change is made" "$(mgem set barFontSize 20 2>&1; echo $?)" 0
+    comes "the bar follows at once" "[0,34,0,0]" bar
+    mgem set gap 0
+    mgem set dark true
+    comes "other programs get dark colours" "'prefer-dark'" gsettings get org.gnome.desktop.interface color-scheme
+    check "all of it is in the file" "$(jq -cS . ~/.config/mgem/settings.json)" '{"barFontSize":20,"dark":true,"gap":0}'
+    # mgem-shell saves this one itself.
+    mgem light
+    mgem unset barFontSize
+    comes "and the usual bar comes back" "$usual" bar
+    check "what mgem-shell saved stays" "$(jq -cS . ~/.config/mgem/settings.json)" '{"dark":false,"gap":0}'
+}
+
 if [ -n "${1:-}" ]; then
     settings '{}'
     case "$1" in
         fonts | chooser | together) "$1" ;;
+        command) commands ;;
         *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
     esac
     exit "$failed"

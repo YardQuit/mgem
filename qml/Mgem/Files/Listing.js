@@ -38,13 +38,22 @@ function nameOf(uri) {
     }
 }
 
+// What cannot be seen in a name, or changes how the rest of it reads.
+const hidden = /[\x00-\x1f\x7f-\x9f\xad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0]|\udb40[\udc00-\udc7f]/g;
+
 /**
  * Returns a name as it is shown, on one line. Characters that cannot be seen but
  * change how the rest reads, such as those that turn the direction of the text,
  * could make a program look like a letter, so they are shown as a mark.
  */
 function shown(name) {
-    return name.replace(/[\x00-\x1f\x7f-\x9f\xad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0]|\udb40[\udc00-\udc7f]/g, "\ufffd");
+    return name.replace(hidden, "\ufffd");
+}
+
+/** Returns a text with what \c shown marks written as \uXXXX, for where it must still be told which it was. */
+function spelled(text) {
+    return text.replace(hidden, found => found.split("")
+        .map(sign => "\\u" + sign.charCodeAt(0).toString(16).padStart(4, "0")).join(""));
 }
 
 /** Returns a text with others in the place of its %1, %2 and so on, whatever stands in those. A name can have "%2". */

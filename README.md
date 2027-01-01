@@ -577,6 +577,26 @@ and is followed while the session runs:
 A theme is a small file; `themes/` has the ones that come with MGEM. Your own go in
 `~/.local/share/mgem/themes`.
 
+The same settings can be read and changed in a terminal, in a session or without one, as on a text
+console or by SSH:
+
+```
+mgem settings               # every setting with its value, * at those that are not the usual ones
+mgem get fontSize           # one value
+mgem set fontSize 16        # change it; what is open follows at once
+mgem unset fontSize         # put the usual value back
+```
+
+`mgem settings` is the list of all settings. Names and values are those of `settings.json`: `true` and
+`false`, numbers and text as they are, and lists as JSON in quotes, such as
+`mgem set barParts '[{"name": "clock", "zone": "centre"}]'`. A list takes the place of the one there
+was. Only the form of a value is checked: a category, a saved layout, a region or a port that there is not is
+taken, as from the file. A value that is not right changes nothing, and the answer says what is; so does
+`mgem get NAME --values` where there are words to choose from, which Tab offers too. `--json` after
+`settings` or `get` answers in JSON, for scripts. `windowSizes` and `sizeFramed` are kept by the box of
+`mgem size`: they are shown and can be put back, not set. What is not kept in `settings.json`, such as
+screens and sound, is changed in the Control Panel.
+
 Beside its own few colours, MGEM has a palette for what a colour tells, such as a kind of word in code
 or that something went wrong: red, orange, yellow, green, cyan, sky, blue, crystal, purple, violet, brown
 and grey, each also in a weaker tone, `red-middle`, and a faint one, `red-faint`. All can be read on the

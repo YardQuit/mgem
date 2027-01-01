@@ -7,8 +7,9 @@
 # What can be typed is read from each program's own usage: what "mgem" and "mgem reset --help" print, and the comment
 # at the top of the other scripts. A word in capitals there, such as THEME, gets its names in _mgem_names.
 #
-# A Tab only reads. It has mgem print its usage, its themes and the parts that can be reset, and the launcher's
-# script for .desktop files print the programs. Nothing from the name of a file or from the line is ever run.
+# A Tab changes nothing. It has mgem print its usage, its themes, the parts that can be reset and the words that a
+# setting can be, for which Quickshell starts and keeps what it compiled in the cache. The launcher's script for
+# .desktop files prints the programs. Nothing from the name of a file or from the line is ever run.
 
 # Sets "words" to the words of a line as far as the cursor, without their quotes, "current" to the last one, which
 # may be empty, and "quote" to the quote that is still open. Nothing is expanded.
@@ -186,6 +187,18 @@ _mgem_names() {
         COMPUTER) mapfile -t names < <(_mgem_computers) ;;
         ID) mapfile -t names <<< "$(bash "$qml/Launcher/entries.sh" ids < /dev/null 2> /dev/null)" ;;
         PART) mapfile -t names < <(command sed -n '/^Parts:$/,/^$/s/^  \([a-z][a-z-]*\) .*/\1/p' <<< "$help") ;;
+        # The table of the settings has their names, each at the start of a line.
+        NAME)
+            mapfile -t names < <(command sed -n '/^const settingRules = {$/,/^};$/s/^    \([a-zA-Z]*\):.*/\1/p' \
+                "$qml/Settings/Look.js" 2> /dev/null) ;;
+        VALUE)
+            case ${arguments[1]-} in
+                theme) _mgem_names THEME; return ;;
+                wallpaper) _mgem_names FILE; return ;;
+            esac
+            # The name goes to mgem only when it has the form of one.
+            [[ ${arguments[1]-} =~ ^[a-zA-Z]+$ ]] || return 0
+            mapfile -t names < <("$program" get "${arguments[1]}" --values < /dev/null 2> /dev/null) ;;
         FILE | FOLDER)
             # Readline does these alone when nothing else can stand there.
             if [[ $1 == FILE ]]; then _mgem_files files "${2:-}"; else _mgem_files folders; fi

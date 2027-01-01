@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Checks completion in Bash: that it offers what the usage of each program names and no more, the names of themes,
-# layouts, sizes, programs, parts and files, what a real Tab leaves on the line for hostile names, that a Tab changes,
+# layouts, sizes, programs, parts, settings and files, the words that a setting can be,
+# what a real Tab leaves on the line for hostile names, that a Tab changes,
 # starts and prints nothing, and that it is quick. The programs stand in a scratch folder as the package installs
 # them, with a made-up home. Needs no screen: "dev run tests/completion.sh".
 set -uo pipefail
@@ -21,6 +22,8 @@ check() {
 mkdir -p "$work"/usr/{bin,libexec,share/mgem/qml} "$work"/{spies,home,files}
 cp bin/mgem* terminal/bin/mgem-terminal "$work/usr/bin/"
 cp -r qml/Mgem "$work/usr/share/mgem/qml/"
+cp -r apps "$work/usr/share/mgem/"
+sed -i "s|/usr/share/mgem|$work/usr/share/mgem|g" "$work/usr/bin/mgem"
 sed -i "s|/usr/libexec/mgem-reset|$work/usr/libexec/mgem-reset|g" "$work/usr/bin/mgem"
 {
     sed -n '/^const usage = `/,/^`/{s/^const usage = `//;/^`/d;p}' helpers/cmd/mgem-reset/main.go
@@ -38,7 +41,16 @@ END
 for spy in quickshell hyprctl gio sudo su pkexec notify-send xdg-open systemctl; do
     printf '#!/usr/bin/sh\necho "%s $*" >> "%s/ran"\n' "$spy" "$work" > "$work/spies/$spy"
 done
+# Quickshell does run for the words of a setting, which the program that reads the settings knows.
+cat > "$work/spies/quickshell" << END
+#!/usr/bin/sh
+case "\$*" in
+    */apps/settings.qml) exec "$(command -v quickshell)" "\$@" ;;
+    *) echo "quickshell \$*" >> "$work/ran" ;;
+esac
+END
 chmod 755 "$work"/usr/libexec/* "$work"/spies/*
+export QML_IMPORT_PATH="$work/usr/share/mgem/qml"
 
 export HOME="$work/home" XDG_DATA_DIRS="$work/system" XDG_CURRENT_DESKTOP=MGEM:Hyprland
 export PATH="$work/spies:$work/usr/bin:$PATH"
@@ -95,7 +107,7 @@ usage="$(mgem 2>&1; mgem reset --help)"
 check "the usage is printed" "$(grep -c '^ *\(Usage: \)\?mgem ' <<< "$usage")" \
     "$(($(grep -c '^#   mgem ' "$project/bin/mgem") + 3))"
 declare -A sample=([THEME]=clay [LAYOUT]=Code [SIZE]=800x600 [ID]=editor [FILE]=none [FOLDER]=. [PART]=look
-    [COMPUTER]=nas)
+    [COMPUTER]=nas [NAME]=dark [VALUE]=true)
 commands="" unknown="" missing=""
 while IFS= read -r line; do
     line=${line#"${line%%mgem *}"mgem }
@@ -144,6 +156,19 @@ check "a program for the terminal" "$(offered 'mgem-terminal --hold bas' bash)$(
 check "a command for mgem's" "$(offered 'mgem terminal -- bas' bash)" yes
 
 check "themes" "$(offers 'mgem theme ')" "clay own_1"
+check "the settings are those of the table" "$(offers 'mgem get ' | sorted)" \
+    "$(mgem settings 2> /dev/null | awk '{ sub(/^[* ] /, ""); print $1 }' | sorted)"
+check "a setting to set or put back" "$(offers 'mgem set fontS'); $(offers 'mgem unset promptL')" \
+    "fontSize; promptLines"
+check "the words of a setting" "$(offers 'mgem set firstMenu ' | sorted); $(offers 'mgem set dark ' | sorted)" \
+    "both logo name; false true"
+check "a word with a sign of the shell" "$(offers 'mgem set composeKey com')" "compose:menu compose:ralt"
+check "no words where there are none to choose" \
+    "$(offers 'mgem set fontSize ')$(offers 'mgem set nothing ')$(offers 'mgem set $(id) ')" ""
+check "themes and files where a setting is one" \
+    "$(offers 'mgem set theme '); $(offered 'mgem set wallpaper ' none)" "clay own_1; no"
+check "the options of reading" "$(offers 'mgem settings '); $(offers 'mgem get dark ' | sorted)" \
+    "--json; --json --values"
 check "themes for colours" "$(offers 'mgem colours o')" "own_1"
 check "layouts, and the option" "$(offers 'mgem layout ')" '--none Code Wide\ one'
 check "sizes" "$(offers 'mgem size ' | sorted)" "$(sorted <<< "1920x1080 1280x720 1080x1080 1080x1920 800x600")"
@@ -269,11 +294,15 @@ check "files offered, and none" "$(offers 'mgem wallpaper ')" \
 
 # A Tab reads and no more.
 cp "$work/settings" "$config/settings.json"
-state() { find "$HOME" "$work/system" "$work/files" -printf '%p %s %T@\n' | LC_ALL=C sort; }
+# Quickshell keeps what it has compiled in the cache.
+state() {
+    find "$HOME" "$work/system" "$work/files" -path "$HOME/.cache*" -prune -o -printf '%p %s %T@\n' | LC_ALL=C sort
+}
 before="$(state)"
 for line in 'mgem ' 'mgem theme ' 'mgem layout ' 'mgem size ' 'mgem launch ' 'mgem reset ' 'mgem wallpaper ' \
     'mgem wallpaper $(touch pwned)' 'mgem wallpaper `touch pwned`/' 'mgem layout "$(touch pwned)' \
-    'mgem prompt send ' 'mgem prompt send $(touch pwned)' 'mgem terminal -- $(touch pwned)' 'mgem-terminal $(touch pwned)' 'mgem eject '; do
+    'mgem prompt send ' 'mgem prompt send $(touch pwned)' 'mgem terminal -- $(touch pwned)' 'mgem-terminal $(touch pwned)' \
+    'mgem eject ' 'mgem get ' 'mgem set dark ' 'mgem set $(touch pwned) ' 'mgem set dark $(touch pwned)'; do
     tab "$line"
 done
 check "nothing changes" "$(state)" "$before"
@@ -286,7 +315,8 @@ for n in $(seq 300); do entry "org.example.program$n" "Exec=true %U"; done
 for n in $(seq 30); do echo '{}' > "$themes/theme$n.json"; done
 printf '{"stripLayouts": [%s {"name": "Last"}]}' "$(for n in $(seq 39); do printf '{"name": "Layout %s", "widths": [50, 50]},' "$n"; done)" \
     > "$config/settings.json"
-for line in 'mgem ' 'mgem theme ' 'mgem layout ' 'mgem size ' 'mgem launch ' 'mgem reset ' 'mgem wallpaper '; do
+for line in 'mgem ' 'mgem theme ' 'mgem layout ' 'mgem size ' 'mgem launch ' 'mgem reset ' 'mgem wallpaper ' \
+    'mgem set '; do
     times=()
     for _ in 1 2 3 4 5; do
         start=${EPOCHREALTIME//[.,]/}

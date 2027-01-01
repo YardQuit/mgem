@@ -2,6 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Changes MGEM from a terminal:
+#   mgem settings [--json]
+#                       list the settings of settings.json with their values, one a line, with * at those that are
+#                       not the usual ones
+#   mgem get NAME [--json] [--values]
+#                       print one setting, or with --values the words that it can be, one a line
+#   mgem set NAME VALUE
+#                       change a setting, with the name and value as in settings.json, a list as JSON
+#   mgem unset NAME     put back the usual value
 #   mgem theme          list the themes
 #   mgem theme THEME    use a theme
 #   mgem light          light windows, in other programs too
@@ -89,18 +97,85 @@ known_theme() {
     [ -f "$own/$1.json" ] || [ -f "$shipped/$1.json" ] || fail "there is no theme \"$1\""
 }
 
-# The program that knows them runs without a screen, so that this works outside a session too. Quickshell
-# needs a folder to run in, which there is none of outside a login.
+# C-c ends the command there and then. What it has changed by then stays changed, so nothing is said of that.
+trap 'trap - INT; kill -s INT $$' INT
+
+# Runs one of MGEM's programs that need no screen, so that this works outside a session too, and prints what it
+# logs. Quickshell needs a folder to run in, which there is none of outside a login, and leaves its log there. So each
+# run has one of its own, which goes with it.
+headless() {
+    (
+        # No signal comes between the folder and the trap that takes it away, nor ends that before it is done.
+        trap '' INT TERM HUP
+        made=$(mktemp -d -p "${XDG_RUNTIME_DIR:-}" 2>/dev/null || mktemp -d) || exit 1
+        trap 'trap "" INT TERM HUP; rm -rf -- "$made"' EXIT
+        trap 'exit 130' INT TERM HUP
+        # Root with another's HOME must not leave files of its own in it.
+        [ -O "${HOME:-}" ] || export XDG_CACHE_HOME="$made"
+        XDG_RUNTIME_DIR=$made QT_QPA_PLATFORM=offscreen LC_ALL=C.UTF-8 \
+            QS_DISABLE_FILE_WATCHER=1 QS_DISABLE_CRASH_HANDLER=1 \
+            QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" \
+            timeout --foreground -k 1 10 quickshell --no-color --no-detailed-logs --path "/usr/share/mgem/apps/$1" 2>&1
+    )
+}
+
 colours() {
-    made=""
-    [ -n "${XDG_RUNTIME_DIR:-}" ] || { made=$(mktemp -d) && export XDG_RUNTIME_DIR="$made"; } || exit 1
-    found=$(MGEM_THEME=$1 QT_QPA_PLATFORM=offscreen LC_ALL=C.UTF-8 \
-        QML_IMPORT_PATH="/usr/share/mgem/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" \
-        timeout -k 1 10 quickshell --no-color --no-detailed-logs --path /usr/share/mgem/apps/colours.qml 2>&1 |
-        sed -n 's/^ *INFO qml: colour //p')
-    [ -z "$made" ] || rm -rf -- "$made"
+    found=$(MGEM_THEME=$1 headless colours.qml | sed -n 's/^ *INFO qml: colour //p')
     [ -n "$found" ] || fail "the colours could not be read"
     printf '%s\n' "$found"
+}
+
+# Takes the lock on the folder of the settings, "config", which each command that changes them holds until it ends.
+lock() {
+    # Root with another's HOME would leave them a file that they cannot read.
+    there=$config
+    while [ ! -e "$there" ]; do there=$(dirname -- "$there"); done
+    [ ! -e "$file" ] || [ -O "$file" ] || there=$file
+    [ -O "$there" ] || fail "nothing is changed, as $there belongs to another user"
+    # A redirection that fails would end the shell without a word.
+    mkdir -p -- "$config" && [ -r "$config" ] && [ -x "$config" ] || fail "$config cannot be opened"
+    exec 9< "$config"
+    flock -w 1 9
+    got=$?
+    if [ "$got" = 1 ]; then
+        [ ! -t 2 ] || echo "mgem: waiting for another command that changes the settings" >&2
+        flock -w 30 9
+        got=$?
+    fi
+    case $got in
+        0) ;;
+        1) fail "nothing is changed, as another command does not finish" ;;
+        *) fail "nothing is changed, as $config cannot be locked" ;;
+    esac
+}
+
+# Reads or changes settings.json: "settings", "get", "set" or "unset", then the name, the value and the form of the
+# answer. Commands that change it wait for each other.
+setting() {
+    [ -n "${MGEM_USUAL:-${XDG_CONFIG_HOME:-${HOME:-}}}" ] ||
+        fail "HOME is not set, so it is not known where the settings are"
+    config=${MGEM_USUAL:-${XDG_CONFIG_HOME:-$HOME/.config}/mgem}
+    file=$config/settings.json
+    # A folder that cannot be opened, and a link into one, look like no file to what reads it.
+    why=$(LC_ALL=C stat -L -- "$file" 2>&1) || case $why in
+        *"No such file or directory") ;;
+        *) fail "$file cannot be read, so it is left as it is" ;;
+    esac
+    case $1 in
+        set | unset) lock ;;
+    esac
+    found=$(MGEM_ASK=$1 MGEM_NAME=$2 MGEM_VALUE=$3 MGEM_FORM=$4 headless settings.qml)
+    printf '%s\n' "$found" | sed -n 's/^ *INFO qml: mgem-out //p'
+    printf '%s\n' "$found" | sed -n 's/^ *INFO qml: mgem-err /mgem: /p' >&2
+    case $(printf '%s\n' "$found" | sed -n 's/^ *INFO qml: mgem-done //p') in
+        0) ;;
+        1) exit 1 ;;
+        *)
+            case $1 in
+                set | unset) fail "mgem did not finish; \"mgem get\" tells whether the setting was changed" ;;
+                *) fail "the settings could not be read" ;;
+            esac ;;
+    esac
 }
 
 # Asks mgem-shell for something and prints the answer. Quickshell's own messages come
@@ -164,6 +239,18 @@ reset() {
 case "$1:$#" in
     --version:1) version mgem ;;
     --version:2) version "$2" ;;
+    settings:1) setting settings "" "" "" ;;
+    settings:2) [ "$2" = --json ] || usage; setting settings "" "" json ;;
+    get:2) setting get "$2" "" "" ;;
+    get:3)
+        case "$3" in
+            --json | --values) setting get "$2" "" "${3#--}" ;;
+            *) usage ;;
+        esac ;;
+    set:3)
+        [ "$2" != theme ] || known_theme "$3"
+        setting set "$2" "$3" "" ;;
+    unset:2) setting unset "$2" "" "" ;;
     theme:1) list_themes ;;
     theme:2)
         known_theme "$2"
