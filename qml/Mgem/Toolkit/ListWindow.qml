@@ -30,5 +30,6 @@ SmallWindow {
         id: inside
         anchors.fill: parent
         pixels: win.pixels
+        closing: () => win.finished()
     }
 }

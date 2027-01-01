@@ -2,6 +2,7 @@ module Mgem.Toolkit
 singleton Theme 1.0 Theme.qml
 Button 1.0 Button.qml
 ButtonRow 1.0 ButtonRow.qml
+CloseFoot 1.0 CloseFoot.qml
 ColourPicker 1.0 ColourPicker.qml
 Drawings 1.0 Drawings.js
 Faces 1.0 Faces.js

@@ -1612,6 +1612,14 @@ Item {
             compare([saves.count, cancels.count, fontAsks.count], [1, 1, 1]);
         }
 
+        function test_cancel_says_close_while_there_is_nothing_to_take_back() {
+            const button = findChild(panel, "cancel");
+            compare(button.text, "Close");
+            panel.undoable = true;
+            compare(button.text, "Cancel");
+            panel.undoable = false;
+        }
+
         function test_list() {
             list.showCurrent();
             compare(list.currentIndex, 1);

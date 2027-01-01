@@ -223,6 +223,7 @@ SmallWindow {
         id: panel
         anchors.fill: parent
         visible: win.choosing === ""
+        undoable: win.changed.length > 0
         values: Object.assign({}, win.settings.values, win.waiting)
         colours: win.settings.colours
         themes: list.items

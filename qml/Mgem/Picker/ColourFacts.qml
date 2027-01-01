@@ -21,6 +21,8 @@ Column {
     property string form
     property var formNames: ({})
     property PixelGrid pixels: PixelGrid {}
+    /*! How much of the right end of the last line something else has. */
+    property real spared: 0
 
     /*! The colour is to be copied in this \a form, now and later. */
     signal asked(form: string)
@@ -95,7 +97,7 @@ Column {
     }
 
     Flow {
-        width: parent.width
+        width: parent.width - facts.spared
         spacing: 10
         Button {
             objectName: "compare"

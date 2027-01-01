@@ -291,7 +291,7 @@ SmallWindow {
             id: pick
             objectName: "pick"
             x: 14
-            y: win.pixels.snap(parent.height - height - 14)
+            y: win.pixels.snap(parent.height - height - 16)
             width: divider.x - 28
             text: qsTr("Pick")
             enabled: win.pickItem.enabled
@@ -306,7 +306,7 @@ SmallWindow {
             x: divider.x + 14
             y: 14
             width: win.pixels.snap(parent.width - x - 8)
-            height: win.pixels.snap(details.y - y - 12)
+            height: win.pixels.snap((details.visible ? details.y : corner.y) - y - 12)
             colours: win.palette.colours
             chosen: win.chosen
             focus: true
@@ -333,7 +333,7 @@ SmallWindow {
             id: details
             objectName: "facts"
             x: divider.x + 16
-            y: win.pixels.snap(parent.height - height - 14)
+            y: win.pixels.snap(parent.height - height - 16)
             width: win.pixels.snap(parent.width - x - 16)
             visible: win.chosen !== ""
             colour: win.chosen || "#000000"
@@ -344,6 +344,8 @@ SmallWindow {
             form: win.form
             formNames: win.formNames
             pixels: win.pixels
+            // "Close" stands beside the last buttons.
+            spared: corner.width + 16
             onAsked: form => {
                 if (form !== win.form)
                     win.settings.save({ pickerForm: form });
@@ -351,6 +353,11 @@ SmallWindow {
             }
             onCompareAsked: win.compareItem.triggered()
             onAccentAsked: win.accentItem.triggered()
+        }
+        ButtonRow {
+            id: corner
+            closing: () => win.finished()
+            pixels: win.pixels
         }
     }
 }

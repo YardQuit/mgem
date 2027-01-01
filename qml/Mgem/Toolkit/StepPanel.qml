@@ -24,6 +24,8 @@ LeastHeight {
     property bool wrong: false
     /*! The buttons, as ButtonRow has them. */
     property alias actions: buttons.actions
+    /*! Closes the window, for a button "Close" after them, as ButtonRow has it. */
+    property alias closing: buttons.closing
     property PixelGrid pixels: PixelGrid {}
 
     /*! A button was pressed, or Return, which stands for the primary one. */

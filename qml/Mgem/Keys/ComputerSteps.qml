@@ -30,6 +30,8 @@ Item {
     */
     required property var says
     property PixelGrid pixels: PixelGrid {}
+    /*! Closes the window, for a button "Close" after those of a page, as ButtonRow has it. */
+    property var closing: null
 
     /*! Whether there is anything to show. */
     readonly property bool active: page !== ""
@@ -188,6 +190,7 @@ Item {
         visible: steps.page === "choose"
         enabled: visible
         pixels: steps.pixels
+        closing: steps.closing
         wordLines: 5
         lines: steps.says?.lines ?? []
         items: steps.computers.map(one => ({ name: one.name, value: one.name, detail: Steps.where(one),
@@ -213,6 +216,7 @@ Item {
         visible: steps.active && steps.page !== "choose"
         enabled: visible
         pixels: steps.pixels
+        closing: steps.closing
         readonly property var now: steps.page !== "work" ? null : steps.outcome ?? steps.says.working(steps.stage)
         lines: [...steps.says?.lines ?? [], ...steps.page === "work"
             ? [{ name: qsTr("Computer"), detail: Steps.whole(steps.name, steps.place) }] : []]

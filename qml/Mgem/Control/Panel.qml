@@ -42,6 +42,8 @@ Item {
     readonly property alias stripScreens: windows.places
     /*! Whether Hyprland can do all that the page for the depth of windows offers. */
     property bool depthAble: true
+    /*! Whether a setting was changed that Cancel would put back. Without one that button reads "Close". */
+    property bool undoable: false
     /*! The connected screens, as ScreenRules.connected returns them. */
     property var screens: []
     /*! Why the screens were not changed, or empty. */
@@ -768,7 +770,7 @@ Item {
                 objectName: "cancel"
                 x: save.x - width - 14
                 y: 4
-                text: qsTr("Cancel")
+                text: panel.undoable ? qsTr("Cancel") : qsTr("Close")
                 pixels: panel.pixels
                 onClicked: panel.cancelled()
             }

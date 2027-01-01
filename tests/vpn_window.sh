@@ -31,7 +31,7 @@ at() {
     point $((x + $1)) $((y + $2))
 }
 pick() { at 100 $((61 + 30 * ($1 - 1) - 15)); click; sleep 0.3; }   # a row of the list, from 1
-main() { at 530 606; click; sleep 0.3; }     # the button at the right
+main() { at 449 606; click; sleep 0.3; }     # the button at the right
 yes() { type -k Return; sleep 0.3; }         # in a small window that asks
 
 if [ "$1" = bar ] || [ "$1" = stuck ]; then
@@ -103,13 +103,13 @@ if [ "$1" = use ]; then
     check "and again after a wrong one" "$(told)" "answer text=right"
     picture connected
     check "no password is in the window's log" "$(grep -c 'sesame\|wrong words' "$MADE_UP/log")" 0
-    at 380 606; click; sleep 0.4; picture settings
+    at 299 606; click; sleep 0.4; picture settings
     type -k Down -k Down -k Return; sleep 0.3; picture tailscale; main
     check "Tailscale is put outside" "$(told)" "change uuid=o tailscale=False"
     picture outside
-    type -k Escape; sleep 0.3; at 267 606; click; sleep 1; picture remove
+    type -k Escape; sleep 0.3; at 186 606; click; sleep 1; picture remove
     type -k Escape; check "removing is asked about first" "$(told)" ""
-    at 267 606; click; sleep 1; yes
+    at 186 606; click; sleep 1; yes
     check "and done after that" "$(told)" "remove uuid=o"
     pick 4; pick 3; type -k Escape; sleep 0.5
     check "Escape closes the window" "$(windows)" 0

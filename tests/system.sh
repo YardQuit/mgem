@@ -34,7 +34,8 @@ soon() { # what is checked, what is expected, command
 picture() { grim "/mgem/.project/tools/check/tmp-$1.png" 2> /dev/null; }
 at() { point $((x + $1)) $((y + $2)); click; }   # a place in the window, from its corner
 row() { at 100 $((top + 30 * $1)); sleep 0.3; }  # a row of the list, from 0
-main() { at 450 $((height - 31)); }               # the button at the right
+main() { at 369 $((height - 31)); }               # the button at the right
+upper() { at 450 $((height - 73)); }              # the same where "Close" is on a line of its own below
 titles() { hyprctl -j clients | jq -r '.[].title' | sort | paste -sd,; }
 
 . /mgem/tests/made_up_system.sh
@@ -157,23 +158,23 @@ zone)
     top=184
     main; sleep 0.6; picture zone-list
     # The first is airport, then home, public and trusted.
-    row 2; sleep 0.4; picture zone-chosen; main
+    row 2; sleep 0.4; picture zone-chosen; upper
     soon "this network gets a zone" "nmcli connection modify uuid 2-b connection.zone public" all
     sleep 1.2; picture zone-changed; rm "$state/told"
-    main; sleep 0.4; row 3; sleep 0.4; main; sleep 0.6; picture zone-open
+    main; sleep 0.4; row 3; sleep 0.4; upper; sleep 0.6; picture zone-open
     check "one that lets everything in is asked about first" "$(titles) $(all)" "Firewall,Firewall "
     type -k Escape; sleep 0.4
     check "and is not taken without an answer" "$(titles) $(all)" "Firewall "
-    at 290 501; sleep 0.6
+    at 290 459; sleep 0.6
     check "so is another usual one" "$(titles) $(all)" "Firewall,Firewall "
     type -k Return
     soon "which is taken with an answer" "setDefaultZone trusted" all
     rm "$state/told"; sleep 1; touch "$state/refuse"
-    main; sleep 0.4; row 2; sleep 0.4; main; sleep 1.2; picture zone-refused
+    main; sleep 0.4; row 2; sleep 0.4; upper; sleep 1.2; picture zone-refused
     check "without the password nothing changes" "$(cat "$state/zone") $(all)" "public "
     rm "$state/refuse"
     # NetworkManager can keep a zone for the next time.
-    touch "$state/stays"; main; sleep 0.4; row 1; sleep 0.4; main; sleep 0.4; type -k Return
+    touch "$state/stays"; main; sleep 0.4; row 1; sleep 0.4; upper; sleep 0.4; type -k Return
     soon "a zone can be for later" "nmcli connection modify uuid 2-b connection.zone home" all
     sleep 2.8; picture zone-later
     type -k Escape; sleep 0.4
@@ -284,7 +285,7 @@ users)
     type "long enough" -k Return; picture users-again
     type "long enoogh" -k Return
     type "long enough" -k Return; type "long enough" -k Return -k Return; picture users-kind
-    main; sleep 0.4; type "dial" -k Return; picture users-groups
+    upper; sleep 0.4; type "dial" -k Return; picture users-groups
     check "nothing is done before the last step" "$(all)" ""
     main
     soon "an account is made, by one question for all of it" "/usr/libexec/mgem-service user-add anna standard dialout -- Anna Lind" all
@@ -307,10 +308,10 @@ users)
     # Another one, whose groups are refused at the prompt.
     rm "$state/told"; sleep 1.2; touch "$state/no-groups"; type -k Escape; sleep 0.4; row 3; main; sleep 0.4
     type "Bo" -k Return; type -k Return; type "long enough" -k Return; type "long enough" -k Return
-    main; sleep 0.4; type "dial" -k Return; main; sleep 1; picture users-refused
+    upper; sleep 0.4; type "dial" -k Return; main; sleep 1; picture users-refused
     check "groups that were refused are asked for once" "$(wc -l < "$state/told")" 1
     check "and the window says so" "$(red)" 1
-    rm "$state/told"; sleep 0.4; at 250 $((height - 31)); sleep 0.6; picture users-remove
+    rm "$state/told"; sleep 0.4; at 169 $((height - 31)); sleep 0.6; picture users-remove
     check "an account is removed after a question" "$(titles) $(all)" "Users,Users "
     type -k Return
     soon "and then" "/usr/libexec/mgem-service user-remove bo 1003" all
@@ -337,7 +338,7 @@ groups)
     check "without a change nothing is asked for" "$(titles) $(all)" "Users "
     # A click marks at once, and the thirteenth change is refused.
     type -k Return; sleep 0.4; for _ in {1..13}; do type -k Down -k space; done; picture groups-many
-    at 450 $((height - 31)); sleep 0.6
+    at 369 $((height - 31)); sleep 0.6
     check "no more than twelve are changed at once" "$(all | wc -w)" 16 ;;
 face)
     top=45
@@ -492,7 +493,7 @@ leaving)
     top=45
     touch "$state/slow" "$state/no-groups"; row 2; type -k Return
     type "Cy" -k Return; type -k Return; type "long enough" -k Return; type "long enough" -k Return
-    main; sleep 0.4; type "dial" -k Return; main; sleep 0.4; type -k Escape
+    upper; sleep 0.4; type "dial" -k Return; main; sleep 0.4; type -k Escape
     check "closed meanwhile, it is gone" "$(titles)" ""
     soon "and comes back when something went wrong" Users titles
     type -k Escape; sleep 0.5

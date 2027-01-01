@@ -12,6 +12,12 @@ check() {
     if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: '$2', not '$3'"; failed=1; fi
 }
 picture() { grim "/mgem/.project/tools/check/tmp-search-$1.png" 2> /dev/null; }
+# What is drawn where the button beside "Save" stands, which reads "Close" or "Cancel".
+beside_save() {
+    local x y width height
+    read -r x y width height < <(hyprctl -j clients | jq -r '.[0] | .at + .size | join(" ")')
+    grim -g "$((x + width - 200)),$((y + height - 45)) 95x32" -t ppm - | sha256sum
+}
 windows() { hyprctl -j clients | jq length; }
 setting() { jq -c ".$1" ~/.config/mgem/settings.json 2> /dev/null; }
 
@@ -19,8 +25,10 @@ mgem-control > /dev/null 2>&1 & sleep 2.5
 picture start
 type "hover"; picture found
 type -k Return; sleep 0.3; picture there
-type -k Tab -k space; sleep 0.5
+untouched="$(beside_save)"
+type -k Tab -k space; sleep 0.8
 check "the setting that was found takes the keyboard" "$(setting clickFocus)" false
+check "with something to take back, Close reads Cancel" "$([ "$(beside_save)" != "$untouched" ] && echo other)" other
 type -M ctrl f -m ctrl; type "week"
 type -k Down -k Down -k Return; sleep 0.3; picture week
 type -M ctrl f -m ctrl; type "nothing like it"; picture nothing

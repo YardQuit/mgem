@@ -167,6 +167,7 @@ Item {
         id: computer
         anchors.fill: parent
         window: steps.window
+        closing: () => steps.window.finished()
         ask: steps.ask
         busy: steps.busy
         pixels: steps.pixels
@@ -222,6 +223,7 @@ Item {
         visible: !computer.active && steps.listed
         enabled: visible
         pixels: steps.pixels
+        closing: () => steps.window.finished()
         wordLines: 5
         lines: steps.lines
         items: steps.admitted.keys.map(one => ({ name: Ssh.KeyRules.nameOf(one), value: one.key,
@@ -248,6 +250,7 @@ Item {
         visible: !computer.active && steps.page !== "" && !steps.listed
         enabled: visible
         pixels: steps.pixels
+        closing: () => steps.window.finished()
         lines: steps.lines
         wrong: steps.trouble !== "" || steps.page === "add" && (login.item?.trouble ?? "") !== ""
         words: {

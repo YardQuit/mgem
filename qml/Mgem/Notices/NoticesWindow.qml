@@ -50,6 +50,7 @@ SmallWindow {
     NoticesView {
         id: inside
         anchors.fill: parent
+        anchors.bottomMargin: foot.height
         pixels: win.pixels
         values: win.settings.values
         trouble: helper.known && !helper.there
@@ -60,6 +61,12 @@ SmallWindow {
         onChoiceAsked: (program, show) => {
             win.settings.save(values => ({ notices: Look.withNotices(values, program, show) }));
         }
+    }
+
+    CloseFoot {
+        id: foot
+        closing: () => win.finished()
+        pixels: win.pixels
     }
 
     readonly property AppNames names: AppNames {}

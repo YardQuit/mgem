@@ -30,7 +30,7 @@ at() {
 }
 
 pick() { at 100 "$1"; click; sleep 0.4; }   # a row of the list
-main() { at 450 501; click; sleep 0.3; }     # the button at the right
+main() { at 369 501; click; sleep 0.3; }     # the button at the right
 
 if [ "$1" = wifi ]; then
     mock=org.freedesktop.DBus.Mock nm=/org/freedesktop/NetworkManager
@@ -87,7 +87,7 @@ told_of() { paste -sd, "$state/told" 2> /dev/null | sed "s/dev_AA_00_00_00_00_0/
 begin() { rm -f "$state/told"; pick "$1"; main; }
 begin 165; click; sleep 1; picture bluetooth-confirm
 check "a click that was on its way is no answer" "$(told_of)" ""
-at 385 501; click
+at 304 501; click
 soon "a number that is not the same is refused" "RequestConfirmation None" told_of
 begin 135; sleep 0.4; picture bluetooth-failed
 soon "a code to type is shown" "DisplayPasskey ()" told_of
@@ -100,6 +100,6 @@ soon "what is asked about another device is refused" "RequestConfirmation None,R
 sleep 0.5; begin 195; sleep 1.2; main
 soon "the same number is accepted" "RequestConfirmation (),3 Trusted True" told_of
 sleep 0.6; picture bluetooth-paired
-begin 105; at 340 501; click; sleep 0.3
+begin 105; at 259 501; click; sleep 0.3
 check "it never answers for everyone" "$(grep -c default "$state/told")" 0
 exit "$failed"

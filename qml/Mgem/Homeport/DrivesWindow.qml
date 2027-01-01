@@ -69,6 +69,7 @@ SmallWindow {
     Flickable {
         id: page
         anchors.fill: parent
+        anchors.bottomMargin: foot.height
         contentWidth: width
         contentHeight: column.height + 28
         acceptedButtons: Qt.NoButton
@@ -150,5 +151,11 @@ SmallWindow {
                 }
             }
         }
+    }
+
+    CloseFoot {
+        id: foot
+        closing: () => win.finished()
+        pixels: win.pixels
     }
 }

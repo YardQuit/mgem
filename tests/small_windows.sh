@@ -8,6 +8,7 @@
 #   small_windows.sh dialogs       what the programs ask floats in every mode
 #   small_windows.sh usual         the size on a desktop after opening elsewhere
 #   small_windows.sh beside        a place among others in a strip, keys that close, and stacks
+#   small_windows.sh buttons       the button "Close" in every small window
 set -uo pipefail
 failed=0
 . "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
@@ -128,7 +129,7 @@ dialogs() {
         type "Take in" -k Return; sleep 0.3
         local x y width height
         read -r x y width height < <(of mgem-keys '.at + .size | join(" ")' | tr -d '"')
-        point $((x + width - 60)) $((y + height - 30)); click; sleep 1
+        point $((x + width - 141)) $((y + height - 30)); click; sleep 1
         local other='[.[] | select(.class == "mgem-keys" and .title != "Keys")][0]'
         check "a window to choose a file in floats, $where" "$(hyprctl -j clients | jq -c "$other | [.floating, .size]")" "[true,[560,460]]"
         end
@@ -183,9 +184,25 @@ beside() {
         "0, title close sizer"
 }
 
+# Every program in apps/ that has a small window is here by itself, a new one too.
+buttons() {
+    local program x y width height from at
+    for program in $(small); do
+        start "$program" 2.5
+        # Without this a program that never opens would pass for one that was closed.
+        check "$program opens" "$(of "$program" '. != null')" true
+        read -r x y width height < <(of "$program" '.at + .size | join(" ")' | tr -d '"')
+        # In the Control Panel "Save" has the corner, and in the Layouts window the button is at the top.
+        from=50; [ "$program" != mgem-control ] || from=146
+        at=$((y + height - 31)); [ "$program" != mgem-layout ] || at=$((y + 56))
+        point $((x + width - from)) "$at"; click; sleep 0.8
+        check "$program has a button that closes it" "$(of "$program" .class)" null
+        end
+    done
+}
 case "${1:-}" in
     forms) forms "$2" ;;
-    dialogs | usual | beside) "$1" ;;
+    dialogs | usual | beside | buttons) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 check "Hyprland has nothing to complain of" "$(hyprctl configerrors | tr -d '\n')" ""

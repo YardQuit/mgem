@@ -73,6 +73,8 @@ LeastHeight {
     property alias entry: box.text
     /*! The buttons, each with its \c name, its \c id, and whether it is \c primary or \c off. */
     property var actions: []
+    /*! Closes the window, for a button "Close" after them, as ButtonRow has it. */
+    property alias closing: buttons.closing
     property PixelGrid pixels: PixelGrid {}
 
     // The list keeps a few rows.

@@ -33,6 +33,7 @@ SmallWindow {
     readonly property var values: settings.values
     readonly property string last: moving ? lastRecording : lastPicture
     readonly property string pointer: moving ? "recordPointer" : "screenshotPointer"
+    readonly property string takeName: moving ? qsTr("Record") : qsTr("Take picture")
 
     /*! Shows why something did not go well. */
     function say(text: string) {
@@ -58,7 +59,7 @@ SmallWindow {
     Shortcut {
         sequences: ["Return", "Enter"]
         autoRepeat: false
-        enabled: !lastButton.activeFocus
+        enabled: !lastButton.activeFocus && !buttons.closeFocused
         onActivated: win.wanted()
     }
 
@@ -81,7 +82,7 @@ SmallWindow {
     Flickable {
         id: view
         anchors.fill: parent
-        readonly property real wanted: rows.implicitHeight + bottom.height + 50
+        readonly property real wanted: rows.implicitHeight + bottom.height + 24
         contentHeight: Math.max(height, wanted)
         boundsBehavior: Flickable.StopAtBounds
         clip: true
@@ -150,24 +151,29 @@ SmallWindow {
         // At the bottom, as a window does not become smaller again when there is less to say.
         Item {
             id: bottom
-            x: rows.x
-            y: win.pixels.snap(view.contentHeight - height - 18)
-            width: rows.width
-            height: takeButton.height + 6
+            y: win.pixels.snap(view.contentHeight - height)
+            width: view.width
+            height: buttons.height + 32
             Choice {
                 id: lastButton
-                y: win.pixels.snap(3)
+                x: rows.x
+                y: buttons.y
                 text: win.moving ? qsTr("Last recording") : qsTr("Last picture")
                 enabled: win.last !== ""
                 onClicked: win.lastWanted(win.last)
             }
-            Choice {
-                id: takeButton
-                x: win.pixels.snap(parent.width - width - 3)
-                y: win.pixels.snap(3)
-                text: win.moving ? qsTr("Record") : qsTr("Take picture")
-                primary: true
-                onClicked: win.wanted()
+            // The others keep to what that one leaves.
+            Item {
+                x: win.pixels.snap(lastButton.width)
+                width: parent.width - x
+                height: parent.height
+                ButtonRow {
+                    id: buttons
+                    actions: [{ id: "take", name: win.takeName, primary: true }]
+                    closing: () => win.finished()
+                    pixels: win.pixels
+                    onActed: win.wanted()
+                }
             }
         }
     }
@@ -175,7 +181,7 @@ SmallWindow {
     AppMenu {
         id: fileMenu
         title: qsTr("File")
-        MenuItem { text: takeButton.text; keys: "Return"; onTriggered: win.wanted() }
+        MenuItem { text: win.takeName; keys: "Return"; onTriggered: win.wanted() }
         MenuItem { text: lastButton.text; enabled: win.last !== ""; onTriggered: win.lastWanted(win.last) }
         MenuItem { line: true }
         MenuItem { text: qsTr("Close"); keys: "^W"; onTriggered: win.finished() }

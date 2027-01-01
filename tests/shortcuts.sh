@@ -40,7 +40,7 @@ open() {
 }
 at() { point $((x + $1)) $((y + $2)); click; sleep 0.3; }
 # The button at the right: "Change..." or "Use it here".
-main() { at 544 501; }
+main() { at 463 501; }
 # Finds a shortcut by its words and chooses it.
 choose() { type -M ctrl f -m ctrl; type -M ctrl a -m ctrl; type "$1" -k Return -k Return; sleep 0.3; }
 
@@ -81,7 +81,7 @@ change)
     super f; sleep 1
     check "and the old ones nothing" "$(windows)" mgem-files,mgem-shortcuts
     point $((x + 250)) $((y + 14)); click
-    at 163 501; sleep 0.8
+    at 82 501; sleep 0.8
     check "\"Usual keys\" gives the usual ones back" "$(bound files) $(jq -c .keys $saved)" '64 F {"close":[]}'
     main; type e; sleep 0.3; picture shortcuts-typing
     check "a letter alone is not taken" "$(bound files)" "64 F"
@@ -118,7 +118,7 @@ program)
     super p; sleep 1.5
     check "and started" "$(windows)" mgem-control,mgem-shortcuts
     super q
-    at 143 501; sleep 0.8
+    at 150 459; sleep 0.8
     check "one can be removed" "$(jq -c .own $saved) $(bound own)" "[] " ;;
 letters)
     hyprctl eval 'hl.dispatch(hl.dsp.focus({ workspace = 3 }))' > /dev/null
@@ -139,7 +139,7 @@ letters)
     super right; check "the arrows do what they did" "$(active)" "$left" ;;
 several)
     open
-    choose "file window"; at 417 501; super p; sleep 0.5
+    choose "file window"; at 336 501; super p; sleep 0.5
     check "a shortcut gets a second key" "$(bound files) $(jq -c .keys.files $saved)" '64 F,64 P ["SUPER + F","SUPER + P"]'
     picture shortcuts-several
     super p; sleep 1
@@ -150,7 +150,7 @@ several)
     check "the marked key is deleted" "$(bound files) $(jq -c .keys.files $saved)" '64 P ["SUPER + P"]'
     super f; sleep 1
     check "and does nothing any more" "$(windows)" mgem-shortcuts
-    at 286 501; sleep 0.8
+    at 205 501; sleep 0.8
     check "the last one too" "$(bound files)$(jq -c .keys.files $saved)" '[]' ;;
 login)
     echo '{ "keys": { "files": ["SUPER + P", "SUPER + Y"], "control": [] } }' > $saved; sleep 1
@@ -204,7 +204,7 @@ files)
     check "a key that is unknown leaves the others" "$(bound lock) $(bound leave)" " 65 E"
     echo '{ "keys": ' > $saved; sleep 1
     check "a file with a mistake changes nothing" "$(bound files)" "64 P"
-    open; choose "file window"; at 286 501; sleep 0.6; picture shortcuts-broken
+    open; choose "file window"; at 205 501; sleep 0.6; picture shortcuts-broken
     check "and is not written over" "$(cat $saved)" '{ "keys": '
     type -M ctrl w -m ctrl; sleep 0.5
     echo '{}' > $saved
@@ -302,7 +302,7 @@ PY
     taps "a tap does nothing there" 0 hold_super 60 ;;
 recorded)
     open
-    choose "by its name"; at 417 501; hold_super 60; sleep 0.8; picture shortcuts-tap
+    choose "by its name"; at 336 501; hold_super 60; sleep 0.8; picture shortcuts-tap
     check "a tap of Super is recorded as one more key" "$(jq -c .keys.launch $saved)" '["SUPER + Space","SUPER"]'
     check "and bound, for both sides" "$(bound launch)" "64 Space,64 Super_L,64 Super_R"
     choose "file window"; main; hold_super 900; sleep 0.3; picture shortcuts-tap-long
@@ -318,7 +318,7 @@ recorded)
     type 'echo tap >> /tmp/taps' -k Return; sleep 0.4; hold_super 60; sleep 0.4; main; sleep 0.8
     check "a command of one's own gets it too" "$(jq -c '[.own[].keys, .keys.files]' $saved)" '[["SUPER"],[]]'
     taps "and is run by it" 1 hold_super 60
-    choose "echo tap"; main; hold_super 60; sleep 0.4; picture shortcuts-tap-again
+    choose "echo tap"; at 544 459; hold_super 60; sleep 0.4; picture shortcuts-tap-again
     check "while keys are recorded the old one does nothing" "$(wc -l < /tmp/taps)" 1
     type -M ctrl w -m ctrl; sleep 0.5; echo '{}' > $saved
     echo 'hl.bind("SUPER + Super_L", hl.dsp.exec_cmd("true"), { release = true, description = "Mine" })' \

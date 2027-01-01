@@ -103,7 +103,7 @@ print(max(sum(green(x, y) for x in range(left + 150, left + 226)) for y in range
     gone "after Cancel"
     begin
     press 289 61; press 402 103; press 184 103
-    press 445 262; choosing
+    press 364 262; choosing
     check "the mouse chooses and starts too" "$(layer mgem-capture) $(opened)" "1 0"
     type -k Escape; wait_for 1 opened; sleep 1
     IFS=, read -r x y w h < <(place Screenshot)
@@ -119,6 +119,9 @@ print(max(sum(green(x, y) for x in range(left + 150, left + 226)) for y in range
     cancel; wait_for 0 opened
     begin; type -k Escape; wait_for 0 opened
     gone "after Escape"
+    # "Close" is the last, so the first that Shift+Tab comes to.
+    begin; type -M shift -k Tab -m shift; type -k Return; sleep 2
+    gone "after Return on \"Close\""
     # A screen of 640 x 360, on which the window with a picture has less room than it wants.
     hyprctl eval 'hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 2 })' > /dev/null; sleep 1.5
     fits() { place Screenshot | awk -F, '{ print ($2 >= 28 && $2 + $4 <= 360) ? "fits" : $0 }'; }
@@ -317,7 +320,7 @@ killed)
     begin; take_screen; save; kill -SEGV "$(window_of)"; wait_for 0 folders; sleep 0.7
     gone "when the window fails with one that is saved"
     check "of which there is nothing to say" "$(count) $(notices)" "2 1"
-    begin; press 445 232 0; choosing
+    begin; press 364 232 0; choosing
     kill -KILL "$script"; type -k Return; wait_for 0 capture; wait_for 0 folders
     gone "when it is killed while a part is chosen"
     # All at once, as the kernel does it when memory runs out, but for the picture.
@@ -459,7 +462,7 @@ last)
     grim /tmp/none.png
     IFS=, read -r x y w h < <(place Screenshot)
     # The line around a button is grey when it cannot be pressed.
-    edge_of_last() { colour "$1" $((x + 60)) $((y + 218)); }
+    edge_of_last() { colour "$1" $((x + 60)) $((y + 223)); }
     check "without any the button is dimmed" "$(edge_of_last /tmp/none.png)" 737373
     press 81 232
     check "and does nothing" "$(opened) $(place Screenshot | cut -d, -f4)" "1 266"
@@ -507,7 +510,7 @@ P
     begin; press 289 61
     IFS=, read -r x y w h < <(place Screenshot)
     grim /tmp/film.png
-    check "there is no recording yet" "$(colour /tmp/film.png $((x + 60)) $((y + 248)))" 737373
+    check "there is no recording yet" "$(colour /tmp/film.png $((x + 60)) $((y + 253)))" 737373
     type -k Escape; wait_for 0 opened
     mgem-screenshot record screen 2> /dev/null & sleep 3.5; mgem-screenshot record screen 2> /dev/null
     wait_for 1 count 'recording_*.gif'; sleep 1

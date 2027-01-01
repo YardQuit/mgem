@@ -56,6 +56,11 @@ any other program, by their class:
 mgem.always_float("org.gnome.Calculator")
 ```
 
+The windows of Bluetooth, Firewall, Keys, Network, Shortcuts, SSH, Users, VPN, Drives, Notices and
+Colours, and the one where Screenshot asks, have a button "Close" at the bottom right. It does what
+Ctrl+W does, for where there is no title bar and so no cross. Return presses it only once Tab has
+gone to it. In the Control Panel, Cancel reads "Close" while no setting has been changed.
+
 Workspace 1 starts as a desktop, 2 as a strip, 3 as a grid and the others, up to 9,
 as desktops. The View menu changes the mode, and so do Super+M and, in a terminal,
 `mgem mode grid`. Super+B or `mgem titles` hides the title bars in a strip or a grid; the

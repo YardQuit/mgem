@@ -47,7 +47,7 @@ secrets() { quietly --with-colons --list-secret-keys | grep -c ^sec; }
 at() { point $((x + $1)) $((y + $2)); click; }  # a place in the window, from its corner
 row() { at 100 $((top + 30 * $1)); }            # a row of the keys, from 0
 deed() { at 100 $((92 + 30 * $1)); }            # a row of what can be done with one
-main() { at 590 613; sleep 0.4; }               # the button at the right
+main() { at 509 613; sleep 0.4; }               # the button at the right
 open_window() {
     mgem-keys > "$HOME/window" 2>&1 &
     sleep 2.2
@@ -158,7 +158,7 @@ secret)
     main; sleep 0.8
     # Back in the window behind it, and then Return in the question.
     question="$(hyprctl -j clients | jq -r '.[] | select(.class == "mgem-keys" and .size[0] < 500) | .address')"
-    at 510 613; sleep 0.4; picture secret-behind
+    at 429 613; sleep 0.4; picture secret-behind
     hyprctl eval "hl.dispatch(hl.dsp.focus({ window = 'address:$question' }))" > /dev/null; sleep 0.4; type -k Return
     soon "it is with one, whatever the window shows by then" 2 secrets
     soon "and then it is asked whether the key is one's own" "Keys,Keys" titles ;;
@@ -252,12 +252,12 @@ hasty)
     new_ssh_key zzz Open ""; mv "$HOME/.ssh/zzz" "$HOME/zzz.key"; rm -r "${HOME:?}/.ssh"
     there() { ls -A "$HOME/.ssh" 2> /dev/null | paste -sd,; }
     found() { open_window; row 3; main; sleep 1; type "zzz" -k Return; sleep 1.5; }
-    found; point $((x + 590)) $((y + 613)); click; sleep 0.1; click; sleep 1.5
+    found; point $((x + 509)) $((y + 613)); click; sleep 0.1; click; sleep 1.5
     check "a double click on \"Take in\" takes nothing in" "$(there)" ""
     picture hasty-step
     type -k Escape; sleep 0.8; row 3; main; sleep 1; type "zzz" -k Return; sleep 1.5
     # Sooner than "type" would, which waits first.
-    point $((x + 590)) $((y + 613)); WAYLAND_DISPLAY=wayland-0 wlrctl pointer click left
+    point $((x + 509)) $((y + 613)); WAYLAND_DISPLAY=wayland-0 wlrctl pointer click left
     wtype -s 100 -k Return; sleep 1.5
     check "nor does a Return right after it" "$(there)" ""
     type -k Return

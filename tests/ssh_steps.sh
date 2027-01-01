@@ -29,7 +29,7 @@ look="${LOOK:-light}"
 picture() { sleep 0.3; grim "/mgem/.project/tools/check/tmp-steps-$1-$look.png" 2> /dev/null; }
 windows() { hyprctl -j clients | jq -r '.[].title' | sort | paste -sd,; }
 at() { point $((x + $1)) $((y + $2)); click; sleep 0.25; }
-main() { at 590 613; sleep 0.5; }                # the button at the right
+main() { at 509 613; sleep 0.5; }                # the button at the right
 left() { at "$1" 613; sleep 0.5; }               # another button, by its place
 row() { at 100 $((145 + 30 * $1)); }             # a row of the keys
 deed() { at 100 $((92 + 30 * $1)); }             # a row of a list with one line above it
@@ -78,7 +78,7 @@ put)
     main; soon "it is asked again" Keys,Keys windows
     button 85; soon "with a yes the key is put there" "Anna on workshop" admitted
     soon "and the login tried" 2 asked; soon "with nothing left running" 0 at_work; picture 08-put-done
-    left 440; picture 15-use-for
+    left 359; picture 15-use-for
     main; soon "using it asks about the line" Keys,Keys windows; picture 16-use-for-first-time
     sleep 0.6; type -k Return; soon "and writes it" "Include config_mgem" head -n 1 "$S/config"
     sleep 1; picture 16-used
@@ -103,21 +103,21 @@ wrong)
     words wait; main; soon "one can try again" 1 asked; picture 07-put-working
     main; soon "and stop" 0 at_work; picture 07-stopped
     check "with nothing done" "$(admitted) $(windows)" " Keys"
-    deed 1; main; settled; picture 10-put-not-reached; left 490
+    deed 1; main; settled; picture 10-put-not-reached; left 409
     words x; deed 2; main; settled; picture 11-put-no-passwords
     check "where no passwords are taken none is asked for" "$(asked)" 0
     main; soon "the public part can be saved then" 2 eval 'windows | tr , "\n" | wc -l'; picture 11-saving
     type -k Escape; sleep 0.5; main; deed 3; main; settled; picture 13-put-fingerprint-changed
     check "another fingerprint stops it" "$(asked) $(windows)" "0 Keys"
     type -k Return; sleep 0.5; picture 13-back; deed 3; main; settled
-    left 380; soon "forgetting it is asked about" Keys,Keys windows; picture 13-forget
+    left 299; soon "forgetting it is asked about" Keys,Keys windows; picture 13-forget
     before="$(md5sum < "$S/known_hosts")"; sleep 0.6; type -k Return; sleep 0.4
     check "Return keeps it" "$(windows) $(md5sum < "$S/known_hosts")" "Keys $before"
-    left 380; button 60; sleep 1
+    left 299; button 60; sleep 1
     check "with a yes it is forgotten, and the new one asked about" "$(windows) $(grep -c ':2203' "$S/known_hosts")" "Keys,Keys 0"
     picture 13-new; type -k Escape; sleep 0.6
     words "open sesame" "one word"; deed 4; main; soon "a key that does not log in" "Anna on workshop" admitted; settled; picture 14-put-no-login
-    left 490
+    left 409
     deed 5; main; sleep 1; check "a silent computer leaves the window alive" "$(at_work)" 2
     picture 07-silent; start=$SECONDS; hyprctl dispatch 'hl.dsp.window.close()' > /dev/null 2>&1; 
     soon "closing the window ends all" 0 at_work; soon "and the window" "" windows; check "at once" "$((SECONDS - start < 6))" 1 ;;
@@ -136,11 +136,11 @@ admit)
     row 1; picture 19-deed; main; sleep 0.5; picture 19-may-log-in-none; deed 0; picture 19-may-log-in
     main; picture 20-may-add-empty; type "$(cat "$HOME/maria.pub")"; sleep 0.6; picture 20-may-add
     type -k Return; soon "a key is added" "erik@studio,maria@bakery" admitted; sleep 0.8; picture 19-added
-    left 490; soon "taking one away asks" Keys,Keys windows; picture 21-may-take
+    left 409; soon "taking one away asks" Keys,Keys windows; picture 21-may-take
     button 60; soon "and does so" "erik@studio" admitted; sleep 0.8
-    deed 0; left 490; soon "the last one is asked about" Keys,Keys windows; picture 21-may-last-key
+    deed 0; left 409; soon "the last one is asked about" Keys,Keys windows; picture 21-may-last-key
     sleep 0.6; type -k Return; sleep 0.4; check "where Return is no yes" "$(windows) $(admitted)" "Keys erik@studio"
-    left 490; button 60; soon "but a click is" "" admitted
+    left 409; button 60; soon "but a click is" "" admitted
     # The secret file pasted by mistake. Notes each program that is started with it meanwhile.
     cat > "$HOME/watch.py" <<'PY'
 import glob, sys
@@ -166,15 +166,15 @@ PY
     check "a public one goes to the script as its input" "$(grep -v wtype "$HOME/found" | grep -c .)" 0
     check "though programs are looked at" "$(grep -q wtype "$HOME/found" && echo yes)" yes
     kill "$watching"
-    left 430; soon "a file can be chosen" 2 eval 'windows | tr , "\n" | wc -l'
+    left 349; soon "a file can be chosen" 2 eval 'windows | tr , "\n" | wc -l'
     # One beside it that only runs a command is no other way in.
     type -k Escape; sleep 0.4; type -k Escape; sleep 0.4; type -k Escape; sleep 0.4
     { cat "$HOME/erik.pub"; echo "command=\"date\" $(cat "$HOME/maria.pub")"; } > "$S/authorized_keys"
-    row 1; main; sleep 0.8; deed 0; left 490; soon "the last one without limits is asked about" Keys,Keys windows; picture 21-may-last-free
+    row 1; main; sleep 0.8; deed 0; left 409; soon "the last one without limits is asked about" Keys,Keys windows; picture 21-may-last-free
     sleep 0.6; type -k Return; sleep 0.4; check "and Return leaves it" "$(windows) $(grep -c erik "$S/authorized_keys")" "Keys 1" ;;
 rights)
     chmod 644 "$S/k"; open_window; row 0; picture 22-rights-key
-    left 430; soon "a key is closed to others" 600 stat -c %a "$S/k"; sleep 1; picture 22-closed
+    left 349; soon "a key is closed to others" 600 stat -c %a "$S/k"; sleep 1; picture 22-closed
     type -k Escape; sleep 0.5; chmod 777 "$S"; open_window; picture 23-rights-folder
     main; soon "and the folder" 755 stat -c %a "$S"; sleep 1; picture 23-closed
     # A new name that was begun, and what it waits for.
