@@ -17,6 +17,8 @@ SmallWindow {
     required property string file
     /*! Where it is saved, or empty while it is not. */
     property string place
+    /*! Whether it is the newest one of before, so that one can go back to the window that asks. */
+    property bool latest: false
     /*! What there is to say of it, such as what ended a recording. */
     property string words: place !== "" ? qsTr("Saved in Screenshots") : ""
     /*! The path of the folder that it is saved in. */
@@ -28,6 +30,8 @@ SmallWindow {
     signal editWanted
     /*! It is not wanted, but another one like it. */
     signal againWanted
+    /*! The window that asks is wanted again. */
+    signal backWanted
     /*! The window is done with, and with it what is not saved. */
     signal finished
 
@@ -107,6 +111,7 @@ SmallWindow {
     // The editor has the keys while the window is not there.
     component Key: Shortcut { enabled: win.visible }
     Key { sequences: [StandardKey.Cancel, StandardKey.Close]; onActivated: win.close() }
+    Key { sequences: [StandardKey.Back]; onActivated: if (win.latest && win.idle) win.backWanted() }
     Key { sequences: [StandardKey.Save]; onActivated: win.save() }
     Key { sequences: [StandardKey.Copy]; onActivated: win.copy() }
     Shortcut {
@@ -247,6 +252,12 @@ SmallWindow {
                 Choices {
                     id: left
                     Choice {
+                        visible: win.latest
+                        text: qsTr("Back")
+                        enabled: win.idle
+                        onClicked: win.backWanted()
+                    }
+                    Choice {
                         visible: win.place === ""
                         text: qsTr("Cancel")
                         enabled: win.idle
@@ -274,6 +285,8 @@ SmallWindow {
                         onClicked: win.copy()
                     }
                     Choice {
+                        // The newest is saved from the start.
+                        visible: !win.latest
                         text: qsTr("Save")
                         primary: win.place === ""
                         enabled: win.savable
@@ -314,6 +327,7 @@ SmallWindow {
             enabled: win.idle
             onTriggered: win.againWanted()
         }
+        MenuItem { text: qsTr("Back"); present: win.latest; enabled: win.idle; onTriggered: win.backWanted() }
         MenuItem { line: true }
         MenuItem { text: qsTr("Close"); keys: "^W"; onTriggered: win.close() }
     }

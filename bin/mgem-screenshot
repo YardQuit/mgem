@@ -3,7 +3,8 @@
 #
 # Takes a picture of the screen, or a recording as a moving GIF, saves it in Screenshots in the folder for pictures and
 # copies it. From its window it does neither until it is told to:
-#   mgem-screenshot                            a window that asks for all of this, and what is to become of it
+#   mgem-screenshot                            a window that asks for all of this, and what is to become of it. One that
+#                                              is there already comes to the front
 #   mgem-screenshot part [--delay SECONDS]     a part that is drawn, or a window that is clicked
 #   mgem-screenshot window [--delay SECONDS]   the window in use
 #   mgem-screenshot screen [--delay SECONDS]   the whole screen in use
@@ -65,11 +66,41 @@ clear_left() {
     left="$XDG_RUNTIME_DIR/mgem-capture"
     [ ! -d "$left" ] || flock -n "$XDG_RUNTIME_DIR/mgem-capture.lock" rm -rf "$left"
 }
+# Two windows that ask would lie on each other, and only one goes away before something is taken. So the first has a lock,
+# and its file says where it is: the number of its process, "away" while something is taken, or nothing in between.
+single=
+window_lock="$XDG_RUNTIME_DIR/mgem-screenshot-window.lock"
+tell() { [ -z "$single" ] || echo "$1" > "$window_lock"; }
+# Brings the window that is there to the front. Away, it comes back when what it lets one choose is ended. Returns 1 when
+# it does not answer.
+bring() {
+    for _ in $(seq 15); do
+        window=
+        read -r window < "$window_lock"
+        case "$window" in
+        "") ;;
+        away)
+            if ! flock -n "$XDG_RUNTIME_DIR/mgem-capture.lock" true; then
+                { true > "$XDG_RUNTIME_DIR/mgem-capture/again"; } 2> /dev/null
+                return 0
+            elif ! flock -n "$XDG_RUNTIME_DIR/mgem-recording.lock" true; then
+                say "Something is being recorded" "The button in the menu bar ends it, and the Screenshot window comes back."
+                return 0
+            fi ;;
+        *)
+            answer=$(timeout 3 quickshell ipc --pid "$window" call window front 2> /dev/null) &&
+                [ "$(echo "$answer" | tail -n 1)" = ok ] && return 0 ;;
+        esac
+        sleep 0.2
+    done
+    return 1
+}
 # Shows the window, and returns when it has gone, with 1 when it has failed. That it is told to end is no failure, nor
 # that the desktop has gone, after which it ends with 255.
 show() {
     # The shell acts on a signal only after a command, but at once in "wait".
     quickshell --no-detailed-logs --path /usr/share/mgem/apps/screenshot.qml >&2 & shown=$!
+    tell "$shown"
     wait "$shown"
     code=$? shown=
     case $code in
@@ -151,6 +182,16 @@ colour)
         [ -n "$MGEM_PICTURE" ] || exit 1
     fi
     export MGEM_PICTURE MGEM_TYPE MGEM_PLAY
+    if [ -z "$wanted" ]; then
+        exec 6>> "$window_lock"
+        if flock -n 6; then
+            single=1
+            tell ""
+        else
+            exec 6>&-
+            bring && exit 0
+        fi
+    fi
     clear_left
     # It has another name until it is locked, so that no other start takes it away.
     new=$(mktemp -d "$XDG_RUNTIME_DIR/.mgem-screenshot.XXXXXX") || exit 1
@@ -161,7 +202,7 @@ colour)
     work "$folder"
     need_room
     # When this script is killed nobody else is there to do it. The lock is free when the window has gone too.
-    flock "$folder/lock" rm -rf "$folder" 8>&- < /dev/null > /dev/null 2>&1 &
+    flock "$folder/lock" rm -rf "$folder" 6>&- 8>&- < /dev/null > /dev/null 2>&1 &
     MGEM_TAKEN= MGEM_SAID= MGEM_WANTED=
     export MGEM_TAKEN MGEM_SAID MGEM_WANTED
     # What the window reads and writes is in one folder, and what was taken in another. All of it goes before the next.
@@ -186,9 +227,11 @@ colour)
         mkdir "$folder/taken"
         # What is said of it has its room before the picture takes that.
         head -c 4096 /dev/zero | tr '\0' '\n' > "$folder/came"
-        MGEM_HOLD="$folder/taken" "$0" $moving "$what" --delay "$delay" 1<> "$folder/came" & shown=$!
+        tell away
+        MGEM_HOLD="$folder/taken" "$0" $moving "$what" --delay "$delay" 1<> "$folder/came" 6>&- & shown=$!
         wait "$shown"
         code=$? shown=
+        tell ""
         { read -r MGEM_TAKEN; read -r MGEM_SAID; } < "$folder/came"
         if [ "$code" != 0 ] && [ -z "$MGEM_SAID" ]; then MGEM_SAID=$failed; fi
         [ -f "$MGEM_TAKEN" ] || MGEM_TAKEN=

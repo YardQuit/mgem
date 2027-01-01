@@ -4,6 +4,7 @@
 # Checks the window of Screenshot in a real MGEM session, as screen_tools.sh says: it asks what to take, is away while
 # that is taken, and comes back to ask what is to become of it. The parts do not depend on each other:
 #   screenshot_window.sh choose    the choices by keyboard and mouse, starting, and Escape while a part is chosen
+#   screenshot_window.sh single    started again there is still one window, which comes to the front or back
 #   screenshot_window.sh decide    saving, copying, taking again, cancelling, and the question on closing
 #   screenshot_window.sh unseen    the window is in no picture: with a delay, animations and two screens
 #   screenshot_window.sh memory    where a picture is before it is saved, and what is left of it afterwards
@@ -180,6 +181,41 @@ decide)
     check "a saved one is not asked about after an update of the program" "$(opened) $(count)" "0 3"
     gone "then"
     check "without complaints" "$(complaints /tmp/window.log)" "" ;;
+single)
+    begin
+    window two "#ff00ff" 700 300 300 200
+    mgem-screenshot; sleep 0.5
+    check "started again, the window that is there comes to the front" "$(opened) $(front) $(folders)" "1 Screenshot 1"
+    mgem-screenshot & mgem-screenshot & mgem-screenshot & sleep 1.5
+    check "also three times at once" "$(opened) $(folders)" "1 1"
+    type -k Return; choosing
+    check "no window lies under the choice" "$(opened) $(layer mgem-capture)" "0 1"
+    sleep 2; mgem-screenshot; wait_for 1 opened; sleep 1
+    check "started while one chooses, it is back" "$(opened) $(capture) $(folders)" "1 0 1"
+    take_screen; mgem-screenshot; sleep 0.5
+    check "one that has a picture keeps it" "$(opened) $(holding) $(front)" "1 1 Screenshot"
+    edit; sleep 1.5; window three "#00ffff" 100 100 200 200; mgem-screenshot; sleep 0.5
+    check "and the one that changes it comes to the front" "$(opened) $(holding) $(front | cut -d_ -f1)" "1 1 screenshot"
+    type -k Escape; sleep 1.5; cancel; wait_for 0 opened; wait_for 0 folders
+    gone
+    mgem-screenshot & mgem-screenshot & sleep 2
+    check "two at once from nothing are one" "$(opened) $(folders)" "1 1"
+    take_screen; copy; type -k Escape; wait_for 0 opened; wait_for 0 folders
+    check "what was copied does not keep the next one waiting" "$(offers image/png) $(
+        flock -n "$XDG_RUNTIME_DIR/mgem-screenshot-window.lock" echo free)" "1 free"
+    begin
+    kill -KILL "$(processes apps/screenshot.qml)"; wait_for 0 opened; sleep 1
+    begin
+    check "after a fault there is one again" "$(opened)" 1
+    type -k Escape; wait_for 0 opened; sleep 0.5
+    begin; press 289 61; press 402 103; type -k Return; wait_for 0 opened; sleep 3
+    mgem-screenshot; sleep 1
+    check "while something is recorded none opens, and it is said" "$(opened) $(told | head -1 | cut -d' ' -f1-4)" \
+        "0 Something is being recorded"
+    mgem-screenshot record screen; wait_for 1 opened; sleep 1
+    check "and the recording goes on until it is ended" "$(opened) $(basename "$(held)" | cut -c1-10)" "1 recording_"
+    cancel; wait_for 0 opened
+    gone ;;
 unseen)
     one
     point 1270 710; sleep 0.5; grim /tmp/all.png
@@ -455,9 +491,14 @@ P
     check "it shows the newest that was taken here, and no link to elsewhere" \
         "$h $(colour /tmp/last.png $((x + 252)) $((y + 140)))" "390 0066ff"
     check "which is saved" "$(holding)" 0
-    press 311 355 1
+    press 50 355 1
+    check "Back leads to the window that asks" "$(opened) $(place Screenshot | cut -d, -f4)" "1 266"
+    press 81 232 1.5; type -M alt -k Left -m alt; sleep 1
+    check "so does Alt+Left" "$(opened) $(place Screenshot | cut -d, -f4)" "1 266"
+    press 81 232 1.5
+    press 376 355 1
     check "it can be copied" "$(wl-paste --type image/png | cmp - "$folder/screenshot_2026-02-02_10-00-00.png" && echo same)" same
-    press 243 355 1.5
+    press 309 355 1.5
     check "and changed" "$(hyprctl -j activewindow | jq -r .title)" screenshot_2026-02-02_10-00-00.png
     type c; type -k Right -k Return; sleep 0.4; type -M ctrl s -m ctrl; sleep 2; type -k Escape; sleep 1.5
     check "in its own place" "$(size_of "$folder/screenshot_2026-02-02_10-00-00.png") $(count 'screenshot_202[67]*')" "150 x 100 1"

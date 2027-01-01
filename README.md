@@ -783,7 +783,11 @@ comes back with what was taken. Then you decide:
 
 A window that is closed before you have saved or copied asks first. When nothing came of it, or it could
 not be saved or copied, the window says why, and keeps the picture until you decide. "Last picture" and
-"Last recording" show the newest that was saved.
+"Last recording" show the newest that was saved, and Back, or Alt+Left, leads from there to the choices.
+
+There is one Screenshot window at a time. Started again, it comes to the front, or back when you are just
+choosing a part. While it makes a recording a notice says so instead. Print and the other keys leave it
+where it is, so it can be in their pictures.
 
 Until you save it, a picture from the window is only in memory, in a folder that nobody but you can
 read. It is gone when the window closes, when you log out, and when the program is told to end. If the

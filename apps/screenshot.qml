@@ -37,6 +37,10 @@ ShellRoot {
     // What is shown of it: the path of the file, and that where it is saved.
     property string taken: Quickshell.env("MGEM_TAKEN") ?? ""
     property string place: ""
+    // Whether it is the newest of before, from which one can go back.
+    property bool latest: false
+    // Why nothing came of it is not said again after that.
+    property string trouble: said
 
     Settings { id: config }
     WindowMode { id: windowMode; values: config.values }
@@ -45,10 +49,27 @@ ShellRoot {
         answer.setText(`${what} ${config.values.screenshotDelay}${moving ? " record" : ""}\n`);
     }
 
+    // From the newest to the window that asks.
+    function back() {
+        latest = false;
+        taken = place = "";
+    }
+
     // The picture is shown again, once the editor has gone.
     function edited(saved: string, changed: bool) {
         editor.path = "";
         result.item.edited(saved, changed);
+    }
+
+    // For bin/mgem-screenshot, when it is started again.
+    IpcHandler {
+        target: "window"
+
+        function front(): string {
+            const window = editor.item ?? result.item ?? start.item;
+            window?.contentItem.Window.window?.requestActivate();
+            return window ? "ok" : "";
+        }
     }
 
     FileView {
@@ -114,9 +135,11 @@ ShellRoot {
             words: root.place !== "" ? qsTr("Saved in Screenshots") : root.said
             folder: CaptureFolder.path
             work: root.work
+            latest: root.latest
             onPlaceChanged: if (place !== "") mark.setText("\n")
             onEditWanted: editor.path = place || file
             onAgainWanted: root.take()
+            onBackWanted: Qt.callLater(root.back)
             onFinished: Qt.quit()
         }
     }
@@ -131,11 +154,13 @@ ShellRoot {
             settings: config
             what: root.what
             moving: root.moving
-            trouble: root.said === "" ? "" : (root.moving ? qsTr("No recording: %1") : qsTr("No picture: %1")).arg(root.said)
+            trouble: root.trouble === "" ? "" : (root.moving ? qsTr("No recording: %1") : qsTr("No picture: %1")).arg(root.trouble)
             onWhatChanged: root.what = what
             onMovingChanged: root.moving = moving
             onWanted: root.take()
             onLastWanted: path => {
+                root.trouble = "";
+                root.latest = true;
                 root.place = path;
                 root.taken = path;
             }
