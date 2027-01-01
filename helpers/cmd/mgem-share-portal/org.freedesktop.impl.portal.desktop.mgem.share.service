@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.freedesktop.impl.portal.desktop.mgem.share
+Exec=/usr/libexec/mgem-share-portal
+SystemdService=mgem-share-portal.service

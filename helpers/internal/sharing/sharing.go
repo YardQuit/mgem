@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Package sharing speaks to MGEM's part of the desktop portal for sharing the screen, which mgem-share-portal is.
+package sharing
+
+import (
+	"fmt"
+	"time"
+
+	"mgem/helpers/internal/dbus"
+	"mgem/helpers/internal/portal"
+)
+
+// Name is what the bus knows that part by, and Interface has what it does for MGEM's own programs.
+const (
+	Name      = "org.freedesktop.impl.portal.desktop.mgem.share"
+	Interface = "org.mgem.Sharing"
+)
+
+// The methods of Interface. Each answers when what it ends has ended.
+const (
+	// EndAll ends all that is shared and every question for it, as the screen is being locked.
+	EndAll = "EndAll"
+	// EndOf ends what the program with an ID shares. All without one have an empty ID.
+	EndOf = "EndOf"
+	// TakeChoice returns what the person has just chosen, in the form that Choice of mgem-share-portal writes, for
+	// what Hyprland's portal starts to ask. It is given once.
+	TakeChoice = "TakeChoice"
+)
+
+// Ask calls a method of Interface and waits no longer than patience for the answer. It is nil where the part does not
+// run, which then shares nothing.
+func Ask(patience time.Duration, member string, arguments ...any) (*dbus.Message, error) {
+	bus, err := dbus.Session()
+	if err != nil {
+		return nil, err
+	}
+	defer bus.Close()
+	bus.Patience = patience
+	// Not by Owner, which would start it.
+	reply, err := bus.Request(&dbus.Message{Destination: dbus.Bus, Path: "/org/freedesktop/DBus", Interface: dbus.Bus,
+		Member: "GetNameOwner", Body: []any{Name}})
+	if reply != nil && reply.Type == dbus.Error {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	owner, _ := reply.Body[0].(string)
+	reply, err = bus.Request(&dbus.Message{Destination: owner, Path: portal.Path, Interface: Interface, Member: member,
+		Body: arguments})
+	if err != nil {
+		return nil, fmt.Errorf("the sharing of the screen: %w", err)
+	}
+	return reply, nil
+}
