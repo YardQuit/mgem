@@ -163,6 +163,9 @@ seen() {
 
 open() {
     until_ready
+    # Only one of the two windows is in use, and the other would be seen darker than it is.
+    mkdir -p ~/.config/mgem
+    echo '{"depth": [{"name": "dark", "others": 0}, {"name": "light", "others": 0}]}' > ~/.config/mgem/settings.json; sleep 1
     mgem mode grid
     for version in 3 4; do
         hyprctl eval "hl.exec_cmd('python3 /mgem/tests/made_up_gtk.py $version > /tmp/gtk$version 2>&1')" > /dev/null; sleep 1.5
