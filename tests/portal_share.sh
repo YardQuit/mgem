@@ -12,7 +12,7 @@
 #   portal_share.sh locked     the lock, a question for a password, and another person at the computer
 #   portal_share.sh stuck      the lock while the part or Hyprland's portal hangs
 #   portal_share.sh bar        what the menu bar shows and ends
-#   portal_share.sh goes       a window that is closed while it is shared
+#   portal_share.sh goes       a window that is closed while it is shared, or before
 #   portal_share.sh screens    two screens, and one that goes while it is shared
 #   portal_share.sh files      a file that is chosen for a program while the screen is shared, and the lock
 #   portal_share.sh strip      the same in Strip, with windows beyond the edge of the screen
@@ -37,20 +37,21 @@ running() {
         [ "$(readlink "$process/exe")" != "$1" ] || echo "${process#/proc/}"
     done
 }
-# Starts Hyprland's portal as its unit does with what MGEM's package adds to that.
-hyprlands_portal() {
+bus() { gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus."$@"; }
+# Without systemd the bus starts Hyprland's portal itself, here with what MGEM's package adds to its unit.
+mkdir -p ~/.local/share/dbus-1/services
+cat > ~/.local/share/dbus-1/services/org.freedesktop.impl.portal.desktop.mgem.service <<S
+[D-BUS Service]
+Name=org.freedesktop.impl.portal.desktop.mgem
+Exec=/usr/bin/sh -c "XDG_CONFIG_HOME=/usr/share/mgem/portal exec $hyprlands >> /tmp/hyprlands.log 2>&1"
+S
+bus ReloadConfig > /dev/null
+ends_hyprlands() {
     kill $(running $hyprlands) 2> /dev/null; wait_for "" running $hyprlands
-    kill -KILL $(running $hyprlands) 2> /dev/null
-    XDG_CONFIG_HOME=/usr/share/mgem/portal setsid $hyprlands >> /tmp/hyprlands.log 2>&1 &
-    # Without the name the bus, which has no systemd here, would start one that has the person's own settings.
-    wait_for "$!" named
+    kill -KILL $(running $hyprlands) 2> /dev/null; wait_for "" running $hyprlands
 }
-# The number of the process that has the name of Hyprland's portal on the bus.
-named() {
-    gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
-        --method org.freedesktop.DBus.GetConnectionUnixProcessID org.freedesktop.impl.portal.desktop.mgem \
-        2> /dev/null | tr -dc "0-9 " | cut -d " " -f 2
-}
+# Starts it anew. MGEM's part does so too with one that it finds when it begins.
+hyprlands_portal() { ends_hyprlands; bus StartServiceByName org.freedesktop.impl.portal.desktop.mgem 0 > /dev/null; }
 share() { # share NAME [OPTION=VALUE...]: what it says goes to /tmp/NAME.log
     timeout 120 python3 -I "$sharer" "$@" 2>&1 | grep --line-buffered -v Deprecat > "/tmp/$1.log" &
 }
@@ -140,9 +141,10 @@ anew() {
         sleep 5
     fi
 }
-# Where "Stop sharing" is in the bar, or none: where the bar differs from what it was before, left of the clock.
+# Where "Stop sharing" is in the bar, or none: where the bar differs from what it was before, left of the bell. That one
+# can come late at a start.
 sign() {
-    grim -g "0,0 1100x28" /tmp/bar.png
+    grim -g "0,0 960x28" /tmp/bar.png
     python3 -I - <<'P'
 import cairo
 one, other = (cairo.ImageSurface.create_from_png(f"/tmp/{name}.png") for name in ("bar0", "bar"))
@@ -162,6 +164,15 @@ place_window() { # place_window TITLE X Y WIDTH HEIGHT
     hyprctl eval "local w = 'title:^$1\$'; hl.dispatch(hl.dsp.window.resize({ window = w, x = $4, y = $5 }))
         hl.dispatch(hl.dsp.window.move({ window = w, x = $2, y = $3 }))" > /dev/null; sleep 0.5
 }
+# Connects to the menu bar as MGEM's part does, says that nothing is shared, and stays.
+stranger() {
+    timeout 60 python3 -I -c 'import os, socket, time
+bar = socket.socket(socket.AF_UNIX)
+bar.connect(os.environ["XDG_RUNTIME_DIR"] + "/mgem-sharing-" + os.environ["WAYLAND_DISPLAY"])
+bar.sendall(b"[]\n")
+time.sleep(60)' &
+    sleep 1
+}
 press() { lead $(button "$@"); sleep 0.1; click; sleep 0.3; }
 picture() { grim "$shots-$1.png" 2> /dev/null; }
 
@@ -171,11 +182,11 @@ sleep 0.7
 window one "#204060" 200 150 500 300 -o hide_window_decorations=yes
 window two "#604020" 720 150 300 300 -o hide_window_decorations=yes
 hyprlands_portal
-grim -g "0,0 1100x28" /tmp/bar0.png
+grim -g "0,0 960x28" /tmp/bar0.png
 point 1270 710; sleep 0.5
 case "${1:-}" in
 looks)
-    [ -z "${2:-}" ] || { echo '{"dark": true}' > "$settings"; shots+=-dark; sleep 1; grim -g "0,0 1100x28" /tmp/bar0.png; }
+    [ -z "${2:-}" ] || { echo '{"dark": true}' > "$settings"; shots+=-dark; sleep 1; grim -g "0,0 960x28" /tmp/bar0.png; }
     share a app=$first persist=2; comes; picture waits; ready; picture screen
     press tile 0 1; picture screen-marked; press again; picture screen-ticked
     press window; picture windows; press tile 1; picture windows-marked
@@ -310,7 +321,11 @@ next)
     check "nor does one without an ID" "$(asked)" 1
     type -k Escape; says f "Start 1" > /dev/null; anew
     share g app=$first types=2 persist=2 token=/tmp/tokeng; ready; press tile 0; press share; says g "pictures of" > /dev/null
-    check "a window is never kept" "$(ls /tmp/tokeng 2> /dev/null)" "" ;;
+    check "a window is never kept" "$(ls /tmp/tokeng 2> /dev/null)" ""
+    share h app=$first persist=1 token=/tmp/tokenh; ready
+    check "nothing is offered for as long as the program runs" "$(question_file | jq .again)" false
+    press tile 0 1; press share; says h "pictures of" > /dev/null
+    check "nor kept" "$(ls /tmp/tokenh 2> /dev/null)" "" ;;
 locked)
     share a app=$first persist=2 token=/tmp/token; ready; press tile 0 1; press again; press share; says a "pictures of" > /dev/null
     share b; ready; press window; press tile "$(tile one)"; press share; says b "pictures of" > /dev/null
@@ -329,6 +344,7 @@ locked)
     sleep 1; type "open sesame" -k Return; wait_for false eval 'hyprctl -j locked | jq .locked'; sleep 1.5
     check "a notice says so once it is open" "$(hyprctl -j locked | jq .locked) $(($(notices) - had)) $(told | paste -sd ' ' | grep -c 'no longer shared.*Window: one')" "false 1 1"
     sleep 3
+    check "nothing is kept for who was stopped" "$(leaves)" ""
     share g app=$first persist=2 token=/tmp/token; ready; press tile 0 1; press again; press share
     check "and it can be shared again" "$(says g 'pictures of')" yes
     question
@@ -385,14 +401,31 @@ bar)
     share d app=$second; ready; press tile 0 1; press share; says d "pictures of" > /dev/null; sleep 0.5
     # "Start a program", "Stay awake" and "Stop sharing" begin with the same letter.
     point 30 14; click; type s; type s; type s; picture desk; type -k Return
-    check "the Desk menu ends it too" "$(says d closed)" yes ;;
+    check "the Desk menu ends it too" "$(says d closed)" yes
+    share e app=$first persist=2 token=/tmp/token; ready; press tile 0 1; press again; press share; says e "pictures of" > /dev/null
+    sleep 0.5; stranger
+    check "another program that connects hides nothing" "$([ "$(sign)" != none ] && echo shown)" shown
+    kill "$(program e)"; sleep 1.5
+    share f app=$first persist=2 token=/tmp/token; says f "pictures of" > /dev/null; sleep 0.5
+    check "what was allowed begins by itself" "$(asked) $([ "$(sign)" != none ] && echo shown)" "0 shown"
+    point "$(sign)" 14; click; says f closed > /dev/null; sleep 1.5
+    check "and is taken back by a press in the bar" "$(leaves)" ""
+    share g app=$first persist=2 token=/tmp/token; ready
+    check "so the program has to ask" "$(asked)" 1
+    type -k Escape ;;
 goes)
     share a app=$first types=2; ready; press tile "$(tile one)"; press share; says a "pictures of" > /dev/null
     share b app=$second types=2; ready; press tile "$(tile two)"; press share; says b "pictures of" > /dev/null
     kill "$(hyprctl -j clients | jq '.[] | select(.title == "one") | .pid')"
     check "a window that is closed ends its sharing" "$(says a closed) $(grep -c closed /tmp/b.log)" "yes 0"
     window one "#206040" 200 150 500 300 -o hide_window_decorations=yes
-    check "and a new one with its name is not shared" "$(streams)" 1 ;;
+    check "and a new one with its name is not shared" "$(streams)" 1
+    share c app=$first types=2; ready; press tile "$(tile one)"; had="$(notices)"
+    kill "$(hyprctl -j clients | jq '.[] | select(.title == "one") | .pid')"; sleep 0.5
+    window one "#206040" 200 150 500 300 -o hide_window_decorations=yes
+    hyprctl eval "hl.dispatch(hl.dsp.focus({ window = 'class:^mgem-share\$' }))" > /dev/null; sleep 1.6; press share
+    check "nor one that came during the question" "$(says c 'Start 2') $(streams)" "yes 1"
+    check "and the person is told" "$(($(notices) - had)) $(told | paste -sd ' ' | grep -c 'did not begin.*not there')" "1 1" ;;
 screens)
     hyprctl output create headless SECOND > /dev/null
     hyprctl eval 'hl.monitor({ output = "SECOND", mode = "1600x900@60", position = "1280x0", scale = 1.25 })
@@ -451,7 +484,9 @@ faults)
     kill -KILL "$(running /usr/libexec/mgem-share-portal)"; sleep 1
     check "without MGEM's part the bar shows nothing" "$(sign)" none
     # Its unit would end Hyprland's portal with it, which tests/portal_units.sh tries.
-    hyprlands_portal
+    check "and where that goes on alone" "$(streams)" 1
+    /usr/libexec/mgem-share-portal end
+    check "the lock ends it" "$(streams) $(running $hyprlands | wc -l)" "0 0"
     share e app=$first; ready; press tile 0 1; press share
     check "and the next question works too" "$(says e 'pictures of')" yes
     share f app=$second; ready; kill -KILL "$(program f)"; wait_for 0 asked
@@ -469,7 +504,13 @@ beside)
     check "a program that goes round MGEM's part gets nothing" \
         "$(call SelectSources /r /s other '{}'; call Start /r /s other '' '{}' | grep -c streams)" "(uint32 1, @a{sv} {})
 0"
-    check "and what is shared goes on" "$(sees a 400 400)" one ;;
+    check "and what is shared goes on" "$(sees a 400 400)" one
+    # Hyprland's portal without MGEM's settings, as when somebody has started it by hand.
+    ends_hyprlands; setsid $hyprlands >> /tmp/hyprlands.log 2>&1 &
+    sleep 1; had="$(notices)"
+    share b app=$second; ready; press tile 0 1; press share
+    check "where the other picker is used nothing is shared" "$(says b 'Start 2') $(streams) $(paste -sd ' ' /tmp/used)" "yes 0 used"
+    check "and the person is told" "$(($(notices) - had)) $(told | paste -sd ' ' | grep -c 'did not begin')" "1 1" ;;
 *) echo "FAIL there is no part ${1:-}"; exit 1 ;;
 esac
 [ "$failed" = 0 ] || { tail -n 9 /tmp/?.log; grep "the question of\|haring" /tmp/hyprland.log; }

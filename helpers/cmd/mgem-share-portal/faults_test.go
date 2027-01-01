@@ -3,12 +3,16 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"mgem/helpers/internal/dbus"
 	"mgem/helpers/internal/portal"
 )
 
@@ -74,6 +78,7 @@ func (w *world) notices() func() string {
 	}
 }
 
+// What the person has chosen is shared or nothing is, when another window or screen has its name by then. They are
 // told.
 func TestAnotherUnderTheSameName(t *testing.T) {
 	part := `{"answer": "share", "screen": "DP-1", "part": [15, 30, 301, 300]}`
@@ -185,5 +190,208 @@ func TestAnotherPicker(t *testing.T) {
 			w.hyprlandsPortal(func() { w.other, w.kind = false, "" })
 			w.shares("org.a.C", theScreen)
 		})
+	}
+}
+
+// Two that begin at the same time get each its own.
+func TestTwoAtOnce(t *testing.T) {
+	w := newWorld(t)
+	w.hyprlandsPortal(func() { w.before["CreateSession"] = func() { time.Sleep(200 * time.Millisecond) } })
+	one := w.begin(app, persists(keptDP1))
+	other := w.begin("org.a.C", persists(`{"name":"DP-2","make":"X","model":"","serial":""}`))
+	one.unasked()
+	other.unasked()
+	calls, picked := w.asked()
+	first := strings.Index(calls, "SelectSources "+string(one.session))
+	second := strings.Index(calls, "SelectSources "+string(other.session))
+	want := "[SELECTION]/screen:DP-1, [SELECTION]/screen:DP-2"
+	if second < first {
+		want = "[SELECTION]/screen:DP-2, [SELECTION]/screen:DP-1"
+	}
+	if picked != want {
+		t.Errorf("chosen were %s, for %s", picked, calls)
+	}
+}
+
+// One that is ended while it begins is not shared, and nobody is told that it is.
+func TestEndedWhileItBegins(t *testing.T) {
+	w := newWorld(t)
+	x := w.prepare(app, persists(keptDP1))
+	w.hyprlandsPortal(func() {
+		w.before["Start"] = func() {
+			w.call(x.session, portal.SessionInterface, "Close")
+			time.Sleep(100 * time.Millisecond)
+		}
+	})
+	x.start()
+	if got := x.answered(); got != "refused" {
+		t.Errorf("got %s", got)
+	}
+	w.closed(x)
+	select {
+	case list := <-w.lists:
+		t.Errorf("the bar was told of %+v", list)
+	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+// slowly has hyprctl take its time.
+func (w *world) slowly() {
+	w.put("hyprctl.slow", strings.Replace(hyprctl, "case", "sleep 0.3\ncase", 1))
+	if err := os.Chmod(filepath.Join(w.folder, "hyprctl.slow"), 0o755); err != nil {
+		w.t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(w.folder, "hyprctl.slow"), filepath.Join(w.folder, "hyprctl")); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+// Nor is one that ends during the last look, when Hyprland's portal shares already.
+func TestEndedDuringTheLastLook(t *testing.T) {
+	w := newWorld(t)
+	w.hyprlandsPortal(func() { w.before["Start"] = w.slowly })
+	x := w.begin(app, persists(keptDP1))
+	w.bar(1)
+	time.Sleep(100 * time.Millisecond)
+	w.call(x.session, portal.SessionInterface, "Close")
+	if got := x.answered(); got != "refused" {
+		t.Errorf("got %s", got)
+	}
+	w.closed(x)
+}
+
+// A question stays for so long, and Hyprland's portal is waited for so long.
+func TestHowLongItWaits(t *testing.T) {
+	usualPatience, usualBeginning := patience, beginning
+	patience, beginning = 300*time.Millisecond, 300*time.Millisecond
+	t.Cleanup(func() { patience, beginning = usualPatience, usualBeginning })
+	t.Run("for an answer", func(t *testing.T) {
+		w := newWorld(t)
+		x := w.begin(app, options(3))
+		w.question()
+		if got := x.answered(); got != "refused" {
+			t.Errorf("got %s", got)
+		}
+	})
+	for _, member := range []string{"CreateSession", "SelectSources", "Start"} {
+		t.Run("for "+member, func(t *testing.T) {
+			w := newWorld(t)
+			w.hyprlandsPortal(func() { w.silent = []string{member} })
+			x := w.begin(app, persists(keptDP1))
+			if got := x.answered(); got != "refused" {
+				t.Errorf("got %s", got)
+			}
+			w.closed(x)
+		})
+	}
+}
+
+// A menu bar that does not read holds up nothing for long.
+func TestABarThatHangs(t *testing.T) {
+	here, there := net.Pipe()
+	defer there.Close()
+	b := newBar(func(int) {})
+	b.list = []entry{{Number: 1}}
+	served := make(chan bool)
+	go func() { b.serve(here); close(served) }()
+	select {
+	case <-served:
+	case <-time.After(5 * time.Second):
+		t.Error("it waits still")
+	}
+}
+
+// What comes out of its turn is refused and changes nothing.
+func TestTheOrderOfTheCalls(t *testing.T) {
+	w := newWorld(t)
+	x := w.begin(app, options(3))
+	w.question()
+	choose := func(path dbus.ObjectPath) string {
+		return w.replied(w.call(portal.Path, interfaceName, "SelectSources", x.handle, path, app, dbus.Dict{}))
+	}
+	start := func(path dbus.ObjectPath) string {
+		return w.replied(w.call(portal.Path, interfaceName, "Start", dbus.ObjectPath("/request/1_1/other"), path, app, "",
+			dbus.Dict{}))
+	}
+	if got := choose(x.session); got != "refused" {
+		t.Errorf("SelectSources after Start: %s", got)
+	}
+	if got := start(x.session); got != "refused" {
+		t.Errorf("Start twice: %s", got)
+	}
+	if one, other := choose("/session/1_1/none"), start("/session/1_1/none"); one != "refused" || other != "refused" {
+		t.Errorf("without a session: %s, %s", one, other)
+	}
+	if got := x.asks(theScreen); !strings.HasPrefix(got, "[0,") {
+		t.Errorf("the first one: %s", got)
+	}
+}
+
+// A request that is taken back while the part still looks whether anything may be shared has no question. It is
+// answered at once, also while another question is there.
+func TestTakenBackBeforeTheQuestion(t *testing.T) {
+	w := newWorld(t)
+	first := w.begin("org.a.C", options(3))
+	w.question()
+	w.slowly()
+	x := w.begin(app, options(3))
+	time.Sleep(100 * time.Millisecond)
+	w.call(x.handle, "org.freedesktop.impl.portal.Request", "Close")
+	if got := x.answered(); got != "refused" {
+		t.Errorf("got %s", got)
+	}
+	if q := w.question(); q.Asker != first.id {
+		t.Errorf("the question is that of %s", q.Asker)
+	}
+}
+
+// The questions that wait are refused at the lock, and not one after the other once it is open.
+func TestTheLockDropsTheQuestions(t *testing.T) {
+	w := newWorld(t)
+	first, second := w.begin(app, options(3)), w.begin("org.a.C", options(3))
+	w.question()
+	if err := run([]string{"end"}); err != nil {
+		t.Error(err)
+	}
+	began := time.Now()
+	for _, x := range []*try{second, first} {
+		if got := x.answered(); got != "refused" {
+			t.Errorf("got %s", got)
+		}
+	}
+	if took := time.Since(began); took > 400*time.Millisecond {
+		t.Errorf("it took %v", took)
+	}
+}
+
+// The pointer is in the pictures only where the program has asked for that.
+func TestThePointer(t *testing.T) {
+	w := newWorld(t)
+	for i, asked := range []string{"", "1", "2", "4"} {
+		wants := persists(keptDP1)
+		delete(wants, "cursor_mode")
+		if asked != "" {
+			wants["cursor_mode"] = []any{"u", json.Number(asked)}
+		}
+		w.begin(fmt.Sprint("org.a.P", i), wants).unasked()
+	}
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	if got := fmt.Sprint(w.cursors); got != "[1 1 2 1]" {
+		t.Errorf("got %s", got)
+	}
+}
+
+// Hyprland's portal gives one stream, and anything else is not handed on.
+func TestTheStreams(t *testing.T) {
+	one := []any{uint32(42), map[string]any{"source_type": uint32(1)}}
+	for name, value := range map[string]any{"none": []any{}, "two": []any{one, one}, "odd": []any{[]any{"x", one[1]}},
+		"half": []any{one[:1]}, "nothing": nil} {
+		if got, err := streamsOf(value, choice{Screen: "DP-1"}); err == nil {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	if _, err := streamsOf([]any{one}, choice{Screen: "DP-1"}); err != nil {
+		t.Error(err)
 	}
 }

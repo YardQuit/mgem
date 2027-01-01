@@ -680,9 +680,14 @@ func TestWhileItMayNot(t *testing.T) {
 		return file
 	}
 	for name, close := range map[string]func(*world){
-		"the guard":       func(w *world) { guard(w) },
-		"locked":          func(w *world) { w.put("locked", `{"locked": true}`) },
-		"password":        func(w *world) { w.put("seen", `{"closed": "password"}`) },
+		"the guard": func(w *world) { guard(w) },
+		"locked":    func(w *world) { w.put("locked", `{"locked": true}`) },
+		"password":  func(w *world) { w.put("seen", `{"closed": "password"}`) },
+		"an unreadable guard": func(w *world) {
+			if err := os.Symlink("mgem-lock.guard", filepath.Join(w.folder, "mgem-lock.guard")); err != nil {
+				t.Fatal(err)
+			}
+		},
 		"another person":  func(w *world) { w.logind("Active", false) },
 		"a silent logind": func(w *world) { w.logind("") },
 		"no answer":       func(w *world) { w.put("locked", `unknown request`) },
@@ -1073,6 +1078,7 @@ func TestStrangers(t *testing.T) {
 	stranger := own(t, "org.a.Stranger")
 	for member, body := range map[string][]any{
 		"CreateSession": {dbus.ObjectPath("/r"), dbus.ObjectPath("/s"), app, dbus.Dict{}},
+		"SelectSources": {dbus.ObjectPath("/r"), dbus.ObjectPath("/s"), app, dbus.Dict{}},
 		"Start":         {dbus.ObjectPath("/r"), dbus.ObjectPath("/s"), app, "", dbus.Dict{}},
 	} {
 		got, _ := stranger.Request(&dbus.Message{Destination: w.owner, Path: portal.Path, Interface: interfaceName, Member: member,
