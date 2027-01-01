@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"mgem/helpers/internal/dbus"
 )
@@ -122,6 +124,20 @@ func (p *Part) Run() error {
 		}
 	}()
 	return <-ended
+}
+
+// RunUntilTold does the same, and returns also when this program is told to end, so that its caller can clear up.
+func (p *Part) RunUntilTold() error {
+	told := make(chan os.Signal, 1)
+	signal.Notify(told, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+	ended := make(chan error, 1)
+	go func() { ended <- p.Run() }()
+	select {
+	case err := <-ended:
+		return err
+	case <-told:
+		return nil
+	}
 }
 
 // Send sends the answer to a call, or a signal. It does nothing with nil, which is the answer to a
