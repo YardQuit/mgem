@@ -1,0 +1,7 @@
+module Mgem.Choosing
+FilePicker 1.0 FilePicker.qml
+FileTypes 1.0 FileTypes.js
+Words 1.0 Words.js
+internal FileFacts FileFacts.qml
+internal PickerFoot PickerFoot.qml
+internal PlaceList PlaceList.qml

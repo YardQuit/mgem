@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
+import Mgem.Choosing
 import Mgem.Files
 import Mgem.Toolkit
 import "UserFacts.js" as Facts

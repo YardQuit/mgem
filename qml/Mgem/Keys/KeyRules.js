@@ -4,6 +4,7 @@
 .pragma library
 .import Mgem.Files as Files
 
+const fill = Files.Listing.fill;
 const day = 86400;
 /** How many days before the end of a key it is time to do something. */
 const early = 30;
@@ -70,11 +71,6 @@ function folderName(folder) {
     if (folder === "")
         return "~/.ssh";
     return letters.length <= most ? letters.join("") : "\u2026" + letters.slice(1 - most).join("");
-}
-
-/** Returns a text with others in the place of its %1, %2 and so on, whatever stands in those. */
-function fill(text, ...others) {
-    return text.replace(/%([1-9])/g, (mark, at) => others[at - 1] ?? mark);
 }
 
 /** Returns what a key is called. */

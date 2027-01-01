@@ -20,10 +20,8 @@ Scope {
     function open(item: var) {
         if (item.folder)
             folderOpened(item.uri);
-        else if (item.type === "inode/symlink")
-            refused("What this link points to is gone.");
-        else if (!item.readable)
-            refused("You have no permission to read this file.");
+        else if (Listing.unreadable(item))
+            refused(Listing.unreadable(item));
         else if (Listing.isProgram(item.type, item.executable))
             refused(Listing.programRefused);
         else

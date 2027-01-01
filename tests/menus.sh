@@ -197,8 +197,8 @@ hurry)
     check "the file in that folder is meant" "$(cat ~/one.txt ~/slow/one.txt | tr '\n' '|')" "home|new a|" ;;
 typed)
     printf 'home\n' > ~/one.txt; printf 'a\n' > ~/a.txt; text ~/a.txt
-    choose $file 4; point 431 314; click; sleep 0.4; picture typed-chosen
-    point 600 572; click; type -k End; type "2"
+    choose $file 4; point 600 282; click; sleep 0.4; picture typed-chosen
+    point 700 558; click; type -k End; type "2"
     echo more >> ~/a.txt; sleep 2; type -k Return; sleep 1
     check "a name that was typed stays when the folder changes" "$(titles) $(ls ~ | tr '\n' ' ')" \
         "one.txt2 Desktop a.txt one.txt one.txt2 "

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import Quickshell
+import Mgem.Choosing
 import Mgem.Files
 import Mgem.Region
 import Mgem.Settings

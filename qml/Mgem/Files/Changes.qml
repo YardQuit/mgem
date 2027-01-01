@@ -35,6 +35,9 @@ Scope {
     /*! A change is over, whether it came about or not. */
     signal done
 
+    /*! Whether a name is asked for. */
+    readonly property alias asking: naming.visible
+
     property var current: null
     property var waiting: []
 

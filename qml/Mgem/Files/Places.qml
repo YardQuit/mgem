@@ -11,11 +11,18 @@ QtObject {
     readonly property string desktop: uri(StandardPaths.DesktopLocation)
     readonly property string pictures: uri(StandardPaths.PicturesLocation)
 
+    readonly property string documents: uri(StandardPaths.DocumentsLocation)
+    readonly property string downloads: uri(StandardPaths.DownloadLocation)
+
+    /*! Those that a person often keeps files in, by name. */
+    readonly property var folders: [{ name: qsTr("Documents"), uri: documents },
+        { name: qsTr("Downloads"), uri: downloads }, { name: qsTr("Pictures"), uri: pictures }]
+
     /*! Their icons, by URI. */
     readonly property var icons: ({
         [home]: "user-home",
-        [uri(StandardPaths.DocumentsLocation)]: "folder-documents",
-        [uri(StandardPaths.DownloadLocation)]: "folder-download",
+        [documents]: "folder-documents",
+        [downloads]: "folder-download",
         [uri(StandardPaths.MusicLocation)]: "folder-music",
         [pictures]: "folder-pictures",
         [uri(StandardPaths.MoviesLocation)]: "folder-videos"

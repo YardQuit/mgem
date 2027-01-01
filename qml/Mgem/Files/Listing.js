@@ -47,6 +47,11 @@ function shown(name) {
     return name.replace(/[\x00-\x1f\x7f-\x9f\xad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0]|\udb40[\udc00-\udc7f]/g, "\ufffd");
 }
 
+/** Returns a text with others in the place of its %1, %2 and so on, whatever stands in those. A name can have "%2". */
+function fill(text, ...others) {
+    return text.replace(/%([1-9])/g, (mark, at) => others[at - 1] ?? mark);
+}
+
 /**
  * Returns the command that runs `words`, a program which goes on until it is stopped, so that
  * it ends with this one however this one ends; alone it would stay behind. The Process that runs
@@ -97,6 +102,22 @@ function pathOf(uri) {
     } catch (error) {
         return "";
     }
+}
+
+/**
+ * Returns the URI of what is typed in the folder `folder`, a URI: a name, a path from there, from the top or, with "~",
+ * from the folder `home`.
+ */
+function resolved(folder, typed, home) {
+    const atHome = /^~(\/|$)/.test(typed), start = atHome ? home : typed.startsWith("/") ? "file:///" : folder;
+    const parts = start.replace(/^file:\/\//, "").split("/");
+    for (const part of (atHome ? typed.slice(1) : typed).split("/")) {
+        if (part === "..")
+            parts.pop();
+        else if (part !== "" && part !== ".")
+            parts.push(uriOf("/" + part).slice("file:///".length));
+    }
+    return "file:///" + parts.filter(part => part !== "").join("/");
 }
 
 /** Returns the folder of the drive that `uri` is on, where UDisks mounts drives, or "". */
@@ -156,6 +177,12 @@ function iconFor(type, executable) {
     if (!known.has(type))
         known.set(type, kinds.find(([pattern]) => pattern.test(type))?.[1] ?? "");
     return known.get(type) || (executable ? "application-x-executable" : "unknown");
+}
+
+/** Returns why an item, as `parse` returns it, cannot be read, as a sentence, or "" when it can. */
+function unreadable(item) {
+    return item.type === "inode/symlink" ? "What this link points to is gone."
+        : item.readable ? "" : "You have no permission to read this file.";
 }
 
 // Types that some program on a desktop runs, or that hold code for one.

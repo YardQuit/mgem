@@ -233,6 +233,45 @@ Item {
             compare(names(), "");
         }
 
+        function test_choosing_several() {
+            grid.choosing = "several";
+            const names = () => grid.chosen.map(item => item.name);
+            grid.fileView = "list";
+            keyClick(Qt.Key_Home);
+            keyClick(Qt.Key_Down, Qt.ControlModifier);
+            keyClick(Qt.Key_Down, Qt.ControlModifier);
+            compare(names(), ["apple"], "Ctrl goes on without selecting");
+            verify(findChild(grid.itemAtIndex(2), "present").visible, "and shows where it is");
+            keyClick(Qt.Key_Space);
+            compare(names(), ["apple", "bread"]);
+            verify(!findChild(grid.itemAtIndex(2), "present").visible);
+            keyClick(Qt.Key_Space);
+            compare(names(), ["apple"]);
+            keyClick(Qt.Key_Down);
+            compare(names(), ["cheese"], "an arrow alone begins anew");
+            grid.choosing = "";
+        }
+
+        function test_choosing_one() {
+            grid.choosing = "one";
+            const names = () => grid.chosen.map(item => item.name);
+            keyClick(Qt.Key_Home);
+            keyClick(Qt.Key_Right, Qt.ShiftModifier);
+            compare(names(), ["banana"]);
+            keyClick(Qt.Key_A, Qt.ControlModifier);
+            compare(names(), ["banana"]);
+            mouseClick(grid, middle(2).x, middle(2).y, Qt.LeftButton, Qt.ControlModifier);
+            compare(names(), ["bread"]);
+            mouseClick(grid, middle(0).x, middle(0).y, Qt.LeftButton, Qt.ShiftModifier);
+            compare(names(), ["apple"]);
+            mousePress(grid, 460, 290);
+            mouseMove(grid, 200, 100);
+            mouseMove(grid, 20, 20);
+            mouseRelease(grid, 20, 20);
+            verify(names().length <= 1, "no frame is drawn");
+            grid.choosing = "";
+        }
+
         function test_clipboard_keys() {
             copies.clear();
             pastes.clear();

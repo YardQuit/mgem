@@ -287,6 +287,28 @@ TestCase {
         compare(Listing.freeName(["key"], "key"), "key-2");
     }
 
+    function test_a_path_that_is_typed_data() {
+        return [{ tag: "b c.txt", uri: "/f/b%20c.txt" }, { tag: "../b", uri: "/b" }, { tag: "./b//c/", uri: "/f/b/c" },
+            { tag: "/b/c", uri: "/b/c" }, { tag: "/", uri: "/" }, { tag: "../../../..", uri: "/" },
+            { tag: "~", uri: "/home/a" }, { tag: "~/b", uri: "/home/a/b" }, { tag: "~b", uri: "/f/~b" },
+            { tag: "a%20b?#", uri: "/f/a%2520b%3F%23" }, { tag: "..b", uri: "/f/..b" }];
+    }
+
+    function test_a_path_that_is_typed(row) {
+        compare(Listing.resolved("file:///f", row.tag, "file:///home/a"), "file://" + row.uri);
+    }
+
+    function test_a_text_with_others_in_it() {
+        compare(Listing.fill("%1 has %2 and %1, %3", "%2", "%1"), "%2 has %1 and %2, %3");
+        compare(Listing.fill("%2 of %1", 3, "$&"), "$& of 3");
+    }
+
+    function test_what_cannot_be_read() {
+        compare(Listing.unreadable({ type: "a/b", readable: true }), "");
+        verify(Listing.unreadable({ type: "a/b", readable: false }) !== "");
+        verify(Listing.unreadable({ type: "inode/symlink", readable: true }) !== "");
+    }
+
     function test_what_a_new_name_replaces() {
         const length = (name, folder) => Listing.stemLength({ name: name, folder: !!folder });
         compare(["letter.txt", "a.tar.gz", ".hidden", "none"].map(name => length(name)), [6, 5, 7, 4]);

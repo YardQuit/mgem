@@ -132,7 +132,7 @@ dialogs() {
         read -r x y width height < <(of mgem-keys '.at + .size | join(" ")' | tr -d '"')
         point $((x + width - 141)) $((y + height - 30)); click; sleep 1
         local other='[.[] | select(.class == "mgem-keys" and .title != "Keys")][0]'
-        check "a window to choose a file in floats, $where" "$(hyprctl -j clients | jq -c "$other | [.floating, .size]")" "[true,[560,460]]"
+        check "a window to choose a file in floats, $where" "$(hyprctl -j clients | jq -c "$other | [.floating, .size]")" "[true,[740,520]]"
         end
     done
 

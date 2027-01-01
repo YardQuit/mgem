@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Mgem.Choosing
 import Mgem.Files
 import Mgem.Menus
 import Mgem.Toolkit

@@ -32,6 +32,11 @@ GridView {
 
     /*! Whether Return opens several selected ones, by \l severalOpened. */
     property bool opensSeveral: false
+    /*!
+        How items are selected where that is all that is done with them: "one" alone, or "several", where Ctrl with an
+        arrow goes on without selecting and Space selects the present item or takes it out.
+    */
+    property string choosing: ""
     /*! Whether one click opens an item. With Ctrl or Shift it still only selects. */
     property bool oneClick: false
 
@@ -135,6 +140,8 @@ GridView {
 
     /*! Selects all items. */
     function selectAll() {
+        if (choosing === "one")
+            return;
         marks = all(items.filter(item => item).map(item => item.uri));
     }
 
@@ -155,7 +162,7 @@ GridView {
     // Selects from the item \a from, by its URI, to the present one.
     function stretch(from: string) {
         const start = items.findIndex(item => item?.uri === from), end = currentIndex;
-        if (start < 0 || end < 0) {
+        if (start < 0 || end < 0 || choosing === "one") {
             mark(end);
             return;
         }
@@ -171,7 +178,7 @@ GridView {
         settling = false;
         if (modifiers & Qt.ShiftModifier && from !== "")
             stretch(from);
-        else if (modifiers & Qt.ControlModifier) {
+        else if (modifiers & Qt.ControlModifier && choosing !== "one") {
             marks = Object.assign({ [uri]: true }, marks);
             anchor = uri;
         } else if (!marks[uri])
@@ -251,6 +258,27 @@ GridView {
 
     Accessible.role: Accessible.List
 
+    // Selects the present item beside the others, or takes it out.
+    function toggle() {
+        const uri = items[currentIndex]?.uri;
+        if (!uri)
+            return;
+        marks = all(marks[uri] ? Object.keys(marks).filter(one => one !== uri) : [...Object.keys(marks), uri]);
+        anchor = uri;
+    }
+
+    // Goes where a key leads, without selecting anything.
+    function wander(key: int): bool {
+        const before = marks;
+        settling = true;
+        const went = travel(key);
+        settling = false;
+        marks = before;
+        if (went && currentIndex >= 0)
+            positionViewAtIndex(currentIndex, GridView.Contain);
+        return went;
+    }
+
     // Goes where a key leads. Returns whether it is one that does.
     function travel(key: int): bool {
         const arrow = [Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].includes(key);
@@ -292,6 +320,10 @@ GridView {
             selectAll();
         else if (control && (event.key === Qt.Key_C || event.key === Qt.Key_X) && chosen.length > 0)
             copyRequested(chosen, event.key === Qt.Key_X);
+        else if (choosing === "several" && control && wander(event.key))
+            return;
+        else if (choosing === "several" && event.key === Qt.Key_Space && !typed)
+            toggle();
         else if (!(event.modifiers & Qt.AltModifier) && travel(event.key)) {
             if (event.modifiers & Qt.ShiftModifier)
                 stretch(from);
@@ -336,6 +368,8 @@ GridView {
         property rect frame
 
         function draw() {
+            if (grid.choosing === "one")
+                return;
             const x = mouseX + grid.contentX, y = Math.max(0, Math.min(height, mouseY)) + grid.contentY;
             if (!framing && Math.abs(x - start.x) + Math.abs(y - start.y) < Qt.styleHints.startDragDistance)
                 return;
@@ -468,6 +502,18 @@ GridView {
             visible: cell.lit && grid.inRows
             radius: 6
             pixels: grid.pixels
+        }
+
+        // Where the keyboard is when that is not selected.
+        Rectangle {
+            objectName: "present"
+            width: cell.width
+            height: cell.height
+            visible: grid.choosing === "several" && grid.activeFocus && cell.GridView.isCurrentItem && !cell.lit
+            radius: 6
+            color: "transparent"
+            border.width: grid.pixels.line
+            border.color: Theme.ink
         }
 
         Icon {
