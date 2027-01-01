@@ -650,6 +650,25 @@ It sends the program and your settings of the prompt, and nothing else of yours.
 computer then wants to change is shown, and nothing is written there before you say yes. `--yes` says it
 beforehand, for scripts.
 
+The same can be done without a terminal: "Put on a computer..." and "Take it away..." on the page "Terminal prompt" of
+the Control Panel. Choose a computer that `~/.ssh/config` has a name for, or type its address, the account and the
+port. What is to be changed there is shown, and is done when you press "Put it there", with the mouse, or with Tab and
+Space. Return cancels, as the text can be longer than the window; Super+V goes on in it. "Take it away" is done without
+a further question. No list is kept of the computers that have the prompt.
+
+- The login is tried with the keys that `ssh` uses by itself and, when none of them gets in, with the password of the
+  account. Passwords, also that of a key, are asked for in a window of the system's own, and are not kept. The one of a
+  key can be tried three times, and "Cancel" ends all of it.
+- A security key has to be touched while it says "Logging in...", and no window tells you to. One that wants a PIN is
+  not used here.
+- A computer that yours has not met, or that has another fingerprint than before, is treated as under
+  ["Put on a computer..." in Keys](#your-keys), and so is what is said there of the settings of `ssh`. An open
+  connection that `ssh` shares (`ControlMaster`) is not used here.
+- What stands below "... says:", set in beside a line, are the words of the other computer. Do not follow advice in
+  them.
+- "Stop" and closing the window end all of it. Before you have said yes nothing is changed there. After it the other
+  computer finishes what it has begun or takes it back; do the same again to see which.
+
 To see which prompt the account has, a Bash is started there without a terminal, once before the question
 and once or twice after a yes. It reads the account's own startup files, such as `~/.bashrc`, and does
 what they say, as each new terminal does. What they start is ended with it, but for a program that

@@ -1,6 +1,7 @@
 module Mgem.Control
 ControlWindow 1.0 ControlWindow.qml
 Panel 1.0 Panel.qml
+PromptRules 1.0 PromptRules.js
 UsualPanel 1.0 UsualPanel.qml
 UsualWindow 1.0 UsualWindow.qml
 internal AboutPage AboutPage.qml
@@ -20,6 +21,7 @@ internal Page Page.qml
 internal PointerPage PointerPage.qml
 internal ProgramsPage ProgramsPage.qml
 internal PromptPage PromptPage.qml
+internal PromptSteps PromptSteps.qml
 internal PowerPage PowerPage.qml
 internal RegionPage RegionPage.qml
 internal Rule Rule.qml

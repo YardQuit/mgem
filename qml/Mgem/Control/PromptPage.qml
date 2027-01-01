@@ -17,6 +17,8 @@ Page {
 
     /*! The prompt is to be loaded in toolboxes too, or no longer. */
     signal toolboxesAsked(on: bool)
+    /*! It is to be put on another computer, or taken away from one with \a remove. */
+    signal computerAsked(remove: bool)
 
     title: qsTr("Terminal prompt")
     words: qsTr("bash shell command line git")
@@ -147,6 +149,27 @@ Page {
         text: page.prompt.trouble ?? ""
         color: Theme.error
         wrapMode: Text.Wrap
+    }
+
+    SettingLine {
+        page: page
+        label: qsTr("Other computers")
+        fullName: qsTr("Prompt on another computer")
+        words: qsTr("ssh send remote server bashrc remove")
+        offered: page.prompt.present !== false
+
+        Button {
+            objectName: "promptPut"
+            text: qsTr("Put on a computer...")
+            pixels: page.pixels
+            onClicked: page.computerAsked(false)
+        }
+        Button {
+            objectName: "promptRemove"
+            text: qsTr("Take it away...")
+            pixels: page.pixels
+            onClicked: page.computerAsked(true)
+        }
     }
 
     Label {

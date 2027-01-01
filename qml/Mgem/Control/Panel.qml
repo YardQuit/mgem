@@ -148,6 +148,8 @@ Item {
     signal loginRequested
     /*! The prompt is to be loaded in toolboxes too, or no longer. */
     signal toolboxesAsked(on: bool)
+    /*! The prompt is to be put on another computer, or taken away from one with \a remove. */
+    signal promptComputerAsked(remove: bool)
     /*! A finger is to be added, or, when it is empty, adding is to stop. */
     signal fingerAsked(finger: string)
     /*! A stored finger is to be removed. */
@@ -633,6 +635,7 @@ Item {
                 pixels: panel.pixels
                 onChanged: changes => panel.changed(changes)
                 onToolboxesAsked: on => panel.toolboxesAsked(on)
+                onComputerAsked: remove => panel.promptComputerAsked(remove)
             }
 
             RegionPage {

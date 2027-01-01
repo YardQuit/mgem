@@ -59,6 +59,7 @@ Item {
     SignalSpy { id: loginAsks; target: panel; signalName: "loginAsked" }
     SignalSpy { id: addAsks; target: panel; signalName: "loginRequested" }
     SignalSpy { id: toolboxAsks; target: panel; signalName: "toolboxesAsked" }
+    SignalSpy { id: promptAsks; target: panel; signalName: "promptComputerAsked" }
     SignalSpy { id: toolAsks; target: panel; signalName: "toolAsked" }
     SignalSpy { id: fontAsks; target: panel; signalName: "fontRequested" }
 
@@ -1033,8 +1034,42 @@ Item {
             press("toolboxes-true");
             compare(toolboxAsks.signalArguments[0][0], true);
             verify(searched("toolbox").includes("Prompt in toolboxes: Programs, Terminal prompt"));
+            verify(searched("remote server").includes("Prompt on another computer: Programs, Terminal prompt"));
             panel.stopFinding();
+            press("promptPut");
+            press("promptRemove");
+            compare(promptAsks.signalArguments.map(one => one[0]), [false, true]);
+            panel.prompt = { present: false, lines: null };
+            verify(!findChild(panel, "promptPut").visible, "without the program there is nothing to put anywhere");
             panel.prompt = {};
+        }
+
+        function test_prompt_on_a_computer() {
+            for (const remove of [false, true]) {
+                const says = PromptRules.steps(remove);
+                for (const state of ["asked", "there", "done", "failed", "halted", "password", "refused", "cancelled", "prompt", "odd",
+                        "keysonly", "untrusted", "unsure", "unkept", "unreached", "cutoff", "heldoff", "settings", "broken"]) {
+                    // Taking it away is not asked about there, and is always "done".
+                    if (remove && ["asked", "there"].includes(state))
+                        continue;
+                    const one = says.outcome({ state: state, port: "22", text: "a\u202e %1\n  b" }, "nas");
+                    verify(one.title.length > 5 && !/%[1-9]|undefined|[kK]ey (is|could)/.test(one.title), one.title);
+                    verify(!/\u202e|%[2-9]|undefined|put on nas/.test(one.words + one.quoted), one.words);
+                    compare(one.wrong, !["asked", "there", "done"].includes(state), state);
+                    verify(one.actions.every(action => ["back", "again", "yes", "done"].includes(action.id)), state);
+                    compare(one.actions.some(action => action.id === "yes"), state === "asked", state);
+                    verify(!one.actions.some(action => action.id === "yes" && (action.primary || !action.held)),
+                        "Return is no yes to what can be longer than the window");
+                    if (["asked", "there", "done", "failed"].includes(state))
+                        compare([one.words, one.quoted], ["nas says:", "a\ufffd %1\n  b"]);
+                }
+                for (const stage of ["login", "reached", "agreed"])
+                    verify(says.working(stage).title.endsWith("..."));
+                verify(says.stopped("login", "nas").endsWith("Nothing was changed on nas."));
+            }
+            verify(PromptRules.steps(false).stopped("reached", "nas").includes("Nothing"));
+            verify(PromptRules.steps(false).stopped("agreed", "nas").includes("may be on nas"));
+            verify(PromptRules.steps(true).stopped("reached", "nas").includes("may be gone from nas"));
         }
 
         function findText(item: Item, text: string): Item {

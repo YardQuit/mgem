@@ -39,7 +39,7 @@ SmallWindow {
     /*!
         What is being chosen in place of the pages: "font", "layout", "mode", "output", "input", "pointer", "stripScreen",
         "program", "login", "zone", "region" or "computerRegion" from a list, or the "colour" for the setting
-        \l colouring, or empty.
+        \l colouring, "promptPut" or "promptRemove" for a computer and the prompt, or empty.
     */
     property string choosing: ""
     property string colouring: "frameColour"
@@ -70,9 +70,13 @@ SmallWindow {
     /*! The regions there are, as Regions.known returns them. */
     property var regions: []
 
+    readonly property bool reaching: choosing === "promptPut" || choosing === "promptRemove"
+
     function choose(what: string) {
         choosing = what;
         finder.text = "";
+        if (reaching)
+            return;
         if (what === "colour") {
             colours.takeFocus();
             return;
@@ -172,7 +176,9 @@ SmallWindow {
     }
 
     function back() {
-        if (choosing !== "")
+        if (reaching && reach.item)
+            reach.item.back();
+        else if (choosing !== "")
             choosing = "";
         else if (!panel.stopFinding())
             finish(false);
@@ -190,8 +196,10 @@ SmallWindow {
         : choosing === "region" ? qsTr("Control Panel/Region/")
         : choosing === "computerRegion" ? qsTr("Control Panel/Region of the computer/")
         : choosing === "zone" ? qsTr("Control Panel/Time zone/")
+        : reaching ? qsTr("Control Panel/Prompt on a computer/")
         : choosing === "input" ? qsTr("Control Panel/Input/") : qsTr("Control Panel")
-    flickable: choosing === "colour" ? colourPage : choosing !== "" ? picker : panel.view
+    flickable: choosing === "colour" ? colourPage : reaching ? reach.item?.shown ?? null
+        : choosing !== "" ? picker : panel.view
     implicitWidth: Math.min(panel.implicitWidth, room.width)
     implicitHeight: Math.min(panel.implicitHeight + Theme.fontSize + 16, room.height)
     least: Qt.size(Math.min(panel.leastWidth, implicitWidth), implicitHeight)
@@ -272,6 +280,7 @@ SmallWindow {
         onPicturesRequested: Quickshell.execDetached(["mgem-pictures"])
         prompt: terminalPrompt
         onToolboxesAsked: on => terminalPrompt.setToolboxes(on)
+        onPromptComputerAsked: remove => win.choose(remove ? "promptRemove" : "promptPut")
         tools: tools.items
         onToolAsked: program => Quickshell.execDetached([program])
         onSaved: win.finish(true)
@@ -301,7 +310,7 @@ SmallWindow {
         id: picker
         anchors.fill: parent
         anchors.topMargin: win.searching ? win.pixels.snap(finder.y + finder.height + 14) : 0
-        visible: win.choosing !== "" && win.choosing !== "colour"
+        visible: win.choosing !== "" && win.choosing !== "colour" && !win.reaching
         clip: true
         first: finder.text !== ""
         searched: finder.text
@@ -344,6 +353,18 @@ SmallWindow {
                         colours.chosen(colour);
                 }
             }
+        }
+    }
+
+    Loader {
+        id: reach
+        anchors.fill: parent
+        active: win.reaching
+        sourceComponent: PromptSteps {
+            window: win
+            pixels: win.pixels
+            remove: win.choosing === "promptRemove"
+            onGone: win.choosing = ""
         }
     }
 
