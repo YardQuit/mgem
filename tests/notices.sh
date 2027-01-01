@@ -280,7 +280,9 @@ heavy)
     point 1251 57; click; sleep 0.5
 
     pictures=~/.cache/mgem/notices
-    number="$(send name=Mail title=Face path=/mgem/tests/icon.svg)"; sleep 1.5
+    number="$(send name=Mail title=Face path=/mgem/tests/icon.svg)"
+    # Another program makes the picture, which can take seconds on a busy computer.
+    for _ in $(seq 100); do [ "$(jq -r '.notices[0].picture' "$store")" ] && break; sleep 0.1; done
     file="$(jq -r '.notices[0].picture' "$store")"
     check "it has a picture" "$([ -n "$file" ] && ls "$pictures" | grep -cxF "$file")" 1
     answers ask "{\"do\": \"delete\", \"id\": $number, \"rev\": 0}" > /dev/null; sleep 0.5
