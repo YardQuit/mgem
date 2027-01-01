@@ -168,6 +168,15 @@ func (rc *bashrc) read() (string, fs.FileMode, error) {
 	return string(text), info.Mode() & (fs.ModePerm | fs.ModeSetuid | fs.ModeSetgid | fs.ModeSticky), err
 }
 
+// group returns the number of the file's group, or -1 for none.
+func (rc *bashrc) group() int {
+	info, err := os.Stat(rc.path)
+	if err != nil {
+		return -1
+	}
+	return int(info.Sys().(*syscall.Stat_t).Gid)
+}
+
 // add puts the line last, unless it is there.
 func (rc *bashrc) add(line rcLine) error {
 	return rc.rewrite(func(text string) (string, error) { return rc.with(line, text) })
@@ -240,11 +249,17 @@ func (rc *bashrc) rewrite(change func(string) (string, error)) error {
 // replace writes the file whole or not at all: beside it first, and then in its place. It returns errChanged when
 // the file no longer says what it did before.
 func (rc *bashrc) replace(before, text string, mode fs.FileMode) error {
-	part, err := whole.Beside(rc.path, []byte(text), mode)
+	// The rights of the group come once the file has the group of the old one. In another there can be other people.
+	part, err := whole.Beside(rc.path, []byte(text), mode&^0o070)
 	if err != nil {
 		return err
 	}
 	defer part.Drop()
+	if os.Chown(part.At, -1, rc.group()) == nil {
+		if err := os.Chmod(part.At, mode); err != nil {
+			return err
+		}
+	}
 	beforeRename()
 	if now, _, err := rc.read(); err != nil {
 		return err

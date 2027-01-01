@@ -306,6 +306,17 @@ send("nas", "--remove")
 check("and it is as it was", settled("there", before), [])
 os.mkdir(there.pw_dir + "/dotfiles")
 os.chown(there.pw_dir + "/dotfiles", there.pw_uid, there.pw_gid)
+# A group that the account is in, and one that it is not in, whose rights nobody else may get.
+with open("/etc/group", "a") as file:
+    file.write("team:x:4242:there\n")
+for group, wanted in [(4242, (4242, 0o664)), (4243, (there.pw_gid, 0o604))]:
+    write(rc, SYSTEM, 0o664, there)
+    os.chown(rc, there.pw_uid, group)
+    os.chmod(rc, 0o664)
+    send("nas", "--yes")
+    about = os.stat(rc)
+    check(f"the group {group} of ~/.bashrc", ("MGEM" in open(rc).read(), about.st_gid, about.st_mode & 0o7777), (True, *wanted))
+    send("nas", "--remove")
 for what, text, mode, wanted in [("open-ended", "echo 'x\n", 0o644, "nothing can be added to"),
                                  ("write-protected", "", 0o444, "is write-protected")]:
     write(rc, text, mode, there)
