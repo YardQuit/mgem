@@ -47,12 +47,17 @@ SmallWindow {
         What is known of the program of each window, null for none: its \c name, \c icon and \c picture, and whether it
         is \c missing here.
     */
-    readonly property var programs: layout === null ? [] : StripLayouts.programsOf(layout).map(id => {
-        if (id === "")
-            return null;
-        const known = installed.loaded ? installed.known(id) : null;
-        return known ?? { name: Listing.shown(id), icon: "", picture: "", missing: installed.loaded };
-    })
+    readonly property var programs: windows.map(one => one.program === "" ? null : known(one.program))
+    /*! The stack in each window, null for none, in the form that WidthsEditor.stacks has. */
+    readonly property var stacks: windows.map(({ stack }) =>
+        stack && { programs: stack.programs.map(known), front: stack.front })
+    /*! That in the chosen window. */
+    readonly property var stack: stacks[window] ?? null
+
+    function known(id: string): var {
+        const found = installed.loaded ? installed.known(id) : null;
+        return found ?? { name: Listing.shown(id), icon: "", picture: "", missing: installed.loaded };
+    }
 
     readonly property bool full: layouts.length >= StripLayouts.most
     readonly property var keysOf: ShortcutRules.keysOf(shortcuts.saved, StripLayouts.command(chosen))
@@ -89,7 +94,6 @@ SmallWindow {
         numbers.undo();
         trying = null;
         draft.drop();
-        programChoice.visible = false;
         note = "";
         pick(0, 0);
         chosen = name;
@@ -151,6 +155,7 @@ SmallWindow {
     }
 
     function change(next: var) {
+        note = "";
         if (layout)
             draft.change(next);
         trying = null;
@@ -159,22 +164,60 @@ SmallWindow {
     // Moves the place of the chosen window, with its width and its windows, or takes it away with 0.
     function movePlace(by: int) {
         const { place, row } = windows[window];
-        draft.change(StripLayouts.moved(layout, place, by));
+        change(StripLayouts.moved(layout, place, by));
         pick(Math.max(0, Math.min(place + by, layout.widths.length - 1)), row);
     }
 
     // Makes two windows of the chosen one, of which the upper one stays chosen.
     function split() {
         const { place, row } = windows[window];
-        draft.change(StripLayouts.split(layout, window));
+        change(StripLayouts.split(layout, window));
         pick(place, row);
     }
 
     // Makes one window of the chosen one and that below it, or for the last one that above it.
     function join() {
         const { place, row } = windows[window];
-        draft.change(StripLayouts.joined(layout, window));
+        change(StripLayouts.joined(layout, window));
         pick(place, Math.min(row, StripLayouts.windowsOf(layout).filter(one => one.place === place).length - 1));
+    }
+
+    // Makes the chosen window a stack, or of a stack one window with the program that is in front.
+    function toggleStack() {
+        const { stack, program } = windows[window], known = win.stack;
+        change(StripLayouts.given(layout, window, stack ? program
+            : { programs: [program], front: 0 }));
+        const others = known?.programs.filter((_, index) => index !== known.front).map(one => one.name) ?? [];
+        const last = others.pop();
+        if (last === undefined)
+            return;
+        note = (others.length === 0
+            ? qsTr("Stack taken away. %1 stays here; %2 is taken out. \"Undo changes\" brings it back.")
+            : qsTr("Stack taken away. %1 stays here; %2 are taken out. \"Undo changes\" brings them back."))
+            .arg(known.programs[known.front].name)
+            .arg(others.length === 0 ? last : qsTr("%1 and %2").arg(others.join(", ")).arg(last));
+    }
+
+    // What is in each window. A window that asks for programs knows its own by the number alone, so it goes when this
+    // is no longer as it was, here or by another program.
+    readonly property string filling: JSON.stringify([chosen, windows])
+    onFillingChanged: {
+        programChoice.visible = false;
+        stackPrograms.visible = false;
+    }
+
+    // Asks for the program of the chosen window, or for those of its stack.
+    function askPrograms() {
+        const { name, program, stack } = windows[window];
+        if (stack) {
+            stackPrograms.called = name;
+            stackPrograms.window = window;
+            stackPrograms.ask(stack, StripLayouts.roomIn(layout) + Math.max(1, stack.programs.length));
+        } else {
+            programChoice.called = name;
+            programChoice.window = window;
+            programChoice.ask(program);
+        }
     }
 
     // Makes a layout with a free name, as StripLayouts.freeName finds it.
@@ -269,9 +312,21 @@ SmallWindow {
 
     ProgramChoice {
         id: programChoice
+        // The number of the window that it was asked for, and what that is called.
+        property int window
+        property string called
         parentWindow: win
+        title: qsTr("Program for window %1").arg(called)
         programs: installed.items
-        onChosen: id => draft.change(StripLayouts.given(win.layout, window, id))
+        onChosen: id => win.change(StripLayouts.given(win.layout, window, id))
+    }
+    StackPrograms {
+        id: stackPrograms
+        property int window
+        parentWindow: win
+        installed: installed.items
+        known: win.known
+        onChanged: stack => win.change(StripLayouts.given(win.layout, window, stack))
     }
 
     Connections {
@@ -294,14 +349,15 @@ SmallWindow {
     Shortcut { sequence: "Ctrl+D"; enabled: copyItem.enabled; onActivated: win.copy() }
     Shortcut { sequence: "Ctrl+E"; enabled: splitItem.enabled; onActivated: win.split() }
     Shortcut { sequence: "Ctrl+J"; enabled: joinItem.enabled; onActivated: win.join() }
+    Shortcut { sequence: "Ctrl+T"; enabled: stackItem.enabled; onActivated: win.toggleStack() }
     Shortcut { sequence: "F2"; enabled: renameItem.enabled; onActivated: renaming.ask(win.chosen) }
     Shortcut { sequence: "Ctrl+Delete"; enabled: deleteItem.enabled; onActivated: deleting.visible = true }
 
     AppMenu {
         id: layoutMenu
         title: qsTr("Layout")
-        items: [newItem, openItem, copyItem, line, saveItem, undoItem, third, splitItem, joinItem, other, renameItem,
-            deleteItem, another, close]
+        items: [newItem, openItem, copyItem, line, saveItem, undoItem, third, splitItem, joinItem, stackItem, other,
+            renameItem, deleteItem, another, close]
         readonly property MenuItem line: MenuItem { line: true }
         readonly property MenuItem other: MenuItem { line: true }
         readonly property MenuItem another: MenuItem { line: true }
@@ -358,6 +414,13 @@ SmallWindow {
         keys: "^J"
         enabled: win.layout !== null && StripLayouts.joins(win.layout, win.window)
         onTriggered: win.join()
+    }
+    readonly property MenuItem stackItem: MenuItem {
+        id: stackItem
+        text: win.stack ? qsTr("Unstack") : qsTr("Stack")
+        keys: "^T"
+        enabled: win.layout !== null
+        onTriggered: win.toggleStack()
     }
     readonly property MenuItem renameItem: MenuItem {
         id: renameItem
@@ -563,9 +626,12 @@ SmallWindow {
                 height: win.pixels.snap(programRow.y - 10 - y)
                 layout: win.trying ?? win.layout ?? { widths: [] }
                 programs: win.programs
+                stacks: win.stacks
                 chosen: win.window
                 onPicked: window => win.pick(win.windows[window].place, win.windows[window].row)
-                onAsked: programChoice.ask(win.layout, win.window)
+                onAsked: win.askPrograms()
+                onTurned: (window, front) => win.change(StripLayouts.given(win.layout, window,
+                    { programs: win.windows[window].stack.programs, front: front }))
                 desk: win.settings.colours.desk
                 pixels: win.pixels
                 onTried: layout => win.trying = layout
@@ -584,10 +650,12 @@ SmallWindow {
                 splits: splitItem.enabled
                 joins: joinItem.enabled
                 program: win.programs[win.window] ?? null
+                stack: win.stack
                 pixels: win.pixels
-                onAsked: programChoice.ask(win.layout, win.window)
+                onAsked: win.askPrograms()
                 onSplit: win.split()
                 onJoined: win.join()
+                onStacked: win.toggleStack()
                 onMoved: by => win.movePlace(by)
                 onDeleted: win.movePlace(0)
             }
@@ -647,8 +715,12 @@ SmallWindow {
                     ? qsTr("From %1 to %2. Return keeps it, Escape puts %3 back.").arg(numbers.limits.least)
                         .arg(numbers.limits.most).arg(numbers.limits.was)
                     : draft.elsewhere || win.lacking
-                    || qsTr("Windows fill the places from the left, and each place from the top. More begin "
-                        + "again with place 1, and the strip scrolls."))
+                    || (!win.stack ? qsTr("Windows fill the places from the left, and each place from the top. More "
+                            + "begin again with place 1, and the strip scrolls.")
+                        : win.stack.programs.length === 0 ? qsTr("The first window that comes here begins the stack. "
+                            + "What you open while it is in use joins it.")
+                        : qsTr("Use starts these programs as one stack. In the picture Alt+H and Alt+L bring the one "
+                            + "before or after to the front.")))
                 readonly property string warning: draft.elsewhere || win.lacking
                 color: warning !== "" && (win.note === warning || !win.note && numbers.typing < 0) ? Theme.warning
                     : Theme.ink

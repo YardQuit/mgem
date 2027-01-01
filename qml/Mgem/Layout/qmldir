@@ -7,5 +7,7 @@ LayoutDraft 1.0 LayoutDraft.qml
 internal LayoutName LayoutName.qml
 internal ProgramChoice ProgramChoice.qml
 internal ProgramRow ProgramRow.qml
+internal StackBand StackBand.qml
+internal StackPrograms StackPrograms.qml
 WidthsEditor 1.0 WidthsEditor.qml
 WidthsRow 1.0 WidthsRow.qml

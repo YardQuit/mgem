@@ -147,7 +147,7 @@ Flow {
         name: "more"
         text: "+"
         label: qsTr("One place more")
-        enabled: StripLayouts.windowsOf(row.layout).length < StripLayouts.places
+        enabled: StripLayouts.roomIn(row.layout) > 0
         onClicked: row.want(StripLayouts.widened(row.widths))
     }
     PlaceButton {

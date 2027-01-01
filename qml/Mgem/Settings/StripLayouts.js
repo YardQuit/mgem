@@ -2,18 +2,20 @@
 // The saved layouts of Strip. A layout is a name and the `widths` of its places side by side, in whole percents of the
 // screen that make 100 together. It has perhaps `programs`, the program for each place, and `below`, a list for each
 // place of the windows under the first one there, each with its `height` in percent and perhaps its `program`. The
-// first one has the rest of the height. What changes something returns it anew, a layout or the settings to save, and
-// leaves what it was given.
+// first one has the rest of the height. Where a window is a stack, `programs` and `below` have the program in front,
+// and `stacks` an entry with its `place` and its `row` there, both from 1, and the programs `before` and `after` that
+// one.
+// What changes something returns it anew, a layout or the settings to save, and leaves what it was given.
 //
 // A window of a layout is known by its number from 0, counted from the top of the first place to the bottom of the
-// last.
+// last. In here a stack is its `programs`, in the order of its title, and the number of the one in `front`, from 0.
 .pragma library
 .import "Names.js" as Names
 .import Mgem.Files as Files
 
 /** The smallest width. Hyprland makes no column narrower. */
 const least = 5;
-/** How many windows a layout can have side by side. */
+/** How many windows a layout can have side by side, and how many in all, with each program of a stack as one. */
 const places = 100 / least;
 /** The smallest height of a window above or below another. */
 const leastHeight = 15;
@@ -86,28 +88,75 @@ function checkedBelow(given, layout) {
     });
 }
 
+/**
+ * Returns the stacks of a layout from what a file has, or null when it is no list. What is for no window of the layout
+ * is left out, and so are programs that are none and those that are too many beside the other windows.
+ */
+function checkedStacks(given, layout) {
+    if (!Array.isArray(given))
+        return null;
+    const windows = windowsOf(layout), found = [];
+    let free = places - windows.length;
+    const taken = list => {
+        const programs = (checkedPrograms(list) ?? []).filter(one => one !== "").slice(0, free);
+        free -= programs.length;
+        return programs;
+    };
+    for (const one of given) {
+        const at = windows.findIndex(window => window.place + 1 === one?.place && window.row + 1 === one.row);
+        if (at >= 0 && !found.some(other => other.place === one.place && other.row === one.row))
+            found.push(stackEntry(one.place, one.row, taken(one.before), taken(one.after)));
+    }
+    return found;
+}
+
+// Returns a stack as it is saved, without the lists that have nothing in them.
+function stackEntry(place, row, before, after) {
+    return Object.assign({ place: place, row: row }, before.length > 0 ? { before: before } : {},
+        after.length > 0 ? { after: after } : {});
+}
+
+// Returns the stack that an entry and the program in front make, or null without an entry. Where a file has none in
+// front, the nearest one is.
+function stackOf(entry, program) {
+    if (!entry)
+        return null;
+    const before = entry.before ?? [];
+    const programs = before.concat(program, entry.after ?? []).filter(one => one !== "");
+    return { programs: programs, front: Math.max(0, Math.min(before.length, programs.length - 1)) };
+}
+
 // Returns a window under another as it is saved.
 function lower(height, program) {
     return program === "" ? { height: height } : { height: height, program: program };
 }
 
-// Returns the places of a layout, each a list of its windows from top to bottom with their height and program.
+// Returns the places of a layout, each a list of its windows from top to bottom with their height, their program and
+// their stack, or null.
 function placesOf(layout) {
     return layout.widths.map((_, place) => {
         const under = layout.below?.[place] ?? [];
-        return [{ height: whole - sum(under.map(one => one.height)), program: layout.programs?.[place] ?? "" }]
-            .concat(under.map(one => ({ height: one.height, program: one.program ?? "" })));
+        return [{ height: whole - sum(under.map(one => one.height)), program: layout.programs?.[place] }]
+            .concat(under).map((one, row) => filledWith(one.height,
+                stackOf(layout.stacks?.find(one => one.place === place + 1 && one.row === row + 1), one.program ?? "")
+                ?? one.program ?? ""));
     });
+}
+
+// Returns a window as placesOf has it, with a program, or an empty text for none, or with a stack.
+function filledWith(height, content) {
+    const stack = typeof content === "string" ? null : content;
+    return { height: height, program: stack ? stack.programs[stack.front] ?? "" : content, stack: stack };
 }
 
 /**
  * Returns the windows of a layout, each with its `place` and its `row` there, from 0, its `height` in percent, its
- * `program`, by the name of the .desktop file or an empty text for none, and its `name`: 2, or 2a and 2b where there
- * are several above each other.
+ * `program`, by the name of the .desktop file or an empty text for none, its `stack`, or null, and its `name`: 2, or 2a
+ * and 2b where there are several above each other. The program of a stack is the one in front.
  */
 function windowsOf(layout) {
     return [].concat(...placesOf(layout).map((rows, place) => rows.map((one, row) => ({ place: place, row: row,
-        height: one.height, program: one.program,
+        height: one.height, program: one.program, stack: one.stack,
         name: String(place + 1) + (rows.length > 1 ? "abcdef"[row] : "") }))));
 }
 
@@ -121,15 +170,25 @@ function starts(layout) {
     return programsOf(layout).some(one => one !== "");
 }
 
+/** Whether a window of a layout is a stack. */
+function stacks(layout) {
+    return windowsOf(layout).some(one => one.stack !== null);
+}
+
+/** Returns for how many windows more a layout has room, or for programs more in a stack that has one. */
+function roomIn(layout) {
+    return places - sum(windowsOf(layout).map(one => Math.max(1, one.stack?.programs.length ?? 0)));
+}
+
 /** Returns the `heights` of the windows in each `place` of a layout that has several, as a list. */
 function heightsOf(layout) {
     return placesOf(layout).map((rows, place) => ({ place: place, heights: rows.map(one => one.height) }))
         .filter(one => one.heights.length > 1);
 }
 
-// Returns a layout as it is saved, with places as placesOf has them. One that never had programs, or windows under
-// others, has no list of them. Another that had some, as `before` says, keeps an empty one, since what is only left out
-// stays in the file.
+// Returns a layout as it is saved, with places as placesOf has them. One that never had programs, windows under others
+// or stacks has no list of them. Another that had some, as `before` says, keeps an empty one, since what is only left
+// out stays in the file.
 function made(name, widths, all, before) {
     const layout = { name: name, widths: widths }, firsts = all.map(rows => rows[0].program);
     if (firsts.some(one => one !== "") || before.programs !== undefined)
@@ -137,6 +196,10 @@ function made(name, widths, all, before) {
     const split = all.some(rows => rows.length > 1);
     if (split || before.below !== undefined)
         layout.below = split ? all.map(rows => rows.slice(1).map(one => lower(one.height, one.program))) : [];
+    const stacks = [].concat(...all.map((rows, place) => rows.map(({ stack }, row) => stack && stackEntry(place + 1,
+        row + 1, stack.programs.slice(0, stack.front), stack.programs.slice(stack.front + 1))))).filter(one => one);
+    if (stacks.length > 0 || before.stacks !== undefined)
+        layout.stacks = stacks;
     return layout;
 }
 
@@ -244,14 +307,27 @@ function alike(one, other) {
 /** Returns a layout with other widths. The places at the left keep their windows. */
 function edited(layout, widths) {
     const all = placesOf(layout);
-    return made(layout.name, widths, widths.map((_, place) => all[place] ?? [{ height: whole, program: "" }]), layout);
+    return made(layout.name, widths, widths.map((_, place) => all[place] ?? [filledWith(whole, "")]), layout);
 }
 
-/** Returns a layout with another program for one window, or none with an empty text. */
-function given(layout, window, program) {
-    const { place, row } = windowsOf(layout)[window];
+/**
+ * Returns a layout with something else in one window: a program, none with an empty text, or a stack. An empty text is
+ * no program in a stack either. Of more programs than there is room for the first ones stay, and the one in front.
+ */
+function given(layout, window, content) {
+    const { place, row, stack } = windowsOf(layout)[window];
+    const room = roomIn(layout) + Math.max(1, stack?.programs.length ?? 0);
+    const next = typeof content === "string" ? content : fitting(content, room);
     return put(layout, place, placesOf(layout)[place].map((one, at) => at === row
-        ? { height: one.height, program: program } : one));
+        ? filledWith(one.height, next) : one));
+}
+
+// Returns a stack with so many programs at the most.
+function fitting(stack, room) {
+    const { programs, front } = stackOf({ before: stack.programs.slice(0, stack.front).filter(one => one !== ""),
+        after: stack.programs.slice(stack.front + 1) }, stack.programs[stack.front] ?? "");
+    const first = Math.max(0, front + 1 - room);
+    return { programs: programs.slice(first, first + room), front: front - first };
 }
 
 /**
@@ -266,9 +342,9 @@ function moved(layout, place, by) {
         kept.map(place => all[place]), layout);
 }
 
-/** Returns a layout with a program for each window, by their names, or empty texts for none. */
-function filled(layout, programs) {
-    return programs.reduce((next, program, window) => given(next, window, program), layout);
+/** Returns a layout with a program or a stack for each window, as `given` takes them. */
+function filled(layout, contents) {
+    return contents.reduce((next, content, window) => given(next, window, content), layout);
 }
 
 /** Returns the widths of a layout, and the heights in those places that have several windows: "40/25:60+40/35%". */
@@ -279,15 +355,14 @@ function described(layout) {
 
 /** Whether a window of a layout is high enough to become two. */
 function splits(layout, window) {
-    const all = windowsOf(layout);
-    return all.length < places && (all[window]?.height ?? 0) >= 2 * leastHeight;
+    return roomIn(layout) > 0 && (windowsOf(layout)[window]?.height ?? 0) >= 2 * leastHeight;
 }
 
 /** Returns a layout with a window more, which has the lower half of another one. */
 function split(layout, window) {
-    const { place, row, height, program } = windowsOf(layout)[window], half = Math.floor(height / 2);
+    const { place, row, height } = windowsOf(layout)[window], half = Math.floor(height / 2);
     const rows = placesOf(layout)[place].slice();
-    rows.splice(row, 1, { height: height - half, program: program }, { height: half, program: "" });
+    rows.splice(row, 1, Object.assign({}, rows[row], { height: height - half }), filledWith(half, ""));
     return put(layout, place, rows);
 }
 
@@ -299,9 +374,9 @@ function joins(layout, window) {
 
 /** Returns a layout where a window has the room of the one below it too, or as the last one of that above it. */
 function joined(layout, window) {
-    const { place, row, program } = windowsOf(layout)[window], rows = placesOf(layout)[place].slice();
+    const { place, row } = windowsOf(layout)[window], rows = placesOf(layout)[place].slice();
     const at = Math.min(row, rows.length - 2);
-    rows.splice(at, 2, { height: rows[at].height + rows[at + 1].height, program: program });
+    rows.splice(at, 2, Object.assign({}, rows[row], { height: rows[at].height + rows[at + 1].height }));
     return put(layout, place, rows);
 }
 
@@ -310,7 +385,7 @@ function joined(layout, window) {
 function heightened(layout, window, change) {
     const { place, row } = windowsOf(layout)[window], rows = placesOf(layout)[place];
     const heights = change(rows.map(one => one.height), row);
-    return put(layout, place, rows.map((one, at) => ({ height: heights[at], program: one.program })));
+    return put(layout, place, rows.map((one, at) => Object.assign({}, one, { height: heights[at] })));
 }
 
 /** Returns a layout with the border under a window moved down by some percents, which the one below gives or takes. */

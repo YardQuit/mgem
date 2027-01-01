@@ -1,12 +1,13 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A made-up program for layout_programs.sh.
+"""A made-up program for layout_programs.sh and layout_stacks.sh.
 
 made_up_program.py [--single] CLASS STEP...
     Its windows have this class. The steps are taken one after the other: "wait SECONDS", "window TITLE", "dialog TITLE"
-    for a small window that floats, "close TITLE", "hide" to keep its environment from other processes,
-    "wipe" to write over it, and "fail" to end with an error. With --single a second start has the first one take the
-    steps, and ends.
+    for a small window that floats, "close TITLE", "focus TITLE" to ask for the keyboard, "fill TITLE" to ask for the
+    whole screen, "hide" to keep its environment from other processes, "wipe" to write over it, and "fail" to end with
+    an error. With --single a second start has the first one take the steps, and ends.
+    What is typed in its windows is added to /tmp/typed, a line for each letter: "TITLE LETTER".
 """
 import ctypes
 import sys
@@ -14,7 +15,8 @@ import sys
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gio, GLib
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, Gio, GLib
 
 single = sys.argv[1] == "--single"
 name, *steps = sys.argv[2 if single else 1:]
@@ -22,6 +24,14 @@ GLib.set_prgname(name)
 from gi.repository import Gtk
 
 windows = {}
+
+
+def note(window, event):
+    """Writes down a letter that was typed in a window."""
+    letter = Gdk.keyval_to_unicode(event.keyval)
+    if letter:
+        with open("/tmp/typed", "a", encoding="utf-8") as file:
+            print(window.get_title(), chr(letter), file=file)
 
 
 def show(title, small):
@@ -33,6 +43,7 @@ def show(title, small):
         window.set_size_request(240, 120)
         window.set_resizable(False)
     program.hold()
+    window.connect("key-press-event", note)
     window.connect("destroy", lambda _: program.release())
     window.show_all()
 
@@ -63,6 +74,10 @@ def take(rest):
             wipe()
         elif what == "close":
             windows.pop(value).destroy()
+        elif what == "focus":
+            windows[value].present()
+        elif what == "fill":
+            windows[value].fullscreen()
         else:
             show(value, what == "dialog")
 

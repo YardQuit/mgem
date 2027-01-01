@@ -19,6 +19,7 @@ TestCase {
     property var trying: null
     property var asked: []
     property int programAsked: 0
+    property var turned: []
 
     // As the window does it.
     function take(next) {
@@ -37,6 +38,7 @@ TestCase {
         programs: [{ name: "Mail", icon: "folder" }, null, { name: "gone", icon: "", missing: true }]
         onPicked: window => chosen = window
         onAsked: test.programAsked += 1
+        onTurned: (window, front) => test.turned = test.turned.concat([[window, front]])
     }
     WidthsRow {
         id: row
@@ -65,6 +67,9 @@ TestCase {
         draft.stored = { name: "One", widths: [50, 50] };
         layout = { name: "One", widths: [40, 25, 35] };
         editor.chosen = 0;
+        editor.stacks = [];
+        turned = [];
+        programAsked = 0;
         trying = null;
         asked = [];
     }
@@ -232,6 +237,57 @@ TestCase {
             keyClick(key);
             compare(editor.chosen, window);
         }
+    }
+
+    function test_a_stack_in_the_picture() {
+        const named = names => names.map(name => ({ name: name }));
+        editor.stacks = [null, null, { programs: named(["Files", "Mail", "Text"]), front: 1 }];
+        const band = findChild(editor, "stack2");
+        verify(band.visible && !findChild(editor, "title2").visible && !findChild(editor, "stack0").visible);
+        compare(findChild(editor, "more2").text, "and 2 more");
+        compare(findChild(band, "part0").text, "Files");
+        verify(findChild(band, "part1").visible, "its name is plain while another window is chosen");
+        mouseClick(band, band.width - 10, 5);
+        compare([editor.chosen, turned], [2, [[2, 2]]], "a click on a part chooses the window too");
+        verify(!findChild(band, "part1").visible);
+        mouseClick(band, 10, 5);
+        keyClick(Qt.Key_H, Qt.AltModifier);
+        keyClick(Qt.Key_L, Qt.AltModifier);
+        compare(turned, [[2, 2], [2, 0], [2, 0], [2, 2]]);
+        editor.stacks = [null, null, { programs: named(["Files", "Mail"]), front: 1 }];
+        keyClick(Qt.Key_L, Qt.AltModifier);
+        compare(turned.length, 4, "there is none after the last");
+        keyClick(Qt.Key_Left);
+        keyClick(Qt.Key_L, Qt.AltModifier);
+        compare([editor.chosen, turned.length], [1, 4], "nor in a window that is no stack");
+        editor.stacks = [null, null, { programs: [], front: 0 }];
+        verify(findChild(editor, "title2").visible && !band.visible);
+        compare(findChild(editor, "title2").title, "Stack");
+    }
+
+    function test_the_number_of_a_low_stack_can_be_read_data() {
+        return [[20, 100], [20, 200], [20, 400], [60, 100], [60, 200], [60, 400]]
+            .map(([width, height]) => ({ tag: `${width} ${height}`, width: width, height: height }));
+    }
+
+    function test_the_number_of_a_low_stack_can_be_read(row) {
+        const before = editor.height;
+        editor.height = row.height;
+        layout = { name: "One", widths: [row.width, 100 - row.width], below: [[{ height: 15 }], []] };
+        editor.stacks = [null, { programs: [{ name: "A" }, { name: "B" }], front: 0 }, null];
+        const number = findChild(editor, "number1"), band = findChild(editor, "stack1");
+        verify(!band.visible || band.x >= number.x + number.width || band.y >= number.y + number.height);
+        editor.height = before;
+    }
+
+    function test_many_in_a_narrow_stack() {
+        layout = { name: "One", widths: [90, 5, 5] };
+        const names = Array.from({ length: 18 }, (_, index) => ({ name: "P" + index }));
+        editor.stacks = [null, { programs: names, front: 3 }, null];
+        const band = findChild(editor, "stack1");
+        verify(band.lines);
+        for (let index = 1; index <= 18; index++)
+            verify(band.start(index) >= band.start(index - 1), "no part lies over another");
     }
 
     function test_a_height_is_typed() {

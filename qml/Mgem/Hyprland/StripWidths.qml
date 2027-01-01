@@ -15,7 +15,8 @@ Scope {
 
     /*!
         What \l read was asked for: the \a layout that the windows on a \a workspace stand in, without a name and
-        programs, or null for no windows, and the \a classes of the windows in it.
+        programs, or null for no windows, and the \a classes of the windows in it, with those of a stack in the form
+        that StripLayouts has for its programs.
     */
     signal told(workspace: string, layout: var, classes: var)
     /*!
@@ -57,8 +58,9 @@ Scope {
 
     /*!
         Readies a workspace for the programs of a layout, if it has no windows: it becomes a strip that keeps the place
-        of each for 60 seconds. \a programs has one entry for each place, null for none, with the \c key that the
-        program is given as MGEM_PLACE and the \c classes that its windows can have. The answer is \l readied.
+        of each for 60 seconds. \a programs has one entry for each window, null for none, with the \c key that the
+        program is given as MGEM_PLACE and the \c classes that its windows can have. For a stack there are its
+        \c programs, each such an entry, and the number of the one in \c front. The answer is \l readied.
     */
     function ready(workspace: string, layout: var, programs: var) {
         asking.workspace = workspace;

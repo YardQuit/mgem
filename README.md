@@ -207,6 +207,30 @@ started without the mark, by a script that takes it away, has no place and opens
 One that is not installed is shown as such, and a notice says that its place stays free. "Save this
 layout..." can save the programs of the windows too, where the class tells them.
 
+A window of a layout can be a stack of programs, which share its place. "Stack" in the row, or
+Ctrl+T, makes it one, and "Programs..." then opens a list of what is in it, in the order of the
+title. "Add...", or Ctrl+N, takes one program after another until Escape. Space puts the dot at the
+chosen one, which is then in front, Ctrl+Up and Ctrl+Down move it and Delete takes it out. Return
+keeps the changes, and Escape leaves all as it was. In the picture a click on a name, or Alt+H and
+Alt+L, brings another one to the front. "Unstack", or Ctrl+T again, keeps only the program in front;
+"Undo changes" brings the others back, with all else that is not saved. Each program counts as a
+window towards the 20 of a layout.
+
+The programs of a stack come together as they open, in the order of the list. Of them only the one
+that is to be in front gets the keyboard by itself. If you use another one meanwhile, that one stays
+in front, and what you type goes on to it. A stack that you move, float, hide or take to another
+workspace meanwhile gets the late ones there. When you take it apart, they open as windows of their
+own, and when you take one window out, they come to the others. When the one for the front never
+comes, the first that came stays there. What a program opens more stands right after its first
+window. A program that shows a splash screen in a window of full size for more than three seconds
+opens its main window beside the stack.
+
+A stack can also have no programs. The next window that opens there begins it, and what you open while
+that is in use joins it. Its place waits until you choose another layout or mode. This is done when
+you choose the layout on a workspace without windows, which for a layout without any programs has to
+be in Strip already. "Save this layout..." takes the stacks along, and with their programs also the
+order and the one in front.
+
 In a terminal, `mgem layout Code` uses the layout Code, `mgem layout --none` none, and `mgem layout`
 tells which one is in use. "Set a key..." in the Layouts window opens Shortcuts, which waits for the
 keys for this layout; when it has a key, "Change the key..." shows it there. In a terminal that is
@@ -217,11 +241,16 @@ An older MGEM passes over `below` and has the first window of each place alone. 
 in the file when it changes a width, but they are lost for a layout that it renames, and a copy that
 it makes has none. When it moves or deletes a place, they stay with the number of the place.
 
+The stacks are in `stacks`: the `place` and the `row` of the window, both from 1, and the programs
+`before` and `after` the one in front, which is in `programs` or `below` as without a stack. An older
+MGEM passes over them in the same way and starts only the ones in front.
+
 The widths and heights of a layout are set by `mgem-frame`, the plugin described below. Without it
 windows in Strip have the same width, and a strip that is not in view follows a change once it is.
 After the update that brings the splits, the old `mgem-frame` goes on until the next login: widths
 are set as before, and all windows stand side by side. The Layouts window and `mgem layout Code` say
-both.
+both. After the update that brings the stacks it puts a new window in a stack by way of the front: that
+one is seen for a moment, and a key that you hold is let go.
 
 Other programs get the same title, close and full boxes and sizer from `mgem-frame`, a
 plugin for Hyprland with a package of its own. A program that can only draw its own title

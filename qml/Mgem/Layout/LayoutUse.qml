@@ -22,7 +22,7 @@ Scope {
 
     /*!
         What came of \l use: why it was not done, or not all of it, or an empty text. \a started says whether programs
-        were started, and \a missing names those that are not installed.
+        were started, and \a missing those that are not installed, for \l missingWords.
     */
     signal done(problem: string, started: bool, missing: var)
 
@@ -39,7 +39,9 @@ Scope {
         const layout = StripLayouts.named(settings.values, name);
         if (busy)
             return;
-        if (layout && modes.running && StripLayouts.starts(layout)) {
+        // A stack without programs begins with a window that opens, which a workspace has to be readied for too.
+        if (layout && modes.running && (StripLayouts.starts(layout)
+                || StripLayouts.stacks(layout) && modes.of(workspace) === "strip")) {
             asked = { layout: layout, workspace: workspace,
                 key: Date.now().toString(36) + Math.random().toString(36).slice(2) };
             ready();
@@ -53,16 +55,23 @@ Scope {
             : qsTr("Layouts are for a workspace in Strip.");
     }
 
-    // The programs of the layout that is asked for, each with its place, its id and what is known of it, or null.
+    // The programs of the layout that is asked for, each with its \c window, its id, its key and what is known of it,
+    // or null. Those of a stack follow each other.
     function wanted(): var {
-        return StripLayouts.programsOf(asked.layout).map((id, place) => ({ id: id, key: `${asked.key}-${place}`,
-            known: id === "" ? null : programs.known(id) }));
+        return [].concat(...StripLayouts.windowsOf(asked.layout).map((one, window) =>
+            (one.stack?.programs ?? [one.program]).filter(id => id !== "").map((id, order) => ({ window: window, id: id,
+                key: `${asked.key}-${window}-${order}`, known: programs.known(id) }))));
     }
 
     function ready() {
-        if (asked && programs.loaded)
-            strips.ready(asked.workspace, asked.layout,
-                wanted().map(one => one.known && { key: one.key, classes: programs.classesOf(one.id) }));
+        if (!asked || !programs.loaded)
+            return;
+        const all = wanted().map(one => ({ window: one.window,
+            entry: one.known && { key: one.key, classes: programs.classesOf(one.id) } }));
+        strips.ready(asked.workspace, asked.layout, StripLayouts.windowsOf(asked.layout).map((one, window) => {
+            const own = all.filter(other => other.window === window).map(other => other.entry);
+            return one.stack ? { programs: own, front: one.stack.front } : own[0] ?? null;
+        }));
     }
 
     // The list of programs may never be read, nor Hyprland answer.
@@ -103,15 +112,19 @@ Scope {
             const problem = putting.strips.use(layout.name, workspace);
             for (const one of all.filter(one => one.known))
                 putting.programs.start(one.id, [], { MGEM_PLACE: one.key });
-            const missing = all.filter(one => one.id !== "" && !one.known).map(one => one.id);
-            putting.done(problem, true, [...new Set(missing)]);
+            putting.done(problem, true, all.filter(one => !one.known).map(one => ({ id: one.id,
+                free: !all.some(other => other.window === one.window && other.known) })));
         }
     }
 
-    /*! Returns a sentence about programs that are not installed, by their ids. */
+    /*! Returns a sentence about the programs that are not installed, as \l done has told them. */
     function missingWords(missing: var): string {
-        const words = missing.length === 1 ? qsTr("%1 is not installed, so its place stays free.")
+        const ids = [...new Set(missing.map(one => one.id))];
+        // In a stack the others are there.
+        const words = !missing.every(one => one.free)
+            ? ids.length === 1 ? qsTr("%1 is not installed.") : qsTr("%1 are not installed.")
+            : ids.length === 1 ? qsTr("%1 is not installed, so its place stays free.")
             : qsTr("%1 are not installed, so their places stay free.");
-        return words.arg(missing.map(id => Listing.shown(id)).join(", "));
+        return words.arg(ids.map(id => Listing.shown(id)).join(", "));
     }
 }

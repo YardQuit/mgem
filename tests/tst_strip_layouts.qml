@@ -366,6 +366,158 @@ TestCase {
         verify(StripLayouts.alike(StripLayouts.joined(StripLayouts.split(split, 0), 0), split));
     }
 
+    // 1, which is a stack with b in front, 2a, 2b, which is one without programs, and 3.
+    readonly property var stacked: ({ name: "Code", widths: [40, 25, 35], programs: ["b", "d", ""],
+        below: [[], [{ height: 40 }], []],
+        stacks: [{ place: 1, row: 1, before: ["a"], after: ["c"] }, { place: 2, row: 2 }] })
+
+    function stacksOf(layout) {
+        return StripLayouts.windowsOf(layout).map(one => one.stack && one.stack.programs.join("") + one.stack.front);
+    }
+
+    function read(layout) {
+        return settings(JSON.stringify({ stripLayouts: [layout] }));
+    }
+
+    function test_stacks_are_read() {
+        const found = read(stacked);
+        compare(found.problems, []);
+        compare(found.values.stripLayouts, [stacked], "what is read stays");
+        compare(stacksOf(stacked), ["abc1", null, "0", null]);
+        compare(StripLayouts.programsOf(stacked), ["b", "d", "", ""], "the one in front stands for a stack");
+        verify(StripLayouts.stacks(stacked) && !StripLayouts.stacks(split));
+        compare(StripLayouts.roomIn(stacked), 14);
+        verify(!StripLayouts.starts({ name: "A", widths: [100], stacks: [{ place: 1, row: 1 }] }));
+    }
+
+    function test_odd_stacks_data() {
+        return [
+            { tag: "no list", given: 7, stacks: ["b", "d"] },
+            { tag: "no stacks", given: [null, 4, "x", {}, [], { place: "1", row: 1 }, { place: 1 }],
+                stacks: ["b", "d"] },
+            { tag: "no such window", given: [{ place: 3, row: 1 }, { place: 0, row: 1 }, { place: 1, row: 2 },
+                { place: 1.5, row: 1 }], stacks: ["b", "d"] },
+            { tag: "two for one window",
+                given: [{ place: 1, row: 1, after: ["c"] }, { place: 1, row: 1, after: ["x"] }], stacks: ["bc0", "d"] },
+            { tag: "what is no program", given: [{ place: 1, row: 1, before: ["a/b", "", 4, "a"], after: "c" },
+                { place: 2, row: 1, before: null, after: { a: 1 } }], stacks: ["ab1", "d0"] }
+        ];
+    }
+
+    function test_odd_stacks(row) {
+        const found = read({ name: "A", widths: [50, 50], programs: ["b", "d"], stacks: row.given });
+        const layout = found.values.stripLayouts[0];
+        compare(StripLayouts.windowsOf(layout).map((one, at) => stacksOf(layout)[at] ?? one.program), row.stacks);
+        compare(found.problems.length, 1, "the mistake is told");
+        compare(read(layout).problems, [], "what is read is right");
+    }
+
+    function test_a_stack_without_the_one_in_front() {
+        const front = (before, after) => stacksOf({ name: "A", widths: [100], stacks: [{ place: 1, row: 1,
+            before: before, after: after }] })[0];
+        compare(front(["a", "b"], ["c"]), "abc2");
+        compare(front(["a", "b"], []), "ab1", "the nearest is in front");
+        compare(front([], ["c"]), "c0");
+        compare(front([], []), "0");
+    }
+
+    function test_no_more_programs_than_there_is_room_for() {
+        const many = count => Array.from({ length: count }, (_, index) => "p" + index);
+        const layout = read({ name: "A", widths: [50, 50], programs: ["f", "g"],
+            stacks: [{ place: 1, row: 1, before: many(15), after: many(15) }, { place: 2, row: 1, after: many(3) }] })
+            .values.stripLayouts[0];
+        compare(StripLayouts.windowsOf(layout).map(one => one.stack.programs.length), [19, 1]);
+        compare(StripLayouts.windowsOf(layout)[0].program, "f");
+        compare(StripLayouts.roomIn(layout), 0);
+        verify(!StripLayouts.splits(layout, 0), "nor a window more");
+        const given = StripLayouts.given({ name: "A", widths: [50, 50] }, 0, { programs: many(30), front: 24 });
+        const { programs, front } = StripLayouts.windowsOf(given)[0].stack;
+        compare([programs.length, programs[front], StripLayouts.roomIn(given)], [19, "p24", 0]);
+        const few = StripLayouts.given({ name: "A", widths: [50, 50] }, 0, { programs: many(30), front: 3 });
+        compare(StripLayouts.windowsOf(few)[0].stack.programs, many(19));
+        compare(read(few).problems, []);
+    }
+
+    function test_a_window_becomes_a_stack_and_back() {
+        const plain = { name: "A", widths: [50, 50], programs: ["a", ""] };
+        const stack = StripLayouts.given(plain, 0, { programs: ["a"], front: 0 });
+        compare(stack, { name: "A", widths: [50, 50], programs: ["a", ""], stacks: [{ place: 1, row: 1 }] });
+        verify(!StripLayouts.alike(plain, stack));
+        const more = StripLayouts.given(stack, 0, { programs: ["x", "a", "y"], front: 2 });
+        compare(more.programs, ["y", ""]);
+        compare(more.stacks, [{ place: 1, row: 1, before: ["x", "a"] }]);
+        verify(!StripLayouts.alike(more, StripLayouts.given(more, 0, { programs: ["x", "a", "y"], front: 1 })));
+        const back = StripLayouts.given(more, 0, "a");
+        compare(back.stacks, [], "an empty list, as one that is left out stays in the file");
+        verify(StripLayouts.alike(back, plain));
+        compare(StripLayouts.filled(plain, [{ programs: ["", "b", "c"], front: 0 }, "d"]).stacks,
+            [{ place: 1, row: 1, after: ["c"] }], "an empty text is no program, and the nearest is in front");
+    }
+
+    function test_what_is_no_program_leaves_the_front_alone_data() {
+        return [
+            { tag: "first", programs: ["", "a", "b", "c"], front: 2, stack: ["a,b,c", 1] },
+            { tag: "right before it", programs: ["a", "", "b", "c"], front: 2, stack: ["a,b,c", 1] },
+            { tag: "two", programs: ["", "", "a", "b"], front: 2, stack: ["a,b", 0] },
+            { tag: "after it", programs: ["a", "b", "", "c"], front: 1, stack: ["a,b,c", 1] }
+        ];
+    }
+
+    function test_what_is_no_program_leaves_the_front_alone(row) {
+        const content = { programs: row.programs, front: row.front };
+        const filled = StripLayouts.filled({ name: "A", widths: [100] }, [content]);
+        const stack = StripLayouts.windowsOf(filled)[0].stack;
+        compare([stack.programs.join(","), stack.front], row.stack);
+    }
+
+    function test_stacks_go_with_their_windows() {
+        compare(stacksOf(StripLayouts.split(stacked, 0)), ["abc1", null, null, "0", null], "the upper one keeps it");
+        compare(stacksOf(StripLayouts.joined(stacked, 2)), ["abc1", "0", null], "the chosen one keeps what it has");
+        compare(stacksOf(StripLayouts.joined(stacked, 1)), ["abc1", null, null]);
+        compare(stacksOf(StripLayouts.moved(stacked, 0, 1)), [null, "0", "abc1", null]);
+        compare(stacksOf(StripLayouts.moved(stacked, 0, 0)), [null, "0", null]);
+        compare(stacksOf(StripLayouts.edited(stacked, [50, 50])), ["abc1", null, "0"]);
+        compare(stacksOf(StripLayouts.raised(stacked, 2, 50)), ["abc1", null, "0", null]);
+        const values = { stripLayouts: [stacked, split], stripUses: [] };
+        compare(StripLayouts.renamed(values, "Code", "New").stripLayouts[0].stacks, stacked.stacks);
+        compare(StripLayouts.added(values, "New", stacked).stripLayouts[2].stacks, stacked.stacks);
+        verify(!("stacks" in StripLayouts.stored(values, "New", split).stripLayouts[2]),
+            "a layout without stacks is saved as before");
+    }
+
+    function test_hyprland_is_told_of_the_programs_of_a_stack() {
+        const program = key => ({ key: key, classes: [key + "c"] });
+        const stacks = lua => lua.slice(lua.indexOf("stacks = ")).replace(/classes = \{[^}]*\} /g, "");
+        const filled = programs => stacks(Config.filled("2", stacked, programs));
+        compare(filled([{ programs: [program("a"), program("b"), null], front: 1 }, null,
+                { programs: [], front: 0 }, null]),
+            'stacks = { [1] = { front = 2, { key = "a", }, { key = "b", } }, [3] = {  } } })');
+        compare(filled([{ programs: [null, program("b")], front: 1 }]),
+            'stacks = { [1] = { front = 1, { key = "b", } } } })', "one that is not installed does not count");
+        compare(filled([{ programs: [program("a"), null], front: 1 }]), 'stacks = { [1] = { { key = "a", } } } })',
+            "nothing is said of a front that is not installed");
+    }
+
+    function test_stacks_on_the_screen() {
+        const list = JSON.parse(told([5, 513, 830, 1275])), middle = list[1][1];
+        list[1].forEach((one, place) => Object.assign(one, { address: "0x" + place, class: "p" + place, grouped: [] }));
+        const grouped = ["0xa", "0x1", "0xb"];
+        Object.assign(middle, { visible: false, grouped: grouped });
+        for (const [address, visible] of [["0xb", true], ["0xa", false]])
+            list[1].push(Object.assign({}, middle, { address: address, class: address, pid: 300, visible: visible }));
+        const found = StripRules.seen(JSON.stringify(list), "2");
+        compare(found.classes, ["p0", { programs: ["0xa", "p1", "0xb"], front: 2 }, "p2"]);
+        compare(found.layout.stacks, [{ place: 2, row: 1 }]);
+        compare(found.layout.widths, [40, 25, 35]);
+        verify(!StripLayouts.starts(found.layout), "the classes are no programs yet");
+        compare(StripRules.seen(JSON.stringify(list), "2", 101).classes[1], { programs: ["0xa", "0xb"], front: 1 },
+            "the window that asks is left out");
+        compare(StripRules.seen(JSON.stringify(list), "2", 300).classes[1], "p1", "and one alone is then no stack");
+        list[1][0].grouped = ["0x0"];
+        compare(StripRules.seen(JSON.stringify(list), "2").classes[0], { programs: ["p0"], front: 0 },
+            "but one by itself is");
+    }
+
     function test_the_look_tells_hyprland_the_heights() {
         const lua = Config.look(settings(JSON.stringify({ stripLayouts: [split],
             stripUses: [{ name: "2", layout: "Code" }] })).values, Look.theme("{}", false).values,

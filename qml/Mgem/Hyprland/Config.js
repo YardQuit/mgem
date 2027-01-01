@@ -75,8 +75,19 @@ function rowsOf(layout) {
 
 /** Returns the Lua that readies a workspace for the programs of a layout, as StripWidths.ready has them. */
 function filled(workspace, layout, programs) {
-    const places = programs.map((one, place) => one && `[${place + 1}] = { key = ${quoted(one.key)}, `
-        + `classes = { ${one.classes.map(quoted).join(", ")} } }`).filter(one => one);
+    const started = one => `{ key = ${quoted(one.key)}, classes = { ${one.classes.map(quoted).join(", ")} } }`;
+    const places = [], stacks = [];
+    programs.forEach((one, place) => {
+        if (one?.programs) {
+            // Without the one for the front none is waited for there.
+            const known = one.programs.filter(program => program), front = known.indexOf(one.programs[one.front]) + 1;
+            const parts = (front > 0 ? [`front = ${front}`] : []).concat(known.map(started));
+            stacks.push(`[${place + 1}] = { ${parts.join(", ")} }`);
+        } else if (one) {
+            places.push(`[${place + 1}] = ${started(one)}`);
+        }
+    });
     return `return mgem.fill(${quoted(workspace)}, { `
-        + `widths = { ${layout.widths.join(", ")} }, rows = ${rowsOf(layout)}, programs = { ${places.join(", ")} } })`;
+        + `widths = { ${layout.widths.join(", ")} }, rows = ${rowsOf(layout)}, programs = { ${places.join(", ")} }, `
+        + `stacks = { ${stacks.join(", ")} } })`;
 }

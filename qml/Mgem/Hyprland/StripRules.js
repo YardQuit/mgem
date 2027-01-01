@@ -5,7 +5,8 @@
 
 /**
  * Returns what is seen of the strip on a workspace, by its name: the `layout` of its windows, without a name, and the
- * `classes` of these, in the order of the windows of a layout, or null when no window stands there. `text` is a JSON
+ * `classes` of these, in the order of the windows of a layout, or null when no window stands there. A stack is one in
+ * the layout, without programs, and has its classes as StripLayouts has the programs of one. `text` is a JSON
  * list of what "hyprctl -j monitors" and "hyprctl -j clients" print. A window that is cut at the edge of the screen
  * counts with the part that is seen. The window of the process `asking`, if it has one in the strip, is left out: the
  * others count as they would stand without it.
@@ -23,6 +24,7 @@ function seen(text, workspace, asking) {
         return null;
     const wide = (monitor.transform % 2 === 1 ? monitor.height : monitor.width) / monitor.scale;
     const from = monitor.x + monitor.reserved[0], to = monitor.x + wide - monitor.reserved[2];
+    const others = there.filter(one => one.pid !== asking);
     // The windows of a stack are all in one place, and those above each other have the same left and right.
     const widthAt = {}, rowsAt = {};
     for (const one of there) {
@@ -44,7 +46,7 @@ function seen(text, workspace, asking) {
     let moved = 0;
     for (const { left, right } of columns) {
         if (left in rowsAt)
-            rest.push({ left: left - half - moved, right: right + half - moved, rows: rowsOf(rowsAt[left]) });
+            rest.push({ left: left - half - moved, right: right + half - moved, rows: rowsOf(rowsAt[left], others) });
         else
             moved = right - left + 2 * half;
     }
@@ -60,16 +62,27 @@ function seen(text, workspace, asking) {
     if (parts.some(part => part.rows.length > 1))
         layout.below = Settings.StripLayouts.checkedBelow(parts.map(part => part.rows.slice(1)), layout);
     // More windows than a layout has room for are left out.
-    return { layout: layout,
-        classes: Settings.StripLayouts.windowsOf(layout).map(one => parts[one.place].rows[one.row].class) };
+    const classes = Settings.StripLayouts.windowsOf(layout).map(one => parts[one.place].rows[one.row].class);
+    const stacked = classes.some(one => one.programs);
+    return { layout: !stacked ? layout
+            : Settings.StripLayouts.filled(layout, classes.map(one => one.programs ? { programs: [], front: 0 } : "")),
+        classes: classes };
+}
+
+// Returns the class of a window among all in the strip, or for a stack those of its windows.
+function classOf(window, all) {
+    const members = (window.grouped ?? []).map(address => all.find(one => one.address === address)).filter(one => one);
+    // Of two the window that asks can have been one. Alone in a stack is who was so before.
+    return members.length > 1 || window.grouped?.length === 1
+        ? { programs: members.map(one => one.class ?? ""), front: members.indexOf(window) } : window.class ?? "";
 }
 
 // Returns the windows of a column, by where each begins, from top to bottom: the part of the height in percent that
-// each has, and its class.
-function rowsOf(rows) {
+// each has, and its class, as classOf has it among `all`.
+function rowsOf(rows, all) {
     const list = Object.values(rows).sort((one, other) => one.at[1] - other.at[1]);
     // To each belongs what is between two, which is a gap and a title.
     const between = list.length > 1 ? list[1].at[1] - list[0].at[1] - list[0].size[1] : 0;
     const whole = list.reduce((all, one) => all + one.size[1] + between, 0);
-    return list.map(one => ({ height: (one.size[1] + between) * 100 / whole, class: one.class ?? "" }));
+    return list.map(one => ({ height: (one.size[1] + between) * 100 / whole, class: classOf(one, all) }));
 }

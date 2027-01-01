@@ -256,8 +256,8 @@ keyboard() {
     # From the list over the five buttons under it to the border.
     type -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab -k Right -k Right -k Right; store
     check "a border moves with the arrows" "$(saved '.stripLayouts[-1].widths')" "[53,47]"
-    # Over the windows and the four buttons that can be used for the first place.
-    type -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab; type -M ctrl a -m ctrl; type 60 -k Tab; store
+    # Over the windows and the five buttons that can be used for the first place.
+    type -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab; type -M ctrl a -m ctrl; type 60 -k Tab; store
     check "Tab takes a number that was typed" "$(saved '.stripLayouts[-1].widths')" "[60,40]"
     type -k Escape; sleep 0.8
     check "Escape closes the window" "$(titles)" ""
@@ -574,8 +574,8 @@ sizes() {
     check "and no number is over a border" "$(saved '.stripLayouts[0].widths[-2:]')" "[9,6]"
     at 60 50
     # The last number is behind the edge until Tab goes to it.
-    # Before it are five buttons under the list, 18 borders, the windows with four buttons and 18 numbers.
-    type -k Tab -k Tab -k Tab -k Tab -k Tab
+    # Before it are five buttons under the list, 18 borders, the windows with five buttons and 18 numbers.
+    type -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab
     for _ in $(seq 6); do type -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab; done; sleep 0.4
     grim /mgem/.project/tools/check/tmp-layout-small-end.png
     type -M ctrl a -m ctrl; type 8 -k Return; store

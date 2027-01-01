@@ -69,9 +69,10 @@ const screenRules = {
 const layoutRules = {
     name: { value: "", form: { test: StripLayouts.isName } },
     widths: { value: StripLayouts.equal(2), made: StripLayouts.checked },
-    // Left out where no place has one, or no windows above each other. The second counts the widths read before it.
+    // Each is left out where there is none. Those after the first count what was read before them.
     programs: { value: undefined, made: StripLayouts.checkedPrograms },
-    below: { value: undefined, made: StripLayouts.checkedBelow }
+    below: { value: undefined, made: StripLayouts.checkedBelow },
+    stacks: { value: undefined, made: StripLayouts.checkedStacks }
 };
 // A workspace is known by its number, which is its name in Hyprland.
 const useRules = {

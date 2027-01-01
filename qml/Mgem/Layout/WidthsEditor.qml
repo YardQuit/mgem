@@ -3,11 +3,13 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Mgem.Settings
 import Mgem.Toolkit
+import "Stacks.js" as Stacks
 
 /*!
     A layout drawn large: the screen, the windows on it with their programs, and a grip on each border between two. A
     grip is dragged, or moved with the arrows when it has the keyboard. The picture itself takes the keyboard after
-    them: the arrows choose a window, Return asks for its program. It only says what was asked for.
+    them: the arrows choose a window, Return asks for its program, and Alt+H and Alt+L bring the one before or after in
+    a stack to the front. It only says what was asked for.
 */
 Item {
     id: editor
@@ -16,6 +18,8 @@ Item {
     property var layout: ({ widths: [] })
     /*! What is known of the program of each window, in the form that LayoutWindow.programs has. */
     property var programs: []
+    /*! The stack in each window, null for none: its \c programs, as above, and the number of the one in \c front. */
+    property var stacks: []
     /*! The number of the chosen window, which is drawn as the one in use. */
     property int chosen: 0
     /*! The colour of the desk. */
@@ -28,8 +32,10 @@ Item {
     signal wanted(layout: var)
     /*! Another \a window was chosen, by its number. */
     signal picked(window: int)
-    /*! The program of the chosen window is to be changed. */
+    /*! The program of the chosen window is to be changed, or the programs of its stack. */
     signal asked
+    /*! Another program of the stack in a \a window is to be in front, by its number there. */
+    signal turned(window: int, front: int)
 
     readonly property var widths: layout.widths
     readonly property var windows: StripLayouts.windowsOf(layout)
@@ -57,6 +63,13 @@ Item {
             picked(StripLayouts.windowAt(layout, from.place + places, from.row + rows));
     }
 
+    // Brings the program so many further in the chosen stack to the front, as far as there is one.
+    function turn(by: int) {
+        const stack = stacks[chosen], next = (stack?.front ?? 0) + by;
+        if (stack?.programs[next])
+            turned(chosen, next);
+    }
+
     function want(next: var) {
         if (!StripLayouts.alike(next, layout))
             wanted(next);
@@ -78,6 +91,8 @@ Item {
             readonly property bool parted: window.height < 100
             readonly property bool picked: index === editor.chosen
             readonly property var program: editor.programs[index] ?? null
+            readonly property var stack: editor.stacks[index] ?? null
+            readonly property var names: stack?.programs.map(one => one.name) ?? []
             // Whether the program has room under the number.
             readonly property bool roomy: height - title.y > number.height + icon.height + 14
             x: editor.edge(window.place) + editor.pixels.snap(4)
@@ -105,11 +120,35 @@ Item {
                 x: editor.pixels.snap(8)
                 y: editor.pixels.snap((title.y - height) / 2)
                 width: parent.width - 2 * x
-                visible: !place.low && width > Theme.fontSize * 1.5
+                visible: !place.low && place.names.length === 0 && width > Theme.fontSize * 1.5
                 style: "lines"
-                focused: place.picked && width > Theme.fontSize * 3
-                title: place.window.name
+                focused: place.picked && width > Theme.fontSize * (place.stack ? 5 : 3)
+                title: !place.stack ? place.window.name : width > Theme.fontSize * 3 ? qsTr("Stack") : ""
                 pixels: editor.pixels
+            }
+            // The shared title of a stack. A low place has only its lines: beside its number, or under it where that is
+            // narrow, if there is room for both.
+            StackBand {
+                readonly property bool beside: parent.width > Theme.fontSize * 12
+                readonly property bool under: parent.height > number.height + 2 * 8
+                objectName: "stack" + place.index
+                visible: place.names.length > 0 && width > 16 && (!place.low || beside || under)
+                x: !place.low ? editor.pixels.line : beside ? editor.pixels.snap(number.x + number.width + 8) : 2
+                y: !place.low ? editor.pixels.line : beside ? 0 : editor.pixels.snap(parent.height - height - 1)
+                width: parent.width - x - (!place.low ? editor.pixels.line : beside ? 4 : 2)
+                height: !place.low ? title.y - editor.pixels.line : beside ? parent.height : 6
+                names: place.names
+                front: place.stack?.front ?? 0
+                chosen: place.picked
+                ink: place.filled ? Theme.accentInk : Theme.ink
+                ruler: place.low
+                pixels: editor.pixels
+                onPressed: front => {
+                    all.forceActiveFocus();
+                    editor.picked(place.index);
+                    editor.turned(place.index, front);
+                }
+                onAsked: editor.asked()
             }
             Rectangle {
                 id: title
@@ -121,13 +160,16 @@ Item {
             }
             Label {
                 id: number
+                objectName: "number" + place.index
                 readonly property int part: place.parted ? place.window.height
                     : editor.widths[place.window.place] ?? 0
                 readonly property bool narrow: parent.width < Theme.fontSize * 5
                 // Beside the grips where they would lie on it.
-                x: editor.pixels.snap(place.height < Theme.fontSize * 2.5 && !narrow ? 8 : (parent.width - width) / 2)
+                x: editor.pixels.snap(place.height < Theme.fontSize * 2.5 && !narrow || place.low && place.stack
+                    && parent.width > Theme.fontSize * 12 ? 8 : (parent.width - width) / 2)
                 y: editor.pixels.snap((parent.height + title.y - height
-                    - (place.program !== null && place.roomy ? icon.height + 6 : 0)) / 2)
+                    - (place.program !== null && place.roomy ? icon.height + 6 : 0)
+                    - (more.visible ? more.height + 2 : 0)) / 2)
                 color: place.filled ? Theme.accentInk : Theme.ink
                 text: place.low ? (narrow ? place.window.name : place.window.name + " " + part + "%") : narrow ? part
                     : place.parted && parent.width > Theme.fontSize * 9 ? qsTr("%1% high").arg(part) : part + "%"
@@ -158,6 +200,18 @@ Item {
                 elide: Text.ElideRight
                 color: place.program?.missing ? Theme.warning : Theme.ink
                 text: place.program?.name ?? ""
+            }
+            // How many are behind it in a stack.
+            Label {
+                id: more
+                objectName: "more" + place.index
+                visible: text !== "" && place.roomy && parent.width > width + 24
+                    && parent.height - title.y > number.height + icon.height + height + 22
+                x: editor.pixels.snap((parent.width - width) / 2)
+                y: editor.pixels.snap(number.y + number.height + 6 + (place.program !== null ? icon.height + 2 : 0))
+                color: Theme.dim
+                text: place.stack && place.names.length === 0 ? qsTr("no programs")
+                    : place.names.length > 1 ? qsTr("and %1 more").arg(place.names.length - 1) : ""
             }
         }
     }
@@ -274,7 +328,8 @@ Item {
         activeFocusOnTab: true
         Accessible.role: Accessible.List
         Accessible.name: qsTr("Window %1, %2").arg(editor.windows[editor.chosen]?.name ?? "")
-            .arg(editor.programs[editor.chosen]?.name ?? qsTr("No program"))
+            .arg(Stacks.described(editor.stacks[editor.chosen] ?? null)
+                || (editor.programs[editor.chosen]?.name ?? qsTr("No program")))
         Accessible.focusable: true
         Keys.onLeftPressed: editor.go(-1, 0)
         Keys.onRightPressed: editor.go(1, 0)
@@ -283,6 +338,12 @@ Item {
         Keys.onReturnPressed: editor.asked()
         Keys.onEnterPressed: editor.asked()
         Keys.onSpacePressed: editor.asked()
+        Keys.onPressed: event => {
+            const by = { [Qt.Key_H]: -1, [Qt.Key_L]: 1 }[event.key];
+            event.accepted = by !== undefined && event.modifiers === Qt.AltModifier;
+            if (event.accepted)
+                editor.turn(by);
+        }
 
         // Around the chosen window while the keyboard is here.
         Rectangle {
