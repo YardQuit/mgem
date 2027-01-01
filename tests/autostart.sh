@@ -377,6 +377,8 @@ export XDG_CURRENT_DESKTOP=MGEM:Hyprland XDG_CONFIG_DIRS=~/computer
 mkdir -p "$own" ~/computer/autostart ~/.local/share/applications ~/stand-in
 cat > ~/stand-in/systemctl <<'END'
 #!/usr/bin/sh
+# Once, ends what asks, as when a helper is killed while it makes a change.
+[ ! -e ~/stand-in/kill ] || { rm ~/stand-in/kill; kill -9 "$PPID"; }
 case "$*" in *--property=MainPID*) exit 1 ;; esac
 exec /usr/bin/systemctl "$@"
 END
@@ -403,10 +405,31 @@ entry ~/computer/autostart/hostile.desktop $'<b>Bold</b> \xe2\x80\xaegnp.exe' "s
 entry ~/computer/autostart/elsewhere.desktop "Not here" sleep OnlyShowIn=KDE\;
 entry ~/computer/autostart/ghost.desktop "Ghost" no-such-program
 entry ~/.local/share/applications/aardvark.desktop "Aardvark chat" "/usr/bin/sleep 100" Icon=internet-chat
+# All that the windows of the Control Panel say, as a screen reader gets it.
+said() {
+    python3 - <<'END'
+import gi
+gi.require_version("Atspi", "2.0")
+from gi.repository import Atspi
+
+def walk(node):
+    if node is None or not node.get_state_set().contains(Atspi.StateType.SHOWING):
+        return
+    print(node.get_name() or "")
+    for i in range(node.get_child_count()):
+        walk(node.get_child_at_index(i))
+
+desktop = Atspi.get_desktop(0)
+for i in range(desktop.get_child_count()):
+    app = desktop.get_child_at_index(i)
+    for j in range(app.get_child_count() if app else 0):
+        walk(app.get_child_at_index(j))
+END
+}
 picture() { grim "/mgem/.project/tools/check/tmp-autostart-$1.png" 2> /dev/null; }
 hidden() { grep -c '^Hidden=true' "$1" 2> /dev/null; }
 wait_for() { for _ in $(seq 50); do eval "$1" && return; sleep 0.1; done; }
-mgem-control > /tmp/control.log 2>&1 &
+QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 mgem-control > /tmp/control.log 2>&1 &
 sleep 2.5
 type "start at login"; type -k Return; sleep 1
 picture page
@@ -483,6 +506,17 @@ picture with-command
 to_add_command
 type "Nothing"; type -k Escape; sleep 1
 check "Escape leaves the box" "$(ls "$own" | grep -c nothing)" 0
+# A helper that is killed has not done what was asked: the box stays, and Return asks again.
+cut="$own/mgem_command_cut_off.desktop"
+to_add_command
+type "Cut off"; type -k Tab; type "sleep 100"; sleep 0.7
+touch ~/stand-in/kill
+type -k Return; sleep 1.5
+picture killed
+check "a helper that is killed writes nothing" "$([ -e "$cut" ] && echo written || echo none)" none
+type -k Return; wait_for '[ -e "$cut" ]'
+check "and the box stays to ask again" "$([ -e "$cut" ] && echo written || echo none)" written
+sleep 1
 # A program from the list gets another command.
 type -M ctrl f -m ctrl; type "aardvark chat at login"; type -k Return; sleep 0.5
 type -k Tab -k Tab -k space; sleep 1
@@ -496,6 +530,9 @@ check "Change writes the command and leaves the rest" \
 type -M ctrl f -m ctrl; type "tuatara daemon at login"; type -k Return; sleep 0.5
 type -k Tab -k Tab -k Tab -k space; sleep 1.5
 picture question
+asked="$(said)"
+check "the question names what is to be deleted" "$(grep -c 'Delete "Tuatara daemon"?' <<< "$asked")" 1
+check "and its command" "$(grep -A1 'The command is lost with it:' <<< "$asked" | sed -n 2p)" "sleep 100"
 type -k Return; sleep 1
 check "Return cancels the question" "$([ -e "$command_file" ] && echo there)" there
 type -k space; sleep 1.5
@@ -506,6 +543,23 @@ picture deleted
 # The line after it, that of Vault, has the keyboard: Off is beside it.
 type -k Tab -k space; wait_for '[ "$(hidden "$own/vault.desktop")" = 1 ]'
 check "the keyboard goes to the next line" "$(hidden "$own/vault.desktop")" 1
+# A name and a command with what stands for a place to fill in.
+entry "$own/report.desktop" "Report %1 done" "sleep %%2 %%1"
+sleep 1.5
+type -M ctrl f -m ctrl; type "report %1 done at login"; type -k Return; sleep 0.5
+type -k Tab -k Tab -k Tab -k space; sleep 1.5
+asked="$(said)"
+check "a name with %1 in it is asked about as it is" "$(grep -c 'Delete "Report %1 done"?' <<< "$asked")" 1
+check "and so is such a command" "$(grep -A1 'The command is lost with it:' <<< "$asked" | sed -n 2p)" "sleep %2 %1"
+type -k Escape; sleep 1
+# One whose command cannot be typed has its name alone in the box.
+entry "$own/shell.desktop" "Shell home" 'sh -c "echo $HOME"'
+sleep 1.5
+type -M ctrl f -m ctrl; type "shell home at login"; type -k Return; sleep 0.5
+type -k Tab -k Tab -k space; sleep 1.5
+picture name-only
+check "the box has the name alone" "$(said | grep -cx 'Name\|Command')" 1
+type -k Escape; sleep 1
 check "the page has no complaints" "$(grep -ciE 'typeerror|referenceerror|binding loop|is not a type|unavailable' /tmp/control.log)" 0
 }
 

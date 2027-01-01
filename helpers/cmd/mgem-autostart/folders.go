@@ -31,16 +31,19 @@ const (
 // linked begins the line in which a file that took the place of a link says where that led.
 const linked = "# mgem-link: "
 
-// The line that begins the file of a Flatpak that is off says what Off found: storedAsk that
-// this program stored "ask", which On then takes back, and hadAsk that "ask" was there.
+// A line that begins the file of a Flatpak says what is to become of its leave: storedAsk that
+// Off stored "ask", which On then takes back, hadAsk that "ask" was there at Off, and
+// changedMark that the person has changed the file, which On and Off keep, so that the program
+// goes on to ask.
 const (
-	storedAsk = "# mgem-stored-ask\n"
-	hadAsk    = "# mgem-had-ask\n"
+	storedAsk   = "# mgem-stored-ask\n"
+	hadAsk      = "# mgem-had-ask\n"
+	changedMark = "# mgem-changed\n"
 )
 
 // unmarked returns the text of a file without such a line, and the line it had.
 func unmarked(text string) (string, string) {
-	for _, mark := range []string{storedAsk, hadAsk} {
+	for _, mark := range []string{storedAsk, hadAsk, changedMark} {
 		if rest, found := strings.CutPrefix(text, mark); found {
 			return rest, mark
 		}
@@ -174,7 +177,8 @@ type shownProgram struct {
 	Lost    string `json:"lost"`
 	// Portal is what there is to say of a Flatpak's leave to run in the background, or empty.
 	Portal string `json:"portal"`
-	// Own is whether it can be changed and deleted, and Line then its command as it is typed.
+	// Own is whether it can be changed and deleted. Command is then what it runs, and Line that as it
+	// is typed, or empty where it cannot be typed.
 	Own  bool   `json:"own"`
 	Line string `json:"line"`
 }
@@ -203,16 +207,16 @@ func (f folders) list() ([]shownProgram, error) {
 	said := portalSays(all)
 	list := []shownProgram{}
 	for stem, one := range all {
-		own, line := f.own(one), ""
+		own, line, command := f.own(one), "", shown.Text(one.file.Value("Exec"), longestCommand, 1)
 		if own {
-			line = shownLine(one.file)
+			line, command = f.line(one), f.runText(one)
 		}
 		list = append(list, shownProgram{
 			Own:     own,
 			Line:    line,
 			Name:    handedOver(one.name),
 			Title:   f.title(one),
-			Command: shown.Text(one.file.Value("Exec"), longestCommand, 1),
+			Command: command,
 			Icon:    shown.Text(one.file.Value("Icon"), longestCommand, 1),
 			On:      one.on,
 			Lost:    one.lost,
@@ -314,7 +318,7 @@ func (f folders) off(given string) error {
 	}
 	_, had := unmarked(text)
 	if one.on {
-		// A mark that a change left stays, so that on still takes that "ask" back.
+		// A mark that the file has stays, so that on still knows of it.
 		if file, err := desktop.Read(path); err == nil {
 			_, had = unmarked(file.Text)
 		}
@@ -328,6 +332,8 @@ func (f folders) off(given string) error {
 				shown.Text(one.name, longestName, 1))
 		}
 		switch {
+		case had == changedMark:
+			text = changedMark + text
 		case leave.value != "ask":
 		case had == storedAsk:
 			text = storedAsk + text
@@ -348,19 +354,17 @@ func (f folders) off(given string) error {
 }
 
 // haveAsk has a Flatpak ask from now on before it writes its file anew, and notes in the file
-// of this name, which has this text, that on is to take that back. Whether the permission could
-// be set, leave says.
+// of this name, which has this text, that on is to take that back, unless the person has
+// changed it. Whether the permission could be set, leave says.
 func (f folders) haveAsk(leave *leave, name, text string) error {
-	// "no" is tighter, and also ends a program whose last window is closed: that stays the person's to say.
-	if leave.id == "" || leave.value == "no" || leave.value == "ask" {
+	if !leave.ask() {
 		return nil
 	}
-	leave.set("ask")
+	rest, mark := unmarked(text)
 	// A link is left as it is, without the line: its program then goes on to ask.
-	if _, err := os.Readlink(filepath.Join(f.autostart[0], name)); leave.err != nil || err == nil {
+	if _, err := os.Readlink(filepath.Join(f.autostart[0], name)); leave.err != nil || err == nil || mark == changedMark {
 		return nil
 	}
-	rest, _ := unmarked(text)
 	return f.write(name, storedAsk+rest)
 }
 
@@ -385,19 +389,24 @@ func (f folders) on(given string) error {
 	}
 	rest, mark := unmarked(own.Text)
 	own = desktop.Parse(rest)
+	// The mark of a change stays in the file.
+	kept := ""
+	if mark == changedMark {
+		kept = mark
+	}
 	// What is to be stored, if anything. Another file of the program that is off needs it to ask.
 	var back string
 	switch {
 	case leave.value == "no":
 		// To switch it on is to allow it.
 		back = "yes"
-		if mark == hadAsk || f.otherOff(id, one.name) {
+		if mark == hadAsk || mark == changedMark || f.otherAsks(id, one.name) {
 			back = "ask"
 		}
-	case leave.value == "ask" && mark == storedAsk && !f.otherOff(id, one.name):
+	case leave.value == "ask" && mark == storedAsk && !f.otherAsks(id, one.name):
 		back = "yes"
 	}
-	if err := f.switchedOn(path, one.name, own); err != nil {
+	if err := f.switchedOn(path, one.name, own, kept); err != nil {
 		return err
 	}
 	// Where the permission could not be read, nothing is known that could be said of it.
@@ -414,8 +423,9 @@ func (f folders) on(given string) error {
 }
 
 // switchedOn writes the person's own file of a name, which is at path, so that it no longer
-// keeps the program from starting.
-func (f folders) switchedOn(path, name string, own desktop.Entry) error {
+// keeps the program from starting. own is the file without its mark, and kept the mark that it
+// is to go on having, or nothing.
+func (f folders) switchedOn(path, name string, own desktop.Entry, kept string) error {
 	text := own.Without("Hidden")
 	below := f.below(name)
 	if rest, was := strings.CutPrefix(text, linked); was {
@@ -425,17 +435,17 @@ func (f folders) switchedOn(path, name string, own desktop.Entry) error {
 			at = filepath.Join(f.autostart[0], at)
 		}
 		// The link comes back if the file has nothing that it lacks, and is not off itself.
-		if led, err := desktop.Read(at); err == nil && led.Without("Hidden") == rest && !led.SaysOff() {
+		if led, err := desktop.Read(at); err == nil && led.Without("Hidden") == kept+rest && !led.SaysOff() {
 			return whole.Link(target, path)
 		}
-		return f.write(name, rest)
+		return f.write(name, kept+rest)
 	}
 	if below != "" {
 		if computers, err := desktop.Read(below); own.OnlyOff() || err == nil && text == computers.Text {
 			return os.Remove(path)
 		}
 	}
-	return f.write(name, text)
+	return f.write(name, kept+text)
 }
 
 // installed returns the .desktop file of the installed program with this id.
@@ -518,7 +528,7 @@ func (f folders) add(id string) error {
 		if key != "Exec" && key != "TryExec" {
 			return line
 		}
-		_, value, _ := strings.Cut(strings.TrimRight(line, "\r\n"), "=")
+		_, value, _ := strings.Cut(desktop.Said(line), "=")
 		first, rest, spaced := strings.Cut(strings.TrimSpace(value), " ")
 		if spaced {
 			rest = " " + rest

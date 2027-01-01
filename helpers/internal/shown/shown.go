@@ -93,6 +93,12 @@ func fitted(name, more string) string {
 	return stem + more + end
 }
 
+// Seen reports whether a letter can be seen: a space is, and one that only turns the text or
+// joins others is not.
+func Seen(r rune) bool {
+	return !strings.ContainsRune(blank, r) && unicode.In(r, unicode.L, unicode.M, unicode.N, unicode.P, unicode.S, unicode.Zs)
+}
+
 // visible returns a line without what cannot be seen in it, and with single spaces.
 func visible(line string) string {
 	marks := 0
@@ -105,8 +111,7 @@ func visible(line string) string {
 		switch {
 		case unicode.IsSpace(r):
 			return ' '
-		case marks > maxMarks, strings.ContainsRune(blank, r),
-			!unicode.In(r, unicode.L, unicode.M, unicode.N, unicode.P, unicode.S):
+		case marks > maxMarks, !Seen(r):
 			return -1
 		}
 		return r

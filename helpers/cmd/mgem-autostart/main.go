@@ -8,14 +8,16 @@
 //	mgem-autostart add ID     an installed program, by the id of its .desktop file, is to start
 //	mgem-autostart add-command NAME COMMAND
 //	                          COMMAND, typed as in a terminal, is to start and be called NAME
-//	mgem-autostart change FILE NAME COMMAND
+//	mgem-autostart change FILE SHOWN-NAME SHOWN-COMMAND NAME COMMAND
 //	                          the person's own FILE gets this name and command
-//	mgem-autostart delete FILE
+//	mgem-autostart delete FILE SHOWN-NAME SHOWN-COMMAND
 //	                          the person's own FILE is removed
 //
 // The files are those of the XDG autostart specification. Which of them start is asked of
-// systemd's generator, which makes units of them. Only the person's own folder is written to. A
-// Flatpak that is switched off also has to ask the desktop portal's leave from then on.
+// systemd's generator, which makes units of them. SHOWN-NAME and SHOWN-COMMAND are what was
+// listed of the file, and one that has changed since is left as it is. Only the person's own folder
+// is written to. A Flatpak that is switched off also has to ask the desktop portal's leave from
+// then on.
 package main
 
 import (
@@ -30,7 +32,7 @@ import (
 )
 
 const usage = "usage: mgem-autostart list | off FILE | on FILE | add ID | add-command NAME COMMAND | " +
-	"change FILE NAME COMMAND | delete FILE"
+	"change FILE SHOWN-NAME SHOWN-COMMAND NAME COMMAND | delete FILE SHOWN-NAME SHOWN-COMMAND"
 
 // madeAnyway is what there is to say of a change that has been made all the same.
 type madeAnyway string
@@ -45,13 +47,22 @@ func main() {
 	if err == nil {
 		err = run(os.Args[1:], f, os.Stdout)
 	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		// The change was made, so it did not fail, and what is said of it is shown.
-		if !errors.As(err, new(madeAnyway)) {
-			os.Exit(1)
-		}
+	if code := report(err, os.Stderr); code != 0 {
+		os.Exit(code)
 	}
+}
+
+// report says what went wrong and returns the status to end with.
+func report(err error, out io.Writer) int {
+	if err == nil {
+		return 0
+	}
+	fmt.Fprintln(out, err)
+	// The change was made, so it did not fail, and what is said of it is shown.
+	if errors.As(err, new(madeAnyway)) {
+		return 0
+	}
+	return 1
 }
 
 func run(arguments []string, f folders, out io.Writer) error {
@@ -70,10 +81,10 @@ func run(arguments []string, f folders, out io.Writer) error {
 		return f.add(arguments[1])
 	case len(arguments) == 3 && arguments[0] == "add-command":
 		return f.addCommand(arguments[1], arguments[2])
-	case len(arguments) == 4 && arguments[0] == "change":
-		return f.change(arguments[1], arguments[2], arguments[3])
-	case len(arguments) == 2 && arguments[0] == "delete":
-		return f.delete(arguments[1])
+	case len(arguments) == 6 && arguments[0] == "change":
+		return f.change(arguments[1], arguments[2], arguments[3], arguments[4], arguments[5])
+	case len(arguments) == 4 && arguments[0] == "delete":
+		return f.delete(arguments[1], arguments[2], arguments[3])
 	}
 	return errors.New(usage)
 }

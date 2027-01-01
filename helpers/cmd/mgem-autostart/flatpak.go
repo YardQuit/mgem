@@ -82,6 +82,17 @@ func (l *leave) set(value string) {
 	}
 }
 
+// ask has the program ask from now on before it is started at login, and reports whether it
+// did not have to already. "no" is tighter, and also ends a program whose last window is closed:
+// that stays the person's to say.
+func (l *leave) ask() bool {
+	if l.id == "" || l.value == "no" || l.value == "ask" {
+		return false
+	}
+	l.set("ask")
+	return true
+}
+
 // why says what went wrong with the store, as it is shown.
 func (l *leave) why() string {
 	return "the desktop portal's permissions could not be reached (" + shown.Text(l.err.Error(), longestCommand, 1) + ")."
@@ -129,9 +140,10 @@ func portalSays(all map[string]*found) map[string]string {
 	return said
 }
 
-// otherOff reports whether another file than the one of this name keeps the program with
-// this ID from starting.
-func (f folders) otherOff(id, name string) bool {
+// otherAsks reports whether another file than the one of this name needs the program with this
+// ID to go on asking: one that is off, which the program could have written anew, or one that
+// the person has changed.
+func (f folders) otherAsks(id, name string) bool {
 	if id == "" {
 		return false
 	}
@@ -140,7 +152,7 @@ func (f folders) otherOff(id, name string) bool {
 		return true
 	}
 	for _, one := range all {
-		if one.name != name && !one.on && flatpakID(one) == id {
+		if _, mark := unmarked(one.file.Text); one.name != name && (!one.on || mark == changedMark) && flatpakID(one) == id {
 			return true
 		}
 	}

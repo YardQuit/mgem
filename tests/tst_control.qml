@@ -1084,6 +1084,76 @@ Item {
             panel.logins = {};
         }
 
+        // No change is asked for while one is made.
+        function test_start_at_login_busy() {
+            const odd = { name: "a.desktop", title: "Report %1 %2", on: true, command: "x", own: true,
+                line: "sleep %2 %1", icon: "application-x-executable", picture: "" };
+            panel.current = 7;
+            panel.logins = { found: [odd], busy: false, trouble: "" };
+            waitForPolish(panel.Window.window);
+            // One whose command cannot be typed shows what is run.
+            panel.logins = { found: [Object.assign({}, odd, { line: "", command: "sh -c a b" })], busy: false,
+                trouble: "" };
+            compare(findChild(panel, "command-a.desktop").text, "sh -c a b");
+
+            panel.logins = { found: [odd], busy: true, trouble: "" };
+            verify(!findChild(panel, "change-a.desktop").enabled && !findChild(panel, "delete-a.desktop").enabled);
+            panel.logins = { found: [odd], busy: false, trouble: "" };
+            verify(findChild(panel, "change-a.desktop").enabled && findChild(panel, "delete-a.desktop").enabled);
+            panel.logins = {};
+        }
+
+        function test_command_box() {
+            const maker = Qt.createComponent("../qml/Mgem/Control/CommandBox.qml");
+            const logins = createTemporaryQmlObject(`import QtQuick; QtObject {
+                property bool busy
+                property string trouble
+                property var sent: []
+                signal done(why: string)
+                function addCommand(name, line) { sent = ["add", name, line]; }
+                function change(program, name, line) { sent = ["change", program.name, name, line]; }
+            }`, scene);
+            const made = program => createTemporaryObject(maker, scene, { logins: logins, program: program,
+                width: 500, height: 400 });
+            let ended = 0;
+            const mine = { name: "a.desktop", title: "A", line: "sleep 1", command: "sleep 1" };
+            const box = made(mine);
+            verify(box, maker.errorString());
+            box.ended.connect(() => ended++);
+            // Another change that ends meanwhile does not close it.
+            logins.done("");
+            logins.done("Something else failed.");
+            compare(ended, 0);
+            compare(box.wrong, false);
+            box.acted("keep");
+            compare(logins.sent, ["change", "a.desktop", "A", "sleep 1"]);
+            logins.done("It has changed meanwhile.");
+            compare(ended, 0);
+            compare(findChild(box, "words").text, "It has changed meanwhile.");
+            box.acted("keep");
+            logins.done("");
+            compare(ended, 1);
+            logins.done("");
+            compare(ended, 1, "an answer is heeded once");
+
+            // A command that cannot be typed leaves the name alone to change.
+            const kept = made({ name: "b.desktop", title: "B", line: "", command: "sh -c a b" });
+            verify(findChild(kept, "entry-name"));
+            verify(!findChild(kept, "entry-command"));
+            verify(findChild(kept, "words").text.includes("only the name can be changed"));
+            verify(!kept.actions[1].off);
+            kept.acted("keep");
+            compare(logins.sent, ["change", "b.desktop", "B", ""]);
+
+            const fresh = made(null);
+            verify(fresh.actions[1].off);
+            fresh.put("name", "N");
+            fresh.put("command", "true");
+            verify(!fresh.actions[1].off);
+            fresh.acted("keep");
+            compare(logins.sent, ["add", "N", "true"]);
+        }
+
         function test_permissions() {
             const all = ["yes", "no", "ask"];
             const leave = (kind, value, choices) => ({ kind: kind, value: value, choices: choices ?? all });

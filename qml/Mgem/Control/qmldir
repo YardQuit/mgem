@@ -9,6 +9,7 @@ internal BarPage BarPage.qml
 internal BarPlaces BarPlaces.qml
 internal Choice Choice.qml
 internal ClockPage ClockPage.qml
+internal CommandBox CommandBox.qml
 internal DisplaysPage DisplaysPage.qml
 internal FingerPicture FingerPicture.qml
 internal FingersPage FingersPage.qml

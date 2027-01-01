@@ -89,6 +89,7 @@ Page {
                 id: changing
                 objectName: "change-" + line.modelData.name
                 visible: !!line.modelData.own
+                enabled: !page.logins.busy
                 text: qsTr("Change...")
                 pixels: line.page.pixels
                 onClicked: {
@@ -100,6 +101,7 @@ Page {
             Button {
                 objectName: "delete-" + line.modelData.name
                 visible: !!line.modelData.own
+                enabled: !page.logins.busy
                 text: qsTr("Delete")
                 pixels: line.page.pixels
                 onClicked: {
@@ -134,8 +136,8 @@ Page {
                     objectName: "command-" + line.modelData.name
                     x: picture.width + 6
                     width: parent.width - x
-                    // One's own is shown as it was typed, and not as the file has it.
-                    text: line.modelData.own ? line.modelData.line : line.modelData.command
+                    // One's own is shown as it was typed, where it can be typed at all.
+                    text: line.modelData.own && line.modelData.line || line.modelData.command
                     elide: Text.ElideRight
                     color: Theme.dim
                 }

@@ -14,16 +14,16 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"mgem/helpers/internal/shown"
 )
 
 // longestLine is how many letters a command that is typed can have.
 const longestLine = 4000
 
-// unprintable reports whether a letter cannot be typed and seen: it could break a line of a
-// file, or turn the text around it.
-func unprintable(r rune) bool {
-	return unicode.IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp, unicode.Bidi_Control)
-}
+// unprintable reports whether a letter cannot be typed and seen: a tab or a line break, one that
+// turns the text around it, or one that is not there to the eye.
+func unprintable(r rune) bool { return !shown.Seen(r) }
 
 // home reports whether a word begins at the person's home folder, as systemd reads it.
 func home(word string) bool { return word == "~" || strings.HasPrefix(word, "~/") }
@@ -34,8 +34,8 @@ func words(line string) ([]string, error) {
 	if len([]rune(line)) > longestLine {
 		return nil, errors.New("The command is too long.")
 	}
-	if strings.ContainsFunc(line, func(r rune) bool { return r != '\t' && unprintable(r) }) {
-		return nil, errors.New("The command has a line break or another sign that cannot be typed.")
+	if strings.ContainsFunc(line, unprintable) {
+		return nil, errors.New("The command has a tab, a line break or another sign that cannot be seen.")
 	}
 	var found []string
 	var word strings.Builder
@@ -75,7 +75,7 @@ func words(line string) ([]string, error) {
 			i++
 		case quote == '"':
 			word.WriteRune(r)
-		case r == ' ' || r == '\t':
+		case r == ' ':
 			if err := end(); err != nil {
 				return nil, err
 			}
@@ -94,7 +94,7 @@ func words(line string) ([]string, error) {
 		case strings.ContainsRune("*?[{", r) || r == '#' && !begun:
 			return nil, fmt.Errorf("%c means something to a shell, and none runs the command. Put it in quotes.", r)
 		case r == '~' && !begun:
-			if next != 0 && !strings.ContainsRune("/ \t", next) {
+			if next != 0 && !strings.ContainsRune("/ ", next) {
 				return nil, errors.New("Only ~/ stands for a home folder here: write the whole path.")
 			}
 			word.WriteRune(r)

@@ -49,8 +49,10 @@ type verdict struct {
 	// lost is why it does not start although it is to, or empty: "program" where the program in Exec is not
 	// where systemd looks, "masked" or "refused" where systemd will not load its unit.
 	lost string
-	// unit is the name of the unit that the generator made of it, without the folder.
-	unit string
+	// unit is the name of the unit that the generator made of it, without the folder, and words what
+	// that unit runs, the program first.
+	unit  string
+	words []string
 }
 
 // systemdEnvironment returns what systemd starts its generators with, which is not what the login
@@ -242,17 +244,21 @@ func (f folders) judge(changed map[string]*string) (map[string]verdict, error) {
 		name := unescaped(strings.TrimPrefix(unit, "app-"))
 		var one verdict
 		known, shownHere := false, true
+		var words []string
 		for line := range strings.Lines(string(data)) {
 			line = strings.TrimSuffix(line, "\n")
+			if command, is := strings.CutPrefix(line, "ExecStart=:"); is {
+				words = unitWords(command)
+			}
 			if path, is := strings.CutPrefix(line, "SourcePath="); is {
 				one, known = where(strings.ReplaceAll(path, "%%", "%"))
 			}
 			// The other conditions are about how a program of GNOME or KDE is set up just now.
 			if command, is := strings.CutPrefix(line, "ExecCondition="); is {
-				program, words, _ := strings.Cut(command, " ")
+				program, rest, _ := strings.Cut(command, " ")
 				if filepath.Base(program) == condition {
 					var given []string
-					for _, word := range quoted.FindAllString(words, -1) {
+					for _, word := range quoted.FindAllString(rest, -1) {
 						text, err := strconv.Unquote(word)
 						if err != nil {
 							text = strings.Trim(word, `"`)
@@ -268,7 +274,7 @@ func (f folders) judge(changed map[string]*string) (map[string]verdict, error) {
 			one = f.place(name)
 		}
 		if shownHere {
-			one.unit = filepath.Base(file)
+			one.unit, one.words = filepath.Base(file), words
 			found[name] = one
 		}
 	}
@@ -284,6 +290,43 @@ func (f folders) judge(changed map[string]*string) (map[string]verdict, error) {
 		}
 	}
 	return found, nil
+}
+
+// unitWords returns the words of a command line of a unit that the generator made, as systemd
+// runs them: a word with quotes has the escapes of C, of which one that is none keeps its
+// backslash, and "%%" stands for "%".
+func unitWords(line string) []string {
+	var found []string
+	for line = strings.TrimLeft(line, " "); line != ""; line = strings.TrimLeft(line, " ") {
+		rest, quoted := strings.CutPrefix(line, `"`)
+		if !quoted {
+			word, after, _ := strings.Cut(line, " ")
+			found, line = append(found, strings.ReplaceAll(word, "%%", "%")), after
+			continue
+		}
+		var word strings.Builder
+		for rest != "" && rest[0] != '"' {
+			if len(rest) > 1 && (rest[:2] == `\"` || rest[:2] == `\'`) {
+				word.WriteByte(rest[1])
+				rest = rest[2:]
+				continue
+			}
+			r, multibyte, after, err := strconv.UnquoteChar(rest, 0)
+			switch {
+			case err != nil:
+				word.WriteByte(rest[0])
+				after = rest[1:]
+			case multibyte:
+				word.WriteRune(r)
+			default:
+				word.WriteByte(byte(r))
+			}
+			rest = after
+		}
+		found = append(found, strings.ReplaceAll(word.String(), "%%", "%"))
+		line = strings.TrimPrefix(rest, `"`)
+	}
+	return found
 }
 
 // place returns the file that decides for this stem.

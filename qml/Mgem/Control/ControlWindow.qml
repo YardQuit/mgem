@@ -66,7 +66,7 @@ SmallWindow {
     /*! Whether the list is a long one that is searched. */
     readonly property bool searching: ["login", "zone", "region", "computerRegion"].includes(choosing)
     /*! What such a list has. */
-    readonly property var searched: choosing === "login" ? logins.others : choosing === "zone" ? time.zones
+    readonly property var searched: choosing === "login" ? loginPrograms.others : choosing === "zone" ? time.zones
         : choosing === "region" ? Regions.forAccount(regions, computerRegion.region)
         : Regions.forComputer(regions)
     /*! The regions there are, as Regions.known returns them. */
@@ -79,7 +79,7 @@ SmallWindow {
 
     function typeCommand(program: var) {
         changing = program;
-        logins.trouble = "";
+        loginPrograms.trouble = "";
         choose("command");
     }
 
@@ -128,7 +128,7 @@ SmallWindow {
             return;
         }
         if (choosing === "login") {
-            logins.add(value);
+            loginPrograms.add(value);
             choosing = "";
             return;
         }
@@ -297,8 +297,8 @@ SmallWindow {
             win.purpose = purpose;
             win.choose("program");
         }
-        logins: logins
-        onLoginAsked: (name, on) => logins.set(name, on)
+        logins: loginPrograms
+        onLoginAsked: (name, on) => loginPrograms.set(name, on)
         onLoginRequested: win.choose("login")
         onLoginCommandRequested: program => win.typeCommand(program)
         onLoginDeleteRequested: program => {
@@ -405,42 +405,11 @@ SmallWindow {
         id: commandBox
         anchors.fill: parent
         active: win.typingCommand
-        sourceComponent: StepPanel {
-            id: box
-            // Why the last try was not taken.
-            property string why
+        sourceComponent: CommandBox {
             pixels: win.pixels
-            lines: [{ name: "", detail: win.changing ? qsTr("What starts at login can be changed here.")
-                : qsTr("A command of your own, to start at login.") }]
-            fields: [{ id: "name", name: qsTr("Name"), text: win.changing?.title ?? "" },
-                { id: "command", name: qsTr("Command"), text: win.changing?.line ?? "" }]
-            words: why || qsTr("Type the command as in a terminal. Pipes, && and $NAMES do not work here; "
-                + "put those in a script.")
-            wrong: why !== ""
-            actions: [{ id: "cancel", name: qsTr("Cancel") },
-                { id: "keep", name: win.changing ? qsTr("Change") : qsTr("Add"), primary: true,
-                    off: logins.busy || !(box.entries.name ?? "").trim() || !(box.entries.command ?? "").trim() }]
-            onActed: id => {
-                if (id === "cancel")
-                    win.endCommand();
-                else if (win.changing)
-                    logins.change(win.changing.name, box.entries.name, box.entries.command);
-                else
-                    logins.addCommand(box.entries.name, box.entries.command);
-            }
-            Component.onCompleted: begin()
-
-            Connections {
-                target: logins
-                function onDone(why) {
-                    if (why === "") {
-                        win.endCommand();
-                    } else {
-                        box.why = why;
-                        logins.trouble = "";
-                    }
-                }
-            }
+            logins: loginPrograms
+            program: win.changing
+            onEnded: win.endCommand()
         }
     }
 
@@ -449,11 +418,15 @@ SmallWindow {
         parentWindow: win
         property var program: null
         title: qsTr("Delete")
-        text: qsTr("Delete \"%1\"? It no longer starts at login. The program itself stays installed.\n\n"
-            + "The command is lost with it:\n%2").arg(program?.title ?? "").arg(program?.line ?? "")
+        // Each part has one place to fill: a name or a command can have "%1" in it.
+        text: {
+            const asked = qsTr("Delete \"%1\"? It no longer starts at login. The program itself stays installed.");
+            const lost = qsTr("The command is lost with it:\n%1");
+            return program ? asked.arg(program.title) + "\n\n" + lost.arg(program.line || program.command) : "";
+        }
         answer: qsTr("Delete")
         careful: true
-        onAnswered: logins.remove(program.name)
+        onAnswered: loginPrograms.remove(program)
     }
 
     ComputerKeyboard { id: computer }
@@ -490,11 +463,15 @@ SmallWindow {
     Power { id: power; whole: panel.powerShown }
     // A search finds what there is to choose for too.
     // One reading of what is installed serves both. Only the list to add from has pictures.
-    ProgramList { id: installed; pictured: logins.whole }
+    ProgramList { id: installed; pictured: loginPrograms.whole }
     DefaultPrograms { id: defaults; installed: installed; whole: panel.programsShown || panel.finding }
     TerminalPrompt { id: terminalPrompt; whole: panel.promptShown || panel.finding; values: panel.values }
     Fingers { id: fingers; whole: win.visible }
-    LoginPrograms { id: logins; installed: installed; whole: panel.loginsShown || panel.finding || win.choosing === "login" || win.typingCommand }
+    LoginPrograms {
+        id: loginPrograms
+        installed: installed
+        whole: panel.loginsShown || panel.finding || win.choosing === "login" || win.typingCommand
+    }
 
     Permissions { id: permissions; whole: panel.permissionsShown || panel.finding }
 

@@ -48,6 +48,14 @@ type store struct {
 	values map[string]string
 	// refuses has the methods that fail.
 	refuses map[string]bool
+	// set is called as a permission is stored, or nil.
+	set func()
+}
+
+func (s *store) onSet(set func()) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	s.set = set
 }
 
 // keep puts a made-up store on a private bus, with these permissions by ID.
@@ -96,6 +104,9 @@ func (s *store) answer(m *dbus.Message) *dbus.Message {
 	case m.Member == "SetPermission" && m.Signature == "sbssas" && m.Body[0] == table && m.Body[1] == true &&
 		m.Body[2] == table && len(m.Body[4].([]string)) == 1:
 		s.values[m.Body[3].(string)] = m.Body[4].([]string)[0]
+		if s.set != nil {
+			s.set()
+		}
 		return m.Reply()
 	}
 	return m.Refuse("org.freedesktop.DBus.Error.InvalidArgs", "not as the store takes it")

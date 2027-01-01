@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"os"
 	"os/exec"
@@ -19,7 +20,8 @@ import (
 func TestWords(t *testing.T) {
 	for line, want := range map[string][]string{
 		`tuatara --daemon`:               {"tuatara", "--daemon"},
-		" \ta  b\t":                      {"a", "b"},
+		"  a  b ":                        {"a", "b"},
+		`é=b x`:                          {"é=b", "x"},
 		`backup --to "/mnt/My disk"`:     {"backup", "--to", "/mnt/My disk"},
 		`a 'b c' d\ e f"g h"'i'`:         {"a", "b c", "d e", "fg hi"},
 		`a "" ''`:                        {"a", "", ""},
@@ -65,6 +67,12 @@ func TestWords(t *testing.T) {
 		`a 'b`:                    "' is not closed",
 		`a b\`:                    "backslash",
 		"a\nb":                    "line break",
+		" \ta  b":                 "a tab",
+		"a 'b\tc'":                "a tab",
+		"a\\\tb":                  "a tab",
+		"a b\u200bc":              "cannot be seen",
+		"a \u2800":                "cannot be seen",
+		"a \u3164":                "cannot be seen",
 		"a 'b\rc'":                "line break",
 		"a \x00":                  "line break",
 		"a \u2028":                "line break",
@@ -101,8 +109,14 @@ func TestTypedGivesTheWordsBack(t *testing.T) {
 // started returns the words that systemd's generator writes in the unit of a value of Exec.
 func started(t *testing.T, f folders, value string) []string {
 	t.Helper()
+	return startedFile(t, f, "[Desktop Entry]\nType=Application\nExec="+value+"\n")
+}
+
+// startedFile does that for the whole text of a file.
+func startedFile(t *testing.T, f folders, content string) []string {
+	t.Helper()
 	root := t.TempDir()
-	put(t, filepath.Join(root, "autostart", "x.desktop"), "[Desktop Entry]", "Type=Application", "Exec="+value)
+	put(t, filepath.Join(root, "autostart", "x.desktop"), strings.TrimSuffix(content, "\n"))
 	units := filepath.Join(root, "units")
 	os.Mkdir(units, 0o700)
 	command := exec.Command(f.generator, units, units, units)
@@ -112,7 +126,7 @@ func started(t *testing.T, f folders, value string) []string {
 	}
 	data, err := os.ReadFile(filepath.Join(units, "app-x@autostart.service"))
 	if err != nil {
-		t.Fatalf("%q: no unit", value)
+		t.Fatalf("%q: no unit", content)
 	}
 	_, line, _ := strings.Cut(string(data), "\nExecStart=:")
 	line, _, _ = strings.Cut(line, "\n")
@@ -199,6 +213,31 @@ func entry(t *testing.T, f folders, title string) shownProgram {
 	}
 	t.Fatalf("%q is not listed: %+v", title, list(t, f))
 	return shownProgram{}
+}
+
+// seen returns the name and the command that the list has of a file, or nothing of one that it
+// has not.
+func seen(t *testing.T, f folders, file string) (string, string) {
+	t.Helper()
+	for _, one := range list(t, f) {
+		if one.Name == file {
+			return one.Title, cmp.Or(one.Line, one.Command)
+		}
+	}
+	return "", ""
+}
+
+// changeSeen and deleteSeen change and delete what is listed as it is now.
+func changeSeen(t *testing.T, f folders, file, name, line string) error {
+	t.Helper()
+	title, command := seen(t, f, file)
+	return f.change(file, title, command, name, line)
+}
+
+func deleteSeen(t *testing.T, f folders, file string) error {
+	t.Helper()
+	title, command := seen(t, f, file)
+	return f.delete(file, title, command)
 }
 
 func own(f folders, name string) string { return filepath.Join(f.autostart[0], name) }
@@ -317,7 +356,7 @@ func TestACommandThatWouldNotStartIsNotWritten(t *testing.T) {
 	f, root := made(t)
 	odd := program(t, filepath.Join(root, "100%", "tool"))
 	original := write(t, own(f, "a.desktop"), "A")
-	for _, err := range []error{f.addCommand("x", odd), f.change("a.desktop", "A", "'"+odd+"'")} {
+	for _, err := range []error{f.addCommand("x", odd), changeSeen(t, f, "a.desktop", "A", "'"+odd+"'")} {
 		if err == nil || !strings.Contains(err.Error(), "cannot be started") {
 			t.Errorf("%v", err)
 		}
@@ -362,21 +401,21 @@ func TestChange(t *testing.T) {
 	}
 	before, _ := os.Stat(own(f, "chat.desktop"))
 	// Nothing changed in the box: not a byte, and not written anew.
-	if err := f.change("chat.desktop", one.Title, one.Line); err != nil {
+	if err := changeSeen(t, f, "chat.desktop", one.Title, one.Line); err != nil {
 		t.Fatal(err)
 	}
 	after, _ := os.Stat(own(f, "chat.desktop"))
 	if got := text(t, own(f, "chat.desktop")); got != full || !os.SameFile(before, after) {
 		t.Errorf("unchanged, the file is\n%s", got)
 	}
-	if err := f.change("chat.desktop", "Chat", "true --daemon"); err != nil {
+	if err := changeSeen(t, f, "chat.desktop", "Chat", "true --daemon"); err != nil {
 		t.Fatal(err)
 	}
 	want := strings.Replace(full, "Exec=true --start %U", "Exec=true --daemon", 1)
 	if got := text(t, own(f, "chat.desktop")); got != want {
 		t.Errorf("with a new command the file is\n%s", got)
 	}
-	if err := f.change("chat.desktop", `New \ name`, "true --daemon"); err != nil {
+	if err := changeSeen(t, f, "chat.desktop", `New \ name`, "true --daemon"); err != nil {
 		t.Fatal(err)
 	}
 	want = strings.Replace(want, "Name=Chat", `Name=New \\ name`, 1)
@@ -391,7 +430,7 @@ func TestChangeOfTheNameInTheLanguage(t *testing.T) {
 	f.language = "sv_SE.UTF-8"
 	put(t, own(f, "chat.desktop"), strings.TrimSuffix(full, "\n"))
 	one := entry(t, f, "Prat")
-	if err := f.change("chat.desktop", "Snack", one.Line); err != nil {
+	if err := changeSeen(t, f, "chat.desktop", "Snack", one.Line); err != nil {
 		t.Fatal(err)
 	}
 	if got := text(t, own(f, "chat.desktop")); got != strings.Replace(full, "Name[sv]=Prat", "Name[sv]=Snack", 1) {
@@ -416,7 +455,7 @@ func TestChangeLeavesOffOff(t *testing.T) {
 	if err := f.off("a.desktop"); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.change("a.desktop", "B", "true -b"); err != nil {
+	if err := changeSeen(t, f, "a.desktop", "B", "true -b"); err != nil {
 		t.Fatal(err)
 	}
 	want := "[Desktop Entry]\nHidden=true\nType=Application\nName=B\nExec=true -b\n"
@@ -436,7 +475,7 @@ func TestChangeOfALink(t *testing.T) {
 	if err := os.Symlink(target, own(f, "a.desktop")); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.change("a.desktop", "A", "true -b"); err != nil {
+	if err := changeSeen(t, f, "a.desktop", "A", "true -b"); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Lstat(own(f, "a.desktop"))
@@ -456,7 +495,7 @@ func TestChangeAndTryExec(t *testing.T) {
 		kept bool
 	}{{"true -b", true}, {"sh -c true", false}} {
 		put(t, own(f, "a.desktop"), "[Desktop Entry]", "Type=Application", "Name=A", "Exec=true", "TryExec=true")
-		if err := f.change("a.desktop", "A", one.line); err != nil {
+		if err := changeSeen(t, f, "a.desktop", "A", one.line); err != nil {
 			t.Fatal(err)
 		}
 		if got := text(t, own(f, "a.desktop")); strings.Contains(got, "TryExec=true") != one.kept {
@@ -477,7 +516,7 @@ func TestChangeRefuses(t *testing.T) {
 		{"A", "true | true", "needs a shell"},
 		{"A", "", "no command"},
 	} {
-		if err := f.change("a.desktop", one.name, one.line); err == nil || !strings.Contains(err.Error(), one.why) {
+		if err := changeSeen(t, f, "a.desktop", one.name, one.line); err == nil || !strings.Contains(err.Error(), one.why) {
 			t.Errorf("%q, %q: %v, not %q", one.name, one.line, err, one.why)
 		}
 	}
@@ -485,12 +524,12 @@ func TestChangeRefuses(t *testing.T) {
 	if got := text(t, own(f, "a.desktop")); got != original {
 		t.Errorf("the file is\n%s", got)
 	}
-	if err := f.change("a.desktop", "a", "sh -c true"); err != nil {
+	if err := changeSeen(t, f, "a.desktop", "a", "sh -c true"); err != nil {
 		t.Errorf("%v", err)
 	}
 	computers := write(t, filepath.Join(root, "system", "c.desktop"), "C")
 	for _, given := range []string{"c.desktop", "no.desktop", "../system/c.desktop", "/..%2Fsystem%2Fc.desktop"} {
-		if err := f.change(given, "X", "true"); err == nil {
+		if err := changeSeen(t, f, given, "X", "true"); err == nil {
 			t.Errorf("%q is changed", given)
 		}
 	}
@@ -505,7 +544,7 @@ func TestACommandThatCannotBeTyped(t *testing.T) {
 	const value = `sh -c "a\\nb" $X`
 	put(t, own(f, "a.desktop"), "[Desktop Entry]", "Type=Application", "Name=A", "Exec="+value)
 	one := entry(t, f, "A")
-	if err := f.change("a.desktop", "B", one.Line); err != nil {
+	if err := changeSeen(t, f, "a.desktop", "B", one.Line); err != nil {
 		t.Fatal(err)
 	}
 	if got := text(t, own(f, "a.desktop")); !strings.Contains(got, "\nExec="+value+"\n") {
@@ -525,6 +564,8 @@ func TestWhatIsOwn(t *testing.T) {
 	write(t, own(f, "switched.desktop"), "Switched", "Hidden=true")
 	write(t, filepath.Join(root, "system", "ending.desktop"), "Computer's too")
 	write(t, own(f, "ending"), "No ending")
+	write(t, filepath.Join(root, "system", "bare"), "Bare")
+	write(t, own(f, "bare.desktop"), "Bare too")
 	var got []string
 	for _, one := range list(t, f) {
 		if one.Own {
@@ -537,11 +578,11 @@ func TestWhatIsOwn(t *testing.T) {
 		t.Errorf("own: %q", got)
 	}
 	before := files(f)
-	for _, given := range []string{"theirs.desktop", "covered.desktop", "switched.desktop", "ending"} {
-		if err := f.delete(given); err == nil {
+	for _, given := range []string{"theirs.desktop", "covered.desktop", "switched.desktop", "ending", "bare.desktop"} {
+		if err := deleteSeen(t, f, given); err == nil {
 			t.Errorf("%q is deleted", given)
 		}
-		if err := f.change(given, "X", "true"); err == nil {
+		if err := changeSeen(t, f, given, "X", "true"); err == nil {
 			t.Errorf("%q is changed", given)
 		}
 	}
@@ -559,12 +600,12 @@ func TestDelete(t *testing.T) {
 	os.Symlink(target, own(f, "linked.desktop"))
 	outside := write(t, filepath.Join(root, "outside.desktop"), "Outside")
 	for _, given := range []string{"../outside.desktop", "/..%2Foutside.desktop", own(f, "mine.desktop"), "..", ""} {
-		if err := f.delete(given); err == nil {
+		if err := deleteSeen(t, f, given); err == nil {
 			t.Errorf("%q is deleted", given)
 		}
 	}
 	for _, given := range []string{"mine.desktop", "off.desktop", "linked.desktop"} {
-		if err := f.delete(given); err != nil {
+		if err := deleteSeen(t, f, given); err != nil {
 			t.Errorf("%s: %v", given, err)
 		}
 	}
@@ -600,7 +641,7 @@ func TestDeleteOfAFlatpakHasItAsk(t *testing.T) {
 		}
 		s := keep(t, values)
 		flatpak(t, f, chat)
-		if err := f.delete(chat + ".desktop"); err != nil {
+		if err := deleteSeen(t, f, chat+".desktop"); err != nil {
 			t.Fatal(err)
 		}
 		if got := s.of(chat); got != want || len(files(f)) > 0 {
@@ -613,7 +654,7 @@ func TestDeleteWithoutTheStore(t *testing.T) {
 	f, _ := made(t)
 	keep(t, map[string]string{chat: "yes"}, "SetPermission")
 	flatpak(t, f, chat)
-	err := f.delete(chat + ".desktop")
+	err := deleteSeen(t, f, chat+".desktop")
 	if err == nil || !strings.Contains(err.Error(), "Chat is deleted, but may add itself again") || len(files(f)) > 0 {
 		t.Errorf("%v, files %q", err, files(f))
 	}
@@ -625,7 +666,7 @@ func TestChangeOfAFlatpak(t *testing.T) {
 	s := keep(t, map[string]string{})
 	path := own(f, chat+".desktop")
 	put(t, path, "[Desktop Entry]", "Type=Application", "Name=Chat", "Exec=true run "+chat, "X-Flatpak="+chat)
-	if err := f.change(chat+".desktop", "Chat", "true run "+chat+" --background"); err != nil {
+	if err := changeSeen(t, f, chat+".desktop", "Chat", "true run "+chat+" --background"); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.off(chat + ".desktop"); err != nil {
@@ -636,53 +677,109 @@ func TestChangeOfAFlatpak(t *testing.T) {
 	}
 }
 
-// A change of a Flatpak has it ask, so that its file is not written anew, and on takes that back after off.
+// A change of a Flatpak has it ask, so that its file is not written anew, and on leaves it so.
 func TestAChangedFlatpakAsks(t *testing.T) {
 	for _, before := range []string{"", "yes", "ask", "no"} {
-		f, _ := made(t)
-		values := map[string]string{}
-		if before != "" {
-			values[chat] = before
+		for _, order := range []string{"change off on", "off change on", "off on change off on",
+			"change off on off on", "off change off on", "change on off change on off on"} {
+			f, _ := made(t)
+			values := map[string]string{}
+			if before != "" {
+				values[chat] = before
+			}
+			s := keep(t, values)
+			path, original := flatpak(t, f, chat)
+			name := "Chat"
+			for _, step := range strings.Fields(order) {
+				var err error
+				switch step {
+				case "off":
+					err = f.off(chat + ".desktop")
+				case "on":
+					err = f.on(chat + ".desktop")
+				case "change":
+					if err := changeSeen(t, f, chat+".desktop", name, "sh -c true"); err != nil {
+						t.Fatal(err)
+					}
+					if got := text(t, path); strings.Contains(got, changedMark) {
+						break
+					}
+					name = map[string]string{"Chat": "Talk", "Talk": "Chat"}[name]
+					err = changeSeen(t, f, chat+".desktop", name, "sh -c true")
+				}
+				if err != nil {
+					t.Fatalf("%q, %q: %v", before, order, err)
+				}
+			}
+			// "no" stays until on, which is to allow it.
+			want := "ask"
+			if got := s.of(chat); got != want {
+				t.Errorf("%q, %q: stored %q", before, order, got)
+			}
+			if got := entry(t, f, name); !got.On {
+				t.Errorf("%q, %q: off", before, order)
+			}
+			_ = original
 		}
-		s := keep(t, values)
-		path, original := flatpak(t, f, chat)
-		one := entry(t, f, "Chat")
-		if err := f.change(chat+".desktop", one.Title, one.Line); err != nil {
-			t.Fatal(err)
-		}
-		if got := s.of(chat); got != before || text(t, path) != original {
-			t.Errorf("%q: nothing changed, stored %q", before, got)
-		}
-		if err := f.change(chat+".desktop", "Talk", one.Line); err != nil {
-			t.Fatal(err)
-		}
-		want := "ask"
-		if before == "no" {
-			want = "no"
-		}
-		marked := before == "" || before == "yes"
-		if got := s.of(chat); got != want || strings.HasPrefix(text(t, path), storedAsk) != marked {
-			t.Errorf("%q: stored %q, the file is\n%s", before, got, text(t, path))
-		}
-		// Again, which leaves what is there.
-		if err := f.change(chat+".desktop", "Chat", one.Line); err != nil {
-			t.Fatal(err)
-		}
-		if before == "no" {
-			continue
-		}
+	}
+}
+
+// A leave that is set by hand after a change is taken back to "ask" by off and on.
+func TestNoAfterAChange(t *testing.T) {
+	f, _ := made(t)
+	s := keep(t, map[string]string{})
+	flatpak(t, f, chat)
+	if err := changeSeen(t, f, chat+".desktop", "Talk", "sh -c true"); err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{"no", "no", "yes", "yes"} {
+		s.put(chat, value)
 		if err := f.off(chat + ".desktop"); err != nil {
 			t.Fatal(err)
 		}
 		if err := f.on(chat + ".desktop"); err != nil {
 			t.Fatal(err)
 		}
-		back := "yes"
-		if before == "ask" {
-			back = "ask"
+		if got := s.of(chat); got != "ask" {
+			t.Errorf("%q: stored %q", value, got)
 		}
-		if got := s.of(chat); got != back || text(t, path) != original {
-			t.Errorf("%q: on left %q, and the file\n%s", before, got, text(t, path))
+	}
+}
+
+// Nothing changed in the box leaves the file and the leave.
+func TestAFlatpakThatIsNotChanged(t *testing.T) {
+	f, _ := made(t)
+	s := keep(t, map[string]string{chat: "yes"})
+	path, original := flatpak(t, f, chat)
+	one := entry(t, f, "Chat")
+	if err := changeSeen(t, f, chat+".desktop", one.Title, one.Line); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.of(chat); got != "yes" || text(t, path) != original {
+		t.Errorf("stored %q, the file is\n%s", got, text(t, path))
+	}
+}
+
+// The leave is taken before the file is touched, so that a helper that is killed in between
+// leaves none behind.
+func TestLeaveIsTakenFirst(t *testing.T) {
+	for _, step := range []string{"change", "delete"} {
+		f, _ := made(t)
+		s := keep(t, map[string]string{chat: "yes"})
+		path, original := flatpak(t, f, chat)
+		var then []string
+		s.onSet(func() { then = append(then, text(t, path)) })
+		var err error
+		if step == "change" {
+			err = changeSeen(t, f, chat+".desktop", "Talk", "sh -c true")
+		} else {
+			err = deleteSeen(t, f, chat+".desktop")
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(then) != 1 || then[0] != original {
+			t.Errorf("%s: as the leave was stored the file was %q", step, then)
 		}
 	}
 }
@@ -691,7 +788,7 @@ func TestAChangeWithoutTheStoreIsMade(t *testing.T) {
 	f, _ := made(t)
 	keep(t, map[string]string{chat: "yes"}, "SetPermission")
 	path, _ := flatpak(t, f, chat)
-	err := f.change(chat+".desktop", "Talk", "true")
+	err := changeSeen(t, f, chat+".desktop", "Talk", "true")
 	var said madeAnyway
 	if !errors.As(err, &said) || !strings.Contains(err.Error(), "Talk is changed, but may be written anew") {
 		t.Errorf("%v", err)
@@ -705,7 +802,7 @@ func TestAChangeWithoutTheStoreIsMade(t *testing.T) {
 func TestChangeKeepsKeysThatSystemdPassesBy(t *testing.T) {
 	f, _ := made(t)
 	write(t, own(f, "a.desktop"), "A", "DBusActivatable=true", "X-systemd-skip=false")
-	if err := f.change("a.desktop", "A", "true -b"); err != nil {
+	if err := changeSeen(t, f, "a.desktop", "A", "true -b"); err != nil {
 		t.Fatal(err)
 	}
 	got := text(t, own(f, "a.desktop"))
@@ -724,16 +821,16 @@ func TestArguments(t *testing.T) {
 	if err := run([]string{"add-command", "-n", "true -x"}, f, &out); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"change", "mgem_command_n.desktop", "-m", "true -y"}, f, &out); err != nil {
+	if err := run([]string{"change", "mgem_command_n.desktop", "-n", "true -x", "-m", "true -y"}, f, &out); err != nil {
 		t.Fatal(err)
 	}
 	if got := entry(t, f, "-m"); got.Line != "true -y" {
 		t.Errorf("%+v", got)
 	}
-	if err := run([]string{"delete", "mgem_command_n.desktop"}, f, &out); err != nil || len(files(f)) > 0 {
+	if err := run([]string{"delete", "mgem_command_n.desktop", "-m", "true -y"}, f, &out); err != nil || len(files(f)) > 0 {
 		t.Errorf("%v", err)
 	}
-	for _, one := range [][]string{{"add-command", "x"}, {"change", "x", "y"}, {"delete"}} {
+	for _, one := range [][]string{{"add-command", "x"}, {"change", "x", "y", "z"}, {"delete", "x"}} {
 		if err := run(one, f, &out); err == nil || !strings.HasPrefix(err.Error(), "usage:") {
 			t.Errorf("%q: %v", one, err)
 		}

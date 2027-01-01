@@ -332,7 +332,7 @@ func TestHostile(t *testing.T) {
 	if strings.ContainsAny(one.Title, "\n\u202e\x1b") || len([]rune(one.Title)) > longestName {
 		t.Errorf("the name: %q", one.Title)
 	}
-	if !strings.HasPrefix(one.Command, "sh -c 'rm -rf ~' <b>z") || len([]rune(one.Command)) > longestCommand {
+	if !strings.HasPrefix(one.Command, "sh -c 'rm -rf ~' '<b>z") || len([]rune(one.Command)) > longestCommand {
 		t.Errorf("the command: %q", one.Command)
 	}
 }

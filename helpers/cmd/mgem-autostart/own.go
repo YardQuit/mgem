@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -33,11 +34,16 @@ func (f folders) own(one *found) bool {
 	return f.below(stem(one.name)+".desktop") == "" && f.below(stem(one.name)) == ""
 }
 
-// ownNamed returns the program of this file name, which must be the person's own.
-func (f folders) ownNamed(given string) (*found, error) {
+// ownSeen returns the program of this file name, which must be the person's own and still have
+// the name and the command that were shown of it.
+func (f folders) ownSeen(given, name, command string) (*found, error) {
 	one, err := f.named(given)
-	if err == nil && !f.own(one) {
+	switch {
+	case err != nil:
+	case !f.own(one):
 		err = fmt.Errorf("%s is the computer's, and can only be switched off and on.", f.title(one))
+	case name != f.title(one) || command != cmp.Or(f.line(one), f.runText(one)):
+		err = errors.New("It has changed meanwhile, so it is left as it is.")
 	}
 	return one, err
 }
@@ -50,8 +56,9 @@ func (f folders) findProgram(name string) (string, bool) {
 			return name, true
 		}
 	}
+	// A folder of PATH that is no whole path gives an error.
 	path, err := exec.LookPath(name)
-	return path, err == nil && filepath.IsAbs(path)
+	return path, err == nil
 }
 
 // runs reports whether there is a file at path that can be run.
@@ -89,16 +96,22 @@ func (f folders) command(line string) ([]string, error) {
 	return command, nil
 }
 
-// checkedName returns a name that a line of the page can have, without the blanks around it.
+// checkedName returns a name that a line of the page can have, as it is shown: without blanks
+// around it, and with single spaces.
 func checkedName(name string) (string, error) {
+	unseen := errors.New("The name has a tab, a line break or another sign that cannot be seen.")
 	name = strings.TrimSpace(name)
+	if strings.ContainsFunc(name, unprintable) {
+		return "", unseen
+	}
+	name = strings.Join(strings.Fields(name), " ")
 	switch {
 	case name == "":
 		return "", errors.New("There is no name.")
 	case len([]rune(name)) > longestName:
 		return "", errors.New("The name is too long.")
-	case strings.ContainsFunc(name, unprintable):
-		return "", errors.New("The name has a line break or another sign that cannot be typed.")
+	case shown.Text(name, longestName, 1) != name:
+		return "", unseen
 	}
 	return name, nil
 }
@@ -150,15 +163,37 @@ func (f folders) newFile(name string) string {
 	}
 }
 
-// starts fails where systemd would not start the program from this text of a file of the
+// standsFor reports whether word, the one at this place of a command, is what run is in a unit:
+// systemd puts the whole path of the program and the home folder in.
+func (f folders) standsFor(place int, word, run string) bool {
+	if home(word) {
+		word = variable(f.environment, "HOME") + word[1:]
+	}
+	return word == run || place == 0 && filepath.Base(run) == word
+}
+
+// runsAs reports whether run, the words of a unit, are those of command, which is not empty.
+func (f folders) runsAs(command, run []string) bool {
+	if len(command) != len(run) {
+		return false
+	}
+	for i, word := range command {
+		if !f.standsFor(i, word, run[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// starts fails where systemd would not run these words at login from this text of a file of the
 // person's folder.
-func (f folders) starts(file, text, title string) error {
+func (f folders) starts(file, text, title string, command []string) error {
 	on := desktop.Parse(text).Without("Hidden")
 	judged, err := f.judge(map[string]*string{file: &on})
 	if err != nil {
 		return err
 	}
-	if one, starts := judged[stem(file)]; !starts || one.place != 0 || one.lost != "" {
+	if !f.runsAs(command, judged[stem(file)].words) {
 		return fmt.Errorf("%s cannot be started at login.", title)
 	}
 	return nil
@@ -188,31 +223,68 @@ func (f folders) addCommand(name, line string) error {
 	}
 	file := f.newFile(name)
 	text := desktop.Group + "\nType=Application\nName=" + inFile(name) + "\nExec=" + value + "\n"
-	if err := f.starts(file, text, name); err != nil {
+	if err := f.starts(file, text, name, command); err != nil {
 		return err
 	}
 	return f.write(file, text)
 }
 
-// shownLine returns the command of a file as the person is to see and change it. One that
-// cannot be typed is shown as it stands.
-func shownLine(file desktop.Entry) string {
-	if line, ok := typed(execWords(file.Value("Exec"))); ok {
-		return line
+// runWords returns the words that a program runs at login, as its unit has them. One that the
+// file says in another way, which keeps "~/" and a program's name alone, is given as the file has
+// it. Of a program that has no unit they are what the file says.
+func (f folders) runWords(one *found) []string {
+	read := execWords(one.file.Value("Exec"))
+	if one.words == nil {
+		return read
 	}
-	return shown.Text(file.Value("Exec"), longestLine, 1)
+	run := slices.Clone(one.words)
+	for i := range min(len(run), len(read)) {
+		if f.standsFor(i, read[i], run[i]) {
+			run[i] = read[i]
+		}
+	}
+	return run
 }
 
-// change gives a program of the person's own another name and command. What is as it was
-// shown stays as it stands in the file, and so does all else. A Flatpak could have the desktop
-// portal write the file anew and undo the change, so it then has to ask, as after off.
-func (f folders) change(given, name, line string) error {
+// line returns the command of a program as it is typed, or nothing where what would be shown
+// could not be saved as it stands and run the same.
+func (f folders) line(one *found) string {
+	run := f.runWords(one)
+	line, ok := typed(run)
+	if !ok {
+		return ""
+	}
+	back, err := words(line)
+	if err != nil || !slices.Equal(back, run) {
+		return ""
+	}
+	if _, err := execValue(run); err != nil {
+		return ""
+	}
+	return line
+}
+
+// runText returns what is shown of the words that a program runs, whether they can be saved or not.
+func (f folders) runText(one *found) string {
+	run := f.runWords(one)
+	text, ok := typed(run)
+	if !ok {
+		text = strings.Join(run, " ")
+	}
+	return shown.Text(text, longestCommand, 1)
+}
+
+// change gives a program of the person's own another name and command, where it still has those
+// that were shown. What is as it was shown stays as it stands in the file, and so does all
+// else. A Flatpak could have the desktop portal write the file anew and undo the change, so it
+// has to ask from then on, also after off and on.
+func (f folders) change(given, seenName, seenCommand, name, line string) error {
 	unlock, err := f.lock()
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	one, err := f.ownNamed(given)
+	one, err := f.ownSeen(given, seenName, seenCommand)
 	if err != nil {
 		return err
 	}
@@ -224,17 +296,25 @@ func (f folders) change(given, name, line string) error {
 	// The new values of keys of the file, and the keys that are to go.
 	values := map[string]string{}
 	title := f.title(one)
-	if strings.TrimSpace(name) != title {
-		if title, err = checkedName(name); err != nil {
+	if name != title {
+		checked, err := checkedName(name)
+		if err != nil {
 			return err
 		}
-		if err := f.free(title, one.name); err != nil {
-			return err
+		if checked != title {
+			title = checked
+			if err := f.free(title, one.name); err != nil {
+				return err
+			}
+			values[file.Localized("Name", f.language)] = inFile(title)
 		}
-		values[file.Localized("Name", f.language)] = inFile(title)
 	}
 	var gone []string
-	if line != shownLine(file) {
+	run, before := one.words, f.line(one)
+	if line != before {
+		if before == "" {
+			return fmt.Errorf("The command of %s cannot be typed here, so it is left as it is.", title)
+		}
 		command, err := f.command(line)
 		if err != nil {
 			return err
@@ -244,24 +324,28 @@ func (f folders) change(given, name, line string) error {
 		}
 		// TryExec asks for the program that was there before. Once that is removed, it would keep another
 		// one from starting.
-		if before := execWords(file.Value("Exec")); len(before) == 0 || before[0] != command[0] {
+		if len(one.words) == 0 || !f.standsFor(0, command[0], one.words[0]) {
 			gone = []string{"TryExec"}
 		}
+		run = command
 	}
 	if len(values) == 0 {
 		return nil
 	}
 	text := desktop.Parse(file.Without(gone...)).With(values)
-	if err := f.starts(one.name, text, title); err != nil {
+	id := flatpakID(one)
+	if id != "" {
+		rest, _ := unmarked(text)
+		text = changedMark + rest
+	}
+	if err := f.starts(one.name, text, title, run); err != nil {
 		return err
 	}
-	// Read before the file is written, which says what was there.
-	leave := leaveOf(flatpakID(one))
+	// Before the file is written, so that a change is never there without it.
+	leave := leaveOf(id)
 	defer leave.close()
+	leave.ask()
 	if err := f.write(one.name, text); err != nil {
-		return err
-	}
-	if err := f.haveAsk(leave, one.name, text); err != nil {
 		return err
 	}
 	if leave.err != nil {
@@ -270,28 +354,29 @@ func (f folders) change(given, name, line string) error {
 	return nil
 }
 
-// delete removes the file of a program of the person's own, and never what a link there leads
-// to. A Flatpak could have the desktop portal write the file anew, so it has to ask from now on.
-func (f folders) delete(given string) error {
+// delete removes the file of a program of the person's own, where it still has the name and the
+// command that were shown, and never what a link there leads to. A Flatpak could have the
+// desktop portal write the file anew, so it has to ask from now on.
+func (f folders) delete(given, seenName, seenCommand string) error {
 	unlock, err := f.lock()
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	one, err := f.ownNamed(given)
+	one, err := f.ownSeen(given, seenName, seenCommand)
 	if err != nil {
 		return err
 	}
+	title := f.title(one)
 	leave := leaveOf(flatpakID(one))
 	defer leave.close()
+	// Before the file goes, so that the program never has the leave to write it anew without one there.
+	leave.ask()
 	if err := remove(filepath.Join(f.autostart[0], one.name)); err != nil {
 		return err
 	}
-	if leave.value != "no" && leave.value != "ask" {
-		leave.set("ask")
-	}
 	if leave.err != nil {
-		return fmt.Errorf("%s is deleted, but may add itself again: %s", f.title(one), leave.why())
+		return fmt.Errorf("%s is deleted, but may add itself again: %s", title, leave.why())
 	}
 	return nil
 }

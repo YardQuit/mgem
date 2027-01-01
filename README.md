@@ -475,19 +475,23 @@ redirections, variables such as `$HOME`, patterns such as `*.txt` and a variable
 before the program are refused, and what is meant as it stands goes in quotes.
 A `~` is understood alone or before a `/` at the start of a word. A `$` or a
 backquote cannot be passed at all, as systemd does not hand them on; a script
-of your own can do what needs them. A program that goes on in the background,
-as a daemon does, stays until you log out.
+of your own can do what needs them. Tabs, line breaks and letters that cannot
+be seen are not taken. A program that goes on in the background, as a daemon
+does, stays until you log out.
 
 A line of your own has "Change..." and "Delete" too. It is yours when its file
 is in `~/.config/autostart` and the computer has none of the same name: what you
 added here, and what a program put there itself. The computer's own can only be
 switched off. "Change..." gives it another name or command and leaves all else in
-the file; a program added from the list can so get an option. "Delete" asks
-first and removes that file, and of a link only the link. The program stays
-installed. A Flatpak that you change or delete then has to ask before it starts
+the file; a program added from the list can so get an option. The command that
+is shown is the one that systemd will run. Where that cannot be typed in the
+box, as one with a `$` from another program, only the name can be changed.
+"Delete" asks first and removes that file, and of a link only the link. The
+program stays installed. Neither is done to a file that has changed since it was
+shown. A Flatpak that you change or delete then has to ask before it starts
 itself again, as after Off, so that its file is not written anew and your change
-undone. After a change, Off and then On take that back. Another program may put
-a deleted file back when you next use it. What runs now
+undone. A file that you have changed stays yours: Off and On leave it asking.
+Another program may put a deleted file back when you next use it. What runs now
 goes on, until you log out.
 
 ## Settings

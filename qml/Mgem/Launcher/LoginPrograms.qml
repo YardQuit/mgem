@@ -20,7 +20,8 @@ Scope {
         The programs, each with its \c name, the file's, its \c title, its \c command, its \c icon and \c picture, as
         Icon takes them, whether it is \c on, in \c lost why it does not start all the same, or empty, and in
         \c portal what mgem-autostart says of a Flatpak's leave to run in the background. One that is the person's
-        \c own can be changed and deleted, and has in \c line its command as it is typed. Null until they are read.
+        \c own can be changed and deleted, and has in \c line its command as it is typed, or nothing where it cannot
+        be typed. Null until they are read.
     */
     property var found: null
     /*! The installed programs that do not start at login yet, in the form of the items of ProgramList. */
@@ -54,14 +55,21 @@ Scope {
         run(["add-command", name, line]);
     }
 
-    /*! Gives the program with this \a file name, one of one's own, another \a name and command. */
-    function change(file: string, name: string, line: string) {
-        run(["change", file, name, line]);
+    /*!
+        Gives a \a program of one's own, as it is in \l found, another \a name and command. One whose file has changed
+        since is left.
+    */
+    function change(program: var, name: string, line: string) {
+        run(["change", ...shownAs(program), name, line]);
     }
 
-    /*! Deletes the file with this name, one of one's own. */
-    function remove(file: string) {
-        run(["delete", file]);
+    /*! Deletes the file of a \a program of one's own, as it is in \l found. One that has changed since is left. */
+    function remove(program: var) {
+        run(["delete", ...shownAs(program)]);
+    }
+
+    function shownAs(program: var): var {
+        return [program.name, program.title, program.line || program.command];
     }
 
     function run(words: var) {
@@ -123,8 +131,12 @@ Scope {
     Process {
         id: change
         stderr: StdioCollector { onStreamFinished: if (text.trim() !== "") root.trouble = Listing.shown(text.trim()) }
-        onExited: code => {
-            root.done(code === 0 ? "" : root.trouble);
+        onExited: (code, status) => {
+            // One that is killed says nothing of it.
+            const failed = code !== 0 || status !== 0;
+            if (failed && root.trouble === "")
+                root.trouble = qsTr("It was cut off before it was done. See in the list what has changed.");
+            root.done(failed ? root.trouble : "");
             root.read();
         }
     }
