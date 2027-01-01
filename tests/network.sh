@@ -83,6 +83,7 @@ fi
 sleep 0.7; rm -f "$state/told"
 mgem-bluetooth > "$state/window" 2>&1 &
 sleep 2.5; picture bluetooth
+check "the window looks for devices" "$(grep -cx StartDiscovery "$state/calls")" 1
 told_of() { paste -sd, "$state/told" 2> /dev/null | sed "s/dev_AA_00_00_00_00_0//g"; }
 begin() { rm -f "$state/told"; pick "$1"; main; }
 begin 165; click; sleep 1; picture bluetooth-confirm
@@ -101,5 +102,6 @@ sleep 0.5; begin 195; sleep 1.2; main
 soon "the same number is accepted" "RequestConfirmation (),3 Trusted True" told_of
 sleep 0.6; picture bluetooth-paired
 begin 105; at 259 501; click; sleep 0.3
+check "it stops while a device is paired" "$(grep -q StopDiscovery "$state/calls" && echo yes)" yes
 check "it never answers for everyone" "$(grep -c default "$state/told")" 0
 exit "$failed"

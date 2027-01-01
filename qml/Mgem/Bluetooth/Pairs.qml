@@ -87,14 +87,10 @@ Scope {
         question = null;
     }
 
-    // A device cannot be paired well while others are looked for.
-    Binding {
-        target: pairs.adapter
-        property: "discovering"
-        value: pairs.looking && pairs.on && pairs.pairing === ""
-        when: pairs.present
-        restoreMode: Binding.RestoreNone
-    }
+    // A device cannot be paired well while others are looked for. Nothing is said of it until it has been wanted, so
+    // that one which only shows the devices leaves a search by another program alone.
+    readonly property bool seeking: looking && on && pairing === ""
+    onSeekingChanged: if (adapter) adapter.discovering = seeking
 
     // It can have been paired in the moment in which it was stopped.
     Timer {
