@@ -12,6 +12,7 @@ import Mgem.Lock
 import Mgem.Login
 import Mgem.Power
 import Mgem.Region
+import Mgem.Settings
 import Mgem.Toolkit
 
 ShellRoot {
@@ -23,6 +24,11 @@ ShellRoot {
 
     property string step: "person"
     property int person: 0
+    // In the colours of who is chosen. Whoever types a login name gets the usual ones, or they would tell that there is
+    // such an account. Until the first are known the screen is black, and so comes in no other colours before.
+    readonly property var colours: LoginColours.read(login.colours.find(one => one.id === person)?.numbers)
+    onColoursChanged: Theme.wear(colours)
+    property bool coloured: false
     // A login name that was typed.
     property string account
     property string session
@@ -89,6 +95,7 @@ ShellRoot {
                 root.pick(person || (people.length === 1 ? people[0].id : 0));
             if (root.person === 0 && root.account === "" && people.length > 1)
                 root.ask("person");
+            root.coloured = true;
         }
         onTroubleChanged: {
             const said = Trouble.words(trouble, root.person > 0);
@@ -137,8 +144,7 @@ ShellRoot {
 
         WlSessionLockSurface {
             id: surface
-            // Green, as in themes/green.json.
-            color: "#4fc36b"
+            color: root.coloured ? root.colours.desk : "#000000"
 
             LoginDialog {
                 anchors.fill: parent
@@ -183,6 +189,12 @@ ShellRoot {
                         computer.plan(root.wanted);
                     root.wanted = "";
                 }
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                visible: !root.coloured
+                color: surface.color
             }
         }
     }

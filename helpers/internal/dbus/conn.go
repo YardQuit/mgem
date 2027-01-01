@@ -48,6 +48,8 @@ type Conn struct {
 
 	socket net.Conn
 	in     *bufio.Reader
+	// end is when the time is up for all that is asked, if it is set.
+	end time.Time
 
 	mutex  sync.Mutex
 	serial uint32
@@ -59,11 +61,17 @@ type Conn struct {
 // program that runs as root, or with more rights than who started it, must not use it as it
 // is: whoever set the variable would choose what the program takes for the system.
 func System() (*Conn, error) {
+	return SystemUntil(time.Time{})
+}
+
+// SystemUntil connects as System does, for a program that has until end for all it wants to know, however many steps
+// that takes: logging in, Ask, Owner and Request wait no longer, whatever Patience says.
+func SystemUntil(end time.Time) (*Conn, error) {
 	address := os.Getenv("DBUS_SYSTEM_BUS_ADDRESS")
 	if address == "" {
 		address = "unix:path=/run/dbus/system_bus_socket"
 	}
-	return dial("the system bus", address)
+	return dial("the system bus", address, end)
 }
 
 // Session connects to the bus of the person's session, by DBUS_SESSION_BUS_ADDRESS or, without
@@ -73,10 +81,10 @@ func Session() (*Conn, error) {
 	if address == "" {
 		address = "unix:path=" + os.Getenv("XDG_RUNTIME_DIR") + "/bus"
 	}
-	return dial("the session bus", address)
+	return dial("the session bus", address, time.Time{})
 }
 
-func dial(name, address string) (*Conn, error) {
+func dial(name, address string, end time.Time) (*Conn, error) {
 	path, err := socketPath(address)
 	if err != nil {
 		return nil, err
@@ -85,7 +93,7 @@ func dial(name, address string) (*Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	c, err := open(socket)
+	c, err := open(socket, end)
 	if err != nil {
 		socket.Close()
 		return nil, fmt.Errorf("%s: %w", name, err)
@@ -117,10 +125,11 @@ func newConn(socket net.Conn) *Conn {
 }
 
 // open logs in on a new connection and takes a name on the bus.
-func open(socket net.Conn) (*Conn, error) {
+func open(socket net.Conn, end time.Time) (*Conn, error) {
 	c := newConn(socket)
+	c.end = end
 	// A bus that says nothing must not keep the program for ever.
-	if err := socket.SetDeadline(time.Now().Add(startTime)); err != nil {
+	if err := socket.SetDeadline(c.limit()); err != nil {
 		return nil, err
 	}
 	// The bus sees for itself which user is at the other end of a Unix socket.
@@ -144,11 +153,19 @@ func open(socket net.Conn) (*Conn, error) {
 	return c, socket.SetDeadline(time.Time{})
 }
 
+// limit returns until when an answer to what is asked now is waited for.
+func (c *Conn) limit() time.Time {
+	if !c.end.IsZero() {
+		return c.end
+	}
+	return time.Now().Add(cmp.Or(c.Patience, startTime))
+}
+
 // Ask calls a method of the bus itself and returns the one string that it answers with. It is
 // for the start of a program, before any goroutine calls Read: whatever else arrives meanwhile
 // is dropped.
 func (c *Conn) Ask(member string, arguments ...any) (string, error) {
-	if err := c.socket.SetReadDeadline(time.Now().Add(cmp.Or(c.Patience, startTime))); err != nil {
+	if err := c.socket.SetReadDeadline(c.limit()); err != nil {
 		return "", err
 	}
 	reply, err := c.ask(member, arguments...)
@@ -171,7 +188,7 @@ func (c *Conn) ask(member string, arguments ...any) (*Message, error) {
 // itself and drops what else arrives, as Ask does. After an error that is not an answer the
 // connection is of no more use.
 func (c *Conn) Request(m *Message) (*Message, error) {
-	if err := c.socket.SetReadDeadline(time.Now().Add(cmp.Or(c.Patience, startTime))); err != nil {
+	if err := c.socket.SetReadDeadline(c.limit()); err != nil {
 		return nil, err
 	}
 	reply, err := c.request(m)
@@ -201,7 +218,7 @@ func (c *Conn) request(m *Message) (*Message, error) {
 // bus knows how. Calls go to that name, so that only that program can answer them. It is for
 // the start of a program, as Ask is.
 func (c *Conn) Owner(name string) (string, error) {
-	if err := c.socket.SetReadDeadline(time.Now().Add(cmp.Or(c.Patience, startTime))); err != nil {
+	if err := c.socket.SetReadDeadline(c.limit()); err != nil {
 		return "", err
 	}
 	// Where the bus cannot start it, it may be running all the same, so its refusal does not count.

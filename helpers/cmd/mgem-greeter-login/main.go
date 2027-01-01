@@ -7,6 +7,8 @@
 // Whenever something changes it prints a line with a JSON object:
 //
 //	people    who can be chosen, each with an "id" and a "name", which is the full name
+//	colours   the colours of those people who have handed them over, each with the "id", and the "numbers" as
+//	          qml/Mgem/Settings/LoginColours.js reads them
 //	sessions  the desktops, each with an "id" and a "name"
 //	person    the id of who logged in last, or 0
 //	session   the id of the desktop that was chosen last, or of the one to begin with
@@ -24,8 +26,8 @@
 // under way. The program ends with its input, but not before greetd has answered what it was asked.
 //
 // Nobody is to find out here which accounts there are. Login names are never printed, not even to the window, and
-// every login that is refused is told in the same way and after the same time, whatever the reason was. Pictures are read
-// only of those who can be chosen, before anything is typed, and never for a login name.
+// every login that is refused is told in the same way and after the same time, whatever the reason was. Pictures and
+// colours are read only of those who can be chosen, before anything is typed, and never for a login name.
 //
 // What is typed is only ever in the rooms of internal/typed, from the input to greetd.
 package main
@@ -101,7 +103,11 @@ func run(in io.Reader, out io.Writer, folder string) error {
 		// Everyone can still type a login name.
 		fmt.Fprintln(os.Stderr, "The system does not say who can log in:", err)
 	}
-	d := desk{people: people, sessions: sessions(sessionFolders), kept: filepath.Join(folder, "last.json"),
+	theirs, err := colours(people, coloursTime)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Not all colours are known:", err)
+	}
+	d := desk{people: people, colours: theirs, sessions: sessions(sessionFolders), kept: filepath.Join(folder, "last.json"),
 		greetd: greetd{path: os.Getenv("GREETD_SOCK"), message: message, step: refusalStep},
 		answer: answer, patience: checkTime, out: json.NewEncoder(lines.Unblocked(out))}
 	d.serve(in, line, face.Of)
@@ -111,6 +117,7 @@ func run(in io.Reader, out io.Writer, folder string) error {
 // desk is what the window shows, and what it can ask for.
 type desk struct {
 	people   []account
+	colours  []coloured
 	sessions []session
 	// kept is the file with who and what was chosen last.
 	kept   string
@@ -140,14 +147,15 @@ type shownFace struct {
 }
 
 type state struct {
-	People   []choice `json:"people"`
-	Sessions []choice `json:"sessions"`
-	Person   int      `json:"person"`
-	Session  string   `json:"session"`
-	Checking bool     `json:"checking"`
-	Waiting  bool     `json:"waiting"`
-	Trouble  string   `json:"trouble"`
-	Started  bool     `json:"started"`
+	People   []choice   `json:"people"`
+	Colours  []coloured `json:"colours"`
+	Sessions []choice   `json:"sessions"`
+	Person   int        `json:"person"`
+	Session  string     `json:"session"`
+	Checking bool       `json:"checking"`
+	Waiting  bool       `json:"waiting"`
+	Trouble  string     `json:"trouble"`
+	Started  bool       `json:"started"`
 }
 
 // last is what is kept from one login to the next. The person is the number of the account, never its name.
@@ -158,7 +166,7 @@ type last struct {
 
 // begin says who and what there is to choose.
 func (d *desk) begin() {
-	d.state = state{People: []choice{}, Sessions: []choice{}}
+	d.state = state{People: []choice{}, Colours: d.colours, Sessions: []choice{}}
 	var before last
 	// Whatever is there, the login screen comes.
 	data, err := whole.Read(d.kept, maxKept)

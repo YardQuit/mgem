@@ -32,8 +32,8 @@ hl.config({
         disable_watchdog_warning = true,
         disable_xdg_env_checks = true,
         force_default_wallpaper = 0,
-        -- Green, as in apps/greeter.qml, until the window is there.
-        background_color = "rgb(4fc36b)",
+        -- Black, as apps/greeter.qml is until it knows whose colours to have.
+        background_color = "rgb(000000)",
         -- A new window takes over from one that has crashed. What Hyprland says about a lock without a window comes
         -- in between, unless the screen was locked less than this many milliseconds before, which is the most there is.
         allow_session_lock_restore = true,

@@ -1598,6 +1598,17 @@ in here; `mgem-greeter on` names them and the line to add. Login names are never
 the arrow beside the name goes back to the list. Below are the desktops that are installed for
 Wayland, and Suspend, Restart and Shut down.
 
+The login screen has the colours, light or dark, of whoever logged in last, and those of another
+person when that one is chosen in the list. They are the colours of that person's last MGEM session,
+which hands over each change at once. "My colours at the login screen" in the Control Panel, under
+Appearance, is on from the start. Off takes the colours away from there. Without them, and under
+"Someone else...", whatever is typed, the login screen is green and light. After an update from a
+version without this, and for a new account, they are there from the first login on. AccountsService
+keeps them, and every account on the computer can read them. They are the colours alone, without the
+wallpaper or the font. While `settings.json` has a mistake in it that concerns them, what was handed
+over before stays. An account from a server that has handed its colours over is from then on among
+those that AccountsService lists, and other login screens can show it.
+
 A password that is wrong, an account that is locked and one that does not exist are told in the
 same words after four seconds. A check that takes longer than six can be given up with Cancel, and
 ends by itself after thirty. The next one can begin when the computer has done with it, which the

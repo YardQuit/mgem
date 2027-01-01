@@ -14,6 +14,8 @@ Scope {
     required property string folder
     /*! Who can be chosen, each with an \c id and a \c name. */
     readonly property var people: said.people
+    /*! The colours of those who have handed some over, each with an \c id, and \c numbers as LoginColours reads them. */
+    readonly property var colours: said.colours
     /*! The desktops, in the same form. */
     readonly property var sessions: said.sessions
     /*! The id of who logged in last, or 0. */
@@ -37,7 +39,7 @@ Scope {
     signal ready
 
     property var said: ({
-        people: [], sessions: [], person: 0, session: "", checking: false, waiting: false, trouble: "",
+        people: [], colours: [], sessions: [], person: 0, session: "", checking: false, waiting: false, trouble: "",
         started: false
     })
 
