@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "PageKeys.js" as PageKeys
+import "ViKeys.js" as ViKeys
 
 /*!
     A long list to choose one from. Typing the beginning of a name goes to it.
@@ -29,6 +30,11 @@ ListView {
     property bool twice: false
     /*! The number of items above a line that parts the list, or 0 for no line. */
     property int parting: 0
+    /*!
+        Whether H, J, K and L do what Left, Down, Up and Right do, for a list in which one does not type to find among
+        many. With Shift they begin a name as other letters do, and within one that was begun they are part of it.
+    */
+    property bool vi: false
     property PixelGrid pixels: PixelGrid {}
     /*! The height of one row, for a list that is to show whole ones. */
     readonly property real rowHeight: pixels.snap(Math.max(Theme.fontSize + 16, iconSize + 6))
@@ -37,6 +43,8 @@ ListView {
     signal chosen(value: string)
     /*! Another one was selected, such as by an arrow. */
     signal moved(value: string)
+    /*! H or L was pressed in a list that is \l vi, for what Left or Right does there: \a by is -1 or 1. */
+    signal aside(by: int)
 
     property string typed: ""
     // The selected value stays selected when the items get another order.
@@ -131,8 +139,15 @@ ListView {
 
     Keys.onReturnPressed: choose()
     Keys.onPressed: event => {
+        const arrow = vi && typed === "" ? ViKeys.arrow(event) : 0;
+        if (arrow === Qt.Key_Up)
+            decrementCurrentIndex();
+        else if (arrow === Qt.Key_Down)
+            incrementCurrentIndex();
+        else if (arrow)
+            aside(arrow === Qt.Key_Left ? -1 : 1);
         // A space chooses, but within a name it is a part of it.
-        if (event.key === Qt.Key_Space && typed === "")
+        else if (event.key === Qt.Key_Space && typed === "")
             choose();
         else if (/^[^\x00-\x1f\x7f]$/.test(event.text) && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier)))
             find(event.text);

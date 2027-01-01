@@ -18,6 +18,14 @@ Item {
         visible: false
     }
 
+    PickList {
+        id: picks
+        width: 200
+        height: 200
+        visible: false
+        items: ["alpha", "beta", "juliet"].map(name => ({ name: name, value: name }))
+    }
+
     property int closed: 0
 
     SignalSpy { id: acts; target: panel; signalName: "acted" }
@@ -90,6 +98,103 @@ Item {
             tryVerify(there, 1000, "in the corner still");
             mouseClick(row(panel).find(item => item.objectName === "close"));
             compare(closed, 1);
+        }
+
+        // Puts these names in the list, with none selected, and gives it the keyboard.
+        function fill(names: var): var {
+            const list = findChild(panel, "list");
+            panel.items = names.map(name => ({ name: name, value: name }));
+            panel.takeFocus();
+            tryCompare(list, "count", names.length);
+            // The list settles later by itself, which would undo what is selected here.
+            list.settle();
+            list.currentIndex = 0;
+            // A name begun by the test before this one has ended.
+            tryCompare(list, "typed", "", 2000);
+            return list;
+        }
+
+        function test_j_and_k_move_as_the_arrows_do() {
+            const list = fill(["alpha", "beta", "kilo"]);
+            keyClick(Qt.Key_J);
+            compare(list.currentIndex, 1);
+            keyClick(Qt.Key_J);
+            keyClick(Qt.Key_J);
+            compare(list.currentIndex, 2);
+            keyClick(Qt.Key_K);
+            compare(list.currentIndex, 1);
+            keyClick(Qt.Key_J, Qt.ControlModifier);
+            keyClick(Qt.Key_J, Qt.AltModifier);
+            compare(list.currentIndex, 1);
+        }
+
+        function test_h_and_l_do_what_left_and_right_do() {
+            fill(["alpha", "beta"]);
+            panel.chosen = "alpha";
+            panel.choiceLines = 1;
+            panel.choices = ["one", "two", "three"];
+            keyClick(Qt.Key_L);
+            compare(panel.choice, 1);
+            keyClick(Qt.Key_H);
+            keyClick(Qt.Key_H);
+            compare(panel.choice, 2);
+            panel.choiceLines = 0;
+            keyClick(Qt.Key_L);
+            compare(panel.choice, 2);
+            panel.choices = [];
+            panel.chosen = "";
+        }
+
+        function test_shift_jumps_to_the_name_data() {
+            return [{ tag: "h", key: Qt.Key_H, place: 1 }, { tag: "j", key: Qt.Key_J, place: 2 },
+                { tag: "k", key: Qt.Key_K, place: 3 }, { tag: "l", key: Qt.Key_L, place: 4 }];
+        }
+
+        function test_shift_jumps_to_the_name(data) {
+            const list = fill(["alpha", "hotel", "juliet", "kilo", "lima"]);
+            keyClick(data.key, Qt.ShiftModifier);
+            compare(list.currentIndex, data.place);
+        }
+
+        function test_a_name_that_is_begun_goes_on() {
+            const list = fill(["alpha", "ocean", "ohio", "omega"]);
+            keyClick(Qt.Key_O);
+            keyClick(Qt.Key_H);
+            compare(list.currentIndex, 2);
+            keyClick(Qt.Key_J);
+            compare([list.currentIndex, list.typed], [2, "ohj"]);
+            // After a pause they are arrows again.
+            tryCompare(list, "typed", "", 2000);
+            keyClick(Qt.Key_J);
+            compare(list.currentIndex, 3);
+        }
+
+        function test_only_latin_letters_are_arrows() {
+            compare(ViKeys.arrow({ key: Qt.Key_J, text: "j", modifiers: Qt.NoModifier }), Qt.Key_Down);
+            // The same keys in a Russian layout.
+            for (const letter of ["р", "о", "л", "д"])
+                compare(ViKeys.arrow({ key: 0, text: letter, modifiers: Qt.NoModifier }), 0, letter);
+        }
+
+        function test_the_box_to_search_with_takes_them_as_text() {
+            panel.searchable = true;
+            fill(["alpha", "beta"]);
+            panel.find();
+            for (const key of [Qt.Key_H, Qt.Key_J, Qt.Key_K, Qt.Key_L])
+                keyClick(key);
+            compare(panel.search, "hjkl");
+            panel.search = "";
+            panel.searchable = false;
+        }
+
+        function test_in_a_list_that_is_typed_in_to_find_they_are_letters() {
+            picks.visible = true;
+            picks.forceActiveFocus();
+            tryCompare(picks, "count", 3);
+            picks.currentIndex = 0;
+            keyClick(Qt.Key_J);
+            compare(picks.currentIndex, 2);
+            picks.visible = false;
         }
 
         function test_left_and_right_mark_a_choice() {

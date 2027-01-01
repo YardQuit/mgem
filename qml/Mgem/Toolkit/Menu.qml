@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma ComponentBehavior: Bound
 import QtQuick
+import "ViKeys.js" as ViKeys
 
 /*!
     A list of choices. An item is chosen with a click, or with the arrows and
@@ -144,13 +145,10 @@ Item {
     // Another item is then in the place of the highlighted one.
     onItemsChanged: current = -1
 
-    // What h, j, k and l stand for, as in vi. They are told by the letter that the layout gives.
-    readonly property var steps: ({ h: Qt.Key_Left, j: Qt.Key_Down, k: Qt.Key_Up, l: Qt.Key_Right })
-
     Keys.onPressed: event => {
         event.accepted = true;
         const letter = event.modifiers & (Qt.ControlModifier | Qt.AltModifier) ? "" : event.text.trim().toLowerCase();
-        const key = !(event.modifiers & Qt.ShiftModifier) && steps[letter] || event.key;
+        const key = ViKeys.arrow(event) || event.key;
         // Into the menu: from then on letters are for its items.
         if ([Qt.Key_Down, Qt.Key_Up, Qt.Key_Home, Qt.Key_End].includes(key))
             namesFirst = false;

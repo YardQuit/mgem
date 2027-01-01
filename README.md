@@ -1121,6 +1121,22 @@ the bar open, the key closes it. A program that takes all keys, such as a virtua
 itself. Where the desktop had the keyboard, the window used before has it afterwards, as after a menu
 opened with the mouse.
 
+## The lists by keys
+
+These keys work in the lists of Keys, Users, Network, Bluetooth, Firewall, VPN, SSH and Shortcuts:
+
+| In a list           | What it does                                    |
+|---------------------|-------------------------------------------------|
+| J, K or Down, Up    | Down and up                                     |
+| H, L or Left, Right | What Left and Right do there                    |
+| Other letters       | Go to the name that begins with what is typed   |
+| Shift+H, J, K, L    | Go to the name that begins with that letter     |
+
+A name that is being typed goes on: after another letter, or one with Shift, h, j, k and l are part of
+it until you pause for a second. With Ctrl or Alt nothing is moved, and in the box to search with they
+are letters. H, J, K and L go by what the keyboard layout gives, so in a layout without Latin letters
+the arrows are the way. In the list of Notices, J and K go down and up too.
+
 ## About
 
 The first line of the Desk menu tells about the program whose window is in use, and about

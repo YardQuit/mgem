@@ -36,6 +36,7 @@ SelectionFill 1.0 SelectionFill.qml
 Slider 1.0 Slider.qml
 Caret 1.0 Caret.qml
 TextBox 1.0 TextBox.qml
+ViKeys 1.0 ViKeys.js
 TitleBand 1.0 TitleBand.qml
 Titles 1.0 Titles.js
 Contrast 1.0 Contrast.js

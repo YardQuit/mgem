@@ -277,6 +277,11 @@ LeastHeight {
         parting: panel.deeds.length === 0 ? 0 : panel.foundItems.length
         pixels: panel.pixels
         twice: panel.follows && !panel.atOnce
+        vi: true
+        onAside: by => {
+            if (panel.choiceLines > 0)
+                panel.mark(by);
+        }
         onChosen: value => panel.follows ? panel.entered(value) : panel.picked(value)
         onMoved: value => {
             if (panel.follows && value !== panel.chosen)

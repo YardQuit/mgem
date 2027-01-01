@@ -151,17 +151,18 @@ Item {
     function steer(event: var) {
         const place = view.lines.findIndex(line => line.notice && line.notice.id === view.chosen);
         event.accepted = true;
-        if (event.key === Qt.Key_Down)
+        const key = ViKeys.arrow(event) || event.key;
+        if (key === Qt.Key_Down)
             view.move(view.next(place + 1, 1));
-        else if (event.key === Qt.Key_Up)
+        else if (key === Qt.Key_Up)
             view.move(view.next(place - 1, -1));
-        else if (event.key === Qt.Key_Home)
+        else if (key === Qt.Key_Home)
             view.move(view.next(0, 1));
-        else if (event.key === Qt.Key_End)
+        else if (key === Qt.Key_End)
             view.move(view.next(view.lines.length - 1, -1));
-        else if (event.key === Qt.Key_Delete)
+        else if (key === Qt.Key_Delete)
             view.remove();
-        else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+        else if (key === Qt.Key_Return || key === Qt.Key_Enter)
             view.answer();
         else
             event.accepted = false;

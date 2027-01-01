@@ -348,6 +348,22 @@ Item {
             tryVerify(() => findChild(view, "action0")?.visible);
         }
 
+        function test_j_and_k_move_as_the_arrows_do() {
+            const list = findChild(view, "list");
+            view.notices = [scene.notice(2, {}), scene.notice(1, {})];
+            view.chosen = 0;
+            list.forceActiveFocus();
+            keyClick(Qt.Key_J);
+            compare(view.chosen, 2);
+            keyClick(Qt.Key_J);
+            compare(view.chosen, 1);
+            keyClick(Qt.Key_K);
+            compare(view.chosen, 2);
+            keyClick(Qt.Key_J, Qt.ShiftModifier);
+            keyClick(Qt.Key_J, Qt.ControlModifier);
+            compare(view.chosen, 2);
+        }
+
         function test_keys_and_delete() {
             findChild(view, "list").enter();
             compare(view.chosen, 5);
