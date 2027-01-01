@@ -141,12 +141,7 @@ Scope {
     }
 
     function dress() {
-        for (const colour of ["paper", "ink", "accent", "accentInk", "accentFaint", "dim"])
-            Theme[colour] = colours[colour];
-        Theme.frame = Look.colourOf("frameColour", values.frameColour, colours);
-        const palette = Palette.palette(colours);
-        Theme.error = palette.red;
-        Theme.warning = palette.orange;
+        Theme.wear(Object.assign({}, colours, { frame: Look.colourOf("frameColour", values.frameColour, colours) }));
         Theme.titleStyle = values.titleStyle;
         Theme.tiledTitleStyle = values.tiledTitleStyle;
         Theme.fontFamily = values.font;

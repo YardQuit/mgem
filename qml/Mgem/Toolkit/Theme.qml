@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma Singleton
 import QtQuick
+import "Palette.js" as Palette
 
 /*!
     The colours, font and corner that everything in MGEM is drawn with. The
     values here are the usual ones; Settings puts a person's own in their place.
 */
 QtObject {
+    id: theme
+
     /*! Background of windows, menus and dialogs. */
     property color paper: "#fafafa"
     /*! Lines, text and marks. Changes places with paper in what is on or held down. */
@@ -52,4 +55,13 @@ QtObject {
     property int iconSheets: 2
     /*! Side of the icons on the desktop and in windows that show icons. Lists have small ones. */
     property int iconSize: 48
+
+    /*! Draws everything in the \a colours of a theme, as Look.dressed returns them, until it is called again. */
+    function wear(colours: var) {
+        for (const colour of ["paper", "ink", "accent", "accentInk", "accentFaint", "dim", "frame"])
+            theme[colour] = colours[colour];
+        const palette = Palette.palette(colours);
+        error = palette.red;
+        warning = palette.orange;
+    }
 }
