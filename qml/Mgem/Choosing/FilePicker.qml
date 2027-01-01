@@ -156,16 +156,17 @@ FrameWindow {
         });
     }
 
-    // Whether these still lead where the window said. If not, it says where the first leads now, and waits for a new
-    // answer.
+    // Whether these still lead where the window said. If not, it says where one of them leads now, and waits for a
+    // new answer.
     function stays(given: var, found: var): bool {
-        const turned = asker === "" ? -1 : given.findIndex((uri, place) => trail.turned(uri, found[place]));
-        if (turned < 0)
+        const turned = asker === "" ? [] : found.filter((one, place) => trail.turned(given[place], one));
+        if (turned.length === 0)
             return true;
+        const one = outermost(turned);
         trail.keep(given, found);
         // The place first: a long name could push it out of the line.
         problem = trail.again = Listing.fill(qsTr("%1 is where \"%2\" leads. Answer again if that is right."),
-            place(found[turned].place), Words.quoted(Listing.shown(Listing.nameOf(given[turned]))));
+            led(one, 0.5), Words.quoted(Listing.shown(Listing.nameOf(given[found.indexOf(one)]))));
         // Not with the second click of two.
         hands.anew();
         return false;
@@ -182,6 +183,17 @@ FrameWindow {
         return Listing.titleOf(uri, places.known.home).replace(/\/$/, "");
     }
 
+    // Where something leads of which facts has told, as it is shown at the bottom in this part of a line.
+    function led(found: var, part: real): string {
+        return Words.shortened(place(found.place), text => foot.fits(text, part));
+    }
+
+    // The one of several to name: one that leads out of the folder that is shown, or else the first.
+    function outermost(found: var): var {
+        const around = trail.known[folder]?.real ?? folder;
+        return found.find(one => !Listing.within(one.real, around)) ?? found[0];
+    }
+
     // What is said where no file can be seen.
     function emptiness(): string {
         if (reader.error !== "")
@@ -194,19 +206,21 @@ FrameWindow {
 
     // What is said beside the buttons: where a link leads before all else, as that can change the answer.
     function note(): string {
-        const link = problem !== "" && problem === trail.again ? "" : linked(), other = problem || advice();
+        const other = problem || advice(), said = problem !== "" && problem === trail.again;
+        const link = said ? "" : linked(other ? 0.5 : 0.9);
         return link && other ? link + ". " + other : link || other || choice();
     }
 
-    // Says it when what would be given, or the folder that is shown, is reached through a link, for a program.
-    function linked(): string {
+    // Says it when what would be given, or the folder that is shown, is reached through a link, for a program. Where it
+    // leads takes this part of a line.
+    function linked(part: real): string {
         const all = trail.meant;
         const away = all.map(uri => trail.known[uri]).filter(one => one?.away);
         if (away.length === 0)
             return "";
-        return all.length === 1 ? Listing.fill(qsTr("A link to %1"), place(away[0].place))
+        return all.length === 1 ? Listing.fill(qsTr("A link to %1"), led(away[0], part))
             : Listing.fill(qsTr("%1 chosen, %2 of them by links, one to %3"), all.length, away.length,
-                place(away[0].place));
+                led(outermost(away), part));
     }
 
     // What the person has to do or to know.

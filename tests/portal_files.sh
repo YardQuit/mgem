@@ -504,7 +504,21 @@ linked)
     check "it is said where files are opened" "$(said)" True
     type -M ctrl a -m ctrl; sleep 0.5; picture linked-several; several=$(line); shut
     ask OpenFile multiple=true; ready; check "but not of a folder that is none" "$(said)" False
-    type -M ctrl a -m ctrl; sleep 0.5; check "and of several" "$(same "$(line)" "$several")" other ;;
+    type -M ctrl a -m ctrl; sleep 0.5; check "and of several" "$(same "$(line)" "$several")" other; shut
+    # Of two links the harmless one comes first, and what the other leads to has another name.
+    mkdir ~/.keys; echo k > ~/.keys/id_rsa; echo k > ~/.keys/other
+    ln -s c.txt "$there/aa"; lines=()
+    for key in id_rsa other; do
+        ln -sfn ~/.keys/$key "$there/bb"
+        ask OpenFile multiple=true; ready; type -M ctrl a -m ctrl; sleep 0.8; picture "linked-outward-$key"; lines+=("$(line)"); shut
+    done
+    check "of several links one that leads out of the folder is named" "$(same "${lines[@]}")" other
+    long=$HOME/$(printf 'a%.0s' $(seq 180))/$(printf 'b%.0s' $(seq 180)); mkdir -p "$long"; lines=()
+    for key in id_rsa other; do
+        echo k > "$long/$key"; ln -sfn "$long/$key" "$there/aa"
+        ask OpenFile; ready; type aa; sleep 0.8; picture "linked-long-$key"; lines+=("$(line)"); shut
+    done
+    check "a long way is cut so that the name of the file is seen" "$(same "${lines[@]}")" other ;;
 linkedways)
     mkdir -p ~/.config/autostart; ln -s ~/.config/autostart "$there/notes"; turnable; ln -s ~/.keys/id_rsa "$there/link"
     ask SaveFile current_name=x; ready; type -M ctrl a -m ctrl; type notes/x; press right; sleep 0.5; picture linked-typed

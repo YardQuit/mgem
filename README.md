@@ -787,9 +787,9 @@ begin with a dot will be hidden, and the window says so before you save them.
 
 A link can lead to a place that you would not give away, or not save to. So the line at the bottom left says
 where it leads, for a file, for a folder and for the folder that you are in, also when a folder further up
-is the link. Of a link you choose, the program gets what it leads to. When you answer before you could read
-that, or when it leads somewhere else by then, nothing is given: the window says where it leads and waits
-for a new answer.
+is the link. Of several links it names one, first one that leads out of the folder you are in. Of a link you
+choose, the program gets what it leads to. When you answer before you could read that, or when it leads
+somewhere else by then, nothing is given: the window says where it leads and waits for a new answer.
 
 At the left are the places: Home, Desktop, Documents, Downloads, Pictures, the drives and System. In a
 narrow window they are behind the button "Places". Below the files you choose between the types of files

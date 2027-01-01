@@ -17,6 +17,34 @@ function quoted(text) {
 }
 
 /**
+ * Returns a path, as it is shown, made so short that `fits` says yes to it. It is cut in the middle, so that its
+ * beginning and the name at its end are seen. Of a name that is too long itself both ends are seen.
+ */
+function shortened(path, fits) {
+    if (fits(path))
+        return path;
+    const cut = Math.max(0, path.lastIndexOf("/")), way = [...path.slice(0, cut)], name = [...path.slice(cut)];
+    const parted = (first, last) => first.join("") + "..." + last.join("");
+    // The longest that fits of those that make returns for a number from 1 to most, or else the shortest.
+    const longest = (make, most) => {
+        let good = 1, bad = most + 1;
+        while (bad - good > 1) {
+            const half = Math.floor((good + bad) / 2);
+            if (fits(make(half)))
+                good = half;
+            else
+                bad = half;
+        }
+        return make(good);
+    };
+    const start = way.slice(0, 12), before = start.length > 0 ? [...start, "..."] : [];
+    if (fits(parted(start, name)))
+        return longest(count => parted(way.slice(0, count), name), way.length);
+    return longest(count => parted([...before, ...name.slice(0, count)], name.slice(name.length - count)),
+        Math.floor(name.length / 2));
+}
+
+/**
  * Returns the sentence that says what the program `asker` wants: `way`, as FilePicker has it, `several` or one, and the
  * `names` of files for a folder. What it is called by the program itself, `calling`, stands after that in quotes.
  */

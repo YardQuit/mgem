@@ -28,6 +28,11 @@ Item {
     property var chosen: []
     /*! Said at the left of the buttons. */
     property string note
+    /*! Returns whether a \a text takes no more than this \a part of a line of the \l note, which has two. */
+    function fits(text: string, part: real): bool {
+        return letters.advanceWidth(text) <= said.width * part;
+    }
+    FontMetrics { id: letters; font.family: Theme.fontFamily; font.pixelSize: Theme.smallFontSize }
     /*! Whether that is something that has to be seen. */
     property bool urgent: false
     property alias accept: ok.text
@@ -185,6 +190,7 @@ Item {
     }
 
     Label {
+        id: said
         objectName: "note"
         x: 14
         y: foot.pixels.snap(ok.y + (ok.height - height) / 2)

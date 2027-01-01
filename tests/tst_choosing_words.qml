@@ -36,6 +36,23 @@ TestCase {
         compare(Words.quoted(data.text), data.want);
     }
 
+    function test_shortened_data() {
+        const long = "x".repeat(100);
+        return [
+            { tag: "short", path: "Home/a/b.txt", want: "Home/a/b.txt" },
+            { tag: "a long way", path: `Home/${long}/${long}/id_rsa`, want: "Home/" + "x".repeat(25) + ".../id_rsa" },
+            { tag: "a name that just fits", path: `Home/${long}/${"y".repeat(24)}`,
+                want: "Home/xxxxxxx.../" + "y".repeat(24) },
+            { tag: "a long name", path: `Home/abc/d${long}.key`, want: "Home/abc.../dxxxxxxxxxxx...xxxxxxxxx.key" },
+            { tag: "a name alone", path: long, want: "x".repeat(18) + "..." + "x".repeat(18) }
+        ];
+    }
+    function test_shortened(data) {
+        const made = Words.shortened(data.path, text => text.length <= 40);
+        compare(made, data.want);
+        verify(made.length <= 40);
+    }
+
     function test_names_data() {
         const gets = name => ` A name that the folder has already gets a number: ${name}`;
         return [
