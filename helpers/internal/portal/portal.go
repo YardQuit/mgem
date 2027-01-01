@@ -6,7 +6,6 @@ package portal
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -376,7 +375,7 @@ func (f Facts) answer(m *dbus.Message) *dbus.Message {
 		return m.Reply(f.Values)
 	}
 	if value, known := f.Values[m.Body[1].(string)].(uint32); mine && known {
-		return m.Reply(Argument("v", []any{"u", Number(value)}))
+		return m.Reply(Argument("v", []any{"u", value}))
 	}
 	return m.Refuse("org.freedesktop.DBus.Error.UnknownProperty", "Unknown property")
 }
@@ -389,9 +388,4 @@ func Argument(kind string, value any) any {
 		panic(err)
 	}
 	return body[0]
-}
-
-// Number returns a number as Argument takes it.
-func Number[N ~int | ~int32 | ~uint32 | ~uint64](value N) json.Number {
-	return json.Number(fmt.Sprint(value))
 }

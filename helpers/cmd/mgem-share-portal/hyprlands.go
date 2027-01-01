@@ -83,43 +83,14 @@ func streamsOf(value any) (any, error) {
 	for name, kind := range map[string]string{"position": "(ii)", "size": "(ii)", "source_type": "u", "mapping_id": "s",
 		"pipewire-serial": "t"} {
 		if value, given := told[name]; given {
-			value, err := numbers(value)
-			if err != nil {
-				return nil, err
-			}
 			facts[name] = []any{kind, value}
 		}
 	}
-	body, err := dbus.Arguments("a(ua{sv})", []any{[]any{[]any{portal.Number(node), facts}}})
+	body, err := dbus.Arguments("a(ua{sv})", []any{[]any{[]any{node, facts}}})
 	if err != nil {
 		return nil, err
 	}
 	return body[0], nil
-}
-
-// numbers returns a value as dbus.Arguments takes it.
-func numbers(value any) (any, error) {
-	switch value := value.(type) {
-	case string:
-		return value, nil
-	case int32:
-		return portal.Number(value), nil
-	case uint32:
-		return portal.Number(value), nil
-	case uint64:
-		return portal.Number(value), nil
-	case []any:
-		var all []any
-		for _, one := range value {
-			one, err := numbers(one)
-			if err != nil {
-				return nil, err
-			}
-			all = append(all, one)
-		}
-		return all, nil
-	}
-	return nil, fmt.Errorf("Hyprland's portal says %T of a stream", value)
 }
 
 // closeSession has Hyprland's portal end a session. Its stream is gone soon after the answer.

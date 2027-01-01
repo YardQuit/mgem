@@ -21,7 +21,7 @@ type argument struct {
 
 // Arguments returns what a call with arguments of these types has for its Body, of values as encoding/json reads them
 // with UseNumber. A dictionary is an object, whose keys are strings on the bus too, and an array or a struct is a list.
-// A variant is a list of two, its type and its value.
+// A variant is a list of two, its type and its value. What Plain returns can be sent on, but for the variants in it.
 func Arguments(signature string, values []any) ([]any, error) {
 	var body []any
 	for rest := signature; rest != ""; {
@@ -91,11 +91,11 @@ func (e *encoder) plain(kind string, v any, depth int) error {
 		_, err := e.value(v)
 		return err
 	case 'y', 'n', 'q', 'i', 'u', 'x', 't', 'd':
-		number, ok := v.(json.Number)
-		if !ok {
-			return wrong
+		switch v.(type) {
+		case json.Number, byte, int, int16, uint16, int32, uint32, int64, uint64, float64:
+			return e.number(kind[0], fmt.Sprint(v))
 		}
-		return e.number(kind[0], number.String())
+		return wrong
 	case 'v':
 		pair, ok := v.([]any)
 		if !ok || len(pair) != 2 {

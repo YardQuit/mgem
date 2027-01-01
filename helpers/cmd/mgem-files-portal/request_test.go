@@ -278,23 +278,10 @@ func TestTypesAndChoicesInAResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wanted := func(kind, text string) any {
-		decoder := json.NewDecoder(strings.NewReader("[" + text + "]"))
-		decoder.UseNumber()
-		var values []any
-		if err := decoder.Decode(&values); err != nil {
-			t.Fatal(err)
-		}
-		body, err := dbus.Arguments(kind, values)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return body[0]
-	}
-	if want := wanted("(sa(us))", `["O\nne",[[0,"*.a"]]]`); !reflect.DeepEqual(result["current_filter"], want) {
+	if want := portal.Argument("(sa(us))", []any{"O\nne", []any{[]any{uint32(0), "*.a"}}}); !reflect.DeepEqual(result["current_filter"], want) {
 		t.Errorf("the type: %v, not %v", result["current_filter"], want)
 	}
-	if want := wanted("a(ss)", `[["yes","false"],["of","y"]]`); !reflect.DeepEqual(result["choices"], want) {
+	if want := portal.Argument("a(ss)", []any{[]any{"yes", "false"}, []any{"of", "y"}}); !reflect.DeepEqual(result["choices"], want) {
 		t.Errorf("the choices: %v, not %v", result["choices"], want)
 	}
 	for _, bad := range []answer{{Type: 2, Chosen: []int{0, 0}}, {Chosen: []int{0}}, {Chosen: []int{0, 2}}, {Chosen: []int{-1, 0}}} {

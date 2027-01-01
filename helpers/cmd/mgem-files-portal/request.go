@@ -4,14 +4,12 @@ package main
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -307,11 +305,11 @@ func (a *asked) result(given answer) (dbus.Dict, error) {
 		result["writable"] = true
 	}
 	if given.Type >= 0 {
-		kind, err := sent("(sa(us))", a.types[given.Type])
+		kind, err := dbus.Arguments("(sa(us))", []any{a.types[given.Type]})
 		if err != nil {
 			return nil, err
 		}
-		result["current_filter"] = kind
+		result["current_filter"] = kind[0]
 	}
 	if len(a.ids) > 0 {
 		pairs := []any{}
@@ -321,37 +319,13 @@ func (a *asked) result(given answer) (dbus.Dict, error) {
 			}
 			pairs = append(pairs, []any{ids[0], ids[given.Chosen[i]+1]})
 		}
-		choices, err := sent("a(ss)", pairs)
+		choices, err := dbus.Arguments("a(ss)", []any{pairs})
 		if err != nil {
 			return nil, err
 		}
-		result["choices"] = choices
+		result["choices"] = choices[0]
 	}
 	return result, nil
-}
-
-// sent returns a value of this type as it can be sent, of one as Plain returns it.
-func sent(kind string, value any) (any, error) {
-	body, err := dbus.Arguments(kind, []any{numbered(value)})
-	if err != nil {
-		return nil, err
-	}
-	return body[0], nil
-}
-
-// numbered returns a value with its numbers as dbus.Arguments takes them.
-func numbered(value any) any {
-	switch value := value.(type) {
-	case uint32:
-		return json.Number(strconv.FormatUint(uint64(value), 10))
-	case []any:
-		list := make([]any, len(value))
-		for i, one := range value {
-			list[i] = numbered(one)
-		}
-		return list
-	}
-	return value
 }
 
 // free returns paths in a folder for files with these names, where there is nothing yet. A name that is there or that

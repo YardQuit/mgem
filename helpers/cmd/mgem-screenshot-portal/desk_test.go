@@ -173,8 +173,7 @@ func TestAColour(t *testing.T) {
 		t.Errorf("asked for %+v", got)
 	}
 	got.ended <- nil
-	if got, want := d.answered(done), (dbus.Dict{"color": portal.Argument("(ddd)", []any{number("0.2"), number("0"),
-		number("1")})}); !reflect.DeepEqual(got, want) {
+	if got, want := d.answered(done), (dbus.Dict{"color": portal.Argument("(ddd)", []any{0.2, 0.0, 1.0})}); !reflect.DeepEqual(got, want) {
 		t.Errorf("%v, not %v", got, want)
 	}
 	if d.pictures() != 0 {

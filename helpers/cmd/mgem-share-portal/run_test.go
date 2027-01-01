@@ -386,7 +386,7 @@ func (w *world) begin(id string, options map[string]any) *try {
 }
 
 func options(types int, more ...any) map[string]any {
-	all := map[string]any{"types": []any{"u", portal.Number(types)}, "cursor_mode": []any{"u", json.Number("2")}}
+	all := map[string]any{"types": []any{"u", types}, "cursor_mode": []any{"u", json.Number("2")}}
 	for i := 0; i < len(more); i += 2 {
 		all[more[i].(string)] = more[i+1]
 	}

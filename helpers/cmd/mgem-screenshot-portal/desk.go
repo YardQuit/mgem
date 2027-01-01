@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -222,7 +221,7 @@ func colour(written string) (dbus.Dict, error) {
 	var parts []any
 	for _, shift := range []int{16, 8, 0} {
 		part := float64(bits>>shift&0xff) / 0xff
-		parts = append(parts, json.Number(strconv.FormatFloat(part, 'g', -1, 64)))
+		parts = append(parts, part)
 	}
 	return dbus.Dict{"color": portal.Argument("(ddd)", parts)}, nil
 }

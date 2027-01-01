@@ -351,7 +351,7 @@ func (d *desk) share(ctx context.Context, s *session, m *dbus.Message, c choice,
 	results := dbus.Dict{"streams": streams}
 	if again && s.wants.persist > 0 && c.whole() {
 		results["persist_mode"] = s.wants.persist
-		results["restore_data"] = portal.Argument("(suv)", []any{keeper, portal.Number(uint32(version)),
+		results["restore_data"] = portal.Argument("(suv)", []any{keeper, version,
 			[]any{"s", what.screen.keep()}})
 	}
 	return m.Reply(done, results), nil

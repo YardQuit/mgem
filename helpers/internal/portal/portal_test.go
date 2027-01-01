@@ -88,7 +88,7 @@ func TestTheFacts(t *testing.T) {
 	if got := get(Path, "GetAll", made); !reflect.DeepEqual(got.Body, []any{facts.Values}) {
 		t.Errorf("got %+v", got)
 	}
-	if got := get(Path, "Get", made, "version"); !reflect.DeepEqual(got.Body, []any{Argument("v", []any{"u", Number(3)})}) {
+	if got := get(Path, "Get", made, "version"); !reflect.DeepEqual(got.Body, []any{Argument("v", []any{"u", uint32(3)})}) {
 		t.Errorf("got %+v", got)
 	}
 	for _, got := range []*dbus.Message{get("/a", "GetAll", made), get(Path, "GetAll", "org.a.B")} {

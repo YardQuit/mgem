@@ -57,6 +57,40 @@ func TestPlainThereAndBack(t *testing.T) {
 }
 
 // The same as Go's own types are sent, so that the two directions cannot agree on something else.
+func TestWhatWasReadIsSentOn(t *testing.T) {
+	sent := read(t, `[[255, -32768, 65535, -1, 4294967295, -9007199254740993, 18446744073709551615, 1e300],
+		[["*.png", 0], ["image/png", 1]], {"a": 0.1}]`)
+	const signature = "(ynqiuxtd)a(su)a{sd}"
+	body, err := Arguments(signature, sent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := marshalled(t, &Message{Type: MethodReturn, Serial: 1, Body: body})
+	m, err := readMessage(bytes.NewReader(first), maxBody, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	values, err := m.Plain()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err = Arguments(signature, values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again := marshalled(t, &Message{Type: MethodReturn, Serial: 1, Body: body}); !bytes.Equal(again, first) {
+		t.Errorf("got %q, not %q", again, first)
+	}
+	for _, wrong := range []struct {
+		kind  string
+		value any
+	}{{"y", uint32(256)}, {"u", int32(-1)}, {"i", 1.5}, {"s", uint32(1)}, {"u", true}} {
+		if _, err := Arguments(wrong.kind, []any{wrong.value}); err == nil {
+			t.Errorf("%v was taken as %q", wrong.value, wrong.kind)
+		}
+	}
+}
+
 func TestPlainIsSentAsOtherValuesAre(t *testing.T) {
 	body, err := Arguments("asa{sv}q", read(t, `[["a", "bcd"], {"name": ["s", "b"]}, 3]`))
 	if err != nil {

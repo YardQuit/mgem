@@ -20,8 +20,6 @@ import (
 	"mgem/helpers/internal/portal"
 )
 
-func number(text string) json.Number { return json.Number(text) }
-
 // script puts a made-up mgem-screenshot before all others.
 func script(t *testing.T, text string) {
 	folder := t.TempDir()
