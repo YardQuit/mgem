@@ -383,7 +383,7 @@ save() {
     open c
     to b; act 'window.resize({ x = 0, y = -60, relative = true })'
     seen=$(stand 2)
-    point 140 14; click; type -k l -k Return; sleep 0.3; type -k s -k Return; sleep 1.2
+    point 140 14; click; type -M shift -k l -m shift -k Return; sleep 0.3; type -k s -k Return; sleep 1.2
     grim /mgem/.project/tools/check/tmp-splits-save.png
     # The other answer takes the programs too.
     type -M ctrl a -m ctrl; type Mine; type -k Tab -k Tab -k Return; sleep 1.5
