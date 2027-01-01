@@ -47,8 +47,9 @@ if drawn(width - 13, height - 13, width - 4, height - 4): parts.append("sizer")
 print(*parts or ["nothing"])'
 }
 
-# MGEM's programs that are large, or have no window of their own. Any other in apps/ is a small one.
-others=" capture colours files greeter lock pdf pictures programs shell text usual "
+# MGEM's programs that are large, have no window of their own, or open only when another program asks for something, as
+# tests/portal_access.sh has it. Any other in apps/ is a small one.
+others=" capture colours files greeter lock pdf permission pictures programs shell text usual "
 small() {
     local file name
     for file in /mgem/apps/*.qml; do
