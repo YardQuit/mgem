@@ -60,7 +60,7 @@ TestCase {
             programList: "yes" }));
         compare(found.values.collections, [{ name: "Work", programs: ["one", "two"] },
             { name: "a".repeat(59), programs: [] }, { name: "<b>Bold</b>\n\u202e", programs: [] }]);
-        compare(found.values.programList, true);
+        compare(found.values.programList, false);
         compare(found.values.programCategories, [{ name: "one", category: "games" }, { name: "two", category: "" }]);
         verify(found.problems.length > 0);
         compare(settings('{"collections": 5, "programCategories": "x"}').collections, []);

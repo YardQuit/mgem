@@ -382,10 +382,10 @@ the desktop or `mgem-programs` shows all of them as icons. What is there comes f
 drawn for MGEM, in the colours of the theme; other programs keep their own. Typing in the window
 with the icons finds them as the box of Super+Space does, and always searches all of them.
 
-At the left of the icons is a list: all programs, your collections, and the categories that have a
-program. Choose a line to see those programs alone. The button beside the search, "Show list" under
-View, or F9 hides the list and shows it again, which is remembered. A window too narrow for both
-begins without it; asking for it there shows it for that window alone.
+A list can stand at the left of the icons: all programs, your collections, and the categories that have
+a program. Choose a line to see those programs alone. The button beside the search, "Show list" under
+View, or F9 shows the list and hides it again, which is remembered. At first it is hidden. A window too
+narrow for both begins without it; asking for it there shows it for that window alone.
 
 The categories are Internet, Office, Graphics, Sound and video, Games, Development, System, Settings,
 Utilities and Other. Each program is in one, by what its `.desktop` file names. A game is under Games

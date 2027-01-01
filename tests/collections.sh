@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Checks the categories and collections of the window with the programs, in a real MGEM session:
+#   collections.sh new      the window of a new user, who has not asked for the list
 #   collections.sh list     what the list shows, the search beside it, and hiding it
 #   collections.sh follow   a changed and a damaged settings file, and a window too narrow for the list
 #   collections.sh make     making collections, and filling them by dragging and from the menu
@@ -18,7 +19,8 @@ check() {
 }
 file=~/.config/mgem/settings.json
 own=~/.local/share/applications
-settings() { echo "$1" > "$file"; sleep 1; }
+# With the list, which is not shown before the person asks for it, unless what is given says otherwise or has a mistake.
+settings() { jq -c '{programList: true} + .' <<< "$1" > "$file" 2> /dev/null || echo "$1" > "$file"; sleep 1; }
 # What is kept, in one line.
 collections() { jq -r '[.collections[]? | "\(.name):\(.programs | join(","))"] | join(" ")' "$file" 2> /dev/null; }
 kept() { jq -c ".$1" "$file" 2> /dev/null; }
@@ -29,7 +31,7 @@ program() { # name, categories
         > "$own/$1.desktop"
 }
 
-# Opens the window and finds where it is.
+# Opens the window, with these settings or those of a new user, and finds where it is.
 open() {
     mkdir -p "$own" ~/bin
     printf '#!/usr/bin/sh\necho "$1" >> /tmp/started\n' > ~/bin/note; chmod +x ~/bin/note
@@ -55,6 +57,19 @@ menu() { type -M shift -k F10 -m shift; }
 finish() {
     check "nothing is wrong in what the window says" \
         "$(grep -E 'TypeError|ReferenceError|ProgramS|ProgramM|ProgramG|FileSearch|FileGrid' /tmp/programs.log | head -3)" ""
+}
+
+new() {
+    open
+    point $((X + 63)) $((Y + 149)); click; press Return
+    check "a new user sees the programs alone" "$(started) $(kept programList)" "apple "
+    press F9; line 244; click
+    check "F9 shows the list, and that is kept" "$(starts) $(kept programList)" "cherry true"
+    press Escape; type -M ctrl w -m ctrl; sleep 1
+    hyprctl eval "hl.exec_cmd('mgem-programs >> /tmp/programs.log 2>&1')" > /dev/null; sleep 2.5
+    line 244; click
+    check "it is there in the next window too" "$(starts)" cherry
+    finish
 }
 
 list() {
@@ -89,7 +104,7 @@ list() {
 }
 
 follow() {
-    open
+    open '{}'
     settings '{"collections": [{"name": "Fresh", "programs": ["cherry"]}]}'
     line $first; click
     check "a collection that another program made is there" "$(starts)" cherry
@@ -105,14 +120,15 @@ follow() {
     lua "window.resize({ x = 480, y = 616 })"
     read -r X Y < <(hyprctl -j clients | jq -r '.[] | select(.class == "mgem-programs") | "\(.at[0]) \(.at[1])"')
     point $((X + 63)) $((Y + 149)); click; press Return
-    check "a narrow window has no list" "$(started) $(kept programList)" "apple null"
+    check "a narrow window has no list" "$(started) $(kept programList)" "apple true"
+    echo '{}' > "$file"; sleep 1
     press F9; line 244; click
     check "but it can be asked for, which is not kept" "$(starts) $(kept programList)" "cherry null"
     finish
 }
 
 make() {
-    open
+    open '{}'
     line $first; click; sleep 0.5
     type "Work"; press Return; sleep 0.5
     check "the line for a new collection makes one" "$(collections)" "Work:"

@@ -159,7 +159,7 @@ const settingRules = {
     loginColours: { value: true },
     // The window with the programs: whether its list is shown, the collections, and the programs that were put in
     // another category than their own.
-    programList: { value: true },
+    programList: { value: false },
     // Lists of what a person made are \c whole: one that cannot all be read is not written over.
     collections: { value: [], each: collectionRules, most: ProgramGroups.most, whole: true },
     programCategories: { value: [], each: movedRules, most: ProgramGroups.mostMoved, whole: true },

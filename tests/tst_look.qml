@@ -14,7 +14,7 @@ TestCase {
         const found = Look.settings("{}");
         compare(found.values, { theme: "green", dark: false, font: "Cascadia Mono NF", fontSize: 14, barFont: "", barFontSize: 0, terminalFont: "",
             terminalFontSize: 0, fixedFont: "", fixedFontSize: 0, documentFont: "", documentFontSize: 0, firstMenu: "logo", barParts: [], barHidden: "", background: [], notDisturbed: false, notices: [], corners: 9, depth: [],
-            stripLayouts: [], stripUses: [], windowSizes: [], sizeFramed: false, programList: true, collections: [], programCategories: [],
+            stripLayouts: [], stripUses: [], windowSizes: [], sizeFramed: false, programList: false, collections: [], programCategories: [],
             iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, stripWindows: 2, stripScreens: [], titleStyle: "lines", tiledTitleStyle: "ink", activeFrame: true, frameColour: "theme", otherFrames: "theme", stackActive: "theme", stackOther: "theme", deskColour: "theme", accentColour: "theme",
             screenshotPointer: false, screenshotFrame: true, screenshotDelay: 0, recordPointer: true, pickerForm: "hex", textWrap: true, textNumbers: true,
             frameWidth: 3, wallpaper: "", wallpaperToned: false, loginColours: true, fileView: "icons", fileOrder: "name", oneClick: false, stacksStay: false, clickFocus: true, browserTitle: true, browserColours: true, ownClose: true, volumeStep: 2, pointerSpeed: 0,

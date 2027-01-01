@@ -116,8 +116,8 @@ window() {
     grim /mgem/.project/tools/check/tmp-programs-found.png
     type -k Escape; sleep 0.3
     local x y; read -r x y < <(hyprctl -j clients | jq -r '.[0] | "\(.at[0]) \(.at[1])"')
-    # Apple is the second, below the search and beside the list.
-    x=$((x + 388)) y=$((y + 149))
+    # Apple is the second, below the search.
+    x=$((x + 176)) y=$((y + 149))
     point "$x" "$y"; click; sleep 0.8
     check "one click only selects" "$(started)" ""
     double; sleep 0.5
