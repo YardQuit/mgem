@@ -33,16 +33,17 @@ type made struct {
 	shown chan put
 	sent  chan *dbus.Message
 	clock time.Time
-	// waits are the times that it was to go on after.
+	// waits are the times that it was to go on after, and later is what it does then.
 	waits []time.Duration
+	later func()
 }
 
 func newMade(t *testing.T) *made {
 	t.Helper()
 	d := &made{t: t, bus: bustest.Start(t), shown: make(chan put, 10), sent: make(chan *dbus.Message, 50), clock: time.Unix(1e9, 0)}
 	d.desk = newDesk(func(m *dbus.Message) { d.sent <- m })
-	d.now = func() time.Time { return d.clock }
-	d.after = func(wait time.Duration, _ func()) { d.waits = append(d.waits, wait) }
+	d.Now = func() time.Time { return d.clock }
+	d.After = func(wait time.Duration, run func()) { d.waits, d.later = append(d.waits, wait), run }
 	d.show = func(ctx context.Context, q question) (answer, error) {
 		given := make(chan answer, 1)
 		d.shown <- put{q, given}
@@ -95,17 +96,17 @@ func closing(id string) *dbus.Message {
 
 // wait lets time go by and then has the desk look again, as its timer would.
 func (d *made) wait(time time.Duration) {
-	d.lock.Lock()
-	defer d.lock.Unlock()
+	d.showing()
 	d.clock = d.clock.Add(time)
-	d.next()
+	if d.later != nil {
+		d.later()
+	}
 }
 
 // showing reports whether a question is there.
 func (d *made) showing() bool {
-	d.lock.Lock()
-	defer d.lock.Unlock()
-	return d.current != nil
+	shown, _ := d.Waiting()
+	return shown
 }
 
 // answers checks what the next answer is: the number for the portal, or "refused".
@@ -260,7 +261,7 @@ func TestAFlood(t *testing.T) {
 	// Another one waits half a minute at the most, and is not refused.
 	d.clock = began.Add(941 * time.Second)
 	d.take(d.asking("org.a.Other", nil))
-	d.wait(longestRest)
+	d.wait(portal.LongestRest)
 	if one := d.question(); one.Asker != "org.a.Other" {
 		t.Errorf("got %+v", one)
 	}
@@ -291,7 +292,7 @@ func TestTurns(t *testing.T) {
 	if one := d.question(); one.Asker != "a" {
 		t.Errorf("it is the turn of %q", one.Asker)
 	}
-	for i := range mostWaiting {
+	for i := range portal.MostQuestions {
 		d.take(d.asking(strings.Repeat("c", i+1), nil))
 	}
 	d.take(d.asking("many", nil))
@@ -313,7 +314,7 @@ func TestOneThatWaitsWithAPause(t *testing.T) {
 	d.take(d.asking("bb", nil))
 	one.given <- answer{Answer: "left"}
 	d.answers("refused")
-	d.wait(longestRest)
+	d.wait(portal.LongestRest)
 	if one := d.question(); one.Asker != "bb" {
 		t.Errorf("it is the turn of %q", one.Asker)
 	} else {
@@ -321,7 +322,7 @@ func TestOneThatWaitsWithAPause(t *testing.T) {
 	}
 	d.answers("0")
 	d.nothingShown("of one that has a pause")
-	if left := d.waits[len(d.waits)-1]; left != 64*time.Second-longestRest {
+	if left := d.waits[len(d.waits)-1]; left != 64*time.Second-portal.LongestRest {
 		t.Errorf("it waits %v", left)
 	}
 	d.wait(time.Minute)
@@ -349,10 +350,10 @@ func TestTakenBack(t *testing.T) {
 	d.take(d.asking("a", nil))
 	d.question()
 	d.take(d.asking("bb", nil))
-	d.drop()
+	d.Drop()
 	d.answers("refused")
 	d.answers("refused")
-	d.end()
+	d.End()
 	d.take(d.asking("ccc", nil))
 	d.answers("refused")
 	d.nothingShown("after the end")
@@ -373,22 +374,22 @@ func TestManyIDs(t *testing.T) {
 	// Each of them has come to nothing once.
 	for range 2 * len(ids) {
 		flood()
-		d.wait(longestPause)
+		d.wait(portal.LongestPause)
 		if d.showing() {
 			d.question().given <- answer{Answer: "left"}
 			d.answers("refused")
 		}
 	}
 	flood()
-	d.wait(longestPause)
+	d.wait(portal.LongestPause)
 	flood()
-	if len(d.waiting) != mostWaiting {
-		t.Fatalf("%d wait", len(d.waiting))
+	if _, ids := d.Waiting(); len(ids) != portal.MostQuestions {
+		t.Fatalf("%q wait", ids)
 	}
 	d.take(d.asking(app, nil))
 	d.answers("refused")
-	if last := d.waiting[len(d.waiting)-1]; last.id != app {
-		t.Fatalf("the last one is %q", last.id)
+	if _, ids := d.Waiting(); ids[len(ids)-1] != app {
+		t.Fatalf("%q wait", ids)
 	}
 	// One that has come to nothing takes no place, and neither does a new one from those that are as new.
 	d.take(d.asking(ids[0], nil))
@@ -400,7 +401,7 @@ func TestManyIDs(t *testing.T) {
 		}
 		one.given <- answer{Answer: "left"}
 		d.answers("refused")
-		d.wait(longestRest)
+		d.wait(portal.LongestRest)
 	}
 	t.Error("it got no question")
 }

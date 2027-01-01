@@ -13,8 +13,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"os/signal"
-	"syscall"
 
 	"mgem/helpers/internal/dbus"
 	"mgem/helpers/internal/portal"
@@ -38,21 +36,12 @@ func run() error {
 		"Close":        portal.Close,
 	}}
 	desk := newDesk(part.Send)
-	defer desk.end()
+	defer desk.End()
 	part.Take = func(calls []*dbus.Message) {
 		for _, m := range calls {
 			desk.take(m)
 		}
 	}
-	part.Gone = desk.drop
-	told := make(chan os.Signal, 1)
-	signal.Notify(told, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
-	ended := make(chan error, 1)
-	go func() { ended <- part.Run() }()
-	select {
-	case err := <-ended:
-		return err
-	case <-told:
-		return nil
-	}
+	part.Gone = desk.Drop
+	return part.RunUntilTold()
 }
