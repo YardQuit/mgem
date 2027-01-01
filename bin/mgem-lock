@@ -86,6 +86,10 @@ finish() {
     if [ "$1" = 0 ]; then rm -f "$XDG_RUNTIME_DIR/mgem-hiding"; tell unlocked; else tell failed; fi
     exit "$1"
 }
+# Hyprland shows a shared window to others under the lock too, as it goes on. So what is shared ends before the lock
+# screen is there. Nothing begins while the guard is held. This takes little more than a second at most, and the lock
+# comes in any case.
+timeout -k 0.2 1.2 /usr/libexec/mgem-share-portal end > /dev/null 2>&1 9>&-
 tell locks &
 held=no
 tries=0

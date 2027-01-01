@@ -287,6 +287,10 @@ Scope {
                     idle.listening = true;
                 if (line === idle.session + ": org.freedesktop.login1.Session.Lock ()")
                     idle.lock();
+                // Another person, or a console without a desktop, has the screen now.
+                if (line.startsWith(idle.session + ": org.freedesktop.DBus.Properties.PropertiesChanged ")
+                        && line.includes("'Active': <false>"))
+                    Quickshell.execDetached(["/usr/libexec/mgem-share-portal", "end"]);
                 if (line.includes(".PrepareForSleep (true")) {
                     idle.sleeping = true;
                     // Without it a lock that is under way goes on.
