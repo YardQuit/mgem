@@ -30,6 +30,31 @@ const (
 	TakeChoice = "TakeChoice"
 )
 
+// Runs reports whether the part runs.
+func Runs() (bool, error) {
+	bus, err := dbus.Session()
+	if err != nil {
+		return false, err
+	}
+	defer bus.Close()
+	owner, err := ownerOn(bus)
+	return owner != "", err
+}
+
+// ownerOn returns who has Name, or nothing where nobody has. Conn.Owner would start it.
+func ownerOn(bus *dbus.Conn) (string, error) {
+	reply, err := bus.Request(&dbus.Message{Destination: dbus.Bus, Path: "/org/freedesktop/DBus", Interface: dbus.Bus,
+		Member: "GetNameOwner", Body: []any{Name}})
+	if reply != nil && reply.Type == dbus.Error {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	owner, _ := reply.Body[0].(string)
+	return owner, nil
+}
+
 // Ask calls a method of Interface and waits no longer than patience for the answer. It is nil where the part does not
 // run, which then shares nothing.
 func Ask(patience time.Duration, member string, arguments ...any) (*dbus.Message, error) {
@@ -39,17 +64,11 @@ func Ask(patience time.Duration, member string, arguments ...any) (*dbus.Message
 	}
 	defer bus.Close()
 	bus.Patience = patience
-	// Not by Owner, which would start it.
-	reply, err := bus.Request(&dbus.Message{Destination: dbus.Bus, Path: "/org/freedesktop/DBus", Interface: dbus.Bus,
-		Member: "GetNameOwner", Body: []any{Name}})
-	if reply != nil && reply.Type == dbus.Error {
-		return nil, nil
-	}
-	if err != nil {
+	owner, err := ownerOn(bus)
+	if owner == "" {
 		return nil, err
 	}
-	owner, _ := reply.Body[0].(string)
-	reply, err = bus.Request(&dbus.Message{Destination: owner, Path: portal.Path, Interface: Interface, Member: member,
+	reply, err := bus.Request(&dbus.Message{Destination: owner, Path: portal.Path, Interface: Interface, Member: member,
 		Body: arguments})
 	if err != nil {
 		return nil, fmt.Errorf("the sharing of the screen: %w", err)

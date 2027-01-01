@@ -60,7 +60,11 @@ var (
 func endAll() error {
 	ended := make(chan error, 1)
 	go func() {
-		_, err := sharing.Ask(ending, sharing.EndAll)
+		reply, err := sharing.Ask(ending, sharing.EndAll)
+		if reply == nil && err == nil {
+			// Without the part nobody knows of what Hyprland's portal still sends.
+			stopHyprlands()
+		}
 		ended <- err
 	}()
 	var err error
@@ -100,5 +104,10 @@ func serve() error {
 	part.Gone = func() { desk.endAll(false) }
 	part.Lost = desk.lost
 	part.Heard = desk.heard
+	// One that runs already may send what an earlier part has had shared, which nobody knows of any longer. systemd
+	// starts the one that goes with this only when this has its name.
+	if runs, err := sharing.Runs(); err == nil && !runs {
+		stopHyprlands()
+	}
 	return part.RunUntilTold()
 }

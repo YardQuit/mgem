@@ -800,39 +800,44 @@ func TestTheLock(t *testing.T) {
 	}
 }
 
+// stand starts a made-up portal of Hyprland's: a program that sleeps, known by its file.
+func stand(t *testing.T) *os.Process {
+	t.Helper()
+	text, err := os.ReadFile("/usr/bin/sleep")
+	if err != nil {
+		t.Skip(err)
+	}
+	usual := hyprlandsFile
+	hyprlandsFile = filepath.Join(t.TempDir(), "sleep")
+	t.Cleanup(func() { hyprlandsFile = usual })
+	if err := os.WriteFile(hyprlandsFile, text, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	process, err := os.StartProcess(hyprlandsFile, []string{"sleep", "60"}, &os.ProcAttr{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { process.Kill() })
+	return process
+}
+
+// killed checks that such a one does not go on.
+func killed(t *testing.T, process *os.Process) {
+	t.Helper()
+	ended := make(chan *os.ProcessState, 1)
+	go func() { state, _ := process.Wait(); ended <- state }()
+	select {
+	case state := <-ended:
+		if state.Success() {
+			t.Error("it has ended by itself")
+		}
+	case <-time.After(3 * time.Second):
+		t.Error("Hyprland's portal goes on")
+	}
+}
+
 // Where the part or Hyprland's portal hangs, that is killed, and soon.
 func TestWhatHangsIsStopped(t *testing.T) {
-	stand := func(t *testing.T) *os.Process {
-		// A made-up portal: a program that sleeps, by its file.
-		text, err := os.ReadFile("/usr/bin/sleep")
-		if err != nil {
-			t.Skip(err)
-		}
-		usual := hyprlandsFile
-		hyprlandsFile = filepath.Join(t.TempDir(), "sleep")
-		t.Cleanup(func() { hyprlandsFile = usual })
-		if err := os.WriteFile(hyprlandsFile, text, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		process, err := os.StartProcess(hyprlandsFile, []string{"sleep", "60"}, &os.ProcAttr{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { process.Kill() })
-		return process
-	}
-	killed := func(t *testing.T, process *os.Process) {
-		ended := make(chan *os.ProcessState, 1)
-		go func() { state, _ := process.Wait(); ended <- state }()
-		select {
-		case state := <-ended:
-			if state.Success() {
-				t.Error("it has ended by itself")
-			}
-		case <-time.After(3 * time.Second):
-			t.Error("Hyprland's portal goes on")
-		}
-	}
 	t.Run("Hyprland's portal", func(t *testing.T) {
 		w := newWorld(t)
 		w.shares(app, theScreen)
@@ -859,6 +864,38 @@ func TestWhatHangsIsStopped(t *testing.T) {
 			t.Errorf("the lock waits for %v", took)
 		}
 		killed(t, process)
+	})
+	t.Run("one without the part", func(t *testing.T) {
+		bustest.Start(t)
+		process := stand(t)
+		if err := run([]string{"end"}); err != nil {
+			t.Error(err)
+		}
+		killed(t, process)
+	})
+	t.Run("one whose file was replaced", func(t *testing.T) {
+		bustest.Start(t)
+		process := stand(t)
+		if err := os.Remove(hyprlandsFile); err != nil {
+			t.Fatal(err)
+		}
+		run([]string{"end"})
+		killed(t, process)
+	})
+	t.Run("one from before the part", func(t *testing.T) {
+		process := stand(t)
+		newWorld(t)
+		killed(t, process)
+	})
+	t.Run("but not by a second part", func(t *testing.T) {
+		newWorld(t)
+		process := stand(t)
+		if err := serve(); err == nil {
+			t.Error("there are two")
+		}
+		if pid, err := syscall.Wait4(process.Pid, nil, syscall.WNOHANG, nil); pid != 0 || err != nil {
+			t.Errorf("it has ended: %v", err)
+		}
 	})
 	t.Run("nothing is there", func(t *testing.T) {
 		bustest.Start(t)
