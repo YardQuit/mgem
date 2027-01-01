@@ -9,6 +9,8 @@ ListWindow {
 
     readonly property var chosen: networks.list.find(network => network.key === panel.chosen) ?? null
     readonly property string trouble: networks.troubles[panel.chosen] ?? ""
+    // What each network is called, as the menu of the bar calls it.
+    readonly property var names: Rules.titles(networks.list)
     /*! The security that the network had when it was chosen: a stranger can take its name. */
     property string agreed: ""
     readonly property var offer: Rules.offer(chosen, trouble === "password", panel.entry, agreed)
@@ -50,7 +52,7 @@ ListWindow {
         switchable: networks.wifiFree
         lines: networks.wired.concat(networks.hasWifi && !networks.wifiFree
             ? [{ name: "", detail: qsTr("A switch or key of the computer has Wi-Fi off.") }] : [])
-        items: networks.wifiOn ? networks.list.map(network => ({ name: network.shown, value: network.key,
+        items: networks.wifiOn ? networks.list.map(network => ({ name: win.names[network.key], value: network.key,
             detail: Rules.detail(network), marked: network.connected })) : []
         empty: !networks.present ? qsTr("NetworkManager does not answer.")
             : !networks.hasWifi ? qsTr("This computer has no Wi-Fi.")

@@ -29,6 +29,33 @@ const barBell = bell + 'fill="none" stroke-width="1.8"/>' + clapper + ' stroke="
 const frontWindow = '<path d="M2.5 9.5Q2.5 8 4 8h11.5Q17 8 17 9.5v9q0 1.5-1.5 1.5H4q-1.5 0-1.5-1.5zM2.5 11.8H17" fill="none" stroke-width="1.8"/>';
 const band = '<path d="M5.5 12.2h13v6.3h-13z" fill="@accent"/>';
 
+// The network in the menu bar. Wi-Fi is a fan that is filled from below as far as the signal reaches, and a mark lies
+// over it for what else there is to say.
+function sector(radius) {
+    const side = radius * Math.SQRT1_2, y = 20.5 - side;
+    return `M12 20.5L${12 - side} ${y}A${radius} ${radius} 0 0 1 ${12 + side} ${y}Z`;
+}
+const fan = reach => `<path d="${sector(15.5)}" fill="none" stroke-width="1.2"/>`
+    + (reach ? `<path d="${sector(reach)}" fill="@ink" stroke="none"/>` : "");
+const halo = '<circle cx="17.3" cy="17.5" r="6" fill="@paper" stroke="none"/>';
+const slash = 'M3.5 3.5l17.5 17.5';
+const network = {
+    "strong": fan(15.5),
+    "middle": fan(11),
+    "weak": fan(6.8),
+    // The socket in the side of a computer.
+    "cable": '<path d="M3 4.5h18v11.5h-3.5v3.5h-11V16H3z" fill="none" stroke-width="1.9"/>'
+        + '<path d="M8 5v4.5M10.7 5v4.5M13.3 5v4.5M16 5v4.5" fill="none" stroke-width="1.4"/>',
+    "nothing": fan(0) + halo + '<path d="M14.5 14.5l6 6M20.5 14.5l-6 6" fill="none" stroke-width="2.2"/>',
+    "connecting": fan(0) + '<rect x="11.4" y="16" width="12.2" height="7" fill="@paper" stroke="none"/>'
+        + [13.8, 17.8, 21.8].map(x => `<circle cx="${x}" cy="19.6" r="1.5" fill="@ink" stroke="none"/>`).join(""),
+    "login": fan(15.5) + halo + '<circle cx="17.5" cy="17.5" r="5.2" fill="@ink" stroke="none"/>'
+        + '<path d="M17.5 14.4v3.6" fill="none" stroke="@paper" stroke-width="1.9"/>'
+        + '<circle cx="17.5" cy="20.5" r="1.1" fill="@paper" stroke="none"/>',
+    "off": fan(0) + `<path d="${slash}" fill="none" stroke="@paper" stroke-width="5.4"/>`
+        + `<path d="${slash}" fill="none" stroke-width="2.1"/>`
+};
+
 // The rod that turns a wheel, and a game pad with a face: each is drawn in colour and in ink alone.
 const rod = 'M5.67 16.49L12.06 10.11A3.8 3.8 0 1 1 13.89 11.94L7.51 18.33A2.6 2.6 0 1 1 5.67 16.49z';
 const pad = 'M7.5 4.5q1.4 0 2 1.3h5q.6-1.3 2-1.3 2.7 0 3.6 2.9 1.4 4.3 1.4 8.6 0 3.5-2.6 3.5-1.7 0-3-2.6-3.9 1-7.8 0-1.3 2.6-3 2.6-2.6 0-2.6-3.5 0-4.3 1.4-8.6.9-2.9 3.6-2.9z';
@@ -159,6 +186,9 @@ const drawings = new Map(Object.entries({
     "mgem": stoneTile,
     "mgem-symbolic": pixels => stone("@ink", pixels, 1, 0)
 }));
+
+for (const sign of Object.keys(network))
+    drawings.set(`mgem-network-${sign}-symbolic`, network[sign]);
 
 // Other names that programs ask for, and what is shown.
 const aliases = new Map(Object.entries({

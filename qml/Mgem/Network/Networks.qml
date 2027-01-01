@@ -9,7 +9,7 @@ import "NetworkRules.js" as Rules
 Scope {
     id: networks
 
-    /*! Whether networks around are looked for. */
+    /*! Whether networks around are looked for. They are too while one is being connected. */
     property bool looking: false
 
     /*! Whether NetworkManager is there. */
@@ -23,6 +23,7 @@ Scope {
     /*! The Wi-Fi networks, as NetworkRules.sorted returns them. */
     readonly property var list: Rules.sorted([].concat(...wifi.map(device => device.networks.values.map(network => ({
         key: keyOf(device, network),
+        device: device.name,
         name: network.name,
         shown: Listing.shown(network.name),
         strength: network.signalStrength,
@@ -35,15 +36,37 @@ Scope {
         changing: network.stateChanging
     })))))
 
-    /*! The wired connections, each with a \c name and a \c detail. */
-    readonly property var wired: Networking.devices.values.filter(device => device.type === DeviceType.Wired).map(device => ({
+    readonly property var cards: Networking.devices.values.filter(device => device.type === DeviceType.Wired)
+    /*!
+        The wired connections, each with a \c name and a \c detail, its \c key, which is the card's name, whether it is
+        \c connected or \c changing, whether it \c hasLink, its \c speed in Mb/s and whether NetworkManager
+        \c managed it.
+    */
+    readonly property var wired: cards.map(device => ({
+        key: device.name,
         name: qsTr("Cable (%1)").arg(device.name),
+        connected: device.connected,
+        changing: device.state === ConnectionState.Connecting,
+        hasLink: device.hasLink,
+        speed: device.linkSpeed,
+        managed: device.nmManaged,
         detail: device.connected ? (device.linkSpeed > 0 ? qsTr("Connected, %1 Mb/s").arg(device.linkSpeed) : qsTr("Connected"))
             : device.hasLink ? qsTr("Not connected") : qsTr("No cable")
     }))
 
+    /*! Whether a connection is being made. */
+    readonly property bool connecting: Networking.devices.values
+        .some(device => device.state === ConnectionState.Connecting)
+    /*! Whether NetworkManager has found a page that wants a login before the network goes further. */
+    readonly property bool portal: Networking.connectivity === NetworkConnectivity.Portal
+
     /*! What went wrong, by the key of the network: "password" or another reason, as a sentence. */
     property var troubles: ({})
+
+    /*! Something went wrong with the network \a key, which \l troubles says. */
+    signal failed(key: string)
+    /*! The network \a key has become connected, by whatever asked for it. */
+    signal joined(key: string)
 
     function keyOf(device: var, network: var): string {
         return device.name + "/" + network.name;
@@ -64,6 +87,9 @@ Scope {
     }
 
     function find(key: string): var {
+        const card = cards.find(device => device.name === key);
+        if (card)
+            return card.network;
         for (const device of wifi) {
             const found = device.networks.values.filter(network => keyOf(device, network) === key);
             if (found.length > 0)
@@ -72,8 +98,17 @@ Scope {
         return null;
     }
 
+    // What went wrong before says nothing of it any more.
+    function settle(key: string) {
+        if (troubles[key])
+            setTrouble(key, "");
+        joined(key);
+    }
+
     function setTrouble(key: string, trouble: string) {
         troubles = Object.assign({}, troubles, { [key]: trouble });
+        if (trouble !== "")
+            failed(key);
     }
 
     /*! Switches Wi-Fi. */
@@ -85,10 +120,12 @@ Scope {
     function connect(key: string, password: string) {
         setTrouble(key, "");
         const network = find(key);
-        if (password !== "")
-            network?.connectWithPsk(password);
+        if (!network)
+            setTrouble(key, qsTr("The network is gone."));
+        else if (password !== "")
+            network.connectWithPsk(password);
         else
-            network?.connect();
+            network.connect();
         watch.began = false;
         watch.rounds = 0;
         watch.key = network ? key : "";
@@ -101,7 +138,8 @@ Scope {
         if (network?.connected)
             network.disconnect();
         else if (network)
-            wifi.find(device => keyOf(device, network) === key)?.disconnect();
+            (cards.find(device => device.name === key)
+                ?? wifi.find(device => keyOf(device, network) === key))?.disconnect();
     }
 
     /*! Forgets the network and its password. */
@@ -136,15 +174,38 @@ Scope {
     }
 
     Instantiator {
+        model: networks.cards
+        delegate: Connections {
+            required property var modelData
+            target: modelData.network
+            function onConnectionFailed(reason) {
+                networks.setTrouble(modelData.name, qsTr("The connection failed."));
+            }
+            function onConnectedChanged() {
+                if (modelData.network.connected)
+                    networks.settle(modelData.name);
+            }
+        }
+    }
+
+    Instantiator {
         model: networks.wifi
         delegate: Instantiator {
             id: around
             required property var modelData
-            readonly property Binding scan: Binding { target: around.modelData; property: "scannerEnabled"; value: networks.looking }
+            readonly property Binding scan: Binding {
+                target: around.modelData
+                property: "scannerEnabled"
+                value: networks.looking || watch.key !== ""
+            }
             model: modelData.networks
             delegate: Connections {
                 required property var modelData
                 target: modelData
+                function onConnectedChanged() {
+                    if (modelData.connected)
+                        networks.settle(networks.keyOf(around.modelData, modelData));
+                }
                 function onConnectionFailed(reason) {
                     networks.setTrouble(networks.keyOf(around.modelData, modelData),
                         reason === ConnectionFailReason.NoSecrets ? "password"

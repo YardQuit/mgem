@@ -9,6 +9,7 @@ import Mgem.Files
 import Mgem.Hyprland
 import Mgem.Layout
 import Mgem.Menus
+import Mgem.Network
 import Mgem.Notices
 import Mgem.Power
 import Mgem.Settings
@@ -70,7 +71,7 @@ PanelWindow {
     signal closeRequested
 
     readonly property bool menuOpen: !quiet && (switching || bar.open >= 0 || volumePopup.visible
-        || backgroundMenu.visible || noticeMenu.visible || windowMenu.visible)
+        || backgroundMenu.visible || noticeMenu.visible || windowMenu.visible || networkMenu.visible)
     // While one menu takes the place of another. The bar keeps the keyboard and the sheet stays: without them
     // Hyprland would give the keyboard to what lies under the pointer.
     property bool switching: false
@@ -114,6 +115,19 @@ PanelWindow {
         popups[index].namesFirst = namesFirst;
     }
 
+    // Beside the menu at \a place, \a by -1 or 1. The network's, where the bar shows it, comes after the named ones.
+    function step(place: int, by: int, namesFirst: bool) {
+        const sign = bar.cellAt("network");
+        const count = popups.length + (sign ? 1 : 0);
+        const next = (place + by + count) % count;
+        if (next < popups.length) {
+            moveTo(next, namesFirst);
+        } else {
+            hang(false, () => networkMenu.openUnder(sign));
+            networkMenu.namesFirst = namesFirst;
+        }
+    }
+
     // Every menu of the bar opens here, by \a show, or only closes when it was the one that was open.
     function hang(wasOpen: bool, show: var) {
         const inMenu = everyPopup().some(popup => popup.hovered === true);
@@ -130,7 +144,8 @@ PanelWindow {
     onQuietChanged: if (quiet) closeMenus()
 
     function everyPopup(): var {
-        return [deskMenu, fileMenu, viewMenu, volumePopup, backgroundMenu, noticeMenu, windowMenu].concat(programPopups);
+        return [deskMenu, fileMenu, viewMenu, volumePopup, backgroundMenu, noticeMenu, windowMenu, networkMenu]
+            .concat(programPopups);
     }
 
     function closeMenus() {
@@ -202,13 +217,14 @@ PanelWindow {
             : volumePopup.visible ? [volumePopup.keyTarget]
             : backgroundMenu.visible ? [backgroundMenu.keyTarget]
             : noticeMenu.visible ? [noticeMenu.keyTarget]
+            : networkMenu.visible ? [networkMenu.keyTarget]
             : windowMenu.visible ? [windowMenu.keyTarget] : []
         pixels: win.pixels
         menus: JSON.parse(win.titles)
         firstMenu: win.settings.values.firstMenu
         open: win.popups.findIndex(popup => popup.visible)
         openCell: volumePopup.visible ? "volume" : noticeMenu.visible ? "notices"
-            : windowMenu.visible ? "windows" : ""
+            : windowMenu.visible ? "windows" : networkMenu.visible ? "network" : ""
         background: win.background.programs
         openBackground: backgroundMenu.visible ? backgroundMenu.from : null
         zones: Look.barLayout(win.settings.values, applets.found)
@@ -230,6 +246,9 @@ PanelWindow {
             { id: "awake", text: win.awake ? qsTr("Awake") : "" },
             { id: "vpn", text: win.status.vpn },
             { id: "layout", text: win.layouts.text },
+            { id: "network", text: "",
+                icon: win.status.network.sign ? "mgem-network-" + win.status.network.sign + "-symbolic" : "",
+                spoken: NetworkMenuRules.spoken(win.status.network.sign) },
             { id: "volume", icon: win.status.volumeIcon, text: win.status.volume,
                 spoken: win.status.volume ? qsTr("Volume %1").arg(win.status.volume) : qsTr("Muted") },
             { id: "battery", text: win.status.battery },
@@ -244,6 +263,10 @@ PanelWindow {
         onCellClicked: (id, item) => {
             if (id === "volume") {
                 win.hang(volumePopup.visible, () => volumePopup.openUnder(item));
+                return;
+            }
+            if (id === "network") {
+                win.hang(networkMenu.visible, () => networkMenu.openUnder(item));
                 return;
             }
             if (id === "notices") {
@@ -301,6 +324,19 @@ PanelWindow {
         most: Math.floor((win.screen.height - win.height - 40) / (Theme.barFontSize + 13))
     }
 
+    NetworkMenu {
+        id: networkMenu
+        network: win.status.network
+        minimumWidth: Theme.barFontSize * 20
+        maximumWidth: Math.min(win.screen.width - 40, Theme.barFontSize * 34)
+        onSideRequested: by => win.step(win.popups.length, by, namesFirst)
+        onNameRequested: letter => {
+            const next = BarRules.named(bar.menus, -1, letter);
+            if (next >= 0)
+                win.moveTo(next, true);
+        }
+    }
+
     NoticeMenu {
         id: noticeMenu
         keeper: win.notices
@@ -322,7 +358,7 @@ PanelWindow {
         grabs: false
         fontFamily: Theme.barFontFamily
         fontSize: Theme.barFontSize
-        onSideRequested: by => win.moveTo((place + by + win.popups.length) % win.popups.length, namesFirst)
+        onSideRequested: by => win.step(place, by, namesFirst)
         onNameRequested: letter => {
             const next = BarRules.named(bar.menus, place, letter);
             // To open the one that is open would close it.

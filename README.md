@@ -1210,7 +1210,7 @@ that had the keyboard has it again. Shortcuts has it as "Open the menus", for an
 | In a menu                | What it does                                    |
 |--------------------------|-------------------------------------------------|
 | J, K or Down, Up         | Down and up                                     |
-| H, L or Left, Right      | To the menu beside                              |
+| H, L or Left, Right      | To the menu beside, the network's last          |
 | L or Right               | Open what is under an item                      |
 | H or Left                | Lead back out of it                             |
 | Return                   | Choose                                          |
@@ -1268,6 +1268,37 @@ Pair. When both show a number, compare them before you press Yes. A network that
 well as a password is set up with `nmtui`. The windows need NetworkManager and BlueZ. There is one
 window of each for networks and VPNs: `mgem-network NAME` and `mgem-vpn NAME` open it with that one
 chosen, and bring it to the front when it is open.
+
+### The network in the menu bar
+
+Where there is NetworkManager, the menu bar shows how the computer is connected: a fan for Wi-Fi,
+filled as far as the signal reaches, a socket for a cable, and marks for connecting, for no
+connection, for Wi-Fi that is off and for a login page that waits. A click opens its menu, and so
+does Super+X followed by the Left key.
+
+- Choose a known or open network to connect to it, and the one in use to disconnect. One whose line
+  ends in "..." wants a password or more: it opens the Network window with it chosen.
+- Seven are listed: the one in use, then known ones, then the strongest of the rest. "More (N)..."
+  opens the window with all.
+- A stranger can give a network a name that reads like yours. Spaces that would not be noticed are
+  drawn as "␣", and of two names that look alike the second gets a number, here and in the window.
+- A cable card is connected and disconnected in the same way, and so is a VPN. A VPN that asks for a
+  password or a name opens the VPN window.
+- Choose an address to copy it. "All addresses" has IPv6, the router and every card. Addresses are
+  read with `ip`.
+- What fails is told in a notice.
+
+Networks are looked for only while the menu or the window is open. The menu and the sign know of Wi-Fi and
+cables: a computer that is online by a mobile modem shows "Not connected".
+
+A login page is noticed only where NetworkManager checks its connection, which asks a server on the
+internet. On Fedora the package `NetworkManager-config-connectivity-fedora` switches that on; MGEM
+does not require it. "Open the login page..." is offered where NetworkManager is set to ask Fedora's
+server or GNOME's. With another one the sign and "No internet yet" are shown without it; open any
+page in a browser then. Choosing the line, and nothing else, opens `http://example.com/` in your
+browser: browsers go to Fedora's and GNOME's servers by https alone, where no login page can step in,
+and `example.com` is reserved for good and on no such list. A page that says "Example Domain" means
+that you are online already.
 
 Pairing is done by `mgem-pair`, from the package `mgem-helpers`. It is written in Go with Go's own
 library and nothing else. `packaging/build-helpers-rpm.sh` builds the package on Fedora 45 without
@@ -1337,7 +1368,8 @@ way. While Tailscale uses an exit node, that takes the traffic and not the VPN. 
 VPN without IPv6 does without IPv6. Another choice holds from the next time that the VPN is
 connected.
 
-The menu bar says VPN while one is up. A click there opens the window.
+The menu bar says VPN while one is up. A click there opens the window. The network's menu connects
+and disconnects VPNs too.
 
 An OpenVPN server says which networks it has. "Certain networks" lets only those through. A server
 that hands out routes for all of IPv6 still gets that.
@@ -1368,7 +1400,7 @@ that, so it should leave no margin of its own. What it draws outside its part is
 "Menu bar", under Appearance in the Control Panel, says where each part of the bar stands: at the left
 after the menus, in the centre, at the right, or nowhere. The parts are the workspaces, the list
 of open windows, the bell for notices, the icons of programs in the background, the sign that a VPN is up, the keyboard layout, the
-volume, the battery, the clock, the sign that the computer is kept awake, and each applet, by the name
+network, the volume, the battery, the clock, the sign that the computer is kept awake, and each applet, by the name
 of its folder. There is a box for each place, with a picture of the bar above them that follows at
 once. Drag a part to another box or to another place in its own, or choose it and use the buttons under
 the boxes: Left, Centre, Right, Not shown, Earlier and Later. With the keyboard the arrows choose a
@@ -1387,14 +1419,14 @@ installed comes to the right.
 Where there is too little room, such as for a program with many menus on a small screen, the centre
 moves aside and programs in the background go behind their arrow. After that, parts leave the bar until
 it fits: gaps, applets, the sign that the computer is kept awake, the keyboard layout, the VPN sign, the bell,
-the volume, the list of windows, the workspaces, the arrow, the progress of a copy and the battery. Then the menu names are
+the volume, the network, the list of windows, the workspaces, the arrow, the progress of a copy and the battery. Then the menu names are
 cut short, and the clock goes only when they cannot be cut enough. All of it comes back when there is
 room.
 
 The setting is `barParts` in `~/.config/mgem/settings.json`, a list in the order of the bar, such as
 `[{"name": "clock", "zone": "centre"}, {"name": "vpn", "zone": "hidden"}]`, with the zones `left`,
 `centre`, `right` and `hidden`. The names are `workspaces`, `windows`, `notices`, `background`, `vpn`,
-`layout`, `volume`, `battery`, `clock`, `awake`, `applet:` with the name of a folder, and `gapa` to `gapp` for
+`layout`, `network`, `volume`, `battery`, `clock`, `awake`, `applet:` with the name of a folder, and `gapa` to `gapp` for
 gaps. A part that is not named is at the right, and a gap that is not named is not there. An older version of
 MGEM passes over the gaps and keeps them. `barHidden` of earlier versions, a text such as `"volume,clock"`, still
 counts for the parts that `barParts` does not name.

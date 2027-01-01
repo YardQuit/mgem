@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import Quickshell
+import Mgem.Network
 import Mgem.Power
 import Mgem.Programs
 import Mgem.Region
@@ -26,6 +27,9 @@ Scope {
 
     /*! Says that a VPN is up. */
     readonly property string vpn: tunnels.up ? qsTr("VPN") : ""
+
+    /*! The network, as NetworkStatus has it. */
+    readonly property alias network: online
 
     /*! The programs that look after the computer, as Tools has them. */
     readonly property alias tools: looking.items
@@ -54,5 +58,13 @@ Scope {
     Sound { id: sound }
     Power { id: power }
     Tools { id: looking }
-    VpnWatch { id: tunnels; wanted: !Look.hides(status.values, "vpn") }
+    // Quickshell looks for NetworkManager once, when it is first asked, so it is not asked before that is there.
+    NetworkStatus { id: online; wanted: !Look.hides(status.values, "network") && tunnels.there }
+    VpnWatch {
+        id: tunnels
+        awaited: !Look.hides(status.values, "network")
+        wanted: !Look.hides(status.values, "vpn")
+        following: online.following
+        onChanged: online.read()
+    }
 }

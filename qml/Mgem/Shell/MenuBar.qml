@@ -74,6 +74,16 @@ Item {
     /*! The arrow, \a item, was clicked. */
     signal backgroundListRequested(item: Item)
 
+    /*! Returns the text at the right with this \a id, to hang something from, or null when it is not shown. */
+    function cellAt(id: string): Item {
+        for (let place = 0; place < parts.count; place++) {
+            const part = parts.itemAt(place);
+            if (part?.name === id)
+                return part.visible ? part.cell : null;
+        }
+        return null;
+    }
+
     /*! Returns the name of the menu at \a index, to hang the menu from. */
     function titleAt(index: int): Item {
         return titles.itemAt(index);
@@ -412,6 +422,7 @@ Item {
         readonly property bool isText: !isGap && !["workspaces", "background"].includes(name)
             && !name.startsWith("applet:")
         property Item made: null
+        readonly property Item cell: content.item
         readonly property Item applet: made?.loaded !== undefined ? made.loaded : made
         // What of the applet stands for it, whether it has been made wider or narrower than it says, and whether that
         // is being done.

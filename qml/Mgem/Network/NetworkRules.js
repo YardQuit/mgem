@@ -1,6 +1,66 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the Network window shows of a network, and what can be done with it.
 .pragma library
+.import Mgem.Files as Files
+
+// What Unicode calls Default_Ignorable_Code_Point, all of which takes no room, from DerivedCoreProperties.txt of
+// Unicode 18.0.0. Qt's engine has no name for the property, and matches those past U+FFFF by their two halves.
+const unseen = "(?:[\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u202a-\\u202e"
+    + "\\u2060-\\u206f\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufff8]"
+    + "|\\ud82f[\\udca0-\\udca3]|\\ud834[\\udd73-\\udd7a]|[\\udb40-\\udb43][\\udc00-\\udfff])";
+// Two spaces or more in a row, and one at either end, whatever stands unseen between them.
+const blanks = new RegExp("(?:\\s" + unseen + "*){2,}|^" + unseen + "*\\s|\\s" + unseen + "*$", "g");
+
+/** Returns a name cut to a length that a menu can have. Both ends stay, as two names can differ at either. */
+function cut(name) {
+    return Files.Listing.cut(name, 48, 31);
+}
+
+// Names that give the same here look the same. What is only unseen is kept in what is shown, where it joins the letters
+// of some scripts and of emoji.
+function look(title) {
+    const all = new RegExp(unseen, "g");
+    return title.replace(all, "").normalize("NFKC").replace(all, "").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Returns what each of `networks` is called, by its key. Each has a `key`, its name as `shown` and its `device`. Spaces
+ * that would not be noticed are drawn. Two that would look alike have the card or a number, which the first does
+ * without. A name that ends in dots is set in quotation marks, so that it is not taken for a line that opens a window.
+ */
+function titles(networks) {
+    const drawn = name => name.replace(blanks, run => run.replace(/\s/g, "\u2423"));
+    const named = text => /(\.\.|\u2026)$/.test(look(text)) ? "\u201c" + text + "\u201d" : text;
+    const list = networks.map(network => ({ key: network.key, device: network.device,
+        title: named(cut(drawn(network.shown))) }));
+    // Grouped by their look, which is worked out once for each: a window can hold very many.
+    const groups = new Map();
+    for (const one of list) {
+        const shape = look(one.title);
+        groups.set(shape, (groups.get(shape) ?? []).concat(one));
+    }
+    for (const alike of groups.values()) {
+        for (const one of alike.some(other => other.device !== alike[0].device) ? alike : [])
+            one.card = one.device;
+    }
+    for (const one of list)
+        one.title += one.card ? " (" + one.card + ")" : "";
+    // What is still alike gets a number that no name has already.
+    const looks = list.map(one => look(one.title)), taken = new Set(looks), seen = new Set(), found = {};
+    list.forEach((one, place) => {
+        let title = one.title;
+        if (seen.has(looks[place])) {
+            let number = 2;
+            while (taken.has(look(one.title + " (" + number + ")")))
+                number++;
+            title = one.title + " (" + number + ")";
+            taken.add(look(title));
+        }
+        seen.add(looks[place]);
+        found[one.key] = title;
+    });
+    return found;
+}
 
 /**
  * Returns the networks in the order they are shown: those in use, those known, then by

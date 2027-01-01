@@ -16,7 +16,7 @@ USUAL = {"kind": "wireguard", "state": "down", "foreign": False, "autoconnect": 
 vpns = [{**USUAL, "uuid": "a", "name": "Attic", "carries": [True, False], "dns": False, "named": True},
         {**USUAL, "uuid": "o", "name": "Office", "kind": "openvpn", "login": True, "username": "",
          "carries": [None, None], "dns": None},
-        {**USUAL, "uuid": "w", "name": "wg0\u202e", "foreign": True, "state": "up"}]
+        {**USUAL, "uuid": "w", "name": "wg0\u202e", "foreign": True, "state": "up", "addresses": ["198.51.100.7"]}]
 
 
 def say(**what):

@@ -126,7 +126,7 @@ TestCase {
     }
 
     readonly property var usual: ["background", "notices", "windows", "workspaces", "applet:a", "applet:b", "awake", "vpn",
-        "layout", "volume", "battery", "clock"]
+        "layout", "network", "volume", "battery", "clock"]
 
     function test_the_usual_places_of_the_menu_bar() {
         compare(Look.barLayout(bar({}), ["a", "b"]), { left: [], centre: [], right: usual, hidden: [] });
@@ -153,7 +153,21 @@ TestCase {
         compare(layout.centre, []);
         compare(layout.hidden, ["battery"]);
         // What is not named comes to the right, before the first there that it usually stands before.
-        compare(layout.right, ["background", "notices", "windows", "applet:a", "awake", "vpn", "layout", "clock", "volume"]);
+        compare(layout.right, ["background", "notices", "windows", "applet:a", "awake", "vpn", "layout", "clock",
+            "network", "volume"]);
+    }
+
+    // A bar that was arranged before there was a network in it gets it beside the volume.
+    function test_the_network_stands_beside_the_volume() {
+        const layout = list => Look.barLayout(bar({ barParts: list }), []);
+        const at = (name, zone) => ({ name: name, zone: zone });
+        compare(layout([at("volume", "left")]).left, ["network", "volume"]);
+        compare(layout([at("clock", "right"), at("volume", "right"), at("battery", "right")]).right.slice(-3),
+            ["network", "volume", "battery"]);
+        const away = layout([at("volume", "hidden")]);
+        compare([away.hidden, away.right.includes("network")], [["volume"], true]);
+        compare(layout([at("network", "centre"), at("volume", "left")]).centre, ["network"], "where it was put");
+        compare(Look.barLayout(bar({ barHidden: "network" }), []).hidden, ["network"]);
     }
 
     function test_gaps_of_the_menu_bar() {
@@ -222,7 +236,8 @@ TestCase {
         compare(layout.centre, ["clock"]);
         compare(layout.hidden, ["vpn"], "what was chosen before stays");
         layout = move("volume", "right", "notices");
-        compare(layout.right, ["background", "volume", "notices", "windows", "workspaces", "applet:a", "awake", "layout", "battery"]);
+        compare(layout.right, ["background", "volume", "notices", "windows", "workspaces", "applet:a",
+            "awake", "layout", "network", "battery"]);
         layout = move("vpn", "left", "");
         compare([layout.left, layout.hidden], [["vpn"], []]);
         layout = move("applet:a", "hidden", "");

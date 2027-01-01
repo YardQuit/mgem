@@ -552,8 +552,11 @@ function isGap(part) {
 // said.
 function usualParts(applets) {
     return ["background", "notices", "windows", "workspaces", ...applets.map(name => "applet:" + name), "awake", "vpn", "layout",
-        "volume", "battery", "clock"];
+        "network", "volume", "battery", "clock"];
 }
+
+// A part that came later stands at first beside the one it belongs with, also in a bar that has been arranged.
+const beside = { network: "volume" };
 
 /**
  * Returns what is in each zone of the menu bar, `left`, `centre` and `right`, and what is not shown, `hidden`: lists
@@ -565,13 +568,20 @@ function barLayout(values, applets) {
     for (const one of values.barParts)
         if (parts.includes(one.name) || isGap(one.name) && one.zone !== "hidden")
             layout[one.zone].push(one.name);
-    parts.forEach((part, place) => {
-        if (values.barParts.some(one => one.name === part))
-            return;
+    const unsaid = parts.filter(part => !values.barParts.some(one => one.name === part));
+    const here = part => barZones.find(zone => zone !== "hidden" && layout[zone].includes(beside[part]));
+    for (const part of unsaid) {
+        if (beside[part])
+            continue;
         const zone = layout[zoneOf(values, part)];
-        const next = zone.findIndex(other => parts.indexOf(other) > place);
+        const next = zone.findIndex(other => parts.indexOf(other) > parts.indexOf(part));
         zone.splice(next < 0 ? zone.length : next, 0, part);
-    });
+    }
+    for (const part of unsaid.filter(part => beside[part])) {
+        const zone = zoneOf(values, part) !== "hidden" && here(part) || zoneOf(values, part);
+        const at = layout[zone].indexOf(beside[part]);
+        layout[zone].splice(at < 0 ? layout[zone].length : at, 0, part);
+    }
     return layout;
 }
 
