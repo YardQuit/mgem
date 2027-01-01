@@ -172,8 +172,8 @@ Scope {
                 width: implicitWidth
                 height: implicitHeight
                 ratio: win.devicePixelRatio
-                // It can hold a name that some program chose.
-                message: Listing.shown(request?.message ?? "")
+                most: parent.height - 24
+                message: PromptRules.words(request?.message ?? "")
                 action: request?.action ?? ""
                 person: Listing.shown(people[asked] ?? "")
                 others: people.length > 1

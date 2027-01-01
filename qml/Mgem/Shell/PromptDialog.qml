@@ -6,8 +6,14 @@ import Mgem.Toolkit
 Item {
     id: dialog
 
-    /*! What is to be done, in the words of polkit. */
+    /*!
+        What is to be done, in the words of polkit. All of it can be read: where it is too long for the screen it is
+        scrolled, and a line says that there is more.
+    */
     property string message
+    onMessageChanged: bar.moveTo(0)
+    /*! The height there is for the window. */
+    property real most: Infinity
     /*! The name polkit has for it, such as org.freedesktop.udisks2.filesystem-mount. */
     property string action
     /*! Whose password is asked for. */
@@ -36,7 +42,9 @@ Item {
     signal unheard
 
     implicitWidth: frame.pixels.snap(Theme.fontSize * 32)
-    implicitHeight: frame.pixels.snap(column.implicitHeight + Theme.fontSize + 14 + 40)
+    implicitHeight: frame.pixels.snap(passage.height + bare)
+    // All but the message: the frame, the margins and what is below.
+    readonly property real bare: column.implicitHeight + column.spacing + Theme.fontSize + 14 + 40
 
     // Escape works also while the answer is checked.
     onReadyChanged: {
@@ -45,7 +53,12 @@ Item {
     }
     Component.onCompleted: ready ? box.takeFocus() : dialog.forceActiveFocus()
     Keys.onEscapePressed: cancelled()
+    Keys.onUpPressed: bar.step(-1)
+    Keys.onDownPressed: bar.step(1)
     Keys.onPressed: event => {
+        const turned = PageKeys.way(event.key, event.modifiers);
+        if (turned !== 0)
+            bar.page(turned);
         if (!ready && event.text !== "" && !event.isAutoRepeat)
             unheard();
     }
@@ -58,21 +71,65 @@ Item {
         ratio: dialog.ratio
         onCloseRequested: dialog.cancelled()
 
+        Item {
+            id: passage
+            readonly property real room: dialog.most - dialog.bare
+            readonly property bool scrolled: words.implicitHeight > room
+            x: column.x
+            y: 18
+            width: column.width
+            height: scrolled ? room : words.implicitHeight
+
+            Flickable {
+                id: scroll
+                objectName: "scroll"
+                width: parent.width
+                // Whole lines, of which there is always one.
+                readonly property real line: words.implicitHeight / words.lineCount
+                height: !passage.scrolled ? parent.height
+                    : Math.max(1, Math.floor((parent.height - further.height - 6) / line)) * line
+                contentHeight: words.implicitHeight
+                clip: passage.scrolled
+                boundsBehavior: Flickable.StopAtBounds
+                Label {
+                    id: words
+                    objectName: "message"
+                    width: parent.width
+                    text: dialog.message
+                    wrapMode: Text.Wrap
+                }
+            }
+            // In the margin, so that the text does not become longer by it.
+            ScrollBar {
+                id: bar
+                x: parent.width + 2
+                height: scroll.height
+                visible: passage.scrolled
+                flickable: scroll
+                stepLength: Theme.fontSize * 2
+                pixels: frame.pixels
+            }
+            Label {
+                id: further
+                objectName: "further"
+                y: scroll.height + 6
+                width: parent.width
+                visible: passage.scrolled
+                readonly property bool more: scroll.contentY < scroll.contentHeight - scroll.height - 1
+                text: more ? qsTr("There is more to read: Page Down.") : qsTr("This is the end. The beginning: Page Up.")
+                elide: Text.ElideRight
+                font.weight: Font.DemiBold
+            }
+        }
+
         Column {
             id: column
             x: 20
-            y: 18
+            y: passage.y + passage.height + spacing
             width: parent.width - 40
-            spacing: 12
+            // On a low screen the message needs the room.
+            spacing: dialog.most < Theme.fontSize * 40 ? 6 : 12
 
-            Label {
-                objectName: "message"
-                width: parent.width
-                text: dialog.message
-                wrapMode: Text.Wrap
-                elide: Text.ElideRight
-                maximumLineCount: 6
-            }
             Label {
                 objectName: "action"
                 width: parent.width
@@ -90,6 +147,7 @@ Item {
                     verticalAlignment: Text.AlignVCenter
                     text: dialog.person
                     elide: Text.ElideRight
+                    clip: true
                     font.weight: Font.DemiBold
                 }
                 Button {

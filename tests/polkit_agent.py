@@ -758,9 +758,11 @@ def too_long(world):
     check("which it says", world.errors.count(b"A line was not understood"), 2)
     world.tell(refuse=True)
     world.got(answer)
-    world.asked(message="x" * 100000)
-    check("a message without end is cut", len(world.states[-1]["message"]), 4001)
+    long = world.asked(message="å" * 20000)
+    check("a long message is passed on in full", world.states[-1]["message"] == "å" * 20000, True)
     world.tell(refuse=True)
+    world.got(long)
+    check("one that nobody could read is refused, and not cut", world.got(world.begin(message="x" * 20001)), f"{POLKIT}.Error.Failed")
     check("a name for a request that the helper would not take is refused", [world.got(world.begin(cookie=one)) for one in ("a\nb", "x" * 4097)],
           [f"{POLKIT}.Error.Failed"] * 2)
     check("and it goes on", world.works())

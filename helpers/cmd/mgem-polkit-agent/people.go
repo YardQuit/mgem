@@ -54,7 +54,8 @@ func named(people []uint32, known string) []account {
 			if full == "" {
 				full = parts[0]
 			}
-			found[at].name, found[at].shown = parts[0], full
+			// Everybody can give themselves a full name without a question.
+			found[at].name, found[at].shown = parts[0], unpiled(full)
 			break
 		}
 	}

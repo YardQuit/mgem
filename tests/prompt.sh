@@ -328,6 +328,15 @@ check "Escape refuses" "$? $(shown)" "0 0"
 type "after" -k Return -M ctrl -k d -m ctrl; sleep 0.3
 check "the window behind got only what came after" "$(cat /tmp/typed)" after
 
+above() { grim -g "500,0 280x8" - | md5sum; }
+ask "Set the clock"; plain="$(above)"; type -k Escape; told refused > /dev/null
+ask "$(printf 'word %.0s' {1..3000})"
+grim /mgem/.project/tools/check/tmp-prompt-long.png 2> /dev/null
+check "the longest question stays within the screen" "$(above)" "$plain"
+type "open sesame" -k Return
+check "and is answered like others" "$(told done | sed 's/.*,right/right/' | cut -c 1-20)" "right,done word word"
+sleep 0.5
+
 ask "First thing"
 type "open ses"
 rm -f "$state/told"

@@ -44,7 +44,7 @@ function nameOf(uri) {
  * could make a program look like a letter, so they are shown as a mark.
  */
 function shown(name) {
-    return name.replace(/[\x00-\x1f\x7f-\x9f\xad\u034f\u061c\u115f\u1160\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\u2800\u3164\ufeff\uffa0]|\udb40[\udc00-\udc7f]/g, "\ufffd");
+    return name.replace(/[\x00-\x1f\x7f-\x9f\xad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0]|\udb40[\udc00-\udc7f]/g, "\ufffd");
 }
 
 /**

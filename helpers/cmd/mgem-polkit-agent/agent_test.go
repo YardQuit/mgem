@@ -68,6 +68,26 @@ func TestNamed(t *testing.T) {
 	}
 }
 
+func TestNamedUnpiled(t *testing.T) {
+	known := "anna:x:1000:1000:A" + strings.Repeat("\u0301", 40) + ",,,:/home/anna:/bin/bash\n"
+	if got := named([]uint32{1000}, known)[0].shown; got != "A"+strings.Repeat("\u0301", 4)+"\ufffd" {
+		t.Errorf("%+q", got)
+	}
+}
+
+func TestUnpiled(t *testing.T) {
+	for text, want := range map[string]string{
+		"Zoe\u0308 \u0e01\u0e35\u0e48":                "Zoe\u0308 \u0e01\u0e35\u0e48",
+		"a" + strings.Repeat("\u0301", 50) + "b":      "a" + strings.Repeat("\u0301", 4) + "\ufffdb",
+		"a" + strings.Repeat("\u0301\u200d", 9) + "b": "a\u0301\u200d\u0301\u200d\ufffdb",
+		"\u20dd\u20dd\u20dd\u20dd\u20dd a\u0301":      "\u20dd\u20dd\u20dd\u20dd\ufffd a\u0301",
+	} {
+		if got := unpiled(text); got != want {
+			t.Errorf("%+q became %+q", text, got)
+		}
+	}
+}
+
 func TestShortened(t *testing.T) {
 	just := strings.Repeat("å", maxText)
 	if shortened(just) != just || shortened(just+"b") != just+"…" {

@@ -4,6 +4,15 @@
 .import "../Files/Listing.js" as Listing
 
 /**
+ * Returns what is to be done as the prompt shows it, from the \a text of polkit, which can hold what a program chose. It
+ * is one paragraph, and signs that cannot be seen are shown as a mark.
+ */
+function words(text) {
+    // The file that the text comes from can have it in several lines.
+    return Listing.shown(text.replace(/[ \t\r]*\n[ \t\r\n]*/g, " ")).trim();
+}
+
+/**
  * Returns what is to be said below the box, or an empty text. `request` is one as mgem-polkit-agent
  * describes it, or null. `lost` is why what was typed is gone: "early" when it came too soon, "once" when another
  * window has taken the keyboard, "again" when that is not fought any longer, and else empty.

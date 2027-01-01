@@ -7,7 +7,7 @@
 // Whenever something changes it prints a line with a JSON object, the request that is shown:
 //
 //	id        its number, or 0 when there is none, and then nothing else is given
-//	message   what is to be done, in the words of polkit
+//	message   what is to be done, in the words of polkit, which are not cut
 //	action    the name polkit has for it
 //	people    the names of those who may allow it
 //	person    which of them is asked, counted from 0

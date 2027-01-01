@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"mgem/helpers/internal/dbus"
 	"mgem/helpers/internal/typed"
@@ -29,6 +31,10 @@ const (
 	maxCookie = 4096
 	// maxText is how much is shown of a text from outside, in letters.
 	maxText = 4000
+	// maxMessage is how long what is to be done may be, in letters. It is shown in full or not asked.
+	maxMessage = 20000
+	// maxMarks is how many marks one letter may have there. No script needs more.
+	maxMarks = 4
 	// lookPause is how often it is looked whether the screen was locked while something is asked.
 	lookPause = 200 * time.Millisecond
 	// calmTime is for how long a finger may be on the reader for something else: the last request,
@@ -297,10 +303,16 @@ func (a *agent) begin(m *dbus.Message) {
 		a.send(m.Refuse(polkitName+".Error.Failed", "Nobody can be asked"))
 		return
 	}
+	message := m.Body[1].(string)
+	if utf8.RuneCountInString(message) > maxMessage {
+		fmt.Fprintln(os.Stderr, "What a program wants to have allowed is too long to be read, and is refused")
+		a.send(m.Refuse(polkitName+".Error.Failed", "The message is too long to be shown"))
+		return
+	}
 	a.count++
 	a.requests = append(a.requests, &request{
 		agent: a, call: m, id: a.count, cookie: cookie,
-		action: shortened(m.Body[0].(string)), message: shortened(m.Body[1].(string)),
+		action: shortened(m.Body[0].(string)), message: unpiled(message),
 		people: accountsOf(people), person: max(0, slices.Index(people, uint32(os.Getuid()))),
 	})
 	if !a.looking {
@@ -308,6 +320,25 @@ func (a *agent) begin(m *dbus.Message) {
 		a.after(lookPause, a.look)
 	}
 	a.show()
+}
+
+// unpiled returns a text with no more than maxMarks marks at a letter, and a sign where there were more. They pile up,
+// and would be drawn over the lines above.
+func unpiled(text string) string {
+	marks := 0
+	return strings.Map(func(r rune) rune {
+		if !unicode.In(r, unicode.M, unicode.Cf) {
+			marks = 0
+			return r
+		}
+		switch marks++; {
+		case marks <= maxMarks:
+			return r
+		case marks == maxMarks+1:
+			return '\uFFFD'
+		}
+		return -1
+	}, text)
 }
 
 // shortened returns what is shown of a text from outside.

@@ -1517,7 +1517,9 @@ it off. A crash leads back to the login screen.
 
 What changes the whole computer needs a password, and the system decides which (polkit). MGEM
 shows the question over everything else, with what is to be done and the system's name for
-it. Escape refuses. If "Somebody else" is there, another account can give its password.
+it. What is to be done is never cut: where it is too long for the screen, a line says that there is more,
+and Page Down, the arrow keys and the wheel scroll it. What nobody could read, more than 20,000 letters, is
+refused. Escape refuses. If "Somebody else" is there, another account can give its password.
 Where the system takes fingers (`with-fingerprint` of `authselect`), a stored finger does as
 well, at any time while the question is shown. Locking the screen refuses what is asked.
 `mgem-polkit-agent`, from the package `mgem-helpers`, passes on what is typed to polkit and keeps
