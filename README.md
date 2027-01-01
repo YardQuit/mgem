@@ -599,7 +599,7 @@ and dark as long as there is no `depth`.
 Bash, in every terminal and also over SSH, has a prompt of MGEM's: tags for what is out of the
 ordinary (sudo works without a password, a shell on another computer, a container and its name), the
 folder, what git says of it, how long a command took when it was 2 s or more, and a sign that is red
-after a command that failed. It comes with the package `mgem-helpers`.
+after a command that failed. It comes with the package `mgem-prompt`, which MGEM brings along.
 
 A prompt that you set yourself in `~/.bashrc`, such as Starship, is left alone. So are root's shell
 and a terminal without colours. "Terminal prompt", under Programs in the Control Panel, switches it
@@ -631,8 +631,46 @@ takes that line away. A file whose last line goes on, or that Bash cannot read t
 changed. It works in containers with Bash 5.1 or newer. A Distrobox with a home of its own has its
 own `~/.bashrc`, where the line has to be put by hand.
 
-In Bash, Tab completes `mgem`, with the names of themes, layouts and programs, and the options of
-MGEM's other commands. The package bash-completion loads it.
+In Bash, Tab completes `mgem`, with the names of themes, layouts, programs and the computers in
+`~/.ssh/config`, and the options of MGEM's other commands. The package bash-completion loads it.
+
+### On computers without MGEM
+
+```sh
+mgem prompt send nas             # put the prompt on the computer "nas", or bring it up to date there
+mgem prompt send nas --remove    # take it away again
+```
+
+The computer is named as you name it for `ssh`, such as `me@nas.example.org` or a name from
+`~/.ssh/config`. Your own `ssh` is run once, with your settings and keys, and asks what it always asks.
+It sends the program and your settings of the prompt, and nothing else of yours. What the other
+computer then wants to change is shown, and nothing is written there before you say yes. `--yes` says it
+beforehand, for scripts.
+
+To see which prompt the account has, a Bash is started there without a terminal, once before the question
+and once or twice after a yes. It reads the account's own startup files, such as `~/.bashrc`, and does
+what they say, as each new terminal does. What they start is ended with it, but for a program that
+leaves the session, as `ssh-agent` does: one more of it can stay each time.
+
+It is for one account and needs no administrator. These files are written in its home folder, and one
+line at the end of `~/.bashrc`:
+
+| File                                   | What it is                                         |
+|----------------------------------------|----------------------------------------------------|
+| `~/.local/bin/mgem-prompt`             | The program                                        |
+| `~/.local/share/mgem/mgem-prompt.sh`   | What Bash reads                                    |
+| `~/.config/mgem/prompt.json`           | The settings, by the names that MGEM's file has    |
+| `~/.local/share/mgem/prompt-installed` | What was put there, so that no more is taken away  |
+
+Removing takes these files and the line. A file that you have changed since stays, and is named. You
+can also do it there: `~/.local/bin/mgem-prompt remove`. On a computer that you sit at, without another
+to send from, `./mgem-prompt install` does the same with the program from the package `mgem-prompt`.
+
+The other computer needs Linux on x86-64 or aarch64, such as a Raspberry Pi with a 64-bit system, and
+Bash 5.1 or newer. A prompt of the account's own stays, and so does root's; the one that Debian and
+Ubuntu put into each new `~/.bashrc` counts as the system's. Where a login over SSH does not read
+`~/.bashrc`, you are told which line makes it do so. If the program is ever missing or cannot run,
+Bash starts with the prompt of the system.
 
 ## Files
 

@@ -124,6 +124,19 @@ _mgem_settings() {
     done
 }
 
+# Prints the names that a person has given to computers in ~/.ssh/config, one a line, without patterns.
+_mgem_computers() {
+    local file=${HOME:-}/.ssh/config word rest
+    [[ -f $file && -r $file ]] || return 0
+    while read -r word rest; do
+        [[ ${word,,} == host ]] || continue
+        for word in ${rest//\"/}; do
+            [[ ! $word =~ ^[[:alnum:]_.][[:alnum:]_.:@%-]*$ ]] || printf '%s\n' "$word"
+        done
+    done < <(command head -c 1048576 -- "$file" 2> /dev/null | command tr -d '\0\r' |
+        command sed 's/^\([[:space:]]*[[:alpha:]]*\)[[:space:]]*=/\1 /')
+}
+
 # Has files completed, or folders alone, which readline does. Only where the word given beside them may be meant are
 # the files of this folder offered with it, as readline has no way to add one, and only when they are so few that a
 # Tab stays quick.
@@ -170,6 +183,7 @@ _mgem_names() {
                     command grep -oE '[0-9]+x[0-9]+'
                 _mgem_settings windowSizes | command grep -xE '[0-9]+x[0-9]+'
             ) ;;
+        COMPUTER) mapfile -t names < <(_mgem_computers) ;;
         ID) mapfile -t names <<< "$(bash "$qml/Launcher/entries.sh" ids < /dev/null 2> /dev/null)" ;;
         PART) mapfile -t names < <(command sed -n '/^Parts:$/,/^$/s/^  \([a-z][a-z-]*\) .*/\1/p' <<< "$help") ;;
         FILE | FOLDER)

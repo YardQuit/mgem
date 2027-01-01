@@ -7,27 +7,31 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // The line in ~/.bashrc is put there once and taken away again, and nothing else changes.
 func TestTheLineForContainers(t *testing.T) {
-	for _, before := range []string{"", "a=1\n", "a=1\n\n", "\n", "# " + containerLine + "\n"} {
-		with := withLine(before)
-		if !hasLine(with) || withLine(with) != with {
-			t.Errorf("%q: not there once: %q", before, with)
+	for _, before := range []string{"", "a=1\n", "a=1\n\n", "\n", "# " + string(containerLine) + "\n"} {
+		with := containerLine.addedTo(before)
+		if !containerLine.in(with) {
+			t.Errorf("%q: not there: %q", before, with)
 		}
-		if after := withoutLine(with); after != before {
+		if after := containerLine.takenFrom(with); after != before {
 			t.Errorf("%q comes back as %q", before, after)
 		}
 	}
 	// A last line without its end gets one, so that the line is one of its own.
-	if got := withLine("a=1"); got != "a=1\n"+containerLine+"\n" {
+	if got := containerLine.addedTo("a=1"); got != "a=1\n"+string(containerLine)+"\n" {
 		t.Errorf("%q", got)
 	}
 	// Put in the middle by hand, or followed by more.
-	if got := withoutLine("a\n" + containerLine + "\nb\n"); got != "a\nb\n" {
+	if got := containerLine.takenFrom("a\n" + string(containerLine) + "\nb\n"); got != "a\nb\n" {
 		t.Errorf("%q", got)
 	}
 }
@@ -55,13 +59,13 @@ func TestBashrcIsWrittenWhereItIs(t *testing.T) {
 	if found, err := toolboxesIn(t); err != nil || found.On || found.File != "~/dotfiles/bashrc" {
 		t.Fatal(found, err)
 	}
-	if found, err := toolboxesIn(t, "on"); err != nil || !found.On || found.Line != containerLine {
+	if found, err := toolboxesIn(t, "on"); err != nil || !found.On || found.Line != string(containerLine) {
 		t.Fatal(found, err)
 	}
 	link, err := os.Readlink(rc)
 	info, _ := os.Stat(real)
 	text, _ := os.ReadFile(real)
-	if err != nil || link != "dotfiles/bashrc" || info.Mode().Perm() != 0o640 || string(text) != "a=1\n"+containerLine+"\n" {
+	if err != nil || link != "dotfiles/bashrc" || info.Mode().Perm() != 0o640 || string(text) != "a=1\n"+string(containerLine)+"\n" {
 		t.Fatalf("%q %v %v %q", link, err, info.Mode(), text)
 	}
 	// Once there, it is not written again.
@@ -102,6 +106,101 @@ func TestBashrcThatCannotBeWritten(t *testing.T) {
 	}
 	if _, err := toolboxesIn(t, "maybe"); err == nil {
 		t.Error("an unknown word was taken")
+	}
+}
+
+// The lock is a file that no other account can open. One left by a kill is taken over, and none stays.
+func TestTheLockOfAHomeFolder(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	path := filepath.Join(home, lockName)
+	unlock, err := lockHome(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if about, err := os.Stat(path); err != nil || about.Mode().Perm() != 0o600 {
+		t.Error("others can hold the lock:", about, err)
+	}
+	if _, err := toolboxesIn(t, "on"); err == nil || !strings.Contains(err.Error(), "another mgem-prompt") {
+		t.Error(err)
+	}
+	unlock()
+	os.WriteFile(path, nil, 0o600)
+	// The folder itself is open to others in many homes.
+	folder, _ := os.Open(home)
+	defer folder.Close()
+	syscall.Flock(int(folder.Fd()), syscall.LOCK_SH)
+	if _, err := toolboxesIn(t, "on"); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Lstat(path); err == nil {
+		t.Error("the lock stays")
+	}
+}
+
+// What stands in the place of the lock is named in plain words, and stays.
+func TestSomethingElseInThePlaceOfTheLock(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	path := filepath.Join(home, lockName)
+	for what, put := range map[string]func(){
+		"a link":   func() { os.Symlink("elsewhere", path) },
+		"a folder": func() { os.Mkdir(path, 0o700) },
+	} {
+		put()
+		_, err := toolboxesIn(t, "on")
+		if err == nil || !strings.Contains(err.Error(), "~/"+lockName+" is a link or a folder") ||
+			!strings.Contains(err.Error(), "can be removed") {
+			t.Errorf("%s: %v", what, err)
+		}
+		if _, err := os.Lstat(path); err != nil {
+			t.Error(what, "is gone")
+		}
+		if _, err := os.Lstat(filepath.Join(home, "elsewhere")); err == nil {
+			t.Error("the link was followed")
+		}
+		os.Remove(path)
+	}
+}
+
+// Many at once: each has it alone or is refused.
+func TestTheLockIsForOneAtATime(t *testing.T) {
+	home := t.TempDir()
+	var inside atomic.Int32
+	var all sync.WaitGroup
+	for range 8 {
+		all.Go(func() {
+			for range 300 {
+				unlock, err := lockHome(home)
+				if err != nil {
+					continue
+				}
+				if inside.Add(1) != 1 {
+					t.Error("two have it")
+				}
+				time.Sleep(10 * time.Microsecond)
+				inside.Add(-1)
+				unlock()
+			}
+		})
+	}
+	all.Wait()
+}
+
+// A kill while the file is written leaves a copy beside it, which the next change takes away.
+func TestWhatAKillLeavesOfBashrcGoes(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	os.Mkdir(filepath.Join(home, "dotfiles"), 0o700)
+	os.WriteFile(filepath.Join(home, "dotfiles", "rc[1]"), []byte("a=1\n"), 0o600)
+	os.Symlink("dotfiles/rc[1]", filepath.Join(home, ".bashrc"))
+	left := filepath.Join(home, "dotfiles", ".rc[1]-123.part")
+	os.WriteFile(left, []byte("a="), 0o600)
+	if _, err := toolboxesIn(t, "on"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(left); err == nil {
+		t.Error("it is still there")
 	}
 }
 
@@ -170,7 +269,7 @@ func TestBashrcThatGoesOnIsLeftAlone(t *testing.T) {
 func TestOffTellsWhatTheFileSays(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	text := containerLine + "echo more\n"
+	text := string(containerLine) + "echo more\n"
 	os.WriteFile(filepath.Join(home, ".bashrc"), []byte(text), 0o600)
 	if found, err := toolboxesIn(t, "off"); err != nil || !found.On {
 		t.Fatal(found, err)

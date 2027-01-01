@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# MGEM's prompt, installed as /etc/profile.d/zz-mgem-prompt.sh, after what else is there. mgem-prompt draws it.
+# MGEM's prompt, which mgem-prompt draws. The package installs this as /etc/profile.d/zz-mgem-prompt.sh, after what
+# else is there, and "mgem-prompt install" as ~/.local/share/mgem/mgem-prompt.sh, for one account.
 # It takes only the place of a prompt that the system sets: one of the person's own is left alone.
 
 # sh reads this folder too.
@@ -99,8 +100,11 @@ if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 501 && EUID != 0)) && [[ ${TER
     ! shopt -qo posix && [[ ${PROMPT_COMMAND[*]-} != *_mgem_prompt_command* ]] &&
     # What cannot be changed is left alone.
     ! [[ $(declare -p PROMPT_COMMAND PS0 2> /dev/null) =~ (^|$'\n')"declare -"[a-zA-Z]*r ]]; then
-    # Beside this file, so that a container finds both below /run/host.
-    _mgem_prompt_program=${BASH_SOURCE[0]%/etc/profile.d/*}/usr/libexec/mgem-prompt
+    # It is found from where this file is, so that a container finds both below /run/host.
+    case ${BASH_SOURCE[0]} in
+        */.local/share/mgem/*) _mgem_prompt_program=${BASH_SOURCE[0]%/.local/share/mgem/*}/.local/bin/mgem-prompt ;;
+        *) _mgem_prompt_program=${BASH_SOURCE[0]%/etc/profile.d/*}/usr/libexec/mgem-prompt ;;
+    esac
     if [[ -x $_mgem_prompt_program ]]; then
         _mgem_prompt= _mgem_prompt_state=0 _mgem_prompt_number= _mgem_prompt_start= _mgem_prompt_seen= _mgem_prompt_none=-
         _mgem_prompt_system='[\u@\h \W]\$ '

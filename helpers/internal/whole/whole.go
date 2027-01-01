@@ -53,15 +53,38 @@ func read(path string, most int, right func(owner uint32) bool) ([]byte, error) 
 // Write puts a file with this mode in the place of the one at path, once all of it is on the
 // disk. A link there is replaced, and what it points to is left as it is.
 func Write(path string, data []byte, mode fs.FileMode) error {
-	part, err := beside(path, data, mode)
+	part, err := Beside(path, data, mode)
 	if err != nil {
 		return err
 	}
-	if err = os.Rename(part, path); err != nil {
-		os.Remove(part)
+	if err = part.Place(); err != nil {
+		part.Drop()
 	}
 	return err
 }
+
+// Part is a file that is whole on the disk beside its place, and not there yet. So several can be written before the
+// first of them takes its place.
+type Part struct {
+	// At is where the file is until then.
+	At   string
+	path string
+}
+
+// Beside writes a file with this mode that is to take the place of the one at path, as Write does.
+func Beside(path string, data []byte, mode fs.FileMode) (*Part, error) {
+	at, err := beside(path, data, mode)
+	if err != nil {
+		return nil, err
+	}
+	return &Part{At: at, path: path}, nil
+}
+
+// Place puts the file in its place.
+func (p *Part) Place() error { return os.Rename(p.At, p.path) }
+
+// Drop removes the file, unless it has its place.
+func (p *Part) Drop() { os.Remove(p.At) }
 
 // Add puts a file with this mode under the first of the paths that name gives for 1, 2 and so on
 // where there is nothing yet, once all of it is on the disk, and returns that path. All of them are

@@ -85,12 +85,17 @@ entry missing "Exec=true" "TryExec=no-such-program"
 entry link "Type=Link"
 entry action "Type=Application" $'[Desktop Action new]\nExec=true'
 
+mkdir -p "$HOME/.ssh"
+printf '%s\n' 'Host nas "pi"' '  HostName 192.0.2.1' 'Host *.example.org !bad $(touch pwned) -oX=y' 'host=old' 'Match host never' \
+    > "$HOME/.ssh/config"
+
 # The usage and the completion say the same. Each way that the usage names is typed, with a name for each word in
 # capitals, and each word it has next must be offered.
 usage="$(mgem 2>&1; mgem reset --help)"
 check "the usage is printed" "$(grep -c '^ *\(Usage: \)\?mgem ' <<< "$usage")" \
     "$(($(grep -c '^#   mgem ' "$project/bin/mgem") + 3))"
-declare -A sample=([THEME]=clay [LAYOUT]=Code [SIZE]=800x600 [ID]=editor [FILE]=none [FOLDER]=. [PART]=look)
+declare -A sample=([THEME]=clay [LAYOUT]=Code [SIZE]=800x600 [ID]=editor [FILE]=none [FOLDER]=. [PART]=look
+    [COMPUTER]=nas)
 commands="" unknown="" missing=""
 while IFS= read -r line; do
     line=${line#"${line%%mgem *}"mgem }
@@ -143,6 +148,8 @@ check "themes for colours" "$(offers 'mgem colours o')" "own_1"
 check "layouts, and the option" "$(offers 'mgem layout ')" '--none Code Wide\ one'
 check "sizes" "$(offers 'mgem size ' | sorted)" "$(sorted <<< "1920x1080 1280x720 1080x1080 1080x1920 800x600")"
 check "programs that can be started" "$(offers 'mgem launch ')" '\$\(touch\ pwned\) editor two\ words'
+check "computers that have a name for ssh" "$(offers 'mgem prompt send ')" "nas old pi"
+check "a computer and its options" "$(offers 'mgem prompt send na'); $(offers 'mgem prompt send nas ')" "nas; --remove --yes"
 check "parts" "$(offers 'mgem reset ' | sorted)" \
     "$(sorted <<< "look windows depth shortcuts screens bar keyboard all --undo --list")"
 check "a second part, not the first again" "$(offers 'mgem reset look ' | sorted)" \
@@ -266,7 +273,7 @@ state() { find "$HOME" "$work/system" "$work/files" -printf '%p %s %T@\n' | LC_A
 before="$(state)"
 for line in 'mgem ' 'mgem theme ' 'mgem layout ' 'mgem size ' 'mgem launch ' 'mgem reset ' 'mgem wallpaper ' \
     'mgem wallpaper $(touch pwned)' 'mgem wallpaper `touch pwned`/' 'mgem layout "$(touch pwned)' \
-    'mgem terminal -- $(touch pwned)' 'mgem-terminal $(touch pwned)' 'mgem eject '; do
+    'mgem prompt send ' 'mgem prompt send $(touch pwned)' 'mgem terminal -- $(touch pwned)' 'mgem-terminal $(touch pwned)' 'mgem eject '; do
     tab "$line"
 done
 check "nothing changes" "$(state)" "$before"
