@@ -305,6 +305,10 @@ end
 -- Of MGEM's own windows those that belong to another one ask something, and have no way to say so.
 if by_plugin then hl.window_rule({ name = "own-asks", match = { class = "^mgem-.*" }, ["mgem_frame:asks"] = true }) end
 
+-- So does a question that the desktop portal asks for a program. A picture that it allows is taken at once, without it.
+hl.window_rule({ name = "permission-floats", match = { class = "^mgem-permission$" }, float = true, tag = "+mgem-small",
+    group = "barred", no_anim = true })
+
 local windows = dofile("/usr/share/mgem/hypr/windows.lua")
 mgem = dofile("/usr/share/mgem/hypr/modes.lua")
 mgem.start(state .. "/modes.json", look)
@@ -332,6 +336,9 @@ function mgem.let_forward()
         if letting == 0 then hl.config({ misc = { focus_on_activate = usual } }) end
     end, { timeout = 2000, type = "oneshot" })
 end
+
+mgem.permission = dofile("/usr/share/mgem/hypr/permission.lua")
+mgem.permission.start(look)
 
 mgem.sizes = dofile("/usr/share/mgem/hypr/sizes.lua")
 mgem.sizes.start(look, mgem.float)

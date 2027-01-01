@@ -3,7 +3,7 @@
 #
 # Checks what the desktop portal offers programs in an MGEM session, by session/mgem-portals.conf, and that with MGEM's
 # part of it a program that was refused leave to run without a window is ended only when it has none. What programs get
-# that ask for a picture is for portal_pictures.sh. The portal is the
+# that ask for a picture is for portal_pictures.sh, and what they are asked for portal_access.sh. The portal is the
 # system's own; hyprctl and the Flatpaks are made up, and the other desktop parts are only named. Runs only in a
 # container that is thrown away, with the image of the session, after "helpers/build.sh dist/helpers":
 # "dev root /mgem/tests/portals.sh".
@@ -12,7 +12,7 @@ set -uo pipefail
 [ "$(id -u)" = 0 ] || { echo "This is for the root of a container." >&2; exit 2; }
 project="$(cd "$(dirname "$0")/.." && pwd)"
 parts="$project/helpers/cmd"
-for name in mgem-background-portal mgem-screenshot-portal; do
+for name in mgem-background-portal mgem-screenshot-portal mgem-access-portal; do
     [ -x "$project/dist/helpers/$name" ] || { echo "FAIL there is no dist/helpers/$name"; exit 1; }
 done
 WORK="$(mktemp -d)"
@@ -26,9 +26,8 @@ cp "$project/session/mgem-portals.conf" "$parts"/*-portal/*.portal "$XDG_DESKTOP
 for service in "$parts"/*-portal/*.service; do
     sed "s|^Exec=/usr/libexec/|Exec=$project/dist/helpers/|" "$service" > "$XDG_DATA_HOME/dbus-1/services/${service##*/}"
 done
-# The background portal is offered only where there is one that asks the person, too.
 printf '[portal]\nDBusName=org.mgem.MadeUp.gtk\nInterfaces=%s\n' \
-    'org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.Access;' > "$XDG_DESKTOP_PORTAL_DIR/gtk.portal"
+    'org.freedesktop.impl.portal.FileChooser;' > "$XDG_DESKTOP_PORTAL_DIR/gtk.portal"
 
 failed=0
 check() { # what, command...
@@ -36,7 +35,7 @@ check() { # what, command...
     if "$@"; then echo "PASS $what"; else echo "FAIL $what"; failed=1; fi
 }
 # Without the line the portal takes any part that offers it, with a warning.
-for wanted in Background Screenshot; do
+for wanted in Background Screenshot Access; do
     named="$(sed -n "s/^org\.freedesktop\.impl\.portal\.$wanted=//p" "$project/session/mgem-portals.conf")"
     check "mgem-portals.conf names MGEM's part for $wanted" \
         grep -qs "^Interfaces=org\.freedesktop\.impl\.portal\.$wanted;$" "$XDG_DESKTOP_PORTAL_DIR/$named.portal"
@@ -88,7 +87,8 @@ result="$(timeout 60 dbus-run-session -- bash -c '
     alive "$windowless" && echo "left: windowless"
     kill "${apps[@]}" "${lockers[@]}" "$portal" 2> /dev/null')"
 
-for wanted in FileChooser Background Screenshot; do
+# The background and the camera are offered only where there is a part that asks the person, which is MGEM's alone here.
+for wanted in FileChooser Background Screenshot Camera; do
     # Without Background a program such as Pika Backup cannot be started at login, and schedules nothing.
     check "$wanted is offered" grep -q "interface org.freedesktop.portal.$wanted " <<< "$result"
 done

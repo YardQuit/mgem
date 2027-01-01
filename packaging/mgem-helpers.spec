@@ -21,7 +21,7 @@ BuildRequires:  golang >= 1.25
 BuildRequires:  dbus-daemon
 BuildRequires:  git-core
 
-# mgem-background-portal and mgem-screenshot-portal answer the desktop portal, which from 1.20 writes the autostart files itself.
+# The programs whose names end in -portal answer the desktop portal, which from 1.20 writes the autostart files itself.
 Requires:       xdg-desktop-portal >= 1.20
 Requires:       mgem-prompt%{?_isa} = %{version}-%{release}
 
@@ -29,8 +29,8 @@ Requires:       mgem-prompt%{?_isa} = %{version}-%{release}
 The programs that MGEM's windows start to speak with the system. mgem-pair pairs with a
 Bluetooth device, mgem-keep-notices takes the notices of programs, mgem-keep-picture saves
 pictures and recordings of the screen, mgem-screenshot-portal has them taken for other programs,
-mgem-background-portal lets programs go on without a window,
-mgem-permissions shows and changes what programs were allowed,
+mgem-background-portal lets programs go on without a window, mgem-access-portal asks whether a program
+may do something, mgem-permissions shows and changes what was answered,
 mgem-autostart says which programs start at login and switches them off and on,
 mgem-polkit-agent asks for a password or a finger when polkit wants one, mgem-greeter-login
 logs a person in for the login screen, mgem-password changes one's own password by the
@@ -89,6 +89,9 @@ install -Dpm 0644 helpers/cmd/mgem-prompt/mgem-prompt.sh %{buildroot}%{_sysconfd
 
 %files
 %license LICENSE
+%{_libexecdir}/mgem-access-portal
+%{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.mgem.access.service
+%{_datadir}/xdg-desktop-portal/portals/mgem-access.portal
 %{_libexecdir}/mgem-autostart
 %{_libexecdir}/mgem-background-portal
 %{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.mgem.background.service

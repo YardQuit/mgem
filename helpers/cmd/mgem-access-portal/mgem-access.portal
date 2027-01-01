@@ -1,0 +1,4 @@
+[portal]
+DBusName=org.freedesktop.impl.portal.desktop.mgem.access
+Interfaces=org.freedesktop.impl.portal.Access;
+UseIn=MGEM;

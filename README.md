@@ -888,6 +888,30 @@ time.
 
 ### When a program asks for permission
 
+A program that wants to use the camera, take pictures of the screen by itself or know where the computer
+is has to ask the desktop portal, and the portal has you answer. A window comes up, over the window of
+the program where that is known. Its first line says which program asks, by its ID. The rest is written by
+the portal, but with the name that the program gives itself, and sometimes with a reason of its own. A
+program outside of a sandbox can give a false ID, and can do most of these things without asking.
+
+- It can come up while you are typing or clicking somewhere else. So the two answers wait until no key and
+  no button has been used for one second. Then click one, or go to it with Tab, wait a second and press
+  Space. Return answers nothing.
+- It comes up where the mouse pointer is not on the answers: a little higher or lower, if need be. And a
+  click counts only after the pointer has been moved a little in it, or has come into it from outside. That
+  begins anew when a window over it goes, and when it gets the keyboard back from another window. With a
+  finger the first tap does not count either, until you have tapped in another place. The window says so.
+- No window stays in front of it but one in full screen. While another one has the keyboard, the first click
+  on it only brings it back into use. Then the second begins anew.
+- The portal keeps your answer as a rule, and does not ask again. Escape and the close box leave without
+  one, at any time: the program is refused this time, and nothing is kept. The same happens when the screen
+  is locked, when a password is asked for, and after five minutes. No question comes up over either of
+  those, and the program is refused this time.
+- One question is there at a time, and others wait for their turn. A program whose question you refuse or
+  leave cannot ask again for one second, then for four, sixteen and so on, up to five minutes. The
+  questions of others come after half a minute at the latest, and then in the order that they came. When
+  too many wait, those of programs that were refused or left make room for another.
+
 "Permissions", in the Control Panel under Security, lists what programs were allowed and refused, by
 program: pictures of the screen, sharing the same screen or window again, using the pointer and the
 keyboard again, the camera, where the computer is, running without a window, and changing the background.
@@ -896,7 +920,8 @@ has you asked again. While the list is there nothing in it moves: a program that
 in its place the next time. Notices are listed only for a program that was refused them by other means. What
 becomes of the others is set in the Notices window.
 
-This needs the package `mgem-helpers`.
+This needs the package `mgem-helpers`. Without it the portal of GTK asks, in a window of its own that does
+not wait for still hands.
 
 ### Changing a picture
 

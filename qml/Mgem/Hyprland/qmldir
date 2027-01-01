@@ -7,6 +7,7 @@ KeptStacks 1.0 KeptStacks.qml
 Layouts 1.0 Layouts.qml
 MistakeRules 1.0 MistakeRules.js
 Mistakes 1.0 Mistakes.qml
+OverWindow 1.0 OverWindow.qml
 ModeRules 1.0 Modes.js
 Modes 1.0 Modes.qml
 PictureRules 1.0 PictureRules.js

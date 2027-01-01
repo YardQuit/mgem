@@ -27,6 +27,20 @@ function windows.has_tag(window, tag)
     return false
 end
 
+--- Returns when a process was started, in seconds since the computer was, or nil for one that is not there. With that a
+--- process is told from a later one that has its number.
+function windows.started(pid)
+    local file = io.open("/proc/" .. pid .. "/stat", "r")
+    local line = file and file:read("l")
+    if file then file:close() end
+    local count = 0
+    for word in ((line or ""):match("^.*%)(.*)$") or ""):gmatch("%S+") do
+        count = count + 1
+        -- In hundredths of a second, see proc_pid_stat(5).
+        if count == 20 then return tonumber(word) / 100 end
+    end
+end
+
 --- Gives a window a tag.
 function windows.tag(window, name)
     hl.dispatch(hl.dsp.window.tag({ tag = "+" .. name, window = window }))

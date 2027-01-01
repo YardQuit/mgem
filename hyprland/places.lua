@@ -143,14 +143,8 @@ end
 
 -- Whether the process of a window was there before a moment. It counts as such where that is not known.
 local function is_older(window, moment)
-    local after = (line_of("/proc/" .. window.pid .. "/stat") or ""):match("^.*%)(.*)$")
-    local count = 0
-    for word in (after or ""):gmatch("%S+") do
-        count = count + 1
-        -- In hundredths of a second, see proc_pid_stat(5).
-        if count == 20 then return tonumber(word) / 100 < moment end
-    end
-    return true
+    local start = windows.started(window.pid)
+    return not start or start < moment
 end
 
 local function has_class(window, program)

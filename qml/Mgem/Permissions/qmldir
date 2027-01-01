@@ -1,3 +1,4 @@
 module Mgem.Permissions
+PermissionQuestion 1.0 PermissionQuestion.qml
 PermissionRules 1.0 PermissionRules.js
 Permissions 1.0 Permissions.qml

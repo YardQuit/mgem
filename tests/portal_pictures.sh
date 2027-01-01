@@ -42,7 +42,7 @@ allow() { # allow ID yes|no|ask
         --method org.freedesktop.impl.portal.PermissionStore.SetPermission screenshot true screenshot "$1" "['$2']" \
         > /dev/null
 }
-dialog() { windows xdg-desktop-portal-gtk; }
+dialog() { windows mgem-permission; }
 # The part begins anew, without the pause after what has come to nothing.
 anew() { kill "$(running mgem-screenshot-portal)" 2> /dev/null; wait_for "" running mgem-screenshot-portal; sleep 0.3; }
 # Waits until a choice for a program takes keys and buttons, which were still since then.
@@ -89,10 +89,9 @@ choose)
     nothing "after the part of the portal has ended" ;;
 allowed)
     ask Screenshot app=org.mgem.MadeUp.One
-    wait_for 1 dialog; sleep 1
+    wait_for 1 dialog; sleep 1.7
     check "the portal asks the person first" "$(dialog) $(capture)" "1 0"
-    grim /mgem/.project/tools/check/tmp-portal-dialog.png 2> /dev/null
-    point 780 450; click
+    lead 810 488; click
     check "and is not in the picture itself" "$(answer > /dev/null; colour "$(picture)" 640 420) $(size "$(picture)")" \
         "204060 1280 x 720"
     ask Screenshot app=org.mgem.MadeUp.One
