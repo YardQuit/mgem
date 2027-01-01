@@ -183,10 +183,13 @@ TestCase {
     // The square cuts off what goes beyond it.
     function test_nothing_is_cut_off() {
         for (const name of Drawings.names()) {
-            const picture = grabImage(shown({ name: name, ink: "#000000", paper: "#000000", accent: "#000000" }));
+            const icon = shown({ name: name, ink: "#000000", paper: "#000000", accent: "#000000" });
+            const picture = grabImage(icon);
             for (let at = 0; at < 48; at++)
                 for (const [x, y] of [[at, 0], [at, 47], [0, at], [47, at]])
                     verify(picture.red(x, y) > 128, `${name} at ${x}, ${y}`);
+            // The next stands in the same place, and what shines through it would add up.
+            icon.visible = false;
         }
     }
 
