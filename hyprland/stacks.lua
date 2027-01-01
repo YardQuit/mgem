@@ -467,6 +467,9 @@ function stacks.start(look, after)
     windows.start(look)
     gap, follow, stay = look.gap, after, look.stacks_stay
     if stay then read() else os.remove(path) end
+    -- Said without being asked: a command to Hyprland from outside wipes its list of mistakes, which mgem-shell reads
+    -- right after the settings. "Hyprland --verify-config" comes here too, has no screens and crashes on a timer.
+    if #hl.get_monitors() > 0 then hl.timer(stacks.tell, { timeout = 1, type = "oneshot" }) end
     hl.on("window.open", function(window)
         if window.group then changed() else begin_again(window) end
     end)

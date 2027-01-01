@@ -236,6 +236,8 @@ function modes.set(mode, workspace)
     save()
     set_rules(name)
     hl.dispatch(hl.dsp.event("mgem-modes")) -- for Modes.qml, which reads the file again
+    -- In another mode a remembered stack stands elsewhere.
+    if modes.stacks then modes.stacks.tell() end
     for _, window in ipairs(hl.get_workspace_windows(name)) do
         settle(window)
         -- Hyprland lays them out a moment later, with the widths that they had when they opened.

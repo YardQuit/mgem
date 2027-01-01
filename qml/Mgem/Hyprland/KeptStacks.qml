@@ -14,7 +14,8 @@ Scope {
     */
     property var places: ({})
 
-    // Hyprland's part tells of each change, but not of what was there before this was.
+    // Hyprland's part tells of each change, also after it has read its settings, but not of what was there before this
+    // was.
     function look() {
         Hyprland.dispatch("function() mgem.stacks.tell() end");
     }
@@ -36,12 +37,7 @@ Scope {
     Connections {
         target: Hyprland
         function onRawEvent(event) {
-            // The setting may have been switched off, and in another mode a stack stands elsewhere. Without a stack
-            // nothing is asked, as Hyprland's messages about mistakes in its settings go with any command from outside.
-            if (event.name === "configreloaded" || event.name === "custom" && event.data === "mgem-modes") {
-                if (Object.keys(kept.places).length > 0)
-                    kept.look();
-            } else if (event.name === "custom" && event.data.split(" ")[0] === "mgem-kept-stacks") {
+            if (event.name === "custom" && event.data.split(" ")[0] === "mgem-kept-stacks") {
                 first.left = 0;
                 kept.places = Rules.places(event.data);
             }

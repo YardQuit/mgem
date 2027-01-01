@@ -108,15 +108,17 @@ function defaultOf(notice) {
 
 /**
  * Returns `entries`, each with its `notice`, the newest first, with one more or another in the place of one with the
- * same id. Where there are too many the oldest go, critical ones last.
+ * same id. Where there are too many the oldest go, critical ones last. The shell's own, with the id 0, is not counted
+ * and does not go.
  */
 function placed(entries, entry) {
     const place = entries.findIndex(one => one.notice.id === entry.notice.id);
     if (place >= 0)
         return entries.map((one, at) => at === place ? entry : one);
     const program = programOf(entry.notice);
-    const few = within([entry].concat(entries), one => programOf(one.notice) === program, mostOfOne);
-    return within(few, () => true, mostShown);
+    const counted = one => one.notice.id !== 0;
+    const few = within([entry].concat(entries), one => counted(one) && programOf(one.notice) === program, mostOfOne);
+    return within(few, counted, mostShown);
 }
 
 function within(entries, counts, most) {
@@ -159,9 +161,12 @@ function headline(notice) {
     return (notice.title || notice.text).replace(/\n/g, " ");
 }
 
-/** Returns a text with at most `most` letters. */
-function cut(text, most) {
+/** Returns a text with at most `most` letters, cut at its end, or at its start with `fromStart`. */
+function cut(text, most, fromStart) {
     // Qt's engine parts the two halves of a letter such as an emoji in Array.from.
     const letters = text.match(/[\ud800-\udbff][\udc00-\udfff]|[^]/g) ?? [];
-    return letters.length <= most ? text : letters.slice(0, most - 1).join("").replace(/\s+$/, "") + "…";
+    if (letters.length <= most)
+        return text;
+    return fromStart ? "…" + letters.slice(1 - most).join("").replace(/^\s+/, "")
+        : letters.slice(0, most - 1).join("").replace(/\s+$/, "") + "…";
 }

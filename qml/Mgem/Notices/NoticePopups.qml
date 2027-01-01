@@ -18,6 +18,28 @@ Scope {
     /*! Whether the screen is locked. What comes then is only kept, but critical ones are shown after it. */
     property alias locked: shown.locked
 
+    /*!
+        A notice of the shell's own, which stays until this is null: with a \c title, a \c text and the text of its
+        \c button, or an empty one for none. It is kept nowhere. Put away, it comes back when this is set anew.
+    */
+    property var own: null
+    /*! Its button, or it, was clicked. */
+    signal ownChosen
+
+    // Which of the shell's own is shown now. No program's notice has the id 0.
+    property int ownRev: 0
+    function showOwn() {
+        if (!own) {
+            shown.drop(0);
+            return;
+        }
+        shown.take({ id: 0, rev: ++ownRev, time: new Date(), app: "", name: "MGEM", title: own.title, text: own.text,
+            critical: true, unread: false, wait: 0, icon: "preferences-system", picture: "", themed: false,
+            actions: own.button ? [{ key: "own", text: own.button }] : [] }, true, false)
+    }
+    onOwnChanged: showOwn()
+    Component.onCompleted: showOwn()
+
     /*! A \a notice is to be shown whole, in the window. */
     signal opened(notice: var)
     /*! The program of a notice was asked to do something, and may want to come to the front. */
@@ -25,6 +47,10 @@ Scope {
 
     function act(notice: var, place: int) {
         asked();
+        if (notice.id === 0) {
+            ownChosen();
+            return;
+        }
         keeper.ask("act", notice, place);
         // The program can keep it for more, but it has been dealt with here.
         shown.drop(notice.id);
@@ -42,7 +68,8 @@ Scope {
         function onServingChanged() {
             if (!popups.keeper.serving)
                 for (const entry of shown.entries.concat(shown.waiting))
-                    shown.drop(entry.notice.id);
+                    if (entry.notice.id !== 0)
+                        shown.drop(entry.notice.id);
         }
     }
 
@@ -87,6 +114,11 @@ Scope {
                 pixels: PixelGrid { ratio: win.devicePixelRatio }
                 onActed: (notice, place) => popups.act(notice, place)
                 onClicked: notice => {
+                    if (notice.id === 0) {
+                        if (notice.actions.length > 0)
+                            popups.act(notice, 0);
+                        return;
+                    }
                     const place = Rules.defaultOf(notice);
                     if (place >= 0) {
                         popups.act(notice, place);
@@ -97,7 +129,7 @@ Scope {
                         popups.opened(notice);
                     popups.keeper.ask("read", notice);
                 }
-                onClosed: notice => popups.keeper.ask("away", notice)
+                onClosed: notice => notice.id === 0 ? shown.drop(0) : popups.keeper.ask("away", notice)
             }
         }
     }

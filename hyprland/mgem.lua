@@ -204,6 +204,8 @@ hl.config({
     },
     binds = { movefocus_cycles_groupfirst = false }, -- the keys go from stack to stack
     animations = { enabled = false },
+    -- Mistakes in the settings are told by mgem-shell, in a notice. Hyprland's own bar says the same over the menu bar.
+    debug = { suppress_errors = true },
     dwindle = { preserve_split = true },
     scrolling = { column_width = 1 / look.strip_windows }, -- modes.lua has the screens with a number of their own
     misc = {
@@ -469,8 +471,10 @@ hl.on("hyprland.start", function()
 end)
 
 local own = (os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/mgem/hyprland.lua"
-local file = not usual_only and io.open(own, "r")
-local fine, problem = true, nil
+local file, why, errno
+if not usual_only then file, why, errno = io.open(own, "r") end
+-- One that is there and cannot be read is a mistake too, as none of it is in use. 2 says that there is none.
+local fine, problem = errno == nil or errno == 2, why
 if file then
     file:close()
     local set = hl.monitor
@@ -489,5 +493,5 @@ if #off > 0 then
     if #hl.get_monitors() > 0 then switch_off() else hl.on("hyprland.start", switch_off) end
 end
 fit()
--- Hyprland shows it on the screen.
+-- Hyprland keeps it, and mgem-shell tells of it.
 if not fine then error(problem, 0) end

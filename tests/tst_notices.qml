@@ -21,6 +21,26 @@ Item {
     TestCase {
         name: "NoticeRules"
 
+        function test_the_shells_own_stays_and_takes_no_ones_place() {
+            const entry = (id, name) => ({ notice: scene.notice(id, { name: name, critical: true }) });
+            let entries = NoticeRules.placed([], entry(1, "MGEM"));
+            entries = NoticeRules.placed(entries, { notice: Object.assign(scene.notice(1, {}), { id: 0, name: "MGEM" }) });
+            for (const id of [2, 3])
+                entries = NoticeRules.placed(entries, entry(id, "MGEM"));
+            compare(entries.map(one => one.notice.id), [3, 2, 0], "two of the program, and the shell's own");
+            for (const id of [4, 5, 6, 7])
+                entries = NoticeRules.placed(entries, entry(id, "Program " + id));
+            compare(entries.map(one => one.notice.id), [7, 6, 5, 4, 0], "four of others, and the shell's own");
+        }
+
+        function test_cut() {
+            compare(NoticeRules.cut("abcdef", 6), "abcdef");
+            compare(NoticeRules.cut("abcdefg", 6), "abcde…");
+            compare(NoticeRules.cut("abcdefg", 6, true), "…cdefg");
+            // A letter of two halves is kept whole.
+            compare(NoticeRules.cut("ab😀cd", 4), "ab😀…");
+        }
+
         function test_what_the_helper_says() {
             compare(NoticeRules.told('{"serving": true}').serving, true);
             compare(NoticeRules.told('{"gone": [4294967295, -1, "2"]}').gone, [4294967295]);

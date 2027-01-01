@@ -1698,6 +1698,20 @@ gets black or white ink. If none of the chosen keyboard layouts has Latin letter
 added, so that a password can be typed at the lock screen. The last screen stays on, whatever switches
 it off. A crash leads back to the login screen.
 
+### Mistakes in your own settings of Hyprland
+
+When Hyprland cannot take something in `~/.config/mgem/hyprland.lua`, or in a file that it
+reads, a notice says which file, which line and what is wrong, and how many more mistakes there
+are. "Open the file" opens it in MGEM's editor. Save it without the mistake and the notice goes by
+itself. It stays until then; put away, it is back the next time Hyprland reads its settings, as
+after `hyprctl reload`. A mistake that is in one of MGEM's files is called that.
+
+Should the menu bar and the desktop not come up at all, because they end each time they
+start, Hyprland itself says the first mistake for a minute, and its keys still open a terminal.
+
+Hyprland's own bar with the mistakes is switched off, as it says the same over the top of the
+screen. `hl.config({ debug = { suppress_errors = false } })` in your file brings it back.
+
 ## When a password is asked for
 
 What changes the whole computer needs a password, and the system decides which (polkit). MGEM

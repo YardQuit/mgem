@@ -27,16 +27,23 @@ without="${XDG_RUNTIME_DIR:-/nowhere}/mgem-shell-plain"
 afresh() {
     unset MGEM_SHELL_PLAIN
     [ ! -e "$without" ] || { rm -f "$without"; export MGEM_SHELL_PLAIN=1; }
-    # Not the whole of Hyprland's config, which would set up the screens again.
-    hyprctl reload config-only > /dev/null 2>&1
     exec mgem-shell
 }
 trap 'asked=yes' USR1
 leaves="${XDG_RUNTIME_DIR:-/nowhere}/mgem-shell-leaves"
+# Hyprland forgets the mistakes in its settings at the first command from outside, so they are read before the shell
+# starts, and it says them. An empty list may only be a forgotten one, so Hyprland reads its settings again in the same
+# request. Not the whole of them, which would set up the screens again.
+mistakes="${XDG_RUNTIME_DIR:-/nowhere}/mgem-mistakes"
 ends=""
+often=0
 while true; do
     asked=no
     rm -f "$leaves"
+    # A shell that ends over and over must not have Hyprland read them every second. What was noted last stays.
+    # The first line of the answer is that of the reload.
+    [ "$often" -ge 5 ] ||
+        timeout 5 hyprctl --batch "reload config-only ; configerrors" 2> /dev/null | tail -n +2 > "$mistakes"
     quickshell --no-detailed-logs --path /usr/share/mgem/apps/shell.qml
     code=$?
     ended="$(date +%s)"
@@ -51,11 +58,17 @@ while true; do
     ends="$recent"
     # shellcheck disable=SC2086
     set -- $ends
+    often=$#
+    # With a shell that does not stay, nothing of MGEM's shows a mistake that may be the reason. Hyprland's own
+    # notification does, and its keys still open a terminal.
+    if [ $# -eq 3 ] && first="$(grep -m 1 . "$mistakes")"; then
+        timeout 5 hyprctl notify 3 60000 0 "MGEM: its shell keeps ending. $(printf '%.200s' "$first")" > /dev/null 2>&1
+    fi
     if [ $# -ge 3 ] && [ -z "${MGEM_SHELL_PLAIN:-}" ]; then
         logger -t mgem-shell "It starts without applets, icons of programs in the menu bar, and notices"
         export MGEM_SHELL_PLAIN=1
     fi
     sleep 1
     [ "$asked" = no ] || afresh
-    hyprctl -j version > /dev/null 2>&1 || exit 1
+    timeout 5 hyprctl -j version > /dev/null 2>&1 || exit 1
 done

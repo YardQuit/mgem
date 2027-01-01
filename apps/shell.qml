@@ -47,6 +47,10 @@ ShellRoot {
 
     ProgramsLook { settings: config }
 
+    Mistakes {
+        id: mistakes
+        onToldChanged: if (told) root.told(told.title, told.text)
+    }
     Modes { id: workspaceModes }
     KeptStacks { id: keptStacks }
     StripWidths { id: stripWidths; settings: config; modes: workspaceModes }
@@ -181,6 +185,8 @@ ShellRoot {
         hidden: passwords.asking || idle.black
         onOpened: notice => Quickshell.execDetached(["mgem-notices", String(notice.id)])
         onAsked: comingForward.allow()
+        own: mistakes.told
+        onOwnChosen: mistakes.open()
     }
 
     // The lock screen writes it, and mgem-shell may start while that is there.
