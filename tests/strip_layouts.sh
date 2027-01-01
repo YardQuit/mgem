@@ -11,6 +11,7 @@
 #   strip_layouts.sh edit      the window: a border, a number, places, a new name, a copy, deleting
 #   strip_layouts.sh keyboard  the window without the mouse
 #   strip_layouts.sh unsaved   changes that are not saved, and what asks about them
+#   strip_layouts.sh button    the button Close, with changes that are not saved and without a layout
 #   strip_layouts.sh closed    the same when the window is closed, and after a reload of MGEM
 #   strip_layouts.sh elsewhere the same when another program changes or deletes the layout
 #   strip_layouts.sh key       the button that leads to the key of a layout
@@ -225,7 +226,7 @@ edit() {
     check "one less" "$(saved '.stripLayouts[0].widths')" "[31,35,34]"
     at 677 471
     # The button Save.
-    at 846 56 1.2
+    at 765 56 1.2
     check "equal parts" "$(saved '.stripLayouts[0].widths')" "[34,33,33]"
     at 617 615 1.2
     check "it is used on another workspace too, which is told" \
@@ -330,7 +331,7 @@ unsaved() {
     grim /mgem/.project/tools/check/tmp-layout-question.png
     type -k Escape; sleep 0.5
     check "Cancel goes on" "$(now)" "[40,25,35] 3 Layouts"
-    at 740 56; type -M ctrl w -m ctrl; sleep 0.8
+    at 659 56; type -M ctrl w -m ctrl; sleep 0.8
     check "after \"Undo changes\" there is nothing to ask" "$(now)" "[40,25,35] 3 "
     window; wider; type -M ctrl n -m ctrl; sleep 0.8
     check "a new layout asks first" "$(now)" "[40,25,35] 3 Layouts, Not saved"
@@ -367,6 +368,23 @@ unsaved() {
     check "deleting asks once and takes the changes along" "$(now)" "[44,23,33] 5 Layouts"
 }
 
+button() {
+    begin Code
+    # With the keyboard in the list, the button is the one before it.
+    close() { type -M shift -k Tab -m shift -k space; sleep 0.9; }
+    window; grim /mgem/.project/tools/check/tmp-layout-close.png
+    close; check "Close closes the window" "$(titles)" ""
+    window; wider; type -M ctrl w -m ctrl; sleep 0.8; type -k Escape; sleep 0.5
+    at 843 57 1
+    check "changes that are not saved are asked about" "$(titles)" "Layouts, Not saved"
+    grim /mgem/.project/tools/check/tmp-layout-close-asks.png
+    dont
+    check "and are left" "$(titles) $(saved '.stripLayouts[0].widths')" " [40,25,35]"
+    look '{"stripLayouts": []}'
+    window; grim /mgem/.project/tools/check/tmp-layout-close-none.png
+    close; check "it is there without a layout too" "$(titles)" ""
+}
+
 closed() {
     begin Code
     window
@@ -399,7 +417,7 @@ elsewhere() {
     store
     check "Save puts the changes in place of those from elsewhere" "$(saved '.stripLayouts[0].widths')" "[50,15,35]"
     at 677 471; look "{\"stripLayouts\": [$one, $two]}"
-    at 740 56; wider; store
+    at 659 56; wider; store
     check "\"Undo changes\" goes on from those" "$(saved '.stripLayouts[0].widths')" "[50,15,35]"
     at 677 471; look "{\"stripLayouts\": [$two], \"fontSize\": 14}"
     grim /mgem/.project/tools/check/tmp-layout-deleted-elsewhere.png
@@ -408,7 +426,7 @@ elsewhere() {
     store
     check "but by Save" "$(saved '.stripLayouts | map([.name, .widths])')" '[["Two",[30,70]],["One",[34,33,33]]]'
     wider 34; look "{\"stripLayouts\": [$two]}"
-    at 740 56; type -k F2; sleep 0.8; type -M ctrl a -m ctrl; type Other -k Return; sleep 1.2
+    at 659 56; type -k F2; sleep 0.8; type -M ctrl a -m ctrl; type Other -k Return; sleep 1.2
     check "without it another one is chosen" "$(saved '[.stripLayouts[].name]')" '["Other"]'
     local many
     many=$(jq -nc '[range(40) | {name: "Many \(.)", widths: [50, 50]}]')
@@ -693,8 +711,8 @@ frame() {
 }
 
 case "${1:-}" in
-    use | more | fewer | hand | edit | keyboard | unsaved | closed | elsewhere | key | delete | save | view | none | \
-        gone | sizes | quiet | busy | keep | screens | stacks | frame) "$1" ;;
+    use | more | fewer | hand | edit | keyboard | unsaved | button | closed | elsewhere | key | delete | save | view | \
+        none | gone | sizes | quiet | busy | keep | screens | stacks | frame) "$1" ;;
     *) sed -n '/^#   /s/^# *//p' "$0" >&2; exit 2 ;;
 esac
 touch /tmp/layout.log

@@ -357,16 +357,16 @@ SmallWindow {
         id: layoutMenu
         title: qsTr("Layout")
         items: [newItem, openItem, copyItem, line, saveItem, undoItem, third, splitItem, joinItem, stackItem, other,
-            renameItem, deleteItem, another, close]
+            renameItem, deleteItem, another, closeItem]
         readonly property MenuItem line: MenuItem { line: true }
         readonly property MenuItem other: MenuItem { line: true }
         readonly property MenuItem another: MenuItem { line: true }
         readonly property MenuItem third: MenuItem { line: true }
-        readonly property MenuItem close: MenuItem {
-            text: qsTr("Close")
-            keys: "^W"
-            onTriggered: win.leave(() => win.finished())
-        }
+    }
+    readonly property MenuItem closeItem: MenuItem {
+        text: qsTr("Close")
+        keys: "^W"
+        onTriggered: win.leave(() => win.finished())
     }
     readonly property MenuItem saveItem: MenuItem {
         id: saveItem
@@ -611,7 +611,7 @@ SmallWindow {
             PushFor {
                 id: saving
                 objectName: "save"
-                x: win.pixels.snap(parent.width - width - 21)
+                x: win.pixels.snap(closing.x - side.x - width - 14)
                 y: 14
                 primary: win.unsaved
                 item: win.saveItem
@@ -810,6 +810,15 @@ SmallWindow {
                 PushFor { primary: true; item: win.openItem }
                 PushFor { text: qsTr("New layout"); item: win.newItem }
             }
+        }
+
+        // It is there without a layout too: a window without a title bar has no cross.
+        PushFor {
+            id: closing
+            objectName: "close"
+            x: win.pixels.snap(side.x + side.width - width - 21)
+            y: side.y + saving.y
+            item: win.closeItem
         }
     }
 }
