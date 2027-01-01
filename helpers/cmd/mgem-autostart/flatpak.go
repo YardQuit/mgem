@@ -11,17 +11,13 @@ import (
 	"regexp"
 	"strings"
 
-	"mgem/helpers/internal/dbus"
 	"mgem/helpers/internal/desktop"
+	"mgem/helpers/internal/permissions"
 	"mgem/helpers/internal/shown"
 )
 
-const (
-	storeName = "org.freedesktop.impl.portal.PermissionStore"
-	storePath = dbus.ObjectPath("/org/freedesktop/impl/portal/PermissionStore")
-	// table is the store's table of the permissions to run in the background, and its one entry.
-	table = "background"
-)
+// table is the store's table of the permissions to run in the background, and its one entry.
+const table = "background"
 
 // validID is what Flatpak takes for the ID of a program.
 var validID = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*){2,}$`)
@@ -53,51 +49,19 @@ func (one *found) title() string {
 	return cmp.Or(shown.Text(one.file.Value("Name"), longestName, 1), shown.Text(stem(one.name), longestName, 1))
 }
 
-// permissions is a connection to the store of the portal's permissions.
-type permissions struct {
-	bus   *dbus.Conn
-	owner string
-}
-
-func openPermissions() (*permissions, error) {
-	bus, err := dbus.Session()
-	if err != nil {
-		return nil, err
-	}
-	owner, err := bus.Owner(storeName)
-	if err != nil {
-		bus.Close()
-		return nil, err
-	}
-	return &permissions{bus, owner}, nil
-}
-
-func (p *permissions) request(member string, arguments ...any) (*dbus.Message, error) {
-	return p.bus.Request(&dbus.Message{Destination: p.owner, Path: storePath, Interface: storeName,
-		Member: member, Body: arguments})
-}
-
-// of returns "yes", "no" or "ask", as the portal takes it, or nothing where nothing is stored.
-func (p *permissions) of(id string) (string, error) {
-	reply, err := p.request("GetPermission", table, table, id)
-	if reply != nil && reply.ErrorName == "org.freedesktop.portal.Error.NotFound" {
-		return "", nil
-	}
-	if err != nil {
+// stored returns "yes", "no" or "ask", as the portal takes it, or nothing where nothing is stored.
+func stored(store *permissions.Store, id string) (string, error) {
+	words, err := store.Of(table, table, id)
+	if len(words) != 1 {
 		return "", err
 	}
-	if reply.Signature == "as" {
-		if values := reply.Body[0].([]string); len(values) == 1 {
-			return values[0], nil
-		}
-	}
-	return "", nil
+	return words[0], err
 }
 
 // leave is one program's permission to run in the background, as it was found.
 type leave struct {
 	id    string
-	store *permissions
+	store *permissions.Store
 	value string
 	// err is why it could not be read or set.
 	err error
@@ -110,8 +74,8 @@ func leaveOf(id string) *leave {
 	if id == "" {
 		return l
 	}
-	if l.store, l.err = openPermissions(); l.err == nil {
-		l.value, l.err = l.store.of(id)
+	if l.store, l.err = permissions.Open(); l.err == nil {
+		l.value, l.err = stored(l.store, id)
 	}
 	return l
 }
@@ -120,7 +84,7 @@ func leaveOf(id string) *leave {
 // have been "no".
 func (l *leave) set(value string) {
 	if l.id != "" && l.err == nil {
-		_, l.err = l.store.request("SetPermission", table, true, table, l.id, []string{value})
+		l.err = l.store.Set(table, table, l.id, value)
 	}
 }
 
@@ -131,7 +95,7 @@ func (l *leave) why() string {
 
 func (l *leave) close() {
 	if l.store != nil {
-		l.store.bus.Close()
+		l.store.Close()
 	}
 }
 
@@ -141,7 +105,7 @@ func (l *leave) close() {
 // portal and is not asked by it, "unasked".
 func portalSays(all map[string]*found) map[string]string {
 	said := map[string]string{}
-	var store *permissions
+	var store *permissions.Store
 	var err error
 	for stem, one := range all {
 		id := flatpakID(one)
@@ -152,14 +116,14 @@ func portalSays(all map[string]*found) map[string]string {
 			continue
 		}
 		if store == nil && err == nil {
-			if store, err = openPermissions(); err == nil {
-				defer store.bus.Close()
+			if store, err = permissions.Open(); err == nil {
+				defer store.Close()
 			}
 		}
 		var value string
 		// A store that has once failed to answer is not asked again, which could take long.
 		if err == nil {
-			value, err = store.of(id)
+			value, err = stored(store, id)
 		}
 		switch {
 		case value == "no":

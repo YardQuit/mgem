@@ -14,6 +14,7 @@ import (
 
 	"mgem/helpers/internal/dbus"
 	"mgem/helpers/internal/desktop"
+	"mgem/helpers/internal/permissions"
 )
 
 const chat = "org.mgem.MadeUp.Chat"
@@ -59,7 +60,7 @@ func keep(t *testing.T, values map[string]string, refuses ...string) *store {
 	}
 	t.Cleanup(func() { bus.Close() })
 	if _, err := bus.Request(&dbus.Message{Destination: dbus.Bus, Path: "/org/freedesktop/DBus", Interface: dbus.Bus,
-		Member: "RequestName", Body: []any{storeName, uint32(0)}}); err != nil {
+		Member: "RequestName", Body: []any{permissions.Name, uint32(0)}}); err != nil {
 		t.Fatal(err)
 	}
 	s := &store{values: values, refuses: map[string]bool{}}
