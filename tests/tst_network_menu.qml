@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtTest
+import Mgem.Files
 import Mgem.Network
 import Mgem.Toolkit
 import Mgem.Vpn
@@ -297,16 +298,16 @@ TestCase {
 
     // A window can hold very many, and asks anew at each change of a signal.
     function test_each_name_is_looked_at_a_few_times() {
-        const plain = NetworkRules.look;
+        const plain = Listing.look;
         let looked = 0;
-        NetworkRules.look = title => {
+        Listing.look = title => {
             looked++;
             return plain(title);
         };
         try {
             NetworkRules.titles(Array.from({ length: 60 }, (_, place) => network("Flat " + place)));
         } finally {
-            NetworkRules.look = plain;
+            Listing.look = plain;
         }
         verify(looked >= 60 && looked <= 60 * 4, looked + " looks for 60 names");
     }
