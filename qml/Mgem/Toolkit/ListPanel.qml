@@ -336,7 +336,7 @@ LeastHeight {
         height: panel.pixels.snap(Theme.fontSize * 6.8 + 46 + further + words.height + buttons.height - buttons.line
             - (tight && !box.visible ? box.height + 6 : 0))
         readonly property bool tight: panel.height < Theme.fontSize * 30
-        readonly property real choiceRoom: Math.max(choices.height > 0 ? choices.height + 8 : 0,
+        readonly property real choiceRoom: Math.max(offered.height > 0 ? offered.height + 8 : 0,
             tight ? 0 : panel.choiceLines * panel.pixels.snap(Theme.fontSize + 22))
         // How much lower things stand than with a name of one line and no choices.
         readonly property real further: choiceRoom + panel.pixels.snap(heading.height - heading.height / heading.lineCount)
@@ -354,7 +354,7 @@ LeastHeight {
             font.bold: true
         }
         Flow {
-            id: choices
+            id: offered
             x: 18
             y: panel.pixels.snap(Theme.fontSize * 1.4 + 18) + foot.further - foot.choiceRoom
             width: parent.width - 36

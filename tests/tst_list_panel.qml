@@ -92,6 +92,29 @@ Item {
             compare(closed, 1);
         }
 
+        function test_left_and_right_mark_a_choice() {
+            const list = findChild(panel, "list");
+            panel.items = [{ name: "alpha", value: "alpha" }];
+            panel.takeFocus();
+            tryCompare(list, "count", 1);
+            list.settle();
+            list.currentIndex = 0;
+            panel.chosen = "alpha";
+            panel.choiceLines = 1;
+            panel.choices = ["one", "two", "three"];
+            keyClick(Qt.Key_Right);
+            compare(panel.choice, 1);
+            keyClick(Qt.Key_Left);
+            keyClick(Qt.Key_Left);
+            compare(panel.choice, 2);
+            // Fewer choices keep the mark on one of them.
+            panel.choices = ["one"];
+            compare(panel.choice, 0);
+            panel.choices = [];
+            panel.choiceLines = 0;
+            panel.chosen = "";
+        }
+
         function test_return_does_not_close() {
             panel.closing = () => closed++;
             panel.answer();
