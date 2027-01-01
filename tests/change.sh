@@ -189,6 +189,16 @@ seen="$(ls -A "$here/b" | grep -c part)"
 kill "$job"; wait "$job" 2> /dev/null; sleep 0.3
 check "a copy that is stopped leaves nothing" "$seen $(ls -A "$here/b") $(stat -c %s "$here/a/big")" "1  1572864000"
 
+# Told to stop right after the hidden folder is made, before the script has its name.
+mkdir -p "$here/bin"; echo small > "$here/a/small"
+printf '#!/usr/bin/bash\n/usr/bin/mktemp "$@" || exit\n[[ $* != *mgem-part* ]] || { touch "%s"; sleep 0.5; }\n' "$here/made" > "$here/bin/mktemp"
+chmod +x "$here/bin/mktemp"
+PATH="$here/bin:$PATH" bash "$change" copy "$(uri "$here/b")" "$(uri "$here/a/small")" 2> /dev/null & job=$!
+for _ in $(seq 300); do [ -e "$here/made" ] && break; sleep 0.01; done
+seen="$(ls -A "$here/b" | grep -c part)"
+kill "$job"; wait "$job" 2> /dev/null; code=$?
+check "nor one that is stopped as it begins" "$seen $code $(ls -A "$here/b")" "1 1 "
+
 mkdir "$here/a/many"; (cd "$here/a/many" && seq 40000 | xargs touch)
 bash "$change" copy "$(uri "$here/b")" "$(uri "$here/a/many")" 2> /dev/null & job=$!
 for _ in $(seq 200); do [ "$(find "$here/b" 2> /dev/null | wc -l)" -gt 15000 ] && break; sleep 0.01; done

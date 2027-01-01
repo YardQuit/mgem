@@ -301,13 +301,26 @@ clean() {
     rmdir -- "$part" 2> /dev/null && forget
 }
 forget() { [ -z "$record" ] || rm -f -- "$record"; record=""; }
+stop() {
+    trap '' TERM HUP INT
+    [ -z "$work" ] || { kill "$work"; wait "$work"; } 2> /dev/null
+    exit 1
+}
 trap clean EXIT
-trap 'trap "" TERM HUP INT; [ -z "$work" ] || { kill "$work"; wait "$work"; } 2> /dev/null; exit 1' TERM HUP INT
+trap stop TERM HUP INT
+# Between these two, being told to stop waits: something is made that "clean" or "stop" does not know of yet.
+stopped=""
+hold() { trap 'stopped=yes' TERM HUP INT; }
+release() {
+    trap stop TERM HUP INT
+    [ -z "$stopped" ] || stop
+}
 # Makes a hidden folder in "$folder" and enters it. "$part" is set last: what it names is emptied
 # when the script is stopped, so it must be known to be our own.
 enter_part() {
     local made
     part=""
+    hold
     made="$(LC_ALL=C mktemp -d -- "$folder/.mgem-part-XXXXXX" 2>&1)" || fail "${made##*: }"
     exec 8< "$made" || fail "The folder cannot be used"
     own="/proc/$$/fd/8"
@@ -321,6 +334,7 @@ enter_part() {
     local held=yes
     flock --nonblock 8 || held=""
     part="$made"
+    release
     record="$records/$$-${made##*-}"
     # Under its own name only once it is whole. A copy does not fail for want of a note, and
     # without the lock there is none, or it could be tidied away while it goes on.
@@ -330,8 +344,10 @@ enter_part() {
 # Copies "$from" into the folder that was entered, in the background, or it could not be stopped
 # before it is done.
 copy_with() { # what is kept
+    hold
     LC_ALL=C cp --recursive --no-dereference --preserve="$1" --update=none-fail -- "$from" ./ 2> "$errors" &
     work=$!
+    release
     echo "$index $work" > "$notes/at"
     wait "$work"
     local code=$?
