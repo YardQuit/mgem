@@ -31,10 +31,11 @@ pictures and recordings of the screen, mgem-background-portal lets programs go o
 mgem-autostart says which programs start at login and switches them off and on,
 mgem-polkit-agent asks for a password or a finger when polkit wants one, mgem-greeter-login
 logs a person in for the login screen, mgem-password changes one's own password by the
-system's passwd, mgem-faces checks the pictures of accounts, mgem-put-key puts an SSH key on
-another computer and tries the login, mgem-reset puts back the usual settings of MGEM, also
-without a session, and mgem-prompt draws the prompt of Bash, which every interactive shell
-then has unless it sets one of its own.
+system's passwd, mgem-change makes one change through the services of the system, mgem-faces
+checks the pictures of accounts, mgem-put-key puts an SSH key on another computer and tries
+the login, mgem-reset puts back the usual settings of MGEM, also without a session, and
+mgem-prompt draws the prompt of Bash, which every interactive shell then has unless it sets
+one of its own.
 
 # A package of its own, so that it can be had without MGEM.
 %package -n homeport
@@ -75,8 +76,9 @@ install -Dpm 0644 helpers/cmd/mgem-prompt/mgem-prompt.sh %{buildroot}%{_sysconfd
 %{_libexecdir}/mgem-keep-notices
 %{_libexecdir}/mgem-keep-picture
 %{_libexecdir}/mgem-pair
-# Those that are not readable have a password in their memory, which the kernel then keeps from the person's other
-# programs.
+# Those that are not readable have a password in their memory, or an administrator's leave to change something. The
+# kernel then keeps the person's other programs out of them.
+%attr(0711, root, root) %{_libexecdir}/mgem-change
 %attr(0711, root, root) %{_libexecdir}/mgem-polkit-agent
 %attr(0711, root, root) %{_libexecdir}/mgem-greeter-login
 %attr(0711, root, root) %{_libexecdir}/mgem-password
