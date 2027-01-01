@@ -56,26 +56,112 @@ func Read(path string) (Entry, error) {
 	return Parse(string(data)), nil
 }
 
+// blanks are what systemd takes off the ends of a line, a key and a value.
+const blanks = " \t\n\r"
+
+// firstLine returns how many bytes the first line of text takes with what ends it: a line
+// break, a carriage return or a NUL, and those of the three that follow without one of them
+// coming twice. A NUL ends the run.
+func firstLine(text string) (line, whole int) {
+	line = strings.IndexAny(text, "\n\r\x00")
+	if line < 0 {
+		return len(text), len(text)
+	}
+	seen := ""
+	for whole = line; whole < len(text); whole++ {
+		one := text[whole : whole+1]
+		if !strings.Contains("\n\r\x00", one) || strings.Contains(seen, one) || strings.Contains(seen, "\x00") {
+			break
+		}
+		seen += one
+	}
+	return line, whole
+}
+
+// parts calls take for each line of text as systemd reads it: raw is what stands in the file,
+// and said what it says, without the blanks around it. A line that ends in a backslash goes on
+// in the next one, and a comment says nothing, also inside such a line.
+func parts(text string, take func(raw, said string)) {
+	// A line can go on through the whole file, so neither is built up by adding strings.
+	var said strings.Builder
+	// systemd reads past one sign of the byte order, which an editor can put first.
+	marked := false
+	// from and to are where the line that is being read begins and ends in the text.
+	from, to := 0, 0
+	for to < len(text) {
+		line, whole := firstLine(text[to:])
+		one := text[to : to+line]
+		to += whole
+		if start := strings.TrimLeft(one, blanks); start != "" && (start[0] == '#' || start[0] == ';') {
+			if said.Len() == 0 {
+				take(text[from:to], "")
+				from = to
+			}
+			continue
+		}
+		if !marked {
+			one, marked = strings.CutPrefix(one, mark)
+		}
+		if (len(one)-len(strings.TrimRight(one, `\`)))%2 != 0 {
+			said.WriteString(one[:len(one)-1])
+			said.WriteByte(' ')
+			continue
+		}
+		said.WriteString(one)
+		take(text[from:to], strings.Trim(said.String(), blanks))
+		said.Reset()
+		from = to
+	}
+	if from < to {
+		take(text[from:], strings.Trim(said.String(), blanks))
+	}
+}
+
+// ending returns what ends the last of the lines in raw, or a line break where nothing does. A
+// line that is put in their place, or right after them, ends the same, so that it does not run
+// together with the line break of the next one.
+func ending(raw string) string {
+	if end := raw[len(strings.TrimRight(raw, "\n\r\x00")):]; end != "" {
+		return end
+	}
+	return "\n"
+}
+
+// followed returns raw with these lines after it.
+func followed(raw string, lines ...string) string {
+	end := ending(raw)
+	out := strings.TrimSuffix(raw, end) + end
+	for _, line := range lines {
+		out += line + end
+	}
+	return out
+}
+
+// Said returns what a line that Lines gives says, as systemd reads it.
+func Said(raw string) string {
+	found := ""
+	parts(raw, func(_, said string) { found += said })
+	return found
+}
+
 func Parse(text string) Entry {
 	e := Entry{Text: text, Keys: map[string]string{}}
 	inGroup := false
-	// An editor can put a sign of the byte order first, which systemd reads past.
-	for line := range strings.Lines(strings.TrimPrefix(text, mark)) {
-		line = strings.TrimSpace(line)
+	parts(text, func(_, line string) {
 		if strings.HasPrefix(line, "[") {
 			inGroup = line == Group
-			continue
+			return
 		}
 		key, value, found := strings.Cut(line, "=")
-		if !inGroup || !found || strings.HasPrefix(line, "#") {
-			continue
+		if !inGroup || !found {
+			return
 		}
-		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+		key, value = strings.Trim(key, blanks), strings.Trim(value, blanks)
 		// systemd takes the first of a text and the last of a yes or no.
 		if _, known := e.Keys[key]; !known || key == "Hidden" || key == "X-systemd-skip" {
 			e.Keys[key] = value
 		}
-	}
+	})
 	return e
 }
 
@@ -107,16 +193,15 @@ func (e Entry) Localized(key, locale string) string {
 // the group.
 func (e Entry) With(values map[string]string) string {
 	put := map[string]bool{}
-	var added strings.Builder
+	var added []string
 	for _, key := range slices.Sorted(maps.Keys(values)) {
 		if _, there := e.Keys[key]; !there {
-			added.WriteString(key + "=" + values[key] + "\n")
+			added = append(added, key+"="+values[key])
 		}
 	}
 	return e.Lines(func(line, key string) string {
-		if strings.TrimSpace(strings.TrimPrefix(line, mark)) == Group && added.Len() > 0 {
-			line = strings.TrimSuffix(line, "\n") + "\n" + added.String()
-			added.Reset()
+		if key == "" && len(added) > 0 && Said(line) == Group {
+			line, added = followed(line, added...), nil
 		}
 		value, changed := values[key]
 		if !changed {
@@ -127,7 +212,7 @@ func (e Entry) With(values map[string]string) string {
 			return ""
 		}
 		put[key] = true
-		return key + "=" + value + "\n"
+		return key + "=" + value + ending(line)
 	})
 }
 
@@ -149,20 +234,21 @@ func (e Entry) SaysOff() bool {
 	return off || broken
 }
 
-// Lines calls change for each line of the file, with the key of a line in the group Desktop
-// Entry and "" for any other, and returns the file with what it returned.
+// Lines calls change for each line of the file as systemd reads it, with the key of a line in
+// the group Desktop Entry and "" for any other, and returns the file with what it returned. A
+// line that goes on in others is given with them.
 func (e Entry) Lines(change func(line, key string) string) string {
 	var out strings.Builder
 	inGroup := false
-	for line := range strings.Lines(e.Text) {
-		trimmed, key := strings.TrimSpace(strings.TrimPrefix(line, mark)), ""
-		if strings.HasPrefix(trimmed, "[") {
-			inGroup = trimmed == Group
-		} else if name, _, found := strings.Cut(trimmed, "="); found && inGroup && !strings.HasPrefix(trimmed, "#") {
-			key = strings.TrimSpace(name)
+	parts(e.Text, func(raw, said string) {
+		key := ""
+		if strings.HasPrefix(said, "[") {
+			inGroup = said == Group
+		} else if name, _, found := strings.Cut(said, "="); found && inGroup {
+			key = strings.Trim(name, blanks)
 		}
-		out.WriteString(change(line, key))
-	}
+		out.WriteString(change(raw, key))
+	})
 	return out.String()
 }
 
@@ -180,17 +266,17 @@ func (e Entry) Without(keys ...string) string {
 // is; a new one goes right under the name of the group, so that taking it away gives the file
 // back as it was.
 func (e Entry) SwitchedOff() (string, error) {
-	const off = "Hidden=true\n"
+	const off = "Hidden=true"
 	_, there := e.Keys["Hidden"]
 	put := false
 	text := e.Lines(func(line, key string) string {
 		switch {
 		case key == "Hidden":
 			put = true
-			return off
-		case !there && !put && strings.TrimSpace(strings.TrimPrefix(line, mark)) == Group:
+			return off + ending(line)
+		case !there && !put && Said(line) == Group:
 			put = true
-			return strings.TrimSuffix(line, "\n") + "\n" + off
+			return followed(line, off)
 		}
 		return line
 	})
@@ -203,16 +289,15 @@ func (e Entry) SwitchedOff() (string, error) {
 // OnlyOff reports whether the file says nothing but that a program is not to start, as the one
 // that is written over a file of the computer.
 func (e Entry) OnlyOff() bool {
-	for line := range strings.Lines(strings.TrimPrefix(e.Text, mark)) {
-		line = strings.TrimSpace(line)
+	only := true
+	parts(e.Text, func(_, line string) {
 		key, _, _ := strings.Cut(line, "=")
-		key, _, _ = strings.Cut(strings.TrimSpace(key), "[")
-		said := line != "" && line != Group && !strings.HasPrefix(line, "#")
-		if said && !slices.Contains([]string{"Type", "Name", "Hidden"}, key) {
-			return false
+		key, _, _ = strings.Cut(strings.Trim(key, blanks), "[")
+		if line != "" && line != Group && !slices.Contains([]string{"Type", "Name", "Hidden"}, key) {
+			only = false
 		}
-	}
-	return true
+	})
+	return only
 }
 
 // Exists reports whether there is anything at path, also a link that leads nowhere.
