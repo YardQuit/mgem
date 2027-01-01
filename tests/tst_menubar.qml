@@ -218,6 +218,24 @@ Item {
                 compare(BarRules.shared(line), null, line);
         }
 
+        // Another program that connects can add something, but hides nothing.
+        function test_what_is_shared_by_several() {
+            const first = { number: 1, who: "org.a.B", what: "Screen: DP-1", since: 1798800000 };
+            const later = { number: 2, who: "org.a.C", what: "Window: one", since: 1798800009 };
+            const own = {}, stranger = {};
+            const called = all => all.map(one => one.what + (one.from === own ? "" : ", stranger"));
+            let all = BarRules.sharedWith([], own, [first, later]);
+            compare(called(all), ["Screen: DP-1", "Window: one"]);
+            all = BarRules.sharedWith(all, stranger, []);
+            compare(called(all), ["Screen: DP-1", "Window: one"]);
+            all = BarRules.sharedWith(all, stranger, [Object.assign({}, first, { what: "x", since: 1798800005 })]);
+            compare(called(all), ["Screen: DP-1", "x, stranger", "Window: one"]);
+            all = BarRules.sharedWith(all, own, [later]);
+            compare(called(all), ["x, stranger", "Window: one"]);
+            compare(called(BarRules.sharedWith(all, stranger, [])), ["Window: one"]);
+            compare(BarRules.sharedWith(all.slice(1), own, []), []);
+        }
+
         // Nobody is recorded or seen by others without seeing it, whatever the settings and however little room there is.
         function test_what_is_always_shown_data() {
             return [{ tag: "recording", icon: "media-record-symbolic", text: "0:12", spoken: "Stop recording, 0:12" },

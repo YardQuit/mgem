@@ -177,6 +177,15 @@ function shared(line) {
     }
 }
 
+/**
+ * Returns all that is shared, the oldest first, when the connection `from` says that `list` is what it knows of. What
+ * others have said stays. Each in the result has the connection as its `from`.
+ */
+function sharedWith(all, from, list) {
+    return all.filter(one => one.from !== from).concat(list.map(one => Object.assign({}, one, { from: from })))
+        .sort((one, other) => one.since - other.since || one.number - other.number);
+}
+
 // Returns the next menu after the one at `from`, around, whose name begins with `letter`, or -1.
 function named(names, from, letter) {
     for (let step = 1; step <= names.length; step++) {

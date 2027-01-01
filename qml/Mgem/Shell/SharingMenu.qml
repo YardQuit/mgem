@@ -15,13 +15,13 @@ MenuPopup {
     fontSize: Theme.barFontSize
 
     // The lines move when one comes or goes, and another one would be under the pointer.
-    readonly property string numbers: sharing.list.map(one => one.number).join(" ")
-    onNumbersChanged: close()
+    readonly property string those: sharing.list.map(one => `${one.since}-${one.number}`).join(" ")
+    onThoseChanged: close()
 
     readonly property MenuItem heading: MenuItem { heading: true; text: qsTr("Being shared. Choose one to stop it") }
     readonly property list<MenuItem> last: [
         MenuItem { line: true },
-        MenuItem { text: qsTr("Stop all sharing"); onTriggered: popup.sharing.stop(0) }
+        MenuItem { text: qsTr("Stop all sharing"); onTriggered: popup.sharing.stopAll() }
     ]
     property var lines: []
     items: [heading].concat(lines, Array.from(last))
@@ -40,7 +40,7 @@ MenuPopup {
             readonly property var one: popup.sharing.list[index] ?? null
             text: one ? one.who + ", " + one.what : ""
             keys: one ? qsTr("since %1").arg(Format.time(new Date(one.since * 1000))) : ""
-            onTriggered: if (one) popup.sharing.stop(one.number)
+            onTriggered: if (one) popup.sharing.stop(one)
         }
     }
 }

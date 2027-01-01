@@ -296,7 +296,7 @@ PanelWindow {
             else if (id === "recording")
                 win.recording.stop();
             else if (id === "sharing")
-                win.sharing.stop(0);
+                win.sharing.stopAll();
         }
         onCellRightClicked: (id, item) => {
             if (id === "volume")
@@ -409,7 +409,7 @@ PanelWindow {
         MenuItem {
             text: qsTr("Stop sharing")
             present: win.sharing.list.length > 0
-            onTriggered: win.sharing.stop(0)
+            onTriggered: win.sharing.stopAll()
             // The lines below it move.
             onPresentChanged: deskMenu.close()
         },
