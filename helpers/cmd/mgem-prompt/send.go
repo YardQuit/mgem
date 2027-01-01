@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"mgem/helpers/internal/lines"
+	"mgem/helpers/internal/relay"
 	"mgem/helpers/internal/shown"
 )
 
@@ -69,16 +71,16 @@ var remoteShell = "exec /bin/sh -c '" + strings.Join([]string{
 	`clean() { [ -z "$d" ] || rm -rf -- "$d"; };`,
 	`trap clean EXIT; trap "exit 1" HUP INT TERM PIPE;`,
 	`umask 077;`,
-	`echo; echo "` + wireMark + wireSystem + ` $(uname -s) $(uname -m)";`,
+	`echo; echo "` + relay.Mark + relay.System + ` $(uname -s) $(uname -m)";`,
 	`read -r size sum || exit 1;`,
-	`d=$(mktemp -d "$HOME/` + arrivalName + `XXXXXXXX" 2> /dev/null) || { echo "` + wireMark + wireClosed + `"; exit 1; };`,
-	`echo "` + wireMark + wireSend + `";`,
+	`d=$(mktemp -d "$HOME/` + arrivalName + `XXXXXXXX" 2> /dev/null) || { echo "` + relay.Mark + relay.Closed + `"; exit 1; };`,
+	`echo "` + relay.Mark + relay.Send + `";`,
 	`head -c "$size" 2> /dev/null > "$d/mgem-prompt";`,
-	`[ "$(sha256sum < "$d/mgem-prompt")" = "$sum  -" ] || { echo "` + wireMark + wireDamaged + `"; exit 1; };`,
+	`[ "$(sha256sum < "$d/mgem-prompt")" = "$sum  -" ] || { echo "` + relay.Mark + relay.Damaged + `"; exit 1; };`,
 	`chmod 700 "$d/mgem-prompt";`,
 	`"$d/mgem-prompt" receive;`,
 	`code=$?;`,
-	`case $code in 126 | 127) echo "` + wireMark + wireStuck + `";; esac;`,
+	`case $code in 126 | 127) echo "` + relay.Mark + relay.Stuck + `";; esac;`,
 	`exit $code`,
 }, " ") + "'"
 
@@ -91,7 +93,7 @@ type order struct {
 // receive does on the other computer what "send" asks for.
 func receive(stopping context.Context, in io.Reader, out io.Writer) error {
 	w := &wire{in: bufio.NewReader(io.LimitReader(in, maxInput)), out: out}
-	w.tell(wireReady, "")
+	w.tell(relay.Ready, "")
 	line, err := readLine(stopping, w.in)
 	if err != nil {
 		return err
@@ -111,19 +113,18 @@ func receive(stopping context.Context, in io.Reader, out io.Writer) error {
 	}
 	if err != nil {
 		w.say(err.Error())
-		w.tell(wireFailed, "")
+		w.tell(relay.Failed, "")
 		return errTold
 	}
-	w.tell(wireDone, "")
+	w.tell(relay.Done, "")
 	return nil
 }
 
 // errTold is for an error that has been told already.
 var errTold = errors.New("")
 
-// send has the prompt set up or taken away on another computer: COMPUTER [--remove] [--yes]. All of it goes over one
-// run of the person's own ssh, which asks what it has to ask on the terminal. Nothing is taken from there but lines to
-// show.
+// send has the prompt set up or taken away on another computer: COMPUTER [--remove] [--yes]. ssh asks what it has to
+// ask on the terminal.
 func send(stopping context.Context, arguments []string, here *person) error {
 	computer, taking := "", false
 	for _, argument := range arguments {
@@ -148,7 +149,32 @@ func send(stopping context.Context, arguments []string, here *person) error {
 		return errNobody
 	}
 	here.where = " on " + computer
-	s, err := connect(stopping, computer)
+	return errand(stopping, here, computer, taking, "--", computer)
+}
+
+// carry does the same for a window, by way of mgem-put-key: put|remove COMPUTER WORD... The words are for ssh and end
+// with where it is to go, COMPUTER is only what the person calls that, and package relay has what is said and answered.
+func carry(stopping context.Context, arguments []string, in io.Reader, out io.Writer) error {
+	w := &wire{in: bufio.NewReader(in), out: out}
+	err := errand(stopping, w, arguments[1], arguments[0] == "remove", arguments[2:]...)
+	switch {
+	case err == nil:
+		w.tell(relay.Done, "")
+		return nil
+	case err == errTold:
+		w.tell(relay.Failed, "")
+	case errors.Is(err, errUnreached):
+		w.tell(relay.Unreached, "")
+	default:
+		w.tell(relay.Broken, err.Error())
+	}
+	return errTold
+}
+
+// errand does all of it over one run of the person's own ssh, which the words tell where to go. Nothing is taken from
+// there but lines to show.
+func errand(stopping context.Context, here caller, computer string, taking bool, words ...string) error {
+	s, err := connect(stopping, computer, words...)
 	if err != nil {
 		return err
 	}
@@ -176,6 +202,8 @@ var (
 	errSilent = errors.New("does not answer any more")
 	errFlood  = errors.New("writes more than it should")
 	errClosed = errors.New("has ended the connection")
+	// errUnreached is for an ssh that did not come as far as a command there.
+	errUnreached = errors.New("was not reached")
 )
 
 // session is the one run of ssh.
@@ -199,12 +227,12 @@ type session struct {
 	terminal sync.Mutex
 }
 
-// connect starts ssh. Its questions go to the terminal by themselves.
-func connect(stopping context.Context, computer string) (*session, error) {
+// connect starts ssh with words that end with where it is to go. Its questions go to the terminal by themselves, or to
+// the program in SSH_ASKPASS.
+func connect(stopping context.Context, computer string, words ...string) (*session, error) {
 	s := &session{computer: computer, said: make(chan string), complained: make(chan struct{})}
 	s.stopping, s.stop = context.WithCancelCause(stopping)
-	s.command = exec.CommandContext(s.stopping, sshProgram, append(sshOptions[:len(sshOptions):len(sshOptions)],
-		"--", computer, remoteShell)...)
+	s.command = exec.CommandContext(s.stopping, sshProgram, slices.Concat(sshOptions, words, []string{remoteShell})...)
 	// It gives the terminal back as it was, which one that is killed outright cannot.
 	s.command.Cancel = func() error { return s.command.Process.Signal(syscall.SIGTERM) }
 	s.command.WaitDelay = 3 * time.Second
@@ -300,8 +328,7 @@ func (s *session) next() (word, text string, err error) {
 				}
 				return "", "", errClosed
 			}
-			if rest, marked := strings.CutPrefix(line, wireMark); marked {
-				word, text, _ = strings.Cut(rest, " ")
+			if word, text, marked := relay.Parse(line); marked {
 				return word, text, nil
 			}
 		case <-s.stopping.Done():
@@ -319,13 +346,13 @@ func (s *session) expect(wanted string) (string, error) {
 	case word == wanted:
 		s.patience.Reset(stepTime)
 		return text, nil
-	case word == wireClosed:
+	case word == relay.Closed:
 		return "", errors.New("nothing can be written in the home folder on " + s.computer +
 			", or there is no room left")
-	case word == wireDamaged:
+	case word == relay.Damaged:
 		return "", errors.New("the program did not arrive whole on " + s.computer +
 			"; there may be no room left on its disk")
-	case word == wireStuck:
+	case word == relay.Stuck:
 		return "", errors.New("no program can be run from the home folder on " + s.computer +
 			"; its disk may be mounted with noexec")
 	}
@@ -333,18 +360,19 @@ func (s *session) expect(wanted string) (string, error) {
 }
 
 // talk goes through all steps, and ends without an error when the other computer says that it is done.
-func (s *session) talk(here talker, wanted order) error {
-	system, err := s.expect(wireSystem)
+func (s *session) talk(here caller, wanted order) error {
+	system, err := s.expect(relay.System)
 	if err != nil {
 		return err
 	}
 	s.reached.Store(true)
+	here.reached()
 	program, err := programFor(system, s.computer)
 	if err != nil {
 		return err
 	}
 	fmt.Fprintln(s.in, len(program), sumOf(program))
-	if _, err := s.expect(wireSend); err != nil {
+	if _, err := s.expect(relay.Send); err != nil {
 		return err
 	}
 	if err := s.upload(program); err != nil {
@@ -355,24 +383,24 @@ func (s *session) talk(here talker, wanted order) error {
 	}
 	s.agreed = wanted.Remove
 	s.patience.Reset(workTime)
-	here.say(s.computer + " says:")
+	here.says(s.computer)
 	for asked := false; ; {
 		word, text, err := s.next()
 		if err != nil {
 			return err
 		}
 		switch word {
-		case wireSay, wireItem:
+		case relay.Say, relay.Item:
 			if s.shown++; s.shown > mostShown {
 				return errFlood
 			}
-			if word == wireItem {
+			if word == relay.Item {
 				text = "  " + shown.Text(text, 400, 1)
 			} else {
 				text = shown.Text(text, 400, 1)
 			}
 			here.item(text)
-		case wireAsk:
+		case relay.Ask:
 			if asked {
 				return errors.New(s.computer + " asks more than once")
 			}
@@ -388,12 +416,12 @@ func (s *session) talk(here talker, wanted order) error {
 			s.patience.Reset(workTime)
 			answer := "no"
 			if yes {
-				answer, s.agreed = "yes", true
+				answer, s.agreed = relay.Yes, true
 			}
 			fmt.Fprintln(s.in, answer)
-		case wireDone:
+		case relay.Done:
 			return nil
-		case wireFailed:
+		case relay.Failed:
 			return errTold
 		default:
 			return errors.New(s.computer + " answers in a way that is not understood")
@@ -421,7 +449,7 @@ func (s *session) upload(program []byte) error {
 	}
 	show("on its way")
 	s.patience.Reset(arrivalTime)
-	_, err := s.expect(wireReady)
+	_, err := s.expect(relay.Ready)
 	if err == nil {
 		show("100 %")
 	}
@@ -457,7 +485,7 @@ func (s *session) end(err error) error {
 	case err == nil, err == errTold:
 		return err
 	case err == errClosed && !s.reached.Load() && s.command.ProcessState.ExitCode() == 255:
-		err = errors.New(s.computer + " was not reached")
+		err = fmt.Errorf("%s %w", s.computer, errUnreached)
 	case err == errClosed && !s.reached.Load():
 		err = errors.New(s.computer + " lets no command of this kind be run")
 	case err == errClosed, err == errSilent, err == errFlood:

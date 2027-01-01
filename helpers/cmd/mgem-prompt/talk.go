@@ -12,6 +12,8 @@ import (
 	"strings"
 	"syscall"
 	"unsafe"
+
+	"mgem/helpers/internal/relay"
 )
 
 // talker is how "install" and "remove" speak with the person, who can be at another computer.
@@ -21,6 +23,14 @@ type talker interface {
 	item(text string)
 	// ask waits for a yes or a no to doing what was told.
 	ask(stopping context.Context) (bool, error)
+}
+
+// caller is a talker for who has asked "send" for something on another computer.
+type caller interface {
+	talker
+	// reached is called when the computer has answered, and says before the first that it has to say.
+	reached()
+	says(computer string)
 }
 
 var errNobody = errors.New("there is no terminal to ask on; --yes does it without asking")
@@ -36,6 +46,9 @@ type person struct {
 
 func (p *person) say(text string)  { fmt.Fprintln(p.out, text) }
 func (p *person) item(text string) { fmt.Fprintln(p.out, "  "+text) }
+
+func (p *person) reached()             {}
+func (p *person) says(computer string) { p.say(computer + " says:") }
 
 func (p *person) ask(stopping context.Context) (bool, error) {
 	if p.yes {
@@ -91,41 +104,26 @@ func isTerminal(end any) bool {
 	return errno == 0
 }
 
-// wire is a talker for a person at the computer that runs "send". It writes lines that begin with a mark and a word,
-// which session reads there.
+// wire is a talker for a person whom another program speaks with: "send" at another computer, where session reads the
+// lines, or mgem-put-key at this one.
 type wire struct {
 	in  *bufio.Reader
 	out io.Writer
 }
 
-// The mark before each line for "send", as anything else that is set up for a login can write too.
-const wireMark = "MGEM-PROMPT "
-
-// The words after the mark. Those before wireReady are written by the shell that remoteShell starts.
-const (
-	wireSystem  = "system"  // what the computer is: "Linux x86_64"
-	wireClosed  = "closed"  // nothing can be written in the home folder
-	wireSend    = "send"    // the program is waited for
-	wireDamaged = "damaged" // it did not arrive as it was sent
-	wireStuck   = "stuck"   // it cannot be run
-	wireReady   = "ready"   // the program runs and waits for its order
-	wireSay     = "say"
-	wireItem    = "item"
-	wireAsk     = "ask"
-	wireDone    = "done"
-	wireFailed  = "failed"
-)
-
 func (w *wire) tell(word, text string) {
-	fmt.Fprintln(w.out, strings.TrimRight(wireMark+word+" "+strings.ReplaceAll(text, "\n", " "), " "))
+	fmt.Fprintln(w.out, relay.Line(word, text))
 }
 
-func (w *wire) say(text string)  { w.tell(wireSay, text) }
-func (w *wire) item(text string) { w.tell(wireItem, text) }
+func (w *wire) say(text string)  { w.tell(relay.Say, text) }
+func (w *wire) item(text string) { w.tell(relay.Item, text) }
 
-// The answer is a line with "yes". When the connection ends it is no.
+func (w *wire) reached()    { w.tell(relay.Reached, "") }
+func (w *wire) says(string) {}
+
+// The answer is a line. When the connection ends it is no.
 func (w *wire) ask(stopping context.Context) (bool, error) {
-	w.tell(wireAsk, "")
+	w.tell(relay.Ask, "")
 	line, err := readLine(stopping, w.in)
-	return line == "yes\n", err
+	return line == relay.Yes+"\n", err
 }

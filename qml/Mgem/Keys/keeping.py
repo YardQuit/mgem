@@ -44,6 +44,7 @@ it is "locked". It has these requests:
     remake                        makes a new key to take its place, and answers the "id" of that
     aim      name                 what mgem-put-key needs to put it on a computer that the settings of SSH name
     aim      address account port the same for one that was typed
+    aim      prompt and a place   the same for the prompt of Bash, without an id: "put" or "remove"
     use      name address account port agreed
                                   writes to the settings that ssh reaches a computer by this name with the key, "line"
                                   when that needs a line in ~/.ssh/config that nobody has "agreed" to; "but" is what

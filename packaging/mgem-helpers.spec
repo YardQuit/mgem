@@ -35,7 +35,8 @@ mgem-polkit-agent asks for a password or a finger when polkit wants one, mgem-gr
 logs a person in for the login screen, mgem-password changes one's own password by the
 system's passwd, mgem-change makes one change through the services of the system, mgem-faces
 checks the pictures of accounts, mgem-put-key puts an SSH key on another computer and tries
-the login, and mgem-reset puts back the usual settings of MGEM, also without a session.
+the login, or takes the prompt there, and mgem-reset puts back the usual settings of MGEM,
+also without a session.
 
 # A package of its own, so that it can be had without MGEM.
 %package -n homeport

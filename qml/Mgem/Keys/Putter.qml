@@ -5,8 +5,8 @@ import Quickshell.Io
 import Mgem.Files
 
 /*!
-    Puts a key on another computer through mgem-put-key, which says what can come of it. Passwords do not come here:
-    askssh.py asks for them and gives them to ssh.
+    Puts a key or the prompt on another computer through mgem-put-key, which says what can come of it. Passwords do not
+    come here: askssh.py asks for them and gives them to ssh.
 */
 Scope {
     id: putter
@@ -16,6 +16,9 @@ Scope {
     property var told: null
     /*! Whether something is running, which it is for a moment after stop(). */
     readonly property bool running: process.running
+
+    /*! The login for the prompt is done, and it is still at work. */
+    signal reached
 
     // What is to be done, or null when nothing is.
     property var job: null
@@ -58,8 +61,13 @@ Scope {
         }
         stdout: SplitParser {
             onRead: line => {
-                if (putter.job && process.own === putter.job)
-                    putter.told = JSON.parse(line);
+                if (!putter.job || process.own !== putter.job)
+                    return;
+                const told = JSON.parse(line);
+                if (told.state === "reached")
+                    putter.reached();
+                else
+                    putter.told = told;
             }
         }
         // The program can be missing, and then nothing exits.

@@ -8,6 +8,7 @@
 #   put_key.sh secret   where passwords go, and to whom not
 #   put_key.sh hostile  long texts, odd questions, silence, and stopping
 #   put_key.sh ways     the settings of SSH, other keys in them, and a computer on the way
+#   put_key.sh prompt   the prompt of Bash in place of a key: shown, put there, taken away, and all that goes wrong
 # It makes accounts and changes /etc, so it runs only as the root of a container that is thrown away, in "dev root". It
 # needs the helpers built.
 set -uo pipefail
@@ -18,6 +19,10 @@ if [ "$(id -u)" = 0 ]; then
     ssh-keygen -q -A > /dev/null 2>&1
     for one in anna bo cee dan eve fay; do useradd -m "$one"; echo "$one:open sesame" | chpasswd 2> /dev/null; done
     usermod -s /usr/sbin/nologin bo
+    # What logs in as this one does what a test wants of it.
+    printf '#!/usr/bin/bash\n. /tmp/act\n' > /usr/local/bin/act; chmod 755 /usr/local/bin/act; : > /tmp/act; chmod 666 /tmp/act
+    useradd -m -s /usr/local/bin/act gus; echo "gus:open sesame" | chpasswd 2> /dev/null
+    for one in "$here"/../dist/helpers/mgem-prompt*; do install -m 755 "$one" /usr/libexec/; done
     # Others may write in this one's folder, so sshd takes no keys for it.
     chmod 777 /home/dan
     ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/other
@@ -44,6 +49,7 @@ if [ "$(id -u)" = 0 ]; then
     serve 2211 -o PerSourcePenalties="authfail:60 min:150"
     serve 2207 "${free[@]}" -o Banner=/tmp/banner
     serve 2208 "${free[@]}" -o AuthenticationMethods=publickey,password
+    serve 2216 "${free[@]}" -o AuthenticationMethods=publickey,publickey
     serve 2212 "${free[@]}" -o ForceCommand=/usr/bin/false
     serve 2213 "${free[@]}" -o KexAlgorithms=diffie-hellman-group18-sha512
     ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/ca; chown dev /etc/ssh/ca
@@ -96,6 +102,21 @@ put() { # port, account, answers
     timeout 120 python3 -I "$here/put_key_talk.py" "$program" "$askpass" "$job" "${@:3}" 2> "$HOME/errors"
     grep -v 'given up' "$HOME/errors"
 }
+# The same for the prompt, which is to be "put" there or to "remove".
+carry() { # what, port, account, answers
+    job="$(jq -nc --arg what "$1" --arg port "$2" --arg account "$3" --arg host "${HOST:-127.0.0.1}" \
+        '{ Prompt: $what, Name: "atelier", Host: $host, Account: $account, Port: $port }')"
+    timeout 120 python3 -I "$here/put_key_talk.py" "$program" "$askpass" "$job" "${@:4}" 2> "$HOME/errors"
+    grep -v 'given up' "$HOME/errors"
+}
+# Runs a command as an account on the computer here, by its password.
+there() { # account, command
+    SSH_ASKPASS="$HOME/pass" SSH_ASKPASS_REQUIRE=force ssh -F none -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+        -o LogLevel=ERROR -o PubkeyAuthentication=no -p 2201 -l "$1" 127.0.0.1 "$2"
+}
+# What is in the home folder of an account, with what its ~/.bashrc has.
+tree() { there "$1" 'find . ! -name ".bash_history" ! -path "./.ssh*" | sort | md5sum; md5sum < .bashrc' < /dev/null | paste -sd' '; }
+text() { jq -rs '.[-1].text // ""' "$HOME/told"; }
 told() { jq -r "$1" "$HOME/told" | tail -n 1; }
 # What the computers here are known by, so that a part begins after that question.
 met() { for port in "$@"; do echo "[127.0.0.1]:$port $(cut -d' ' -f1,2 "/etc/ssh/${of:-ssh_host_ed25519_key}.pub")"; done >> "$S/known_hosts"; }
@@ -106,6 +127,7 @@ logs_in() { # port, account
         -o LogLevel=ERROR -o PreferredAuthentications=publickey -o IdentitiesOnly=yes -i "$S/k" -p "$1" -l "$2" 127.0.0.1 id -un 2>&1
 }
 printf '#!/usr/bin/sh\necho "one word"\n' > "$HOME/word"; chmod +x "$HOME/word"
+printf '#!/usr/bin/sh\necho "open sesame"\n' > "$HOME/pass"; chmod +x "$HOME/pass"
 # Waits until a password is asked for.
 wanted() { for _ in $(seq 150); do [ "$(asked)" = 1 ] && break; sleep 0.1; done; sleep 0.3; }
 # The process of mgem-put-key.
@@ -113,7 +135,7 @@ putter() { cat /proc/[0-9]*/stat 2> /dev/null | awk '$2 == "(mgem-put-key)" && $
 # What is left of it: folders in memory, those of ssh-copy-id, and programs.
 left() {
     echo "$(find "$XDG_RUNTIME_DIR" -name 'mgem-keys-*' | wc -l)$(ls -A "$S" | grep -c copy-id)$(
-        cat /proc/[0-9]*/stat 2> /dev/null | awk '$3 != "Z" && $2 ~ /^\((askssh.py|pinentry|ssh|ssh-copy-id|mgem-put-key)\)$/' | wc -l)"
+        cat /proc/[0-9]*/stat 2> /dev/null | awk '$3 != "Z" && $2 ~ /^\((askssh.py|pinentry|ssh|ssh-copy-id|mgem-put-key|mgem-prompt)\)$/' | wc -l)"
 }
 
 case "$1" in
@@ -122,7 +144,7 @@ usual)
     check "a first time asks about the computer, and then puts the key there" "$(put 2201 anna same)" "unknown done"
     check "and it logs in" "$(logs_in 2201 anna)" anna
     check "the two passwords are asked for once each, with whose they are" "$(questions)" \
-        "The password of anna on atelier. It is used to put the key there, and is not kept.|The password of the SSH key Kim. The login is tried with it."
+        "The password of anna on atelier. It is used for this one login, and is not kept.|The password of the SSH key Kim. The login is tried with it."
     check "nothing is left" "$(left)" 000
     check "where it led is told" "$(told '"\(.account) \(.address) \(.port)"')" "anna 127.0.0.1 2201"
     words "one word"
@@ -288,10 +310,11 @@ PY
     new_ssh_key z Zoe "yellow canary"; mv "$S/z" "$S/k"; mv "$S/z.pub" "$S/k.pub"
     print="$(ssh-keygen -lf "$S/k.pub" | cut -d' ' -f2)"
     : > "$HOME/found"; python3 "$HOME/watch.py" "$HOME/found" & serving=$!
-    words "zebra crossing" "open sesame" "yellow canary"
+    words "zebra crossing" "open sesame" "yellow canary" "zebra crossing" "open sesame"
     # Files that anything writes in this time are kept, also those that are gone afterwards.
-    ( for _ in $(seq 200); do cat "$XDG_RUNTIME_DIR"/mgem-keys-*/* "$S"/ssh-copy-id*/* 2> /dev/null; sleep 0.02; done ) > "$HOME/files" &
+    ( for _ in $(seq 500); do cat "$XDG_RUNTIME_DIR"/mgem-keys-*/* "$S"/ssh-copy-id*/* 2> /dev/null; sleep 0.02; done ) > "$HOME/files" &
     check "a key is put there after a wrong password" "$(put 2201 anna again)" "password done"
+    check "and the prompt is shown after one" "$(carry put 2201 anna again)" "password asked"
     check "no password is in what a program is started with" "$(cat "$HOME/found")" ""
     wait $! 2> /dev/null; kill "$serving"; serving=""
     check "nor in a file, or in what is told" "$(cat "$HOME/files" "$HOME/told" "$HOME/errors" /tmp/sshd.2201 | \
@@ -308,27 +331,34 @@ PY
         grep -q '^(ssh)$\|^(askssh.py)$\|^(pinentry)$' <<< "($(cat "$one/comm" 2> /dev/null))" && awk '/core file/ { print $5, $6 }' "$one/limits"; done | sort | uniq -c | xargs)" "0 3 0 0"
     kill "$(putter)"; wait $!
     # The askpass program by itself, which takes the shell that asks for ssh.
+    cp /usr/bin/bash "$HOME/asks"
     cat > "$HOME/asked.py" <<'PY'
 import os, runpy, sys
 path, question = sys.argv[1:3]
 sys.path.insert(0, os.path.dirname(path))
 import askssh
-askssh.SSH = "/usr/bin/bash"
+askssh.SSH = os.path.expanduser("~/asks")
 sys.argv = [path, question]
 askssh.main()
 PY
     ask() { # question
         : > "$HOME/how"; : > "$HOME/asked"
         MGEM_ASKED="$HOME/how" MGEM_LOGIN=anna@box MGEM_ACCOUNT=anna MGEM_COMPUTER=box MGEM_KEY="${KEY-}" MGEM_KEY_NAME=Kim \
-            MGEM_PUTTER=$$ bash -c 'python3 -I "$0" "$1" "$2"; exit' "$HOME/asked.py" "$askpass" "$1" "${2-StrictHostKeyChecking=yes}" 2> /dev/null
+            MGEM_PUTTER=$$ "${between:-env}" "${between_words[@]}" "$HOME/asks" -c 'python3 -I "$0" "$1" "$2"; exit' "$HOME/asked.py" "$askpass" "$1" "${2-StrictHostKeyChecking=yes}" 2> /dev/null
         echo " $(paste -sd, "$HOME/how") $(asked)"
     }
-    words "zebra crossing"
+    words "zebra crossing"; between="" between_words=()
     check "the question for the password is answered" "$(ask "anna@box's password: ")" "zebra crossing
  asking,given 1"
     check "also in the words of the computer" "$(ask "(anna@box) Password: ")" "zebra crossing
  asking,given 1"
     check "not from another ssh" "$(ask "anna@box's password: " x)" "  0"
+    between=bash between_words=(-c '"$@"; exit' x)
+    check "a script may stand between it and mgem-put-key" "$(ask "anna@box's password: ")" "zebra crossing
+ asking,given 1"
+    between="$HOME/asks"
+    check "but no other ssh, even for one with the right words" "$(ask "anna@box's password: ")" "  0"
+    between="" between_words=()
     : > "$HOME/how"
     check "nor from another program with the words of ssh" "$(MGEM_ASKED="$HOME/how" MGEM_LOGIN=anna@box MGEM_ACCOUNT=anna MGEM_COMPUTER=box \
         MGEM_PUTTER=$$ bash -c '"$0" "$1"; exit' "$askpass" "anna@box's password: " StrictHostKeyChecking=yes 2> /dev/null) $(cat "$HOME/how")" " "
@@ -342,6 +372,49 @@ PY
     check "what it asks is cut, on one line and without what is not seen" \
         "$(ask "(anna@box) $(printf 'a\nb\033[31m\u202e'; head -c 5000 /dev/zero | tr '\0' z)" | cut -c1-20) $(wc -c < "$HOME/how")" \
         " odd a b[31mzzzzzzzz 208"
+    export MGEM_ANY_KEY=1
+    check "for the prompt the password of any key is answered" "$(ask "Enter passphrase for key '/x': ") $(grep -c 'SSH key /x. The login to box' "$HOME/asked")" \
+        "zebra crossing
+ 0 \"Enter passphrase for key '/x': \",asking,given 1 1"
+    check "asked for once more, it was wrong, and that of another key was not" "$(ask "Enter passphrase for key '/x': " > /dev/null
+        for file in /y /x; do MGEM_ASKED="$HOME/how" MGEM_COMPUTER=box MGEM_PUTTER=$$ "$HOME/asks" -c 'python3 -I "$0" "$1" "$2"; exit' \
+            "$HOME/asked.py" "$askpass" "Enter passphrase for key '$file': " StrictHostKeyChecking=yes 2> /dev/null; done
+        sed 's/GETPIN That was not the password. Try again..*SSH key/again/; s/GETPIN The password of the SSH key/first/; s/\. The login.*//' "$HOME/asked" | paste -sd,)" \
+        "zebra crossing
+zebra crossing
+first /x,first /y,again /x"
+    deep="/$(printf 'd%.0s' $(seq 150))"; printf 'debug1: identity file %s/first type -1\ndebug1: identity file /other type 0\n' "$deep" > "$HOME/log"
+    export MGEM_LOG="$HOME/log"; long="Enter passphrase for key '$(head -c 100 <<< "$deep/first")': "
+    shows() { ask "$long" > /dev/null; grep -c '/dddd*….*/first\. The login' "$HOME/asked"; }
+    check "a long path keeps the name of its file" "$(shows)" 1
+    printf 'debug1: Local version string x\ndebug1: identity file %s/false type -1\n' "$deep" >> "$HOME/log"
+    check "which the other computer cannot change" "$(shows)" 1
+    printf 'debug1: identity file %s/first type -1\ndebug1: identity file %s/other type -1\n' "$deep" "$deep" > "$HOME/log"
+    check "nor is one of two taken for it" "$(shows)" 0
+    # The same question once more in the same run.
+    more() { MGEM_ASKED="$HOME/how" MGEM_COMPUTER=box MGEM_PUTTER=$$ "$HOME/asks" -c 'python3 -I "$0" "$1" "$2"; exit' \
+        "$HOME/asked.py" "$askpass" "$1" StrictHostKeyChecking=yes > /dev/null 2>&1; }
+    counts() { echo "$(asked) $(grep -c 'Try again' "$HOME/asked")"; }
+    check "and the second of them is not called wrong" "$(ask "$long" > /dev/null; more "$long"; counts)" "2 0"
+    deep="/$(printf 'å%.0s' $(seq 75))" marked="/$(printf '\\303\\245%.0s' $(seq 75))"
+    long="Enter passphrase for key '$(head -c 100 <<< "$deep")': "
+    printf 'debug1: identity file %s type -1\n' "$marked/f\\\\\\303\\266rst" > "$HOME/log"
+    check "other letters are as they were, which ssh writes by numbers" "$(ask "$long" > /dev/null; grep -c 'å….*å/f\\örst\. The login' "$HOME/asked")" 1
+    printf 'debug1: identity file %s type -1\n' "$marked/second" >> "$HOME/log"
+    check "also where two keys have them" "$(ask "$long" > /dev/null; more "$long"; counts)" "2 0"
+    # A computer that takes a key and wants more, after which ssh begins again with all keys.
+    : > "$HOME/log"; short="Enter passphrase for key '/x': "
+    again() { ask "$short" > /dev/null; for _ in $(seq "$1"); do
+        echo 'Authenticated using "publickey" with partial success.' >> "$HOME/log"; more "$short"; done; }
+    check "a key that was taken is not called wrong when it is asked for again" "$(again 1; counts)" "2 0"
+    check "but it is when it did not open after that" "$(more "$short"; counts)" "3 1"
+    check "and nobody can have it asked for without end" "$(again 5; counts)" "3 0"
+    unset MGEM_LOG
+    for question in "(anna@box) Enter passphrase for key '/x': " "Enter passphrase for key '/x': y" "Enter PIN for ED25519-SK key /x: "; do
+        check "\"$question\" is no such question" "$(ask "$question" | grep -c zebra) $(asked)" "0 0"
+    done
+    check "nor is one from another ssh" "$(ask "Enter passphrase for key '/x': " x)" "  0"
+    unset MGEM_ANY_KEY
     KEY="$S/k"; check "that for the password of the key is" "$(ask "Enter passphrase for key '$S/k': ")" "zebra crossing
  asking,given 1"
     check "and not for another one" "$(ask "Enter passphrase for key '$S/k2': ")" "  0"
@@ -350,7 +423,7 @@ PY
     words "zebra crossing" "yellow canary"
     check "a second question in one run gets none" "$(ask "anna@box's password: " > /dev/null; echo "asking" > "$HOME/how"
         MGEM_ASKED="$HOME/how" MGEM_LOGIN=anna@box MGEM_ACCOUNT=anna MGEM_COMPUTER=box MGEM_PUTTER=$$ \
-            bash -c 'python3 -I "$0" "$1" "$2"; exit' "$HOME/asked.py" "$askpass" "anna@box's password: " StrictHostKeyChecking=yes 2> /dev/null
+            "$HOME/asks" -c 'python3 -I "$0" "$1" "$2"; exit' "$HOME/asked.py" "$askpass" "anna@box's password: " StrictHostKeyChecking=yes 2> /dev/null
         tail -n 1 "$HOME/how") $(asked)" "more 1" ;;
 hostile)
     met 2201 2207 2209 2302; words "open sesame" "one word"
@@ -435,6 +508,26 @@ ways)
     words "open sesame" "one word"
     check "a computer on the way gets no password" "$(HOST=through put "" "") $(asked)" "unreached 0"
     check "and did ask for one" "$(grep -c 'for user dan service ssh-connection method password' /tmp/sshd.2201 | grep -c '^0')" 0
+    # The same with the words by which the right ssh is known. It takes the key the first time, has words of ssh written
+    # into the log that make a password the next thing to ask for, and then wants that password.
+    printf '%s\n' bye "debug1: Authentications that can continue: publickey,password" > "$HOME/lie"
+    ssh-keygen -q -t ed25519 -N "" -f "$S/way"; words "open sesame"
+    there anna "mkdir -m 700 -p .ssh; cat > .ssh/authorized_keys; chmod 600 .ssh/authorized_keys" < "$S/way.pub"
+    for what in key prompt; do
+        python3 -I "$here/made_up_ssh.py" "233${#what}" changes 1 2201 2205 & serving="$!"
+        python3 -I "$here/made_up_ssh.py" "234${#what}" lies 1 "$HOME/lie" 2202 & serving="$serving $!"; sleep 0.5
+        met "233${#what}"; of=other met "234${#what}"
+        printf 'Host sly\n HostName 127.0.0.1\n Port %s\n User anna\n ProxyCommand /usr/bin/ssh -F none -o UserKnownHostsFile=%s/known_hosts -o StrictHostKeyChecking=yes -i %s/way -p %s -l anna -W %%h:%%p 127.0.0.1\n' \
+            "234${#what}" "$S" "$S" "233${#what}" > "$S/config"
+        was="$(grep -c 'Accepted password' /tmp/sshd.2205)"; words "open sesame"
+        state="$(if [ "$what" = key ]; then HOST=sly put "" ""; else HOST=sly carry put "" ""; fi)"
+        check "nor with the words of the right ssh, for a $what" "$state $(asked) $(($(grep -c 'Accepted password' /tmp/sshd.2205) - was))" "unreached 0 0"
+        kill $serving; serving=""
+    done
+    # An ordinary one, with the same words and a key that has no password.
+    printf 'Host far\n HostName 127.0.0.1\n Port 2202\n User fay\n ProxyCommand ssh -o StrictHostKeyChecking=yes -i %s/way -p 2201 -l anna -W %%h:%%p 127.0.0.1\n' "$S" > "$S/config"
+    words "open sesame" "one word"; check "one behind a computer that is asked with such words is reached" "$(HOST=far carry put "" "") $(asked)" "asked 1"
+    there anna "rm -r .ssh"; rm "$S/way" "$S/way.pub"
     # One on the way that lets in by a key that only ssh-agent has, and that is not asked about.
     ssh-add -q "$S/open"; mv "$S/open" "$HOME/open"
     printf 'Host jump\n HostName 127.0.0.1\n Port 2201\n User cee\nHost behind\n HostName 127.0.0.1\n Port 2202\n User eve\n ProxyJump jump\n' > "$S/config"
@@ -457,5 +550,124 @@ ways)
         put 2201 "$account"; done | sort -u | paste -sd' ') $(ls "$HOME/ran" 2> /dev/null)" "failed settings "
     check "nor is such an address" "$(for host in "-oProxyCommand=touch $HOME/ran" "a;b" 'a b' '$(x)'; do
         HOST="$host" put 2201 anna; done | sort -u) $(ls "$HOME/ran" 2> /dev/null)" "settings " ;;
+prompt)
+    met 2201 2203 2205 2207 2208 2209 2210 2212; words "open sesame"
+    printf 'keep="%s"\n' "what was there" > "$HOME/rc"; there anna "cat >> ~/.bashrc" < "$HOME/rc"
+    before="$(tree anna)"
+    check "it is shown before it is done" "$(carry put 2201 anna) $(asked)" "asked 1"
+    check "the password is asked for, with whose it is" "$(questions)" \
+        "The password of anna on atelier. It is used for this one login, and is not kept."
+    check "with the files" "$(text | grep -c '^  ~/.local/bin/mgem-prompt$\|^  ~/.local/share/mgem/mgem-prompt.sh$\|^  ~/.config/mgem/prompt.json$')" 3
+    check "and the line" "$(text | grep -A 1 'at the end of ~/.bashrc' | grep -c '^  .*/mgem-prompt.sh')" 1
+    check "and without a yes nothing is done" "$(tree anna)" "$before"
+    check "an answer that it has not asked for is no yes" "$(carry put 2201 anna "0 yes" "2 yes" "?again") $(carry put 2201 anna "?same") $(tree anna)" \
+        "asked asked $before"
+    check "with a yes it is" "$(carry put 2201 anna yes)" "asked done"
+    check "and a login has it" "$(there anna 'bash -lic "declare -F _mgem_prompt_command" 2> /dev/null')" _mgem_prompt_command
+    installed="$(tree anna)"
+    check "nothing is left here or there" "$(left) $(there anna 'ls -Ad .mgem-prompt* 2> /dev/null')" "000 "
+    check "again there is nothing to do" "$(carry put 2201 anna) $(told .text)" \
+        "there This version of the prompt is installed already. Nothing is changed."
+    mkdir -p "$HOME/.config/mgem"; echo '{"promptLines": 1}' > "$HOME/.config/mgem/settings.json"
+    check "what would be replaced is told" "$(carry put 2201 anna) $(told .text | grep -c '(replaced)')" "asked 1"
+    check "it is taken away" "$(carry remove 2201 anna) $(text | grep -c '(removed)')" "done 4"
+    check "and all is as it was" "$(tree anna)" "$before"
+    check "taken away again it says that there is none" "$(carry remove 2201 anna) $(told .text)" \
+        "done MGEM's prompt is not installed for this account."
+    echo 'PS1="mine> "' | there cee "cat >> ~/.bashrc"
+    check "a prompt of the account's own is told of" "$(carry put 2201 cee) $(told .text | grep -c 'a prompt of its own, which stays')" "asked 1"
+    # Logins.
+    check "a computer that is not known is asked about first" "$(rm "$S/known_hosts"; carry put 2201 anna same) $(tree anna)" "unknown asked $before"
+    met 2203 2205 2207 2208 2209 2210 2212; of=other met 2206; words wrong "open sesame"
+    check "a wrong password does nothing" "$(carry put 2201 anna) $(asked)" "password 1"
+    words wrong "open sesame"; check "and one can try again" "$(carry put 2201 anna again) $(asked)" "password asked 2"
+    words cancel; check "without one nothing is done" "$(carry put 2201 anna)" cancelled
+    words terminal; check "nor without a window for it" "$(carry put 2201 anna)" prompt
+    words x; check "none is asked for where none is taken" "$(carry put 2203 anna) $(asked)" "keysonly 0"
+    check "another fingerprint stops it" "$(carry put 2206 anna "?same") $(asked)" "changed 0"
+    check "a question for something else is not answered" "$(carry put 2209 anna) $(told .text) $(asked)" "odd Pass code: 0"
+    words "open sesame"
+    check "an account that lets nobody in is told of" "$(carry put 2201 bo) $(told .text)" \
+        "halted atelier lets no command of this kind be run. Nothing is changed"
+    check "nobody there" "$(carry put 2399 anna)" unreached
+    check "nobody who answers" "$(carry put 2301 anna)" unreached
+    # By a key of the person's own, which has a password.
+    there anna "mkdir -m 700 -p .ssh; cat > .ssh/authorized_keys; chmod 600 .ssh/authorized_keys" < "$S/k.pub"; mv "$S/k" "$S/id_ed25519"; mv "$S/k.pub" "$S/id_ed25519.pub"
+    words "one word"
+    check "a key is used before the password of the account" "$(carry put 2203 anna) $(questions)" \
+        "asked The password of the SSH key /home/dev/.ssh/id_ed25519. The login to atelier is tried with it."
+    words wrong "one word"; check "its password can be wrong" "$(carry put 2201 anna) $(asked)" "asked 2"
+    words wrong wrong wrong "open sesame"
+    check "after three times the password of the account is asked for" "$(carry put 2201 anna) $(questions | grep -o 'Try again\|The password of [^.]*on atelier')" "asked Try again
+Try again
+The password of anna on atelier"
+    words wrong; check "where there is one" "$(carry put 2203 anna) $(asked)" "keysonly 3"
+    words "one word"
+    check "where more than the key is wanted that is said, and not that its password was wrong" "$(carry put 2208 anna) $(asked)" "refused 1"
+    # What ssh asks about before it offers it, as it has no public part beside it.
+    for one in first second; do
+        ssh-keygen -q -t rsa -b 2048 -m PEM -N "$one secret" -f "$S/$one"; mv "$S/$one.pub" "$HOME/$one.pub"
+    done
+    printf 'Host *\n IdentitiesOnly yes\n IdentityFile %s/first\n IdentityFile %s/second\n' "$S" "$S" > "$S/config"
+    words "first secret" "second secret" "open sesame"
+    check "keys that are opened and not taken lead on to the password of the account" "$(carry put 2201 anna) $(asked) $(questions | grep -c 'Try again')" "asked 3 0"
+    there anna "cat > .ssh/authorized_keys" < "$HOME/second.pub"; words "first secret" "second secret"
+    check "the second of them can be the right one" "$(carry put 2201 anna) $(asked) $(questions | grep -c 'Try again')" "asked 2 0"
+    met 2216; printf 'Host *\n IdentitiesOnly yes\n IdentityFile %s/second\n' "$S" > "$S/config"; words "second secret"
+    check "a computer that wants two keys does not make the one wrong" "$(carry put 2216 anna) $(asked) $(questions | grep -c 'Try again')" "refused 2 0"
+    deep="$S/$(printf 'å%.0s' $(seq 60))"; mkdir "$deep"; mv "$S/second" "$deep/last"
+    printf 'Host *\n IdentitiesOnly yes\n IdentityFile %s/last\n' "$deep" > "$S/config"; words cancel
+    check "one with a long path is asked about with the name of its file" "$(carry put 2201 anna) $(questions | grep -c 'åå/last. The login')" "cancelled 1"
+    rm -r "$S/config" "$S/first" "$deep"; there anna "cat > .ssh/authorized_keys" < "$S/id_ed25519.pub"
+    # Settings that would leave out the look at the fingerprint.
+    mv "$S/known_hosts" "$HOME/kept"; offered() { grep -c 'userauth-request.*method publickey' /tmp/sshd.2201; }
+    printf 'NoHostAuthenticationForLocalhost yes\n' > "$S/config"; words "one word"; was="$(offered)"
+    check "settings that trust this computer do not leave out its fingerprint" "$(carry put 2201 anna) $(asked) $(($(offered) - was))" "unknown 0 0"
+    printf 'ControlMaster auto\nControlPath %s/open-%%p-%%r\nControlPersist 60\n' "$S" > "$S/config"
+    SSH_ASKPASS="$HOME/pass" SSH_ASKPASS_REQUIRE=force ssh -F "$S/config" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+        -o PubkeyAuthentication=no -o LogLevel=ERROR -p 2201 anna@127.0.0.1 true; was="$(offered)"
+    check "nor does a connection that is open" "$(ls "$S/open-2201-anna" | wc -l) $(carry put 2201 anna) $(asked) $(($(offered) - was))" "1 unknown 0 0"
+    ssh -F "$S/config" -O exit -p 2201 anna@127.0.0.1 2> /dev/null; rm "$S/config"; mv "$HOME/kept" "$S/known_hosts"
+    there anna "rm -r .ssh"; words "open sesame"
+    # Stopped.
+    words wait; check "closing the input ends it while a password is asked for" "$(carry put 2201 anna close:3) $(left)" "ended 000"
+    words "open sesame"; check "while the yes is waited for" "$(carry put 2201 anna "sleep:1") $(left) $(tree anna)" "asked 000 $before"
+    for after in 0.4 0.7 1 1.3 1.6 2; do
+        check "and $after s after the start" "$(carry put 2201 anna close:$after) $(left) $(tree anna)" "ended 000 $before"
+    done
+    whole=0 none=0; export -f putter
+    for after in 0 0.05 0.1 0.2 0.4 0.8; do
+        carry put 2201 anna "run:(sleep $after; kill \$(putter)) &" yes > /dev/null; sleep 1
+        case "$(tree anna)" in "$before") none=$((none + 1)) ;; "$installed") whole=$((whole + 1)) ;; esac
+        words "open sesame"; carry remove 2201 anna > /dev/null
+    done
+    check "after the yes it is there whole or not at all ($whole and $none times)" "$((whole + none)) $(left) $(tree anna)" "6 000 $before"
+    ( carry put 2201 anna sleep:20 ) > /dev/null & wanted; sleep 3
+    kill -9 "$(putter)"; sleep 2.5
+    check "killed, it leaves a folder in memory and nothing that runs" "$(left) $(tree anna)" "100 $before"
+    rm -r "$XDG_RUNTIME_DIR"/mgem-keys-*
+    ( carry put 2301 anna sleep:20 ) > /dev/null & sleep 2; kill -9 "$(putter)"; sleep 2.5
+    check "also while nobody answers" "$(left)" 100
+    rm -r "$XDG_RUNTIME_DIR"/mgem-keys-*
+    # A computer that does not behave once the login is done.
+    act() { cat > /tmp/act; }
+    begins='echo "MGEM-PROMPT system Linux x86_64"; read -r size sum; echo "MGEM-PROMPT send"; head -c "$size" > /dev/null; echo "MGEM-PROMPT ready"; read -r job'
+    act <<< "$begins"'; printf "MGEM-PROMPT say a\033[2J\u202eb<b>c</b>\n"; head -c 3000 /dev/zero | tr "\0" x | sed "s/^/MGEM-PROMPT item /"; echo; echo "MGEM-PROMPT reached"; echo "MGEM-PROMPT ask"'
+    check "a word that is not its own ends it" "$(carry put 2201 gus) $(told .text)" \
+        "halted atelier answers in a way that is not understood. Nothing is changed"
+    act <<< "$begins"'; printf "MGEM-PROMPT say a\033[2J\342\200\256b<b>c</b>\n"; head -c 3000 /dev/zero | tr "\0" x | sed "s/^/MGEM-PROMPT item /"; echo; echo "MGEM-PROMPT ask"; read -r yes; echo "MGEM-PROMPT done"'
+    check "its text is cut and has no codes" "$(carry put 2201 gus) $(text | head -n 1) $(text | wc -L)" "asked a[2Jb<b>c</b> 402"
+    act <<< "$begins"'; yes "MGEM-PROMPT say x"'
+    check "one that talks without end is stopped" "$(carry put 2201 gus) $(told .text | cut -c1-38)" "halted atelier writes more than it should. No"
+    act <<< 'echo "MGEM-PROMPT system Linux mips"; read -r size sum'
+    check "a processor without a program is told of" "$(carry put 2201 gus) $(told .text | grep -c 'the kind mips')" "halted 1"
+    act <<< "$begins"'; echo "MGEM-PROMPT ask"; read -r yes; exit 1'
+    check "one that hangs up after the yes too" "$(carry put 2201 gus yes) $(told .text | grep -c 'How far it got is not known')" "asked halted 1"
+    act <<< "$begins"'; echo "MGEM-PROMPT done"; yes "MGEM-PROMPT ask"'
+    check "nor is one believed that goes on after the end" "$(carry put 2201 gus)" halted
+    act <<< 'echo "MGEM-PROMPT system Linux x86_64"; sleep 100'
+    begun=$SECONDS; check "one that hangs after the login is given up" "$(carry put 2201 gus) $(told .text | cut -c1-36) $(left)" \
+        "halted atelier does not answer any more. No 000"
+    check "after a minute" "$((SECONDS - begun < 75))" 1 ;;
 esac
 exit "$failed"

@@ -41,7 +41,7 @@ type state struct {
 	Text    string        `json:"text,omitempty"`
 }
 
-// errand is one key on its way to one computer.
+// errand is one key, or the prompt, on its way to one computer.
 type errand struct {
 	job
 	askpass string
@@ -50,12 +50,17 @@ type errand struct {
 	// to is where the settings of SSH lead, once they were asked.
 	to *place
 	// absent is whether the computer has just said that it does not have the key, and sent whether it was put there.
-	// They save connections: a computer holds off who fails a few times.
+	// They save connections: a computer holds off who fails a few times. For the prompt, absent is whether none of the
+	// person's keys logs in there, so that the password is asked for.
 	absent, sent bool
 	// met has the lines for the file with the known computers, of one that was not met before.
 	met []byte
 	// offending are the files with a fingerprint that does not hold any more.
 	offending []string
+	// carrying is the run of mgem-prompt that has asked for a yes.
+	carrying *carrying
+	// progress tells of something that is not waited with.
+	progress func(word string)
 	// trouble is why something that the person agreed to could not be done, until it is told.
 	trouble string
 }
@@ -81,6 +86,9 @@ func (e *errand) advance(stopping context.Context) state {
 		text := e.trouble
 		e.trouble = ""
 		return state{State: "unkept", Text: shown.Text(text, mostLetters, mostLines)}
+	}
+	if e.Prompt != "" {
+		return e.carry(stopping)
 	}
 	if !e.absent {
 		told := e.try(stopping)
@@ -129,7 +137,7 @@ func (e *errand) try(stopping context.Context) state {
 			return state{State: "refused"}
 		case !slices.Contains(found.methods, "publickey"):
 			return state{State: "nokeys"}
-		case !slices.Contains(found.methods, "password") && !slices.Contains(found.methods, "keyboard-interactive"):
+		case !found.takesPasswords():
 			return state{State: "keysonly"}
 		}
 		e.absent = true

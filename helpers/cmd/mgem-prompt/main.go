@@ -17,6 +17,8 @@
 //		takes away what "install" has put there.
 //	mgem-prompt send COMPUTER [--remove] [--yes]
 //		does the one or the other on another computer, by the person's own ssh.
+//	mgem-prompt carry put|remove COMPUTER WORD...
+//		is "send" for a window, run by mgem-put-key, which has asked the person for what ssh needs.
 //	mgem-prompt receive
 //		is what "send" runs there.
 //
@@ -92,6 +94,8 @@ func run(arguments []string, in io.Reader, out io.Writer) error {
 		return remove(&person{in: in, out: out})
 	case len(arguments) >= 1 && arguments[0] == "send":
 		return send(untilStopped(), arguments[1:], &person{in: in, out: out})
+	case len(arguments) >= 4 && arguments[0] == "carry" && (arguments[1] == "put" || arguments[1] == "remove"):
+		return carry(untilStopped(), arguments[1:], in, out)
 	case len(arguments) == 1 && arguments[0] == "receive":
 		return receive(untilStopped(), in, out)
 	}

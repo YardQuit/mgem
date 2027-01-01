@@ -29,6 +29,9 @@ with subprocess.Popen([program, askpass], stdin=subprocess.PIPE, stdout=subproce
             told.write(line)
             told.flush()
             said = json.loads(line)
+            if "turn" not in said or not said["turn"]:
+                # How far it is, which is not waited with.
+                continue
             states.append(said["state"])
             while answers and answers[0].startswith(("sleep:", "run:")):
                 what, _, rest = answers.pop(0).partition(":")

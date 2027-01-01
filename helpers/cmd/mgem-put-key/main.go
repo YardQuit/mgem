@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Command mgem-put-key puts the public part of an SSH key on another computer and tries the login with that key:
+// Command mgem-put-key puts the public part of an SSH key on another computer and tries the login with that key, or has
+// mgem-prompt put the prompt of Bash there or take it away:
 // mgem-put-key ASKPASS, the program that asks the person for passwords, which go from there to ssh and never come here.
 //
 // Its input begins with a JSON object on one line, which job describes. It prints a JSON object on each line: a
@@ -10,6 +11,7 @@
 //	unknown    the computer was not met before; "shown" has its "kind" and "print"    same
 //	changed    it has another fingerprint than the ones in "kept"; "forgets" is
 //	           whether they can be forgotten                                          forget
+//	asked      the prompt can be put there; "text" is what that computer says of it   yes
 //
 // All others can be followed by "again":
 //
@@ -26,8 +28,9 @@
 //	odd        the computer asked for something else, which is the "text"
 //	keysonly   it takes no passwords
 //	nokeys     it takes no keys
-//	refused    the key was put there and did not log in
+//	refused    the key was put there and did not log in; for the prompt, a key was taken and more is wanted after it
 //	ended      the key logged in, and the computer ended that with an error
+//	halted     the work with the prompt ended; "text" is why, in words of this computer
 //	unreached  there was no answer, or none in time; "text" is what ssh said, if anything
 //	cutoff     it answers, and ssh and it do not come to terms; "text" is why
 //	heldoff    it takes no more tries for a while
@@ -37,6 +40,9 @@
 // "unknown" and "changed" are decided by the files of fingerprints here, and "there", "done" and "ended" by a login
 // that ssh itself has seen. The others, and every "text" that is not of "unsure", "unkept" or "settings", can be what
 // the other computer wants to be read, also one that stands in the way. None of them asks for a yes or a password.
+//
+// "done" has what the computer says of the prompt as its "text", and so has "there", when there was nothing to do. In
+// between comes "reached", without a turn and not to be answered: the login for the prompt is done.
 //
 // It gives up, and ends what it has started, when its input is closed.
 package main
@@ -52,6 +58,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -69,6 +76,16 @@ type job struct {
 	Label, Name string
 	// Host is a name in the settings of SSH or an address. Account and Port are empty where the settings say them.
 	Host, Account, Port string
+	// Prompt is "put" or "remove" where it is the prompt that is meant. There is no key then.
+	Prompt string
+}
+
+// whole is whether it says what is to be done, and where.
+func (j *job) whole() bool {
+	if j.Prompt != "" {
+		return (j.Prompt == "put" || j.Prompt == "remove") && j.Host != "" && j.Name != ""
+	}
+	return filepath.IsAbs(j.Key) && j.Print != "" && j.Line != "" && j.Host != ""
 }
 
 func main() {
@@ -87,7 +104,7 @@ func main() {
 	}
 }
 
-// run returns nil when the key logs in there.
+// run returns nil when the key logs in there, or the prompt is there or gone as it is to be.
 func run(stopping context.Context, arguments []string, in io.Reader, out io.Writer) error {
 	if len(arguments) != 1 || !filepath.IsAbs(arguments[0]) {
 		return errors.New("usage: mgem-put-key ASKPASS, the path of the program that asks for passwords")
@@ -104,8 +121,8 @@ func run(stopping context.Context, arguments []string, in io.Reader, out io.Writ
 	if err := json.Unmarshal([]byte(first), &wanted); err != nil {
 		return err
 	}
-	if !filepath.IsAbs(wanted.Key) || wanted.Print == "" || wanted.Line == "" || wanted.Host == "" {
-		return errors.New("a job without a key or a computer")
+	if !wanted.whole() {
+		return errors.New("a job without a computer, or without a key or the prompt")
 	}
 	folder, leave, err := workplace()
 	if err != nil {
@@ -114,6 +131,8 @@ func run(stopping context.Context, arguments []string, in io.Reader, out io.Writ
 	defer leave()
 	answers := newest(given, giveUp)
 	e := &errand{job: wanted, askpass: arguments[0], folder: folder}
+	e.progress = func(word string) { json.NewEncoder(out).Encode(state{State: word}) }
+	defer e.hangUp()
 	for turn := 1; ; turn++ {
 		told := e.next(stopping)
 		if stopping.Err() != nil {
@@ -191,7 +210,10 @@ func (e *errand) follow(stopping context.Context, told state, answers <-chan str
 			case word == "forget" && told.State == "changed" && told.Forgets:
 				e.forget(stopping)
 				return nil
-			case word == "again" && told.State != "unknown" && told.State != "changed":
+			case word == "yes" && told.State == "asked":
+				e.carrying.agree()
+				return nil
+			case word == "again" && !slices.Contains([]string{"unknown", "changed", "asked"}, told.State):
 				return nil
 			}
 		}

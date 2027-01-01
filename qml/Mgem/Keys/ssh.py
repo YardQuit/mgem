@@ -766,9 +766,15 @@ def show_computers():
     return {"computers": computers(FOLDER), "account": me()}
 
 
-def aim(id, name="", address="", account="", port=""):
-    """Answers "aim". What was typed is looked at here, and in ssh as well."""
-    pair = chosen(id, "put")
+def aim(id="", name="", address="", account="", port="", prompt=""):
+    """Answers "aim", for a key, or for the prompt of Bash, which is to be "put" there or to "remove". What was typed is
+    looked at here, and in ssh as well."""
+    if prompt:
+        what = {"prompt": prompt}
+    else:
+        pair = chosen(id, "put")
+        what = {"key": pair.path, "line": pair.public.line, "print": pair.about["print"],
+                "label": shortened(pair.label)}
     # mgem-put-key works there.
     memory()
     if name:
@@ -777,9 +783,7 @@ def aim(id, name="", address="", account="", port=""):
         account = port = ""
     else:
         account, port = checked(address, account, port or "22")
-    return {"aim": {"key": pair.path, "line": pair.public.line, "print": pair.about["print"],
-                    "label": shortened(pair.label), "name": name or address, "host": name or address,
-                    "account": account, "port": port}}
+    return {"aim": {**what, "name": name or address, "host": name or address, "account": account, "port": port}}
 
 
 def checked(address, account, port):

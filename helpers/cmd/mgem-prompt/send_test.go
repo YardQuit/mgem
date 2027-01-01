@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 	"unsafe"
+
+	"mgem/helpers/internal/relay"
 )
 
 func readerOf(text string) *bufio.Reader { return bufio.NewReader(strings.NewReader(text)) }
@@ -146,6 +148,7 @@ func TestAComputerThatIsNotWhatItShouldBe(t *testing.T) {
 		"floods in one line":       {`exec cat /dev/zero`, ""},
 		"floods where ssh speaks":  {`exec yes >&2`, "writes more than it should"},
 		"says too much":            {ready + `while :; do echo "MGEM-PROMPT say x"; done`, "writes more than it should"},
+		"says 201 lines":           {ready + `for n in {1..201}; do echo "MGEM-PROMPT say x"; done; sleep 60`, "writes more than it should"},
 		"complains too much":       {ready + `for n in {1..300}; do echo x >&2; done; sleep 60`, "writes more than it should"},
 		"complains as ssh does":    {ready + `while :; do echo "debug1: x" >&2; done`, "writes more than it should"},
 		"asks twice":               {ready + `for n in 1 2; do echo "MGEM-PROMPT ask"; read -r yes; done; sleep 60`, "asks more than once"},
@@ -424,6 +427,8 @@ type silent struct{}
 
 func (silent) say(string)  {}
 func (silent) item(string) {}
+func (silent) reached()    {}
+func (silent) says(string) {}
 func (silent) ask(stopping context.Context) (bool, error) {
 	<-stopping.Done()
 	return false, context.Cause(stopping)
@@ -476,5 +481,69 @@ func TestThereIsAProgramForBoth(t *testing.T) {
 	}
 	if !slices.Contains([]string{"amd64", "arm64"}, processors["x86_64"]) {
 		t.Error(processors)
+	}
+}
+
+// carryTo runs "carry" with an answer, and returns the words that it writes, with the texts of those in "with".
+func carryTo(t *testing.T, what, answer string, with ...string) string {
+	t.Helper()
+	var out bytes.Buffer
+	err := carry(context.Background(), []string{what, "Shed", "-p", "22", "--", "nas"}, strings.NewReader(answer), &out)
+	var words []string
+	for line := range strings.Lines(out.String()) {
+		word, text, marked := relay.Parse(strings.TrimSuffix(line, "\n"))
+		if !marked {
+			t.Errorf("%q has no mark", line)
+		}
+		if slices.Contains(with, word) {
+			word += "(" + text + ")"
+		}
+		if word != relay.Item {
+			words = append(words, word)
+		}
+	}
+	if done := slices.Contains(words, relay.Done); done != (err == nil) {
+		t.Errorf("%v after %q", err, words)
+	}
+	return strings.Join(words, " ")
+}
+
+func TestCarry(t *testing.T) {
+	there := anotherComputer(t, honest)
+	before := tree(t, there)
+	for _, answer := range []string{"", "no\n", "yes", "Yes\n", " yes\n"} {
+		if words := carryTo(t, "put", answer); words != "reached ask done" || tree(t, there) != before {
+			t.Errorf("%q: %s", answer, words)
+		}
+	}
+	if words := carryTo(t, "put", "yes\n"); words != "reached ask done" || tree(t, there) == before {
+		t.Error(words)
+	}
+	called, _ := os.ReadFile(filepath.Join(os.Getenv("HOME"), "called"))
+	if !strings.HasSuffix(strings.TrimSpace(string(called)), "\n-p\n22\n--\nnas\n"+remoteShell) {
+		t.Errorf("%s", called)
+	}
+	if words := carryTo(t, "put", ""); words != "reached done" {
+		t.Error("once it is there:", words)
+	}
+	if words := carryTo(t, "remove", ""); words != "reached done" || tree(t, there) != before {
+		t.Error("taken away:", words)
+	}
+}
+
+// A computer cannot bring in the words that are for this one.
+func TestCarryFromAnOddComputer(t *testing.T) {
+	complaints(t)
+	for script, want := range map[string]string{
+		`exit 255`:                             "unreached",
+		`exit 1`:                               "broken(Shed lets no command of this kind be run. Nothing is changed)",
+		`echo "MGEM-PROMPT reached"; sleep 5`:  "broken(Shed answers in a way that is not understood. Nothing is changed)",
+		agrees + `echo "MGEM-PROMPT broken x"`: "reached broken(Shed answers in a way that is not understood. Nothing is changed)",
+		agrees + `echo "MGEM-PROMPT say x"; echo MGEM-PROMPT failed`: "reached failed",
+	} {
+		anotherComputer(t, script)
+		if words := carryTo(t, "put", "yes\n", relay.Broken); words != want {
+			t.Errorf("%s: %s", script, words)
+		}
 	}
 }

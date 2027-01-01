@@ -1465,11 +1465,11 @@ For SSH keys:
   - "ssh or that computer says" stands before words that the other computer can have put there. Do not follow advice in
     them.
   - What stands in `~/.ssh/config` for the computer counts, a computer on the way (`ProxyJump`) too. One on the way
-    that asks for a password gets none, so put the key on that one first. A program that `ProxyCommand` names is
-    looked for in `/usr/bin` and `/usr/local/bin` first, and then in the folders of your `PATH`. Of the variables of the
-    session ssh gets only the usual ones, such as `HOME`, `SSH_AUTH_SOCK`, `KRB5CCNAME`, `XDG_CONFIG_HOME`,
-    `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` and those of the display. Settings with others, such as
-    `${WORK}`, are not taken here.
+    that asks for a password gets none, whatever a `ProxyCommand` tells its `ssh`, so put the key on that one first. A
+    program that `ProxyCommand` names is looked for in `/usr/bin` and `/usr/local/bin` first, and then in the folders of
+    your `PATH`. Of the variables of the session ssh gets only the usual ones, such as `HOME`, `SSH_AUTH_SOCK`,
+    `KRB5CCNAME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` and those of the display.
+    Settings with others, such as `${WORK}`, are not taken here.
   - The computer has to ask for the password in English, as OpenSSH does. Any other question, such as one for a code,
     is shown and not answered.
   - A computer that takes no passwords is told of as that. Save the public part, and give it to somebody who can log in

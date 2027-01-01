@@ -129,17 +129,24 @@ func (l *limited) Write(data []byte) (int, error) {
 	return l.to.Write(data)
 }
 
-// run runs a program in a group of its own until it ends, and leaves none of the group behind. What it complains of
-// goes to the file "said" in the folder, and so does what it prints where "out" is nil. It is stopped as soon as the
-// askpass program has refused an answer.
+// run runs a program until it ends, as start does.
 func (e *errand) run(stopping context.Context, out io.Writer, more []string, program string, words ...string) ending {
+	return e.start(stopping, nil, out, nil, more, program, words...)()
+}
+
+// start starts a program in a group of its own, and returns what waits until it has ended and leaves none of the group
+// behind. What it complains of goes to the file "said" in the folder, and so does what it prints where "out" is nil. It
+// is stopped as soon as the askpass program has refused an answer, and when it takes too long, unless "free" says that
+// it may take the time it needs.
+func (e *errand) start(stopping context.Context, in *os.File, out io.Writer, free func() bool, more []string,
+	program string, words ...string) func() ending {
+	failed := func() ending { return ending{code: -1} }
 	asked, said := filepath.Join(e.folder, "asked"), filepath.Join(e.folder, "said")
 	os.WriteFile(asked, nil, 0o600)
 	complaints, err := os.Create(said)
 	if err != nil {
-		return ending{code: -1}
+		return failed
 	}
-	defer complaints.Close()
 	command := exec.Command(program, words...)
 	complained := &limited{to: complaints, room: mostSaid}
 	printed := complained
@@ -147,6 +154,9 @@ func (e *errand) run(stopping context.Context, out io.Writer, more []string, pro
 		printed = &limited{to: out, room: mostSaid}
 	}
 	command.Stdout, command.Stderr = printed, complained
+	if in != nil {
+		command.Stdin = in
+	}
 	flooded := func() bool { return printed.full.Load() || complained.full.Load() }
 	// The language of what is said is the one that is read here, and what is asked can have any letters.
 	command.Env = append(environment("LC_ALL=C.UTF-8", "SSH_ASKPASS="+e.askpass, "SSH_ASKPASS_REQUIRE=force",
@@ -156,8 +166,17 @@ func (e *errand) run(stopping context.Context, out io.Writer, more []string, pro
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGTERM}
 	command.WaitDelay = grace
 	if err := command.Start(); err != nil {
-		return ending{code: -1}
+		complaints.Close()
+		return failed
 	}
+	return func() ending {
+		defer complaints.Close()
+		return e.attend(stopping, command, asked, flooded, free)
+	}
+}
+
+// attend waits for what start has started. "asked" is the file in which the askpass program tells how it goes.
+func (e *errand) attend(stopping context.Context, command *exec.Cmd, asked string, flooded, free func() bool) ending {
 	group := -command.Process.Pid
 	defer syscall.Kill(group, syscall.SIGKILL)
 	ended := make(chan struct{})
@@ -187,7 +206,7 @@ func (e *errand) run(stopping context.Context, out io.Writer, more []string, pro
 		case <-ticks.C:
 		}
 		last := lastLine(asked)
-		if last != "asking" {
+		if last != "asking" && (free == nil || !free()) {
 			spent += tick
 		}
 		if last != "" && last != "asking" && last != "given" {
@@ -357,16 +376,22 @@ func (e *errand) install(stopping context.Context) (string, ending) {
 		return err.Error(), ending{code: -1}
 	}
 	words := append([]string{"-f", "-i", public, "-o", strict}, careful...)
-	words = append(words, "-o", "LogLevel=ERROR", "-o", "PubkeyAuthentication=no",
-		"-o", "PreferredAuthentications=password,keyboard-interactive")
+	more, login := e.byPassword()
+	words = append(append(words, "-o", "LogLevel=ERROR"), login...)
 	if e.Account != "" {
 		words = append(words, "-o", "User="+e.Account)
 	}
 	// Without a port it takes one from its environment.
 	words = append(words, "-p", e.to.port)
-	ended := e.run(stopping, nil, []string{"MGEM_LOGIN=" + e.to.asker(), "MGEM_ACCOUNT=" + e.to.account,
-		"MGEM_COMPUTER=" + e.Name}, copyProgram, append(words, "--", e.Host)...)
+	ended := e.run(stopping, nil, more, copyProgram, append(words, "--", e.Host)...)
 	return e.said(), ended
+}
+
+// byPassword returns what the askpass program is to know, and the words for ssh, to log in by the password of the
+// account and nothing else.
+func (e *errand) byPassword() (more, login []string) {
+	return []string{"MGEM_LOGIN=" + e.to.asker(), "MGEM_ACCOUNT=" + e.to.account, "MGEM_COMPUTER=" + e.Name},
+		[]string{"-o", "PubkeyAuthentication=no", "-o", "PreferredAuthentications=password,keyboard-interactive"}
 }
 
 // findings are what the log of a trial says.
@@ -377,11 +402,18 @@ type findings struct {
 	connected bool
 	reason    string
 	// knows is whether it has the key among those of the account, and loggedIn whether that key then logged in. It is
-	// turnedDown when it was used and did not do, or not alone.
-	knows, loggedIn, turnedDown bool
-	heldOff                     bool
-	// methods are the ways to log in that it has.
+	// turnedDown when it was used and did not do, or not alone. entered is whether anything logged in.
+	knows, loggedIn, turnedDown, entered bool
+	heldOff                              bool
+	// partly is whether a key was taken and something else is wanted after it.
+	partly bool
+	// methods are the ways to log in that it has, as it names them before anything was taken.
 	methods []string
+}
+
+// takesPasswords is whether one can log in there by the password of the account.
+func (f *findings) takesPasswords() bool {
+	return slices.Contains(f.methods, "password") || slices.Contains(f.methods, "keyboard-interactive")
 }
 
 // read finds in the log of ssh what came of a trial with the key of this fingerprint. The other computer can add any
@@ -394,6 +426,7 @@ func read(log, print string) findings {
 	ours := false
 	for line := range strings.Lines(log) {
 		line = strings.TrimRight(line, "\r\n")
+		found.entered = found.entered || strings.HasPrefix(line, "Authenticated to ")
 		switch {
 		case line == "Host key verification failed.":
 			found.unverified = true
@@ -410,8 +443,11 @@ func read(log, print string) findings {
 			found.loggedIn = ours
 		case strings.HasPrefix(line, "debug1: Authentications that can continue: "):
 			found.turnedDown = found.turnedDown || ours
-			_, list, _ := strings.Cut(line, ": Authentications that can continue: ")
-			found.methods = strings.Split(list, ",")
+			if _, list, _ := strings.Cut(line, ": Authentications that can continue: "); !found.partly {
+				found.methods = strings.Split(list, ",")
+			}
+		case line == `Authenticated using "publickey" with partial success.`:
+			found.partly = true
 		case strings.HasPrefix(line, "debug1: kex_exchange_identification: banner line ") &&
 			(strings.HasSuffix(line, ": Not allowed at this time") || strings.HasSuffix(line, ": Exceeded MaxStartups")):
 			found.heldOff = true
