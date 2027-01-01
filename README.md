@@ -1634,6 +1634,19 @@ well, at any time while the question is shown. Locking the screen refuses what i
 nothing. Without it MGEM says at login that it cannot ask, and what needs an administrator is
 refused; `sudo` in a terminal still works.
 
+The system can remember a password for some minutes, for the program that asked. MGEM's windows for
+the firewall, the region and time, and VPNs therefore have each change made by a program of its own,
+`mgem-change`, which takes nothing more once it has started and ends with the change. So the next
+change asks again, and a program that writes to one of MGEM's windows gets nothing done with the
+password that you gave for this one. Once `mgem-change` runs, your other programs cannot read its
+memory either.
+
+It is no protection from a program that runs as you and means harm. Such a program can draw a window
+that looks like MGEM's, or change one of MGEM's windows while it runs, and so also the `mgem-change`
+that the window is about to start. It can also set `DBUS_SYSTEM_BUS_ADDRESS` for your session and so
+put itself between MGEM and the system. So give a password only for what you have just asked for
+yourself, and read what the question says.
+
 ## Passwords that programs keep
 
 Programs keep passwords in the store of the computer, GNOME Keyring or Plasma's KDE Wallet. It

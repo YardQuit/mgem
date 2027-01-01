@@ -32,8 +32,13 @@ names, null where only the server of the VPN knows; "stops", for IPv4 and IPv6 w
 server of a WireGuard VPN is found by a name; and "silent", whether the server does not answer.
 
 NetworkManager keeps the connections in files that only root can read. Passwords and keys come by standard input and go
-to it over the bus. They are in no command, no answer and no message of an error."""
+to it over the bus. They are in no command, no answer and no message of an error.
+
+To change a VPN that is there, or to see its key, can need an administrator's password, which polkit remembers for the
+process that asked. This one takes requests as long as the window is open, so each of those goes to a process of its
+own, mgem-change. What is left here needs no password of somebody at the computer: a new VPN is for one person alone."""
 import contextlib
+import ctypes
 import glob
 import ipaddress
 import json
@@ -72,6 +77,9 @@ AGENT_XML = f"""<node><interface name="{AGENT}">
 # NetworkManager's flags: a person may be asked; to the disk, and not connected by itself; and what is kept or not.
 MAY_ASK, ADD, TO_DISK = 0x1, 0x1 | 0x20, 0x1
 KEPT, UNKEPT = "0", "2"
+# What makes calls in a process of its own, and how many seconds a person may look for the password.
+CHANGE, LOOKING = "/usr/libexec/mgem-change", 300
+PR_SET_DUMPABLE = 4
 SECRETS = ("password", "cert-pass", "http-proxy-password")
 # Where its import and other programs keep the certificates for OpenVPN, which SELinux lets NetworkManager read.
 PARTS = os.path.join(GLib.get_user_data_dir(), "networkmanagement/certificates/nm-openvpn")
@@ -128,6 +136,19 @@ def interface(name, taken):
     base = f"vpn-{base}" if base in ("all", "default") else base
     return next(one for one in [base, *(f"{base}{number}" for number in range(1, 1000))]
                 if one not in taken and not os.path.exists(f"/sys/class/net/{one}"))
+
+
+def plain(value):
+    """Returns a value for the bus in the form that mgem-change takes, with a variant as its type and what is in it."""
+    if value.get_type_string() == "v":
+        inside = value.get_variant()
+        return [inside.get_type_string(), plain(inside)]
+    if not value.is_container():
+        return value.unpack()
+    parts = [value.get_child_value(index) for index in range(value.n_children())]
+    if value.get_type_string().startswith("a{"):
+        return {part.get_child_value(0).unpack(): plain(part.get_child_value(1)) for part in parts}
+    return [plain(part) for part in parts]
 
 
 def exit_node():
@@ -359,10 +380,31 @@ class Vpns:
                 # Any other error, such as a late answer or none, leaves open whether it was done.
                 if error.domain in REFUSALS:
                     failed()
-                answer(number, {"problem": refusal(error)})
+                answer(number, {"problem": refusal(Gio.DBusError.get_remote_error(error) or "")})
+        begin(*given, None, done)
+
+    def apart(self, connection, method, signature, given, then):
+        """Calls a method of a connection in a process of its own, which polkit may ask a password for, and answers with
+        what "then" makes of the result. Returns nothing to answer yet."""
+        number = self.number
+        call = {"service": NAME, "path": connection.get_path(), "interface": NAME + ".Settings.Connection",
+                "method": method, "signature": signature, "arguments": given, "limit": LOOKING}
+        launcher = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.STDOUT_PIPE)
+        launcher.setenv("MGEM_CALLS", json.dumps([call]), True)
+        launcher.setenv("MGEM_WINDOW", str(os.getpid()), True)
+
+        def done(process, result):
+            try:
+                told = json.loads(process.communicate_utf8_finish(result)[1] or "{}")
+                if "result" in told:
+                    answer(number, then(*told["result"]))
+                else:
+                    answer(number, {"problem": refusal(told.get("error", {}).get("name", ""))})
+            except (GLib.Error, KeyError, ValueError):
+                answer(number, {"problem": "failed"})
             except Refused as refused:
                 answer(number, {"problem": str(refused)})
-        begin(*given, None, done)
+        launcher.spawnv([CHANGE]).communicate_utf8_async(None, None, done)
 
     def look(self, path):
         self.found = None
@@ -478,10 +520,10 @@ class Vpns:
         return None
 
     def remove(self, uuid):
-        def removed(_):
+        def removed():
             clear_parts([one for one in self.client.get_connections() if one.get_uuid() != uuid], uuid)
             return {}
-        self.later(self.find(uuid).delete_async, "delete_finish", removed)
+        self.apart(self.find(uuid), "Delete", "", [], removed)
 
     def change(self, uuid, **wanted):
         remote = self.find(uuid)
@@ -496,16 +538,17 @@ class Vpns:
             others = [one for one in self.client.get_connections() if one.get_uuid() != uuid]
             laying.lay(connection, wanted.get("everything", any(laying.whole(remote))),
                        wanted.get("tailscale", laying.inside(remote)), others)
-        self.later(remote.update2, "update2_finish", lambda _: {},
-                   connection.to_dbus(NM.ConnectionSerializationFlags.ALL), TO_DISK, None)
+        # NetworkManager keeps the keys and passwords that it is not given.
+        settings = connection.to_dbus(NM.ConnectionSerializationFlags.WITH_NON_SECRET)
+        self.apart(remote, "Update2", "a{sa{sv}}ua{sv}", [plain(settings), TO_DISK, {}], lambda _: {})
 
     def public(self, uuid):
         def got(secrets):
-            return {"text": public_key(secrets.unpack()["wireguard"]["private-key"])}
+            return {"text": public_key(secrets["wireguard"]["private-key"])}
         connection = self.find(uuid)
         if laying.kind(connection) != "wireguard":
             raise Refused("gone")
-        self.later(connection.get_secrets_async, "get_secrets_finish", got, "wireguard")
+        self.apart(connection, "GetSecrets", "s", ["wireguard"], got)
 
     def answer(self, text):
         self.agent.answer(text)
@@ -591,10 +634,10 @@ def clear_killed(connections):
 REFUSALS = {GLib.quark_to_string(kind.quark()) for kind in (NM.SettingsError, NM.ConnectionError)}
 
 
-def refusal(error):
-    """Returns the word for an error of NetworkManager, whose own words go nowhere: they can have what was typed."""
-    remote = Gio.DBusError.get_remote_error(error) or ""
-    return "denied" if remote.endswith(("PermissionDenied", "NotAuthorized")) else "failed"
+def refusal(name):
+    """Returns the word for an error of NetworkManager, by its name. What it says goes nowhere: that can have what was
+    typed in it."""
+    return "denied" if name.endswith(("PermissionDenied", "NotAuthorized")) else "failed"
 
 
 def answer(number, result):
@@ -623,8 +666,10 @@ def heard(vpns, line):
 
 
 def main():
-    # What is typed must not end up in what a crash leaves on the disk.
+    # What is typed must not end up in what a crash leaves on the disk, and other programs of the person may not look
+    # for it here.
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    ctypes.CDLL(None).prctl(PR_SET_DUMPABLE, 0, 0, 0, 0)
     os.umask(0o077)
     clear()
     loop, rest = GLib.MainLoop(), bytearray()

@@ -7,8 +7,9 @@
     vpn.py login     passwords for OpenVPN
     vpn.py make      VPNs that are made of what is typed
     vpn.py windows   two windows at once, one that is closed too soon, and files that are left
-All of it is in one container without a network. A namespace, "net", is the internet and has the servers. Tailscale is
-stood in for by its rules, a device and packets with its mark. What the packets arrive by is counted in "net"."""
+All of it is in one container without a network, with the mgem-change that is in dist/helpers. A namespace, "net", is the
+internet and has the servers. Tailscale is stood in for by its rules, a device and packets with its mark. What the
+packets arrive by is counted in "net"."""
 import glob
 import json
 import os
@@ -56,6 +57,7 @@ def person(command):
 
 def world():
     """Lays out the network, once."""
+    sh("install -m 0711 /mgem/dist/helpers/mgem-change /usr/libexec/")
     sh(f"""set -e; umask 077; mkdir -p {LAB}; cd {LAB}
 for one in server client; do wg genkey > $one.wg; wg pubkey < $one.wg > $one.wgpub; done; wg genpsk > shared
 ip netns add net; ip link add eth0 type veth peer name wire netns net""")
