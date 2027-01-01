@@ -4,6 +4,7 @@
 .pragma library
 .import "NetworkRules.js" as Rules
 .import Mgem.Files as Files
+.import Mgem.Toolkit as Toolkit
 
 // The networks that the menu has at most; the others are behind "More...".
 const most = 7;
@@ -40,17 +41,9 @@ function spoken(sign) {
  * a stranger can take its name afterwards.
  */
 function hold(held, list) {
-    const now = new Map(list.map(network => [network.key, network]));
-    const found = held.map(one => ({ key: one.key, agreed: one.agreed, network: now.get(one.key) ?? one.network,
-        gone: !now.has(one.key) }));
-    for (const network of list) {
-        if (found.length >= most)
-            break;
-        // One whose security has not arrived waits, or it would be held to the wrong one.
-        if (network.sure !== false && !found.some(one => one.key === network.key))
-            found.push({ key: network.key, agreed: Rules.lockOf(network), network: network, gone: false });
-    }
-    return found;
+    // One whose security has not arrived waits, or it would be held to the wrong one.
+    return Toolkit.LineRules.hold(held, list, "network",
+        network => network.sure === false ? null : { agreed: Rules.lockOf(network) }, most);
 }
 
 /**

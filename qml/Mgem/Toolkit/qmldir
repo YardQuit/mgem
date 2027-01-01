@@ -1,4 +1,5 @@
 module Mgem.Toolkit
+LineRules 1.0 LineRules.js
 singleton Theme 1.0 Theme.qml
 Button 1.0 Button.qml
 ButtonRow 1.0 ButtonRow.qml
