@@ -228,6 +228,9 @@ hl.config({
     },
     input = {
         follow_mouse = look.click_focus and 2 or 1, -- with 2 the wheel still goes to the window under the pointer
+        -- Hyprland would still give the keyboard to the window under the pointer on the way from one that floats to
+        -- one that is laid out, and back.
+        float_switch_override_focus = 0,
         sensitivity = look.pointer_speed / 10,
         accel_profile = look.pointer_acceleration and "adaptive" or "flat",
         left_handed = look.left_handed,
@@ -386,9 +389,9 @@ end
 
 -- A window that opens under the pointer is told of it when the pointer moves, and a click before that
 -- goes to what was there. So the pointer is put where it is. With a window that floats between them, that
--- one would get the keyboard back.
+-- one would get the keyboard back where it follows the pointer.
 hl.on("window.open", function(window)
-    -- Hyprland gives a window that floats the keyboard for this, and any where the keyboard follows the pointer.
+    -- Where the keyboard follows the pointer, this would give it to a window that is to open without it.
     if windows.has_tag(window, windows.QUIET) then return end
     hl.timer(function()
         local place = hl.get_cursor_pos()

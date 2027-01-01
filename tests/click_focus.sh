@@ -7,6 +7,7 @@
 #   click_focus.sh pointer    where the focus follows the pointer
 #   click_focus.sh click      where it goes by a click, as when nothing was chosen
 #   click_focus.sh still      the first click in a window that opens under the pointer
+#   click_focus.sh over       the pointer on its way over a window that floats and the laid out one behind it
 set -uo pipefail
 failed=0
 . "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
@@ -23,6 +24,49 @@ if [ "$1" = still ]; then
     mgem-files ~/box > /dev/null 2>&1 & sleep 2.5
     double; sleep 1.5
     check "a double click without moving the pointer opens a file" "$(hyprctl -j clients | jq -r '.[].title' | grep -c 'Open with')" 1
+    exit "$failed"
+fi
+
+if [ "$1" = over ]; then
+    active() { hyprctl -j activewindow | jq -r .title; }
+    mgem mode strip; sleep 0.5
+    echo '{"stripLayouts": [{"name": "Code", "widths": [40, 60]}]}' > ~/.config/mgem/settings.json; sleep 1
+    mgem-layout > /dev/null 2>&1 & sleep 3
+    type -M ctrl -k Delete -m ctrl; sleep 1.5
+    read -r x y w h < <(hyprctl -j clients | jq -r '.[] | select(.title == "Delete") | .at + .size | join(" ")')
+    check "the window behind the question is laid out" "$(hyprctl -j clients | jq -c '[.[] | select(.title == "Layouts") | .floating]')" "[false]"
+    # Away from the buttons, which change under the pointer.
+    inside="$((x + 20)) $((y + h / 2))" outside="$((x - 40)) $((y + h / 2))"
+    # The pointer is not in this picture.
+    title() { grim -g "$x,$y ${w}x30" -t ppm - | sha256sum; }
+    point $inside; sleep 0.5; before="$(title)"
+    for turn in 1 2; do
+        point $outside; sleep 0.5
+        check "the question keeps the keyboard with the pointer beside it, $turn" "$(active)" Delete
+        check "and its title looks the same, $turn" "$(title)" "$before"
+        point $inside; sleep 0.5
+        check "also with the pointer back on it, $turn" "$(active)" Delete
+    done
+    type -k Escape; sleep 0.5
+
+    mgem-control > /dev/null 2>&1 & sleep 3
+    hyprctl eval 'mgem.float()' > /dev/null; sleep 1
+    read -r x y w h title < <(hyprctl -j clients | jq -r '.[] | select(.class == "mgem-control") | .at + .size + [.title] | join(" ")')
+    check "a window that floats has the keyboard" "$(active), $(hyprctl -j activewindow | jq .floating)" "$title, true"
+    point $((x - 20)) $((y + h / 2)); sleep 0.5
+    check "and keeps it with the pointer over the one behind" "$(active)" "$title"
+    click; sleep 0.5
+    check "a click gives it to the one behind" "$(active)" Layouts
+    point $((x + 60)) $((y + 15)); sleep 0.5
+    check "which keeps it with the pointer over the one that floats" "$(active)" Layouts
+    click; sleep 0.5
+    check "until a click there" "$(active)" "$title"
+    echo '{"clickFocus": false}' > ~/.config/mgem/settings.json; sleep 1.5
+    # Hyprland gives the keyboard at the second of two moves that come close after each other.
+    point $((x - 22)) $((y + h / 2)); point $((x - 20)) $((y + h / 2)); sleep 0.5
+    check "where the keyboard follows the pointer it goes to the one behind" "$(active)" Layouts
+    point $((x + 58)) $((y + 15)); point $((x + 60)) $((y + 15)); sleep 0.5
+    check "and back" "$(active)" "$title"
     exit "$failed"
 fi
 
