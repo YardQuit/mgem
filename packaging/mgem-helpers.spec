@@ -23,6 +23,7 @@ BuildRequires:  git-core
 
 # mgem-background-portal answers the desktop portal, which from 1.20 writes the autostart files itself.
 Requires:       xdg-desktop-portal >= 1.20
+Requires:       mgem-prompt%{?_isa} = %{version}-%{release}
 
 %description
 The programs that MGEM's windows start to speak with the system. mgem-pair pairs with a
@@ -33,9 +34,7 @@ mgem-polkit-agent asks for a password or a finger when polkit wants one, mgem-gr
 logs a person in for the login screen, mgem-password changes one's own password by the
 system's passwd, mgem-change makes one change through the services of the system, mgem-faces
 checks the pictures of accounts, mgem-put-key puts an SSH key on another computer and tries
-the login, mgem-reset puts back the usual settings of MGEM, also without a session, and
-mgem-prompt draws the prompt of Bash, which every interactive shell then has unless it sets
-one of its own.
+the login, and mgem-reset puts back the usual settings of MGEM, also without a session.
 
 # A package of its own, so that it can be had without MGEM.
 %package -n homeport
@@ -45,6 +44,22 @@ Requires:       udisks2
 %description -n homeport
 homeport shows the drives of a computer, what is on them and the places they are mounted,
 as text or as JSON for other programs. It only reads.
+
+# Another: the prompt is for computers without MGEM too.
+%package -n mgem-prompt
+Summary:        A prompt for Bash that tells what is out of the ordinary
+Requires:       bash >= 5.1
+Recommends:     git-core
+# Only "mgem-prompt send" needs it.
+Recommends:     openssh-clients
+# The files were in that package before.
+Conflicts:      mgem-helpers < %{version}-%{release}
+
+%description -n mgem-prompt
+mgem-prompt draws the prompt of Bash, which every interactive shell then has unless it sets one
+of its own: the folder, what git says of it, how long a command took, and tags for a shell on
+another computer, in a container or with sudo open. "mgem-prompt send COMPUTER" puts it on
+another computer over SSH, for one account.
 
 %prep
 %autosetup -c
@@ -58,6 +73,10 @@ CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=readonly go test ./...
 
 %install
 install -Dpm 0755 -t %{buildroot}%{_libexecdir} built/mgem-*
+# For a computer with the other processor, and so nothing to be run, stripped or looked into here.
+chmod 0644 %{buildroot}%{_libexecdir}/mgem-prompt.*
+mkdir -p %{buildroot}%{_bindir}
+ln -s ../libexec/mgem-prompt %{buildroot}%{_bindir}/mgem-prompt
 install -Dpm 0755 -t %{buildroot}%{_bindir} built/homeport
 # MGEM's part of the desktop portal, which D-Bus starts and session/mgem-portals.conf names.
 install -Dpm 0644 -t %{buildroot}%{_datadir}/xdg-desktop-portal/portals helpers/cmd/mgem-background-portal/mgem-background.portal
@@ -82,11 +101,16 @@ install -Dpm 0644 helpers/cmd/mgem-prompt/mgem-prompt.sh %{buildroot}%{_sysconfd
 %attr(0711, root, root) %{_libexecdir}/mgem-polkit-agent
 %attr(0711, root, root) %{_libexecdir}/mgem-greeter-login
 %attr(0711, root, root) %{_libexecdir}/mgem-password
-%{_libexecdir}/mgem-prompt
-# Not noreplace: it has to match the program.
-%config %{_sysconfdir}/profile.d/zz-mgem-prompt.sh
 %{_libexecdir}/mgem-put-key
 %{_libexecdir}/mgem-reset
+
+%files -n mgem-prompt
+%license LICENSE
+%{_bindir}/mgem-prompt
+%{_libexecdir}/mgem-prompt
+%{_libexecdir}/mgem-prompt.*
+# Not noreplace: it has to match the program.
+%config %{_sysconfdir}/profile.d/zz-mgem-prompt.sh
 
 %files -n homeport
 %license LICENSE

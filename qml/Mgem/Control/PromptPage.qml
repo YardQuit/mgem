@@ -73,7 +73,7 @@ Page {
                 objectName: "promptWithout"
                 width: parent.width
                 visible: !(page.prompt.lines?.length > 0)
-                text: page.prompt.present === false ? qsTr("The prompt needs the package mgem-helpers.")
+                text: page.prompt.present === false ? qsTr("The prompt needs the package mgem-prompt.")
                     : page.prompt.lines ? qsTr("The system's own prompt is shown.") : qsTr("Reading...")
                 wrapMode: Text.Wrap
             }

@@ -1005,7 +1005,7 @@ Item {
             const without = findChild(panel, "promptWithout");
             compare(without.text, "Reading...");
             panel.prompt = { present: false, lines: null };
-            compare(without.text, "The prompt needs the package mgem-helpers.");
+            compare(without.text, "The prompt needs the package mgem-prompt.");
             panel.prompt = { present: true, lines: [] };
             compare(without.text, "The system's own prompt is shown.");
             const part = (text, colour) => ({ text: text, colour: colour, bold: colour !== "" });
