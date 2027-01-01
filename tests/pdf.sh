@@ -1106,8 +1106,8 @@ escape() {
     prepare; cp "$work/bare.p12" ~/xanna.p12
     # So many pages that there is time to give it up, and a change that cannot be taken back meanwhile.
     qpdf --empty --pages $(for _ in $(seq 500); do echo "$work/plain.pdf"; done) -- "$work/long.pdf"
-    show "$work/long.pdf"; drag $(at 79 55) $(at 124 55); sleep 0.6; wtype -M ctrl h; sleep 1
-    unlock pdf-long 4; type -k Return; sleep 1; wtype -M ctrl z; sleep 0.5; type -k Return; sleep 1.2; type -k Return; sleep 1
+    show "$work/long.pdf"; drag $(at 79 55) $(at 124 55); sleep 0.6; type -M ctrl h; sleep 1
+    unlock pdf-long 4; type -k Return; sleep 1; type -M ctrl z; sleep 0.5; type -k Return; sleep 1.2; type -k Return; sleep 1
     seen pdf-long-done 0 0 > /dev/null; type -k Escape; sleep 2.5; seen pdf-long-given 0 0 > /dev/null
     check "Escape gives it up" "$(titles) $(ls "$work/long.signed.pdf" 2> /dev/null; ls /var/tmp/mgem-pdf-*)" "long.pdf * own.pdf"
     check "the change is still there" "$(seen pdf-long-mark $(at 80 47))" ffea00
@@ -1125,7 +1125,7 @@ closing() {
     check "then there is the drawing" "$(titles)" "Draw signature,anna.pdf"; type -k Return; sleep 1
     point 300 650; click; sleep 0.5; seen pdf-closing-place 0 0 > /dev/null
     check "a click beside the box does not sign" "$(titles)" "anna.pdf"
-    type -k Return; sleep 1.2; type -k Return; sleep 0.3; wtype -M ctrl w; sleep 5
+    type -k Return; sleep 1.2; type -k Return; sleep 0.3; type -M ctrl w; sleep 5
     check "closed while it signs, it is saved first" "$(titles) $(signs "$work/anna.signed.pdf")" \
         " unchanged true unknown Anna Åberg, unchanged false unknown Anna Åberg"
     check "nothing is left behind" "$(ls -A /var/tmp | grep -c mgem) $(ls "$XDG_RUNTIME_DIR" | grep -c mgem-pdf)" "0 0"
@@ -1140,10 +1140,10 @@ signer() {
     show "$work/twice.pdf"; sleep 1.5
     check "the window tells of signatures" "$(told pdf-signatures)" "Signatures,twice.pdf"
     type -k Return; sleep 0.5; check "and goes on after it" "$(titles)" "twice.pdf"
-    wtype -M ctrl w; sleep 0.8; show "$work/altered.pdf"; sleep 1.5
+    type -M ctrl w; sleep 0.8; show "$work/altered.pdf"; sleep 1.5
     check "also of one that does not hold" "$(told pdf-altered)" "Signatures,altered.pdf"
     type -k Return; sleep 0.5
-    wtype -M ctrl w; sleep 0.8; show "$work/plain.pdf"; sleep 1.5
+    type -M ctrl w; sleep 0.8; show "$work/plain.pdf"; sleep 1.5
     # The line is grey then, and the third that can be chosen is the one to sign.
     check "one that is not signed has nothing to tell" "$(told pdf-unsigned)" "Certificate to sign with (.p12 or .pfx),plain.pdf"
     check "there are no complaints" "$(complaints)" ""
@@ -1276,7 +1276,7 @@ titles() { hyprctl -j clients | jq -r '.[].title' | sort | paste -sd ,; }
 agree() {
     for _ in {1..50}; do [[ ",$(titles)," == *",$1,"* ]] && break; sleep 0.1; done
     for _ in {1..5}; do
-        sleep 0.7; wtype -k Return; sleep 0.3
+        sleep 0.7; type -k Return; sleep 0.3
         [[ ",$(titles)," == *",$1,"* ]] || break
     done
 }
@@ -1287,30 +1287,30 @@ text() {
     show "$work/plain.pdf"
     drag $(at 79 55) $(at 124 55); sleep 0.6
     check "what is selected has a colour" "$(seen pdf-selected $(at 80 47))" d5e7ff
-    wtype -M ctrl c; sleep 0.6
+    type -M ctrl c; sleep 0.6
     check "the mouse selects, and it is copied" "$(timeout 2 wl-paste -n)" quick
-    point $(at 100 85); click; click; sleep 0.5; wtype -M ctrl c; sleep 0.6
+    point $(at 100 85); click; click; sleep 0.5; type -M ctrl c; sleep 0.6
     check "two clicks take a word" "$(timeout 2 wl-paste -n)" over
-    point $(at 200 85); sleep 0.8; click; click; click; sleep 0.5; wtype -M ctrl c; sleep 0.6
+    point $(at 200 85); sleep 0.8; click; click; click; sleep 0.5; type -M ctrl c; sleep 0.6
     check "three a line" "$(timeout 2 wl-paste -n)" "jumps over the lazy dog"
-    wtype -M ctrl a; sleep 0.4; wtype -M ctrl c; sleep 1
+    type -M ctrl a; sleep 0.4; type -M ctrl c; sleep 1
     check "all pages are copied" \
         "$(timeout 2 wl-paste -n | grep -cE '^(The quick brown fox|A wide page with another fox|The end)$')" 3
-    wtype -k Escape; sleep 0.3; before="$(info)"
-    wtype -M ctrl f; sleep 0.5; wtype fox; wtype -k Return; sleep 0.8
+    type -k Escape; sleep 0.3; before="$(info)"
+    type -M ctrl f; sleep 0.5; type fox; type -k Return; sleep 0.8
     check "the first one found has a frame" "$(seen pdf-found $(at 193 55))" 000000
-    wtype -k Return; sleep 0.8
+    type -k Return; sleep 0.8
     check "the next is on another page" "$([ "$(info)" != "$before" ] && echo yes)" yes
-    wtype -k Return; sleep 0.8
+    type -k Return; sleep 0.8
     check "after the last comes the first" "$(info)" "$before"
-    wtype zebra; wtype -k Return; sleep 0.8
-    drag $(at 79 55) $(at 124 55); sleep 0.4; wtype -M ctrl c; sleep 0.6
+    type zebra; type -k Return; sleep 0.8
+    drag $(at 79 55) $(at 124 55); sleep 0.4; type -M ctrl c; sleep 0.6
     check "with the bar open text can be copied too" "$(timeout 2 wl-paste -n)" quick
-    wtype -M ctrl f; sleep 0.3
+    type -M ctrl f; sleep 0.3
     check "what is not there is told" "$([ "$(info)" != "$before" ] && echo yes)" yes
-    wtype -k Escape; sleep 0.3; check "Escape closes the bar first" "$(titles)" plain.pdf
-    wtype -k Escape; sleep 0.3; check "then nothing is selected" "$(titles)" plain.pdf
-    wtype -k Escape; sleep 0.8; check "then the window" "$(titles)" ""
+    type -k Escape; sleep 0.3; check "Escape closes the bar first" "$(titles)" plain.pdf
+    type -k Escape; sleep 0.3; check "then nothing is selected" "$(titles)" plain.pdf
+    type -k Escape; sleep 0.8; check "then the window" "$(titles)" ""
     check "no pictures stay" "$(ls "$XDG_RUNTIME_DIR" | grep -c mgem-pdf)" 0
     check "there are no complaints" "$(complaints)" ""
 }
@@ -1324,27 +1324,27 @@ number() {
 
 place() {
     show "$work/plain.pdf"; one="$(number)"
-    wtype l; sleep 0.5; two="$(number)"; wtype l; sleep 0.5; three="$(number)"
+    type l; sleep 0.5; two="$(number)"; type l; sleep 0.5; three="$(number)"
     check "L goes a page on each time" "$(printf '%s\n' "$one" "$two" "$three" | sort -u | wc -l)" 3
     hyprctl dispatch 'hl.dsp.window.resize({ x = 480, y = 692, relative = false })' > /dev/null; sleep 1
     seen pdf-narrow 0 0 > /dev/null
     check "a narrower window stays at its page" "$(number)" "$three"
-    wtype -M ctrl w; sleep 0.8; show "$work/plain.pdf"
-    for _ in 1 2 3 4 5 6 7 8; do wtype -- -; sleep 0.1; done; sleep 0.6; seen pdf-small 0 0 > /dev/null
+    type -M ctrl w; sleep 0.8; show "$work/plain.pdf"
+    for _ in 1 2 3 4 5 6 7 8; do type -k minus; sleep 0.1; done; sleep 0.6; seen pdf-small 0 0 > /dev/null
     check "small ones begin with the first" "$(number)" "$one"
-    wtype l; sleep 0.5; check "with all pages in sight L goes on too" "$(number)" "$two"
-    wtype l; sleep 0.5; check "and on" "$(number)" "$three"
-    wtype h; sleep 0.5; check "and H back" "$(number)" "$two"
-    wtype -M ctrl w; sleep 0.8; show "$work/plain.pdf"
+    type l; sleep 0.5; check "with all pages in sight L goes on too" "$(number)" "$two"
+    type l; sleep 0.5; check "and on" "$(number)" "$three"
+    type h; sleep 0.5; check "and H back" "$(number)" "$two"
+    type -M ctrl w; sleep 0.8; show "$work/plain.pdf"
     # Down to the edge of the screen, and still there.
     point $(at 42 47); outer_hold 0 600 3500
-    wtype -M ctrl c; sleep 1
+    type -M ctrl c; sleep 1
     check "a drag goes on beyond the edge while it is held" \
         "$(timeout 2 wl-paste -n | grep -cE '^(The quick|A wide page)')" 2
-    wtype -k Escape; sleep 0.3; point $(at 98 85); wtype -k Home; sleep 0.5; click
-    point $(at 132 85); sleep 0.6; wtype -M shift -s 1500 -m shift & sleep 0.6; click; wait $!
-    wtype -M ctrl c; sleep 0.6; check "Shift and a click select from the last click" "$(timeout 2 wl-paste -n)" over
-    wtype -M ctrl w; sleep 0.8
+    type -k Escape; sleep 0.3; point $(at 98 85); type -k Home; sleep 0.5; click
+    point $(at 132 85); sleep 0.6; type -M shift -s 1500 -m shift & sleep 0.6; click; wait $!
+    type -M ctrl c; sleep 0.6; check "Shift and a click select from the last click" "$(timeout 2 wl-paste -n)" over
+    type -M ctrl w; sleep 0.8
     check "there are no complaints" "$(complaints)" ""
 }
 
@@ -1355,22 +1355,22 @@ links() {
     show "$work/plain.pdf"; first="$(info)"
     point $(at 60 195); click; sleep 0.8; seen pdf-question 0 0 > /dev/null
     check "a link to the web asks" "$(titles)" "Leave the document,plain.pdf"
-    wtype -k Escape; sleep 0.5; check "no is no" "$(titles) $(cat /tmp/opened)" "plain.pdf "
-    point $(at 61 195); click; sleep 0.8; wtype -k Return; sleep 0.8
+    type -k Escape; sleep 0.5; check "no is no" "$(titles) $(cat /tmp/opened)" "plain.pdf "
+    point $(at 61 195); click; sleep 0.8; type -k Return; sleep 0.8
     check "yes opens it" "$(titles) $(cat /tmp/opened)" "plain.pdf https://example.org/a?b=c"
     point 1200 500; sleep 0.3; before="$(info)"
     point $(at 60 295); click; sleep 0.8; point 1200 500; sleep 0.4
     check "a link in the document goes there" "$([ "$(info)" != "$before" ] && echo yes)" yes
-    wtype -M alt -k Left; sleep 0.6; check "and back again" "$(info)" "$before"
-    wtype 1; sleep 0.8; check "a key changes the size" "$([ "$(info)" != "$before" ] && echo yes)" yes
-    reset="$(info)"; wtype 0; sleep 0.8; check "and fits it again" "$(info)" "$before"
-    wtype -M ctrl 0; sleep 0.8; check "Ctrl+0 resets it" "$(info)" "$reset"
-    wtype 2; sleep 0.8; check "a whole page fits, with the window below it" "$(seen pdf-whole 640 700)" fafafa
-    whole="$(info)"; wtype l; sleep 0.5; wtype 0; sleep 0.6; second="$(number)"; wtype 2; sleep 0.6
+    type -M alt -k Left; sleep 0.6; check "and back again" "$(info)" "$before"
+    type 1; sleep 0.8; check "a key changes the size" "$([ "$(info)" != "$before" ] && echo yes)" yes
+    reset="$(info)"; type 0; sleep 0.8; check "and fits it again" "$(info)" "$before"
+    type -M ctrl 0; sleep 0.8; check "Ctrl+0 resets it" "$(info)" "$reset"
+    type 2; sleep 0.8; check "a whole page fits, with the window below it" "$(seen pdf-whole 640 700)" fafafa
+    whole="$(info)"; type l; sleep 0.5; type 0; sleep 0.6; second="$(number)"; type 2; sleep 0.6
     check "and it is the present one" "$(number) $([ "$(info)" != "$whole" ] && echo another)" "$second another"
-    wtype -k Home; wtype 0; sleep 0.8; check "the width again" "$(info)" "$before"
-    wtype -k q -M ctrl w; sleep 0.8
-    show "$work/tricks.pdf"; wtype 1; sleep 0.6
+    type -k Home; type 0; sleep 0.8; check "the width again" "$(info)" "$before"
+    type -k q -M ctrl w; sleep 0.8
+    show "$work/tricks.pdf"; type 1; sleep 0.6
     # The links are 40 units of length apart, the last one uppermost.
     for link in $(seq 0 9); do point 497 $((667 - 40 * link)); click; sleep 0.25; done; sleep 0.4
     check "no other link opens anything" "$(titles) $(wc -l < /tmp/opened)" "tricks.pdf 1"
@@ -1380,9 +1380,9 @@ links() {
 
 locked() {
     show "$work/locked.pdf"; check "a locked one asks" "$(titles)" "Password,locked.pdf"
-    wtype wrong; wtype -k Return; sleep 0.8; check "and once more" "$(titles)" "Password,locked.pdf"
-    wtype sesame; wtype -k Return; sleep 1.2; check "the password opens it" "$(titles) $(seen pdf-locked 640 400)" "locked.pdf ffffff"
-    empty="$(mark 260 110 700 560)"; wtype -k F5; sleep 1; wtype sesame; wtype -k Return; sleep 1.2
+    type wrong; type -k Return; sleep 0.8; check "and once more" "$(titles)" "Password,locked.pdf"
+    type sesame; type -k Return; sleep 1.2; check "the password opens it" "$(titles) $(seen pdf-locked 640 400)" "locked.pdf ffffff"
+    empty="$(mark 260 110 700 560)"; type -k F5; sleep 1; type sesame; type -k Return; sleep 1.2
     check "it can be read again" "$(titles) $(mark 260 110 700 560)" "locked.pdf $empty"
     point 640 400; click right; sleep 0.5; type -k Escape; sleep 0.3
     check "Escape closes the menu and not the window" "$(titles)" locked.pdf
@@ -1396,48 +1396,48 @@ values() { ask "$1" '[.[1:][].fields[].value]' '{"do":"open"}' '{"do":"fields","
 
 fields() {
     local copy="$work/form.copy.pdf"
-    show "$work/form.pdf"; point $(on 110 30); click; sleep 0.4; wtype jkl; wtype -k Tab; wtype " and new"
-    wtype -k Tab; wtype -k space; wtype -k Tab -k Tab; wtype -k space; sleep 0.4; wtype -k Tab; sleep 0.4
-    seen pdf-choices 0 0 > /dev/null; wtype -k Down -k Return; sleep 0.4
+    show "$work/form.pdf"; point $(on 110 30); click; sleep 0.4; type jkl; type -k Tab; type " and new"
+    type -k Tab; type -k space; type -k Tab -k Tab; type -k space; sleep 0.4; type -k Tab; sleep 0.4
+    seen pdf-choices 0 0 > /dev/null; type -k Down -k Return; sleep 0.4
     check "a change shows in the title" "$(titles)" "form.pdf *"
-    wtype -k Tab; wtype -k space -k Down -k Down; wtype -k space; wtype -k Tab; sleep 0.3
-    wtype Mine; wtype -k Tab; sleep 0.3; wtype word; wtype -k Tab; sleep 0.8; wtype far; sleep 0.3
+    type -k Tab; type -k space -k Down -k Down; type -k space; type -k Tab; sleep 0.3
+    type Mine; type -k Tab; sleep 0.3; type word; type -k Tab; sleep 0.8; type far; sleep 0.3
     seen pdf-fields 0 0 > /dev/null
-    wtype -M ctrl s; sleep 1.2; wtype -k Return; sleep 2.2; check "the new file is shown" "$(titles)" "form.copy.pdf"
+    type -M ctrl s; sleep 1.2; type -k Return; sleep 2.2; check "the new file is shown" "$(titles)" "form.copy.pdf"
     check "a form is filled in by keys, over its pages" "$(values "$copy")" \
         '["jkl","Old and new",true,false,true,[1],[0,2],"Fixed","Mine",false,"word","far"]'
-    wtype -k Home; sleep 0.6; point $(on 30 130); click; sleep 0.3; point $(on 30 160); click; sleep 0.3
+    type -k Home; sleep 0.6; point $(on 30 130); click; sleep 0.3; point $(on 30 160); click; sleep 0.3
     point $(on 110 190); click; sleep 0.5; point $(on 60 208); click; sleep 0.4
     point $(on 110 280); click; sleep 0.3; point $(on 50 340); click; sleep 0.3; seen pdf-pressed 0 0 > /dev/null
-    wtype -M ctrl s; sleep 1.2; wtype -M ctrl a; wtype "$work/two.pdf"; wtype -k Return; sleep 2.2
+    type -M ctrl s; sleep 1.2; type -M ctrl a; type "$work/two.pdf"; type -k Return; sleep 2.2
     check "and with the mouse" "$(titles) $(values "$work/two.pdf")" \
         'two.pdf ["jkl","Old and new",false,true,false,[0],[0,2],"Fixed","Mine",false,"word","far"]'
     # The reader is held up while it looks for a field on the next page.
-    show "$work/form.pdf"; sleep 0.5; wtype -M shift -k Tab; sleep 0.6
+    show "$work/form.pdf"; sleep 0.5; type -M shift -k Tab; sleep 0.6
     held() { for process in /proc/[0-9]*; do
         tr '\0' ' ' 2> /dev/null < "$process/cmdline" | grep -q '^/usr/bin/python3 -I .*Pdf/read.py' && kill "-$1" "${process#/proc/}"
     done; }
-    held STOP; wtype -k Tab; sleep 0.2; wtype -M ctrl f; sleep 0.3; held CONT; sleep 0.8; wtype find; sleep 0.2; wtype -k Tab; sleep 0.4
+    held STOP; type -k Tab; sleep 0.2; type -M ctrl f; sleep 0.3; held CONT; sleep 0.8; type find; sleep 0.2; type -k Tab; sleep 0.4
     check "what is looked for is not typed into a field that comes late" "$(titles)" "form.pdf,two.pdf"
     check "there are no complaints" "$(complaints)" ""
 }
 
 undo() {
     show "$work/form.pdf"; point $(on 30 130); click; sleep 0.5; check "a box is ticked" "$(titles)" "form.pdf *"
-    wtype -k Escape; sleep 0.2; wtype -M ctrl z; sleep 0.5; check "and no longer" "$(titles)" form.pdf
-    wtype -M ctrl y; sleep 0.4; point $(on 70 160); click; sleep 0.3; wtype -k Escape; sleep 0.2; wtype -M ctrl z; sleep 0.4
-    point $(on 110 30); click; sleep 0.3; wtype gone; wtype -k Escape; sleep 0.3
-    wtype -k F5; sleep 0.6; check "reading it again asks" "$(titles)" "Not saved,form.pdf *"
-    wtype -k Escape; sleep 0.5; wtype -M ctrl w; sleep 0.6; check "so does closing" "$(titles)" "Not saved,form.pdf *"
-    wtype -k Escape; sleep 0.5; check "without an answer it stays" "$(titles)" "form.pdf *"
+    type -k Escape; sleep 0.2; type -M ctrl z; sleep 0.5; check "and no longer" "$(titles)" form.pdf
+    type -M ctrl y; sleep 0.4; point $(on 70 160); click; sleep 0.3; type -k Escape; sleep 0.2; type -M ctrl z; sleep 0.4
+    point $(on 110 30); click; sleep 0.3; type gone; type -k Escape; sleep 0.3
+    type -k F5; sleep 0.6; check "reading it again asks" "$(titles)" "Not saved,form.pdf *"
+    type -k Escape; sleep 0.5; type -M ctrl w; sleep 0.6; check "so does closing" "$(titles)" "Not saved,form.pdf *"
+    type -k Escape; sleep 0.5; check "without an answer it stays" "$(titles)" "form.pdf *"
     for process in /proc/[0-9]*; do
         tr '\0' ' ' 2> /dev/null < "$process/cmdline" | grep -q '^/usr/bin/python3 -I .*Pdf/read.py' && kill -9 "${process#/proc/}"
     done; sleep 0.6
-    point $(on 110 30); click; sleep 0.3; wtype late; wtype -M ctrl w; sleep 0.8; wtype -k Return; sleep 1.5
-    wtype -k Return; sleep 2.2
+    point $(on 110 30); click; sleep 0.3; type late; type -M ctrl w; sleep 0.8; type -k Return; sleep 1.5
+    type -k Return; sleep 2.2
     check "a reader that stopped takes nothing with it" "$(titles) $(values "$work/form.copy.pdf")" \
         ' ["late","Old",true,false,false,[0],[],"Fixed","",false,"",""]'
-    show "$work/form.pdf"; point $(on 30 130); click; sleep 0.4; wtype -k F5; sleep 0.6; type -k Tab -k Tab -k space; sleep 1.2
+    show "$work/form.pdf"; point $(on 30 130); click; sleep 0.4; type -k F5; sleep 0.6; type -k Tab -k Tab -k space; sleep 1.2
     check "what is given up is gone" "$(titles)" form.pdf
     check "there are no complaints" "$(complaints)" ""
 }
@@ -1447,22 +1447,22 @@ told() { ask "$1" '[.[-1].marks[] | .kind + ":" + .text]' '{"do":"open"}' '{"do"
 
 marks() {
     local copy="$work/plain.copy.pdf"
-    show "$work/plain.pdf"; drag $(at 79 55) $(at 124 55); sleep 0.6; wtype -M ctrl h; sleep 0.8
+    show "$work/plain.pdf"; drag $(at 79 55) $(at 124 55); sleep 0.6; type -M ctrl h; sleep 0.8
     check "what is selected is highlighted" "$(seen pdf-highlight $(at 80 47)) $(titles)" "ffea00 plain.pdf *"
-    wtype -M ctrl z; sleep 0.8; check "and no longer" "$(seen pdf-highlight $(at 80 47)) $(titles)" "ffffff plain.pdf"
-    wtype -M ctrl y; sleep 0.8; check "and again" "$(seen pdf-highlight $(at 80 47))" ffea00
-    drag $(at 41 85) $(at 80 85); sleep 0.6; wtype -M ctrl m; sleep 0.6; wtype "A word"; sleep 0.2
+    type -M ctrl z; sleep 0.8; check "and no longer" "$(seen pdf-highlight $(at 80 47)) $(titles)" "ffffff plain.pdf"
+    type -M ctrl y; sleep 0.8; check "and again" "$(seen pdf-highlight $(at 80 47))" ffea00
+    drag $(at 41 85) $(at 80 85); sleep 0.6; type -M ctrl m; sleep 0.6; type "A word"; sleep 0.2
     seen pdf-note 0 0 > /dev/null; point $(at 300 450); click; sleep 0.8
-    point $(at 250 240); click right; sleep 0.5; seen pdf-menu 0 0 > /dev/null; type -k Escape; wtype -M ctrl m; sleep 0.6
-    wtype "First"; wtype -k Return; wtype "Second"; point $(at 100 450); click; sleep 0.8
+    point $(at 250 240); click right; sleep 0.5; seen pdf-menu 0 0 > /dev/null; type -k Escape; type -M ctrl m; sleep 0.6
+    type "First"; type -k Return; type "Second"; point $(at 100 450); click; sleep 0.8
     check "a note has its sign on the page" "$(seen pdf-sign $(at 253 252))" ffea00
-    point $(at 260 250); click; sleep 0.6; wtype -M ctrl a; wtype gone; wtype -k Escape; sleep 0.4
-    point $(at 260 250); click; sleep 0.6; wtype -M ctrl -k End; wtype " more"
+    point $(at 260 250); click; sleep 0.6; type -M ctrl a; type gone; type -k Escape; sleep 0.4
+    point $(at 260 250); click; sleep 0.6; type -M ctrl -k End; type " more"
     # The words that are still being typed are saved too.
-    wtype -M ctrl s; sleep 1.2; wtype -k Return; sleep 2.4
+    type -M ctrl s; sleep 1.2; type -k Return; sleep 2.4
     check "they are saved, and Escape leaves words as they were" "$(titles) $(told "$copy")" \
         'plain.copy.pdf ["highlight:","highlight:A word","note:First\nSecond more"]'
-    drag $(at 200 400) $(at 260 420); sleep 0.5; wtype -M ctrl h; sleep 0.8
+    drag $(at 200 400) $(at 260 420); sleep 0.5; type -M ctrl h; sleep 0.8
     check "where there is no text nothing changes" "$(titles)" "plain.copy.pdf"
     check "there are no complaints" "$(complaints)" ""
 }
@@ -1479,15 +1479,15 @@ hand() {
     check "it is kept for its owner alone" "$(stat -c %a "$file") $(jq '.strokes | length' "$file") $(ls "${file%/*}")" "600 2 signature.json"
     type -k Return; sleep 0.8; seen pdf-place 0 0 > /dev/null
     check "it is no change while it is being placed" "$(titles)" "plain.pdf"
-    wtype -k Escape; sleep 0.5; check "and none when that is given up" "$(titles)" "plain.pdf"
+    type -k Escape; sleep 0.5; check "and none when that is given up" "$(titles)" "plain.pdf"
 
     # The one that was kept is there again. It is placed around the point of the menu, 180 points wide.
     draw; type -k Return; sleep 0.8; drag 700 300 600 500
     drag 717 537 600 510; seen pdf-placed 0 0 > /dev/null; type -k Return; sleep 1
     check "it is a change like the others" "$(titles)" "plain.pdf *"
-    wtype -M ctrl z; sleep 0.8; check "that is undone" "$(titles)" "plain.pdf"
-    wtype -M ctrl y; sleep 0.8; check "and done again" "$(titles)" "plain.pdf *"
-    wtype -M ctrl s; sleep 1.2; wtype -k Return; sleep 2.4
+    type -M ctrl z; sleep 0.8; check "that is undone" "$(titles)" "plain.pdf"
+    type -M ctrl y; sleep 0.8; check "and done again" "$(titles)" "plain.pdf *"
+    type -M ctrl s; sleep 1.2; type -k Return; sleep 2.4
     check "it is saved where it was put, and as large" "$(ask "$copy" '.[1].marks | map([.kind, (.area | map(. / 10 | floor * 10))])' \
         '{"do":"open"}' '{"do":"marks","page":0}')" '[["ink",[80,280,100,30]]]'
     check "there are no complaints" "$(complaints)" ""
@@ -1521,21 +1521,21 @@ black() {
     # shade the same every time.
     shade() { python3 -c 'import sys; print(["dark", "grey", "light"][(int(sys.argv[1][2:4], 16) + 40) // 110])' \
         "$(seen "$1" $(at "$2" "$3"))"; }
-    show "$work/plain.pdf"; drag $(at 41 85) $(at 80 85); sleep 0.6; wtype -M ctrl e; sleep 0.6
+    show "$work/plain.pdf"; drag $(at 41 85) $(at 80 85); sleep 0.6; type -M ctrl e; sleep 0.6
     check "what is selected is marked, and can still be read" "$(shade pdf-redact 45 77) $(titles)" "grey plain.pdf *"
-    wtype -M ctrl z; sleep 0.5; check "and no longer" "$(shade pdf-redact 45 77) $(titles)" "light plain.pdf"
-    wtype -M ctrl f; sleep 0.4; wtype fox; point 295 678; click; sleep 1.2
+    type -M ctrl z; sleep 0.5; check "and no longer" "$(shade pdf-redact 45 77) $(titles)" "light plain.pdf"
+    type -M ctrl f; sleep 0.4; type fox; point 295 678; click; sleep 1.2
     check "every place that is found is marked" "$(shade pdf-redact-all 192 48) $(titles)" "grey plain.pdf *"
-    wtype -k Escape; sleep 0.3; wtype -M ctrl -M shift e; sleep 0.3
-    drag $(at 200 150) $(at 300 250); sleep 0.4; wtype -k Escape; sleep 0.3
+    type -k Escape; sleep 0.3; type -M ctrl -M shift e; sleep 0.3
+    drag $(at 200 150) $(at 300 250); sleep 0.4; type -k Escape; sleep 0.3
     check "a box can be drawn" "$(shade pdf-redact-box 280 230) $(titles)" "grey plain.pdf *"
     drag $(at 100 300) $(at 180 340); sleep 0.4
     check "and none after Escape" "$(shade pdf-redact-box 170 330)" light
     point $(at 192 50); click right; sleep 0.5; seen pdf-redact-menu 0 0 > /dev/null; type -k Down -k Return; sleep 0.5
     check "one is taken back" "$(shade pdf-redact 192 48)" light
-    wtype -M ctrl s; sleep 1.2; check "it is asked before" "$(titles)" "Redact,plain.pdf *"
+    type -M ctrl s; sleep 1.2; check "it is asked before" "$(titles)" "Redact,plain.pdf *"
     seen pdf-redact-ask 0 0 > /dev/null
-    wtype -k Return; sleep 0.8; wtype -k Return; sleep 2.4
+    type -k Return; sleep 0.8; type -k Return; sleep 2.4
     check "the new file has another name, and is shown" "$(titles) $(shade pdf-redacted 280 230) $(words "$copy")" \
         'plain.redacted.pdf dark ["","","The end"]'
     check "the old one stays" "$(words "$work/plain.pdf" | grep -c 'quick brown')" 1
@@ -1544,37 +1544,37 @@ black() {
 
 theirs() {
     show "$work/notes.pdf"; point $(over 62 88); click; sleep 0.6; seen pdf-theirs 0 0 > /dev/null
-    wtype -M ctrl -k End; wtype " and mine"; point $(over 300 250); click; sleep 0.8
+    type -M ctrl -k End; type " and mine"; point $(over 300 250); click; sleep 0.8
     check "a note of another program can be changed" "$(titles)" "notes.pdf *"
-    wtype -M ctrl s; sleep 1.2; wtype -k Return; sleep 2.2
+    type -M ctrl s; sleep 1.2; type -k Return; sleep 2.2
     check "and is saved" "$(told "$work/notes.copy.pdf")" '["note:Theirs and mine","note:Locked","underline:"]'
-    point $(over 62 288); click; sleep 0.6; wtype -k x; seen pdf-reading 0 0 > /dev/null; point $(over 300 250); click; sleep 0.5
-    wtype -k Home; sleep 0.4; point $(over 62 288); click right; sleep 0.5; type -k Down -k Down -k Return; sleep 0.8
+    point $(over 62 288); click; sleep 0.6; type -k x; seen pdf-reading 0 0 > /dev/null; point $(over 300 250); click; sleep 0.5
+    type -k Home; sleep 0.4; point $(over 62 288); click right; sleep 0.5; type -k Down -k Down -k Return; sleep 0.8
     check "one that is locked can only be read" "$(titles)" "notes.copy.pdf"
     point $(over 62 88); click right; sleep 0.5; seen pdf-remove 0 0 > /dev/null; type -k Down -k Down -k Return; sleep 0.8
     check "a mark is taken away by the menu" "$(titles)" "notes.copy.pdf *"
-    wtype -M ctrl z; sleep 0.8; check "and comes back" "$(titles)" "notes.copy.pdf"
+    type -M ctrl z; sleep 0.8; check "and comes back" "$(titles)" "notes.copy.pdf"
     # Hyprland loses a click on the spot where a menu was, until the pointer moves.
     outer pointer move 1 0
-    point $(over 62 88); click; sleep 0.6; wtype -M ctrl a; wtype -k BackSpace; seen pdf-emptied 0 0 > /dev/null
-    point $(over 300 250); click; sleep 0.8; wtype -M ctrl s; sleep 1.2; wtype -M ctrl a; wtype "$work/two.pdf"; wtype -k Return; sleep 2.2
+    point $(over 62 88); click; sleep 0.6; type -M ctrl a; type -k BackSpace; seen pdf-emptied 0 0 > /dev/null
+    point $(over 300 250); click; sleep 0.8; type -M ctrl s; sleep 1.2; type -M ctrl a; type "$work/two.pdf"; type -k Return; sleep 2.2
     check "a note goes with its words" "$(titles) $(told "$work/two.pdf")" 'two.pdf ["note:Locked","underline:"]'
     check "there are no complaints" "$(complaints)" ""
 }
 
 late() {
-    show "$work/form.pdf"; point $(on 30 130); click; sleep 0.4; wtype -M ctrl s; sleep 1.2
+    show "$work/form.pdf"; point $(on 30 130); click; sleep 0.4; type -M ctrl s; sleep 1.2
     window() { hyprctl dispatch "hl.dsp.focus({ window = \"title:$1.*\" })" > /dev/null; sleep 0.4; }
-    window form.pdf; type -M shift -k Tab; sleep 0.4; type " and late"; window "Save as"; wtype -k Return; sleep 2.4
+    window form.pdf; type -M shift -k Tab; sleep 0.4; type " and late"; window "Save as"; type -k Return; sleep 2.4
     check "what is typed while the name is asked for is saved" "$(titles) $(values "$work/form.copy.pdf" | jq -c '.[1:3]')" \
         'form.copy.pdf ["Old and late",true]'
-    wtype -M ctrl w; sleep 0.6; show "$work/plain.pdf"
-    jot() { wtype -M ctrl m; sleep 0.5; wtype "$1"; point $(at 100 450); click; }
+    type -M ctrl w; sleep 0.6; show "$work/plain.pdf"
+    jot() { type -M ctrl m; sleep 0.5; type "$1"; point $(at 100 450); click; }
     jot One; sleep 0.6
     for process in /proc/[0-9]*; do
         tr '\0' ' ' 2> /dev/null < "$process/cmdline" | grep -q '^/usr/bin/python3 -I .*Pdf/read.py' && kill -9 "${process#/proc/}"
     done; sleep 0.4
-    jot Two; jot Three; sleep 1; wtype -M ctrl s; sleep 1.2; wtype -k Return; sleep 2.2
+    jot Two; jot Three; sleep 1; type -M ctrl s; sleep 1.2; type -k Return; sleep 2.2
     check "a reader that stops between them loses no note" "$(told "$work/plain.copy.pdf")" '["note:One","note:Two","note:Three"]'
     check "there are no complaints" "$(complaints)" ""
 }
@@ -1585,18 +1585,18 @@ document = Poppler.Document.new_from_file(Gio.File.new_for_path(sys.argv[1]).get
 pages = map(document.get_page, range(document.get_n_pages()))
 print(*(page.get_text().split()[-1] + "HW"[page.get_size()[0] > page.get_size()[1]] for page in pages))' "$1" 2>&1 | tail -1; }
 # Goes through the questions of saving a signed document under the name that is offered.
-store() { wtype -M ctrl s; sleep 1.2; wtype -k Return; sleep 0.8; wtype -k Return; sleep "${1:-2}"; }
+store() { type -M ctrl s; sleep 1.2; type -k Return; sleep 0.8; type -k Return; sleep "${1:-2}"; }
 
 # The pages of marked.pdf are at 341, 534, 727 and 920, 175 when they are small.
 pages() {
     local copy="$work/marked.copy.pdf"
-    show "$work/marked.pdf"; before="$(mark 240 90 780 550)"; wtype -k F4; sleep 1.2
+    show "$work/marked.pdf"; before="$(mark 240 90 780 550)"; type -k F4; sleep 1.2
     drag 341 175 820 175; sleep 0.5; seen pdf-moved 0 0 > /dev/null
     check "a change shows in the title" "$(titles)" "marked.pdf *"
-    wtype -M ctrl z; sleep 0.4; check "no more once it is undone" "$(titles)" marked.pdf
-    wtype -M ctrl y; sleep 0.4
-    point 341 175; click; wtype -M alt -k Right; sleep 0.3; wtype r; sleep 0.3
-    point 920 175; click; wtype -k Delete; sleep 0.4
+    type -M ctrl z; sleep 0.4; check "no more once it is undone" "$(titles)" marked.pdf
+    type -M ctrl y; sleep 0.4
+    point 341 175; click; type -M alt -k Right; sleep 0.3; type r; sleep 0.3
+    point 920 175; click; type -k Delete; sleep 0.4
     store; check "the new file is shown" "$(titles)" "marked.copy.pdf"
     check "pages are dragged, moved by keys, turned and taken out" "$(numbers "$copy")" "3H 2W 1H"
     check "the old file is as it was" "$(numbers "$work/marked.pdf")" "1H 2H 3H 4W"
@@ -1605,22 +1605,22 @@ pages() {
 
 several() {
     local copy="$work/marked.copy.pdf"
-    show "$work/marked.pdf"; wtype -k F4; sleep 1
-    point 341 175; click; point 727 175; sleep 0.5; wtype -M ctrl -s 1500 -m ctrl & sleep 0.6; click; wait $!
+    show "$work/marked.pdf"; type -k F4; sleep 1
+    point 341 175; click; point 727 175; sleep 0.5; type -M ctrl -s 1500 -m ctrl & sleep 0.6; click; wait $!
     point 534 175; sleep 0.3; drag 727 175 1015 175; sleep 0.4
-    point 341 175; click; sleep 0.5; wtype -M shift -k Right -m shift; wtype -M shift -k r -m shift; sleep 0.3
+    point 341 175; click; sleep 0.5; type -M shift -k Right -m shift; type -M shift -k r -m shift; sleep 0.3
     store; check "several are moved and turned together" "$(numbers "$copy")" "2W 4H 1H 3H"
-    wtype -k F4; sleep 1; wtype -M ctrl a; wtype -k Delete; sleep 0.4
+    type -k F4; sleep 1; type -M ctrl a; type -k Delete; sleep 0.4
     check "not all can be taken out" "$(titles)" "marked.copy.pdf"
-    wtype -k F4; sleep 0.6; wtype -M ctrl w; sleep 0.8; check "without a change nothing is asked" "$(titles)" ""
+    type -k F4; sleep 0.6; type -M ctrl w; sleep 0.8; check "without a change nothing is asked" "$(titles)" ""
     check "there are no complaints" "$(complaints)" ""
 }
 
 # What is given up is not saved later, and what stopped or was closed does not take the pages with it.
 lost() {
     local copy="$work/marked.copy.pdf"
-    show "$work/marked.pdf"; wtype -k F4; sleep 1; wtype -k Delete; sleep 0.4
-    wtype -M ctrl s; sleep 1.2; wtype -k Return; sleep 0.8; check "the name is asked for" "$(titles)" "Save as,marked.pdf *"
+    show "$work/marked.pdf"; type -k F4; sleep 1; type -k Delete; sleep 0.4
+    type -M ctrl s; sleep 1.2; type -k Return; sleep 0.8; check "the name is asked for" "$(titles)" "Save as,marked.pdf *"
     hyprctl dispatch 'hl.dsp.focus({ window = "title:marked.pdf.*" })' > /dev/null; sleep 0.4
     type -k Escape; sleep 0.6; type -k Tab -k Tab -k space; sleep 0.8
     check "it is no longer once the changes are given up" "$(titles) $(ls "$copy" 2> /dev/null)" "marked.pdf "
@@ -1628,11 +1628,11 @@ lost() {
 }
 
 cancel() {
-    show "$work/marked.pdf"; before="$(mark 240 90 780 550)"; wtype -k F4; sleep 1; wtype -k Delete; sleep 0.4
+    show "$work/marked.pdf"; before="$(mark 240 90 780 550)"; type -k F4; sleep 1; type -k Delete; sleep 0.4
     seen pdf-cancel 0 0 > /dev/null; check "pages are changed" "$(titles)" "marked.pdf *"
     point 245 43; click; sleep 1
     check "X goes back to the document unasked" "$(titles) $(mark 240 90 780 550)" "marked.pdf $before"
-    wtype -k F4; sleep 1; check "with its old pages" "$(titles)" marked.pdf; wtype -k Delete; sleep 0.4
+    type -k F4; sleep 1; check "with its old pages" "$(titles)" marked.pdf; type -k Delete; sleep 0.4
     point 729 678; click; sleep 1
     check "so does Cancel" "$(titles) $(mark 240 90 780 550)" "marked.pdf $before"
     point 245 43; click; sleep 0.8; check "there X closes the window" "$(titles)" ""
@@ -1641,12 +1641,12 @@ cancel() {
 
 stopped() {
     local copy="$work/marked.copy.pdf"
-    show "$work/marked.pdf"; wtype -k F4; sleep 1; wtype -k Delete; sleep 0.4
+    show "$work/marked.pdf"; type -k F4; sleep 1; type -k Delete; sleep 0.4
     for process in /proc/[0-9]*; do
         tr '\0' ' ' 2> /dev/null < "$process/cmdline" | grep -q '^/usr/bin/python3 -I .*Pdf/read.py' && kill -9 "${process#/proc/}"
     done; sleep 0.6
     check "the pages stay when the reader stops" "$(titles)" "marked.pdf *"
-    wtype -M ctrl s; sleep 1.8; check "and it is asked again" "$(titles)" "Signed document,marked.pdf *"
+    type -M ctrl s; sleep 1.8; check "and it is asked again" "$(titles)" "Signed document,marked.pdf *"
     hyprctl dispatch 'hl.dsp.focus({ window = "title:marked.pdf.*" })' > /dev/null; sleep 0.3
     hyprctl dispatch 'hl.dsp.window.close()' > /dev/null; sleep 0.8
     check "closed from outside it asks" "$(titles)" "Not saved,Signed document,marked.pdf *"
@@ -1658,32 +1658,32 @@ stopped() {
 
 keep() {
     local copy="$work/marked.copy.pdf"
-    show "$work/marked.pdf"; wtype -k F4; sleep 1; wtype -k Delete; sleep 0.4
-    wtype -k Escape; sleep 0.6; check "leaving the pages asks" "$(titles)" "Not saved,marked.pdf *"
-    wtype -k Escape; sleep 0.6; check "without an answer they stay" "$(titles)" "marked.pdf *"
-    wtype -M ctrl w; sleep 0.6; check "so does closing the window" "$(titles)" "Not saved,marked.pdf *"
-    wtype -k Return; sleep 1.2; check "a signature is spoken of" "$(titles)" "Signed document,marked.pdf *"
+    show "$work/marked.pdf"; type -k F4; sleep 1; type -k Delete; sleep 0.4
+    type -k Escape; sleep 0.6; check "leaving the pages asks" "$(titles)" "Not saved,marked.pdf *"
+    type -k Escape; sleep 0.6; check "without an answer they stay" "$(titles)" "marked.pdf *"
+    type -M ctrl w; sleep 0.6; check "so does closing the window" "$(titles)" "Not saved,marked.pdf *"
+    type -k Return; sleep 1.2; check "a signature is spoken of" "$(titles)" "Signed document,marked.pdf *"
     seen pdf-signed 0 0 > /dev/null
-    wtype -k Return; sleep 0.8; check "and then the name" "$(titles)" "Save as,marked.pdf *"
+    type -k Return; sleep 0.8; check "and then the name" "$(titles)" "Save as,marked.pdf *"
     type -k Escape; sleep 0.6; check "which can be given up" "$(titles) $(ls "$copy" 2> /dev/null)" "marked.pdf * "
     echo mine > "$copy"
     store; check "a file that is there is asked about" "$(titles) $(head -c 4 "$copy")" "Save as,marked.pdf * mine"
-    wtype -k Return; sleep 1.8; check "and replaced" "$(titles) $(numbers "$copy")" "marked.copy.pdf 2H 3H 4W"
+    type -k Return; sleep 1.8; check "and replaced" "$(titles) $(numbers "$copy")" "marked.copy.pdf 2H 3H 4W"
     check "there are no complaints" "$(complaints)" ""
 }
 
 replace() {
     local copy="$work/one.pdf"; cp "$work/marked.pdf" "$copy"
-    show "$copy"; wtype -k F4; sleep 1; wtype -k Delete; sleep 0.4
+    show "$copy"; type -k F4; sleep 1; type -k Delete; sleep 0.4
     cp "$copy" "$work/new"; echo "% more" >> "$work/new"; mv "$work/new" "$copy"
-    wtype -M ctrl s; agree "Signed document"; sleep 0.5; wtype -M ctrl a; wtype "$copy"; wtype -k Return; sleep 1
+    type -M ctrl s; agree "Signed document"; sleep 0.5; type -M ctrl a; type "$copy"; type -k Return; sleep 1
     check "so is the document itself" "$(titles)" "Save as,one.pdf *"
     agree "Save as"; sleep 0.5; check "what another program wrote is told" "$(titles)" "Changed elsewhere,one.pdf *"
     agree "Changed elsewhere"; sleep 1
     check "and replaced only then" "$(titles) $(numbers "$copy")" "one.pdf 2H 3H 4W"
 
-    wtype -k F4; sleep 1; wtype r; wtype -M ctrl w; agree "Not saved"; agree "Signed document"; sleep 0.5
-    wtype -k Return; sleep 2
+    type -k F4; sleep 1; type r; type -M ctrl w; agree "Not saved"; agree "Signed document"; sleep 0.5
+    type -k Return; sleep 2
     check "saved while it is closed, it closes" "$(titles) $(numbers "$work/one.copy.pdf")" " 2W 3H 4W"
     check "there are no complaints" "$(complaints)" ""
 }
