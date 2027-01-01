@@ -639,11 +639,14 @@ other)
     check "until it can be" "$(colour "$file" 230 110)" 000000
     kill -KILL "$(processes apps/screenshot.qml)"; sleep 0.5
     check "killed, it leaves nothing either" "$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'mgem-screenshot*')" ""
-    # When the script is killed with its window nobody is left to take the folder away, until the next one starts.
-    mgem-screenshot & script=$!; wait_for 1 opened; mgem-screenshot & script="$script $!"; wait_for 2 opened
+    # When the script is killed with its window and the flock that waits for both, nobody is left to take the folder away
+    # until the next one starts. Only windows with a picture to draw on can be several.
+    mgem-screenshot "$odd" & script=$!; wait_for 1 opened
+    mgem-screenshot "$odd" & script="$script $!"; wait_for 2 opened
     left="$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'mgem-screenshot.*' | wc -l)"
-    kill -KILL ${script% *} "$(processes apps/screenshot.qml | sort -n | head -1)"; sleep 0.5
-    mgem-screenshot & wait_for 2 opened; sleep 0.5
+    first="${script% *}"
+    kill -KILL $(cat "/proc/$first/task/$first/children") "$first"; sleep 0.5
+    mgem-screenshot "$odd" & wait_for 2 opened; sleep 0.5
     check "what a killed one has left goes with the next, that of one in use stays" \
         "$left $(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'mgem-screenshot.*' | wc -l)" "2 2"
     kill ${script#* } $!; wait_for 0 opened
@@ -651,7 +654,7 @@ other)
     mkdir /tmp/slow
     printf '#!/bin/sh\n[ "$*" != 8 ] || sleep 2\nexec %s "$@"\n' "$(command -v flock)" > /tmp/slow/flock
     chmod +x /tmp/slow/flock
-    PATH="/tmp/slow:$PATH" mgem-screenshot & script=$!; sleep 1; mgem-screenshot & wait_for 2 opened
+    PATH="/tmp/slow:$PATH" mgem-screenshot "$odd" & script=$!; sleep 1; mgem-screenshot "$odd" & wait_for 2 opened
     check "a start leaves the folder of another alone" \
         "$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'mgem-screenshot.*' | wc -l)" 2
     kill "$script" $!; wait_for 0 opened
