@@ -65,3 +65,14 @@ func TestEventsOfWindows(t *testing.T) {
 	}
 	follow(strings.NewReader(events), nil)
 }
+
+func TestWhatAProgramIsCalled(t *testing.T) {
+	for id, want := range map[string]string{
+		"org.a.B-c_1": "org.a.B-c_1", "": "A program", "a b": "A program", "a\nb": "A program",
+		"<b>": "A program", "a\u202eb": "A program", "%1": "A program", strings.Repeat("a", 256): "A program",
+	} {
+		if got := Called(id); got != want {
+			t.Errorf("%q is called %q", id, got)
+		}
+	}
+}

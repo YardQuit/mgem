@@ -9,10 +9,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"runtime"
 	"strings"
-	"syscall"
 	"time"
+
+	"mgem/helpers/internal/portal"
 )
 
 var (
@@ -39,23 +39,13 @@ var (
 func shoot(ctx context.Context, what, asker, folder string) (string, error) {
 	limited, cancel := context.WithTimeoutCause(ctx, patience, errors.New("mgem-screenshot hangs"))
 	defer cancel()
-	// The kernel tells mgem-screenshot when the thread that has started it ends, which is to be when this program does.
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
 	command := exec.CommandContext(limited, "mgem-screenshot", what)
 	command.Env = append(os.Environ(), "MGEM_HOLD="+folder, "MGEM_FOR="+asker)
 	var said bytes.Buffer
 	command.Stdout, command.Stderr = &said, os.Stderr
-	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGTERM}
-	command.Cancel = func() error { return command.Process.Signal(syscall.SIGTERM) }
-	command.WaitDelay = grace
-	err := command.Run()
+	err := portal.RunTied(limited, command, grace)
 	if limited.Err() != nil {
-		if command.Process != nil {
-			// What it could not end itself.
-			syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
-		}
-		return "", context.Cause(limited)
+		return "", err
 	}
 	if command.ProcessState != nil && command.ProcessState.ExitCode() == codeTaken {
 		return "", errTaken

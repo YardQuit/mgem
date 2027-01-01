@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"mgem/helpers/internal/dbus"
+	"mgem/helpers/internal/portal"
 )
 
 // What the portal is told of a request: that there is what was asked for, that the person did not
@@ -44,6 +45,9 @@ var facts = dbus.Dict{
 // mostKept is how many pictures are kept for the programs that asked. They take up memory.
 const mostKept = 8
 
+// longestPause is how long programs may be kept from asking for a choice.
+const longestPause = 5 * time.Minute
+
 // desk takes the requests, one at a time.
 type desk struct {
 	send func(*dbus.Message)
@@ -58,7 +62,7 @@ type desk struct {
 	folder string
 	// kept are the pictures that a program has been given, the oldest first.
 	kept  []kept
-	pause pause
+	pause portal.Pause
 	// taken is until when something else is thought to be taken still.
 	taken time.Time
 	// over is whether this program ends, so that nothing more is begun.
@@ -82,7 +86,7 @@ type kept struct {
 }
 
 func newDesk(send func(*dbus.Message)) *desk {
-	return &desk{send: send, shoot: shoot, now: time.Now}
+	return &desk{send: send, shoot: shoot, now: time.Now, pause: portal.Pause{Longest: longestPause}}
 }
 
 // take answers a call, or begins what it asks for, which is answered later.
@@ -152,18 +156,6 @@ func wanted(id string, options dbus.Dict) (string, error) {
 	return "part", nil
 }
 
-// called returns what a program is called where the person sees it. Its ID tells more than the name
-// that it gives itself, but a program outside of a sandbox can choose that too.
-func called(id string) string {
-	strange := func(r rune) bool {
-		return !strings.ContainsRune("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-_", r)
-	}
-	if id == "" || len(id) > 255 || strings.ContainsFunc(id, strange) {
-		return "A program"
-	}
-	return id
-}
-
 var (
 	errBusy  = errors.New("another request is being worked on")
 	errPause = errors.New("the last choice has come to nothing just now")
@@ -184,7 +176,7 @@ func (d *desk) begin(m *dbus.Message, what string, err error) {
 		err = errBusy
 	case d.now().Before(d.taken):
 		err = errTaken
-	case chosen && d.pause.holds(d.now()):
+	case chosen && d.pause.Left(d.now()) > 0:
 		err = errPause
 	default:
 		folder, err = d.newFolder()
@@ -198,7 +190,7 @@ func (d *desk) begin(m *dbus.Message, what string, err error) {
 	d.current = r
 	go func() {
 		defer cancel()
-		got, err := d.shoot(ctx, what, called(m.Body[1].(string)), folder)
+		got, err := d.shoot(ctx, what, portal.Called(m.Body[1].(string)), folder)
 		d.finish(ctx, m, r, folder, got, err)
 	}()
 }
@@ -234,7 +226,7 @@ func (d *desk) finish(ctx context.Context, m *dbus.Message, r *request, folder, 
 	if errors.Is(err, errTaken) {
 		d.taken = d.now().Add(time.Second)
 	} else if r.chosen && err != nil {
-		d.pause.lengthen(d.now())
+		d.pause.Lengthen(d.now())
 	}
 	switch {
 	case err == nil:
@@ -345,26 +337,4 @@ func (d *desk) keep(one kept) {
 		os.RemoveAll(d.kept[0].folder)
 		d.kept = d.kept[1:]
 	}
-}
-
-// pause keeps programs from asking the person again and again. After each choice that came to
-// nothing, however it ended, no other is offered for a time that is four times as long as the last:
-// 1 s, 4 s, 16 s and so on, and at most five minutes. Choices that are used in between change nothing.
-type pause struct {
-	last  time.Duration
-	until time.Time
-}
-
-const longestPause = 5 * time.Minute
-
-// holds reports whether nothing may be asked now.
-func (p *pause) holds(now time.Time) bool { return now.Before(p.until) }
-
-// lengthen begins the next pause. One that ended ten minutes ago or earlier is forgotten.
-func (p *pause) lengthen(now time.Time) {
-	if now.Sub(p.until) > 2*longestPause {
-		p.last = 0
-	}
-	p.last = min(max(time.Second, 4*p.last), longestPause)
-	p.until = now.Add(p.last)
 }
