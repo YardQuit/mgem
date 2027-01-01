@@ -32,7 +32,7 @@ func (c choice) whole() bool { return c.Screen != "" && c.Part == nil && c.Windo
 // screen is one as hyprctl tells of it.
 type screen struct {
 	Name, Make, Model, Serial string
-	Width, Height             int
+	X, Y, Width, Height       int
 	Scale                     float64
 	Transform                 int
 	Disabled                  bool
@@ -41,7 +41,9 @@ type screen struct {
 // window is one as hyprctl tells of it.
 type window struct {
 	Address, Class, Title string
-	Mapped                bool
+	// StableID is its own for as long as Hyprland runs. The next window to open can get the Address of a closed one.
+	StableID string
+	Mapped   bool
 }
 
 // most is how long a title is at most where it is shown.
@@ -102,11 +104,37 @@ type resolved struct {
 
 var errNotThere = errors.New("what was chosen is not there")
 
-// resolve checks a choice against what there is.
-func (f facts) resolve(c choice) (resolved, error) {
+// picked is a choice with what it was called by when the person made it: the window, or the screen.
+type picked struct {
+	choice
+	window window
+	screen screen
+}
+
+// pick returns a choice of what these facts have shown.
+func (f facts) pick(c choice) (picked, error) {
+	p := picked{choice: c}
+	for _, one := range f.windows {
+		if c.Window != "" && one.Address == c.Window && one.StableID != "" {
+			p.window = one
+			return p, nil
+		}
+	}
+	for _, one := range f.screens {
+		if c.Window == "" && c.Screen != "" && one.Name == c.Screen {
+			p.screen = one
+			return p, nil
+		}
+	}
+	return p, errNotThere
+}
+
+// resolve checks a choice against what there is now, which has to be the same window or screen still. A part is a place
+// on the screen as it was, so nothing of that may be another.
+func (f facts) resolve(c picked) (resolved, error) {
 	if c.Window != "" {
 		for _, one := range f.windows {
-			if one.Address != c.Window || !one.Mapped {
+			if one.Address != c.Window || one.StableID != c.window.StableID || !one.Mapped {
 				continue
 			}
 			address, err := strconv.ParseUint(strings.TrimPrefix(one.Address, "0x"), 16, 64)
@@ -122,7 +150,7 @@ func (f facts) resolve(c choice) (resolved, error) {
 		return resolved{}, errNotThere
 	}
 	for at, one := range f.screens {
-		if c.Screen == "" || one.Name != c.Screen || one.Disabled {
+		if one.keep() != c.screen.keep() || c.Part != nil && one != c.screen || one.Disabled {
 			continue
 		}
 		if c.Part == nil {
@@ -185,13 +213,13 @@ func (s screen) keep() string {
 }
 
 // again returns the screen that the portal has kept something of, or reports that it is not there.
-func (f facts) again(text string) (choice, bool) {
+func (f facts) again(text string) (picked, bool) {
 	for _, one := range f.screens {
 		if !one.Disabled && one.keep() == text {
-			return choice{Screen: one.Name}, true
+			return picked{choice: choice{Screen: one.Name}, screen: one}, true
 		}
 	}
-	return choice{}, false
+	return picked{}, false
 }
 
 // windowList is the variable in which Hyprland's portal gives the windows to what it starts to ask the person:

@@ -57,7 +57,7 @@ func (f facts) question(asker string, named bool, s *session) question {
 		}
 	}
 	for _, one := range f.windows {
-		if q.WantsWindows && one.Mapped && !refuses(one.Address) {
+		if q.WantsWindows && one.Mapped && one.StableID != "" && !refuses(one.Address) {
 			q.Windows = append(q.Windows, windowLine{one.Address, shown.Text(one.Title, most, 1), shown.Text(one.Class, 80, 1)})
 		}
 	}

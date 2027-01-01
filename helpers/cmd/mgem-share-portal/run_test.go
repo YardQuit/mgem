@@ -33,9 +33,9 @@ const (
 	madeScreens = `[{"name": "DP-1", "make": "Dell", "model": "U2723", "serial": "7", "width": 3840, "height": 2160, "scale": 1.5,
 		"transform": 0, "disabled": false}, {"name": "DP-2", "make": "X", "model": "", "serial": "", "width": 1920,
 		"height": 1080, "scale": 1, "transform": 1, "disabled": false}]`
-	madeWindows = `[{"address": "0xa1", "class": "kitty", "title": "one[HA>]", "mapped": true},
-		{"address": "0xb2", "class": "firefox", "title": "", "mapped": true},
-		{"address": "0xc3", "class": "pinentry-x", "title": "three", "mapped": true}]`
+	madeWindows = `[{"address": "0xa1", "stableId": "18000001", "class": "kitty", "title": "one[HA>]", "mapped": true},
+		{"address": "0xb2", "stableId": "18000002", "class": "firefox", "title": "", "mapped": true},
+		{"address": "0xc3", "stableId": "18000003", "class": "pinentry-x", "title": "three", "mapped": true}]`
 )
 
 // hyprctl is a made-up one that answers from files.
@@ -80,14 +80,23 @@ type world struct {
 	number int
 	// gone has the paths of the sessions that the portal was told of as closed.
 	gone []string
+	// answers are those that came while another one was waited for.
+	answers map[uint32]string
 
 	lock sync.Mutex
 	// calls are what Hyprland's portal was asked, and picked what it was told by what it started.
 	calls  []string
 	picked []string
+	// shared is the kind of the last of these, as the portal numbers them.
+	shared string
+	// cursors are what it was told of the pointer.
+	cursors []any
 	// before is done when a member is called there, and silent are those that get no answer.
 	before map[string]func()
 	silent []string
+	// other makes it one that chooses by itself, without asking what was chosen, and kind what it says it shares then.
+	other bool
+	kind  string
 }
 
 func (w *world) put(name, text string) {
@@ -118,7 +127,8 @@ func own(t *testing.T, name string) *dbus.Conn {
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	bustest.Start(t)
-	w := &world{t: t, folder: t.TempDir(), ended: make(chan error, 1), lists: make(chan []entry, 50), before: map[string]func(){}}
+	w := &world{t: t, folder: t.TempDir(), ended: make(chan error, 1), lists: make(chan []entry, 50), before: map[string]func(){},
+		answers: map[uint32]string{}}
 	for name, value := range map[string]string{"XDG_RUNTIME_DIR": w.folder, "HYPRLAND_INSTANCE_SIGNATURE": "made-up",
 		"WAYLAND_DISPLAY": "wayland-9", "PATH": w.folder + ":" + os.Getenv("PATH")} {
 		t.Setenv(name, value)
@@ -238,7 +248,7 @@ func (w *world) answer(bus *dbus.Conn) {
 		}
 		w.lock.Lock()
 		w.calls = append(w.calls, name)
-		before, silent := w.before[m.Member], slices.Contains(w.silent, m.Member)
+		before, silent, other, kind := w.before[m.Member], slices.Contains(w.silent, m.Member), w.other, w.kind
 		w.lock.Unlock()
 		if before != nil {
 			before()
@@ -253,6 +263,14 @@ func (w *world) answer(bus *dbus.Conn) {
 		case "CreateSession":
 			reply = m.Reply(uint32(0), dbus.Dict{})
 		case "SelectSources":
+			values, _ := m.Plain()
+			w.lock.Lock()
+			w.cursors = append(w.cursors, values[3].(map[string]any)["cursor_mode"])
+			w.lock.Unlock()
+			if other {
+				reply = m.Reply(uint32(0), dbus.Dict{})
+				break
+			}
 			var out bytes.Buffer
 			code := uint32(0)
 			if err := handOn(theList, &out); err != nil {
@@ -264,12 +282,22 @@ func (w *world) answer(bus *dbus.Conn) {
 			}
 			w.lock.Lock()
 			w.picked = append(w.picked, strings.TrimSpace(out.String()))
+			if strings.Contains(out.String(), "/window:") {
+				w.shared = "2"
+			} else {
+				w.shared = "1"
+			}
 			w.lock.Unlock()
 			reply = m.Reply(code, dbus.Dict{})
 		case "Start":
+			w.lock.Lock()
+			if kind == "" {
+				kind = w.shared
+			}
+			w.lock.Unlock()
 			reply = m.Reply(uint32(0), dbus.Dict{"streams": portal.Argument("a(ua{sv})", []any{[]any{json.Number("42"),
 				map[string]any{"size": []any{"(ii)", []any{json.Number("100"), json.Number("50")}},
-					"source_type": []any{"u", json.Number("1")}, "pipewire-serial": []any{"t", json.Number("5000000000")},
+					"source_type": []any{"u", json.Number(kind)}, "pipewire-serial": []any{"t", json.Number("5000000000")},
 					"other": []any{"s", "x"}}}})})
 		}
 		bus.Send(reply)
@@ -343,30 +371,48 @@ func (w *world) replied(number uint32) string {
 	late := time.AfterFunc(8*time.Second, func() { w.front.Close() })
 	defer late.Stop()
 	for {
+		if answer, came := w.answers[number]; came {
+			delete(w.answers, number)
+			return answer
+		}
 		m, err := w.front.Read()
 		if err != nil {
 			w.t.Fatalf("no answer: %v", err)
 		}
-		if m.Type == dbus.Signal && m.Member == "Closed" {
-			w.gone = append(w.gone, string(m.Path))
+		switch m.Type {
+		case dbus.Signal:
+			if m.Member == "Closed" {
+				w.gone = append(w.gone, string(m.Path))
+			}
+		case dbus.Error:
+			w.answers[m.Answers] = "refused"
+		case dbus.MethodReturn:
+			values, err := m.Plain()
+			if err != nil {
+				w.t.Fatal(err)
+			}
+			text, _ := json.Marshal(values)
+			w.answers[m.Answers] = string(text)
 		}
-		if m.Answers != number {
-			continue
-		}
-		if m.Type == dbus.Error {
-			return "refused"
-		}
-		values, err := m.Plain()
-		if err != nil {
-			w.t.Fatal(err)
-		}
-		text, _ := json.Marshal(values)
-		return string(text)
 	}
 }
 
 // begin has a program ask to share, with options as {type, value}.
 func (w *world) begin(id string, options map[string]any) *try {
+	w.t.Helper()
+	x := w.prepare(id, options)
+	x.start()
+	return x
+}
+
+// start has the program ask, when it has said what it wants.
+func (x *try) start() {
+	x.w.t.Helper()
+	x.number = x.w.call(portal.Path, interfaceName, "Start", x.handle, x.session, x.id, "", dbus.Dict{})
+}
+
+// prepare has a program say what it wants.
+func (w *world) prepare(id string, options map[string]any) *try {
 	w.t.Helper()
 	w.number++
 	x := &try{w: w, id: id, handle: dbus.ObjectPath(fmt.Sprintf("/request/1_1/r%d", w.number)),
@@ -381,7 +427,6 @@ func (w *world) begin(id string, options map[string]any) *try {
 	if got := w.replied(w.call(portal.Path, interfaceName, "SelectSources", x.handle, x.session, id, body[0])); got != "[0,{}]" {
 		w.t.Fatalf("SelectSources: %s", got)
 	}
-	x.number = w.call(portal.Path, interfaceName, "Start", x.handle, x.session, id, "", dbus.Dict{})
 	return x
 }
 
@@ -443,6 +488,29 @@ func (w *world) shares(id, answer string) *try {
 	return x
 }
 
+// asks checks that there is a question, and has the person answer it. It returns the answer that the program gets.
+func (x *try) asks(answer string) string {
+	x.w.t.Helper()
+	x.w.question()
+	x.w.put("answer", answer+"\n")
+	return x.answered()
+}
+
+// unasked checks that a sharing begins without a question.
+func (x *try) unasked() {
+	x.w.t.Helper()
+	if got := x.answered(); !strings.HasPrefix(got, "[0,") {
+		x.w.t.Errorf("it is not shared again: %s", got)
+	}
+	x.w.nothingAsked("came")
+}
+
+// ends has a program end its session.
+func (x *try) ends() {
+	x.w.t.Helper()
+	x.w.replied(x.w.call(x.session, portal.SessionInterface, "Close"))
+}
+
 const (
 	theScreen = `{"answer": "share", "screen": "DP-1"}`
 	theWindow = `{"answer": "share", "window": "0xa1"}`
@@ -471,7 +539,11 @@ func TestChoices(t *testing.T) {
 			t.Errorf("Hyprland's portal was asked %s before the person", calls)
 		}
 		w.put("answer", one.answer+"\n")
-		if got := x.answered(); got != `[0,{"streams":[[42,{"pipewire-serial":5000000000,"size":[100,50],"source_type":1}]]}]` {
+		kind := 1
+		if one.answer == theWindow {
+			kind = 2
+		}
+		if got := x.answered(); got != fmt.Sprintf(`[0,{"streams":[[42,{"pipewire-serial":5000000000,"size":[100,50],"source_type":%d}]]}]`, kind) {
 			t.Errorf("got %s", got)
 		}
 		calls, picked := w.asked()

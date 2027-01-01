@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -20,6 +21,17 @@ func tellEnded(ended []entry) {
 	}
 	lines = append(lines, "It ends when the screen is locked, and when another person takes over the computer.")
 	if err := notify("The screen is no longer shared", strings.Join(lines, "\n")); err != nil {
+		fmt.Fprintln(os.Stderr, "the notice:", err)
+	}
+}
+
+// tellFailed shows a notice that a sharing that the person has allowed did not begin.
+func tellFailed(who string, why error) {
+	text := "Hyprland's part of the desktop portal did not take what was chosen. Logging out and in again starts it anew."
+	if errors.Is(why, errNotThere) {
+		text = "What was chosen is not there any longer, or has changed."
+	}
+	if err := notify("Sharing did not begin", who+": "+text); err != nil {
 		fmt.Fprintln(os.Stderr, "the notice:", err)
 	}
 }

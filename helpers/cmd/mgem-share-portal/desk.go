@@ -34,10 +34,10 @@ const (
 	left = uint32(1)
 )
 
-// How many sessions there can be at a time, which a program makes without the person seeing it, how long a question
-// stays without an answer, and how long Hyprland's portal may take to begin. Tests shorten the last two.
+// How many sessions there can be at a time, which a program makes without the person seeing it.
 const mostSessions = 64
 
+// How long a question stays without an answer, and how long Hyprland's portal may take to begin. Tests shorten them.
 var (
 	patience  = 5 * time.Minute
 	beginning = 15 * time.Second
@@ -82,6 +82,7 @@ type desk struct {
 	look func() (facts, error)
 	may  func() error
 	tell func([]entry)
+	warn func(who string, why error)
 	stop func()
 
 	// turn is held by the one that begins, as what it has chosen is handed on by way of Hyprland's portal.
@@ -97,7 +98,7 @@ type desk struct {
 // newDesk returns one that asks others over bus and answers calls with send.
 func newDesk(bus asker, send func(*dbus.Message)) *desk {
 	d := &desk{bus: bus, send: send, queue: portal.NewQueue(send), show: show, look: look, may: mayBegin,
-		tell: tellEnded, stop: stopHyprlands, sessions: map[dbus.ObjectPath]*session{}}
+		tell: tellEnded, warn: tellFailed, stop: stopHyprlands, sessions: map[dbus.ObjectPath]*session{}}
 	d.bar = newBar(d.stopNumber)
 	return d
 }
@@ -258,7 +259,7 @@ func (d *desk) again(ctx context.Context, s *session, m *dbus.Message) (*dbus.Me
 	if !known || s.wants.types&screens == 0 {
 		return nil, errNotThere
 	}
-	return d.share(ctx, s, m, c, true)
+	return d.share(ctx, s, m, c, leave{used: true, keep: s.wants.persist > 0})
 }
 
 // ask has the person choose, and shares that.
@@ -283,15 +284,36 @@ func (d *desk) ask(ctx context.Context, s *session, m *dbus.Message) (*dbus.Mess
 	case given.Answer != "share":
 		return nil, false, fmt.Errorf("no answer: %q", given.Answer)
 	}
-	reply, err := d.share(ctx, s, m, given.choice, given.Again && q.Again)
+	c, err := there.pick(given.choice)
+	if err != nil {
+		return nil, false, err
+	}
+	reply, err := d.share(ctx, s, m, c, leave{keep: given.Again && q.Again && c.whole()})
 	return reply, err == nil, err
 }
 
-// share has Hyprland's portal share a choice and returns the answer for the program. With again the portal is to keep
-// it, so that the program can have it the next time without a question.
-func (d *desk) share(ctx context.Context, s *session, m *dbus.Message, c choice, again bool) (*dbus.Message, error) {
+// leave is that to share a screen without a question: whether it is used now, and whether the portal is to keep it for
+// the next time.
+type leave struct{ used, keep bool }
+
+// share has Hyprland's portal share a choice and returns the answer for the program. The person is told when that
+// fails, unless a question comes next.
+func (d *desk) share(ctx context.Context, s *session, m *dbus.Message, c picked, by leave) (*dbus.Message, error) {
 	d.turn.Lock()
 	defer d.turn.Unlock()
+	who, _ := d.who(ctx, s)
+	reply, err := d.shareAs(ctx, s, m, c, by, who)
+	known := slices.ContainsFunc([]error{errTaken, errLocked, errPassword},
+		func(one error) bool { return errors.Is(err, one) })
+	if err != nil && !known && ctx.Err() == nil && (!by.used || d.hasEnded(s)) {
+		go d.warn(who, err)
+	}
+	return reply, err
+}
+
+// shareAs is share for a program that the person knows as who.
+func (d *desk) shareAs(ctx context.Context, s *session, m *dbus.Message, c picked, by leave,
+	who string) (*dbus.Message, error) {
 	ctx, cancel := context.WithTimeoutCause(ctx, beginning, errors.New("Hyprland's portal does not answer"))
 	defer cancel()
 	check := func() (resolved, error) {
@@ -312,7 +334,6 @@ func (d *desk) share(ctx context.Context, s *session, m *dbus.Message, c choice,
 	if err != nil {
 		return nil, err
 	}
-	who, _ := d.who(ctx, s)
 	d.lock.Lock()
 	if s.ended != nil {
 		d.lock.Unlock()
@@ -320,7 +341,11 @@ func (d *desk) share(ctx context.Context, s *session, m *dbus.Message, c choice,
 	}
 	d.offered, s.owner = what.wire, owner
 	d.lock.Unlock()
-	streams, err := open(ctx, d.bus, owner, s, m)
+	streams, err := open(ctx, d.bus, owner, s, m, c.choice, func() bool {
+		d.lock.Lock()
+		defer d.lock.Unlock()
+		return d.offered == ""
+	})
 	d.lock.Lock()
 	d.offered = ""
 	d.lock.Unlock()
@@ -329,7 +354,7 @@ func (d *desk) share(ctx context.Context, s *session, m *dbus.Message, c choice,
 		d.lock.Lock()
 		if s.ended == nil {
 			d.last++
-			s.choice, s.shared = c, &entry{d.last, who, what.what, time.Now().Unix()}
+			s.choice, s.shared = c.choice, &entry{d.last, who, what.what, time.Now().Unix()}
 			d.showAll()
 		}
 		d.lock.Unlock()
@@ -349,7 +374,7 @@ func (d *desk) share(ctx context.Context, s *session, m *dbus.Message, c choice,
 		return nil, err
 	}
 	results := dbus.Dict{"streams": streams}
-	if again && s.wants.persist > 0 && c.whole() {
+	if by.keep {
 		results["persist_mode"] = s.wants.persist
 		results["restore_data"] = portal.Argument("(suv)", []any{keeper, version,
 			[]any{"s", what.screen.keep()}})

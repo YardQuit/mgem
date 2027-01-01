@@ -31,8 +31,10 @@ type asker interface {
 }
 
 // open has Hyprland's portal share what it is given by way of TakeChoice, in a session of its own with the same path,
-// and returns what it says of the stream. The session is there from the first call on, also after an error.
-func open(ctx context.Context, bus asker, owner string, s *session, start *dbus.Message) (any, error) {
+// and returns what it says of the stream. The session is there from the first call on, also after an error. taken says
+// whether the choice was fetched. Where it was not, something else has answered for the person.
+func open(ctx context.Context, bus asker, owner string, s *session, start *dbus.Message, c choice,
+	taken func() bool) (any, error) {
 	ask := func(member string, arguments ...any) ([]any, error) {
 		reply, err := bus.Ask(ctx, &dbus.Message{Destination: owner, Path: portal.Path, Interface: interfaceName,
 			Member: member, Body: arguments})
@@ -55,16 +57,21 @@ func open(ctx context.Context, bus asker, owner string, s *session, start *dbus.
 	if _, err := ask("SelectSources", handle, s.path, s.id, dbus.Dict{"cursor_mode": s.wants.cursor}); err != nil {
 		return nil, err
 	}
+	if !taken() {
+		return nil, errPicker
+	}
 	body, err := ask("Start", handle, s.path, s.id, parent, dbus.Dict{})
 	if err != nil {
 		return nil, err
 	}
 	results, _ := body[1].(map[string]any)
-	return streamsOf(results["streams"])
+	return streamsOf(results["streams"], c)
 }
 
-// streamsOf returns the one stream in the answer of Hyprland's portal, as it is handed on.
-func streamsOf(value any) (any, error) {
+var errPicker = errors.New("Hyprland's portal has not asked MGEM what was chosen")
+
+// streamsOf returns the one stream in the answer of Hyprland's portal, as it is handed on, for a choice.
+func streamsOf(value any, c choice) (any, error) {
 	errOther := errors.New("Hyprland's portal has given no stream")
 	all, _ := value.([]any)
 	if len(all) != 1 {
@@ -78,6 +85,9 @@ func streamsOf(value any) (any, error) {
 	told, _ := one[1].(map[string]any)
 	if !isNode {
 		return nil, errOther
+	}
+	if kind, given := told["source_type"]; given && (kind == windows) != (c.Window != "") {
+		return nil, errors.New("Hyprland's portal shares something else")
 	}
 	facts := map[string]any{}
 	for name, kind := range map[string]string{"position": "(ii)", "size": "(ii)", "source_type": "u", "mapping_id": "s",

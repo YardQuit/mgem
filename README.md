@@ -974,6 +974,8 @@ and one that gives none is called by its file.
   the icon of its program in place of a small picture. Windows that ask for a password are not in the list.
   Sharing ends when the window is closed.
 - The part of a screen stands still while you draw it, and shows all that comes into it afterwards.
+- Only what you have chosen is shared. If the window has closed or the screen was changed by the time you
+  press "Share", nothing is, and a notice says that sharing did not begin.
 - "Next time, share this screen without asking" is for a whole screen and for a program with an ID. The
   program then gets that screen at once the next time. The menu bar shows it as ever, and "Permissions" in
   the Control Panel takes it back, which also ends what that program shares just then.
