@@ -50,21 +50,22 @@ func (w *world) keepsFor(ids ...string) func() []string {
 	}
 }
 
-// settles answers the next question that the portal is asked, which tells that it has written all.
+// settles answers the question that the portal was asked or is asked next, which tells that it has written all.
 func (w *world) settles() {
 	w.t.Helper()
 	late := time.AfterFunc(5*time.Second, func() { w.front.Close() })
 	defer late.Stop()
-	for {
+	for w.settling == nil {
 		m, err := w.front.Read()
 		if err != nil {
 			w.t.Fatal("the portal is not asked: ", err)
 		}
 		if m.Type == dbus.MethodCall {
-			w.front.Send(m.Reply(portal.Argument("v", []any{"u", json.Number("6")})))
-			return
+			w.settling = m
 		}
 	}
+	w.front.Send(w.settling.Reply(portal.Argument("v", []any{"u", json.Number("6")})))
+	w.settling = nil
 }
 
 // A program that the person has stopped asks the next time, whatever it brings, until they allow it again.
@@ -121,6 +122,55 @@ func TestWhoWasStoppedAsks(t *testing.T) {
 			x.ends()
 			w.begin(app, persists(keptDP1)).unasked()
 		})
+	}
+}
+
+// A leave that is given while another sharing of the program begins to end does not outlive the stop that came after it.
+func TestStoppedAfterTheTick(t *testing.T) {
+	w := newWorld(t)
+	w.shares(app, theScreen)
+	w.bar(1)
+	begins, goOn := make(chan bool, 1), make(chan bool)
+	w.hyprlandsPortal(func() { w.before["Start"] = func() { begins <- true; <-goOn } })
+	x := w.begin(app, persists(""))
+	w.question()
+	w.put("answer", ticked+"\n")
+	<-begins
+	w.press("stop 1")
+	w.bar(0)
+	w.hyprlandsPortal(func() { delete(w.before, "Start") })
+	close(goOn)
+	if got := x.answered(); !strings.HasPrefix(got, "[0,") || strings.Contains(got, "restore_data") {
+		t.Errorf("got %s", got)
+	}
+	x = w.begin(app, persists(keptDP1))
+	if got := x.asks(ticked); !strings.Contains(got, "restore_data") {
+		t.Errorf("one after it: %s", got)
+	}
+}
+
+// What is given anew before the portal has written the old stays in its store.
+func TestALeaveGivenAnewStays(t *testing.T) {
+	w := newWorld(t)
+	left := w.keepsFor(app, "org.a.C")
+	w.shares(app, theScreen)
+	w.shares("org.a.C", theWindow)
+	w.bar(2)
+	w.press("stop")
+	w.bar(0)
+	if got := w.begin(app, persists("")).asks(ticked); !strings.Contains(got, "restore_data") {
+		t.Errorf("got %s", got)
+	}
+	w.settles()
+	for range 100 {
+		if !slices.Contains(left(), "org.a.C") {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if got := left(); !slices.Equal(got, []string{app}) {
+		t.Errorf("the portal keeps something for %q", got)
 	}
 }
 

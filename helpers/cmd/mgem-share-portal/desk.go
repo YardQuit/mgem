@@ -116,7 +116,9 @@ type desk struct {
 	sessions map[dbus.ObjectPath]*session
 	// asks has the IDs of the programs that the person has stopped. What is kept for them does not count until the
 	// person has allowed it again.
-	asks map[string]bool
+	asks map[string]int
+	// stops counts how often the person has stopped something. asks has the number of the last time for each.
+	stops int
 	// offered is what TakeChoice returns next, or empty.
 	offered string
 	last    int
@@ -126,7 +128,7 @@ type desk struct {
 func newDesk(bus asker, send func(*dbus.Message)) *desk {
 	d := &desk{limits: usual, bus: bus, send: send, queue: portal.NewQueue(send), show: show, look: look, may: mayBegin,
 		tell: tellEnded, warn: tellFailed, stop: stopHyprlands, sessions: map[dbus.ObjectPath]*session{},
-		asks: map[string]bool{}}
+		asks: map[string]int{}}
 	d.bar = newBar(d.stopNumber)
 	return d
 }
@@ -250,7 +252,7 @@ func (d *desk) begin(m *dbus.Message) {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	kept := ""
-	if s.id != "" && s.wants.persist == lasting && !d.asks[s.id] && time.Since(s.wants.since) < d.fresh {
+	if s.id != "" && s.wants.persist == lasting && d.asks[s.id] == 0 && time.Since(s.wants.since) < d.fresh {
 		kept = s.wants.kept
 	}
 	d.lock.Unlock()
@@ -337,17 +339,23 @@ func (d *desk) ask(ctx context.Context, s *session, m *dbus.Message) (*dbus.Mess
 	case given.Answer != "share":
 		return nil, false, fmt.Errorf("no answer: %q", given.Answer)
 	}
+	d.lock.Lock()
+	stops := d.stops
+	d.lock.Unlock()
 	c, err := there.pick(given.choice)
 	if err != nil {
 		return nil, false, err
 	}
-	reply, err := d.share(ctx, s, m, c, leave{keep: given.Again && q.Again && c.whole()})
+	reply, err := d.share(ctx, s, m, c, leave{keep: given.Again && q.Again && c.whole(), stops: stops})
 	return reply, err == nil, err
 }
 
 // leave is that to share a screen without a question: whether it is used now, and whether the portal is to keep it for
-// the next time.
-type leave struct{ used, keep bool }
+// the next time. stops is how often the person had stopped something when they gave it.
+type leave struct {
+	used, keep bool
+	stops      int
+}
 
 // share has Hyprland's portal share a choice and returns the answer for the program. The person is told when that
 // fails, unless a question comes next.
@@ -417,9 +425,11 @@ func (d *desk) shareAs(ctx context.Context, s *session, m *dbus.Message, c picke
 	if err == nil && s.ended != nil {
 		err = errTaken
 	}
-	if err == nil && by.used && d.asks[s.id] {
+	if err == nil && by.used && d.asks[s.id] > 0 {
 		err = errStopped
 	}
+	// What the person has stopped since then counts, and not the leave.
+	by.keep = by.keep && d.asks[s.id] <= by.stops
 	if err == nil && by.keep {
 		delete(d.asks, s.id)
 	}
@@ -581,11 +591,12 @@ func (d *desk) stopThose(which func(*session) bool) func() {
 func (d *desk) askNext(ids []string) {
 	d.lock.Lock()
 	defer d.lock.Unlock()
+	d.stops++
 	for _, id := range ids {
-		d.asks[id] = true
+		d.asks[id] = d.stops
 	}
 	for _, s := range d.sessions {
-		if s.wants != nil && d.asks[s.id] {
+		if s.wants != nil && d.asks[s.id] > 0 {
 			s.wants.kept = ""
 		}
 	}
@@ -613,7 +624,7 @@ func (d *desk) forgetNow(ids []string) error {
 	defer store.Close()
 	for _, id := range ids {
 		d.lock.Lock()
-		again := !d.asks[id]
+		again := d.asks[id] == 0
 		d.lock.Unlock()
 		if again {
 			continue // The person has allowed it anew meanwhile.

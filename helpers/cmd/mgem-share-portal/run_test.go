@@ -80,6 +80,8 @@ type world struct {
 	number int
 	// gone has the paths of the sessions that the portal was told of as closed.
 	gone []string
+	// settling is the question by which the part hears that the portal has written all, where it came meanwhile.
+	settling *dbus.Message
 	// answers are those that came while another one was waited for.
 	answers map[uint32]string
 
@@ -390,6 +392,8 @@ func (w *world) replied(number uint32) string {
 			w.t.Fatalf("no answer: %v", err)
 		}
 		switch m.Type {
+		case dbus.MethodCall:
+			w.settling = m
 		case dbus.Signal:
 			if m.Member == "Closed" {
 				w.gone = append(w.gone, string(m.Path))
