@@ -1,0 +1,4 @@
+module Mgem.Sharing
+PartToShare 1.0 PartToShare.qml
+ShareQuestion 1.0 ShareQuestion.qml
+SharedTile 1.0 SharedTile.qml

@@ -18,6 +18,7 @@ ScreenList 1.0 ScreenList.qml
 ScreenRules 1.0 ScreenRules.js
 Screens 1.0 Screens.qml
 Settled 1.0 Settled.qml
+SmallPicture 1.0 SmallPicture.qml
 StripRules 1.0 StripRules.js
 StripWidths 1.0 StripWidths.qml
 Summoned 1.0 Summoned.qml

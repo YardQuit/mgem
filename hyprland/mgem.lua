@@ -308,9 +308,10 @@ end
 -- Of MGEM's own windows those that belong to another one ask something, and have no way to say so.
 if by_plugin then hl.window_rule({ name = "own-asks", match = { class = "^mgem-.*" }, ["mgem_frame:asks"] = true }) end
 
--- So does a question that the desktop portal asks for a program. A picture that it allows is taken at once, without it.
-hl.window_rule({ name = "permission-floats", match = { class = "^mgem-permission$" }, float = true, tag = "+mgem-small",
-    group = "barred", no_anim = true })
+-- So does a question that the desktop portal asks for a program. A picture that it allows is taken at once, without it,
+-- and so are the frozen screens on which a part to share is drawn.
+hl.window_rule({ name = "permission-floats", match = { class = "^mgem-(permission|share)$" }, float = true,
+    tag = "+mgem-small", group = "barred", no_anim = true })
 -- So does the window in which files are chosen for another program.
 hl.window_rule({ name = "chooser-floats", match = { class = "^mgem-chooser$" }, float = true, tag = "+mgem-small",
     group = "barred" })
