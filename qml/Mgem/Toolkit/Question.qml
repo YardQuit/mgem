@@ -128,6 +128,8 @@ FrameWindow {
             width: parent.width
             text: question.text
             wrapMode: Text.Wrap
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
         }
     }
 
