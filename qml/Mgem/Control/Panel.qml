@@ -80,6 +80,10 @@ Item {
     property var logins: ({})
     /*! Whether the page for them is shown. */
     readonly property bool loginsShown: starts.visible
+    /*! What programs may do, in the form of the properties of Permissions, with a \c title for each that is known. */
+    property var permissions: ({})
+    /*! Whether the page for that is shown. */
+    readonly property bool permissionsShown: permits.visible
     /*! The prompt of the terminal, in the form of the properties of TerminalPrompt. */
     property var prompt: ({})
     /*! Whether the page for the prompt is shown. */
@@ -148,6 +152,8 @@ Item {
     signal loginAsked(name: string, on: bool)
     /*! Another program to start at login is to be chosen from the list. */
     signal loginRequested
+    /*! A \a value is to be kept of a \a kind of permission for the program with this \a id. */
+    signal permissionAsked(kind: string, value: string, id: string)
     /*! The prompt is to be loaded in toolboxes too, or no longer. */
     signal toolboxesAsked(on: bool)
     /*! The prompt is to be put on another computer, or taken away from one with \a remove. */
@@ -198,7 +204,7 @@ Item {
         { title: qsTr("Power"), pages: [powers], programs: [] },
         { title: qsTr("Devices"), pages: [keyboard, pointer], programs: ["mgem-shortcuts", "mgem-bluetooth", "mgem-drives"] },
         { title: qsTr("Connections"), pages: [], programs: ["mgem-network", "mgem-vpn", "gliff"] },
-        { title: qsTr("Security"), pages: [prints], programs: ["mgem-firewall", "mgem-ssh", "mgem-keys", "mgem-users"] },
+        { title: qsTr("Security"), pages: [prints, permits], programs: ["mgem-firewall", "mgem-ssh", "mgem-keys", "mgem-users"] },
         { title: qsTr("Programs"), pages: [usuals, starts, prompts], programs: [] },
         { title: qsTr("Region and time"), pages: [places, times, clocks], programs: [] },
         { title: qsTr("About"), pages: [about], programs: [] }
@@ -606,6 +612,16 @@ Item {
                 onChanged: changes => panel.changed(changes)
                 onAddAsked: finger => panel.fingerAsked(finger)
                 onRemoveAsked: finger => panel.fingerRemoved(finger)
+            }
+
+            PermissionsPage {
+                id: permits
+                visible: panel.isShown(permits)
+                width: place.width
+                permissions: panel.permissions
+                values: panel.values
+                pixels: panel.pixels
+                onPermissionAsked: (kind, value, id) => panel.permissionAsked(kind, value, id)
             }
 
             ProgramsPage {

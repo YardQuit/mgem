@@ -252,7 +252,7 @@ func TestAddLeavesANo(t *testing.T) {
 	kept := keep(t, map[string]string{chat: "no"})
 	write(t, filepath.Join(f.applications[1], chat+".desktop"), "Chat", "X-Flatpak="+chat)
 	err := f.add(chat)
-	if err == nil || !strings.Contains(err.Error(), "flatpak permission-set background background "+chat+" yes") {
+	if err == nil || !strings.Contains(err.Error(), "under Permissions") {
 		t.Errorf("add of one that is not listed says %v", err)
 	}
 	if desktop.Exists(filepath.Join(f.autostart[0], chat+".desktop")) || kept.of(chat) != "no" {

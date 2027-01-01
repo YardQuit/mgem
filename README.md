@@ -456,7 +456,8 @@ allowed it, "ask" stays and you are asked again. A line under the program says s
 if it may not run in the background at all, or if it may still switch itself on
 again; Off once more then tries again. A program that may not run has been set so
 by hand or by another desktop's settings. On allows it again; "Add a program..."
-leaves it so and says how to allow it. The portal asks only Flatpaks: another
+leaves it so and says how to allow it. "Permissions" under Security has the same
+leave among the others. The portal asks only Flatpaks: another
 program that uses it can switch itself on again, and the page says so.
 
 The page needs the package `mgem-helpers`. A session started with
@@ -867,11 +868,10 @@ It can come up while you are typing or clicking somewhere else. So nothing is ta
 button has been used for one second, and the line at the top says when you can choose. A letter that you
 type begins that second anew, and so does Return in the second after an arrow or Tab.
 
-Some programs want to take a picture without your choosing. The portal then asks you whether they may,
-once, and remembers the answer. One that is allowed gets the whole screen in use, or the window in use,
-with nothing shown. You take that back with `flatpak permission-set screenshot screenshot ID no`, or
-with `ask` in the place of `no` to be asked each time. What is allowed to a program without an ID would
-count for all of those, so there you choose each time.
+Some programs want to take a picture without your choosing. You are then asked whether they may, as the
+next section says. One that is allowed gets the whole screen in use, or the window in use, with nothing
+shown. What is allowed to a program without an ID would count for all of those, so there you choose each
+time.
 
 - The picture is for that program alone: it is not in Screenshots, not copied, and no notice comes. It
   is in memory, in a folder in `$XDG_RUNTIME_DIR` that only you can read, until the program deletes it,
@@ -885,6 +885,18 @@ count for all of those, so there you choose each time.
   minutes after the last of these times.
 - While a program that is allowed takes its picture, your own waits for it, a moment as a rule and eight
   seconds at the most. If that was not enough, a notice says so.
+
+### When a program asks for permission
+
+"Permissions", in the Control Panel under Security, lists what programs were allowed and refused, by
+program: pictures of the screen, sharing the same screen or window again, using the pointer and the
+keyboard again, the camera, where the computer is, running without a window, and changing the background.
+Allow and Refuse hold from the next time that the program asks, and "Ask each time" or "Ask next time"
+has you asked again. While the list is there nothing in it moves: a program that is new comes last, and is
+in its place the next time. Notices are listed only for a program that was refused them by other means. What
+becomes of the others is set in the Notices window.
+
+This needs the package `mgem-helpers`.
 
 ### Changing a picture
 
@@ -1830,14 +1842,11 @@ password, which it asks for when a program first needs it.
 A program from Flatpak that goes on without a window and starts at login, such
 as Pika Backup with its schedule, asks the desktop for leave to do so. The first
 time nothing is asked of you: the leave is given and noted.
-`flatpak permissions background` lists what is noted, and
-`flatpak permission-set background background ID no` takes the leave back from
-the program with that ID, such as `org.gnome.World.PikaBackup`. With `no` the
-program is ended when it runs without a window, and nothing else ends one. It
-may still be started at login, until it is switched off. `yes` in place of `no`
-gives the leave again, as On under "Start at login" does. With `ask`
-in place of `no` a window asks at its next request; "Don't allow" there stops
-that request, not a program that runs.
+"Permissions", in the Control Panel under Security, lists that too. With Refuse
+the program is ended when it runs without a window, and nothing else ends one. It
+may still be started at login, until it is switched off. Allow gives the leave
+again, as On under "Start at login" does. With "Ask each time" a window asks at
+its next request; "Don't allow" there stops that request, not a program that runs.
 
 ## A terminal of its own
 

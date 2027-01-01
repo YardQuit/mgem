@@ -30,6 +30,7 @@ The programs that MGEM's windows start to speak with the system. mgem-pair pairs
 Bluetooth device, mgem-keep-notices takes the notices of programs, mgem-keep-picture saves
 pictures and recordings of the screen, mgem-screenshot-portal has them taken for other programs,
 mgem-background-portal lets programs go on without a window,
+mgem-permissions shows and changes what programs were allowed,
 mgem-autostart says which programs start at login and switches them off and on,
 mgem-polkit-agent asks for a password or a finger when polkit wants one, mgem-greeter-login
 logs a person in for the login screen, mgem-password changes one's own password by the
@@ -96,6 +97,7 @@ install -Dpm 0644 helpers/cmd/mgem-prompt/mgem-prompt.sh %{buildroot}%{_sysconfd
 %{_libexecdir}/mgem-keep-notices
 %{_libexecdir}/mgem-keep-picture
 %{_libexecdir}/mgem-pair
+%{_libexecdir}/mgem-permissions
 %{_libexecdir}/mgem-screenshot-portal
 %{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.mgem.screenshot.service
 %{_datadir}/xdg-desktop-portal/portals/mgem-screenshot.portal

@@ -57,6 +57,7 @@ Item {
     SignalSpy { id: pointerAsks; target: panel; signalName: "pointerRequested" }
     SignalSpy { id: programAsks; target: panel; signalName: "programRequested" }
     SignalSpy { id: loginAsks; target: panel; signalName: "loginAsked" }
+    SignalSpy { id: permitAsks; target: panel; signalName: "permissionAsked" }
     SignalSpy { id: addAsks; target: panel; signalName: "loginRequested" }
     SignalSpy { id: toolboxAsks; target: panel; signalName: "toolboxesAsked" }
     SignalSpy { id: promptAsks; target: panel; signalName: "promptComputerAsked" }
@@ -657,7 +658,8 @@ Item {
         }
 
         function test_sections() {
-            verify(!findChild(panel, "section6").visible, "no reader and no tools, no section for security");
+            verify(!findChild(panel, "section5").visible, "no tools, no section for connections");
+            verify(findChild(panel, "section6").visible, "what programs may do is always there");
             panel.fingers = { present: true, stored: ["right-thumb"] };
             panel.tools = [{ name: "Network", program: "mgem-network" }, { name: "Users", program: "mgem-users" }];
             waitForPolish(panel.Window.window);
@@ -675,7 +677,7 @@ Item {
             mouseClick(findChild(panel, "section5"));
             press("mgem-network");
             compare(toolAsks.signalArguments[0][0], "mgem-network");
-            panel.current = 6;
+            panel.current = 5;
             panel.tools = [];
             panel.fingers = {};
             tryCompare(panel, "current", 0, 1000, "a section that has nothing left is not shown");
@@ -999,6 +1001,60 @@ Item {
             verify(!add.enabled);
             verify(findChild(panel, "loginTrouble").visible);
             panel.logins = {};
+        }
+
+        function test_permissions() {
+            const all = ["yes", "no", "ask"];
+            const leave = (kind, value, choices) => ({ kind: kind, value: value, choices: choices ?? all });
+            panel.current = 6;
+            const none = findChild(panel, "noPermissions"), trouble = findChild(panel, "permissionsTrouble");
+            verify(!none.visible && !trouble.visible, "nothing is claimed before it is known");
+            panel.permissions = { found: [], trouble: "" };
+            verify(none.visible);
+            panel.permissions = { found: null, trouble: "It could not be read." };
+            verify(trouble.visible && !none.visible, "without the store it does not say that there is nothing");
+            const strange = "org.<b>a\u202e</b>\n";
+            const programs = value => [
+                { id: "", title: "", leaves: [leave("screenshot", "yes")] },
+                { id: "org.a.B", title: "<b>Chat</b>", leaves: [leave("screenshot", value),
+                    leave("sharing", "yes", ["yes", "ask"]), leave("background", "no")] },
+                { id: strange, title: "", leaves: [leave("location", "yes"), leave("later", "yes")] }
+            ];
+            panel.permissions = { found: programs("yes"), trouble: "" };
+            waitForPolish(panel.Window.window);
+            verify(!none.visible && !trouble.visible);
+            const allow = findChild(panel, "permission-org.a.B-screenshot-yes");
+            const refuse = findChild(panel, "permission-org.a.B-screenshot-no");
+            verify(allow.checked && !refuse.checked);
+            verify(findChild(panel, "permission-org.a.B-background-no").checked);
+            compare(findChild(panel, "permission-org.a.B-screenshot-ask").text, "Ask each time");
+            compare(findChild(panel, "permission-org.a.B-sharing-ask").text, "Ask next time");
+            verify(!findChild(panel, "permission-org.a.B-sharing-no"));
+            compare(findChild(panel, "id-org.a.B").text, "org.a.B");
+            press("permission-org.a.B-screenshot-no");
+            compare(Array.from(permitAsks.signalArguments[0]), ["screenshot", "no", "org.a.B"]);
+            press("permission--screenshot-no");
+            compare(Array.from(permitAsks.signalArguments[1]), ["screenshot", "no", ""]);
+            verify(allow.checked, "it is shown as the portal keeps it");
+            refuse.forceActiveFocus();
+            panel.permissions = { found: programs("no"), trouble: "" };
+            waitForPolish(panel.Window.window);
+            verify(refuse.checked && refuse.activeFocus, "the keyboard stays where it was");
+            compare(searched("chat"), ["Permissions of <b>Chat</b>: Security, Permissions"]);
+            compare(searched("without an id"), ["Permissions of Programs without an ID: Security, Permissions"]);
+            verify(searched("privacy").includes("Permissions: Security"), searched("privacy"));
+            const shown = searched("org.<b>a");
+            compare(shown.length, 1);
+            verify(!/[\u202e\n]/.test(shown[0]), "what cannot be seen is marked");
+            panel.stopFinding();
+            const long = "x".repeat(100000);
+            const tall = findChild(panel, "id-" + strange).parent.parent.height;
+            panel.permissions = { found: [{ id: long, title: "", leaves: [leave("camera", "yes")] },
+                { id: "org.a.Long", title: long, leaves: [leave("camera", "yes")] }], trouble: "" };
+            waitForPolish(panel.Window.window);
+            for (const id of [long, "org.a.Long"])
+                verify(findChild(panel, "id-" + id).parent.parent.height < 2 * tall, "no ID and no name fills the page");
+            panel.permissions = {};
         }
 
         function test_terminal_prompt() {

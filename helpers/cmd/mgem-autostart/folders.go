@@ -485,8 +485,8 @@ func (f folders) add(id string) error {
 		return fmt.Errorf("%s runs in a terminal, and nothing would open one at login.", title)
 	}
 	if flatpak := appID(id, file); forbidden(flatpak) {
-		return fmt.Errorf("%s may not run in the background, so it is not added. This allows it: "+
-			"flatpak permission-set background background %s yes", title, flatpak)
+		return fmt.Errorf("%s may not run in the background, so it is not added. Security in the Control Panel "+
+			"lists it under Permissions, where it can be allowed.", title)
 	}
 	// What the file says of other desktops and of systemd is not meant for one that is added here.
 	copied := desktop.Parse(file.Without("Hidden", "OnlyShowIn", "NotShowIn", "X-systemd-skip"))

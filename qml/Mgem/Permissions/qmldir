@@ -1,0 +1,3 @@
+module Mgem.Permissions
+PermissionRules 1.0 PermissionRules.js
+Permissions 1.0 Permissions.qml

@@ -18,6 +18,7 @@ internal LineText LineText.qml
 internal Lit Lit.qml
 internal LookPage LookPage.qml
 internal Page Page.qml
+internal PermissionsPage PermissionsPage.qml
 internal PointerPage PointerPage.qml
 internal ProgramsPage ProgramsPage.qml
 internal PromptPage PromptPage.qml

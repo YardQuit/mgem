@@ -6,6 +6,7 @@ import Mgem.Background
 import Mgem.Fingers
 import Mgem.Hyprland
 import Mgem.Launcher
+import Mgem.Permissions
 import Mgem.Picker
 import Mgem.Power
 import Mgem.Programs
@@ -20,7 +21,7 @@ import Mgem.Toolkit
     The Control Panel. A change is saved at once, so that the whole desktop shows
     it. Save keeps it; Cancel and the close box put back what was there before. The
     screens, the sound, the power profile, the region and the name of the computer, the time, the usual programs, the
-    prompt in toolboxes and the fingers are not among the settings and stay as they were made.
+    prompt in toolboxes, what programs may do and the fingers are not among the settings and stay as they were made.
 */
 SmallWindow {
     id: win
@@ -276,6 +277,9 @@ SmallWindow {
         logins: logins
         onLoginAsked: (name, on) => logins.set(name, on)
         onLoginRequested: win.choose("login")
+        permissions: ({ trouble: permissions.trouble, found: permissions.found?.map(program =>
+            Object.assign({ title: installed.known(program.id)?.name ?? "" }, program)) ?? null })
+        onPermissionAsked: (kind, value, id) => permissions.set(kind, value, id)
         onScreensApplied: text => trial.exec(["quickshell", "ipc", "--path", "/usr/share/mgem/apps/shell.qml",
             "call", "screens", "attempt", text])
         onPicturesRequested: Quickshell.execDetached(["mgem-pictures"])
@@ -408,6 +412,8 @@ SmallWindow {
     TerminalPrompt { id: terminalPrompt; whole: panel.promptShown || panel.finding; values: panel.values }
     Fingers { id: fingers; whole: win.visible }
     LoginPrograms { id: logins; installed: installed; whole: panel.loginsShown || panel.finding || win.choosing === "login" }
+
+    Permissions { id: permissions; whole: panel.permissionsShown || panel.finding }
 
     // Asks mgem-shell, which outlasts this window. Its answer is in the last line.
     Process {
