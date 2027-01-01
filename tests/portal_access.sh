@@ -74,9 +74,10 @@ middle() {
 }
 # Whether its words are seen, by a margin beside them and one below its answers.
 seen() {
-    picture seen
-    [ "$(colour "$shots/tmp-access-seen.png" $((x + 8)) $((y + h / 2)))" \
-        = "$(colour "$shots/tmp-access-seen.png" $((x + 8)) $((y + h - 8)))" ] && echo seen || echo covered
+    # Not in the folder that all sessions share: several parts of this can run at a time.
+    grim /tmp/seen.png
+    [ "$(colour /tmp/seen.png $((x + 8)) $((y + h / 2)))" = "$(colour /tmp/seen.png $((x + 8)) $((y + h - 8)))" ] \
+        && echo seen || echo covered
 }
 # Forgets what was kept of the camera for the first program.
 forget() { store DeletePermission devices camera $first > /dev/null; }
