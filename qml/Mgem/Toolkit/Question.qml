@@ -77,7 +77,8 @@ FrameWindow {
     implicitWidth: pixels.snap(Theme.fontSize * 30)
     // All but the text.
     readonly property real rest: ok.height + Theme.fontSize + 14 + 58 + (typing ? box.height + 14 : 0)
-    implicitHeight: Math.min(message.implicitHeight + rest, pixels.snap((screen?.height ?? Infinity) * 0.8))
+    // A window is a whole number of units high. One that is cut short of the text by a fraction would scroll.
+    implicitHeight: Math.min(Math.ceil(message.implicitHeight + rest), pixels.snap((screen?.height ?? Infinity) * 0.8))
     minimumSize: Qt.size(implicitWidth, implicitHeight)
     maximumSize: minimumSize
     onCloseRequested: visible = false

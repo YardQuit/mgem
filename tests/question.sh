@@ -48,6 +48,13 @@ ShellRoot {
             question.careful = true;
         }
         function name(): void { naming.ask(""); }
+        function size(letters: int): void { Theme.fontSize = letters; }
+        // How far the text can be scrolled, by the bar beside it.
+        function beyond(): real {
+            const find = item => item.flickable !== undefined && item.most !== undefined ? item
+                : Array.from(item.data ?? []).reduce((found, child) => found ?? find(child), null);
+            return find(question.contentItem).most;
+        }
     }
 }
 QML
@@ -126,6 +133,26 @@ read -r left top width height < <(hyprctl -j clients | \
     jq -r '.[] | select(.title == "Asking") | "\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"')
 point $((left + width - 40)) $((top + height - 30)); click; sleep 0.3
 check "a click on the answer gives it" "$(said)" "closed,answered"
+# Where the scale is a fraction, the height of the buttons is none of whole units, and a window is: a text that
+# is all in view has no scroll bar all the same. The screen is made larger, which 1.5 needs.
 grep -i "warn\|error" "$folder/log"
+for scale in 1.25 1.5 1.6; do
+    echo "hl.monitor({ output = '', mode = '1920x1080', position = '0x0', scale = $scale })" > ~/.config/mgem/hyprland.lua
+    hyprctl reload > /dev/null
+    sleep 1
+    kill %1; wait %1 2> /dev/null
+    QML_IMPORT_PATH=/usr/share/mgem/qml qs -p "$folder/asking.qml" --no-color >> "$folder/log" 2>&1 &
+    sleep 1.5
+    check "the screen is at scale $scale" "$(hyprctl -j monitors | jq '.[0].scale * 100 | round / 100')" "$scale"
+    beyond=""
+    for letters in 13 14 15; do
+        qs -p "$folder/asking.qml" ipc call asking size "$letters"
+        ask 5; shown
+        # qs warns of the locale first.
+        beyond+="$(qs -p "$folder/asking.qml" ipc call asking beyond | tail -n 1) "
+        type -k Escape
+    done
+    check "a text that is all in view does not scroll at $scale" "$beyond" "0 0 0 "
+done
 kill %1; rm -r "$folder"
 exit "$failed"
