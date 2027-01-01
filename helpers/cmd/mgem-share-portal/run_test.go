@@ -110,6 +110,13 @@ func (w *world) put(name, text string) {
 	}
 }
 
+// shorten changes how long the next world waits, for this test.
+func shorten(t *testing.T, change func(*limits)) {
+	before := usual
+	change(&usual)
+	t.Cleanup(func() { usual = before })
+}
+
 func own(t *testing.T, name string) *dbus.Conn {
 	t.Helper()
 	bus, err := dbus.Session()
@@ -972,9 +979,7 @@ func TestWhatGoes(t *testing.T) {
 
 // Who takes the leave to share back deletes what the portal keeps of it, which the portal still writes after the end.
 func TestTheEndOfOneWaitsForThePortal(t *testing.T) {
-	usual := settling
-	settling = 300 * time.Millisecond
-	t.Cleanup(func() { settling = usual })
+	shorten(t, func(l *limits) { l.settling = 300 * time.Millisecond })
 	w := newWorld(t)
 	x := w.shares(app, theScreen)
 	for _, answers := range []bool{true, false} {

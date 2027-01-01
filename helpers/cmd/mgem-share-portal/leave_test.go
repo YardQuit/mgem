@@ -186,12 +186,10 @@ func TestALeaveThatWaits(t *testing.T) {
 
 // What was handed over a while ago does not count, as the Permissions page does not show it.
 func TestAnOldLeave(t *testing.T) {
-	usual := fresh
-	fresh = 50 * time.Millisecond
-	t.Cleanup(func() { fresh = usual })
+	shorten(t, func(l *limits) { l.fresh = 50 * time.Millisecond })
 	w := newWorld(t)
 	x := w.prepare(app, persists(keptDP1))
-	time.Sleep(2 * fresh)
+	time.Sleep(100 * time.Millisecond)
 	x.start()
 	x.asks(theScreen)
 }

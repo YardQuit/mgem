@@ -48,12 +48,10 @@ func run(arguments []string) error {
 }
 
 // How long the part may take to end all that is shared. It gives Hyprland's portal closing for that, so there is time
-// left to answer. Tests shorten them.
+// left to answer.
 var (
 	ending  = 800 * time.Millisecond
 	closing = 500 * time.Millisecond
-	// settling is how long the portal may take to write what it keeps of a sharing that has ended.
-	settling = 5 * time.Second
 )
 
 // endAll has the part end all, and ends Hyprland's portal itself where that fails: nothing may be shared after it.

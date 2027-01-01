@@ -262,9 +262,7 @@ func TestEndedDuringTheLastLook(t *testing.T) {
 
 // A question stays for so long, and Hyprland's portal is waited for so long.
 func TestHowLongItWaits(t *testing.T) {
-	usualPatience, usualBeginning := patience, beginning
-	patience, beginning = 300*time.Millisecond, 300*time.Millisecond
-	t.Cleanup(func() { patience, beginning = usualPatience, usualBeginning })
+	shorten(t, func(l *limits) { l.patience, l.beginning = 300*time.Millisecond, 300*time.Millisecond })
 	t.Run("for an answer", func(t *testing.T) {
 		w := newWorld(t)
 		x := w.begin(app, options(3))

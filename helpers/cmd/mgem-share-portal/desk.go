@@ -43,14 +43,20 @@ const (
 	mostOfOne    = 8
 )
 
-// How long a question stays without an answer, how long Hyprland's portal may take to begin, and how long what the
-// portal has kept counts after it has handed it over, as the Permissions page does not show it from then on. Tests
-// shorten them.
-var (
-	patience  = 5 * time.Minute
-	beginning = 15 * time.Second
-	fresh     = 10 * time.Second
-)
+// limits are how long a desk waits.
+type limits struct {
+	// patience is how long a question stays without an answer, and beginning how long Hyprland's portal may take.
+	patience, beginning time.Duration
+	// fresh is how long what the portal has kept counts after it has handed it over, as the Permissions page does not
+	// show it from then on.
+	fresh time.Duration
+	// settling is how long the portal may take to write what it keeps of a sharing that has ended.
+	settling time.Duration
+}
+
+// usual are those of each new desk. Tests shorten them.
+var usual = limits{patience: 5 * time.Minute, beginning: 15 * time.Second, fresh: 10 * time.Second,
+	settling: 5 * time.Second}
 
 // lasting is the one way to share again that is offered: until it is taken back. What is to hold until the program ends
 // the portal keeps to itself, so it could be neither shown nor taken back.
@@ -90,6 +96,7 @@ func (s *session) maker() string { return cmp.Or(s.id, path.Dir(string(s.path)))
 
 // desk has the sessions of all programs.
 type desk struct {
+	limits
 	bus   asker
 	send  func(*dbus.Message)
 	queue *portal.Queue
@@ -117,7 +124,7 @@ type desk struct {
 
 // newDesk returns one that asks others over bus and answers calls with send.
 func newDesk(bus asker, send func(*dbus.Message)) *desk {
-	d := &desk{bus: bus, send: send, queue: portal.NewQueue(send), show: show, look: look, may: mayBegin,
+	d := &desk{limits: usual, bus: bus, send: send, queue: portal.NewQueue(send), show: show, look: look, may: mayBegin,
 		tell: tellEnded, warn: tellFailed, stop: stopHyprlands, sessions: map[dbus.ObjectPath]*session{},
 		asks: map[string]bool{}}
 	d.bar = newBar(d.stopNumber)
@@ -157,7 +164,7 @@ func (d *desk) take(m *dbus.Message) {
 		wait := d.endThose(func(s *session) bool { return s.id == id })
 		go func() {
 			wait()
-			ctx, cancel := context.WithTimeout(context.Background(), settling)
+			ctx, cancel := context.WithTimeout(context.Background(), d.settling)
 			defer cancel()
 			if err := d.bus.Settled(ctx); err != nil {
 				d.send(m.Refuse("org.freedesktop.DBus.Error.Failed", "the desktop portal: "+err.Error()))
@@ -243,7 +250,7 @@ func (d *desk) begin(m *dbus.Message) {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	kept := ""
-	if s.id != "" && s.wants.persist == lasting && !d.asks[s.id] && time.Since(s.wants.since) < fresh {
+	if s.id != "" && s.wants.persist == lasting && !d.asks[s.id] && time.Since(s.wants.since) < d.fresh {
 		kept = s.wants.kept
 	}
 	d.lock.Unlock()
@@ -308,7 +315,7 @@ func (d *desk) ask(ctx context.Context, s *session, m *dbus.Message) (*dbus.Mess
 	}
 	asker, named := d.who(ctx, s)
 	q := there.question(asker, named, s)
-	ctx, cancel := context.WithTimeoutCause(ctx, patience, errors.New("nobody has answered"))
+	ctx, cancel := context.WithTimeoutCause(ctx, d.patience, errors.New("nobody has answered"))
 	defer cancel()
 	given, err := d.show(ctx, q)
 	switch {
@@ -349,7 +356,7 @@ func (d *desk) share(ctx context.Context, s *session, m *dbus.Message, c picked,
 // shareAs is share for a program that the person knows as who.
 func (d *desk) shareAs(ctx context.Context, s *session, m *dbus.Message, c picked, by leave,
 	who string) (*dbus.Message, error) {
-	ctx, cancel := context.WithTimeoutCause(ctx, beginning, errors.New("Hyprland's portal does not answer"))
+	ctx, cancel := context.WithTimeoutCause(ctx, d.beginning, errors.New("Hyprland's portal does not answer"))
 	defer cancel()
 	check := func() (resolved, error) {
 		if err := cmp.Or(context.Cause(ctx), d.may()); err != nil {
@@ -576,7 +583,7 @@ func (d *desk) askNext(ids []string) {
 // forget takes away what the portal keeps for these programs, which it writes anew when a sharing ends. It holds also
 // when this program has ended, and the Permissions page shows it.
 func (d *desk) forget(ids []string) {
-	ctx, cancel := context.WithTimeout(context.Background(), settling)
+	ctx, cancel := context.WithTimeout(context.Background(), d.settling)
 	defer cancel()
 	err := d.bus.Settled(ctx)
 	if err == nil {
