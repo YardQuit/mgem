@@ -224,19 +224,56 @@ Item {
             verify(asker.moved);
         }
 
-        function test_the_keyboard_follows_the_pointer() {
+        function test_the_keyboard_comes_with_the_pointer_data() {
+            return [{ tag: "it follows the pointer", follows: true, first: false },
+                { tag: "a window over this one went, and the pointer came first", follows: false, first: false },
+                { tag: "a window over this one went, and the keyboard came first", follows: false, first: true }];
+        }
+        function test_the_keyboard_comes_with_the_pointer(data) {
+            wait(1100);
+            asker.keyboardFollows = data.follows;
             other.show();
             other.requestActivate();
             tryCompare(other, "active", true);
-            wait(300);
-            appear(250, 120);
-            for (let x = 260; x <= 280; x += 10)
+            wait(400);
+            const come = () => {
+                page.Window.window.requestActivate();
+                tryCompare(page.Window.window, "active", true);
+            };
+            mouseMove(chooser, -50, 120);
+            if (data.first)
+                come();
+            mouseMove(chooser, 150, 120);
+            verify(!asker.moved);
+            for (let x = 160; x <= 180; x += 10)
+                mouseMove(chooser, x, 120);
+            if (!data.first)
+                come();
+            compare(asker.moved, data.follows);
+            // The hand goes on, and does not rest for long.
+            for (let x = 190; x <= 250; x += 10) {
+                wait(40);
+                mouseMove(chooser, x, 120);
+            }
+            compare(asker.moved, data.follows);
+            tryCompare(hands, "over", true);
+            mouseClick(chooser, 250, 120);
+            compare(chosen.count, data.follows ? 1 : 0);
+            compare(asker.refused, !data.follows);
+            for (let x = 240; x >= 220; x -= 10)
                 mouseMove(chooser, x, 120);
             verify(asker.moved);
-            page.Window.window.requestActivate();
-            tryCompare(page.Window.window, "active", true);
-            verify(asker.moved);
             other.close();
+            asker.keyboardFollows = false;
+        }
+
+        function test_a_hand_that_moves_while_it_opens() {
+            asker.visible = false;
+            mouseMove(chooser, -50, 120);
+            asker.visible = true;
+            for (let x = 200; x <= 250; x += 10)
+                mouseMove(chooser, x, 120);
+            verify(asker.moved);
         }
 
         function test_a_key_that_is_let_go_in_a_menu() {

@@ -899,8 +899,9 @@ program outside of a sandbox can give a false ID, and can do most of these thing
   Space. Return answers nothing.
 - It comes up where the mouse pointer is not on the answers: a little higher or lower, if need be. And a
   click counts only after the pointer has been moved a little in it, or has come into it from outside. That
-  begins anew when a window over it goes, and when it gets the keyboard back from another window. With a
-  finger the first tap does not count either, until you have tapped in another place. The window says so.
+  begins anew when a window over it goes, and when it gets the keyboard back from another window. If a
+  window goes while you are moving the pointer, hold it still for a moment before you move on. With a finger
+  the first tap does not count either, until you have tapped in another place. The window says so.
 - No window stays in front of it but one in full screen. While another one has the keyboard, the first click
   on it only brings it back into use. Then the second begins anew.
 - The portal keeps your answer as a rule, and does not ask again. Escape and the close box leave without

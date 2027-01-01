@@ -22,13 +22,16 @@ Item {
     /*!
         Whether the pointer has clearly been moved in the window since that last came under it: when it opened, when
         what lay over it went, when it was put elsewhere, or when the keyboard came back from another window. A finger
-        has to tap in two places that are as far apart.
+        has to tap in two places that are as far apart. Where what lay over it went as the hand was on its way, what
+        counts is how it moves after a short rest.
     */
     readonly property alias moved: way.moved
     /*! Whether the last click went nowhere as the pointer had not \l moved, which the window can then say. */
     readonly property alias refused: way.refused
     /*! Whether a menu of the window's own is open. Nothing begins anew when it takes the keyboard. */
     property bool busy: false
+    /*! Whether the person has chosen that the keyboard goes to the window under the pointer. */
+    property bool keyboardFollows: false
 
     /*! It is not wanted. */
     signal abandoned
@@ -38,8 +41,13 @@ Item {
 
     // Runs for a second after a key that marks something.
     Timer { id: marked; interval: guard.hands.interval }
-    // The pointer has just come into the window. A click takes longer than this.
-    Timer { id: entered; interval: 100 }
+    // The pointer has just come into the window, or the keyboard has. The one and the other together, in either order,
+    // mean that a window over this one went, where the keyboard does not follow the pointer. A click takes longer. Where
+    // it follows there is no click, and a busy computer can take a while.
+    Timer { id: entered; interval: guard.keyboardFollows ? 300 : 100 }
+    Timer { id: focused; interval: 100 }
+    // Then they also come together.
+    Timer { id: opened; interval: 1000 }
 
     anchors.fill: parent
 
@@ -48,7 +56,12 @@ Item {
         return "key " + event.nativeScanCode;
     }
 
-    onVisibleChanged: way.anew()
+    readonly property bool shown: visible && Window.visibility !== Window.Hidden
+    onShownChanged: {
+        if (shown)
+            opened.restart();
+        way.anew();
+    }
 
     // Whether the keyboard is with another window, or was there until now, and not only with a menu of this one.
     property bool away: true
@@ -62,8 +75,10 @@ Item {
         if (away || hands.held.some(one => one.startsWith("key")))
             hands.forget("key");
         // The way to a part of this that was seen beside another window was perhaps meant for that one.
-        if (away)
+        if (away) {
+            focused.restart();
             way.back();
+        }
         away = false;
     }
 
@@ -108,6 +123,9 @@ Item {
         property real needed: enough
         property var from: null
         property var last: null
+        // Whether the hand was on its way when the window came to lie under it, and has not rested since.
+        property bool passing: false
+        readonly property Timer rest: Timer { interval: 200; onTriggered: way.passing = false }
         // Where a finger tapped first.
         property var tap: null
 
@@ -117,10 +135,15 @@ Item {
 
         // The pointer has come into the window or has left it, or the window has come to lie under it.
         function enter() {
-            pointed = false;
+            pointed = passing = false;
             from = last = null;
-            if (hover.hovered)
-                start(hover.point.position);
+            if (!hover.hovered)
+                return;
+            start(hover.point.position);
+            if (entered.running && focused.running && !opened.running && !guard.keyboardFollows) {
+                passing = true;
+                rest.restart();
+            }
         }
 
         function start(at: point) {
@@ -133,6 +156,11 @@ Item {
         function go(to: point) {
             if (!from)
                 return start(to);
+            if (passing) {
+                if (far(to, last, 1))
+                    rest.restart();
+                return start(to);
+            }
             // So much at once is the window that was moved. After a quick hand more steps follow.
             if (far(to, last, enough))
                 from = Qt.point(from.x + to.x - last.x, from.y + to.y - last.y);
@@ -163,10 +191,9 @@ Item {
             forgetTaps();
         }
 
-        // The keyboard has come back. Where it follows the pointer the two come together, the one or the other first,
-        // and the way in counts.
+        // The keyboard has come back. Where it follows the pointer, or the window has just opened, the way in counts.
         function back() {
-            if (!entered.running)
+            if (!entered.running || !opened.running && !guard.keyboardFollows)
                 enter();
             forgetTaps();
         }

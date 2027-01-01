@@ -6,9 +6,11 @@
     made_up_cover.py full     one that fills the screen and closes
     made_up_cover.py leaves   one that leaves the full screen at the second click and stays, large
     made_up_cover.py shrinks  one that is small then
+    made_up_cover.py nears X Y   one that fills the screen and closes as the pointer comes near this place
 
-It prints a line for each click.
+It prints a line for each click, and one when it closes for the pointer.
 """
+import math
 import sys
 
 import gi
@@ -32,6 +34,15 @@ def opened(app):
         if len(clicks) == 2:
             (window.unfullscreen if sys.argv[1] in ("leaves", "shrinks") else window.close)()
 
+    def moved(_, x, y):
+        if app.get_windows() and window.is_fullscreen() and math.hypot(x - int(sys.argv[2]), y - int(sys.argv[3])) < 200:
+            print("near", flush=True)
+            window.close()
+
+    if sys.argv[1] == "nears":
+        pointer = Gtk.EventControllerMotion()
+        pointer.connect("motion", moved)
+        window.add_controller(pointer)
     clicked.connect("released", released)
     window.add_controller(clicked)
     window.present()

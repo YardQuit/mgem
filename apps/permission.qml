@@ -27,7 +27,7 @@ ShellRoot {
     }
 
     // Dresses the window as the settings say.
-    Settings {}
+    Settings { id: settings }
 
     FileView {
         id: back
@@ -60,6 +60,7 @@ ShellRoot {
     PermissionQuestion {
         id: question
         asked: root.asked
+        keyboardFollows: !settings.values.clickFocus
         onAnswered: allowed => root.end({ answer: allowed ? "allow" : "deny", chosen: allowed ? chosen : [] })
         onAbandoned: root.end(null)
     }

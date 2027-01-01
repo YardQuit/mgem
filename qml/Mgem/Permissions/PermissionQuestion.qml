@@ -24,6 +24,9 @@ FrameWindow {
     /*! For each choice the place of the option that is chosen now. */
     property var chosen: (asked.choices ?? []).map(choice => choice.chosen)
 
+    /*! Whether the person has chosen that the keyboard goes to the window under the pointer. */
+    property alias keyboardFollows: guard.keyboardFollows
+
     /*! One of the two buttons was pressed. */
     signal answered(allowed: bool)
     /*! It was left without an answer. */

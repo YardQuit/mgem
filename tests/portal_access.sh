@@ -15,6 +15,7 @@
 #   portal_access.sh beside    who goes to an answer that is seen while another window is in use, and clicks slowly there
 #   portal_access.sh covered large|full|leaves|shrinks 1.5|3   who clicks each so many seconds in a window over the question
 #                              that goes at a click, as made_up_cover.py says
+#   portal_access.sh nears     a window over the question that goes while the hand is on its way to an answer
 #   portal_access.sh meant     who moves to an answer and clicks once, and who uses the keyboard alone
 #   portal_access.sh locked    the lock screen and a question for a password
 #   portal_access.sh flood     a program that asks again and again, and another one meanwhile
@@ -286,6 +287,38 @@ covered)
         kill "$cover" 2> /dev/null; wait_for 0 windows org.mgem.MadeUp.Cover
         hyprctl eval 'hl.dispatch(hl.dsp.focus({ window = "class:mgem-permission" }))' > /dev/null
         type -k Escape; answer > /dev/null
+    done ;;
+nears)
+    # Like walk, and prints the longest time in milliseconds between two steps.
+    stride() {
+        local most=0 last now x y
+        IFS=', ' read -r x y < <(hyprctl cursorpos)
+        last=${EPOCHREALTIME/./}
+        for ((; x < $1; x += 5)); do
+            WAYLAND_DISPLAY=wayland-0 wlrctl pointer move 5 0
+            now=${EPOCHREALTIME/./}; ((now - last <= most)) || most=$((now - last)); last=$now
+        done
+        echo $((most / 1000))
+    }
+    tries=0
+    for _ in 1 2 3; do
+        while :; do
+            anew; forget; point 640 300; ask AccessCamera app=$first; ready
+            read -r x y <<< "$(button allow)"
+            python3 -I "$(dirname "$asker")/made_up_cover.py" nears "$x" "$y" > /tmp/cover 2>&1 & cover=$!
+            wait_for 1 windows org.mgem.MadeUp.Cover; sleep 1.5
+            point $((x - 400)) "$y"
+            pause=$(stride "$x")
+            # A hand that stood still on the way is another case: what comes after that is meant for the question.
+            [ "$pause" -gt 150 ] && [ $((tries += 1)) -lt 12 ] || break
+            type -k Escape; answer > /dev/null
+        done
+        for _ in 1 2 3; do fast; sleep 1.5; [ ! -s /tmp/answer ] || break; done
+        check "the window went on the way, and the hand did not stop" "$(cat /tmp/cover) $((pause <= 150))" "near 1"
+        check "a click each 1.5 s then answers nothing" "$(cat /tmp/answer) $(asked) $(kept devices camera $first)" " 1 "
+        # Who is told to move the pointer does so.
+        lead "$x" "$y"; sleep 0.3; fast
+        check "and one after another move does" "$(answer) $(kept devices camera $first)" "0 'yes'"
     done ;;
 meant)
     come() { # come WHAT: the question is there anew, and the pointer in a corner
