@@ -75,6 +75,13 @@ Page {
             colour: page.themes.find(theme => theme.id === page.values.theme)?.desk ?? Theme.accent }]
     }
 
+    SettingChoice {
+        page: page
+        label: qsTr("My colours at the login screen")
+        words: qsTr("greeter sign in theme dark")
+        setting: "loginColours"
+    }
+
     SettingLine {
         page: page
         label: qsTr("Wallpaper")

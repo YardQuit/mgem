@@ -17,7 +17,7 @@ TestCase {
             stripLayouts: [], stripUses: [], windowSizes: [], sizeFramed: false, programList: true, collections: [], programCategories: [],
             iconSize: 48, sheets: 2, gap: 10, stripTitles: true, gridTitles: true, stripWindows: 2, stripScreens: [], titleStyle: "lines", tiledTitleStyle: "ink", activeFrame: true, frameColour: "theme", otherFrames: "theme", stackActive: "theme", stackOther: "theme", deskColour: "theme", accentColour: "theme",
             screenshotPointer: false, screenshotFrame: true, screenshotDelay: 0, recordPointer: true, pickerForm: "hex", textWrap: true, textNumbers: true,
-            frameWidth: 3, wallpaper: "", wallpaperToned: false, fileView: "icons", fileOrder: "name", oneClick: false, stacksStay: false, clickFocus: true, browserTitle: true, browserColours: true, ownClose: true, volumeStep: 2, pointerSpeed: 0,
+            frameWidth: 3, wallpaper: "", wallpaperToned: false, loginColours: true, fileView: "icons", fileOrder: "name", oneClick: false, stacksStay: false, clickFocus: true, browserTitle: true, browserColours: true, ownClose: true, volumeStep: 2, pointerSpeed: 0,
             pointerAcceleration: true, leftHanded: false, pointers: [], hidePointer: 0, hidePointerTyping: false, mouseNatural: false,
             padNatural: true, padTap: true, padDrag: true, padDragLock: false, padOffTyping: true, repeatDelay: 600,
             repeatRate: 25, layouts: "", layoutSwitch: "", capsLock: "", composeKey: "",
@@ -50,7 +50,7 @@ TestCase {
         const lists = request.responseText.match(/", \[\]string\{[^}]*\}, (nil|\[\]string)/g), text = lists.join("");
         compare(lists.length, 5);
         // Those of the whole file, that nobody is shut out by. A new setting goes into a part or in here.
-        const rest = ["notDisturbed", "notices", "fileView", "fileOrder", "textWrap", "textNumbers", "volumeStep", "stripLayouts",
+        const rest = ["loginColours", "notDisturbed", "notices", "fileView", "fileOrder", "textWrap", "textNumbers", "volumeStep", "stripLayouts",
             "mainsDim", "mainsOff", "mainsSleep", "batteryDim", "batteryOff", "batterySleep", "powerKey", "lockAfter", "sleepLocks",
             "fingerUnlock", "lid", "keyReminder", "keyServer", "region", "clockHours", "clockSeconds", "clockDate",
             "clockTime", "clockWeek", "weekStart", "screenshotPointer", "screenshotFrame", "screenshotDelay",
@@ -356,6 +356,65 @@ TestCase {
         const kept = Look.changed('{"stripScreens": [{"name": "DP-1", "windows": 3, "later": 1}]}',
             { stripScreens: [{ name: "DP-1", windows: 4 }] });
         compare(JSON.parse(kept).stripScreens, [{ name: "DP-1", windows: 4, later: 1 }]);
+    }
+
+    readonly property var handedOver: ["paper", "ink", "desk", "accent", "accentInk", "dim"]
+
+    // The login screen is in the very colours that the desktop has.
+    function test_colours_for_the_login_screen() {
+        const themes = ["green", "clay", "mono", "night"].map(name => {
+            const request = new XMLHttpRequest();
+            request.open("GET", Qt.resolvedUrl(`../themes/${name}.json`), false);
+            request.send();
+            return request.responseText;
+        });
+        for (const text of themes.concat('{"light": {"red": "#a00000"}}'))
+            for (const dark of [false, true])
+                for (const own of ["{}", '{"deskColour": "#123456"}', '{"accentColour": "#f2b705"}']) {
+                    const colours = Look.dressed(Look.theme(text, dark).values, Look.settings(own).values);
+                    const found = LoginColours.read(LoginColours.numbers(colours)), where = `${colours.name} ${dark} ${own}`;
+                    for (const name of handedOver.concat("accentFaint"))
+                        compare(found[name], colours[name], where + " " + name);
+                    compare(Palette.palette(found).red, Palette.palette(colours).red, where + " red");
+                }
+    }
+
+    // AccountsService keeps the numbers alone, also from one version to the next, so each has its place for good.
+    function test_the_order_of_the_colours_for_the_login_screen() {
+        const colours = Object.assign(Look.theme(Look.usualTheme, false).values, { paper: "#fffff1", ink: "#000002",
+            desk: "#000003", accent: "#000004", accentInk: "#fffff5", dim: "#000006" });
+        const red = parseInt(Palette.palette(colours).red.slice(1), 16);
+        compare(LoginColours.numbers(colours), [0xfffff1, 2, 3, 4, 0xfffff5, 6, red]);
+    }
+
+    function test_which_settings_have_a_mistake() {
+        for (const [text, names] of [['{}', []], ['{"loginColours": false, "gap": 12, "of another version": 1}', []],
+                ['{"loginColours": "no"}', ["loginColours"]], ['{"loginColours": null, "dark": 1}', ["dark", "loginColours"]],
+                ['{"collections": 7, "deskColour": "red"}', ["collections", "deskColour"]]])
+            compare(Look.settings(text).mistaken.sort(), names, text);
+    }
+
+    function test_without_colours_the_login_screen_has_the_usual_ones() {
+        const usual = Look.theme("{}", false).values;
+        for (const copy of [undefined, null, [], [1, 2], ["x", {}, NaN, undefined, -1, 1.5, 0x1000000]])
+            for (const name of handedOver)
+                compare(LoginColours.read(copy)[name], usual[name], JSON.stringify(copy) + " " + name);
+    }
+
+    function test_the_login_screen_can_be_read_whatever_the_colours_are() {
+        const steps = [0, 0x808080, 0xffffff, 0xfafafa, 0xff0000, 0x00ff00, 0x0000ff, 0x777777];
+        // The same in each run.
+        let seed = 7;
+        const next = () => seed = seed * 48271 % 2147483647;
+        const copies = steps.map(one => Array(7).fill(one));
+        for (let i = 0; i < 400; i++)
+            copies.push(Array.from({ length: 7 }, () => i % 2 ? next() % 0x1000000 : steps[next() % steps.length]));
+        for (const copy of copies) {
+            const found = LoginColours.read(copy), on = (one, other) => Contrast.contrast(found[one], found[other]);
+            for (const [text, ground] of [["ink", "paper"], ["dim", "paper"], ["red", "paper"], ["accentInk", "accent"]])
+                verify(on(text, ground) >= 3, `${text} on ${ground} of ${copy}`);
+            compare(Palette.palette(found).red, found.red);
+        }
     }
 
     function test_desk_colour() {

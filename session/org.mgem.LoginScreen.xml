@@ -1,0 +1,15 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- What AccountsService keeps of each account for MGEM's login screen. It reads this by a link in
+     /usr/share/accountsservice/interfaces. Each person can set the own one, and everyone can read all. -->
+<node>
+  <interface name="org.mgem.LoginScreen">
+    <annotation name="org.freedesktop.Accounts.VendorExtension" value="true"/>
+    <!-- The number of the account, or 0 where there are no colours, and then those that LoginColours.js in
+         qml/Mgem/Settings names. AccountsService refuses what is not of this type, so there is never more than these
+         eight numbers. -->
+    <property name="Colours" type="(uuuuuuuu)" access="readwrite">
+      <annotation name="org.freedesktop.Accounts.DefaultValue" value="(0, 0, 0, 0, 0, 0, 0, 0)"/>
+    </property>
+  </interface>
+</node>

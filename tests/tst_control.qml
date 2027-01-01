@@ -1080,6 +1080,15 @@ Item {
             compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0);
         }
 
+        function test_colours_at_the_login_screen() {
+            panel.current = 0;
+            panel.values = Look.settings("{}").values;
+            verify(findChild(panel, "loginColours-true").checked, "on from the start");
+            press("loginColours-false");
+            compare(scene.asked, { loginColours: false });
+            compare(Look.settings(JSON.stringify(scene.asked)).problems.length, 0);
+        }
+
         // Every button and slider of these pages asks for something that the settings allow.
         function test_pointer_and_keyboard_data() {
             return [{ tag: "leftHanded", page: 4 }, { tag: "pointerAcceleration", page: 4 }, { tag: "padTap", page: 4 },

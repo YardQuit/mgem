@@ -2,6 +2,7 @@ module Mgem.Programs
 Gtk 1.0 Gtk.js
 Icons 1.0 Icons.js
 Kitty 1.0 Kitty.js
+LoginLook 1.0 LoginLook.qml
 ProgramsLook 1.0 ProgramsLook.qml
 TerminalPrompt 1.0 TerminalPrompt.qml
 Tools 1.0 Tools.qml

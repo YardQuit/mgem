@@ -133,6 +133,10 @@ install -Dpm 0644 -t %{buildroot}%{_datadir}/icons/hicolor/scalable/apps applica
 install -Dpm 0644 session/mgem.desktop %{buildroot}%{_datadir}/wayland-sessions/mgem.desktop
 install -Dpm 0644 session/mgem-portals.conf %{buildroot}%{_datadir}/xdg-desktop-portal/mgem-portals.conf
 install -Dpm 0644 -t %{buildroot}%{_datadir}/xdg-terminal-exec session/mgem-xdg-terminals.list
+# AccountsService reads only what is a link to that folder, and when it starts.
+install -Dpm 0644 -t %{buildroot}%{_datadir}/dbus-1/interfaces session/org.mgem.LoginScreen.xml
+install -d %{buildroot}%{_datadir}/accountsservice/interfaces
+ln -s ../../dbus-1/interfaces/org.mgem.LoginScreen.xml %{buildroot}%{_datadir}/accountsservice/interfaces/
 install -Dpm 0644 -t %{buildroot}%{_prefix}/lib/systemd/user session/mgem-session.target session/mgem-login-programs.*
 install -Dpm 0755 -t %{buildroot}%{_bindir} bin/mgem bin/mgem-*
 # bash-completion loads the file that has the name of the command.
@@ -210,5 +214,10 @@ fi
 %{_datadir}/wayland-sessions/mgem.desktop
 %{_datadir}/xdg-desktop-portal/mgem-portals.conf
 %{_datadir}/xdg-terminal-exec/mgem-xdg-terminals.list
+%{_datadir}/dbus-1/interfaces/org.mgem.LoginScreen.xml
+# The package accountsservice has these folders too, where it is installed.
+%dir %{_datadir}/accountsservice
+%dir %{_datadir}/accountsservice/interfaces
+%{_datadir}/accountsservice/interfaces/org.mgem.LoginScreen.xml
 %{_prefix}/lib/systemd/user/mgem-session.target
 %{_prefix}/lib/systemd/user/mgem-login-programs.service

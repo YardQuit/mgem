@@ -154,6 +154,8 @@ const settingRules = {
     frameWidth: { value: 3, from: 1, to: 8 },
     wallpaper: { value: "", form: path },
     wallpaperToned: { value: false },
+    // Whether MGEM's login screen has the person's colours when the person is chosen there.
+    loginColours: { value: true },
     // The window with the programs: whether its list is shown, the collections, and the programs that were put in
     // another category than their own.
     programList: { value: true },
@@ -315,14 +317,19 @@ function wrong(key, given, value) {
 }
 
 function check(found, rules) {
-    const values = {}, problems = [];
+    const values = {}, problems = [], mistaken = [];
+    const tell = (key, more) => {
+        problems.push(...more);
+        if (more.length)
+            mistaken.push(key);
+    };
     for (const key of Object.keys(rules)) {
         const rule = rules[key];
         let given = found?.[key];
         if (given === undefined && rule.olderRules) {
             // What is wrong in the older ones is told by their own names.
             const old = check(found, rule.olderRules);
-            problems.push(...old.problems);
+            tell(key, old.problems);
             given = rule.older(old.values);
         } else if (given === undefined) {
             given = rule.older?.(found);
@@ -334,7 +341,7 @@ function check(found, rules) {
         if (rule.each) {
             const list = checkEach(key, given, rule);
             values[key] = list.values;
-            problems.push(...list.problems);
+            tell(key, list.problems);
             continue;
         }
         if (rule.made) {
@@ -342,7 +349,7 @@ function check(found, rules) {
             if (made !== undefined)
                 values[key] = made;
             if (JSON.stringify(made) !== JSON.stringify(given))
-                problems.push(wrong(key, given, values[key]));
+                tell(key, [wrong(key, given, values[key])]);
             continue;
         }
         const limited = "from" in rule && !(rule.off && given === 0);
@@ -351,15 +358,15 @@ function check(found, rules) {
         if (limited && !rule.fraction)
             values[key] = Math.round(values[key]);
         if (values[key] !== given)
-            problems.push(wrong(key, given, values[key]));
+            tell(key, [wrong(key, given, values[key])]);
     }
-    return { values: values, problems: problems, broken: !found };
+    return { values: values, problems: problems, mistaken: mistaken, broken: !found };
 }
 
 /**
  * Returns the settings in the text of a settings file: `values`, with the usual
  * value for what is missing or wrong, `problems`, a sentence for each wrong one,
- * and `broken`, whether the text is no JSON object at all.
+ * `mistaken`, the names of those, and `broken`, whether the text is no JSON object at all.
  */
 function settings(text) {
     return check(objectIn(text), settingRules);

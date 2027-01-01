@@ -4,6 +4,7 @@ Depth 1.0 Depth.js
 Folders 1.0 Folders.qml
 GeneratedFile 1.0 GeneratedFile.qml
 Keyboard 1.0 Keyboard.js
+LoginColours 1.0 LoginColours.js
 Look 1.0 Look.js
 Names 1.0 Names.js
 Settings 1.0 Settings.qml

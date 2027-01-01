@@ -22,8 +22,12 @@ Scope {
     property bool modeOnly: false
     /*! The settings, as Look.settings returns them. */
     property var values: Look.settings("{}").values
+    /*! Whether the file has been read, or is known not to be there. Until then all is as usual, whatever it says. */
+    property bool known: false
+    /*! The names of the settings that have a mistake in the file, and so their usual values. */
+    property var mistaken: []
     /*! The name and colours of the theme, as Look.dressed returns them. */
-    property var colours: Look.theme("{}", false).values
+    property var colours: Look.dressed(Look.theme("{}", false).values, Look.settings("{}").values)
 
     /*!
         Changes some settings, by name, and saves them. What depends on the settings themselves, such as one more in a
@@ -103,13 +107,17 @@ Scope {
     }
 
     function read() {
-        take(file.text());
+        // Without a file all is as usual. One that is empty or cannot be opened says nothing.
+        take(file.text() || (file.absent && folder.opens() ? "{}" : ""));
     }
 
     function take(text: string) {
-        const found = Look.settings(modeOnly ? Look.modeOnly(text) : text || "{}");
+        const found = Look.settings(modeOnly ? Look.modeOnly(text) : text);
         if (found.broken) {
-            console.warn(file.path + " is not valid JSON and is not used.");
+            if (!file.absent)
+                console.warn(file.path + " is not valid JSON and is not used.");
+            if (!known)
+                dress();
             return;
         }
         for (const problem of found.problems)
@@ -117,6 +125,8 @@ Scope {
         readTheme(found.values);
         if (differ(found.values, values))
             values = found.values;
+        mistaken = found.mistaken;
+        known = true;
         dress();
     }
 
@@ -169,6 +179,27 @@ Scope {
         // Known as soon as setText returns.
         property bool failed: false
         onSaveFailed: failed = true
+        // Known as soon as text returns.
+        property bool absent: false
+        onLoaded: absent = false
+        onLoadFailed: error => absent = error === FileViewError.FileNotFound
+    }
+
+    // A file that is not there and one in a folder that cannot be opened fail alike, and so does "." in such a folder.
+    FileView {
+        id: folder
+        path: folders.config + "/."
+        preload: false
+        blockAllReads: true
+        printErrors: false
+        property bool open: false
+        onLoadFailed: error => open = error === FileViewError.NotAFile
+
+        function opens(): bool {
+            reload();
+            text();
+            return open;
+        }
     }
 
     Folders { id: folders }

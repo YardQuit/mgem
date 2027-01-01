@@ -46,6 +46,7 @@ ShellRoot {
     }
 
     ProgramsLook { settings: config }
+    LoginLook { settings: config }
 
     Mistakes {
         id: mistakes
