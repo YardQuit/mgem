@@ -49,7 +49,7 @@ print(*parts or ["nothing"])'
 
 # MGEM's programs that are large, have no window of their own, or open only when another program asks for something, as
 # tests/portal_access.sh and tests/portal_files.sh have it. Any other in apps/ is a small one.
-others=" capture chooser colours files greeter lock pdf permission pictures programs shell text usual "
+others=" capture chooser colours files greeter lock pdf permission pictures programs settings shell text usual "
 small() {
     local file name
     for file in /mgem/apps/*.qml; do
