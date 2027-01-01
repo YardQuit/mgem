@@ -64,20 +64,9 @@ ShellRoot {
         onDone: (problem, started, missing) => {
             layouts.outcome = problem || "ok";
             if (missing.length > 0)
-                missed.tell(missingWords(missing));
+                Quickshell.execDetached(NoticeRules.sending(qsTr("Layouts"), missingWords(missing),
+                    "preferences-system-windows"));
         }
-    }
-
-    // As a notice, which leaves the keyboard with the programs that are there.
-    Process {
-        id: missed
-        function tell(text: string) {
-            exec(["busctl", "--user", "call", "--", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
-                "org.freedesktop.Notifications", "Notify", "susssasa{sv}i", "MGEM", "0", "preferences-system-windows",
-                qsTr("Layouts"), text, "0", "0", "-1"]);
-        }
-        // The number of the notice.
-        stdout: StdioCollector {}
     }
 
     SaveLayout {

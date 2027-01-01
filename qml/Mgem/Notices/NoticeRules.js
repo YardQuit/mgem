@@ -79,6 +79,12 @@ function told(line) {
     return shown ? { show: shown, comes: found.comes === true, passing: found.passing === true } : {};
 }
 
+/** Returns the command by which MGEM itself sends a notice, which leaves the keyboard with the programs. */
+function sending(title, text, icon) {
+    return ["busctl", "--user", "call", "--", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+        "org.freedesktop.Notifications", "Notify", "susssasa{sv}i", "MGEM", "0", icon, title, text, "0", "0", "-1"];
+}
+
 /** Returns the notices in the file of the helper, the newest first. */
 function kept(text) {
     return notices(objectIn(text)?.notices, 500);
