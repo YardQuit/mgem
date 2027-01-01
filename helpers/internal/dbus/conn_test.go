@@ -177,6 +177,17 @@ func TestBusThatDoesNotSayWhoHasAName(t *testing.T) {
 	within(t, func() error { _, err := c.Owner("org.bluez"); return err })
 }
 
+// Patience holds for Owner too, as a service that has to be started first can take long.
+func TestOwnerWaitsAsLongAsItIsTold(t *testing.T) {
+	c, bus := piped(t)
+	go io.Copy(io.Discard, bus)
+	c.Patience = 100 * time.Millisecond
+	start := time.Now()
+	if _, err := c.Owner("org.bluez"); err == nil || time.Since(start) > 2*time.Second {
+		t.Errorf("%v after %v", err, time.Since(start))
+	}
+}
+
 // A call that is too large is answered, so that its caller does not wait for nothing.
 func TestTheCallerOfALargeCallIsTold(t *testing.T) {
 	c, bus := piped(t)

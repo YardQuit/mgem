@@ -40,7 +40,7 @@ func TestRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := *m
-		want.Signature = got.Signature
+		want.Signature, want.data, want.order = got.Signature, got.data, got.order
 		if !reflect.DeepEqual(got, &want) {
 			t.Errorf("got %+v, not %+v", got, &want)
 		}

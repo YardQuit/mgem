@@ -30,8 +30,8 @@ import (
 // Bus is the name that the bus itself answers to and sends from.
 const Bus = "org.freedesktop.DBus"
 
-// How long the bus may take to let a program in, and to say who has a name. A test
-// shortens it.
+// How long the bus may take to let a program in, and others to answer where Conn.Patience is not set. A test shortens
+// it.
 var startTime = 5 * time.Second
 
 // Conn is a connection to a bus. One goroutine may read while another one calls and sends.
@@ -43,6 +43,8 @@ type Conn struct {
 	// taken apart; one it says no to is read with a nil Body. All are when it is nil. It is set
 	// before the first Read and called by whoever reads.
 	Wanted func(*Message) bool
+	// Patience is how long Ask, Owner and Request wait for an answer, five seconds unless it is set.
+	Patience time.Duration
 
 	socket net.Conn
 	in     *bufio.Reader
@@ -146,7 +148,7 @@ func open(socket net.Conn) (*Conn, error) {
 // for the start of a program, before any goroutine calls Read: whatever else arrives meanwhile
 // is dropped.
 func (c *Conn) Ask(member string, arguments ...any) (string, error) {
-	if err := c.socket.SetReadDeadline(time.Now().Add(startTime)); err != nil {
+	if err := c.socket.SetReadDeadline(time.Now().Add(cmp.Or(c.Patience, startTime))); err != nil {
 		return "", err
 	}
 	reply, err := c.ask(member, arguments...)
@@ -164,12 +166,12 @@ func (c *Conn) ask(member string, arguments ...any) (*Message, error) {
 	return c.request(&Message{Destination: Bus, Path: "/org/freedesktop/DBus", Interface: Bus, Member: member, Body: arguments})
 }
 
-// Request sends a method call, as Call does, and waits a few seconds at most for its answer,
+// Request sends a method call, as Call does, and waits no longer than Patience for its answer,
 // which it returns together with the error that the answer says, if it is one. It reads for
 // itself and drops what else arrives, as Ask does. After an error that is not an answer the
 // connection is of no more use.
 func (c *Conn) Request(m *Message) (*Message, error) {
-	if err := c.socket.SetReadDeadline(time.Now().Add(startTime)); err != nil {
+	if err := c.socket.SetReadDeadline(time.Now().Add(cmp.Or(c.Patience, startTime))); err != nil {
 		return nil, err
 	}
 	reply, err := c.request(m)
@@ -199,7 +201,7 @@ func (c *Conn) request(m *Message) (*Message, error) {
 // bus knows how. Calls go to that name, so that only that program can answer them. It is for
 // the start of a program, as Ask is.
 func (c *Conn) Owner(name string) (string, error) {
-	if err := c.socket.SetReadDeadline(time.Now().Add(startTime)); err != nil {
+	if err := c.socket.SetReadDeadline(time.Now().Add(cmp.Or(c.Patience, startTime))); err != nil {
 		return "", err
 	}
 	// Where the bus cannot start it, it may be running all the same, so its refusal does not count.

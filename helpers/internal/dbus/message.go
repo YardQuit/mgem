@@ -26,6 +26,9 @@ const (
 // noReplyExpected is the flag of a call whose caller waits for nothing.
 const noReplyExpected = 1
 
+// MayAsk is the flag of a call for which polkit may ask the person for a password.
+const MayAsk = 4
+
 // ObjectPath is the path of an object on the bus.
 type ObjectPath string
 
@@ -50,10 +53,15 @@ type Message struct {
 	// Body holds the arguments as string, ObjectPath, uint32, uint64, uint16, int32, bool, byte,
 	// []byte, [][]byte, []string, Dict and Objects, a variant as what is in it, a dictionary of
 	// strings as map[string]string and a list of kinds with their details, a(sa{sv}), as []Detailed.
-	// It is nil when one of them is of another type, so look at Signature before taking one.
+	// It is nil when one of them is of another type, so look at Signature before taking one, or use Plain.
 	//
-	// Those that can be sent are string, ObjectPath, uint32, int32, uint16, []string, Dict and Detailed.
+	// Those that can be sent are string, ObjectPath, uint32, int32, uint16, []string, Dict, Detailed and what
+	// Arguments returns.
 	Body []any
+
+	// data is the body as it arrived, in this order of bytes, for Plain.
+	data  []byte
+	order binary.ByteOrder
 }
 
 // Detailed is a kind of thing with what there is to say about it, as polkit describes those who
@@ -72,15 +80,26 @@ type Dict map[string]any
 // each object, the properties of each of its interfaces.
 type Objects map[ObjectPath]map[string]Dict
 
-// Err returns what an error says, or nil for a message that is none.
+// Refusal is an error that came as the answer to a call, by its name on the bus and with what it says, if anything.
+type Refusal struct{ Name, Text string }
+
+func (r *Refusal) Error() string {
+	if r.Text == "" {
+		return "the bus answered with the error " + r.Name
+	}
+	return r.Name + ": " + r.Text
+}
+
+// Err returns what an error says, a *Refusal, or nil for a message that is none.
 func (m *Message) Err() error {
 	if m.Type != Error {
 		return nil
 	}
+	refusal := &Refusal{Name: m.ErrorName}
 	if len(m.Body) > 0 {
-		return fmt.Errorf("%s: %v", m.ErrorName, m.Body[0])
+		refusal.Text = fmt.Sprint(m.Body[0])
 	}
-	return errors.New("the bus answered with the error " + m.ErrorName)
+	return refusal
 }
 
 // Reply returns the answer to a call, or nil when its caller waits for none.
@@ -247,6 +266,8 @@ func (e *encoder) value(v any) (string, error) {
 			return "", err
 		}
 		return "(sa{sv})", nil
+	case argument:
+		return v.kind, e.plain(v.kind, v.value, 0)
 	}
 	return "", fmt.Errorf("no way to send a %T", v)
 }
@@ -577,6 +598,7 @@ func (m *Message) decodeFields(header *decoder, end int) error {
 
 // decodeBody fills in Body when every argument is of a type that is known here.
 func (m *Message) decodeBody(data []byte, order binary.ByteOrder) error {
+	m.data, m.order = data, order
 	d := &decoder{data: data, order: order}
 	var body []any
 	for rest := m.Signature; rest != ""; {
