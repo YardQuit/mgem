@@ -42,6 +42,6 @@ type a # a key of another keyboard makes Hyprland tell of a layout
 sleep 0.6
 check "a switch is followed" "$([ "$(seen)" != "$several" ] && echo yes)" yes
 grim /tmp/layout-se.png
-point 1100 14; click; sleep 0.5
+point "$(bar_x 1100)" 14; click; sleep 0.5
 check "a click asks for the next" "$(cat $LAYOUT/calls 2>/dev/null)" "a-keyboard next"
 exit "$failed"

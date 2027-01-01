@@ -8,3 +8,11 @@ if [ ! -e /run/.containerenv ] || [ -e /run/.toolboxenv ] || [ "${THROWAWAY_CONT
     echo "This runs only in a container that is thrown away, which says so with THROWAWAY_CONTAINER=1." >&2
     exit 2
 fi
+
+# Where something in the menu bar left of the date lies today, told by where it lies on a day with two digits. On one
+# with a single digit the date is a letter shorter.
+bar_x() {
+    local day
+    day=$(date +%-d)
+    echo $(($1 + 8 * (2 - ${#day})))
+}

@@ -67,7 +67,7 @@ if [ "$1" = bar ] || [ "$1" = stuck ]; then
     check "a VPN that comes up is looked for" "$(told)" asked
     [ "$(sign)" != "$before" ] && shown=yes || shown=no
     check "and shown" "$shown" yes
-    point 1090 14; click; sleep 2.5
+    point "$(bar_x 1090)" 14; click; sleep 2.5
     check "a click opens the window" "$(windows)" 1
     : > "$MADE_UP/active"; tell "Connection.Active.StateChanged (uint32 4, uint32 2)"
     for _ in {1..20}; do [ "$(sign)" = "$before" ] && break; sleep 0.1; done
