@@ -5,7 +5,7 @@
 -- strip.lua asks for the order when it lays out the strip there.
 --
 -- A layout has columns, and a column has one or several windows above each other. Each of those is a place here. They
--- are counted from the top of the first column to the bottom of the last.
+-- are counted from the top of the first column to the bottom of the last. The programs of a stack share one.
 --
 -- A program is known by the variable MGEM_PLACE that mgem-shell has started it with, which its processes inherit. One
 -- that hands over to a process from before, or hides its variables or writes over them, is known by its class,
@@ -26,11 +26,14 @@ local TOGETHER = 3
 -- What is written to the file, as a reload makes Lua anew:
 -- `awaited` lists the programs, those that were started first in front. Each has its `key`, its `classes`, its `home`,
 --   which is the name of a workspace, when it was `born`, `till` when it is waited for, when it `came`, the `pid` of the
---   process that has shown its last window, and its `place` in the strip for as long as places are kept there.
+--   process that has shown its last window, and its `place` in the strip for as long as places are kept there. One of
+--   a stack has the name of that as `pile`, its `order` there, and whether it is the one for the `front`. The windows
+--   have the first two in a tag, so the stack is found wherever it is by then.
 -- `held` has the places that are kept, by the name of the workspace: the `sign` of the layout, as places.sign returns
 --   it, the `columns` and the `rows`, which are where each place is, the `programs`, which are the places that had one,
---   whether the workspace has `used` the layout yet, whether a window was `given` the keyboard, and whether the windows
---   are `loose`, which means not in their order yet. The place of a window is in a tag.
+--   the places where the first window `begins` a stack, whether the workspace has `used` the layout yet, whether a
+--   window was `given` the keyboard, and whether the windows are `loose`, which means not in their order yet. The place
+--   of a window is in a tag.
 -- `touched` is when the person last went to a window or to the desktop.
 local state = { awaited = {}, held = {}, touched = 0 }
 local path = (os.getenv("XDG_RUNTIME_DIR") or "") .. "/mgem-places.lua"
@@ -81,11 +84,13 @@ local function is_state(kept)
             return is_number(index) and type(one) == "table" and is_text(one.key) and all(one.classes, is_text)
                 and is_text(one.home) and is_number(one.born) and is_number(one.till) and is_number(one.came or 0)
                 and is_number(one.pid or 0) and is_number(one.place or 0)
+                and is_text(one.pile or "") and is_number(one.order or 0) and (one.order ~= nil) == (one.pile ~= nil)
         end)
         and all(kept.held, function(hold, name)
             return is_text(name) and type(hold) == "table" and is_text(hold.sign)
                 and all(hold.columns, is_number) and all(hold.rows, is_number)
                 and all(hold.programs, function(_, place) return is_number(place) end)
+                and all(hold.begins, function(_, place) return is_number(place) end)
         end)
 end
 
@@ -179,10 +184,39 @@ local function is_of_start(program)
     return not program.came or now() - program.came <= TOGETHER
 end
 
+-- Whether the program that is to be in front of a stack is still to come.
+local function awaits_front(pile)
+    for _, one in ipairs(state.awaited) do
+        if one.pile == pile and one.front and not one.came then return true end
+    end
+    return false
+end
+
+-- Returns the number that a window has in the stack of a layout, and the tag for that, or nil.
+local function order_in(window, pile)
+    for _, tag in ipairs(window.tags or {}) do
+        local own, order = tag:match("^mgem%-pile_(%d+_%d+_%d+)_(%d+)$")
+        if own == pile then return tonumber(order), tag end
+    end
+end
+
+-- Returns a window that has come for a stack of a layout, one that is in a stack if there is any, or nil.
+local function piled(pile, but)
+    local found
+    for _, window in ipairs(hl.get_windows()) do
+        if window ~= but and window.mapped and order_in(window, pile) and not (found and found.group) then
+            found = window
+        end
+    end
+    return found
+end
+
 -- Whether a window that opens for a layout may have the keyboard. It must not when the person does something else:
 -- another workspace is shown, something else has the keyboard, a window fills the screen, or the person has gone to a
--- window or the desktop since the layout was chosen. Of the windows of a layout only the first gets it. A dialog, such
--- as a login, gets it from its own program too, and leaves the turn of the first window as it is.
+-- window or the desktop since the layout was chosen. Of the windows of a layout only the first gets it, and of a stack
+-- the one for the front, which could not come there any more once another is typed in. None of them does when the stack
+-- has gone to another workspace or is hidden. A dialog, such as a login, gets it from its own program too, and leaves
+-- the turn of the first window as it is.
 local function may_have_it(window, program)
     local workspace, small = hl.get_active_workspace(), windows.has_tag(window, "mgem-small")
     if not workspace or workspace.name ~= program.home or workspace.has_fullscreen or windows.keyboard_taken() then
@@ -191,6 +225,11 @@ local function may_have_it(window, program)
     -- Hyprland goes on to call a window the active one while the desktop has the keyboard.
     local used = not mgem.desktop_used and hl.get_active_window()
     if used then return small and (used.pid == window.pid or key_of(used) == program.key) end
+    if program.pile and not small then
+        local other = piled(program.pile, window)
+        if other and other.workspace.name ~= program.home then return false end
+        if not program.front and awaits_front(program.pile) then return false end
+    end
     local hold = state.held[program.home]
     return state.touched < program.born and (small or not (hold and hold.given))
 end
@@ -216,6 +255,49 @@ local function free_place(name)
     end
 end
 
+-- Puts a window that has just opened with those that have come for its stack before, in the order of the layout. A
+-- second one of its program comes right after the first. Returns whether there was a stack for it.
+local function pile_up(window, program)
+    local other, done = piled(program.pile, window), false
+    while other and not done do
+        local members, first, barred = windows.together(other), true, false
+        local at = #members + 1
+        for index = #members, 1, -1 do
+            local order = order_in(members[index], program.pile)
+            if order and order > program.order then at = index end
+            first = first and order ~= program.order
+        end
+        done, barred = mgem.stacks.open_in(window, other, at, program.front and first)
+        if not done and not barred then return false end
+        if not done then
+            -- It stands by itself, and the others come together without it.
+            local _, tag = order_in(other, program.pile)
+            windows.untag(other, tag)
+            other = piled(program.pile, window)
+        end
+    end
+    windows.tag(window, string.format("mgem-pile_%s_%d", program.pile, program.order))
+    return done
+end
+
+-- Has the first window at a place that is a stack begin that.
+local function begin_stack(hold, place, window)
+    if not hold or not hold.begins[place] or window.fullscreen > 0 then return end
+    hold.begins[place] = nil
+    mgem.stacks.begin(window)
+end
+
+--- Notes that the person takes a window out of its stack. What a layout still starts for that comes to those that are
+--- left. With none left there is no such stack any more, and it opens like any window of the layout.
+function places.part(window)
+    local found = windows.take_tags({ window }, "^mgem%-pile_(%d+_%d+_%d+)_%d+$")[1]
+    if not found or piled(found[1]) then return end
+    for _, one in ipairs(state.awaited) do
+        if one.pile == found[1] then one.pile, one.order, one.front = nil, nil, nil end
+    end
+    save()
+end
+
 --- Returns a text that is the same for layouts with the same widths and heights. A layout has `widths`, a list, and
 --- `rows`, the heights from top to bottom for each column that has several windows, by its number.
 function places.sign(layout)
@@ -224,6 +306,14 @@ function places.sign(layout)
         parts[column] = width .. (layout.rows[column] and ":" .. table.concat(layout.rows[column], "/") or "")
     end
     return table.concat(parts, " ")
+end
+
+-- Returns the places of a layout where the first window begins a stack: those of stacks with one program or none. Where
+-- several are to come, the second one makes the first a stack.
+local function begins_in(wish)
+    local begins = {}
+    for place, stack in pairs(wish.stacks) do begins[place] = #stack < 2 or nil end
+    return begins
 end
 
 -- Whether two lists have the same in the same order.
@@ -237,15 +327,23 @@ function places.waits(name, wish)
     expire()
     local hold, count = state.held[name], 0
     if not hold or hold.sign ~= places.sign(wish) then return false end
+    local begins = begins_in(wish)
+    for place = 1, #hold.columns do
+        if hold.begins[place] ~= begins[place] then return false end
+    end
     for _, one in ipairs(state.awaited) do
         if one.home == name and one.place then
-            local wanted = wish.programs[one.place]
+            local stack = wish.stacks[one.place]
+            local wanted = stack and stack[one.order] or not stack and not one.order and wish.programs[one.place]
             if one.came or not wanted or not same(one.classes, wanted.classes) then return false end
             count = count + 1
         end
     end
     for place in pairs(wish.programs) do
         if place <= #hold.columns then count = count - 1 end
+    end
+    for place, stack in pairs(wish.stacks) do
+        if place <= #hold.columns then count = count - #stack end
     end
     return count == 0
 end
@@ -266,29 +364,39 @@ end
 
 --- Keeps the places on a workspace for the programs that are about to be started. `wish` has the `widths` and the
 --- `rows` of the layout, as places.sign has them, and the `programs` by their places, each with its `key` and its
---- `classes`. One beyond the last place comes to the workspace and has no place there.
+--- `classes`. `stacks` has lists of such programs by the places that are stacks, in the order of the title. Each list
+--- says with `front` which one is to be in front, unless that is not known, and is empty for a stack without programs.
+--- A program beyond the last place comes to the workspace and has no place there.
 function places.begin(name, wish)
     places.drop(name)
     expire()
     local time, programs = now(), {}
     local hold = { sign = places.sign(wish), columns = {}, rows = {}, programs = programs, used = false,
-        given = false, loose = false }
+        begins = begins_in(wish), given = false, loose = false }
     for column = 1, #wish.widths do
         for row = 1, wish.rows[column] and #wish.rows[column] or 1 do
             table.insert(hold.columns, column)
             table.insert(hold.rows, row)
         end
     end
-    for place, program in pairs(wish.programs) do
+    -- Stacks of an earlier layout here can still get windows, also elsewhere by now. So each start names its own.
+    local start = string.format("%s_%.0f", name, time * 100)
+    local function await(program, place, order, front)
         programs[place] = true
         table.insert(state.awaited, { key = program.key, classes = program.classes, home = name,
             place = place <= #hold.columns and place or nil,
+            pile = order and start .. "_" .. place, order = order, front = front,
             born = time, till = time + LIMIT })
+    end
+    for place, program in pairs(wish.programs) do await(program, place) end
+    for place, stack in pairs(wish.stacks) do
+        for order, program in ipairs(stack) do await(program, place, order, order == stack.front) end
     end
     -- The same program in two places fills the first one first.
     table.sort(state.awaited, function(one, other)
         if one.born ~= other.born then return one.born < other.born end
-        return (one.place or 0) < (other.place or 0)
+        if one.place ~= other.place then return (one.place or 0) < (other.place or 0) end
+        return (one.order or 0) < (other.order or 0)
     end)
     state.held[name] = hold
     save()
@@ -339,11 +447,13 @@ function places.open(window)
     end
     expire()
     if not window.workspace or #state.awaited == 0 and not next(state.held) then return end
-    local program = program_of(window)
+    local program, in_pile = program_of(window), false
     if program and is_of_start(program) then
         program.pid = window.pid > 1 and window.pid or nil
         save()
-        bring(window, program.home)
+        in_pile = program.pile ~= nil and not windows.has_tag(window, "mgem-small") and pile_up(window, program)
+        -- The stack can have gone to another workspace since.
+        if in_pile then program.came = program.came or now() else bring(window, program.home) end
     end
     if windows.has_tag(window, "mgem-small") then return end
     local name = window.workspace.name
@@ -352,13 +462,20 @@ function places.open(window)
         if hold and not windows.has_tag(window, windows.QUIET) then hold.given = true end
         if program.place then
             local taken = tagged("spot", name, program.place)
-            if not taken then give(window, name, program.place)
-            else windows.tag(window, tag_of("next", name, program.place)) end
+            if not taken or in_pile and order_in(taken, program.pile) then
+                give(window, name, program.place)
+                begin_stack(hold, program.place, window)
+            else
+                windows.tag(window, tag_of("next", name, program.place))
+            end
         end
         program.came = program.came or now()
-    elseif not window.floating then
+    elseif not window.floating and not in_pile then
         local place = free_place(name)
-        if place then give(window, name, place) end
+        if place then
+            give(window, name, place)
+            begin_stack(hold, place, window)
+        end
     end
     -- Hyprland has put it beside the window in use, which can be between two places.
     if hold and is_waiting(name) then hold.loose = true end
@@ -409,14 +526,16 @@ local function places_in(columns, name)
     return found
 end
 
--- Whether nothing more is to come to the places: no program is waited for, and all have a window or none has.
+-- Whether nothing more is to come to the places: no program is waited for, and all have a window, or none has and no
+-- window is to begin a stack.
 local function is_over(name, hold)
     if is_waiting(name) then return false end
-    local count = 0
+    local count, begins = 0, false
     for place = 1, #hold.columns do
         if tagged("spot", name, place) then count = count + 1 end
+        begins = begins or hold.begins[place] and not hold.programs[place]
     end
-    return count == 0 or count == #hold.columns
+    return count == 0 and not begins or count == #hold.columns
 end
 
 -- Whether columns stand in the order of their places, and none has windows of two columns of the layout or those of

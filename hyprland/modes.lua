@@ -25,6 +25,9 @@ modes.note = strip.note
 --- Lets a window that has got a place of its own be given a width and a height anew where it stands in a strip.
 function modes.unmark(window) strip.mark(window, nil) end
 
+--- Notes that the person takes a window out of its stack, or that stack apart.
+modes.part = places.part
+
 -- The numbered workspaces have a mode of their own. Any other is a grid.
 local last = 9
 local usual = { ["1"] = "desktop", ["2"] = "strip", ["3"] = "grid" }
@@ -260,6 +263,8 @@ end
 --- started.
 function modes.fill(workspace, wish)
     local name = tostring(workspace)
+    -- An mgem-shell from before an update knows no stacks.
+    wish.stacks = wish.stacks or {}
     wish = strip.possible(wish)
     local free = chosen[name] ~= nil and not places.waits(name, wish) and is_free(name)
     if free then

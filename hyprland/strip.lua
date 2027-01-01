@@ -60,18 +60,20 @@ local function equal(count)
 end
 
 --- Returns a layout with its programs, as places.begin has it, in the form that can be laid out: without a new enough
---- mgem-frame no windows stand above each other. The programs of those that would are then without a place.
+--- mgem-frame no windows stand above each other. The programs of those that would are then without a place. Those of a
+--- stack come together all the same.
 function strip.possible(wish)
     if strip.sets_rows() then return wish end
-    local place, more, programs = 0, #wish.widths, {}
+    local place, more, programs, stacks = 0, #wish.widths, {}, {}
     for column = 1, #wish.widths do
         for row = 1, wish.rows[column] and #wish.rows[column] or 1 do
             place = place + 1
             if row > 1 then more = more + 1 end
-            programs[row == 1 and column or more] = wish.programs[place]
+            local next_place = row == 1 and column or more
+            programs[next_place], stacks[next_place] = wish.programs[place], wish.stacks[place]
         end
     end
-    return { widths = wish.widths, rows = {}, programs = programs }
+    return { widths = wish.widths, rows = {}, programs = programs, stacks = stacks }
 end
 
 -- What decides how wide the windows of a strip are, and how high. Returns for each of its columns its `width`, and its

@@ -104,6 +104,56 @@ local function others_gone(window)
     if not stay then dissolve(window) end
 end
 
+-- Adds a window that is just opening to a group, as stacks.open_in has it.
+local function insert(group, window, at, forward)
+    local front = group.current
+    local used = front == hl.get_active_window() and not mgem.desktop_used
+    forward = forward and not used and (front.fullscreen or 0) == 0
+    -- It is nil where mgem-frame is not there, or is older than this file.
+    local behind = hl.plugin and hl.plugin.mgem_frame and hl.plugin.mgem_frame.stack_behind
+    if behind and not forward then return behind(window.address, front.address, at) end
+    group:add(window, at)
+    if forward or not window.group then return end
+    -- Hyprland has shown the new one for a moment, and taken the keyboard from the one before.
+    if used then return focus(front) end
+    for index, one in ipairs(group.members) do
+        if one == front then hl.dispatch(hl.dsp.group.active({ index = index, window = one })) end
+    end
+end
+
+--- Makes a window that is just opening a stack of one, which others can come to.
+function stacks.begin(window)
+    if can_stack(window) and not window.group then make(window) end
+end
+
+--- Puts a window that is just opening in the stack of another one, at a place there that is counted from 1. An other
+--- one that is in no stack becomes one first. With `forward` the window comes to the front, unless the one there is in
+--- use or fills the screen. Whoever has the keyboard keeps it. Returns whether it was done, and if not, whether it is
+--- the other one that can be in no stack. A rule or a lock can keep either out, and then all is as it was.
+function stacks.open_in(window, other, at, forward)
+    local alone, internal, client = not other.group, other.fullscreen, other.fullscreen_client
+    -- A window that becomes a stack, or is one no more, goes back to its place.
+    local function fill() if internal > 0 then windows.fill(other, internal, client) end end
+    if alone then
+        make(other)
+        fill()
+    end
+    local group = other.group
+    if group and not group.locked and not group.denied then insert(group, window, at, forward) end
+    if window.group then
+        -- From now on its place is that of the stack.
+        mgem.unmark(window)
+        floating.follow(window, other)
+        return true
+    end
+    local barred = alone and (not group or group.denied)
+    if alone and group then
+        dissolve(other)
+        fill()
+    end
+    return false, barred
+end
+
 -- Stacks a window with its neighbour. It comes in after the one in front.
 local function join(window, side)
     local other = neighbour(window, side)
@@ -157,6 +207,7 @@ end
 -- Takes the window in use out of its stack and puts it on a side of it.
 local function leave(window, side)
     windows.unfill(window)
+    mgem.part(window)
     local group = window.group
     local rest = group.members[group.current_index + 1] or group.members[group.current_index - 1]
     -- When the first of a stack goes, Hyprland brings the wrong one to the front, which has not the focus.
@@ -190,6 +241,7 @@ end
 local function take_apart(window)
     windows.unfill(window)
     local group, members = window.group, window.group.members
+    for _, one in ipairs(members) do mgem.part(one) end
     if window.floating then
         local place = windows.place(window)
         for _, one in ipairs(members) do
@@ -385,7 +437,12 @@ function stacks.toggle()
     if shared(window) then return take_apart(window) end
     if not can_stack(window) then return end
     windows.unfill(window)
-    if window.group then dissolve(window) else make(window) end
+    if window.group then
+        mgem.part(window)
+        dissolve(window)
+    else
+        make(window)
+    end
     changed()
 end
 
@@ -399,6 +456,7 @@ function stacks.move(side)
         return
     end
     if group.size == 1 then
+        mgem.part(window)
         dissolve(window)
         return changed()
     end
@@ -471,7 +529,8 @@ function stacks.start(look, after)
     -- right after the settings. "Hyprland --verify-config" comes here too, has no screens and crashes on a timer.
     if #hl.get_monitors() > 0 then hl.timer(stacks.tell, { timeout = 1, type = "oneshot" }) end
     hl.on("window.open", function(window)
-        if window.group then changed() else begin_again(window) end
+        -- modes.lua lays them out itself once the window is open. Until then it may have to be kept from the keyboard.
+        if window.group then hl.dispatch(hl.dsp.event("mgem-stacks")) else begin_again(window) end
     end)
     hl.on("window.close", close)
     hl.on("window.close", forget_neighbour)
