@@ -73,6 +73,7 @@ FrameWindow {
         id: menu
         values: pane.values
         groups: pane.groups
+        shown: pane.collection
         onStartWanted: programs => pane.start(programs)
         onKeepWanted: (name, ids, inside) => pane.keep(name, ids, inside)
         onCategoryWanted: (programs, category) => pane.categorize(programs, category)

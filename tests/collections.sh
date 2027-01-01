@@ -134,6 +134,12 @@ make() {
     check "and the list shows it" "$(starts)" banana
     line $second; click; icon 0; click; menu; keys Down Down Right Down Down Return; sleep 0.5
     check "a program can be in two" "$(collections)" "Work:banana,cherry Play:cherry"
+    line $first; click; icon 0; click; menu; keys Up; sleep 0.3; grim /tmp/remove.png; press Return; sleep 0.5
+    check "the last line of its menu takes it out of the one that is shown" "$(collections)" "Work:cherry Play:cherry"
+    line $second; click; icon 0; click; press Delete; sleep 0.5
+    check "so does Delete, and it stays in the other" "$(collections)" "Work:cherry Play:"
+    line $all; click; icon 0; click; press Delete; menu; keys Up; press Escape; press Escape; sleep 0.5
+    check "among all programs Delete does nothing" "$(collections)" "Work:cherry Play:"
     finish
 }
 

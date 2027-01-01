@@ -149,6 +149,40 @@ Item {
             compare(pane.chosen, "collection:Work");
         }
 
+        function test_delete_takes_the_selected_out_of_the_collection_that_is_shown() {
+            kept.set([{ name: "Few", programs: ["p1", "p2", "p3"] }, { name: "Other", programs: ["p1", "p2"] }]);
+            pane.choose("collection:Few");
+            part("grid").takeKeyboard();
+            keyClick(Qt.Key_Delete);
+            compare(kept.values.collections[0].programs, ["p1", "p2", "p3"], "nothing is selected");
+            part("grid").marks = ({ "program:p1": true, "program:p3": true });
+            keyClick(Qt.Key_Delete);
+            compare(kept.values.collections.map(one => one.programs), [["p2"], ["p1", "p2"]]);
+            kept.set([{ name: "Few", programs: ["p1", "p2", "p3"] }]);
+            part("grid").currentIndex = 0;
+            keyClick(Qt.Key_Delete);
+            keyClick(Qt.Key_Delete);
+            compare(kept.values.collections[0].programs.length, 2, "the key is held");
+        }
+
+        function test_delete_leaves_a_collection_alone_elsewhere() {
+            const all = [{ name: "Few", programs: ["p1", "p2"] }];
+            kept.set(all);
+            part("grid").currentIndex = 1;
+            keyClick(Qt.Key_Delete);
+            compare(kept.values.collections, all, "all programs are shown");
+            pane.choose("collection:Few");
+            part("search").type("p1");
+            compare(pane.collection, "", "a search is of all programs");
+            keyClick(Qt.Key_Delete);
+            compare(kept.values.collections, all);
+            part("search").close();
+            part("grid").currentIndex = 0;
+            part("side").forceActiveFocus();
+            keyClick(Qt.Key_Delete);
+            compare(kept.values.collections, all, "the list has the keyboard");
+        }
+
         function test_a_renamed_collection_stays_shown() {
             kept.set([{ name: "Work", programs: ["p1"] }]);
             pane.choose("collection:Work");

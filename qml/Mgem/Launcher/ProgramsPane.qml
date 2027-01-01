@@ -65,6 +65,8 @@ Item {
     readonly property string group: chosen.slice(chosen.indexOf(":") + 1)
     readonly property string groupName: kind === "collection" ? Listing.shown(group)
         : kind === "category" ? ProgramGroups.label(group) : ""
+    /*! The name of the collection that is shown, or empty for other programs, as in a search. */
+    readonly property string collection: kind === "collection" && !search.open ? group : ""
     readonly property var within: (kind === "" ? null : groups[kind].get(group)) ?? programs
     // What a change of the settings could not do.
     property string note
@@ -271,6 +273,14 @@ Item {
         onOpened: item => pane.started(item.value)
         opensSeveral: true
         onSeveralOpened: items => pane.start(items)
+        onTrashRequested: items => {
+            if (pane.collection === "")
+                return;
+            pane.keep(pane.collection, items.map(one => one.value), false);
+            // Held down, the key takes out no more.
+            grid.currentIndex = -1;
+            grid.marks = ({});
+        }
         onMenuRequested: (x, y) => {
             if (grid.chosen.length > 0)
                 pane.programsMenuWanted(grid.chosen, grid, x, y);
@@ -282,7 +292,7 @@ Item {
             x: 18
             y: 18
             width: parent.width - 36
-            visible: pane.kind === "collection" && !search.open && pane.within.length === 0
+            visible: pane.collection !== "" && pane.within.length === 0
             wrapMode: Text.Wrap
             text: qsTr("Drag programs to \"%1\" in the list, or use \"Add to collection\" in their menu.").arg(pane.groupName)
         }

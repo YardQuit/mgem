@@ -16,6 +16,8 @@ LineMenu {
     required property var values
     /*! The programs of each group, as ProgramGroups.groups has them. */
     required property var groups
+    /*! The collection that the programs are shown in, or empty. */
+    property string shown
 
     /*! These programs are to be started. */
     signal startWanted(programs: var)
@@ -88,12 +90,14 @@ LineMenu {
     }
 
     function programLines(): var {
-        const chosen = programs;
+        const chosen = programs, ids = popup.ids, name = shown;
         return [
             { text: qsTr("Start"), keys: "Return", run: () => startWanted(chosen) },
             { line: true },
             leads(qsTr("Add to collection"), "add"),
-            leads(qsTr("Move to category"), "move")
+            leads(qsTr("Move to category"), "move"),
+            ...(name === "" ? [] : [{ line: true }, { text: qsTr("Remove from \"%1\"").arg(Listing.shown(name)), keys: "Del",
+                run: () => keepWanted(name, ids, false) }])
         ];
     }
 

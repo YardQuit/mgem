@@ -365,11 +365,13 @@ put it somewhere else, and "Back to its own" there to undo that.
 
 A collection is a list of your own. Make one with "New collection..." in the list. Fill it by dragging
 programs onto its line, or with "Add to collection" in the menu of a program, where a mark shows the
-collections it is in and takes it out again. A program can be in several. The menu of a collection, by
-the right button, has "Start all", "Rename...", "Delete..." and moves it up and down. "Start all" asks
-first for more than eight programs. In the list, F2 renames, Ctrl+Delete deletes and Ctrl+Up and
-Ctrl+Down move. Deleting a collection uninstalls nothing. A program that is uninstalled is not shown,
-and is back in its collections when it is installed again.
+collections it is in and takes it out again. A program can be in several. While a collection is shown,
+"Remove from" in the menu of a program, or Delete, takes the selected programs out of it. They stay
+installed and in your other collections. The menu of a collection, by the right button, has "Start all",
+"Rename...", "Delete..." and moves it up and down. "Start all" asks first for more than eight programs.
+In the list, F2 renames, Ctrl+Delete deletes and Ctrl+Up and Ctrl+Down move. Deleting a collection
+uninstalls nothing. A program that is uninstalled is not shown, and is back in its collections when it is
+installed again.
 
 All of this works from the keyboard: Tab goes to the list, the arrows choose in it, and Menu or
 Shift+F10 opens the menu of the collection or of the selected programs. Return starts the selected
