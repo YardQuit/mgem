@@ -204,7 +204,8 @@ func shownLine(file desktop.Entry) string {
 }
 
 // change gives a program of the person's own another name and command. What is as it was
-// shown stays as it stands in the file, and so does all else.
+// shown stays as it stands in the file, and so does all else. A Flatpak could have the desktop
+// portal write the file anew and undo the change, so it then has to ask, as after off.
 func (f folders) change(given, name, line string) error {
 	unlock, err := f.lock()
 	if err != nil {
@@ -254,7 +255,19 @@ func (f folders) change(given, name, line string) error {
 	if err := f.starts(one.name, text, title); err != nil {
 		return err
 	}
-	return f.write(one.name, text)
+	// Read before the file is written, which says what was there.
+	leave := leaveOf(flatpakID(one))
+	defer leave.close()
+	if err := f.write(one.name, text); err != nil {
+		return err
+	}
+	if err := f.haveAsk(leave, one.name, text); err != nil {
+		return err
+	}
+	if leave.err != nil {
+		return madeAnyway(fmt.Sprintf("%s is changed, but may be written anew: %s", title, leave.why()))
+	}
+	return nil
 }
 
 // delete removes the file of a program of the person's own, and never what a link there leads

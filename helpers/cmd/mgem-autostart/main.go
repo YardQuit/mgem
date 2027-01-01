@@ -32,6 +32,11 @@ import (
 const usage = "usage: mgem-autostart list | off FILE | on FILE | add ID | add-command NAME COMMAND | " +
 	"change FILE NAME COMMAND | delete FILE"
 
+// madeAnyway is what there is to say of a change that has been made all the same.
+type madeAnyway string
+
+func (said madeAnyway) Error() string { return string(said) }
+
 func main() {
 	// Told to end, as when the page reads anew, it still ends the generator and removes its folder.
 	stop, done := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
@@ -42,7 +47,10 @@ func main() {
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		// The change was made, so it did not fail, and what is said of it is shown.
+		if !errors.As(err, new(madeAnyway)) {
+			os.Exit(1)
+		}
 	}
 }
 

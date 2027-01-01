@@ -484,8 +484,10 @@ added here, and what a program put there itself. The computer's own can only be
 switched off. "Change..." gives it another name or command and leaves all else in
 the file; a program added from the list can so get an option. "Delete" asks
 first and removes that file, and of a link only the link. The program stays
-installed. A Flatpak then has to ask before it starts itself again, as after
-Off; another program may put its file back when you next use it. What runs now
+installed. A Flatpak that you change or delete then has to ask before it starts
+itself again, as after Off, so that its file is not written anew and your change
+undone. After a change, Off and then On take that back. Another program may put
+a deleted file back when you next use it. What runs now
 goes on, until you log out.
 
 ## Settings

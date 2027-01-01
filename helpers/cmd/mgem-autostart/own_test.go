@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -632,6 +633,71 @@ func TestChangeOfAFlatpak(t *testing.T) {
 	}
 	if got := s.of(chat); got != "ask" || !strings.Contains(text(t, path), "X-Flatpak="+chat) {
 		t.Errorf("stored %q, the file is\n%s", got, text(t, path))
+	}
+}
+
+// A change of a Flatpak has it ask, so that its file is not written anew, and on takes that back after off.
+func TestAChangedFlatpakAsks(t *testing.T) {
+	for _, before := range []string{"", "yes", "ask", "no"} {
+		f, _ := made(t)
+		values := map[string]string{}
+		if before != "" {
+			values[chat] = before
+		}
+		s := keep(t, values)
+		path, original := flatpak(t, f, chat)
+		one := entry(t, f, "Chat")
+		if err := f.change(chat+".desktop", one.Title, one.Line); err != nil {
+			t.Fatal(err)
+		}
+		if got := s.of(chat); got != before || text(t, path) != original {
+			t.Errorf("%q: nothing changed, stored %q", before, got)
+		}
+		if err := f.change(chat+".desktop", "Talk", one.Line); err != nil {
+			t.Fatal(err)
+		}
+		want := "ask"
+		if before == "no" {
+			want = "no"
+		}
+		marked := before == "" || before == "yes"
+		if got := s.of(chat); got != want || strings.HasPrefix(text(t, path), storedAsk) != marked {
+			t.Errorf("%q: stored %q, the file is\n%s", before, got, text(t, path))
+		}
+		// Again, which leaves what is there.
+		if err := f.change(chat+".desktop", "Chat", one.Line); err != nil {
+			t.Fatal(err)
+		}
+		if before == "no" {
+			continue
+		}
+		if err := f.off(chat + ".desktop"); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.on(chat + ".desktop"); err != nil {
+			t.Fatal(err)
+		}
+		back := "yes"
+		if before == "ask" {
+			back = "ask"
+		}
+		if got := s.of(chat); got != back || text(t, path) != original {
+			t.Errorf("%q: on left %q, and the file\n%s", before, got, text(t, path))
+		}
+	}
+}
+
+func TestAChangeWithoutTheStoreIsMade(t *testing.T) {
+	f, _ := made(t)
+	keep(t, map[string]string{chat: "yes"}, "SetPermission")
+	path, _ := flatpak(t, f, chat)
+	err := f.change(chat+".desktop", "Talk", "true")
+	var said madeAnyway
+	if !errors.As(err, &said) || !strings.Contains(err.Error(), "Talk is changed, but may be written anew") {
+		t.Errorf("%v", err)
+	}
+	if got := text(t, path); !strings.Contains(got, "\nName=Talk\n") || strings.HasPrefix(got, storedAsk) {
+		t.Errorf("the file is\n%s", got)
 	}
 }
 

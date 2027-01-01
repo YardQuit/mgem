@@ -312,7 +312,12 @@ func (f folders) off(given string) error {
 			text = linked + target + "\n" + text
 		}
 	}
+	_, had := unmarked(text)
 	if one.on {
+		// A mark that a change left stays, so that on still takes that "ask" back.
+		if file, err := desktop.Read(path); err == nil {
+			_, had = unmarked(file.Text)
+		}
 		// Asked of systemd first, so that no file is left that does not do what was asked.
 		judged, err := f.judge(map[string]*string{one.name: &text})
 		if err != nil {
@@ -322,28 +327,41 @@ func (f folders) off(given string) error {
 			return fmt.Errorf("%s cannot be switched off here; its file is left as it is.",
 				shown.Text(one.name, longestName, 1))
 		}
-		if leave.value == "ask" {
+		switch {
+		case leave.value != "ask":
+		case had == storedAsk:
+			text = storedAsk + text
+		default:
 			text = hadAsk + text
 		}
 		if err := f.write(one.name, text); err != nil {
 			return err
 		}
 	}
-	// "no" is tighter, and also ends a program whose last window is closed: that stays the person's to say.
-	if leave.id != "" && leave.value != "no" && leave.value != "ask" {
-		leave.set("ask")
-		// A link is left as it is, without the line: its program then goes on to ask.
-		if _, err := os.Readlink(path); leave.err == nil && err != nil {
-			rest, _ := unmarked(text)
-			if err := f.write(one.name, storedAsk+rest); err != nil {
-				return err
-			}
-		}
+	if err := f.haveAsk(leave, one.name, text); err != nil {
+		return err
 	}
 	if leave.err != nil {
 		return fmt.Errorf("%s is off, but may switch itself on again: %s", f.title(one), leave.why())
 	}
 	return nil
+}
+
+// haveAsk has a Flatpak ask from now on before it writes its file anew, and notes in the file
+// of this name, which has this text, that on is to take that back. Whether the permission could
+// be set, leave says.
+func (f folders) haveAsk(leave *leave, name, text string) error {
+	// "no" is tighter, and also ends a program whose last window is closed: that stays the person's to say.
+	if leave.id == "" || leave.value == "no" || leave.value == "ask" {
+		return nil
+	}
+	leave.set("ask")
+	// A link is left as it is, without the line: its program then goes on to ask.
+	if _, err := os.Readlink(filepath.Join(f.autostart[0], name)); leave.err != nil || err == nil {
+		return nil
+	}
+	rest, _ := unmarked(text)
+	return f.write(name, storedAsk+rest)
 }
 
 // on takes back what keeps a program from starting.
