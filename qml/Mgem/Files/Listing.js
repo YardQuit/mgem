@@ -62,6 +62,20 @@ function fill(text, ...others) {
 }
 
 /**
+ * Returns `text` with at most `most` letters. A longer one keeps its first `head` letters and as many of its last as
+ * there is then room for, with a mark between. An emoji counts as one and is not parted.
+ */
+function cut(text, most, head) {
+    // Qt's engine parts the two halves of such a letter in Array.from.
+    const letters = text.match(/[\ud800-\udbff][\udc00-\udfff]|[^]/g) ?? [];
+    if (letters.length <= most)
+        return text;
+    const start = letters.slice(0, head).join(""), end = letters.slice(letters.length - (most - 1 - head)).join("");
+    // No space is left beside a mark at either end.
+    return (end ? start : start.replace(/\s+$/, "")) + "\u2026" + (start ? end : end.replace(/^\s+/, ""));
+}
+
+/**
  * Returns the command that runs `words`, a program which goes on until it is stopped, so that
  * it ends with this one however this one ends; alone it would stay behind. The Process that runs
  * it has its input open, with stdinEnabled: it is the closing of the input that is noticed.

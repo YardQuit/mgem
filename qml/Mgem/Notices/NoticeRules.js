@@ -2,6 +2,7 @@
 // The notices of programs: what mgem-keep-notices tells of them and has in its file, which of them are on the screen,
 // and how the window lists them. What they say comes from any program, so it is checked here too.
 .pragma library
+.import Mgem.Files as Files
 
 /** How many are on the screen at once, of all programs and of one. */
 const mostShown = 4, mostOfOne = 2;
@@ -169,10 +170,5 @@ function headline(notice) {
 
 /** Returns a text with at most `most` letters, cut at its end, or at its start with `fromStart`. */
 function cut(text, most, fromStart) {
-    // Qt's engine parts the two halves of a letter such as an emoji in Array.from.
-    const letters = text.match(/[\ud800-\udbff][\udc00-\udfff]|[^]/g) ?? [];
-    if (letters.length <= most)
-        return text;
-    return fromStart ? "…" + letters.slice(1 - most).join("").replace(/^\s+/, "")
-        : letters.slice(0, most - 1).join("").replace(/\s+$/, "") + "…";
+    return Files.Listing.cut(text, most, fromStart ? 0 : most - 1);
 }

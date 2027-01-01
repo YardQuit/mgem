@@ -40,6 +40,15 @@ TestCase {
         compare(Listing.nameOf(row.uri), row.name);
     }
 
+    function test_cut() {
+        compare(Listing.cut("abcdefgh", 8, 5), "abcdefgh");
+        compare(Listing.cut("abcdefgh", 6, 3), "abc\u2026gh");
+        compare(Listing.cut("ab  defgh", 5, 4), "ab\u2026", "no space is left at the end");
+        compare(Listing.cut("abcde  h", 4, 0), "\u2026h");
+        compare(Listing.cut("\ud83d\ude00".repeat(4), 3, 2), "\ud83d\ude00".repeat(2) + "\u2026", "none is parted");
+        compare(Listing.cut("\ud83d\ude00".repeat(3), 3, 2), "\ud83d\ude00".repeat(3), "each counts as one");
+    }
+
     function test_hidden_characters_are_shown() {
         compare(Listing.shown("a\nb\tc"), "a\ufffdb\ufffdc");
         compare(Listing.shown("letter\u202etxt.exe"), "letter\ufffdtxt.exe");

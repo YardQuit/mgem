@@ -60,9 +60,7 @@ function shown(text) {
 
 /** Returns a text from outside in a length that leaves room for others, with a mark where its middle is left out. */
 function brief(text) {
-    const letters = Array.from(shown(text)), most = 60;
-    return letters.length <= most ? letters.join("") : letters.slice(0, 35).join("") + "\u2026"
-        + letters.slice(1 - most + 35).join("");
+    return Files.Listing.cut(shown(text), 60, 35);
 }
 
 /** Returns what a button for a folder below ~/.ssh says, short, so that several stand in a row. */
