@@ -10,7 +10,7 @@ Timer {
 
     /*! Whether that second is over. */
     property bool over: false
-    // The names of what is held down.
+    /*! The names of what is held down. */
     property var held: []
 
     interval: 1000

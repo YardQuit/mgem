@@ -23,6 +23,7 @@ Item {
     ]
 
     StillHands { id: hands }
+    Window { id: other; width: 50; height: 50; transientParent: null }
     SignalSpy { id: unwanted; target: asker; signalName: "abandoned" }
 
     SignalSpy { id: chosen; target: chooser; signalName: "chosen" }
@@ -107,7 +108,10 @@ Item {
 
         function init() {
             asker.visible = true;
-            mouseMove(chooser, 250, 120);
+            // From outside, as a hand moves it.
+            mouseMove(chooser, -50, 120);
+            for (let x = 200; x <= 250; x += 10)
+                mouseMove(chooser, x, 120);
             chooser.part = null;
             chooser.taken = null;
             chooser.forceActiveFocus();
@@ -132,6 +136,139 @@ Item {
             verify(note.text !== before);
             mouseClick(chooser, 250, 120);
             compare(chosen.count, 1);
+        }
+
+        // The pointer leaves and is at once in another place, as when a window over this one goes.
+        function appear(x, y) {
+            mouseMove(chooser, -50, 120);
+            mouseMove(chooser, x, y);
+            verify(!asker.moved);
+        }
+
+        function test_a_click_has_to_be_meant_for_this_window() {
+            tryCompare(hands, "over", true);
+            const note = findChild(asker, "asks"), before = note.text;
+            appear(250, 120);
+            // A hand that clicks and creeps on by less than it takes each time.
+            for (let i = 0; i < 4; i++) {
+                mouseMove(chooser, 250 + 10 * i, 120);
+                mouseClick(chooser, 250 + 10 * i, 120);
+                compare(chosen.count, 0);
+                verify(asker.refused && hands.over);
+                verify(note.text !== before, "it says why");
+            }
+            for (let i = 0; i < 3; i++)
+                mouseMove(chooser, 280 - 10 * i, 120);
+            verify(!asker.moved);
+            mouseMove(chooser, 255, 120);
+            verify(asker.moved && !asker.refused);
+            mouseClick(chooser, 255, 120);
+            compare(chosen.count, 1);
+        }
+
+        function test_keys_do_not_wait_for_the_pointer() {
+            appear(250, 120);
+            tryCompare(hands, "over", true);
+            keyClick(Qt.Key_Right);
+            wait(1100);
+            keyClick(Qt.Key_Return);
+            compare(chosen.count, 1);
+        }
+
+        function test_a_window_that_is_moved_moves_no_pointer() {
+            appear(250, 120);
+            mouseMove(chooser, 400, 300);
+            verify(!asker.moved);
+            // A quick hand has smaller steps before and after the large ones.
+            for (const x of [390, 375, 300, 285, 280])
+                mouseMove(chooser, x, 300);
+            verify(asker.moved);
+        }
+
+        function test_coming_in_slowly_over_the_edge() {
+            appear(250, 358);
+            mouseMove(chooser, 250, 350);
+            verify(!asker.moved);
+            mouseMove(chooser, 250, 345);
+            verify(asker.moved, "the margin is not as wide as the way that it takes elsewhere");
+        }
+
+        function test_another_window_takes_the_keyboard_data() {
+            return [{ tag: "a menu of its own", busy: true, menu: true },
+                { tag: "another program", busy: false, menu: false },
+                { tag: "another program, which closes the menu", busy: true, menu: false }];
+        }
+        function test_another_window_takes_the_keyboard(data) {
+            verify(asker.moved);
+            tryCompare(hands, "over", true);
+            asker.busy = data.busy;
+            other.show();
+            other.requestActivate();
+            tryCompare(other, "active", true);
+            asker.busy = data.menu;
+            wait(300);
+            // To the window while another one has the keyboard.
+            appear(200, 120);
+            for (let x = 210; x <= 250; x += 10)
+                mouseMove(chooser, x, 120);
+            verify(asker.moved);
+            wait(150);
+            page.Window.window.requestActivate();
+            tryCompare(page.Window.window, "active", true);
+            compare(asker.moved, data.menu);
+            compare(hands.over, data.menu);
+            asker.busy = false;
+            other.close();
+            for (let x = 240; x >= 220; x -= 10)
+                mouseMove(chooser, x, 120);
+            verify(asker.moved);
+        }
+
+        function test_the_keyboard_follows_the_pointer() {
+            other.show();
+            other.requestActivate();
+            tryCompare(other, "active", true);
+            wait(300);
+            appear(250, 120);
+            for (let x = 260; x <= 280; x += 10)
+                mouseMove(chooser, x, 120);
+            verify(asker.moved);
+            page.Window.window.requestActivate();
+            tryCompare(page.Window.window, "active", true);
+            verify(asker.moved);
+            other.close();
+        }
+
+        function test_a_key_that_is_let_go_in_a_menu() {
+            keyPress(Qt.Key_A);
+            asker.busy = true;
+            other.show();
+            other.requestActivate();
+            tryCompare(other, "active", true);
+            page.Window.window.requestActivate();
+            tryCompare(page.Window.window, "active", true);
+            asker.busy = false;
+            other.close();
+            tryCompare(hands, "over", true);
+            keyRelease(Qt.Key_A);
+        }
+
+        function test_a_finger_taps_in_two_places() {
+            appear(600, 20);
+            tryCompare(hands, "over", true);
+            const finger = touchEvent(chooser);
+            const tap = (x, y) => {
+                finger.press(0, chooser, x, y).commit();
+                finger.release(0, chooser, x, y).commit();
+            };
+            for (let i = 0; i < 3; i++)
+                tap(250 + i, 120);
+            compare(chosen.count, 0);
+            verify(asker.refused);
+            tap(300, 120);
+            compare(chosen.count, 1);
+            tap(300, 120);
+            compare(chosen.count, 2, "and then goes on as it likes");
         }
 
         function test_what_is_held_is_in_use() {

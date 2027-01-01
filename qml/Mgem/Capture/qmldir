@@ -4,6 +4,7 @@ singleton CaptureFolder 1.0 CaptureFolder.qml
 Countdown 1.0 Countdown.qml
 FrozenScreen 1.0 FrozenScreen.qml
 FrozenScreens 1.0 FrozenScreens.qml
+Guard 1.0 Guard.qml
 Parts 1.0 Parts.js
 ScreenNote 1.0 ScreenNote.qml
 StillHands 1.0 StillHands.qml

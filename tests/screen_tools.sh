@@ -56,6 +56,21 @@ blue, green, red = picture.get_data()[at:at + 3]
 print(f"{red:02x}{green:02x}{blue:02x}")
 P
 }
+# Moves the pointer on to a place in steps of some units, as a hand does; "point" has it there at once. Not by
+# Hyprland, which tells a window nothing of each step then.
+walk() { # walk X Y STEP
+    local x y
+    IFS=', ' read -r x y < <(hyprctl cursorpos)
+    while read -r x y; do WAYLAND_DISPLAY=wayland-0 wlrctl pointer move "$x" "$y"; done \
+        < <(python3 -I -c 'import math, sys
+x, y, step = map(int, sys.argv[1:])
+steps = math.ceil(math.hypot(x, y) / step)
+for at in range(steps):
+    print(*(round(way * (at + 1) / steps) - round(way * at / steps) for way in (x, y)))' \
+            $(($1 - x)) $(($2 - y)) "$3")
+}
+# Walks the last bit of the way to a place. What a program has asked for takes no click before that.
+lead() { point $(($1 - 50)) $(($2 - 50)); walk "$1" "$2" 7; }
 one() { window one "#204060" 200 150 500 300 -o hide_window_decorations=yes; }
 place() { hyprctl -j clients | jq -r --arg title "$1" '.[] | select(.title == $title) | (.at + .size) | join(",")'; }
 # A question for a password is only a layer to all but mgem-shell, as is what it shows while the screens go off.

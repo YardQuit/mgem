@@ -62,7 +62,7 @@ choose)
     grim /mgem/.project/tools/check/tmp-portal-waiting.png 2> /dev/null
     ready
     grim /mgem/.project/tools/check/tmp-portal-picture.png 2> /dev/null
-    drag 180 130 480 330
+    lead 180 130; drag 180 130 480 330
     check "a part that is drawn is the answer" "$(answer | sed 's/mgem-screenshot-portal.*/.../')" \
         "0 file://$XDG_RUNTIME_DIR/..."
     check "with the very pixels" "$(size "$(picture)") $(colour "$(picture)" 50 50) $(colour "$(picture)" 5 5)" \
@@ -74,10 +74,10 @@ choose)
     # Without an ID.
     ask PickColor; ready
     grim /mgem/.project/tools/check/tmp-portal-colour.png 2> /dev/null
-    point 400 300; click
+    lead 400 300; click
     check "a colour is three numbers from 0 to 1" "$(answer)" "0 0.1255 0.2510 0.3765"
     check "and is not copied" "$(wl-paste --no-newline)" before
-    ask Screenshot interactive=true; ready; point 400 300; click
+    ask Screenshot interactive=true; ready; lead 400 300; click
     check "a window that is clicked" "$(answer > /dev/null; colour "$(picture)" 250 150)" 204060
     check "both pictures are there" "$(kept)" 2
     ask Screenshot interactive=true; choosing; type -k Escape
@@ -131,10 +131,9 @@ typing)
         type -k Escape; answer > /dev/null; anew
     done
     kill "$typist"; wait "$typist" 2> /dev/null
-    point 400 300
     (while :; do click; sleep 0.3; done) & clicker=$!
     for what in "Screenshot interactive=true" PickColor; do
-        ask $what; choosing; sleep 4
+        ask $what; choosing; lead 400 300; sleep 4
         check "nor does who clicks" "$(cat /tmp/answer) $(layer mgem-capture)" " 1"
         type -k Escape; answer > /dev/null; anew
     done
@@ -156,10 +155,10 @@ typing)
     check "and a colour" "$(answer)" "0 0.1255 0.2510 0.3765"
     # A hand on the keyboard of the one and a hand on the mouse of the other.
     hyprctl output create headless TWO > /dev/null; sleep 1
-    point 400 300
+    hyprctl eval 'hl.dispatch(hl.dsp.cursor.move({ x = 1700, y = 300 }))' > /dev/null; sleep 0.3
     (while :; do wtype -d 90 "one two "; done) & typist=$!
     ask PickColor; wait_for 2 layer mgem-capture; sleep 2
-    hyprctl eval 'hl.dispatch(hl.dsp.cursor.move({ x = 1700, y = 300 }))' > /dev/null; sleep 0.3
+    lead 400 300; sleep 0.3
     click; sleep 0.3
     check "one who types on one screen gives nothing away on another" "$(cat /tmp/answer) $(layer mgem-capture)" " 2"
     # The last words are typed to their end.
@@ -205,7 +204,7 @@ busy)
     sleep 2.5
     ask Screenshot interactive=true; check "also later" "$(answer)" 2
     check "and the first goes on" "$(capture) $(layer mgem-capture)" "1 1"
-    drag 180 130 480 330; wait "$first"
+    lead 180 130; drag 180 130 480 330; wait "$first"
     check "to its picture" "$(size "$(sed -n 's/^0 file:\/\///p' /tmp/first)")" "300 x 200"
     mgem-screenshot part & choosing; sleep 2.5
     ask Screenshot interactive=true
@@ -213,7 +212,7 @@ busy)
     sleep 1.5
     ask PickColor; answer > /dev/null; sleep 0.5
     check "and does not end theirs" "$(cat /tmp/answer) $(capture) $(layer mgem-capture)" "2 1 1"
-    drag 180 130 480 330; sleep 1.5
+    lead 180 130; drag 180 130 480 330; sleep 1.5
     check "which is saved" "$(ls ~/Pictures/Screenshots | wc -l) $(kept)" "1 1"
     anew
     # The key is the person's own.
