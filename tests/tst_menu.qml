@@ -255,6 +255,15 @@ Item {
             compare(menu.current, -1);
         }
 
+        function test_keys_are_paler_than_the_names() {
+            const keys = findChild(findChild(menu, "row0"), "keys");
+            compare(keys.text, "Enter");
+            compare(keys.color, Theme.dim);
+            verify(Theme.dim !== Theme.ink);
+            menu.current = 0;
+            compare(keys.color, Theme.accentInk, "on the marked line they go with the name");
+        }
+
         function test_a_menu_of_its_own() {
             const item = own.createObject(menu), before = Array.from(menu.items), width = menu.width;
             menu.items = [item].concat(before);
@@ -270,6 +279,8 @@ Item {
             mouseClick(row, 20, 5);
             compare(scene.log.join(), "more,more,Own", "it stays open");
             verify(findChild(row, "picture").ink === Theme.accentInk, "its picture goes with the text");
+            menu.current = -1;
+            compare(findChild(row, "keys").color, Theme.ink, "the sign of more is no key");
             menu.current = 0;
             menu.items = before;
             compare(menu.current, -1, "another item is in that place");

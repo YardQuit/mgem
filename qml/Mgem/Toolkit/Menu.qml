@@ -338,11 +338,13 @@ Item {
 
                 Label {
                     id: keys
+                    objectName: "keys"
                     x: parent.width - width - 9
                     y: menu.pixels.snap((parent.height - height) / 2)
                     visible: !row.item.line
                     text: row.item.more ? ">" : row.item.keys
-                    color: row.ink
+                    // The names are what is read first.
+                    color: row.item.more || row.lit ? row.ink : Theme.dim
                     font.family: menu.fontFamily
                     font.pixelSize: menu.fontSize
                 }
