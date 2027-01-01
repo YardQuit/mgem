@@ -1,9 +1,10 @@
 module Mgem.Keys
+ComputerSteps 1.0 ComputerSteps.qml
+Keeper 1.0 Keeper.qml
 KeyActions 1.0 KeyActions.js
 KeyRules 1.0 KeyRules.js
 KeyReminder 1.0 KeyReminder.qml
 KeysWindow 1.0 KeysWindow.qml
 StepRules 1.0 StepRules.js
-internal Keeper Keeper.qml
 internal Putter Putter.qml
 internal SshSteps SshSteps.qml

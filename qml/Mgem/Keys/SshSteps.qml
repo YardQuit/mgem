@@ -22,14 +22,14 @@ Item {
     property PixelGrid pixels: PixelGrid {}
 
     /*! Whether there is anything to show. */
-    readonly property bool active: page !== ""
+    readonly property bool active: page !== "" || computer.active
     /*! Whether a question or a window for a file is open. */
-    readonly property bool covered: meeting.visible || forgetting.visible || adding.visible || renaming.visible
-        || taking.visible || opening.visible
+    readonly property bool covered: computer.covered || adding.visible || renaming.visible || taking.visible
+        || opening.visible
     /*! Whether a program for another computer runs. */
-    readonly property bool running: putter.running
+    readonly property bool running: computer.running
     /*! What is shown, which scrolls where there is little room. */
-    readonly property Flickable shown: listed ? list : sheet
+    readonly property Flickable shown: computer.active ? computer.shown : listed ? list : sheet
 
     /*! It is over. Something was done with the key \a id, if there is one, so the list is to be read again. The
         \a words say what. */
@@ -37,42 +37,26 @@ Item {
     /*! The public part of the key is to be saved. */
     signal exporting
 
-    // "choose" and "typed" for the computer, "work" while the key is put there and for what came of it, "use",
-    // "rename", "admitted" for the keys that may log in here, "add", or empty.
+    // "use", "rename", "admitted" for the keys that may log in here, "add", or empty, also while the key is put on a
+    // computer.
     property string page: ""
-    readonly property bool listed: page === "choose" || page === "admitted"
+    readonly property bool listed: page === "admitted"
     property var key: null
     property string trouble
 
-    // The computers of the settings, and the account of the person here.
-    property var computers: []
-    property string account
-    // The computer that the key goes to: its name, and where it is reached as far as that is known.
-    property string name
+    // The computer that the key is to be used for, as far as it is known.
     property var place: ({})
-    // The page that the computer was chosen on.
-    property string from
-    readonly property string another: "+"
-    readonly property var told: putter.told
-    readonly property var outcome: told && told.state !== "unknown" ? Steps.outcome(told, name) : null
 
     /*! Begins with "put", "use" or "rename" for a key. */
     function begin(action: string, key: var) {
         steps.key = key;
         if (action === "rename")
             go("rename", [{ id: "file", name: qsTr("File name"), text: key.file.replace(/^.*\//, "") }]);
+        else if (action === "put")
+            computer.begin();
         else
             ask({ do: "computers" }, answer => {
-                account = answer.account ?? "";
-                computers = (answer.computers ?? [])
-                    .map(one => Object.assign({}, one, { account: one.account || account }));
-                if (action === "use") {
-                    useFor("", { address: "", account: account, port: "" });
-                } else {
-                    go("choose", []);
-                    list.chosen = computers[0]?.name ?? another;
-                    list.reveal();
-                }
+                useFor("", { address: "", account: answer.account ?? "", port: "" });
                 if (answer.problem)
                     trouble = Rules.refusal(answer.problem, answer);
             });
@@ -87,29 +71,17 @@ Item {
 
     /*! Goes back a page, or ends what is being done. */
     function back() {
-        const working = page === "work" && told === null;
-        putter.stop();
-        if (page === "work") {
-            const now = from === "typed" ? typedFields(place) : [];
-            go(from, now);
-            if (from === "choose")
-                list.chosen = name;
-            if (working)
-                trouble = Rules.fill(qsTr("Stopped. The key may be on %1 by now."), Rules.brief(name));
-        } else if (page === "typed") {
-            go("choose", []);
-            list.chosen = another;
-        } else if (page === "add") {
+        if (computer.active)
+            computer.back();
+        else if (page === "add")
             admit();
-        } else {
+        else
             close("", "");
-        }
     }
 
     /*! Ends all of it. */
     function stop() {
-        putter.stop();
-        meeting.visible = forgetting.visible = false;
+        computer.stop();
     }
 
     function close(id: string, words: string) {
@@ -141,28 +113,11 @@ Item {
         });
     }
 
-    function typedFields(place: var): var {
-        return [{ id: "address", name: qsTr("Address"), text: place.address ?? "" },
-            { id: "account", name: qsTr("Account"), text: place.account ?? account },
-            { id: "port", name: qsTr("Port"), text: place.port || "22" }];
-    }
-
     function useFor(name: string, place: var) {
         steps.place = place;
         go("use", [{ id: "name", name: qsTr("Name"), text: name },
             { id: "address", name: qsTr("Address"), text: place.address },
             { id: "account", name: qsTr("Account"), text: place.account }]);
-    }
-
-    // Puts the key on a computer of the settings, or on one that was typed.
-    function put(name: string, place: var, named: bool) {
-        wish(Object.assign({ do: "aim" }, named ? { name: name } : place), answer => {
-            from = page;
-            steps.name = name;
-            steps.place = place;
-            putter.put(answer.aim);
-            go("work", []);
-        });
     }
 
     // The computer that the key is to be used for. The port of another address is not known to be the same.
@@ -186,26 +141,6 @@ Item {
     function act(id: string) {
         if (id === "back") {
             back();
-        } else if (id === "done") {
-            close(key.id, "");
-        } else if (id === "again") {
-            putter.answer("again");
-            sheet.begin();
-        } else if (id === "forget") {
-            forgetting.visible = true;
-        } else if (id === "export") {
-            close("", "");
-            exporting();
-        } else if (id === "use") {
-            useFor(from === "typed" ? Steps.proposed(name) : name, told);
-        } else if (id === "go" && page === "choose") {
-            if (list.chosen === another)
-                go("typed", typedFields({}));
-            else
-                put(list.chosen, computers.find(one => one.name === list.chosen), true);
-        } else if (id === "go" && page === "typed") {
-            const typed = sheet.trimmed();
-            put(typed.address, typed, false);
         } else if (id === "go" && page === "rename") {
             wish(Object.assign({ do: "renaming" }, sheet.trimmed()), answer => {
                 renaming.file = sheet.trimmed().file;
@@ -228,21 +163,28 @@ Item {
         }
     }
 
-    Putter {
-        id: putter
-        onToldChanged: {
-            if (!told)
-                return;
-            // Where the settings of SSH lead, which is not always where the list says.
-            if (told.address)
-                steps.place = { address: told.address, account: told.account, port: told.port };
-            if (told.state === "unknown") {
-                meeting.ask(told);
-                return;
+    ComputerSteps {
+        id: computer
+        anchors.fill: parent
+        window: steps.window
+        ask: steps.ask
+        busy: steps.busy
+        pixels: steps.pixels
+        title: qsTr("Keys")
+        errand: ({ id: steps.key?.id })
+        says: steps.key ? Steps.putting(steps.key) : null
+        onGone: steps.close("", "")
+        onActed: id => {
+            if (id === "done") {
+                steps.close(steps.key.id, "");
+            } else if (id === "export") {
+                steps.close("", "");
+                steps.exporting();
+            } else if (id === "use") {
+                const where = told;
+                stop();
+                steps.useFor(typed ? Steps.proposed(name) : name, where);
             }
-            // The program has ended while a question of it was open.
-            meeting.visible = forgetting.visible = false;
-            sheet.begin();
         }
     }
 
@@ -272,37 +214,27 @@ Item {
         ? [{ name: qsTr("Here"),
                 detail: admitted.account === "" ? "" : qsTr("Who may log in as %1").arg(admitted.account) },
             ...Ssh.KeyRules.notes(admitted).map(note => ({ name: "", detail: note }))]
-        : key ? [{ name: qsTr("Key"), detail: Rules.wholeName(key) },
-            ...page === "work" ? [{ name: qsTr("Computer"), detail: Steps.whole(name, place) }] : []] : []
+        : key ? [{ name: qsTr("Key"), detail: Rules.wholeName(key) }] : []
 
     ListPanel {
         id: list
         anchors.fill: parent
-        visible: steps.active && steps.listed
+        visible: !computer.active && steps.listed
         enabled: visible
         pixels: steps.pixels
         wordLines: 5
         lines: steps.lines
-        items: steps.page === "choose"
-            ? steps.computers.map(one => ({ name: one.name, value: one.name, detail: Steps.where(one), marked: false }))
-            : steps.admitted.keys.map(one => ({ name: Ssh.KeyRules.nameOf(one), value: one.key,
-                detail: Ssh.KeyRules.detail(one), marked: false }))
-        deeds: steps.page !== "choose" ? []
-            : [{ name: qsTr("Another computer..."), value: steps.another, marked: false }]
+        items: steps.admitted.keys.map(one => ({ name: Ssh.KeyRules.nameOf(one), value: one.key,
+            detail: Ssh.KeyRules.detail(one), marked: false }))
         readonly property string problem: steps.trouble || (steps.page === "admitted" ? login.item?.trouble ?? "" : "")
         wrong: problem !== ""
         empty: problem || (login.item?.known ? qsTr("No key may log in here.") : qsTr("Reading..."))
-        words: problem || (steps.page === "choose"
-            ? chosen === steps.another ? qsTr("One that has no name in the settings of SSH. You type where it is.")
-                : qsTr("The key is added there, so that it logs you in. The password of the account is needed once.")
-            : steps.chosen ? Ssh.KeyRules.facts(steps.chosen)
+        words: problem || (steps.chosen ? Ssh.KeyRules.facts(steps.chosen)
             : qsTr("These keys log in to your account here from other computers, while remote login is on in " +
                 "the window SSH."))
-        actions: steps.page === "choose" ? [{ id: "back", name: qsTr("Back") },
-                { id: "go", name: qsTr("Go on..."), primary: true, off: steps.busy || chosen === "" }]
-            : [{ id: "back", name: qsTr("Back") },
-                { id: "take", name: qsTr("Take away"), off: !steps.chosen || login.item?.busy },
-                { id: "new", name: qsTr("Add..."), primary: true, off: !login.item?.known }]
+        actions: [{ id: "back", name: qsTr("Back") },
+            { id: "take", name: qsTr("Take away"), off: !steps.chosen || login.item?.busy },
+            { id: "new", name: qsTr("Add..."), primary: true, off: !login.item?.known }]
         onPicked: value => {
             steps.trouble = "";
             chosen = value;
@@ -313,21 +245,14 @@ Item {
     StepPanel {
         id: sheet
         anchors.fill: parent
-        visible: steps.active && !steps.listed
+        visible: !computer.active && steps.page !== "" && !steps.listed
         enabled: visible
         pixels: steps.pixels
         lines: steps.lines
-        title: steps.page !== "work" ? "" : steps.outcome?.title ?? qsTr("Putting the key there...")
-        wrong: steps.page === "work" ? steps.outcome?.wrong ?? false
-            : steps.trouble !== "" || steps.page === "add" && (login.item?.trouble ?? "") !== ""
+        wrong: steps.trouble !== "" || steps.page === "add" && (login.item?.trouble ?? "") !== ""
         words: {
-            if (steps.page === "work")
-                return steps.outcome?.words
-                    ?? qsTr("Then the login is tried with this key. A window may ask for the password of the key.");
             if (steps.trouble !== "")
                 return steps.trouble;
-            if (steps.page === "typed")
-                return qsTr("The password is asked for next, in a window of its own.");
             if (steps.page === "rename")
                 return qsTr("Both files of the key get this name. The name in the public part stays.");
             if (steps.page === "use") {
@@ -346,10 +271,7 @@ Item {
         actions: {
             const cancel = { id: "back", name: qsTr("Cancel") }, typed = entries;
             const lacks = names => names.some(name => (typed[name] ?? "").trim() === "") || steps.busy;
-            return steps.page === "work" ? steps.outcome?.actions ?? [{ id: "back", name: qsTr("Stop") }]
-                : steps.page === "typed" ? [{ id: "back", name: qsTr("Back") },
-                    { id: "go", name: qsTr("Go on..."), primary: true, off: lacks(["address", "account", "port"]) }]
-                : steps.page === "use" ? [cancel,
+            return steps.page === "use" ? [cancel,
                     { id: "save", name: qsTr("Save"), primary: true, off: lacks(["name", "address", "account"]) }]
                 : steps.page === "rename" ? [cancel, { id: "go", name: qsTr("Go on..."), primary: true,
                     off: lacks(["file"]) || typed.file.trim() === steps.key?.file.replace(/^.*\//, "") }]
@@ -387,39 +309,6 @@ Item {
         parentWindow: steps.window
         title: qsTr("Keys")
         implicitWidth: pixels.snap(Theme.fontSize * 34)
-    }
-
-    // An unknown computer is trusted by hand and by nothing else.
-    Asked {
-        id: meeting
-        property bool agreed: false
-        function ask(told: var) {
-            text = Steps.meeting(told, steps.name);
-            agreed = false;
-            visible = true;
-        }
-        careful: true
-        answer: qsTr("They are the same")
-        onAnswered: {
-            agreed = true;
-            putter.answer("same");
-        }
-        onVisibleChanged: if (!visible) Qt.callLater(refuse)
-        function refuse() {
-            if (!agreed && !visible && steps.told?.state === "unknown")
-                steps.back();
-        }
-    }
-
-    Asked {
-        id: forgetting
-        text: steps.told?.state === "changed" ? Steps.forgetting(steps.told, steps.name) : ""
-        careful: true
-        answer: qsTr("Forget it")
-        onAnswered: {
-            putter.answer("forget");
-            sheet.begin();
-        }
     }
 
     Asked {

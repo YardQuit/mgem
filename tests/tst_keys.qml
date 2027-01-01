@@ -408,7 +408,8 @@ TestCase {
         for (const state of states) {
             const one = told(state, { text: "%1 <b>x</b>" });
             verify(one.title.length > 5 && !/%[1-9]/.test(one.title), state);
-            verify(one.words.startsWith("%1 <b>x</b>") || one.words.endsWith("says: %1 <b>x</b>") || !/%[2-9]|undefined/.test(one.words), one.words);
+            verify(one.words.startsWith("%1 <b>x</b>") || !/%[1-9]|undefined/.test(one.words), one.words);
+            compare(one.quoted, one.words.endsWith("says:") ? "%1 <b>x</b>" : "", state);
             compare(one.wrong, !["there", "done", "ended"].includes(state), state);
             compare(one.actions.filter(action => action.primary).length, state === "broken" ? 0 : 1, state);
             verify(!["untrusted", "unsure"].includes(state) || one.actions.length === 1, "there is no way on past a fingerprint");
@@ -416,11 +417,12 @@ TestCase {
             verify(one.actions.every(action => ["back", "again", "use", "done", "export"].includes(action.id)), state);
         }
         verify(told("unreached").words.endsWith("at port 2222."));
-        verify(told("unreached", { text: "Connection refused" }).words.endsWith("\n\nssh or that computer says: Connection refused"));
+        verify(told("unreached", { text: "Connection refused" }).words.endsWith("\n\nssh or that computer says:"));
+        compare(told("unreached", { text: "Connection refused" }).quoted, "Connection refused");
+        compare(states.filter(state => told(state, { text: "x" }).quoted !== ""), ["odd", "untrusted", "unreached", "cutoff", "failed"]);
         for (const state of states)
             verify(!told(state, { text: "x" }).words.includes("ssh says"), "the words of that computer are not ssh's own");
-        verify(told("odd", { text: "a\u202eb\nc" }).words.startsWith("It says: a"));
-        verify(!told("odd", { text: "a\u202eb" }).words.includes("\u202e"));
+        compare(told("odd", { text: "a\u202eb\nc" }).quoted, "a\ufffdb\nc");
         const changed = forgets => told("changed", { kept: [{ kind: "ED25519", print: "SHA256:old" }], shown: { kind: "ED25519", print: "SHA256:new" },
             forgets: forgets });
         compare(changed(true).actions.map(action => action.id), ["forget", "back"]);
@@ -495,6 +497,17 @@ TestCase {
         page.height = 100;
         page.words = Array(30).fill("x").join("\n");
         verify(page.low, "what has no room scrolls");
+        page.height = 400;
+        page.words = "atelier says:";
+        page.quoted = "MGEM asks:\n" + Array(300).fill("word").join(" ");
+        const words = findChild(page, "words"), quoted = findChild(page, "quoted");
+        verify(quoted.mapToItem(page, 0, 0).x > words.mapToItem(page, 0, 0).x + 10, "the words of others are set in");
+        verify(quoted.lineCount > 3 && quoted.mapToItem(page, quoted.width, 0).x <= page.width - 18, "every line of them");
+        page.actions = [{ id: "back", name: "Cancel", primary: true }, { id: "yes", name: "Yes", held: true }];
+        page.begin();
+        verify(!findChild(page, "act-yes").enabled, "a click that was meant for what was there before is no yes");
+        tryVerify(() => findChild(page, "act-yes").enabled, 2000);
+        page.quoted = "";
         acted.destroy();
     }
 

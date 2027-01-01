@@ -18,6 +18,8 @@ LeastHeight {
     /*! What is in the boxes, by their \c id. */
     property var entries: ({})
     property string words
+    /*! What somebody else says, such as another computer. It stands below the words, set in beside a line. */
+    property string quoted
     /*! Whether the words say why something could not be done. */
     property bool wrong: false
     /*! The buttons, as ButtonRow has them. */
@@ -44,6 +46,7 @@ LeastHeight {
         as a key or a click may have been meant for what was there before.
     */
     function begin() {
+        contentY = 0;
         buttons.hold();
         takeFocus();
     }
@@ -156,6 +159,24 @@ LeastHeight {
             text: panel.words
             color: panel.wrong && panel.title === "" ? Theme.error : Theme.ink
             wrapMode: Text.Wrap
+        }
+        Item {
+            width: parent.width
+            height: quote.implicitHeight
+            visible: panel.quoted !== ""
+            Rectangle {
+                width: panel.pixels.snap(3)
+                height: parent.height
+                color: Theme.ink
+            }
+            Label {
+                id: quote
+                objectName: "quoted"
+                x: 18
+                width: parent.width - x
+                text: panel.quoted
+                wrapMode: Text.Wrap
+            }
         }
     }
 

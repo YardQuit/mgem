@@ -9,7 +9,8 @@ import QtQuick
 Flow {
     id: buttons
 
-    /*! The buttons, each with its \c name, its \c id, and whether it is \c primary or \c off. */
+    /*! The buttons, each with its \c name, its \c id, and whether it is \c primary or \c off. One that is
+        \c held waits for hold() as the primary one does. */
     property var actions: []
     /*! The height of one line of them. */
     readonly property real line: pixels.snap(Theme.fontSize + 14)
@@ -47,7 +48,7 @@ Flow {
             objectName: "act-" + modelData.id
             text: modelData.name
             primary: modelData.primary ?? false
-            enabled: !(modelData.off ?? false) && !(pause.running && primary)
+            enabled: !(modelData.off ?? false) && !(pause.running && (primary || (modelData.held ?? false)))
             pixels: buttons.pixels
             onClicked: buttons.acted(modelData.id)
         }

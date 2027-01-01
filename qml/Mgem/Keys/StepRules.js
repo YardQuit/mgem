@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What the Keys window says while a key is put on another computer, used for one, or renamed.
+// What is said while something is done on another computer, and while a key is used for one or renamed.
 .pragma library
 .import "KeyRules.js" as Rules
 
@@ -25,9 +25,9 @@ const again = { id: "again", name: qsTr("Try again"), primary: true };
 const use = { id: "use", name: qsTr("Use for this computer...") };
 const done = { id: "done", name: qsTr("Done"), primary: true };
 
-// By the states of mgem-put-key: what it means, more words, and the buttons where they are others than "Back" and "Try
-// again". %1 is the name of the computer, %2 its port and %3 what was said. What ssh says can be the words of the other
-// computer, which are not to pass for its own.
+// By the states of mgem-put-key, for a key: what it means, more words, and the buttons where they are others than
+// "Back" and "Try again". %1 is the name of the computer, %2 its port and %3 what was said here. Words that end with a
+// colon are followed by what ssh said, or that computer. That is not to pass for words of ours, so it is shown apart.
 const outcomes = {
     there: [qsTr("The key is there already."), qsTr("%1 lets you in with it. Nothing was changed."), [use, done]],
     done: [qsTr("%1 lets you in with this key."), qsTr("The login was tried just now."), [use, done]],
@@ -38,7 +38,7 @@ const outcomes = {
     prompt: [qsTr("The window that asks for passwords cannot be shown."),
         qsTr("Install pinentry-qt, and begin a new session.")],
     odd: [qsTr("%1 asks for something else than the password."),
-        qsTr("It says: %3\n\nOnly the password is given from here, so nothing was put there.")],
+        qsTr("Only the password is given from here, so nothing was put there. It says:")],
     keysonly: [qsTr("%1 takes no passwords."), qsTr("The key cannot be put there from here. Save its public part and " +
         "give it to someone who can log in there. In MGEM there, it is added under \"May log in here\"."),
         [back, { id: "export", name: qsTr("Save the public part..."), primary: true }]],
@@ -46,18 +46,18 @@ const outcomes = {
     ended: [qsTr("%1 took the key, and ended the login with an error."), qsTr("It may let nobody run programs there, " +
         "as a site for git or a place for files does. The key works for what it does allow."), [use, done]],
     untrusted: [qsTr("The fingerprint of %1 is not taken."),
-        qsTr("ssh or that computer says: %3\n\nNothing was sent."), [Object.assign({ primary: true }, back)]],
+        qsTr("Nothing was sent. ssh or that computer says:"), [Object.assign({ primary: true }, back)]],
     unsure: [qsTr("The fingerprint of %1 cannot be looked at here."), qsTr("%3\n\nNothing was sent."),
         [Object.assign({ primary: true }, back)]],
     unkept: [qsTr("The file with the fingerprints was not changed."), qsTr("%3\n\nNothing was sent.")],
-    cutoff: [qsTr("%1 answers, but no login could be tried."), qsTr("ssh or that computer says: %3")],
+    cutoff: [qsTr("%1 answers, but no login could be tried."), qsTr("ssh or that computer says:")],
     refused: [qsTr("The key is there, but did not log you in."),
         qsTr("%1 may not take keys for this account, or others there may write in its folder.")],
     unreached: [qsTr("%1 does not answer."),
         qsTr("See that it is on, that it is on your network, and that it takes SSH at port %2.")],
     heldoff: [qsTr("%1 takes no more tries for now."),
         qsTr("There were too many that did not log in. Wait a minute, and try again.")],
-    failed: [qsTr("The key could not be put on %1."), qsTr("ssh or that computer says: %3")],
+    failed: [qsTr("The key could not be put on %1."), qsTr("ssh or that computer says:")],
     settings: [qsTr("ssh does not take its settings."), "%3"],
     broken: [qsTr("The program that puts keys on other computers has ended."),
         qsTr("It is mgem-put-key, in the package mgem-helpers."), [back]]
@@ -69,9 +69,10 @@ function prints(ones, others) {
     return ones.map(one => mixed ? one.kind + " " + one.print : one.print).join("\n");
 }
 
-/** Returns the title, the words and the buttons for what putting a key on a computer has come to, and whether it is
-    wrong. */
-function outcome(told, name) {
+/** Returns the title, the words, what is quoted below them and the buttons for what the work on a computer has come to,
+    and whether it is wrong.
+    What is done there can have its own table of outcomes, for the states where it has others than a key. */
+function outcome(told, name, own) {
     if (told.state === "changed")
         return { wrong: true, title: Rules.fill(qsTr("%1 has another fingerprint."), Rules.brief(name)),
             words: Rules.fill(qsTr("It was set up anew, or another computer answers in its place. Nothing was " +
@@ -81,12 +82,24 @@ function outcome(told, name) {
                     : qsTr("The old one is not in a file of yours, so it is not forgotten here.")),
             actions: [...told.forgets ? [{ id: "forget", name: qsTr("Forget the old one...") }] : [],
                 Object.assign({ primary: true }, back)] };
-    const [title, words, actions] = outcomes[told.state] ?? outcomes.failed;
-    const filled = text => Rules.fill(text, Rules.brief(name), Rules.shown(told.port) || "22",
-        (told.text ?? "").split("\n").map(Rules.shown).join("\n"));
-    const silent = told.state === "unreached" && told.text ? "\n\n" + qsTr("ssh or that computer says: %3") : "";
-    return { wrong: !["there", "done", "ended"].includes(told.state), title: filled(title),
-        words: filled(words + silent), actions: actions ?? [back, again] };
+    const [title, words, actions] = own?.[told.state] ?? outcomes[told.state] ?? own?.failed ?? outcomes.failed;
+    const said = (told.text ?? "").split("\n").map(Rules.shown).join("\n");
+    const filled = text => Rules.fill(text, Rules.brief(name), Rules.shown(told.port) || "22", said);
+    const all = words + (told.state === "unreached" && told.text ? "\n\n" + qsTr("ssh or that computer says:") : "");
+    return { wrong: !["there", "done", "ended", "asked"].includes(told.state), title: filled(title),
+        words: filled(all), quoted: all.endsWith(":") ? said : "", actions: actions ?? [back, again] };
+}
+
+/** Returns what ComputerSteps says while a key is put on a computer. */
+function putting(key) {
+    return {
+        lines: [{ name: qsTr("Key"), detail: Rules.wholeName(key) }],
+        choose: qsTr("The key is added there, so that it logs you in. The password of the account is needed once."),
+        working: () => ({ title: qsTr("Putting the key there..."),
+            words: qsTr("Then the login is tried with this key. A window may ask for the password of the key.") }),
+        outcome: outcome,
+        stopped: (stage, name) => Rules.fill(qsTr("Stopped. The key may be on %1 by now."), Rules.brief(name))
+    };
 }
 
 /** Returns the question before the fingerprint of a computer is trusted. */

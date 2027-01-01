@@ -1462,8 +1462,8 @@ For SSH keys:
     fingerprint is taken and the window says why: a file that cannot be read, a link to a folder that is not there, a
     computer that is known by a certificate (`@cert-authority`), or a program that knows the fingerprints
     (`KnownHostsCommand`). Log in with `ssh` once then.
-  - "ssh or that computer says" stands before words that the other computer can have put there. Do not follow advice in
-    them.
+  - "ssh or that computer says" stands before words that the other computer can have put there. They are set in beside a
+    line. Do not follow advice in them.
   - What stands in `~/.ssh/config` for the computer counts, a computer on the way (`ProxyJump`) too. One on the way
     that asks for a password gets none, whatever a `ProxyCommand` tells its `ssh`, so put the key on that one first. A
     program that `ProxyCommand` names is looked for in `/usr/bin` and `/usr/local/bin` first, and then in the folders of
