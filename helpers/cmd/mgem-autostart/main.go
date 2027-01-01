@@ -6,6 +6,12 @@
 //	mgem-autostart off NAME   NAME, a file in an autostart folder, is not to start
 //	mgem-autostart on NAME    it starts again
 //	mgem-autostart add ID     an installed program, by the id of its .desktop file, is to start
+//	mgem-autostart add-command NAME COMMAND
+//	                          COMMAND, typed as in a terminal, is to start and be called NAME
+//	mgem-autostart change FILE NAME COMMAND
+//	                          the person's own FILE gets this name and command
+//	mgem-autostart delete FILE
+//	                          the person's own FILE is removed
 //
 // The files are those of the XDG autostart specification. Which of them start is asked of
 // systemd's generator, which makes units of them. Only the person's own folder is written to. A
@@ -23,7 +29,8 @@ import (
 	"syscall"
 )
 
-const usage = "usage: mgem-autostart list | off NAME | on NAME | add ID"
+const usage = "usage: mgem-autostart list | off FILE | on FILE | add ID | add-command NAME COMMAND | " +
+	"change FILE NAME COMMAND | delete FILE"
 
 func main() {
 	// Told to end, as when the page reads anew, it still ends the generator and removes its folder.
@@ -53,6 +60,12 @@ func run(arguments []string, f folders, out io.Writer) error {
 		return f.on(arguments[1])
 	case len(arguments) == 2 && arguments[0] == "add":
 		return f.add(arguments[1])
+	case len(arguments) == 3 && arguments[0] == "add-command":
+		return f.addCommand(arguments[1], arguments[2])
+	case len(arguments) == 4 && arguments[0] == "change":
+		return f.change(arguments[1], arguments[2], arguments[3])
+	case len(arguments) == 2 && arguments[0] == "delete":
+		return f.delete(arguments[1])
 	}
 	return errors.New(usage)
 }

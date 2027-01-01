@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -81,6 +82,53 @@ func Parse(text string) Entry {
 // Value returns a text of the entry with its escapes undone.
 func (e Entry) Value(key string) string {
 	return strings.NewReplacer(`\s`, " ", `\n`, "\n", `\t`, "\t", `\r`, "\r", `\\`, `\`).Replace(e.Keys[key])
+}
+
+// Localized returns the key that has the text of key in the language of locale, such as
+// "sv_SE.UTF-8", or key where there is none.
+func (e Entry) Localized(key, locale string) string {
+	locale, modifier, _ := strings.Cut(locale, "@")
+	locale, _, _ = strings.Cut(locale, ".")
+	language, _, _ := strings.Cut(locale, "_")
+	tried := []string{locale, language}
+	if modifier != "" {
+		tried = []string{locale + "@" + modifier, locale, language + "@" + modifier, language}
+	}
+	for _, one := range tried {
+		if _, there := e.Keys[key+"["+one+"]"]; there && one != "" {
+			return key + "[" + one + "]"
+		}
+	}
+	return key
+}
+
+// With returns the file with these values for keys of the group Desktop Entry, as they are to
+// be written. A line that had the key is changed where it is; a new one goes under the name of
+// the group.
+func (e Entry) With(values map[string]string) string {
+	put := map[string]bool{}
+	var added strings.Builder
+	for _, key := range slices.Sorted(maps.Keys(values)) {
+		if _, there := e.Keys[key]; !there {
+			added.WriteString(key + "=" + values[key] + "\n")
+		}
+	}
+	return e.Lines(func(line, key string) string {
+		if strings.TrimSpace(strings.TrimPrefix(line, mark)) == Group && added.Len() > 0 {
+			line = strings.TrimSuffix(line, "\n") + "\n" + added.String()
+			added.Reset()
+		}
+		value, changed := values[key]
+		if !changed {
+			return line
+		}
+		// A key that stands twice is left once: which of the two counts differs.
+		if put[key] {
+			return ""
+		}
+		put[key] = true
+		return key + "=" + value + "\n"
+	})
 }
 
 // Says returns a yes or no. One that is neither counts as broken.

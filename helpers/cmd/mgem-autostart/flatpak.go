@@ -7,7 +7,6 @@ package main
 // for the program says "ask".
 
 import (
-	"cmp"
 	"regexp"
 	"strings"
 
@@ -43,11 +42,6 @@ func forbidden(id string) bool {
 }
 
 func flatpakID(one *found) string { return appID(stem(one.name), one.file) }
-
-// title returns the name of a program as it is shown.
-func (one *found) title() string {
-	return cmp.Or(shown.Text(one.file.Value("Name"), longestName, 1), shown.Text(stem(one.name), longestName, 1))
-}
 
 // stored returns "yes", "no" or "ask", as the portal takes it, or nothing where nothing is stored.
 func stored(store *permissions.Store, id string) (string, error) {

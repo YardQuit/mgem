@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -60,6 +59,8 @@ type folders struct {
 	applications []string
 	// desktops has the names of the desktop in use, with colons between them.
 	desktops string
+	// language is the locale of the texts that the person reads.
+	language string
 	// environment and generator are what systemd judges the files with.
 	environment []string
 	generator   string
@@ -94,6 +95,7 @@ func fromEnvironment(stop context.Context) (folders, error) {
 		autostart:    listFolders(systemd, "XDG_CONFIG_HOME", ".config", "XDG_CONFIG_DIRS", "/etc/xdg", "autostart"),
 		applications: listFolders(os.Environ(), "XDG_DATA_HOME", ".local/share", "XDG_DATA_DIRS", "/usr/local/share:/usr/share", "applications"),
 		desktops:     os.Getenv("XDG_CURRENT_DESKTOP"),
+		language:     cmp.Or(os.Getenv("LC_ALL"), os.Getenv("LC_MESSAGES"), os.Getenv("LANG")),
 		environment:  systemd,
 		generator:    generator,
 		limit:        10 * time.Second,
@@ -172,6 +174,9 @@ type shownProgram struct {
 	Lost    string `json:"lost"`
 	// Portal is what there is to say of a Flatpak's leave to run in the background, or empty.
 	Portal string `json:"portal"`
+	// Own is whether it can be changed and deleted, and Line then its command as it is typed.
+	Own  bool   `json:"own"`
+	Line string `json:"line"`
 }
 
 // handedOver returns a file name as it is listed and taken back. JSON holds only UTF-8, so
@@ -198,9 +203,15 @@ func (f folders) list() ([]shownProgram, error) {
 	said := portalSays(all)
 	list := []shownProgram{}
 	for stem, one := range all {
+		own, line := f.own(one), ""
+		if own {
+			line = shownLine(one.file)
+		}
 		list = append(list, shownProgram{
+			Own:     own,
+			Line:    line,
 			Name:    handedOver(one.name),
-			Title:   cmp.Or(shown.Text(one.file.Value("Name"), longestName, 1), shown.Text(stem, longestName, 1)),
+			Title:   f.title(one),
 			Command: shown.Text(one.file.Value("Exec"), longestCommand, 1),
 			Icon:    shown.Text(one.file.Value("Icon"), longestCommand, 1),
 			On:      one.on,
@@ -330,7 +341,7 @@ func (f folders) off(given string) error {
 		}
 	}
 	if leave.err != nil {
-		return fmt.Errorf("%s is off, but may switch itself on again: %s", one.title(), leave.why())
+		return fmt.Errorf("%s is off, but may switch itself on again: %s", f.title(one), leave.why())
 	}
 	return nil
 }
@@ -379,9 +390,9 @@ func (f folders) on(given string) error {
 		return nil
 	}
 	if leave.value == "no" {
-		return fmt.Errorf("%s is on, but may still not run in the background: %s", one.title(), leave.why())
+		return fmt.Errorf("%s is on, but may still not run in the background: %s", f.title(one), leave.why())
 	}
-	return fmt.Errorf("%s is on, but may have to ask before it starts itself: %s", one.title(), leave.why())
+	return fmt.Errorf("%s is on, but may have to ask before it starts itself: %s", f.title(one), leave.why())
 }
 
 // switchedOn writes the person's own file of a name, which is at path, so that it no longer
@@ -444,12 +455,7 @@ func (f folders) whole(name string) string {
 	if name == "" || strings.ContainsAny(name, `/"'\ `) {
 		return name
 	}
-	for _, folder := range filepath.SplitList(variable(f.environment, "PATH")) {
-		if info, err := os.Stat(filepath.Join(folder, name)); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
-			return name
-		}
-	}
-	if path, err := exec.LookPath(name); err == nil && filepath.IsAbs(path) && !strings.ContainsAny(path, `"'\ `) {
+	if path, ok := f.findProgram(name); ok && !strings.ContainsAny(path, `"'\ `) {
 		return path
 	}
 	return name
@@ -467,7 +473,7 @@ func (f folders) add(id string) error {
 	if one := all[id]; one != nil {
 		if !one.on && forbidden(flatpakID(one)) {
 			return fmt.Errorf("%s may not run in the background, so it is left off: On on the page allows it.",
-				one.title())
+				f.title(one))
 		}
 		return f.on(handedOver(one.name))
 	}
