@@ -217,14 +217,6 @@ function told(name, reason) {
 }
 
 /**
- * Returns what says when the lines of an open menu have changed in a way that a click aimed at one should wait for:
- * which they are, in their order, and what each does.
- */
-function steps(lines) {
-    return JSON.stringify(lines.map(line => [line.tag ?? "", line.does?.what ?? ""]));
-}
-
-/**
  * Returns the VPNs that are still on their way of those in `pending`, by uuid the state that each is to reach. Those
  * of `list` that have reached it are left out, and so is `failed`, a uuid or "".
  */

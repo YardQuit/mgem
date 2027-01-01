@@ -2,6 +2,7 @@
 import QtQuick
 import QtTest
 import Mgem.Network
+import Mgem.Toolkit
 import Mgem.Vpn
 
 TestCase {
@@ -280,10 +281,10 @@ TestCase {
 
     // A line that does something else than it did is paused on, as a line that has moved.
     function test_the_steps_of_the_lines() {
-        const at = what => NetworkMenuRules.steps([{ tag: "wifi a", text: "a", does: { what: what } }]);
+        const at = what => LineRules.steps([{ tag: "wifi a", text: "a", does: { what: what } }]);
         verify(at("connect") !== at("disconnect"));
         verify(at("vpnUp") !== at("vpnDown"));
-        const line = text => NetworkMenuRules.steps([{ tag: "wifi a", keys: text, does: { what: "connect" } }]);
+        const line = text => LineRules.steps([{ tag: "wifi a", keys: text, does: { what: "connect" } }]);
         compare(line("50%"), line("60%"));
     }
 

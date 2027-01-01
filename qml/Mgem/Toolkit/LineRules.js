@@ -21,3 +21,11 @@ function hold(held, list, name, enter, most) {
     }
     return found;
 }
+
+/**
+ * Returns what says when the lines of an open menu have changed in a way that a click aimed at one should wait for:
+ * which they are, by their `tag`, in their order, and what each `does`.
+ */
+function steps(lines) {
+    return JSON.stringify(lines.map(line => [line.tag ?? "", line.does?.what ?? ""]));
+}

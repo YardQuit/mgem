@@ -14,20 +14,11 @@ LineMenu {
     property var held: []
     property string page
 
-    // The lines stay as they are when the menu closes: what is chosen in it runs after that.
-    property var told: []
-    // Which lines there are, and what each does.
-    readonly property string steps: Rules.steps(told)
-
     grabs: false
     fontFamily: Theme.barFontFamily
     fontSize: Theme.barFontSize
-    lines: told.map(line => Object.assign(
-        { run: () => popup.choose(line.does), ask: () => popup.choose(line.does) }, line))
 
-    // A second click must not go to a line that has just come under the pointer.
-    onStepsChanged: if (visible) pause.restart()
-
+    // The lines stay as they are when the menu closes: what is chosen in it runs after that.
     function tell() {
         if (visible && network.facts)
             told = Rules.lines(Object.assign({ held: held }, network.facts), page);
@@ -57,9 +48,7 @@ LineMenu {
         }
     }
 
-    function choose(does: var) {
-        if (!does || settling)
-            return;
+    onChosen: does => {
         if (does.what === "all" || does.what === "back") {
             page = does.what === "all" ? "addresses" : "";
             settle();
