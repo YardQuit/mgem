@@ -11,6 +11,7 @@
 #   portal_access.sh places    where the question opens with the pointer all over two screens
 #   portal_access.sh behind    another window over the question, or in use beside it
 #   portal_access.sh posing    a program's window that says it is a question
+#   portal_access.sh late      a question that Hyprland is told of after it has opened
 #   portal_access.sh beside    who goes to an answer that is seen while another window is in use, and clicks slowly there
 #   portal_access.sh covered large|full|leaves|shrinks 1.5|3   who clicks each so many seconds in a window over the question
 #                              that goes at a click, as made_up_cover.py says
@@ -59,6 +60,22 @@ ready() { comes; sleep 1.4; }
 button() {
     hyprctl -j clients | jq -r --arg which "$1" '.[] | select(.class == "mgem-permission")
         | "\(.at[0] + .size[0] - (if $which == "allow" then 45 else 120 end)) \(.at[1] + .size[1] - 33)"'
+}
+# Where the question is, as x, y, w and h.
+frame() {
+    read -r x y w h < <(hyprctl -j clients | jq -r '.[] | select(.class == "mgem-permission")
+        | "\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"')
+}
+# Where the middle of a window is, roughly: middle class|title NAME.
+middle() {
+    hyprctl -j clients | jq -r --arg key "$1" --arg name "$2" '.[] | select(.[$key] == $name)
+        | "\((.at[0] + .size[0] / 2) / 20 | round) \((.at[1] + .size[1] / 2) / 30 | round)"'
+}
+# Whether its words are seen, by a margin beside them and one below its answers.
+seen() {
+    picture seen
+    [ "$(colour "$shots/tmp-access-seen.png" $((x + 8)) $((y + h / 2)))" \
+        = "$(colour "$shots/tmp-access-seen.png" $((x + 8)) $((y + h - 8)))" ] && echo seen || echo covered
 }
 # Forgets what was kept of the camera for the first program.
 forget() { store DeletePermission devices camera $first > /dev/null; }
@@ -167,7 +184,7 @@ places)
 behind)
     for _ in 1 2 3; do
         anew; forget; point 1270 710; ask AccessCamera app=$first; ready
-        read -r x y w h <<< "$(hyprctl -j clients | jq -r '.[] | select(.class == "mgem-permission") | "\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"')"
+        frame
         window cover "#806020" $((x - 20)) $((y - 20)) $((w + 40)) $((h - 40)) -o hide_window_decorations=yes
         sleep 1; picture behind
         check "no window comes over the question" "$(colour "$shots/tmp-access-behind.png" $((x + 8)) $((y + h / 2)))" \
@@ -205,20 +222,38 @@ beside)
             "$(cat /tmp/answer) $(layer mgem-capture)" " 1"
         type -k Escape; answer > /dev/null; kill "$(running mgem-screenshot-portal)"; sleep 0.5
     done ;;
+late)
+    # Hyprland is told two seconds late, and the window waits for one.
+    mkdir -p /tmp/late
+    cat > /tmp/late/hyprctl <<S
+#!/usr/bin/bash
+[[ "\$*" != *permission.expect* ]] || { sleep 2; touch /tmp/told; }
+exec $(command -v hyprctl) "\$@"
+S
+    chmod +x /tmp/late/hyprctl
+    window two "#602040" 700 380 420 260 -o hide_window_decorations=yes --class $first
+    ask AccessCamera app=$second; ready; type -k Escape; answer > /dev/null; anew
+    PATH="/tmp/late:$PATH" /usr/libexec/mgem-access-portal 2> /dev/null & sleep 0.5
+    printf '{"app": "%s", "window": "wayland:x", "title": "May it?", "options": {"modal": true}}' $first > /tmp/modal
+    kill "$(running xdg-desktop-portal)" 2> /dev/null; sleep 0.5
+    marked() { hyprctl -j clients | jq -c '[.[] | select(.class == "mgem-permission") | .tags | index("mgem-question") != null]'; }
+    ask AccessDialog /tmp/modal; wait_for 1 asked
+    check "the question does not wait for it" "$(ls /tmp/told 2> /dev/null) $(marked)" " [false]"
+    wait_for "[true]" marked; sleep 0.3
+    check "and is known as one when it is told" "$(marked)" "[true]"
+    check "it lies on the window of its program" "$(middle class mgem-permission)" "$(middle title two)"
+    frame
+    window late "#806020" $((x - 20)) $((y - 20)) $((w + 40)) $((h - 40)) -o hide_window_decorations=yes
+    check "and no window comes over it" "$(seen)" seen
+    type -k Escape; answer > /dev/null ;;
 posing)
-    # Where the words are, in a margin of the question, and below its answers.
-    seen() {
-        picture posing
-        [ "$(colour "$shots/tmp-access-posing.png" $((x + 8)) $((y + h / 2)))" \
-            = "$(colour "$shots/tmp-access-posing.png" $((x + 8)) $((y + h - 8)))" ] && echo seen || echo covered
-    }
     pose() { # pose TITLE: over the words, and not over the answers
         window "$1" "#806020" $((x - 20)) $((y - 20)) $((w + 40)) $((h - 40)) -o hide_window_decorations=yes \
             --class mgem-permission
     }
     front() { hyprctl eval "hl.dispatch(hl.dsp.focus({ window = 'title:^$1\$' }))" > /dev/null; sleep 0.5; }
     ask AccessCamera app=$first; ready
-    read -r x y w h <<< "$(hyprctl -j clients | jq -r '.[] | select(.class == "mgem-permission") | "\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"')"
+    frame
     pose late; sleep 0.5
     check "a window that says it is a question does not come over one" "$(seen)" seen
     front one; front late
@@ -230,7 +265,9 @@ posing)
     front late; ask AccessCamera app=$first; wait_for 2 asked; sleep 1
     check "one that opens later lies over it" "$(seen)" seen
     front one; front late
-    check "and stays there" "$(seen)" seen ;;
+    check "and stays there" "$(seen)" seen
+    check "the number of its process does not do for a later one" \
+        "$(hyprctl repl "return dofile('/mgem/tests/used_again.lua')")" own ;;
 covered)
     for _ in 1 2 3; do
         anew; forget; point 640 300; ask AccessCamera app=$first; ready
@@ -337,8 +374,6 @@ over)
     window two "#602040" 700 380 420 260 -o hide_window_decorations=yes --class org.mgem.MadeUp.One
     printf '{"app": "%s", "window": "wayland:x", "title": "May it?", "options": {"modal": true}}' $first > /tmp/modal
     kill "$(running xdg-desktop-portal)" 2> /dev/null; sleep 0.5
-    middle() { hyprctl -j clients | jq -r --arg key "$1" --arg name "$2" '.[] | select(.[$key] == $name)
-        | "\((.at[0] + .size[0] / 2) / 20 | round) \((.at[1] + .size[1] / 2) / 30 | round)"'; }
     ask AccessDialog /tmp/modal; ready
     picture over
     check "the question lies on the window of its program" "$(middle class mgem-permission)" "$(middle title two)"

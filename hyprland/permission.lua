@@ -16,16 +16,8 @@ local MARK = "mgem-question"
 -- windows over which it goes.
 local coming = {}
 
---- Says that the process with a number is about to open a question, and over the windows of which class, or an empty
---- text. OverWindow.qml does it.
-function permission.expect(pid, class)
-    -- One can have ended without a window.
-    for other, one in pairs(coming) do
-        if windows.started(other) ~= one.start then coming[other] = nil end
-    end
-    local start = windows.started(pid)
-    if start then coming[pid] = { start = start, class = class } end
-end
+-- How high the part of a question with the answers is, from its lower edge.
+local strip = 0
 
 -- Returns what was said of the process of a window that has opened, and forgets it, or nil.
 local function expected(window)
@@ -51,10 +43,10 @@ end
 -- room.
 local MARGINS = { 40, 24, 12 }
 
--- Returns a place for a window where the pointer is not on its answers, which are in the lowest `strip` units of it:
+-- Returns a place for a window where the pointer is not on its answers, which are in the lowest part of it:
 -- the place itself, or the nearest above or below it. Who clicks slowly at something else would otherwise give an
 -- answer.
-local function away(place, strip, monitor)
+local function away(place, monitor)
     local pointer = hl.get_cursor_pos()
     if not pointer then return place end
     local _, top, _, bottom = windows.area(monitor)
@@ -75,31 +67,56 @@ local function away(place, strip, monitor)
     return place
 end
 
---- Begins to place the questions and to keep them on top, with the look as in mgem.lua.
-function permission.start(look)
-    hl.on("window.open", function(window)
-        local question = expected(window)
-        if not question then return end
-        windows.tag(window, MARK)
-        if not window.monitor or not window.workspace then return end
-        local place = windows.place(window)
-        local under = question.class ~= "" and seen(question.class, window.workspace)
-        if under then
-            local below = windows.place(under)
-            place.x = math.floor(below.x + (below.width - place.width) / 2)
-            place.y = math.floor(below.y + (below.height - place.height) / 2)
-        end
-        -- The buttons of PermissionQuestion.qml with what is below them, and a little more.
-        windows.put(window, away(windows.fit(window.monitor, place), look.font_size + 40, window.monitor))
-    end)
-    -- A window over the question could hide what is asked and leave an answer to be seen.
-    local function raise()
-        for _, window in ipairs(hl.get_windows()) do
-            if window.mapped and windows.has_tag(window, MARK) then
-                hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = window }))
-            end
+-- Makes a window the question that it is: marks it, and has it over a window of a class, away from the pointer.
+local function take(window, class)
+    windows.tag(window, MARK)
+    if not window.monitor or not window.workspace then return end
+    local place = windows.place(window)
+    local under = class ~= "" and seen(class, window.workspace)
+    if under then
+        local below = windows.place(under)
+        place.x = math.floor(below.x + (below.width - place.width) / 2)
+        place.y = math.floor(below.y + (below.height - place.height) / 2)
+    end
+    windows.put(window, away(windows.fit(window.monitor, place), window.monitor))
+end
+
+-- A window over the question could hide what is asked and leave an answer to be seen.
+local function raise()
+    for _, window in ipairs(hl.get_windows()) do
+        if window.mapped and windows.has_tag(window, MARK) then
+            hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = window }))
         end
     end
+end
+
+--- Says that the process with a number is about to open a question, and over the windows of which class, or an empty
+--- text. OverWindow.qml does it. On a busy computer the window does not wait for this, and can be open already.
+function permission.expect(pid, class)
+    -- One can have ended without a window.
+    for other, one in pairs(coming) do
+        if windows.started(other) ~= one.start then coming[other] = nil end
+    end
+    local start = windows.started(pid)
+    if not start then return end
+    for _, window in ipairs(hl.get_windows()) do
+        if window.pid == pid and window.mapped then
+            take(window, class)
+            raise()
+            return
+        end
+    end
+    coming[pid] = { start = start, class = class }
+end
+
+--- Begins to place the questions and to keep them on top, with the look as in mgem.lua.
+function permission.start(look)
+    -- The buttons of PermissionQuestion.qml with what is below them, and a little more.
+    strip = look.font_size + 40
+    hl.on("window.open", function(window)
+        local question = expected(window)
+        if question then take(window, question.class) end
+    end)
     hl.on("window.open", raise)
     hl.on("window.active", raise)
     hl.on("window.fullscreen", raise)
