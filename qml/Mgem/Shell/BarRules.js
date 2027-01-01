@@ -12,8 +12,8 @@ const spare = 16;
 const narrowest = 24;
 
 // The parts that leave the bar where even so there is too little room, the first of them first. The clock leaves only
-// when the menu names cannot be cut short any more, and is not here. A recording never leaves: nobody is to be recorded
-// without seeing it.
+// when the menu names cannot be cut short any more, and is not here. A recording and what is shared never leave: nobody
+// is to be seen by others without knowing it.
 const givingWay = ["applet:", "awake", "layout", "vpn", "notices", "volume", "network", "windows", "workspaces",
     "background",
     "doing", "battery"];
@@ -161,6 +161,20 @@ function drawing(applet) {
         return null;
     const found = Array.from(applet.children).filter(child => child.width > 0 && child.width < applet.width - 0.5);
     return found.length === 1 && found[0].anchors.centerIn === applet ? found[0] : null;
+}
+
+/**
+ * Returns what is shared, as Sharing.qml has it, from a line of JSON, or null when it is no such list.
+ */
+function shared(line) {
+    try {
+        const list = JSON.parse(line);
+        const fine = one => Number.isInteger(one?.number) && one.number > 0 && Number.isFinite(one.since)
+            && typeof one.who === "string" && typeof one.what === "string";
+        return Array.isArray(list) && list.every(fine) ? list : null;
+    } catch (error) {
+        return null;
+    }
 }
 
 // Returns the next menu after the one at `from`, around, whose name begins with `letter`, or -1.

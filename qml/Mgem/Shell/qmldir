@@ -14,6 +14,8 @@ internal Applets Applets.qml
 internal BarWindow BarWindow.qml
 internal PolkitRequests PolkitRequests.qml
 internal Recording Recording.qml
+internal Sharing Sharing.qml
+internal SharingMenu SharingMenu.qml
 internal Status Status.qml
 internal VolumePopup VolumePopup.qml
 internal WindowLines WindowLines.qml

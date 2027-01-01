@@ -28,6 +28,8 @@ PanelWindow {
     required property Layouts layouts
     /*! The recording of the screen that is made, if there is one. */
     required property Recording recording
+    /*! What programs see of the screen. */
+    required property Sharing sharing
     /*! The menus of the programs. */
     required property MenuListener programs
     /*! The keys of the shortcuts, as Shortcuts has them \c spoken. */
@@ -71,7 +73,8 @@ PanelWindow {
     signal closeRequested
 
     readonly property bool menuOpen: !quiet && (switching || bar.open >= 0 || volumePopup.visible
-        || backgroundMenu.visible || noticeMenu.visible || windowMenu.visible || networkMenu.visible)
+        || backgroundMenu.visible || noticeMenu.visible || windowMenu.visible || networkMenu.visible
+        || sharingMenu.visible)
     // While one menu takes the place of another. The bar keeps the keyboard and the sheet stays: without them
     // Hyprland would give the keyboard to what lies under the pointer.
     property bool switching: false
@@ -144,8 +147,8 @@ PanelWindow {
     onQuietChanged: if (quiet) closeMenus()
 
     function everyPopup(): var {
-        return [deskMenu, fileMenu, viewMenu, volumePopup, backgroundMenu, noticeMenu, windowMenu, networkMenu]
-            .concat(programPopups);
+        return [deskMenu, fileMenu, viewMenu, volumePopup, backgroundMenu, noticeMenu, windowMenu, networkMenu,
+            sharingMenu].concat(programPopups);
     }
 
     function closeMenus() {
@@ -218,18 +221,22 @@ PanelWindow {
             : backgroundMenu.visible ? [backgroundMenu.keyTarget]
             : noticeMenu.visible ? [noticeMenu.keyTarget]
             : networkMenu.visible ? [networkMenu.keyTarget]
-            : windowMenu.visible ? [windowMenu.keyTarget] : []
+            : windowMenu.visible ? [windowMenu.keyTarget]
+            : sharingMenu.visible ? [sharingMenu.keyTarget] : []
         pixels: win.pixels
         menus: JSON.parse(win.titles)
         firstMenu: win.settings.values.firstMenu
         open: win.popups.findIndex(popup => popup.visible)
         openCell: volumePopup.visible ? "volume" : noticeMenu.visible ? "notices"
-            : windowMenu.visible ? "windows" : networkMenu.visible ? "network" : ""
+            : windowMenu.visible ? "windows" : networkMenu.visible ? "network"
+            : sharingMenu.visible ? "sharing" : ""
         background: win.background.programs
         openBackground: backgroundMenu.visible ? backgroundMenu.from : null
         zones: Look.barLayout(win.settings.values, applets.found)
         workspaces: workspaces.list
         cells: [
+            { id: "sharing", icon: win.sharing.list.length > 0 ? "mgem-screen-symbolic" : "",
+                text: win.sharing.list.length > 0 ? qsTr("Stop sharing") : "" },
             { id: "recording", icon: win.recording.state ? "media-record-symbolic" : "", text: ({
                     recording: win.recording.length, paused: qsTr("%1 paused").arg(win.recording.length),
                     saving: qsTr("Saving...") })[win.recording.state] ?? "",
@@ -288,8 +295,15 @@ PanelWindow {
                 win.doingClicked();
             else if (id === "recording")
                 win.recording.stop();
+            else if (id === "sharing")
+                win.sharing.stop(0);
         }
-        onCellRightClicked: id => { if (id === "volume") win.status.toggleMute(); }
+        onCellRightClicked: (id, item) => {
+            if (id === "volume")
+                win.status.toggleMute();
+            else if (id === "sharing")
+                win.hang(sharingMenu.visible, () => sharingMenu.openUnder(item));
+        }
         onBackgroundListRequested: item => win.openBackground(null, item)
         onBackgroundClicked: (program, button, item) => {
             if (!program)
@@ -351,6 +365,12 @@ PanelWindow {
         maximumWidth: Math.min(win.screen.width - 40, Theme.barFontSize * 40)
     }
 
+    SharingMenu {
+        id: sharingMenu
+        sharing: win.sharing
+        maximumWidth: Math.min(win.screen.width - 40, Theme.barFontSize * 50)
+    }
+
     component BarMenu: MenuPopup {
         id: menu
         onVisibleChanged: if (!visible) win.layoutsShown = false
@@ -386,6 +406,13 @@ PanelWindow {
         ToolItem { text: qsTr("Network..."); program: "mgem-network" },
         ToolItem { text: qsTr("Bluetooth..."); program: "mgem-bluetooth" },
         MenuItem { text: qsTr("Stay awake"); checked: win.awake; onTriggered: win.awakeRequested(!checked) },
+        MenuItem {
+            text: qsTr("Stop sharing")
+            present: win.sharing.list.length > 0
+            onTriggered: win.sharing.stop(0)
+            // The lines below it move.
+            onPresentChanged: deskMenu.close()
+        },
         MenuItem { text: qsTr("Reload MGEM"); onTriggered: win.start("mgem-reload") },
         MenuItem { line: true }
     ]

@@ -32,7 +32,7 @@ Item {
     property var workspaces: []
     /*!
         Short texts, each with an \c id and a \c text. One can have an \c icon before the text, by its name, and is then
-        \c spoken of in words. Those with neither text nor icon are left out. "recording" and "doing" are in no
+        \c spoken of in words. Those with neither text nor icon are left out. "sharing", "recording" and "doing" are in no
         zone of the settings and stand first at the right.
     */
     property var cells: []
@@ -63,7 +63,7 @@ Item {
     /*! A text at the right, \a item, was clicked. */
     signal cellClicked(id: string, item: Item)
     /*! The same with the right button. */
-    signal cellRightClicked(id: string)
+    signal cellRightClicked(id: string, item: Item)
     /*! The wheel was turned over a text at the right, by \a steps, up being more than 0. */
     signal cellTurned(id: string, steps: real)
 
@@ -244,7 +244,7 @@ Item {
     }
 
     function arrange() {
-        const names = [].concat(zones.left, zones.centre, ["recording", "doing"], zones.right);
+        const names = [].concat(zones.left, zones.centre, ["sharing", "recording", "doing"], zones.right);
         for (let place = order.count - 1; place >= 0; place--)
             if (!names.includes(order.get(place).name))
                 order.remove(place);
@@ -268,7 +268,7 @@ Item {
         for (let place = 0; place < parts.count; place++) {
             const part = parts.itemAt(place);
             // Without anything to say, those that are in no zone of the settings are not missing beside a gap.
-            if (!part || ["recording", "doing"].includes(part.name) && !part.wanted)
+            if (!part || ["sharing", "recording", "doing"].includes(part.name) && !part.wanted)
                 continue;
             const zone = zones.left.includes(part.name) ? found.left
                 : zones.centre.includes(part.name) ? found.centre : found.right;
@@ -408,7 +408,7 @@ Item {
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton | Qt.RightButton
-            onClicked: mouse => mouse.button === Qt.RightButton ? bar.cellRightClicked(status.key) : status.clicked()
+            onClicked: mouse => mouse.button === Qt.RightButton ? bar.cellRightClicked(status.key, status) : status.clicked()
             onWheel: wheel => bar.cellTurned(status.key, wheel.angleDelta.y / 120)
         }
     }

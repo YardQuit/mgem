@@ -209,25 +209,37 @@ Item {
             bar.cells = cells;
         }
 
-        // Nobody is recorded without seeing it, whatever the settings and however little room there is.
-        function test_a_recording_is_always_shown() {
+        function test_what_is_shared() {
+            const one = { number: 1, who: "org.a.B", what: "Screen: DP-1", since: 1798800000 };
+            compare(BarRules.shared(JSON.stringify([one])), [one]);
+            compare(BarRules.shared("[]"), []);
+            for (const line of ["", "null", "{}", "[1]", "[null]", JSON.stringify([one, Object.assign({}, one, { number: 0 })]),
+                    JSON.stringify([Object.assign({}, one, { who: 1 })])])
+                compare(BarRules.shared(line), null, line);
+        }
+
+        // Nobody is recorded or seen by others without seeing it, whatever the settings and however little room there is.
+        function test_what_is_always_shown_data() {
+            return [{ tag: "recording", icon: "media-record-symbolic", text: "0:12", spoken: "Stop recording, 0:12" },
+                { tag: "sharing", icon: "mgem-screen-symbolic", text: "Stop sharing", spoken: "Stop sharing" }];
+        }
+        function test_what_is_always_shown(row) {
             const cells = bar.cells, width = bar.width, zones = bar.zones;
-            bar.cells = [{ id: "recording", icon: "media-record-symbolic", text: "0:12", spoken: "Stop recording, 0:12" },
-                { id: "doing", text: "Copying" }].concat(cells);
-            const sign = findChild(bar, "cell-recording");
+            bar.cells = [Object.assign({ id: row.tag }, row), { id: "doing", text: "Copying" }].concat(cells);
+            const sign = findChild(bar, "cell-" + row.tag);
             waitForPolish(bar.Window.window);
             verify(sign.mapToItem(bar, 0, 0).x < findChild(bar, "cell-doing").mapToItem(bar, 0, 0).x);
-            compare(sign.Accessible.name, "Stop recording, 0:12");
+            compare(sign.Accessible.name, row.spoken);
             mouseClick(sign);
-            compare(scene.log, ["click recording"]);
+            compare(scene.log, ["click " + row.tag]);
             bar.zones = { left: [], centre: [], right: [] };
             waitForPolish(bar.Window.window);
-            verify(findChild(bar, "cell-recording").visible, "with nothing in the bar");
+            verify(findChild(bar, "cell-" + row.tag).visible, "with nothing in the bar");
             bar.zones = zones;
             for (let narrow = width; narrow >= 200; narrow -= 20) {
                 bar.width = narrow;
                 waitForPolish(bar.Window.window);
-                const shown = findChild(bar, "cell-recording"), x = shown.mapToItem(bar, 0, 0).x;
+                const shown = findChild(bar, "cell-" + row.tag), x = shown.mapToItem(bar, 0, 0).x;
                 verify(shown.visible && x >= 0 && x + shown.width <= narrow, `at ${narrow}`);
             }
             bar.width = width;

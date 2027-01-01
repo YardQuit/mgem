@@ -180,6 +180,9 @@ const drawings = new Map(Object.entries({
     // The same while some are hidden: the one behind is only dots.
     "mgem-windows-hidden-symbolic": '<path d="M7 7.5V5.5Q7 4 8.5 4H20q1.5 0 1.5 1.5v8q0 1.5-1.5 1.5h-1.5" fill="none" stroke-width="1.8" stroke-dasharray="1.2 3.2"/>'
         + frontWindow,
+    // A screen that is shared, with an arrow out of it.
+    "mgem-screen-symbolic": '<rect x="2.5" y="4" width="19" height="13" rx="1.5" fill="none" stroke-width="1.8"/>'
+        + '<path d="M12 14V8M9 10.5L12 7.5l3 3M8 20.5h8" fill="none" stroke-width="1.8"/>',
     // Always red, as everywhere. The square says that a click stops it.
     "media-record-symbolic": '<circle cx="12" cy="12" r="9" fill="#d02020" stroke="none"/>'
         + '<path d="M8.5 8.5h7v7h-7z" fill="#ffffff" stroke="none"/>',
