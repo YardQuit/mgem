@@ -12,6 +12,10 @@ QtObject {
     property bool enabled: true
     /*! Whether it is in the menu at all. */
     property bool present: true
+    /*!
+        Says which choice it is, where the choices of an open menu come and go: the highlight then stays on this one.
+    */
+    property string tag
     /*! A line between choices. The other properties are then not used. */
     property bool line: false
     /*! Only the text, as a name for the choices below it. It cannot be chosen. */

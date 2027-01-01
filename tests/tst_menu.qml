@@ -78,6 +78,35 @@ Item {
             compare(outline.y, 0, "under a dark bar the menu has its own");
         }
 
+        // Where lines come and go while a menu is open, the highlight stays with the one that it was on.
+        function test_the_highlight_follows_a_tag() {
+            const old = Array.from(menu.items);
+            const make = text => own.createObject(menu, { text: text, tag: text, more: false });
+            const a = make("a"), b = make("b"), c = make("c");
+            menu.items = [a, b];
+            menu.current = 1;
+            menu.items = [c, a, b];
+            tryCompare(menu, "current", 2);
+            // The same items, which say other things.
+            a.tag = "b";
+            b.tag = "a";
+            tryCompare(menu, "current", 1);
+            menu.items = [c, b];
+            wait(0);
+            compare(menu.current, -1, "gone");
+            menu.items = [c, a];
+            wait(0);
+            compare(menu.current, -1, "and not taken up again by another");
+            menu.current = 1;
+            menu.reset();
+            menu.items = [a, c];
+            wait(0);
+            compare(menu.current, -1, "nothing is kept of a menu that is opened anew");
+            menu.items = old;
+            for (const item of [a, b, c])
+                item.destroy();
+        }
+
         function test_widest() {
             const long = own.createObject(menu, { text: "A name that is far too long for any menu", keys: "Enter", more: false });
             const items = Array.from(menu.items), wide = menu.implicitWidth;
@@ -238,6 +267,151 @@ Item {
             keyClick(Qt.Key_Home);
             compare(menu.current, 3, "the keys pass over it");
             item.heading = false;
+        }
+
+        // Lines that come or go move others under a pointer that lies still. A click then only shows which it is on.
+        function test_lines_that_move_under_the_pointer() {
+            const old = Array.from(menu.items);
+            const make = text => own.createObject(menu, { text: text, tag: text, more: false });
+            const a = make("a"), b = make("b"), c = make("c");
+            for (const tagged of [true, false]) {
+                if (!tagged)
+                    a.tag = b.tag = c.tag = "";
+                menu.items = [a, b, c];
+                mouseMove(menu, 50, rowMiddle(0));
+                mouseMove(menu, 50, rowMiddle(1));
+                compare(menu.current, 1);
+                scene.log = [];
+                menu.items = [b, c];
+                wait(300);
+                mouseClick(menu, 50, rowMiddle(1));
+                compare(scene.log.length, 0, "not the line that has come under the pointer");
+                compare(menu.current, 1);
+                mouseClick(menu, 50, rowMiddle(1));
+                compare(scene.log.join(), "c", "the next click chooses it");
+                // A pointer that has moved since was aimed anew.
+                scene.log = [];
+                menu.items = [a, b, c];
+                wait(0);
+                mouseMove(menu, 60, rowMiddle(2));
+                mouseClick(menu, 60, rowMiddle(2));
+                compare(scene.log.join(), "c");
+                // What only says other things does not move.
+                scene.log = [];
+                if (tagged) {
+                    c.text = "c, 90%";
+                    mouseClick(menu, 60, rowMiddle(2));
+                    compare(scene.log.join(), "c, 90%");
+                    c.text = "c";
+                }
+            }
+            menu.items = old;
+            for (const item of [a, b, c])
+                item.destroy();
+        }
+
+        // A hand that presses a button moves the mouse a little, which does not aim it anew.
+        function test_a_shaking_hand_after_lines_moved() {
+            const old = Array.from(menu.items);
+            const make = text => own.createObject(menu, { text: text, tag: text, more: false });
+            const a = make("a"), b = make("b"), c = make("c"), d = make("d");
+            const far = Qt.styleHints.startDragDistance;
+            const start = () => {
+                menu.reset();
+                menu.items = [a, b, c];
+                wait(0);
+                mouseMove(menu, 50, rowMiddle(0));
+                mouseMove(menu, 50, rowMiddle(1));
+                compare(menu.current, 1);
+                scene.log = [];
+            };
+            start();
+            menu.items = [d, a, b, c];
+            wait(0);
+            mouseMove(menu, 51, rowMiddle(1));
+            mouseClick(menu, 51, rowMiddle(1));
+            compare(scene.log.length, 0, "one pixel and a click at once");
+            // Many small moves that add up are a move.
+            start();
+            menu.items = [d, a, b, c];
+            wait(0);
+            for (let step = 1; step <= far; step++)
+                mouseMove(menu, 50 + step, rowMiddle(1));
+            compare(menu.current, 1);
+            mouseClick(menu, 50 + far, rowMiddle(1));
+            compare(scene.log.join(), "a");
+            // Lines that come during a press.
+            start();
+            mousePress(menu, 50, rowMiddle(1));
+            menu.items = [d, a, b, c];
+            wait(0);
+            mouseRelease(menu, 50, rowMiddle(1));
+            compare(scene.log.length, 0, "not the line that has come under the pointer");
+            start();
+            mousePress(menu, 50, rowMiddle(1));
+            menu.items = [a, b, c, d];
+            wait(0);
+            mouseRelease(menu, 50, rowMiddle(1));
+            compare(scene.log.join(), "b", "what moved below is nothing to the line pressed");
+            start();
+            mousePress(menu, 50, rowMiddle(0));
+            menu.items = [d, a, b, c];
+            wait(0);
+            mouseMove(menu, 50, rowMiddle(3));
+            mouseRelease(menu, 50, rowMiddle(3));
+            compare(scene.log.length, 0, "nor one dragged to, when lines moved meanwhile");
+            // The same items, which are told to be other lines.
+            start();
+            mousePress(menu, 50, rowMiddle(1));
+            for (const [item, text] of [[a, "d"], [b, "a"], [c, "b"]])
+                item.text = item.tag = text;
+            wait(0);
+            mouseRelease(menu, 50, rowMiddle(1));
+            compare(scene.log.length, 0, "not the line that the item now is");
+            for (const [item, text] of [[a, "a"], [b, "b"], [c, "c"]])
+                item.text = item.tag = text;
+            // A press that is dragged chooses where it is let go.
+            start();
+            mousePress(menu, 50, rowMiddle(0));
+            mouseMove(menu, 50, rowMiddle(2));
+            mouseRelease(menu, 50, rowMiddle(2));
+            compare(scene.log.join(), "c");
+            start();
+            menu.items = [d, a, b, c];
+            wait(0);
+            mousePress(menu, 50, rowMiddle(1));
+            mouseMove(menu, 50, rowMiddle(3));
+            mouseRelease(menu, 50, rowMiddle(3));
+            compare(scene.log.join(), "c", "also a press on a line that had moved");
+            // The wheel shows that the lines have been looked at.
+            start();
+            menu.items = [d, a, b, c];
+            wait(0);
+            mouseWheel(menu, 50, rowMiddle(1), 0, -120);
+            mouseClick(menu, 50, rowMiddle(1));
+            compare(scene.log.join(), "a");
+            menu.items = old;
+            for (const item of [a, b, c, d])
+                item.destroy();
+        }
+
+        // Another page, or a menu that is opened anew: its lines are not ones that have moved.
+        function test_lines_that_come_as_the_menu_begins_anew() {
+            const old = Array.from(menu.items);
+            const make = text => own.createObject(menu, { text: text, tag: text, more: false });
+            const a = make("a"), b = make("b"), c = make("c");
+            menu.items = [a, b];
+            wait(0);
+            mouseMove(menu, 50, rowMiddle(1));
+            scene.log = [];
+            menu.reset();
+            menu.items = [c, a, b];
+            wait(0);
+            mouseClick(menu, 50, rowMiddle(1));
+            compare(scene.log.join(), "a");
+            menu.items = old;
+            for (const item of [a, b, c])
+                item.destroy();
         }
 
         function test_click_closes_first() {

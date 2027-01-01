@@ -114,6 +114,10 @@ Item {
 
     /*! Forgets the highlighted item and goes back to the top, for when the menu is opened. */
     function reset() {
+        kept = "";
+        shifted = false;
+        // Lines that are still on their way are not ones that have moved.
+        Qt.callLater(() => menu.shifted = false);
         current = -1;
         namesFirst = false;
         pointer.scrolledTo = -1;
@@ -142,8 +146,45 @@ Item {
         }
     }
 
+    // The tag of the highlighted item, by which it is found again, and whether the items are changing under it.
+    property string kept
+    property bool moving: false
+    readonly property string tags: JSON.stringify(items.map(item => item.tag))
+    onCurrentChanged: if (!moving) kept = items[current]?.tag ?? ""
     // Another item is then in the place of the highlighted one.
-    onItemsChanged: current = -1
+    onItemsChanged: {
+        moving = true;
+        current = -1;
+        moving = false;
+        Qt.callLater(follow);
+    }
+    onTagsChanged: Qt.callLater(follow)
+
+    // Whether the lines have changed or moved since the pointer last moved. What is then under it is not what was
+    // aimed at, so a click on a line that is not the highlighted one only highlights it.
+    property bool shifted: false
+    readonly property string shape: JSON.stringify(items.map(item => [lineOf(item), heightOf(item)]))
+    onShapeChanged: {
+        shifted = true;
+        if (pointer.pressed)
+            pointer.disturbed = true;
+    }
+
+    // What line an item is. A LineMenu keeps its items and tells them anew what they say.
+    function lineOf(item: MenuItem): string {
+        return item ? item.tag || item.text : "";
+    }
+
+    // Highlights the item that had the highlight, wherever it is now.
+    function follow() {
+        if (kept === "")
+            return;
+        const found = items.findIndex(item => item.tag === kept && item.present);
+        current = found;
+        // One that is gone is not taken up again should another come by that name.
+        if (found < 0)
+            kept = "";
+    }
 
     Keys.onPressed: event => {
         event.accepted = true;
@@ -228,11 +269,28 @@ Item {
             // Where the pointer was last seen, in what is shown of the menu.
             property point place
 
-            // Whether the pointer lies still and only the keys have moved the items below it.
+            // Of the press that is going on: where and on what line it began, whether it only highlights, and whether
+            // lines have moved since.
+            property point from
+            property string pressedLine
+            property bool aiming: false
+            property bool disturbed: false
+
+            // Whether one place is so far from another that the hand has meant it, and has not only shaken.
+            function far(one: point, other: point): bool {
+                const enough = Qt.styleHints.startDragDistance;
+                return Math.abs(one.x - other.x) >= enough || Math.abs(one.y - other.y) >= enough;
+            }
+
+            // Whether the pointer lies still and only the keys have moved the items below it. After lines have moved
+            // it counts as still until it is far from where it was then.
             function still(x: real, y: real): bool {
                 const now = Qt.point(x, y - view.contentY);
-                if (view.contentY === scrolledTo && Math.abs(now.x - place.x) < 0.5 && Math.abs(now.y - place.y) < 0.5)
+                const unmoved = Math.abs(now.x - place.x) < 0.5 && Math.abs(now.y - place.y) < 0.5;
+                if (menu.shifted && !far(now, place) || view.contentY === scrolledTo && unmoved)
                     return true;
+                if (!unmoved)
+                    menu.shifted = false;
                 place = now;
                 return false;
             }
@@ -244,16 +302,34 @@ Item {
             preventStealing: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             onEntered: still(mouseX, mouseY)
+            // Who turns the wheel looks at what comes.
+            onWheel: wheel => {
+                menu.shifted = false;
+                wheel.accepted = false;
+            }
             onPositionChanged: mouse => {
+                if (pressed && far(Qt.point(mouse.x, mouse.y), from))
+                    aiming = false;
                 if (!still(mouse.x, mouse.y))
                     menu.current = menu.indexAt(mouse.y);
             }
             onPressed: mouse => {
                 menu.namesFirst = false;
-                menu.current = menu.indexAt(mouse.y);
+                // A press can come from a place that the pointer was not seen to move to.
+                still(mouse.x, mouse.y);
+                const index = menu.indexAt(mouse.y);
+                from = Qt.point(mouse.x, mouse.y);
+                pressedLine = menu.lineOf(menu.items[index] ?? null);
+                aiming = menu.shifted && index !== menu.current;
+                disturbed = false;
+                menu.shifted = false;
+                menu.current = index;
             }
             onExited: menu.current = -1
             onReleased: mouse => {
+                // With lines moved during the press, only the line that it began on can be meant.
+                if (aiming || disturbed && menu.lineOf(menu.items[menu.indexAt(mouse.y)] ?? null) !== pressedLine)
+                    return;
                 if (containsMouse && mouse.button === Qt.RightButton)
                     menu.askMore(menu.indexAt(mouse.y));
                 else if (containsMouse)
