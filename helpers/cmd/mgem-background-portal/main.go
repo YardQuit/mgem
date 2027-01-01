@@ -12,26 +12,20 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
 
 	"mgem/helpers/internal/dbus"
+	"mgem/helpers/internal/portal"
 )
 
 const (
 	busName       = "org.freedesktop.impl.portal.desktop.mgem.background"
-	portalPath    = dbus.ObjectPath("/org/freedesktop/portal/desktop")
 	interfaceName = "org.freedesktop.impl.portal.Background"
 	// thisInstance is the answer to a program without a window: it may go on, and nothing is kept
 	// about it, so nobody is ever asked to end it.
 	thisInstance = uint32(2)
-	// maxWaiting is how many calls may wait while Hyprland is asked. More are refused.
-	maxWaiting = 16
 )
-
-// signatures has the methods and what each takes.
-var signatures = map[string]string{"GetAppState": "", "NotifyBackground": "oss"}
 
 func main() {
 	if err := run(); err != nil {
@@ -41,117 +35,43 @@ func main() {
 }
 
 func run() error {
-	bus, err := dbus.Session()
-	if err != nil {
-		return err
-	}
-	defer bus.Close()
-	name, err := bus.Call(&dbus.Message{Destination: dbus.Bus, Path: "/org/freedesktop/DBus", Interface: dbus.Bus,
-		Member: "RequestName", Body: []any{busName, uint32(4)}}) // 4: not to wait in line
-	if err != nil {
-		return err
-	}
-	ended := make(chan error, 1)
-	end := func(err error) {
-		select {
-		case ended <- err:
-		default: // It ends already.
+	part := &portal.Part{Name: busName, Methods: map[string]portal.Method{
+		"GetAppState":      {Interface: interfaceName},
+		"NotifyBackground": {Interface: interfaceName, Takes: "oss"},
+	}}
+	part.Take = func(calls []*dbus.Message) {
+		for _, reply := range answer(windows, calls...) {
+			part.Send(reply)
 		}
 	}
-	send := func(reply *dbus.Message) {
-		if reply != nil {
-			// That the bus is gone is seen by the reader.
-			bus.Send(reply)
-		}
+	part.Changed = func() {
+		part.Send(&dbus.Message{Type: dbus.Signal, Path: portal.Path, Interface: interfaceName,
+			Member: "RunningApplicationsChanged"})
 	}
-	events, err := hyprlandEvents()
-	following := err == nil
-	if following {
-		go func() {
-			follow(events, func() {
-				send(&dbus.Message{Type: dbus.Signal, Path: portalPath, Interface: interfaceName,
-					Member: "RunningApplicationsChanged"})
-			})
-			// The next call starts it again, with the environment of the session there is then.
-			end(nil)
-		}()
-	} else {
-		fmt.Fprintln(os.Stderr, "no word of windows:", err)
-	}
-	asked := make(chan *dbus.Message, maxWaiting)
-	go func() {
-		for {
-			m, err := bus.Read()
-			switch {
-			case err != nil:
-				end(fmt.Errorf("the session bus: %w", err))
-				return
-			case m.Answers == name && (m.Signature != "u" || m.Body[0] != uint32(1)):
-				end(errors.New("the name " + busName + " is not to be had"))
-				return
-			case m.Type == dbus.MethodCall:
-				select {
-				case asked <- m:
-				default:
-					send(m.Refuse("org.freedesktop.DBus.Error.LimitsExceeded", "Too many calls wait"))
-				}
-			}
-		}
-	}()
-	go func() {
-		p := &portal{windows: windows}
-		for first := range asked {
-			calls := []*dbus.Message{first}
-			for len(asked) > 0 {
-				calls = append(calls, <-asked)
-			}
-			for _, reply := range p.answer(calls...) {
-				send(reply)
-			}
-			// Without events nothing would end the program when its Hyprland is gone, and it would
-			// go on asking that one in the next session.
-			if !following {
-				end(nil)
-				return
-			}
-		}
-	}()
-	return <-ended
-}
-
-// portal answers the calls of the desktop portal.
-type portal struct {
-	// windows returns the windows that are open.
-	windows func() ([]window, error)
+	return part.Run()
 }
 
 // answer returns what is to be sent back for each of the calls, nil where its caller waits for
-// nothing. Calls that ask for the windows share one look at them.
-func (p *portal) answer(calls ...*dbus.Message) []*dbus.Message {
+// nothing. Calls that ask for the windows, which the function returns, share one look at them.
+func answer(windows func() ([]window, error), calls ...*dbus.Message) []*dbus.Message {
 	var apps dbus.Dict
 	var err error
 	looked := false
 	replies := make([]*dbus.Message, len(calls))
 	for i, m := range calls {
-		signature, known := signatures[m.Member]
-		switch {
-		case !known, m.Path != portalPath, m.Interface != interfaceName && m.Interface != "":
-			replies[i] = m.Refuse("org.freedesktop.DBus.Error.UnknownMethod", "Unknown method")
-		case m.Signature != signature:
-			replies[i] = m.Refuse("org.freedesktop.DBus.Error.InvalidArgs", "Wrong arguments")
-		case m.Member == "NotifyBackground":
+		if m.Member == "NotifyBackground" {
 			replies[i] = m.Reply(uint32(0), dbus.Dict{"result": thisInstance})
-		default:
-			if !looked {
-				apps, err = p.running()
-				looked = true
-			}
-			if err != nil {
-				// An empty answer would say that no program has a window.
-				replies[i] = m.Refuse("org.freedesktop.DBus.Error.Failed", err.Error())
-			} else {
-				replies[i] = m.Reply(apps)
-			}
+			continue
+		}
+		if !looked {
+			apps, err = running(windows)
+			looked = true
+		}
+		if err != nil {
+			// An empty answer would say that no program has a window.
+			replies[i] = m.Refuse("org.freedesktop.DBus.Error.Failed", err.Error())
+		} else {
+			replies[i] = m.Reply(apps)
 		}
 	}
 	return replies
@@ -159,8 +79,8 @@ func (p *portal) answer(calls ...*dbus.Message) []*dbus.Message {
 
 // running returns the programs that have a window, each with 1 as the portal wants it, or an
 // error where there is a window whose program cannot be told.
-func (p *portal) running() (dbus.Dict, error) {
-	open, err := p.windows()
+func running(windows func() ([]window, error)) (dbus.Dict, error) {
+	open, err := windows()
 	if err != nil {
 		return nil, err
 	}

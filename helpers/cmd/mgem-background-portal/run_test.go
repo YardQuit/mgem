@@ -3,16 +3,16 @@
 package main
 
 import (
-	"bufio"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"mgem/helpers/internal/dbus"
+	"mgem/helpers/internal/dbus/bustest"
+	"mgem/helpers/internal/portal"
 )
 
 // session is the whole program on a bus of its own, with a made-up hyprctl.
@@ -27,26 +27,8 @@ type session struct {
 
 // start runs the program. events makes the socket that Hyprland's events come from.
 func start(t *testing.T, hyprctl string, events bool) (*session, net.Listener) {
-	daemon, err := exec.LookPath("dbus-daemon")
-	if err != nil {
-		t.Skip("there is no dbus-daemon")
-	}
-	s := &session{t: t, heard: make(chan *dbus.Message, 100), ended: make(chan error, 1), folder: t.TempDir()}
-	socket := filepath.Join(s.folder, "bus")
-	command := exec.Command(daemon, "--session", "--nofork", "--print-address", "--address=unix:path="+socket)
-	address, err := command.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := command.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { command.Process.Kill(); command.Wait() })
-	if _, err := bufio.NewReader(address).ReadString('\n'); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+socket)
-
+	s := &session{t: t, bus: bustest.Start(t), heard: make(chan *dbus.Message, 100), ended: make(chan error, 1),
+		folder: t.TempDir()}
 	write(t, filepath.Join(s.folder, "hyprctl"), "#!/bin/sh\necho \"$*\" >> "+s.folder+"/asked\n"+hyprctl+"\n")
 	t.Setenv("PATH", s.folder+":"+os.Getenv("PATH"))
 	t.Setenv("XDG_RUNTIME_DIR", s.folder)
@@ -57,22 +39,20 @@ func start(t *testing.T, hyprctl string, events bool) (*session, net.Listener) {
 		if err := os.MkdirAll(folder, 0o755); err != nil {
 			t.Fatal(err)
 		}
+		var err error
 		if listener, err = net.Listen("unix", filepath.Join(folder, ".socket2.sock")); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { listener.Close() })
 	}
 
-	if s.bus, err = dbus.Session(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.bus.Close() })
 	if _, err := s.bus.Call(&dbus.Message{Destination: dbus.Bus, Path: "/org/freedesktop/DBus", Interface: dbus.Bus,
-		Member: "AddMatch", Body: []any{"type='signal',path='" + string(portalPath) + "'"}}); err != nil {
+		Member: "AddMatch", Body: []any{"type='signal',path='" + string(portal.Path) + "'"}}); err != nil {
 		t.Fatal(err)
 	}
 	go func() { s.ended <- run() }()
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		var err error
 		if s.owner, err = s.bus.Ask("GetNameOwner", busName); err == nil {
 			break
 		}
@@ -92,9 +72,11 @@ func start(t *testing.T, hyprctl string, events bool) (*session, net.Listener) {
 	return s, listener
 }
 
-func (s *session) ask() {
-	if _, err := s.bus.Call(&dbus.Message{Destination: s.owner, Path: portalPath, Interface: interfaceName,
-		Member: "GetAppState"}); err != nil {
+func (s *session) ask() { s.call("GetAppState") }
+
+func (s *session) call(member string) {
+	if _, err := s.bus.Call(&dbus.Message{Destination: s.owner, Path: portal.Path, Interface: interfaceName,
+		Member: member}); err != nil {
 		s.t.Fatal(err)
 	}
 }
@@ -139,10 +121,15 @@ func TestWithHyprland(t *testing.T) {
 			t.Fatalf("got %+v", got)
 		}
 	}
+	// The portal writes the autostart file itself.
+	s.call("EnableAutostart")
+	if got := s.next(5 * time.Second); got.ErrorName != "org.freedesktop.DBus.Error.UnknownMethod" {
+		t.Errorf("got %+v", got)
+	}
 	if _, err := events.Write([]byte("openwindow>>a,1,kitty,sh\n")); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.next(5 * time.Second); got.Type != dbus.Signal || got.Path != portalPath ||
+	if got := s.next(5 * time.Second); got.Type != dbus.Signal || got.Path != portal.Path ||
 		got.Interface != interfaceName || got.Member != "RunningApplicationsChanged" {
 		t.Errorf("got %+v", got)
 	}
@@ -168,7 +155,7 @@ func TestAHyprctlThatHangs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const calls = 3 * maxWaiting
+	const calls = 3 * portal.MaxWaiting
 	began := time.Now()
 	for range calls {
 		s.ask()

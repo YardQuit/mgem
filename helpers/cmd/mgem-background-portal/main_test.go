@@ -13,10 +13,11 @@ import (
 	"testing"
 
 	"mgem/helpers/internal/dbus"
+	"mgem/helpers/internal/portal"
 )
 
 func call(member, signature string, body ...any) *dbus.Message {
-	return &dbus.Message{Type: dbus.MethodCall, Serial: 1, Path: portalPath, Interface: interfaceName,
+	return &dbus.Message{Type: dbus.MethodCall, Serial: 1, Path: portal.Path, Interface: interfaceName,
 		Member: member, Signature: signature, Body: body, Sender: ":1.2"}
 }
 
@@ -47,10 +48,10 @@ func TestAFlatpakByItsSandbox(t *testing.T) {
 	write(t, process(t, 10), "[Instance]\nname=no\n[Application]\nruntime=x\nname=com.discordapp.Discord\n[Context]\nname=no\n")
 	process(t, 11)
 	write(t, process(t, 12), "[Runtime]\nruntime=org.gnome.Sdk\nname=org.gnome.Sdk\n")
-	p := &portal{windows: func() ([]window, error) {
+	open := func() ([]window, error) {
 		return []window{{"discord", 10}, {"kitty", 11}, {"", 11}, {"sh", 12}}, nil
-	}}
-	got := p.answer(call("GetAppState", ""))[0]
+	}
+	got := answer(open, call("GetAppState", ""))[0]
 	want := []any{dbus.Dict{"com.discordapp.Discord": uint32(1), "kitty": uint32(1)}}
 	if got.Type != dbus.MethodReturn || !reflect.DeepEqual(got.Body, want) {
 		t.Errorf("got %+v", got)
@@ -104,8 +105,8 @@ func TestAWindowThatCannotBeTold(t *testing.T) {
 	}
 	// 8 is gone, and 0 and -1 are what Hyprland says of a window whose process it does not know.
 	for _, pid := range []int{2, 3, 4, 5, 6, 7, 8, 0, -1} {
-		p := &portal{windows: func() ([]window, error) { return []window{{"a", 1}, {"b", pid}}, nil }}
-		if got := p.answer(call("GetAppState", ""))[0]; got.Type != dbus.Error {
+		open := func() ([]window, error) { return []window{{"a", 1}, {"b", pid}}, nil }
+		if got := answer(open, call("GetAppState", ""))[0]; got.Type != dbus.Error {
 			t.Errorf("with process %d: %+v", pid, got.Body)
 		}
 	}
@@ -114,8 +115,8 @@ func TestAWindowThatCannotBeTold(t *testing.T) {
 // An empty list would have the portal take every program to be without a window.
 func TestNoAnswerWithoutHyprland(t *testing.T) {
 	looks := 0
-	p := &portal{windows: func() ([]window, error) { looks++; return nil, errors.New("no Hyprland") }}
-	for _, got := range p.answer(call("GetAppState", ""), call("GetAppState", "")) {
+	open := func() ([]window, error) { looks++; return nil, errors.New("no Hyprland") }
+	for _, got := range answer(open, call("GetAppState", ""), call("GetAppState", "")) {
 		if got.Type != dbus.Error {
 			t.Errorf("got %+v", got)
 		}
@@ -126,30 +127,9 @@ func TestNoAnswerWithoutHyprland(t *testing.T) {
 }
 
 func TestEveryProgramMayRun(t *testing.T) {
-	got := (&portal{}).answer(call("NotifyBackground", "oss", dbus.ObjectPath("/a"), "org.a.B", "B"))[0]
+	got := answer(nil, call("NotifyBackground", "oss", dbus.ObjectPath("/a"), "org.a.B", "B"))[0]
 	if want := []any{uint32(0), dbus.Dict{"result": uint32(2)}}; !reflect.DeepEqual(got.Body, want) {
 		t.Errorf("got %+v", got)
-	}
-}
-
-func TestCallsThatAreNone(t *testing.T) {
-	elsewhere, other := call("GetAppState", ""), call("GetAppState", "")
-	elsewhere.Path, other.Interface = "/a", "org.a.B"
-	for _, m := range []*dbus.Message{elsewhere, other, call("Quit", ""), call("GetAppState", "s", "a"),
-		// The portal writes the autostart file itself.
-		call("EnableAutostart", "sbasu", "org.a.B", true, []string{"b"}, uint32(0))} {
-		if got := (&portal{}).answer(m)[0]; got.Type != dbus.Error {
-			t.Errorf("%+v was answered with %+v", m, got)
-		}
-	}
-}
-
-func TestEventsOfWindows(t *testing.T) {
-	changes := 0
-	follow(strings.NewReader("workspace>>2\nopenwindow>>a,1,kitty,sh\nwindowtitle>>a\nclosewindow>>a\n"),
-		func() { changes++ })
-	if changes != 2 {
-		t.Errorf("%d changes", changes)
 	}
 }
 
