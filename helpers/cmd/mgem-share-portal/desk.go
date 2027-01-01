@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -35,8 +36,12 @@ const (
 	left = uint32(1)
 )
 
-// How many sessions there can be at a time, which a program makes without the person seeing it.
-const mostSessions = 64
+// How many sessions there can be at a time, which a program makes without the person seeing it, and how many of one
+// program.
+const (
+	mostSessions = 64
+	mostOfOne    = 8
+)
 
 // How long a question stays without an answer, how long Hyprland's portal may take to begin, and how long what the
 // portal has kept counts after it has handed it over, as the Permissions page does not show it from then on. Tests
@@ -79,6 +84,9 @@ type session struct {
 	// ended is closed when nothing is left of it, and is nil before it is to end.
 	ended chan struct{}
 }
+
+// maker tells the programs apart: by their ID, or by the folder of the path, which has their name on the bus.
+func (s *session) maker() string { return cmp.Or(s.id, path.Dir(string(s.path))) }
 
 // desk has the sessions of all programs.
 type desk struct {
@@ -169,7 +177,13 @@ func (d *desk) create(m *dbus.Message) {
 	d.lock.Lock()
 	defer d.lock.Unlock()
 	s := &session{path: m.Body[1].(dbus.ObjectPath), id: m.Body[2].(string)}
-	if d.sessions[s.path] != nil || len(d.sessions) >= mostSessions {
+	same := 0
+	for _, other := range d.sessions {
+		if s.maker() == other.maker() {
+			same++
+		}
+	}
+	if d.sessions[s.path] != nil || len(d.sessions) >= mostSessions || same >= mostOfOne {
 		d.send(portal.Refuse(m, s.id, errors.New("too many sessions, or one that is there already")))
 		return
 	}

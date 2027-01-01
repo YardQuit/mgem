@@ -1044,16 +1044,35 @@ func TestStrangers(t *testing.T) {
 	if err := handOn("1[HC>]a[HT>]b[HE>]161[HA>]", &out); err == nil || out.Len() > 0 {
 		t.Errorf("%q, %v", out.String(), err)
 	}
-	// More sessions than anybody needs.
-	refused := 0
-	for i := range mostSessions + 3 {
-		path := dbus.ObjectPath(fmt.Sprintf("/session/x/%d", i))
-		if w.replied(w.call(portal.Path, interfaceName, "CreateSession", dbus.ObjectPath("/r"), path, app, dbus.Dict{})) == "refused" {
-			refused++
+}
+
+// No program can have more sessions than it needs, and none keeps out the others with them.
+func TestHowManySessions(t *testing.T) {
+	w := newWorld(t)
+	made, refused := 0, 0
+	create := func(from, id string, count int) (refused int) {
+		for range count {
+			made++
+			path := dbus.ObjectPath(fmt.Sprintf("/session/%s/%d", from, made))
+			if w.replied(w.call(portal.Path, interfaceName, "CreateSession", dbus.ObjectPath("/r"), path, id, dbus.Dict{})) == "refused" {
+				refused++
+			}
+		}
+		return
+	}
+	for _, one := range []struct{ from, id string }{{"1_1", app}, {"1_2", ""}, {"1_3", ""}, {"1_4", "org.a.C"}} {
+		if got := create(one.from, one.id, mostOfOne+2); got != 2 {
+			t.Errorf("%d of %+v were refused", got, one)
 		}
 	}
-	if refused != 3 {
-		t.Errorf("%d were refused", refused)
+	if got := create("1_9", app, 1); got != 1 {
+		t.Error("another connection of a program with an ID has more")
+	}
+	for i := range mostSessions/mostOfOne - 4 {
+		refused += create("1_1", fmt.Sprintf("org.b.P%d", i), mostOfOne)
+	}
+	if refused != 0 || create("1_1", "org.b.Last", 1) != 1 {
+		t.Errorf("%d were refused before there were %d", refused, mostSessions)
 	}
 }
 
