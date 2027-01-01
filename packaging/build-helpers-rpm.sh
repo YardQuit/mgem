@@ -12,7 +12,7 @@ OUT="$(realpath -m "${1:-dist}")"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-git archive --format=tar.gz --output="$WORK/mgem-helpers.tar.gz" HEAD LICENSE helpers
+git archive --format=tar.gz --output="$WORK/mgem-helpers.tar.gz" HEAD LICENSE helpers packaging/mgem-helpers.spec
 git show HEAD:packaging/mgem-helpers.spec > "$WORK/mgem-helpers.spec"
 SNAPSHOT="^$(git rev-list --count HEAD).g$(git rev-parse --short HEAD)"
 rpmbuild -bb --quiet --define "_topdir $WORK" --define "_sourcedir $WORK" --define "snapshot $SNAPSHOT" \
