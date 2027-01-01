@@ -16,33 +16,52 @@ import (
 	"mgem/helpers/internal/portal"
 )
 
-// logind makes one that says this of the session, or nothing where it is not given a value.
-func (w *world) logind(property string, value ...any) {
+// logind makes one with two sessions of the person, of which the other one came first and is what it calls "auto". front
+// says of MGEM's own whether it is in front, or is the name of an error where it has none, or nil for no answer at all.
+func (w *world) logind(front any) {
 	w.t.Helper()
 	bus := own(w.t, "org.freedesktop.login1")
 	w.t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", os.Getenv("DBUS_SESSION_BUS_ADDRESS"))
+	answer := func(m *dbus.Message) *dbus.Message {
+		refusal, none := front.(string)
+		switch {
+		case front == nil:
+			return nil
+		case m.Member == "GetSessionByPID" && none:
+			return m.Refuse(refusal, "no")
+		// The made-up Hyprland is in the process of the test.
+		case m.Member == "GetSessionByPID" && m.Body[0] == uint32(os.Getpid()):
+			return m.Reply(dbus.ObjectPath("/org/freedesktop/login1/session/_37"))
+		case m.Member == "Get" && m.Body[1] == "Active" && m.Path == "/org/freedesktop/login1/session/_37":
+			return m.Reply(portal.Argument("v", []any{"b", front}))
+		case m.Member == "Get" && m.Body[1] == "Active" && !none:
+			return m.Reply(portal.Argument("v", []any{"b", !front.(bool)}))
+		}
+		return m.Refuse("org.freedesktop.DBus.Error.UnknownObject", "no")
+	}
 	go func() {
 		for {
 			m, err := bus.Read()
 			if err != nil {
 				return
 			}
-			if m.Member == "Get" && m.Path == "/org/freedesktop/login1/session/auto" && m.Body[1] == property &&
-				len(value) == 1 {
-				bus.Send(m.Reply(portal.Argument("v", []any{"b", value[0]})))
-			} else if m.Member == "Get" && property != "" {
-				bus.Send(m.Refuse(property, "no"))
+			if m.Type != dbus.MethodCall {
+				continue
+			}
+			if reply := answer(m); reply != nil {
+				bus.Send(reply)
 			}
 		}
 	}()
 }
 
-// The person who is at the computer can share, and so can one where no logind knows of sessions.
+// The person who is at the computer can share, also with another desktop of theirs behind, and so can one where no logind
+// knows of sessions.
 func TestWhoIsAtTheComputer(t *testing.T) {
 	for name, login := range map[string]func(w *world){
-		"this one":   func(w *world) { w.logind("Active", true) },
+		"this one":   func(w *world) { w.logind(true) },
 		"no logind":  func(w *world) { w.t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", os.Getenv("DBUS_SESSION_BUS_ADDRESS")) },
-		"no session": func(w *world) { w.logind("org.freedesktop.DBus.Error.UnknownObject") },
+		"no session": func(w *world) { w.logind("org.freedesktop.login1.NoSessionForPID") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
@@ -50,6 +69,52 @@ func TestWhoIsAtTheComputer(t *testing.T) {
 			w.shares(app, theScreen)
 		})
 	}
+}
+
+// Who may wait for the question is told that there is none, and who has another session in front is not.
+func TestWhoIsToldOfNoQuestion(t *testing.T) {
+	const text = "Sharing did not begin: " + app + ": The computer does not say who uses it just now, as systemd-logind does not answer."
+	for name, one := range map[string]struct {
+		own    any
+		kept   string
+		notice string
+	}{
+		"silent":               {nil, "", text},
+		"silent, with a leave": {nil, keptDP1, text},
+		"an odd answer":        {"org.a.Error", "", text},
+		"away":                 {false, "", "none"},
+		"away, with a leave":   {false, keptDP1, "none"},
+	} {
+		t.Run(strings.ReplaceAll(name, ",", ""), func(t *testing.T) {
+			w := newWorld(t)
+			notice := w.notices()
+			w.logind(one.own)
+			if got := w.begin(app, persists(one.kept)).answered(); got != "refused" {
+				t.Errorf("got %s", got)
+			}
+			if got := notice(); got != one.notice {
+				t.Errorf("the notice is %q", got)
+			}
+			if one.notice != "none" {
+				if got := notice(); got != "none" {
+					t.Errorf("and another: %q", got)
+				}
+			}
+		})
+	}
+	t.Run("after Share", func(t *testing.T) {
+		w := newWorld(t)
+		notice := w.notices()
+		x := w.begin(app, options(3))
+		w.question()
+		w.logind(nil)
+		if got := x.asks(theScreen); got != "refused" {
+			t.Errorf("got %s", got)
+		}
+		if got := notice(); got != text {
+			t.Errorf("the notice is %q", got)
+		}
+	})
 }
 
 // notices is a made-up list of notices. It returns what waits for the next one and gives its text.

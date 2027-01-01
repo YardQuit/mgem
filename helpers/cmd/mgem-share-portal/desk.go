@@ -268,7 +268,7 @@ func (d *desk) begin(m *dbus.Message) {
 			// The screen is not there, or nothing may be shared now, which holds for a question too.
 		}
 		// The person has not said no then, so nobody has to wait for that once the screen is open again.
-		if err := d.may(); err != nil {
+		if err := d.mayAsk(ctx, s); err != nil {
 			d.send(portal.Refuse(m, s.id, err))
 			return
 		}
@@ -304,9 +304,20 @@ func (d *desk) again(ctx context.Context, s *session, m *dbus.Message, kept stri
 	return d.share(ctx, s, m, c, leave{used: true, keep: true})
 }
 
+// mayAsk returns why the person cannot be asked now, or nil. They are told where they may sit there and wait for the
+// question.
+func (d *desk) mayAsk(ctx context.Context, s *session) error {
+	err := d.may()
+	if errors.Is(err, errSilent) {
+		who, _ := d.who(ctx, s)
+		go d.warn(who, err)
+	}
+	return err
+}
+
 // ask has the person choose, and shares that.
 func (d *desk) ask(ctx context.Context, s *session, m *dbus.Message) (*dbus.Message, bool, error) {
-	if err := d.may(); err != nil {
+	if err := d.mayAsk(ctx, s); err != nil {
 		return nil, false, err
 	}
 	there, err := d.look()

@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"mgem/helpers/internal/lines"
@@ -24,12 +25,38 @@ import (
 const maxEvent = 1 << 17
 
 // hyprlandEvents connects to where Hyprland says what happens.
-func hyprlandEvents() (io.Reader, error) {
+func hyprlandEvents() (*net.UnixConn, error) {
 	session := os.Getenv("HYPRLAND_INSTANCE_SIGNATURE")
 	if session == "" {
 		return nil, errors.New("HYPRLAND_INSTANCE_SIGNATURE is not set")
 	}
-	return net.Dial("unix", filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "hypr", session, ".socket2.sock"))
+	place := filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "hypr", session, ".socket2.sock")
+	return net.DialUnix("unix", nil, &net.UnixAddr{Name: place, Net: "unix"})
+}
+
+// HyprlandPID returns the number of the process of this session's Hyprland, as the kernel has it of who listens where
+// Hyprland says what happens.
+func HyprlandPID() (int, error) {
+	events, err := hyprlandEvents()
+	if err != nil {
+		return 0, err
+	}
+	defer events.Close()
+	raw, err := events.SyscallConn()
+	if err != nil {
+		return 0, err
+	}
+	var peer *syscall.Ucred
+	var asked error
+	if err := raw.Control(func(fd uintptr) {
+		peer, asked = syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED)
+	}); err != nil {
+		return 0, err
+	}
+	if asked != nil {
+		return 0, asked
+	}
+	return int(peer.Pid), nil
 }
 
 // follow calls heard, unless it is nil, with each event and what it is about, until the events end.

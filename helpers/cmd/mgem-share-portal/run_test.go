@@ -159,6 +159,7 @@ func newWorld(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { events.Close() })
 	w.openBar()
 	w.front = own(t, "org.freedesktop.portal.Desktop")
 	if _, err := w.front.Request(&dbus.Message{Destination: dbus.Bus, Path: "/org/freedesktop/DBus", Interface: dbus.Bus,
@@ -695,8 +696,8 @@ func TestWhileItMayNot(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
-		"another person":  func(w *world) { w.logind("Active", false) },
-		"a silent logind": func(w *world) { w.logind("") },
+		"another person":  func(w *world) { w.logind(false) },
+		"a silent logind": func(w *world) { w.logind(nil) },
 		"no answer":       func(w *world) { w.put("locked", `unknown request`) },
 		"odd answer":      func(w *world) { w.put("seen", `{}`) },
 	} {

@@ -25,11 +25,14 @@ func tellEnded(ended []entry) {
 	}
 }
 
-// tellFailed shows a notice that a sharing that the person has allowed did not begin.
+// tellFailed shows a notice that a sharing that the person has allowed, or waits to be asked about, did not begin.
 func tellFailed(who string, why error) {
 	text := "Hyprland's part of the desktop portal did not take what was chosen. Logging out and in again starts it anew."
-	if errors.Is(why, errNotThere) {
+	switch {
+	case errors.Is(why, errNotThere):
 		text = "What was chosen is not there any longer, or has changed."
+	case errors.Is(why, errSilent):
+		text = "The computer does not say who uses it just now, as systemd-logind does not answer."
 	}
 	if err := notify("Sharing did not begin", who+": "+text); err != nil {
 		fmt.Fprintln(os.Stderr, "the notice:", err)
