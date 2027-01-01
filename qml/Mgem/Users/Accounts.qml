@@ -9,8 +9,7 @@ import "UserRules.js" as Rules
 
 /*!
     The accounts of the people who use the computer, as AccountsService knows them. What needs an administrator is done
-    by mgem-service, which asks for the password each time. AccountsService itself would have polkit remember it for as
-    long as the helper of \l Bus runs, and that takes what any program of the person writes to it.
+    by mgem-service, which asks for the password each time and says what for.
 */
 Scope {
     id: accounts

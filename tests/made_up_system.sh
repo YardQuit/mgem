@@ -11,6 +11,19 @@ told() { # what the made-up polkit told since the last time, once it has told th
     paste -sd, "$state/told" 2> /dev/null; rm -f "$state/told"
 }
 
+# Writes a line to whatever asks the system's services for a window, as any program of the same person can.
+intrude() {
+    local process
+    for process in /proc/[0-9]*; do
+        case "$(tr '\0' ' ' < "$process/cmdline" 2> /dev/null)" in
+        *System/bus.py* | */mgem-change*) timeout 1 sh -c 'echo "$1" > "$2/fd/0"' sh "$1" "$process" 2> /dev/null ;;
+        esac
+    done
+}
+# How often a password was asked for since the last time.
+passwords() { cat "$state/asked" 2> /dev/null | wc -l; rm -f "$state/asked"; }
+at_change() { cat /proc/[0-9]*/comm 2> /dev/null | grep -cx mgem-change; }
+
 dbus-daemon --session --nofork --print-address=3 3> "$state/address" > "$state/bus.log" 2>&1 &
 for _ in $(seq 30); do [ -s "$state/address" ] && break; sleep 0.1; done
 DBUS_SYSTEM_BUS_ADDRESS="$(cat "$state/address")"

@@ -121,9 +121,15 @@ zones() {
     point $((x + 400)) $((y + 331)); click; sleep 0.4
     picture zones; type "tokyo jap"; picture searched; type -k Return
     check "a zone is found by city and country" "$(asked)" "SetTimezone Asia/Tokyo True"
-    sleep 0.4; picture tokyo
+    local there='"service": "org.freedesktop.timedate1", "path": "/org/freedesktop/timedate1"'
+    intrude "{\"id\": 99, $there, \"interface\": \"org.freedesktop.timedate1\", \"method\": \"SetTimezone\",\
+ \"signature\": \"sb\", \"arguments\": [\"No/Where\", true], \"limit\": 20}"
+    sleep 0.6
+    check "another program changes nothing with its password" "$(passwords) $(cat "$state/told" 2> /dev/null)" "1 "
+    picture tokyo
     point $((x + 422)) $((y + 371)); click
     check "the network is left" "$(asked)" "SetNTP False True"
+    check "for a password of its own" "$(passwords)" 1
     sleep 0.4; point $((x + 400)) $((y + 411)); click; type -M ctrl a -m ctrl; type "2026-02-31 10:00"; type -k Return; sleep 0.3
     picture misread
     check "a day that does not exist is not set" "$(cat "$state/told" 2> /dev/null)" ""

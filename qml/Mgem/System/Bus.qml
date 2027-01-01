@@ -4,18 +4,17 @@ import Quickshell
 import Quickshell.Io
 
 /*!
-    Calls methods of the system's services on the bus. A service may have polkit ask for a
-    password. polkit remembers that for some minutes, for as long as this is there, so what
-    follows can happen without a password.
+    Calls methods of the system's services on the bus. A service may have polkit ask for a password. Each \l call and
+    each list of them that \l change makes has a process of its own, mgem-change, which ends with it. polkit forgets the
+    password with that process, so no other program can use it, and the next change asks again.
 */
 Scope {
     id: bus
 
     /*! Whether something is on its way. */
-    readonly property bool busy: Object.keys(waiting).length > 0
+    readonly property bool busy: waiting > 0
 
-    property var waiting: ({})
-    property int count: 0
+    property int waiting: 0
 
     /*!
         Calls a method with a list of arguments of this D-Bus \a signature, and then
@@ -25,16 +24,37 @@ Scope {
     */
     function call(service: string, path: string, iface: string, method: string, signature: string, given: var,
             then: var, limit = 300) {
-        const id = ++count;
-        waiting = Object.assign({}, waiting, { [id]: then });
-        const line = JSON.stringify({ id, service, path, interface: iface, method, signature, arguments: given, limit })
-            + "\n";
-        if (helper.ready) {
-            helper.write(line);
-        } else {
-            helper.early += line;
-            helper.running = true;
+        change([{ service, path, interface: iface, method, signature, arguments: given, limit }],
+            answers => then(answers[0].result ?? null, answers[0].error ?? null));
+    }
+
+    /*!
+        Makes several calls one after the other, for which the password is asked once. mgem-change says what each of
+        \a calls has. Without a \c limit it is five minutes. \a then is called with the answers, of which each has a
+        \c result or an \c error as in \l call. The first that fails is the last one.
+    */
+    function change(calls: var, then: var) {
+        waiting++;
+        const text = JSON.stringify(calls.map(one => Object.assign({ limit: 300 }, one)));
+        helper.createObject(bus, { environment: { MGEM_CALLS: text, MGEM_WINDOW: String(Quickshell.processId) },
+            count: calls.length, then: then }).running = true;
+    }
+
+    // Returns what mgem-change answered in \a text, where \a count answers are due. One that it did not get to, or that
+    // is cut off in the middle, is an error.
+    function answersIn(text: string, count: int): var {
+        const answers = [];
+        for (const line of text.split("\n").filter(line => line !== "")) {
+            try {
+                answers.push(JSON.parse(line));
+            } catch (error) {
+                break;
+            }
         }
+        const ended = qsTr("The helper for this has ended. It is in the package mgem-helpers.");
+        if (answers.length < count && !answers[answers.length - 1]?.error)
+            answers.push({ error: { name: "", message: ended } });
+        return answers;
     }
 
     /*! Returns what a person is told of an \a error, as \l call hands it on. */
@@ -45,42 +65,24 @@ Scope {
             : error.message.split("\n")[0].slice(0, 200);
     }
 
-    function answer(id: var, result: var, error: var) {
-        const then = waiting[id];
-        const left = Object.assign({}, waiting);
-        delete left[id];
-        waiting = left;
-        if (then)
-            then(result, error);
-    }
-
-    Process {
+    Component {
         id: helper
-        running: true
-        command: ["/usr/bin/python3", "-I", Qt.resolvedUrl("bus.py").toString().replace("file://", "")]
-        stdinEnabled: true
-        // What is written before it has started is lost.
-        property bool ready: false
-        property string early: ""
-        onStarted: {
-            ready = true;
-            write(early);
-            early = "";
-        }
-        stdout: SplitParser {
-            onRead: line => {
-                const said = JSON.parse(line);
-                bus.answer(said.id, said.result ?? null, said.error ?? null);
+
+        Process {
+            id: job
+            required property int count
+            required property var then
+            command: ["/usr/libexec/mgem-change"]
+            stdout: StdioCollector { id: told }
+            stderr: SplitParser { onRead: line => console.warn(line) }
+            // One that could not be started only stops running.
+            onRunningChanged: {
+                if (running)
+                    return;
+                bus.waiting--;
+                then(bus.answersIn(told.text, count));
+                destroy();
             }
-        }
-        // Without Python it never starts, and then nothing exits.
-        onRunningChanged: {
-            if (running)
-                return;
-            ready = false;
-            early = "";
-            for (const id of Object.keys(bus.waiting))
-                bus.answer(id, null, { name: "", message: qsTr("The helper for this has ended. It needs python3-gobject-base.") });
         }
     }
 }

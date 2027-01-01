@@ -17,8 +17,8 @@ Scope {
     property bool whole: false
     /*! Why something was not done, or empty. */
     property string trouble
-    readonly property bool busy: line.item?.busy ?? false
-    /*! Whether it has been wanted. The helper stays from then on, so that polkit remembers the password for a while. */
+    readonly property alias busy: bus.busy
+    /*! Whether it has been wanted. */
     property bool begun: false
 
     /*! Its properties, by name, as they were just read. */
@@ -35,9 +35,9 @@ Scope {
 
     /*! Reads the properties, and hands them to \a then too if it is given. Nothing is handed on when they cannot be read. */
     function look(then) {
-        line.item.call(name, path, "org.freedesktop.DBus.Properties", "GetAll", "s", [name], (result, error) => {
+        bus.call(name, path, "org.freedesktop.DBus.Properties", "GetAll", "s", [name], (result, error) => {
             if (error) {
-                trouble = line.item.reason(error);
+                trouble = bus.reason(error);
                 return;
             }
             told(result[0]);
@@ -53,9 +53,9 @@ Scope {
         if (!begun || busy)
             return;
         trouble = "";
-        const send = list => line.item.call(name, path, name, method, signature, list, (result, error) => {
+        const send = list => bus.call(name, path, name, method, signature, list, (result, error) => {
             if (error)
-                trouble = line.item.reason(error);
+                trouble = bus.reason(error);
             look();
             answered();
         });
@@ -65,9 +65,5 @@ Scope {
             send(given);
     }
 
-    LazyLoader {
-        id: line
-        active: daemon.begun
-        Bus {}
-    }
+    Bus { id: bus }
 }

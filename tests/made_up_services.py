@@ -2,7 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A firewalld, an AccountsService, a timedated and a localed that do not exist, for the tests. They write what
 they are told to do to the file told, and refuse while there is a file called refuse. While there is a file called
-in-use, a full name is not changed, as when usermod fails.
+in-use, a full name is not changed, as when usermod fails. While there is a file called refuse-now, firewalld refuses
+what is for now alone. The network has the zone that is in the file zone, and with "usual" there the usual one. The
+zone public lets in http after a restart, and not now.
+
+firewalld, timedated and localed want an administrator's password for each change. As with polkit, it is good for all
+that the same caller asks for afterwards, and each time one is wanted a line comes in the file asked. While there is a
+file called wait, the person has not typed it yet, and a caller that goes meanwhile is forgotten.
 
 The made-up pkexec changes an account by the method AsRoot of AccountsService, which the real one does not have. A
 change that mgem-service makes without the real AccountsService shows half a second later here too. localed keeps what
@@ -36,9 +42,12 @@ XML = f"""<node><interface name="{FIREWALL}">{method("getDefaultZone", "", "s")}
 <interface name="{LOCALE}">{method("SetLocale", "as b")}</interface>
 <interface name="org.freedesktop.DBus.Properties">{method("GetAll", "s", "a{sv}")}</interface></node>"""
 INTERFACES = {one.name: one for one in Gio.DBusNodeInfo.new_for_xml(XML).interfaces}
+ZONES = ["trusted", "public", "home", "airport"]
 usual = "public"
 services, ports = ["ssh"], [("1025-65535", "tcp")]
 later_services, later_ports = ["ssh"], [("1025-65535", "tcp")]
+# Who has given the password.
+trusted = set()
 users = {}
 time = {"Timezone": GLib.Variant("s", "Europe/Stockholm"), "NTP": GLib.Variant("b", True), "CanNTP": GLib.Variant("b", True)}
 
@@ -81,7 +90,8 @@ def zone_in_use():
     """The one nmcli's stand-in has given the network, or home."""
     try:
         with open(f"{STATE}/zone") as file:
-            return file.read().strip()
+            zone = file.read().strip()
+            return usual if zone == "usual" else zone
     except OSError:
         return "home"
 
@@ -95,23 +105,45 @@ def localed():
     return {"Locale": GLib.Variant("as", lines)}
 
 
-def called(_bus, _sender, path, interface, name, given, invocation):
-    global usual
+def allowed(caller, make):
+    """Asks for the password unless the caller has given it, and then makes the change."""
+    def typed():
+        if os.path.exists(f"{STATE}/wait"):
+            return True
+        here = bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner",
+                             GLib.Variant("(s)", (caller,)), None, Gio.DBusCallFlags.NONE, -1, None).unpack()[0]
+        if here:
+            trusted.add(caller)
+            make()
+        return False
+
+    if caller in trusted:
+        make()
+        return
+    with open(f"{STATE}/asked", "a") as file:
+        print(caller, file=file)
+    if typed():
+        GLib.timeout_add(50, typed)
+
+
+def called(_bus, sender, path, interface, name, given, invocation):
     given = given.unpack()
-    later = path.endswith("/zone") or path.endswith("/config")
     settings = lambda names, open: ("a{sv}", {"target": GLib.Variant("s", "default"), "services": GLib.Variant("as", names),
                                               "ports": GLib.Variant("a(ss)", open)})
     reads = {"getDefaultZone": ("s", usual), "listServices": ("as", ["http", "samba", "ssh"]),
              "getActiveZones": ("a{sa{sas}}", {zone_in_use(): {"interfaces": ["wlan0"]}, "airport": {"interfaces": ["virbr0"]}}),
-             "getZones": ("as", ["trusted", "public", "home", "airport"]),
+             "getZones": ("as", ZONES),
              "getZoneSettings2": settings(services, ports), "getSettings2": settings(later_services, later_ports),
-             "getServiceSettings2": settings([], [("8080", "tcp")]), "getZoneByName": ("o", "/org/fedoraproject/FirewallD1/config/zone"),
+             "getServiceSettings2": settings([], [("8080", "tcp")]),
+             "getZoneByName": ("o", f"/org/fedoraproject/FirewallD1/config/zone/{given[0] if given else ''}"),
              "ListCachedUsers": ("ao", list(users)), "GetAll": ("a{sv}", time if path.endswith("timedate1") else localed() if path.endswith("locale1")
                         else users.get(path, {}))}
     if name == "getZoneSettings2" and given[0] == "trusted":
         reads[name][1]["target"] = GLib.Variant("s", "ACCEPT")
     if name == "getZoneSettings2" and given[0] == "public":
         reads[name] = settings(["ssh"], [])
+    if name == "getSettings2" and path.endswith("/public"):
+        reads[name] = settings(["ssh", "http"], [])
     if name in reads:
         kind, value = reads[name]
         invocation.return_value(GLib.Variant(f"({kind})", (value,)))
@@ -132,6 +164,24 @@ def called(_bus, _sender, path, interface, name, given, invocation):
     if name == "SetRealName" and os.path.exists(f"{STATE}/in-use"):
         invocation.return_dbus_error(f"{ACCOUNTS}.Error.Failed", "running 'usermod' failed: the account is in use")
         return
+    if interface.startswith(ACCOUNTS):
+        change(path, interface, name, given, invocation)
+    else:
+        allowed(sender, lambda: change(path, interface, name, given, invocation))
+
+
+def change(path, interface, name, given, invocation):
+    global usual
+    later = "/config/zone/" in path
+    if interface == f"{FIREWALL}.zone" and os.path.exists(f"{STATE}/refuse-now"):
+        invocation.return_dbus_error("org.fedoraproject.FirewallD1.Exception", "COMMAND_FAILED: no")
+        return
+    if name.endswith("Service") and interface.startswith(FIREWALL):
+        there = given[-1 if later else 1] in (later_services if later else services)
+        if there == (name == "addService"):
+            invocation.return_dbus_error("org.fedoraproject.FirewallD1.Exception",
+                                         f"{'ALREADY' if there else 'NOT'}_ENABLED: {name} {given}")
+            return
     told(f"{'later ' if later else ''}{name} {' '.join(map(str, given))}")
     result = None
     if name == "setDefaultZone":
@@ -166,7 +216,7 @@ def called(_bus, _sender, path, interface, name, given, invocation):
 
 
 bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
-for place, names in (("", ["", ".zone"]), ("/config", [".config"]), ("/config/zone", [".config.zone"])):
+for place, names in (("", ["", ".zone"]), ("/config", [".config"]), *((f"/config/zone/{one}", [".config.zone"]) for one in ZONES)):
     for one in names:
         bus.register_object(f"/org/fedoraproject/FirewallD1{place}", INTERFACES[FIREWALL + one], called, None, None)
 bus.register_object("/org/freedesktop/Accounts", INTERFACES[ACCOUNTS], called, None, None)

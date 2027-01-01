@@ -49,15 +49,37 @@ Scope {
     property bool laterKnown: false
 
     /*!
-        Reads everything again, with what holds after a restart when that is known or when it is
-        \a wanted. What went wrong before is still said.
+        Reads everything again, but for what holds after a restart. What went wrong before is still said. Who has just
+        read that gives it as \a later: the settings of zones, by their names.
     */
-    function read(wanted: bool) {
-        networks.wanted = wanted;
+    function read(later = {}) {
+        networks.later = later;
         networks.running = true;
     }
 
-    function readZones(wanted: bool) {
+    /*! Reads everything again, also what holds after a restart. When that cannot be read, what holds now is shown. */
+    function readLater() {
+        const zone = firewall.zone;
+        bus.change([placeOf(zone), settingsOf(0)], answers => {
+            const last = answers[answers.length - 1];
+            if (last.error)
+                trouble = bus.reason(last.error);
+            read(last.error ? {} : { [zone]: last.result[0] });
+        });
+    }
+
+    // The call for the place of a zone as it is kept, and the one for what the zone has there, where \a from is the
+    // number of the first in the list.
+    function placeOf(zone: string): var {
+        return { service: name, path: path + "/config", interface: name + ".config", method: "getZoneByName",
+            signature: "s", arguments: [zone] };
+    }
+    function settingsOf(from: int): var {
+        return { service: name, from: from, interface: name + ".config.zone", method: "getSettings2", signature: "",
+            arguments: [] };
+    }
+
+    function readZones(later: var) {
         const show = (chosen, active, services, now, later) => {
             zone = chosen;
             zones = Object.keys(active).sort((a, b) => (b === chosen) - (a === chosen) || (a < b ? -1 : 1)).map(one => ({ name: one, uses: Rules.usesOf(active[one]) }));
@@ -73,22 +95,9 @@ Scope {
                 firewall.usual = usual;
                 ask(path, name + ".zone", "getZones", "", [], ([all]) => allZones = all);
                 ask(path, name, "listServices", "", [], ([services]) =>
-                    ask(path, name + ".zone", "getZoneSettings2", "s", [chosen], ([now]) => {
-                        if (wanted || laterKnown)
-                            readLater(chosen, later => show(chosen, active, services, now, later));
-                        else
-                            show(chosen, active, services, now, null);
-                    }));
+                    ask(path, name + ".zone", "getZoneSettings2", "s", [chosen], ([now]) =>
+                        show(chosen, active, services, now, later[chosen] ?? null)));
             }));
-    }
-
-    // Hands on null when it cannot be read; what holds now is shown all the same.
-    function readLater(zone: string, then: var) {
-        const failed = reason => {
-            trouble = reason;
-            then(null);
-        };
-        later(zone, place => ask(place, name + ".config.zone", "getSettings2", "", [], ([found]) => then(found), failed), failed);
     }
 
     /*! Finds out which ports a service opens. */
@@ -106,13 +115,23 @@ Scope {
         if (!what || busy)
             return;
         trouble = "";
-        const letters = "s".repeat(what.given.length), now = "s" + letters + (allowed ? "i" : "");
+        const letters = "s".repeat(what.given.length);
+        const change = { service: name, method: verb + what.kind, fine: ["ALREADY_ENABLED", "NOT_ENABLED"] };
         // For later first: when that fails, nothing has changed.
-        later(zone, place => ask(place, name + ".config.zone", verb + what.kind, letters, what.given, () =>
-            ask(path, name + ".zone", verb + what.kind, now, [zone, ...what.given].concat(allowed ? [0] : []), () => read(true), reason => {
-                trouble = qsTr("It is changed for after a restart, but not for now. %1").arg(reason);
-                read(true);
-            })));
+        bus.change([
+            placeOf(zone),
+            Object.assign({ from: 0, interface: name + ".config.zone", signature: letters, arguments: what.given }, change),
+            settingsOf(0),
+            Object.assign({ path: path, interface: name + ".zone", signature: "s" + letters + (allowed ? "i" : ""),
+                arguments: [zone, ...what.given].concat(allowed ? [0] : []) }, change)
+        ], answers => {
+            const error = answers[answers.length - 1].error;
+            if (error)
+                trouble = answers.length < 3 ? bus.reason(error)
+                    : qsTr("It is changed for after a restart, but not for now. %1").arg(bus.reason(error));
+            if (answers.length > 2)
+                read(answers[2].result ? { [zone]: answers[2].result[0] } : {});
+        });
     }
 
     /*! Finds out what a zone lets in. */
@@ -122,7 +141,10 @@ Scope {
             glance = { name: zone, words: Rules.allows(found), open: Rules.openings(found).length > 0 });
     }
 
-    /*! Gives a network, as \l network has it, a zone, now and each time the computer is on it. */
+    /*!
+        Gives a network, as \l network has it, a zone, now and each time the computer is on it. \l laterKnown is false
+        afterwards: nmcli makes the change, so reading what holds after a restart would ask for another password.
+    */
     function setZone(zone: string, network: var) {
         if (!mayChange(zone))
             return;
@@ -140,18 +162,29 @@ Scope {
 
     /*! Has all networks without a zone of their own use this one. firewalld then forgets what was only for now. */
     function setUsual(zone: string) {
-        if (mayChange(zone))
-            ask(path, name, "setDefaultZone", "s", [zone], () => read(false), reason => {
-                // It can have been written before something failed.
-                trouble = reason;
-                read(false);
-            });
+        if (!mayChange(zone))
+            return;
+        // Where it was known what holds after a restart, it is read with the same password. The network can have a zone
+        // of its own, which is shown as before.
+        const kept = laterKnown ? [...new Set([zone, firewall.zone])] : [];
+        const calls = [{ service: name, path: path, interface: name, method: "setDefaultZone", signature: "s",
+            arguments: [zone] }];
+        for (const one of kept)
+            calls.push(placeOf(one), settingsOf(calls.length));
+        bus.change(calls, answers => {
+            // It can have been written before something failed.
+            if (answers[0].error)
+                trouble = bus.reason(answers[0].error);
+            const later = {};
+            kept.forEach((one, at) => later[one] = answers[2 + 2 * at]?.result?.[0]);
+            read(later);
+        });
     }
 
     // NetworkManager knows the networks and tells firewalld their zones. Without it there are only the usual zone's.
     Process {
         id: networks
-        property bool wanted: false
+        property var later: ({})
         property int code: 0
         command: ["sh", "-c", "cat /proc/net/route; echo; exec nmcli --terse --fields UUID,TYPE,DEVICE,NAME connection show --active"]
         environment: ({ LC_ALL: "C.UTF-8" })
@@ -164,7 +197,7 @@ Scope {
             // 127 is no nmcli, 8 no NetworkManager: then there is only the usual zone.
             if (![0, 8, 127].includes(code))
                 firewall.trouble = qsTr("The network could not be read.");
-            firewall.readZones(wanted);
+            firewall.readZones(later);
         }
     }
 
@@ -195,7 +228,7 @@ Scope {
         id: settled
         property int tries: 0
         interval: 500 + 1000 * tries
-        onTriggered: firewall.read(false)
+        onTriggered: firewall.read()
     }
 
     function checkZone() {
@@ -210,16 +243,10 @@ Scope {
         }
     }
 
-    // The place of a zone as it is kept.
-    function later(zone: string, then: var, otherwise: var) {
-        ask(path + "/config", name + ".config", "getZoneByName", "s", [zone], ([place]) => then(place), otherwise);
-    }
-
     function ask(path: string, iface: string, method: string, signature: string, given: var, then: var, otherwise: var) {
         bus.call(name, path, iface, method, signature, given, (result, error) => {
-            // What is so already is no failure.
-            if (!error || /^(ALREADY_ENABLED|NOT_ENABLED)/.test(error.message)) {
-                then(result ?? []);
+            if (!error) {
+                then(result);
                 return;
             }
             const reason = bus.reason(error);
@@ -238,7 +265,7 @@ Scope {
         units: ["firewalld.service"]
         onLooked: {
             if (on)
-                firewall.read(false);
+                firewall.read();
             else
                 firewall.items = [];
         }

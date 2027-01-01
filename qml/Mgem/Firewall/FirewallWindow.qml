@@ -127,7 +127,10 @@ ListWindow {
         onActed: id => {
             if (id === "read" || id === "later") {
                 firewall.trouble = "";
-                firewall.read(id === "later");
+                if (id === "later")
+                    firewall.readLater();
+                else
+                    firewall.read();
             } else if (id === "zones" || id === "back") {
                 win.showZones(id === "zones");
             } else if (win.zoning && (id === "usual" || win.glance.open)) {

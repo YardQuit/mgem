@@ -5,6 +5,8 @@
 # services are made up, and so are systemctl and pkexec:
 #   system.sh firewall
 #   system.sh zone
+#   system.sh intruder    the Firewall window, while another program uses what it may do
+#   system.sh later       the same without its window: what holds after a restart, and a helper that ends too early
 #   system.sh ssh
 #   system.sh users
 #   system.sh leaving     the Users window, closed while it makes an account
@@ -93,7 +95,27 @@ SH
 chmod +x "$state"/bin/*
 told registered > /dev/null; rm -f "$state/told"
 all() { paste -sd, "$state/told" 2> /dev/null; }
-program="$1"; case "$1" in leaving|names|shell|groups|password|face|silent) program=users ;; zone) program=firewall ;; esac
+program="$1"; case "$1" in leaving|names|shell|groups|password|face|silent) program=users ;; zone|intruder) program=firewall ;; esac
+if [ "$1" = later ]; then
+    program=without-window
+    cp -r /mgem/qml "$state/qml"
+    sed -i "s/^internal Firewall /Firewall 1.0 /" "$state/qml/Mgem/Firewall/qmldir"
+    sed -i "s|/usr/libexec/mgem-change|$state/bin/helper|" "$state/qml/Mgem/System/Bus.qml"
+    # While there is a file called ends, it ends too early when it is asked what holds after a restart.
+    cat > "$state/bin/helper" <<SH
+#!/bin/sh
+case "\$MGEM_CALLS \$(cat "$state/ends" 2> /dev/null)" in
+*getZoneByName*half) MGEM_WINDOW=\$\$ /usr/libexec/mgem-change | head -n 1; printf '{"result":[{"tar' ;;
+*getZoneByName*silent) ;;
+*) exec /usr/libexec/mgem-change ;;
+esac
+SH
+    cat > "$state/bin/mgem-without-window" <<SH
+#!/bin/sh
+QML_IMPORT_PATH="$state/qml" LC_ALL=C.UTF-8 exec quickshell --path /mgem/tests/firewall.qml
+SH
+    chmod +x "$state"/bin/*
+fi
 PATH="$state/bin:$PATH" "mgem-$program" > "$state/window" 2>&1 &
 sleep 2.3; picture "$1"
 read -r x y height < <(hyprctl -j clients | jq -r '.[] | select(.class | startswith("mgem-")) | .at + [.size[1]] | join(" ")')
@@ -156,6 +178,75 @@ zone)
     sleep 2.8; picture zone-later
     type -k Escape; sleep 0.4
     check "Escape closes it" "$(titles)" "" ;;
+intruder)
+    top=184
+    trusted='{"id": 99, "service": "org.fedoraproject.FirewallD1", "path": "/org/fedoraproject/FirewallD1",'
+    trusted+=' "interface": "org.fedoraproject.FirewallD1", "method": "setDefaultZone", "signature": "s",'
+    trusted+=' "arguments": ["trusted"], "limit": 20}'
+    row 2; main
+    soon "a service is allowed" "later addService http,addService home http 0" all
+    check "with the password once for both" "$(passwords)" 1
+    intrude "$trusted"; sleep 0.6
+    check "another program changes nothing with it" "$(all)" "later addService http,addService home http 0"
+    rm "$state/told"; touch "$state/wait"; row 0; main; sleep 0.6
+    intrude "$trusted"; sleep 0.3
+    check "nor while it is asked for" "$(all) $(at_change)" " 1"
+    rm "$state/wait"
+    soon "after which the change is made" "later removePort 1025-65535 tcp,removePort home 1025-65535 tcp" all
+    check "for a password of its own, and nothing stays" "$(passwords) $(at_change)" "1 0"
+    rm "$state/told"; sleep 0.4; touch "$state/refuse-now"; row 2; main; sleep 0.8; picture intruder-half
+    check "a change that fails half way is told of" "$(all) $(red) $(passwords)" "later addService samba 1 1"
+    rm "$state/told" "$state/refuse-now"; main
+    soon "and the rest can be done after it" "addService home samba 0" all
+    rm "$state/told"; sleep 0.6; passwords > /dev/null; touch "$state/wait"; row 0; main; sleep 0.6
+    check "a password is asked for" "$(at_change)" 1
+    type -k Escape; type -k Escape; sleep 0.6
+    check "closing the window gives it up" "$(titles) $(at_change)" " 0"
+    rm "$state/wait"; sleep 0.4
+    check "with nothing changed" "$(all)" "" ;;
+later)
+    tell() { LC_ALL=C.UTF-8 quickshell ipc --path /mgem/tests/firewall.qml call firewall "$@" 2> /dev/null; }
+    soon "what holds after a restart is not known at first" "home|false|" tell state
+    tell later; soon "a password tells it" "home|true|" tell state
+    passwords > /dev/null
+    tell usual trusted
+    soon "it stays when another zone is the usual one and the network has its own" "home|true|" tell state
+    check "with one password for both" "$(passwords) $(all)" "1 setDefaultZone trusted"
+    echo usual > "$state/zone"; tell read; soon "a network can have the usual zone" "trusted|false|" tell state
+    tell later; soon "for which the password tells it too" "trusted|true|" tell state
+    passwords > /dev/null; rm "$state/told"
+    tell usual public
+    soon "then what the new one has is read with the change" "public|true|Allowed after a restart" tell state
+    check "also with one password" "$(passwords) $(all)" "1 setDefaultZone public"
+    tell read; soon "reading again forgets it" "public|false|" tell state
+    tell usual public; sleep 0.2; soon "and it is not read where it was not known" "public|false|" tell state
+    check "nor asked for" "$(passwords)" 1
+    tell later; soon "it is known once more" "public|true|Allowed after a restart" tell state
+    touch "$state/refuse"; tell usual home; sleep 0.2; soon "a refusal leaves the zone" "public|false|" tell state
+    check "and is told" "$(tell trouble)" "Without the password this cannot be done."
+    tell clear; tell allow service:samba; sleep 0.2; soon "so is that of a service" "public|false|" tell state
+    check "in the same words" "$(tell trouble)" "Without the password this cannot be done."
+    rm "$state/refuse"; tell clear; tell later; soon "and can be followed by another try" "public|true|Allowed after a restart" tell state
+    tell network home; sleep 0.8; soon "a zone for this network alone does not tell it" "home|false|" tell state
+
+    rm -f "$state/told"; tell allow service:http
+    soon "a change tells what holds after a restart" "home|true|Allowed" tell state
+    rm "$state/told"; touch "$state/refuse-now"; tell allow service:samba; sleep 0.2
+    soon "also one that is half done" "home|true|Allowed" tell state
+    check "which is told" "$(tell trouble)" "It is changed for after a restart, but not for now. COMMAND_FAILED: no"
+    rm "$state/refuse-now" "$state/told"; tell allow service:samba; sleep 0.2
+    soon "what is so already is no failure" "home|true|Allowed |addService home samba 0" eval 'echo "$(tell state) $(tell trouble)|$(all)"'
+    passwords > /dev/null; touch "$state/wait"; tell allow service:http; sleep 0.4; echo public > "$state/zone"; rm "$state/wait"
+    sleep 0.2; soon "what holds for one zone is not taken for another" "public|false|" tell state
+
+    for how in half silent; do
+        tell clear; echo "$how" > "$state/ends"; tell later; sleep 0.4
+        soon "a helper that ends too early is not waited for, $how" "public|false|" tell state
+        check "and is told of" "$(tell trouble)" "The helper for this has ended. It is in the package mgem-helpers."
+        rm "$state/ends"; tell clear; tell later
+        soon "the next one is taken as it is" "public|true|Allowed after a restart" tell state
+        tell read; sleep 0.2
+    done ;;
 ssh)
     top=145
     for name in one two; do ssh-keygen -q -t ed25519 -N "" -C "$name" -f "$state/$name"; done
@@ -382,10 +473,10 @@ names)
     check "without the password the name stays" "$(all) $(red)" " 1"
     rm "$state/refuse"; touch "$state/in-use"; to_list; rename 0; type "Bo" -k Return; sleep 0.8; picture names-in-use
     check "what the service refuses is told" "$(all) $(red)" " 1"
-    asked='{"id": 1, "service": "org.freedesktop.Accounts", "path": "/org/freedesktop/Accounts/User1000",
-        "interface": "org.freedesktop.Accounts.User", "method": "SetRealName", "signature": "s", "arguments": ["Bo"], "limit": 20}'
-    check "in its own words, without the bus's" "$({ tr -d '\n' <<< "$asked"; echo; sleep 1; } |
-        python3 -I /usr/share/mgem/qml/Mgem/System/bus.py | jq -r .error.message)" "running 'usermod' failed: the account is in use"
+    asked='[{"service": "org.freedesktop.Accounts", "path": "/org/freedesktop/Accounts/User1000", "limit": 20,
+        "interface": "org.freedesktop.Accounts.User", "method": "SetRealName", "signature": "s", "arguments": ["Bo"]}]'
+    check "in its own words, without the bus's" "$(MGEM_CALLS="$asked" sh -c 'MGEM_WINDOW=$$ /usr/libexec/mgem-change; true' | jq -r .error.message)" \
+        "running 'usermod' failed: the account is in use"
     rm "$state/in-use"; to_list; rename 0; type -k BackSpace -k Return
     soon "a name can be taken away" "SetRealName " all
     rm "$state/told"; sleep 0.4; to_list; rename 1; picture names-other; type "Lo Berg" -k Return
