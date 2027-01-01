@@ -4,6 +4,7 @@
 package shown
 
 import (
+	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -48,6 +49,48 @@ func Text(text string, letters, lines int) string {
 		whole = strings.TrimSpace(whole) + "…"
 	}
 	return whole
+}
+
+// longestName is how many bytes the name of a file can have.
+const longestName = 255
+
+// FileName returns the last part of a path or a name from elsewhere as the name of a file, or nothing where that is
+// none. Letters that cannot be seen, or that turn the direction of the text, are left out, and spaces are single. A name
+// that is too long loses its middle, so that the ending that tells its kind stays.
+func FileName(path string) string {
+	name := path[strings.LastIndexByte(path, '/')+1:]
+	name = strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsSpace(r):
+			return ' '
+		case !unicode.IsPrint(r), strings.ContainsRune(blank, r):
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(name, ""))
+	name = strings.Join(strings.Fields(name), " ")
+	if name == "." || name == ".." {
+		return ""
+	}
+	return fitted(name, "")
+}
+
+// Numbered returns the name of a file with a number before its ending, for one whose own name is taken.
+func Numbered(name string, number int) string {
+	return fitted(name, fmt.Sprintf(" (%d)", number))
+}
+
+// fitted returns a name with more before its ending, and as much of its stem as there is room for.
+func fitted(name, more string) string {
+	end := ""
+	if dot := strings.LastIndexByte(name, '.'); dot > 0 && len(name)-dot <= 21 {
+		end = name[dot:]
+	}
+	stem := strings.TrimSuffix(name, end)
+	if room := longestName - len(more) - len(end); len(stem) > room {
+		stem = strings.ToValidUTF8(stem[:room], "")
+	}
+	return stem + more + end
 }
 
 // visible returns a line without what cannot be seen in it, and with single spaces.

@@ -7,10 +7,13 @@ import "PictureRules.js" as Rules
 /*!
     Whether there may be a picture of the screen now, and what is on it. There may be none while the session is
     locked, a password is asked for or the screens go off, nor when Hyprland does not say. It keeps an eye on that
-    for as long as it is there.
+    for as long as it is \l watching.
 */
 Scope {
     id: facts
+
+    /*! Whether it looks again and again, or only when \l ask is called. */
+    property bool watching: true
 
     /*! There may be one of what was on the screen when \l ask was called, with this as PictureRules.read returns it. */
     signal told(found: var)
@@ -59,5 +62,5 @@ Scope {
     Timer { id: patience; interval: 3000; onTriggered: facts.closed("silent") }
 
     // Hyprland has no event for the lock.
-    Timer { interval: 500; repeat: true; running: true; onTriggered: if (!reader.running) facts.look() }
+    Timer { interval: 500; repeat: true; running: facts.watching; onTriggered: if (!reader.running) facts.look() }
 }

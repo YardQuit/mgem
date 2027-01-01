@@ -775,6 +775,59 @@ or the desktop, but "Open with..." can give one to a text editor, each time anew
 `.desktop` file has the place for the file in quotes is not listed: a file with a bad name could
 make it run something else.
 
+### When another program asks for a file
+
+A program that asks the desktop portal for a file or a folder, or where to save one, has a window of MGEM's
+own come up. That is so for programs from Flatpak, and for others that are set to use the portal. The first
+line says which program it is, by its ID, and what it wants. Programs outside of a sandbox can give a false
+one. What the program calls it stands after that in quotes. The word on the button is always MGEM's.
+
+A program can also change the files that it opens: most need that to save them again. Files whose names
+begin with a dot will be hidden, and the window says so before you save them.
+
+A link can lead to a place that you would not give away, or not save to. So the line at the bottom left says
+where it leads, for a file, for a folder and for the folder that you are in, also when a folder further up
+is the link. Of a link you choose, the program gets what it leads to. When you answer before you could read
+that, or when it leads somewhere else by then, nothing is given: the window says where it leads and waits
+for a new answer.
+
+At the left are the places: Home, Desktop, Documents, Downloads, Pictures, the drives and System. In a
+narrow window they are behind the button "Places". Below the files you choose between the types of files
+that the program knows; "All files" shows the rest, when you open one. Some programs have questions of
+their own there, such as how good a picture should be.
+
+- Keys: the arrows or the first letters of a name choose, and Return opens a folder. Among the places H, J,
+  K and L are arrows too, and with Shift they begin a name. Backspace goes up a folder, and so does Alt+Up.
+  Ctrl+L types a path, where `~` is your home folder. Ctrl+H shows hidden files, Ctrl+Shift+N makes a folder
+  when you save or choose one, and Escape leaves.
+- Where several files can be chosen, hold Ctrl or Shift as you click. By the keys, hold Shift with an arrow,
+  or go on with Ctrl and an arrow and press Space at each one.
+- For a folder the line at the bottom left says which one the program gets: the one that is marked, or else
+  the one that you are in.
+- When a file with that name is there already you are asked before it is replaced, also when the file is
+  hidden or of a type that is not shown. Return cancels that. Several files that are saved into a folder
+  replace nothing: a name that is taken gets a number.
+
+It can come up while you are typing or clicking somewhere else. So until no key and no button has been used
+for one second it takes only Escape and the right button, which leave it. After that Return goes to the
+button, and Space a second later presses it. Once you have clicked something in the window, Return opens or
+saves at once.
+
+A click counts only once you have moved the pointer in the window, in case the window came up under it. On a
+touch screen, tap somewhere else in the window first and then on the button. Who taps about quickly as the
+window comes is less safe there than with a mouse. When another window has had the keyboard, the second and the
+moving begin anew.
+
+The program gets what you choose and nothing else. When you leave the window it is told that you did not want
+to, and when the screen is locked the window goes and the program is told that it failed. A program can have
+four such windows at once, and all together eight.
+
+MGEM remembers the folder that you were in with each program, and the size of the window, in
+`~/.local/state/mgem/chosen-folders.json`. It can be deleted at any time.
+
+MGEM's own programs open and save files in the same window, without the first line and without the waiting.
+For others this needs the package `mgem-helpers`. Without it they get GTK's window.
+
 ## Pictures
 
 Pictures opens with all pictures of your Pictures folder and the folders in it, small, the newest

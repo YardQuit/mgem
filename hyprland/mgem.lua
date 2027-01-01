@@ -308,6 +308,9 @@ if by_plugin then hl.window_rule({ name = "own-asks", match = { class = "^mgem-.
 -- So does a question that the desktop portal asks for a program. A picture that it allows is taken at once, without it.
 hl.window_rule({ name = "permission-floats", match = { class = "^mgem-permission$" }, float = true, tag = "+mgem-small",
     group = "barred", no_anim = true })
+-- So does the window in which files are chosen for another program.
+hl.window_rule({ name = "chooser-floats", match = { class = "^mgem-chooser$" }, float = true, tag = "+mgem-small",
+    group = "barred" })
 
 local windows = dofile("/usr/share/mgem/hypr/windows.lua")
 mgem = dofile("/usr/share/mgem/hypr/modes.lua")

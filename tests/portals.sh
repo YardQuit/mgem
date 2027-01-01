@@ -3,16 +3,16 @@
 #
 # Checks what the desktop portal offers programs in an MGEM session, by session/mgem-portals.conf, and that with MGEM's
 # part of it a program that was refused leave to run without a window is ended only when it has none. What programs get
-# that ask for a picture is for portal_pictures.sh, and what they are asked for portal_access.sh. The portal is the
-# system's own; hyprctl and the Flatpaks are made up, and the other desktop parts are only named. Runs only in a
-# container that is thrown away, with the image of the session, after "helpers/build.sh dist/helpers":
-# "dev root /mgem/tests/portals.sh".
+# that ask for a picture is for portal_pictures.sh, for files portal_files.sh, and what they are asked for
+# portal_access.sh. The portal is the system's own; hyprctl and the Flatpaks are made up, and the other desktop parts
+# are only named. Runs only in a container that is thrown away, with the image of the session, after
+# "helpers/build.sh dist/helpers": "dev root /mgem/tests/portals.sh".
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/container.sh" || exit 2
 [ "$(id -u)" = 0 ] || { echo "This is for the root of a container." >&2; exit 2; }
 project="$(cd "$(dirname "$0")/.." && pwd)"
 parts="$project/helpers/cmd"
-for name in mgem-background-portal mgem-screenshot-portal mgem-access-portal; do
+for name in mgem-access-portal mgem-background-portal mgem-files-portal mgem-screenshot-portal; do
     [ -x "$project/dist/helpers/$name" ] || { echo "FAIL there is no dist/helpers/$name"; exit 1; }
 done
 WORK="$(mktemp -d)"
@@ -27,7 +27,7 @@ for service in "$parts"/*-portal/*.service; do
     sed "s|^Exec=/usr/libexec/|Exec=$project/dist/helpers/|" "$service" > "$XDG_DATA_HOME/dbus-1/services/${service##*/}"
 done
 printf '[portal]\nDBusName=org.mgem.MadeUp.gtk\nInterfaces=%s\n' \
-    'org.freedesktop.impl.portal.FileChooser;' > "$XDG_DESKTOP_PORTAL_DIR/gtk.portal"
+    'org.freedesktop.impl.portal.Print;' > "$XDG_DESKTOP_PORTAL_DIR/gtk.portal"
 
 failed=0
 check() { # what, command...
@@ -35,7 +35,7 @@ check() { # what, command...
     if "$@"; then echo "PASS $what"; else echo "FAIL $what"; failed=1; fi
 }
 # Without the line the portal takes any part that offers it, with a warning.
-for wanted in Background Screenshot Access; do
+for wanted in Access Background FileChooser Screenshot; do
     named="$(sed -n "s/^org\.freedesktop\.impl\.portal\.$wanted=//p" "$project/session/mgem-portals.conf")"
     check "mgem-portals.conf names MGEM's part for $wanted" \
         grep -qs "^Interfaces=org\.freedesktop\.impl\.portal\.$wanted;$" "$XDG_DESKTOP_PORTAL_DIR/$named.portal"

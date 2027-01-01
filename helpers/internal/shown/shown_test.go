@@ -36,3 +36,23 @@ func TestText(t *testing.T) {
 		t.Errorf("after much that is empty: %q", got)
 	}
 }
+
+func TestFileName(t *testing.T) {
+	for given, want := range map[string]string{
+		"a.txt": "a.txt", "/etc/passwd": "passwd", "../../b": "b", "a/": "", "..": "", ".": "", " .. ": "", "": "",
+		"a\nb\x1b[1m\x00.txt": "a b[1m.txt", "x\u202efdp.exe": "xfdp.exe", "a\u200b\u3164b": "ab", "a\xffb": "ab",
+		" räka 日本.odt ": "räka 日本.odt", ".bashrc": ".bashrc", "a.pdf" + strings.Repeat(" ", 99) + ".x": "a.pdf .x", `a\b`: `a\b`, "-rf": "-rf",
+	} {
+		if got := FileName(given); got != want {
+			t.Errorf("%q: %q, not %q", given, got, want)
+		}
+	}
+	for given, end := range map[string]string{
+		strings.Repeat("å", 300) + ".tar": "å.tar", strings.Repeat("a", 300): "a", "a." + strings.Repeat("b", 300): "b",
+	} {
+		got := FileName(given)
+		if len(got) > longestName || len(got) < longestName-2 || !utf8.ValidString(got) || !strings.HasSuffix(got, end) {
+			t.Errorf("%d bytes became %d: %q", len(given), len(got), got)
+		}
+	}
+}
