@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"mgem/helpers/internal/dbus"
@@ -111,7 +112,8 @@ func closeSession(ctx context.Context, bus asker, owner string, path dbus.Object
 }
 
 // stopHyprlands ends Hyprland's portal, and with it all that is shared. Only the person's own of MGEM's package is
-// meant. Another Hyprland on the computer has its portal in another place.
+// meant, and not that of another MGEM which they run beside this one. Another Hyprland on the computer has its portal in
+// another place.
 func stopHyprlands() {
 	all, _ := filepath.Glob("/proc/[0-9]*/exe")
 	for _, link := range all {
@@ -119,8 +121,28 @@ func stopHyprlands() {
 		if file, err := os.Readlink(link); err != nil || file != hyprlandsFile && file != hyprlandsFile+" (deleted)" {
 			continue
 		}
+		if isOfAnother(filepath.Dir(link)) {
+			continue
+		}
 		if pid, err := strconv.Atoi(filepath.Base(filepath.Dir(link))); err == nil {
 			syscall.Kill(pid, syscall.SIGKILL)
 		}
 	}
+}
+
+// isOfAnother reports whether the process in this folder of /proc was started for another Hyprland than this program. One
+// that does not say so counts as of this one.
+func isOfAnother(process string) bool {
+	const name = "HYPRLAND_INSTANCE_SIGNATURE"
+	own := os.Getenv(name)
+	text, err := os.ReadFile(filepath.Join(process, "environ"))
+	if err != nil || own == "" {
+		return false
+	}
+	for one := range strings.SplitSeq(string(text), "\x00") {
+		if its, is := strings.CutPrefix(one, name+"="); is {
+			return its != "" && its != own
+		}
+	}
+	return false
 }

@@ -834,6 +834,15 @@ func stand(t *testing.T) *os.Process {
 	return process
 }
 
+// goesOn checks that such a one was not ended.
+func goesOn(t *testing.T, process *os.Process) {
+	t.Helper()
+	time.Sleep(100 * time.Millisecond)
+	if pid, err := syscall.Wait4(process.Pid, nil, syscall.WNOHANG, nil); pid != 0 || err != nil {
+		t.Errorf("it has ended: %v", err)
+	}
+}
+
 // killed checks that such a one does not go on.
 func killed(t *testing.T, process *os.Process) {
 	t.Helper()
@@ -906,9 +915,24 @@ func TestWhatHangsIsStopped(t *testing.T) {
 		if err := serve(); err == nil {
 			t.Error("there are two")
 		}
-		if pid, err := syscall.Wait4(process.Pid, nil, syscall.WNOHANG, nil); pid != 0 || err != nil {
-			t.Errorf("it has ended: %v", err)
+		goesOn(t, process)
+	})
+	t.Run("but not one of another Hyprland", func(t *testing.T) {
+		t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "another")
+		process := stand(t)
+		newWorld(t) // It has a bus of its own, and its part begins.
+		goesOn(t, process)
+		bustest.Start(t)
+		if err := run([]string{"end"}); err != nil {
+			t.Error(err)
 		}
+		goesOn(t, process)
+	})
+	t.Run("one of this Hyprland", func(t *testing.T) {
+		t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "made-up")
+		process := stand(t)
+		newWorld(t)
+		killed(t, process)
 	})
 	t.Run("nothing is there", func(t *testing.T) {
 		bustest.Start(t)
