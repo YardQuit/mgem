@@ -116,6 +116,19 @@ Scope {
                 // Someone may want it after all.
                 if (paired && pairs.pairing !== key)
                     device.forget();
+    // Another adapter can take the place of the one that was looking.
+    onAdapterChanged: if (adapter && seeking) adapter.discovering = true
+
+    Process {
+        id: power
+        property bool on: false
+        onExited: code => {
+            if (code === 0)
+                return;
+            pairs.trouble = on ? qsTr("Bluetooth could not be turned on.") : qsTr("Bluetooth could not be turned off.");
+            pairs.refused(pairs.trouble);
+        }
+    }
                 if (paired || pairs.pairing === key || --left[key] <= 0)
                     delete left[key];
             }

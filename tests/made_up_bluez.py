@@ -13,7 +13,10 @@ looking for devices to STATE/calls. A test changes it with the method org.mgem.T
     gone N                          it is taken away
     set N|adapter PROPERTY VALUE    a property changes; true and false are themselves, the rest is text
     battery N PERCENT               its battery tells another
-    connect N ok|fail|hang          what becomes of its next calls to connect
+    connect N ok|fail|hang|busy     what becomes of its next calls to connect; busy says no and connects soon after
+    strangers COUNT                 that many devices that are not paired come
+    exchange                        another adapter takes the place of the first, without devices
+    refuse                          switching the adapter is refused from now on
 
 The underscores of NAME and VALUE stand for spaces."""
 import sys
@@ -142,6 +145,14 @@ def run(line):
         add_adapter()
     elif word == "device":
         number, name, icon, *percent = rest
+    elif word == "strangers":
+        for number in range(100, 100 + int(rest[0])):
+            add_device(number, f"Stranger {number}", "", False)
+    elif word == "exchange":
+        add_adapter("/org/bluez/hci1")
+        withdraw(ADAPTER)
+    elif word == "refuse":
+        refusing.append(True)
         add_device(number, name.replace("_", " "), "" if icon == "-" else icon, True, *percent)
     elif word == "gone":
         give_up(device(rest[0]))

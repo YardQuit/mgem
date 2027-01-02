@@ -103,5 +103,8 @@ soon "the same number is accepted" "RequestConfirmation (),3 Trusted True" told_
 sleep 0.6; picture bluetooth-paired
 begin 105; at 259 501; click; sleep 0.3
 check "it stops while a device is paired" "$(grep -q StopDiscovery "$state/calls" && echo yes)" yes
+sleep 2; rm -f "$state/calls"
+gdbus call --system --dest org.bluez --object-path / --method org.mgem.Test.Do exchange > /dev/null; sleep 1.5
+check "it looks with an adapter that takes another's place" "$(grep -cx StartDiscovery "$state/calls")" 1
 check "it never answers for everyone" "$(grep -c default "$state/told")" 0
 exit "$failed"
