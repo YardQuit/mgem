@@ -8,14 +8,15 @@ import "LineRules.js" as LineRules
     of \l lines is what MenuLine is told.
 
     A menu whose lines come and go by themselves gives them as \l told in the place of \l lines: each then says what it
-    \c does, which \l chosen passes on. A second click does not go to a line that has just come under the pointer.
+    \c does, which \l chosen passes on. A second click does not go to a line that has just come under the pointer:
+    for a moment after lines have moved no line is taken, and after one does something else that one is not.
 */
 MenuPopup {
     id: popup
 
     /*! What the menu says now. */
     property var lines: told.map(line => Object.assign(
-        { run: () => popup.choose(line.does), ask: () => popup.choose(line.does) }, line))
+        { run: () => popup.choose(line), ask: () => popup.choose(line), takes: () => popup.takes(line) }, line))
     /*! The lines of a menu that says what each \c does, and has no \c run of its own. */
     property var told: []
     /*! What makes a line: a MenuLine with an \c index, for a menu whose lines have more to them. */
@@ -31,13 +32,31 @@ MenuPopup {
     /*! A line of \l told was chosen: \a does is what it has as such. */
     signal chosen(var does)
 
-    // Which lines there are, and what each does.
-    readonly property string steps: LineRules.steps(told)
-    onStepsChanged: if (visible) pause.restart()
+    // Which lines there are, in their order.
+    readonly property string order: JSON.stringify(told.map(line => line.tag ?? ""))
+    onOrderChanged: if (visible) pause.restart()
 
-    function choose(does: var) {
-        if (does && !settling)
-            chosen(does);
+    // What each line does, by its tag, and when that last became something else.
+    property var does: ({})
+    property var turned: ({})
+    onToldChanged: {
+        const now = {};
+        for (const line of told.filter(one => one.tag)) {
+            now[line.tag] = LineRules.steps([line]);
+            if (does[line.tag] !== undefined && does[line.tag] !== now[line.tag])
+                turned[line.tag] = Date.now();
+        }
+        does = now;
+    }
+
+    // Whether a line can be chosen now.
+    function takes(line: var): bool {
+        return !settling && Date.now() - (turned[line.tag] ?? 0) >= pause.interval;
+    }
+
+    function choose(line: var) {
+        if (line.does && takes(line))
+            chosen(line.does);
     }
 
     /*! Says that other lines have come under the pointer. None of them is highlighted yet. */

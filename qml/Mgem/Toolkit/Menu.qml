@@ -85,6 +85,8 @@ Item {
         if (!usable(index))
             return;
         const item = items[index];
+        if (item.takes && !item.takes())
+            return;
         if (!item.stays)
             closeRequested();
         item.triggered();
