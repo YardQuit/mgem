@@ -17,5 +17,7 @@ ShellRoot {
         onFinished: Qt.quit()
     }
 
+    Summoned { program: "mgem-bluetooth" }
+
     ProgramMenus { program: "mgem-bluetooth" }
 }
