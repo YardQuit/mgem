@@ -56,8 +56,8 @@ function devices(held) {
 
 /**
  * Returns the lines of the menu, as MenuLine takes them, each with what it `does` and a `tag` that says which it is;
- * that of a device has its `picture` too, and `keepsEnd`. `facts` has `on`, `blocked`, and the paired devices that the menu has,
- * `held`, as LineRules.hold returns them with each as its `device`.
+ * that of a device has its `picture` too, and `keepsEnd`. `facts` has `on`, `blocked`, and the paired devices that the
+ * menu has, `held`, as LineRules.hold returns them with each as its `device`.
  */
 function lines(facts) {
     const heading = { heading: true, text: qsTr("Bluetooth") }, line = { line: true };

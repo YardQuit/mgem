@@ -92,14 +92,15 @@ function look(title) {
 
 /**
  * Returns what each of `things` is called, by its key. Each has a `key` and its name as `shown`. A name is cut by
- * `shorten`, spaces that would not be noticed are drawn, and one that ends in dots is set in quotation marks, so that it
- * is not taken for a line that opens a window. Two that would look alike are told apart by what `markOf` gives for each,
- * where that differs, and otherwise by a number, which the first does without.
+ * `shorten`, spaces that would not be noticed are drawn, and one that ends in dots is set in quotation marks, so that
+ * it is not taken for a line that opens a window. Two that would look alike are told apart by what `markOf` gives for
+ * each, where that differs, and otherwise by a number, which the first does without.
  */
 function toldApart(things, markOf, shorten) {
     const drawn = name => name.replace(blanks, run => run.replace(/\s/g, "\u2423"));
     const named = text => /(\.\.|\u2026)$/.test(look(text)) ? "\u201c" + text + "\u201d" : text;
-    const list = things.map(thing => ({ key: thing.key, mark: markOf(thing), title: named(shorten(drawn(thing.shown))) }));
+    const title = thing => named(shorten(drawn(thing.shown)));
+    const list = things.map(thing => ({ key: thing.key, mark: markOf(thing), title: title(thing) }));
     // Grouped by their look, which is worked out once for each: a window can hold very many.
     const groups = new Map();
     for (const one of list) {

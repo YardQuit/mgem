@@ -76,7 +76,8 @@ def export(path, interface, properties):
     """Puts an interface on the bus, and the object if it is new, and tells of it."""
     if path not in objects:
         objects[path] = {}
-        registered[path] = [bus.register_object(path, INTERFACES["org.freedesktop.DBus.Properties"], called, None, None)]
+        properties_interface = INTERFACES["org.freedesktop.DBus.Properties"]
+        registered[path] = [bus.register_object(path, properties_interface, called, None, None)]
     objects[path][interface] = properties
     registered[path].append(bus.register_object(path, INTERFACES[interface], called, None, None))
     bus.emit_signal(None, "/", "org.freedesktop.DBus.ObjectManager", "InterfacesAdded",
