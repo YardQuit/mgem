@@ -19,8 +19,12 @@ function sorted(devices) {
     // Without a name of its own a device has its address for one, which tells a person nothing.
     const isNamed = device => device.name.trim() !== "" && !/^([0-9A-F]{2}[-:]){5}[0-9A-F]{2}$/i.test(device.name);
     const plain = device => device.name.trim().toLowerCase();
+    // Counted once: anyone near by can fill the list with thousands.
+    const named = new Map();
+    for (const device of devices)
+        named.set(plain(device), (named.get(plain(device)) ?? 0) + 1);
     return devices.filter(device => device.paired || isNamed(device))
-        .map(device => Object.assign({}, device, { twin: devices.filter(other => plain(other) === plain(device)).length > 1 }))
+        .map(device => Object.assign({}, device, { twin: named.get(plain(device)) > 1 }))
         .sort((a, b) => rank(b) - rank(a) || (plain(a) < plain(b) ? -1 : 1));
 }
 
