@@ -172,7 +172,7 @@ function wifi(facts) {
             one.gone ? qsTr("Gone") : Math.round(network.strength * 100) + "%"].filter(part => part).join(", ");
         const what = ask ? "choose" : network.connected || network.changing ? "disconnect" : "connect";
         return { tag: "wifi " + one.key, text: names[one.key] + (ask ? "..." : ""), keys: detail,
-            checked: network.connected, off: one.gone,
+            checked: network.connected, off: one.gone, keepsEnd: true,
             does: what === "connect" ? { what: what, key: one.key, name: names[one.key] }
                 : { what: what, key: one.key } };
     });
@@ -206,6 +206,7 @@ function vpns(facts) {
         keys: vpn.state === "changing" ? qsTr("Working...") : "",
         checked: vpn.state === "up",
         off: vpn.foreign,
+        keepsEnd: true,
         does: { what: vpn.state !== "down" ? "vpnDown" : vpnAsks(vpn) ? "vpnChoose" : "vpnUp", uuid: vpn.uuid }
     })));
 }

@@ -29,6 +29,8 @@ QtObject {
     property bool back: false
     /*! A picture before the text, or null. It is given its \c size, the \c pixels and the \c ink. */
     property Component sign: null
+    /*! Whether a text too long for the menu is cut in its middle: its end tells it from another. */
+    property bool keepsEnd: false
 
     /*! The item was chosen. The menu has asked to be closed before this, unless the item \l stays. */
     signal triggered

@@ -408,7 +408,7 @@ Item {
                     x: row.item.heading ? 9 : menu.indent
                     y: menu.pixels.snap((parent.height - height) / 2)
                     width: Math.min(implicitWidth, parent.width - x - 9 - (keys.text ? keys.width + 9 : 0))
-                    elide: Text.ElideRight
+                    elide: row.item.keepsEnd ? Text.ElideMiddle : Text.ElideRight
                     clip: true // marks piled on a letter would reach into the other lines
                     visible: !row.item.line
                     text: row.item.text

@@ -280,6 +280,12 @@ TestCase {
         compare(NetworkMenuRules.told("%2", "Failed."), "%2: Failed.");
     }
 
+    // Names are cut by the width of the menu, and the end tells two alike apart.
+    function test_the_end_of_a_name_is_kept() {
+        const given = facts([network("Home")], { vpns: [vpn("Work")] });
+        compare(lines(given).filter(one => one.keepsEnd).map(one => one.tag.split(" ")[0]), ["wifi", "vpn"]);
+    }
+
     // A line that does something else than it did is paused on, as a line that has moved.
     function test_the_steps_of_the_lines() {
         const at = what => LineRules.steps([{ tag: "wifi a", text: "a", does: { what: what } }]);

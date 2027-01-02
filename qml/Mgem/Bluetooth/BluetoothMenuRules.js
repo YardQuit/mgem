@@ -48,7 +48,7 @@ function devices(held) {
         const battery = there && device.connected && device.battery >= 0 ? Math.round(device.battery * 100) + "%" : "";
         return { tag: "device " + one.key, text: called[one.key], checked: there && device.connected, off: one.gone,
             keys: one.gone ? qsTr("Gone") : device.changing ? qsTr("Working...") : battery,
-            picture: picture(device.icon),
+            picture: picture(device.icon), keepsEnd: true,
             does: { what: device.connected || device.changing ? "disconnect" : "connect", key: one.key,
                 name: called[one.key] } };
     });

@@ -438,6 +438,24 @@ Item {
             compare(keys.color, Theme.accentInk, "on the marked line they go with the name");
         }
 
+        // Two names that are alike are told apart by their ends, however little room there is.
+        function test_a_long_name_keeps_its_end() {
+            const before = Array.from(menu.items), long = "M".repeat(60);
+            const item = choice.createObject(menu, { keepsEnd: true });
+            menu.items = [item];
+            menu.maximumWidth = 240;
+            const seen = end => {
+                item.text = long + end;
+                waitForRendering(menu);
+                return grabImage(menu);
+            };
+            const alike = seen(" (00:01)").equals(seen(" (00:02)"));
+            menu.maximumWidth = Infinity;
+            menu.items = before;
+            item.destroy();
+            verify(!alike, "the two lines look the same");
+        }
+
         function test_a_picture_beside_the_mark() {
             const item = own.createObject(menu, { checked: true }), before = Array.from(menu.items);
             menu.items = [item].concat(before);
