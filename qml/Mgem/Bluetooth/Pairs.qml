@@ -14,13 +14,8 @@ Scope {
     property bool looking: false
     /*! Whether \l list has the paired devices alone, and nothing is made of the others. */
     property bool pairedOnly: false
-    /*!
-        The paths that BlueZ has, by their names, where Quickshell may still have others; null where it has no others.
-    */
-    property var only: null
 
-    readonly property var adapter: only === null ? Bluetooth.defaultAdapter
-        : [Bluetooth.defaultAdapter].concat(Bluetooth.adapters.values).find(one => one && only[one.dbusPath]) ?? null
+    readonly property var adapter: Bluetooth.defaultAdapter
     readonly property bool present: adapter !== null
     readonly property bool on: adapter?.enabled ?? false
     /*! Whether Bluetooth is held off by a switch or a key. */
@@ -28,7 +23,7 @@ Scope {
 
     /*! The devices, as PairingRules.sorted returns them. */
     readonly property var list: Rules.sorted((adapter?.devices.values ?? []).filter(device =>
-        (!pairedOnly || device.paired) && (only === null || only[device.dbusPath] === true)).map(device => ({
+        !pairedOnly || device.paired).map(device => ({
         key: device.dbusPath,
         address: device.address,
         icon: device.icon,

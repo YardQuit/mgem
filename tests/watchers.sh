@@ -16,16 +16,17 @@ running() {
         [[ "$({ tr '\0' ' ' < "$process/cmdline"; } 2> /dev/null)" != $1 ]] || echo "${process#/proc/}"
     done
 }
+watches='@(|/usr/bin/)@(gdbus monitor|dbus-monitor) --system*'
 # Gives the number of monitors once it is this many, or what it is after three seconds.
 monitors() {
-    for _ in $(seq 30); do [ "$(running '@(|/usr/bin/)gdbus monitor --system*' | wc -l)" = "$1" ] && break; sleep 0.1; done
-    running '@(|/usr/bin/)gdbus monitor --system*' | wc -l
+    for _ in $(seq 30); do [ "$(running "$watches" | wc -l)" = "$1" ] && break; sleep 0.1; done
+    running "$watches" | wc -l
 }
 
 # A bus in the place of the system's, so that there is something to follow.
 . /mgem/tests/made_up_system.sh
-# The fourth is the names of the bus, by which the bar hears of BlueZ: asked for BlueZ's own it would start it.
-check "logind, NetworkManager, the drives and the bus's names are followed" "$(monitors 4)" 4
+# The fourth hears from the bus whether BlueZ is there: to follow BlueZ's own name would start it.
+check "logind, NetworkManager, the drives and whether BlueZ is there are followed" "$(monitors 4)" 4
 # The script that starts the shell again, then the shell as at a logout: it is given no chance to tidy up.
 kill $(running '*bin/mgem-shell*')
 kill -KILL $(running 'quickshell*apps/shell.qml*')

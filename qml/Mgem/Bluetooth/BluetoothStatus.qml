@@ -30,22 +30,14 @@ Scope {
 
     // Whether BlueZ is on the bus.
     property bool there: false
-    // Whether Quickshell has been asked for its devices. It keeps those of a BlueZ that has stopped.
-    property bool met: false
-    // The paths that BlueZ has since it came back, by their names, or null while Quickshell's are right.
-    property var real: null
-    // What was asked to connect from here, by its key: its name, and from when on it is told of as failed, or 0 while
-    // it may still come.
+    // What was asked to connect from here, by its key: its name, and from when on, by the clock below, it is told of as
+    // failed, or 0 while it may still come.
     property var asked: ({})
 
+    // The time of day can be set back.
+    readonly property ElapsedTimer clock: ElapsedTimer {}
+
     onSleepingChanged: if (sleeping) asked = ({})
-    onThereChanged: {
-        if (!there)
-            return;
-        if (met)
-            real = ({});
-        met = true;
-    }
 
     function forget(key: string) {
         const rest = Object.assign({}, asked);
@@ -83,8 +75,8 @@ Scope {
             if (device?.changing) {
                 rest[key] = { name: one.name, due: 0 };
             } else if (device && !device.connected && pairs.on) {
-                const due = one.due || Date.now() + 2000;
-                if (Date.now() < due)
+                const due = one.due || clock.elapsedMs() + 2000;
+                if (clock.elapsedMs() < due)
                     rest[key] = { name: one.name, due: due };
                 else
                     tell(qsTr("%1: It could not be connected.").arg(one.name));
@@ -101,21 +93,41 @@ Scope {
     }
 
     // Quickshell looks for BlueZ once, when it is first asked, and does not tell that it has stopped. The bus tells of
-    // both. gdbus is not asked to follow BlueZ's name: that would start it, and it is not for the bar to do that.
+    // both, of this one name alone. Nothing asks after BlueZ itself: that would start it.
     Kept {
+        id: watch
+
+        // Of the signal that is being read: its strings so far, or null for one of no interest.
+        property var said: null
+
         wanted: status.wanted
-        command: Listing.tied(["gdbus", "monitor", "--system", "--dest", "org.freedesktop.DBus",
-            "--object-path", "/org/freedesktop/DBus"])
+        command: Listing.tied(["dbus-monitor", "--system",
+            "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.bluez'"])
         stdinEnabled: true
         onRunningChanged: if (!running) status.there = false
         stdout: SplitParser {
             onRead: line => {
-                const owner = /NameOwnerChanged \('org\.bluez', '[^']*', '([^']*)'\)/.exec(line);
-                if (owner)
-                    status.there = owner[1] !== "";
-                // It listens from now on, so what is asked now cannot be missed.
-                else if (line.startsWith("The name org.freedesktop.DBus is owned by"))
-                    first.running = true;
+                if (line.startsWith("signal ")) {
+                    watch.said = line.endsWith("member=NameOwnerChanged") ? [] : null;
+                    // The first that it is sent, by which time it listens: what is asked now cannot be missed.
+                    if (line.endsWith("member=NameAcquired"))
+                        first.running = true;
+                    return;
+                }
+                const text = /^ +string "(.*)"$/.exec(line);
+                if (!watch.said || !text)
+                    return;
+                watch.said.push(text[1]);
+                // The name, who had it and who has it now.
+                if (watch.said.length === 3 && watch.said[0] === "org.bluez")
+                    status.there = watch.said[2] !== "";
+            }
+        }
+        // An ordinary account is refused the newer way to listen, which is said each time, and the older one is used.
+        stderr: SplitParser {
+            onRead: line => {
+                if (!line.includes("new-style monitoring") && !line.includes("eavesdropping"))
+                    console.warn("dbus-monitor: " + line);
             }
         }
     }
@@ -127,41 +139,11 @@ Scope {
         stdout: StdioCollector { onStreamFinished: status.there = text.trim() === "b true" }
     }
 
-    // After BlueZ has come back: what it has now, and what it gets later. Started only while it is there.
-    Kept {
-        wanted: status.wanted && status.there && status.real !== null
-        command: Listing.tied(["gdbus", "monitor", "--system", "--dest", "org.bluez", "--object-path", "/"])
-        stdinEnabled: true
-        stdout: SplitParser {
-            onRead: line => {
-                const added = /InterfacesAdded \(objectpath '([^']*)'/.exec(line);
-                if (added)
-                    status.real = Object.assign({}, status.real, { [added[1]]: true });
-                else if (line.startsWith("The name org.bluez is owned by"))
-                    objects.running = true;
-            }
-        }
-    }
-
-    Process {
-        id: objects
-        command: ["busctl", "--system", "--json=short", "call", "org.bluez", "/",
-            "org.freedesktop.DBus.ObjectManager", "GetManagedObjects"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const found = NoticeRules.objectIn(text)?.data?.[0] ?? {};
-                status.real = Object.assign({}, status.real,
-                    Object.fromEntries(Object.keys(found).map(path => [path, true])));
-            }
-        }
-    }
-
     LazyLoader {
         id: made
         active: status.wanted && status.there
         Pairs {
             pairedOnly: true
-            only: status.real
             onListChanged: status.follow()
             onRefused: sentence => status.tell(sentence)
         }

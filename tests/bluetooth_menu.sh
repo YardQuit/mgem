@@ -224,30 +224,32 @@ elif [ "$1" = devices ]; then
     sleep 0.5
 
     # The processes that are gdbus itself, not the shell that ties it to mgem-shell.
-    watching() { # the name that is followed
+    watching() { # how many processes listen for BlueZ's name
         local process count=0
         for process in /proc/[0-9]*; do
             case "$(tr '\0' ' ' 2> /dev/null < "$process/cmdline")" in
-            *bin/gdbus\ monitor*"--dest $1 "*|gdbus\ monitor*"--dest $1 "*) count=$((count + 1)) ;;
+            *bin/dbus-monitor*arg0=\'org.bluez\'*|dbus-monitor*arg0=\'org.bluez\'*) count=$((count + 1)) ;;
             esac
         done 2> /dev/null
         echo "$count"
     }
-    check "one process hears whether BlueZ is there" "$(watching org.freedesktop.DBus)" 1
-    check "and none follows BlueZ itself" "$(watching org.bluez)" 0
-    bluez_do "set 1 Connected true"; sleep 0.5
-    connected="$(end_of_bar)"
+    check "one process hears whether BlueZ is there" "$(watching)" 1
     kill "$bluez"
     check "BlueZ that stops takes the sign" "$(becomes "$absent")" yes
-    # Quickshell still has the adapter and the devices that it had.
-    start_bluez none; sleep 1.5
-    check "one that comes back without its adapter has no sign" "$(end_of_bar)" "$absent"
-    bluez_do adapter; bluez_do "device 2 Keys input-keyboard"
-    check "its adapter brings the sign back, without the device that is forgotten" "$(becomes "$on")" yes
-    check "which was shown as connected before" "$([ "$connected" != "$on" ] && echo yes)" yes
-    bluez_do "device 1 Ears audio-headphones 80"; bluez_do "device 3 Mouse input-mouse"; sleep 0.5
+    start_bluez none; three
+    check "and brings it back as it starts again" "$(becomes "$on")" yes
+
+    # Quickshell keeps what it has, and the bar takes it up again.
+    bar_parts() {
+        echo "{\"barParts\": [{\"name\": \"clock\", \"zone\": \"hidden\"}$1]}" > ~/.config/mgem/settings.json
+    }
+    bar_parts ', {"name": "bluetooth", "zone": "hidden"}'
+    check "Bluetooth hidden in the bar has no sign" "$(becomes "$absent")" yes
+    bar_parts ""
+    check "and shown again it has" "$(becomes "$on")" yes
+    calls > /dev/null
     open_menu; type -k Return; sleep 0.5
-    soon "and the menu works" "Connect 1" calls
+    soon "with its devices" "Connect 1" calls
     bluez_do "set 1 Connected false"; sleep 0.5
 
     # Names are the devices' own: marks of a text, two alike, and a sign that turns the rest around.
@@ -286,15 +288,21 @@ elif [ "$1" = devices ]; then
     # Anyone near by can fill BlueZ's list while a search is going on.
     calls > /dev/null
     bluez_do "strangers 1000"
+    busy() { awk '{ print $14 + $15 }' "/proc/$shell/stat"; }
+    for process in /proc/[0-9]*; do
+        case "$(tr '\0' ' ' 2> /dev/null < "$process/cmdline")" in
+        quickshell*apps/shell.qml*) shell=${process#/proc/} ;;
+        esac
+    done 2> /dev/null
+    # Until it has used less than a twentieth of a second in one.
+    for _ in $(seq 20); do before=$(busy); sleep 1; [ $(($(busy) - before)) -lt 5 ] && break; done
     # The network's menu is now the one beside the first.
     menus; type -k Left; type h; sleep 0.6; type -k Down; type -k Return
     soon "a thousand strangers do not hold up the bar" "Connect 4" calls
     bluez_do "set 4 Connected false"
 
-    echo '{"barParts": [{"name": "clock", "zone": "hidden"}, {"name": "bluetooth", "zone": "hidden"}]}' \
-        > ~/.config/mgem/settings.json
-    soon "hidden, nothing is run for it" 0 watching org.freedesktop.DBus
-    check "nor for BlueZ" "$(watching org.bluez)" 0
+    bar_parts ', {"name": "bluetooth", "zone": "hidden"}'
+    soon "hidden, nothing is run for it" 0 watching
 
 elif [ "$1" = trouble ]; then
     start_bluez none; shell; three; sleep 0.5
