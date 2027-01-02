@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma ComponentBehavior: Bound
 import QtQuick
+import Quickshell
 import "LineRules.js" as LineRules
 
 /*!
@@ -39,19 +40,21 @@ MenuPopup {
     // What each line does, by its tag, and when that last became something else.
     property var does: ({})
     property var turned: ({})
+    // The time of day can be set back, and would then hold a line for as long.
+    readonly property ElapsedTimer clock: ElapsedTimer {}
     onToldChanged: {
         const now = {};
         for (const line of told.filter(one => one.tag)) {
             now[line.tag] = LineRules.steps([line]);
             if (does[line.tag] !== undefined && does[line.tag] !== now[line.tag])
-                turned[line.tag] = Date.now();
+                turned[line.tag] = clock.elapsedMs();
         }
         does = now;
     }
 
     // Whether a line can be chosen now.
     function takes(line: var): bool {
-        return !settling && Date.now() - (turned[line.tag] ?? 0) >= pause.interval;
+        return !settling && !(clock.elapsedMs() - turned[line.tag] < pause.interval);
     }
 
     function choose(line: var) {
