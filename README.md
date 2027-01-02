@@ -1339,8 +1339,8 @@ Connections and Devices, show what is connected and what is near. Choose a netwo
 password; it is kept by NetworkManager. Put a Bluetooth device in pairing mode, choose it and press
 Pair. When both show a number, compare them before you press Yes. A network that wants a name as
 well as a password is set up with `nmtui`. The windows need NetworkManager and BlueZ. There is one
-window of each for networks and VPNs: `mgem-network NAME` and `mgem-vpn NAME` open it with that one
-chosen, and bring it to the front when it is open.
+window of each: a second `mgem-bluetooth` brings the first to the front, and `mgem-network NAME` and
+`mgem-vpn NAME` do so with that one chosen.
 
 ### The network in the menu bar
 
@@ -1389,9 +1389,10 @@ bar (Super+X).
   connected one, marked "*", to disconnect it. Choosing one that says "Working..." gives it up.
 - The charge of a connected device's battery stands at the right, where the device tells it.
 - "Turn Bluetooth off" and "on" switch the adapter. "Bluetooth..." opens the window, where new
-  devices are paired. The menu does not look for devices.
-- Two devices with names that look alike are told apart by the end of their address.
-- A connection that fails is told in a notice.
+  devices are paired. There is one such window. The menu does not look for devices.
+- Two devices with names that look alike are told apart by the end of their address, which stays when
+  a long name is cut short.
+- A connection that fails is told in a notice, and so is a switch that BlueZ refuses.
 
 Without an adapter there is no sign.
 

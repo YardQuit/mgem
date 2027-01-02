@@ -56,7 +56,7 @@ function devices(held) {
 
 /**
  * Returns the lines of the menu, as MenuLine takes them, each with what it `does` and a `tag` that says which it is;
- * that of a device has its `picture` too. `facts` has `on`, `blocked`, and the paired devices that the menu has,
+ * that of a device has its `picture` too, and `keepsEnd`. `facts` has `on`, `blocked`, and the paired devices that the menu has,
  * `held`, as LineRules.hold returns them with each as its `device`.
  */
 function lines(facts) {
@@ -66,8 +66,8 @@ function lines(facts) {
         return [heading, { text: qsTr("Off by a switch of the computer"), off: true }, line, window];
     const found = !facts.on ? [] : facts.held.length > 0 ? devices(facts.held)
         : [{ text: qsTr("No paired devices"), off: true }];
-    // The line keeps the switch from being taken for a device.
+    // The line keeps the switch from being taken for a device, where there is anything above it.
     const radio = { tag: "radio", text: facts.on ? qsTr("Turn Bluetooth off") : qsTr("Turn Bluetooth on"),
         does: { what: "radio", on: !facts.on } };
-    return [heading].concat(found, line, radio, window);
+    return [heading].concat(found, found.length > 0 ? line : [], radio, window);
 }

@@ -68,7 +68,7 @@ TestCase {
         compare(read(facts([])), ["Bluetooth", "No paired devices", "-", "Turn Bluetooth off", "Bluetooth..."]);
         verify(line(facts([]), "No paired devices").off);
         const off = facts([device(1)], { on: false });
-        compare(read(off), ["Bluetooth", "-", "Turn Bluetooth on", "Bluetooth..."]);
+        compare(read(off), ["Bluetooth", "Turn Bluetooth on", "Bluetooth..."], "no line with nothing above it");
         compare(line(off, "Turn Bluetooth on").does, { what: "radio", on: true });
         const blocked = facts([device(1)], { on: false, blocked: true });
         compare(read(blocked), ["Bluetooth", "Off by a switch of the computer", "-", "Bluetooth..."]);
@@ -117,6 +117,30 @@ TestCase {
             Infinity);
         compare(read(given).slice(1, 4), ["Device 1 | Gone", "* Device 2", "Device 3"]);
         verify(line(given, "Device 1").off);
+    }
+
+    function test_a_connected_device_that_goes() {
+        const given = facts([device(1, { connected: true, battery: 0.5 })]);
+        given.held = LineRules.hold(given.held, [], "device", () => ({}), Infinity);
+        compare(read(given).slice(1, 2), ["Device 1 | Gone"], "neither marked nor with its battery");
+    }
+
+    // Names are cut by the width of the menu, and the end tells two alike apart.
+    function test_the_end_of_a_name_is_kept() {
+        verify(line(facts([device(1)]), "Device 1").keepsEnd);
+    }
+
+    // Anyone near by can fill the list, and the bar sorts it again for each that comes.
+    function test_thousands_of_strangers() {
+        const many = [];
+        for (let number = 0; number < 3000; number++)
+            many.push({ key: "k" + number, address: "x", icon: "", name: "Stranger " + number % 1500, connected: false,
+                paired: false, changing: false, battery: -1 });
+        const since = Date.now();
+        const sorted = PairingRules.sorted(many);
+        const took = Date.now() - since;
+        verify(took < 1000, took + " ms");
+        verify(sorted.length === 3000 && sorted.every(one => one.twin), "each has its twin");
     }
 
     // The battery of one that is not connected is what it was then.

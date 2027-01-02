@@ -24,7 +24,8 @@ monitors() {
 
 # A bus in the place of the system's, so that there is something to follow.
 . /mgem/tests/made_up_system.sh
-check "logind, NetworkManager and the drives are followed" "$(monitors 3)" 3
+# The fourth is the names of the bus, by which the bar hears of BlueZ: asked for BlueZ's own it would start it.
+check "logind, NetworkManager, the drives and the bus's names are followed" "$(monitors 4)" 4
 # The script that starts the shell again, then the shell as at a logout: it is given no chance to tidy up.
 kill $(running '*bin/mgem-shell*')
 kill -KILL $(running 'quickshell*apps/shell.qml*')

@@ -4,6 +4,7 @@
 # Checks Bluetooth in the menu bar in a real MGEM session, with a BlueZ that is made up, made_up_bluez.py, and
 # stand-ins for gdbus's news of logind, the notices and mgem-bluetooth:
 #   bluetooth_menu.sh menu      connecting, disconnecting, what fails, the switch, the window
+#   bluetooth_menu.sh trouble   what BlueZ refuses, lines that move or flap, a second window
 #   bluetooth_menu.sh devices   BlueZ and adapters that come and go, names, the keys between the menus
 #   bluetooth_menu.sh looks     only pictures: dark, large text, a small screen
 # Runs inside a session on a screen of 1280 x 720 at scale 1, started by "dev session" with LIMIT=170,
@@ -128,11 +129,11 @@ if [ "$1" = menu ]; then
     open_menu; choose m
     open_menu; picture working; choose m
     soon "one on its way is given up" "Connect 3,Disconnect 3" calls
-    sleep 1
+    sleep 3
     check "with no notice" "$(notices)" 1
 
     open_menu; type -k Return; sleep 0.5
-    bluez_do "set 1 Connected false"; sleep 1
+    bluez_do "set 1 Connected false"; sleep 3
     check "a device that is switched off is not told of" "$(notices)" 1
     calls > /dev/null
 
@@ -144,7 +145,7 @@ if [ "$1" = menu ]; then
     soon "a connection that ends before it is made is told" 2 notices
     open_menu; choose m
     echo "/org/freedesktop/login1: org.freedesktop.login1.Manager.PrepareForSleep (true,)" >> "$MADE_UP/lines"
-    sleep 1; from_elsewhere; sleep 1
+    sleep 1; from_elsewhere; sleep 3
     check "but not when the computer goes to sleep" "$(notices)" 2
     echo "/org/freedesktop/login1: org.freedesktop.login1.Manager.PrepareForSleep (false,)" >> "$MADE_UP/lines"
     sleep 1; calls > /dev/null
@@ -159,7 +160,7 @@ if [ "$1" = menu ]; then
     open_menu; choose m; open_menu; choose t
     soon "Bluetooth is switched off" 1 powered False
     check "with its sign" "$(changes "$on")" yes
-    sleep 1
+    sleep 3
     check "and what was being connected is not told of" "$(notices)" 2
     off="$(end_of_bar)"; picture off-bar
     open_menu; picture off; type -k Return; sleep 0.5
@@ -186,7 +187,15 @@ if [ "$1" = menu ]; then
     check "nor one that another program has started" "$(grep -c Discovery "$state/calls")" 0
 
 elif [ "$1" = devices ]; then
-    shell; absent="$(end_of_bar)"
+    # A BlueZ that is stopped stays stopped: the bus would start it for whoever asks after it.
+    mkdir -p ~/.local/share/dbus-1/services
+    printf '[D-BUS Service]\nName=org.bluez\nExec=/usr/bin/touch %s\n' "$MADE_UP/started" \
+        > ~/.local/share/dbus-1/services/org.bluez.service
+    busctl --system call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig
+    shell; absent="$(end_of_bar)"; sleep 1
+    check "the bar does not have BlueZ started" "$([ -e "$MADE_UP/started" ] && echo started || echo not)" not
+    rm ~/.local/share/dbus-1/services/org.bluez.service
+    busctl --system call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig
     start_bluez none
     sleep 1
     check "BlueZ without an adapter has no sign" "$(end_of_bar)" "$absent"
@@ -215,20 +224,31 @@ elif [ "$1" = devices ]; then
     sleep 0.5
 
     # The processes that are gdbus itself, not the shell that ties it to mgem-shell.
-    watching() {
+    watching() { # the name that is followed
         local process count=0
         for process in /proc/[0-9]*; do
             case "$(tr '\0' ' ' 2> /dev/null < "$process/cmdline")" in
-            *bin/gdbus\ monitor*org.bluez*|gdbus\ monitor*org.bluez*) count=$((count + 1)) ;;
+            *bin/gdbus\ monitor*"--dest $1 "*|gdbus\ monitor*"--dest $1 "*) count=$((count + 1)) ;;
             esac
         done 2> /dev/null
         echo "$count"
     }
+    check "one process hears whether BlueZ is there" "$(watching org.freedesktop.DBus)" 1
+    check "and none follows BlueZ itself" "$(watching org.bluez)" 0
+    bluez_do "set 1 Connected true"; sleep 0.5
+    connected="$(end_of_bar)"
     kill "$bluez"
     check "BlueZ that stops takes the sign" "$(becomes "$absent")" yes
-    start_bluez none; three
-    check "and brings it back as it starts again" "$(becomes "$on")" yes
-    check "one process hears of it" "$(watching)" 1
+    # Quickshell still has the adapter and the devices that it had.
+    start_bluez none; sleep 1.5
+    check "one that comes back without its adapter has no sign" "$(end_of_bar)" "$absent"
+    bluez_do adapter; bluez_do "device 2 Keys input-keyboard"
+    check "its adapter brings the sign back, without the device that is forgotten" "$(becomes "$on")" yes
+    check "which was shown as connected before" "$([ "$connected" != "$on" ] && echo yes)" yes
+    bluez_do "device 1 Ears audio-headphones 80"; bluez_do "device 3 Mouse input-mouse"; sleep 0.5
+    open_menu; type -k Return; sleep 0.5
+    soon "and the menu works" "Connect 1" calls
+    bluez_do "set 1 Connected false"; sleep 0.5
 
     # Names are the devices' own: marks of a text, two alike, and a sign that turns the rest around.
     bluez_do "gone 1"; bluez_do "gone 2"; bluez_do "gone 3"
@@ -244,8 +264,8 @@ elif [ "$1" = devices ]; then
     soon "one of two alike is told apart" 1 grep -c "Twin (00:0[0-9]): It could not" "$MADE_UP/notices"
     open_menu; choose t
     picture notices
-    check "a sign that turns the text is shown as a mark" \
-        "$(grep -c $'Trap\xef\xbf\xbdgnp: It could not' "$MADE_UP/notices")" 1
+    soon "a sign that turns the text is shown as a mark" 1 \
+        grep -c $'Trap\xef\xbf\xbdgnp: It could not' "$MADE_UP/notices"
     calls > /dev/null
 
     # With a network too, H and L go through both signs.
@@ -263,9 +283,68 @@ elif [ "$1" = devices ]; then
     soon "and from it by L to the first menu again" 1 \
         bash -c 'hyprctl -j clients | jq "[.[] | select(.title | startswith(\"About\"))] | length"'
 
+    # Anyone near by can fill BlueZ's list while a search is going on.
+    calls > /dev/null
+    bluez_do "strangers 1000"
+    # The network's menu is now the one beside the first.
+    menus; type -k Left; type h; sleep 0.6; type -k Down; type -k Return
+    soon "a thousand strangers do not hold up the bar" "Connect 4" calls
+    bluez_do "set 4 Connected false"
+
     echo '{"barParts": [{"name": "clock", "zone": "hidden"}, {"name": "bluetooth", "zone": "hidden"}]}' \
         > ~/.config/mgem/settings.json
-    soon "hidden, nothing is run for it" 0 watching
+    soon "hidden, nothing is run for it" 0 watching org.freedesktop.DBus
+    check "nor for BlueZ" "$(watching org.bluez)" 0
+
+elif [ "$1" = trouble ]; then
+    start_bluez none; shell; three; sleep 0.5
+    # BlueZ says no to one that is connecting by itself, which it then is.
+    bluez_do "set 1 Connected false"; bluez_do "connect 2 busy"; calls > /dev/null
+    open_menu; choose K; sleep 4
+    check "one that connects after BlueZ has said no is not told of" "$(notices)" 0
+    bluez_do "set 2 Connected false"; bluez_do "connect 2 ok"; sleep 0.5
+
+    # Lines that have just moved are not taken, and the menu stays.
+    calls > /dev/null
+    open_menu; type m
+    for number in $(seq 10 17); do bluez_do "device $number Newcomer_$number phone"; sleep 0.12; done &
+    coming=$!
+    sleep 0.5; type -k Return; sleep 0.5
+    check "lines that are moving are not taken" "$(calls)" ""
+    wait "$coming"
+    sleep 0.5; type -k Return; sleep 0.5
+    soon "and are when they are still, in the same menu" "Connect 3" calls
+    bluez_do "set 3 Connected false"; sleep 0.5
+
+    # A device that comes and goes ten times a second.
+    while :; do
+        bluez_do "set 1 Connected true"; sleep 0.04; bluez_do "set 1 Connected false"; sleep 0.04
+    done &
+    flapping=$!
+    sleep 0.5; open_menu; choose m
+    soon "one that flaps holds up no other line" "Connect 3" calls
+    kill "$flapping"; wait "$flapping" 2> /dev/null
+    sleep 0.5; bluez_do "set 1 Connected false"; bluez_do "set 3 Connected false"; sleep 3
+
+    # BlueZ stops while a device is being connected: there is nobody to have failed.
+    told_of="$(notices)"
+    bluez_do "connect 3 hang"; open_menu; choose m
+    kill "$bluez"; sleep 4
+    check "nothing is told of one whose BlueZ stops" "$(notices)" "$told_of"
+    start_bluez none; three; sleep 1.5
+
+    # Refused: the sign says what BlueZ says.
+    on="$(end_of_bar)"; bluez_do refuse
+    open_menu; choose t
+    soon "a refusal is told" 1 grep -c "Bluetooth could not be turned off." "$MADE_UP/notices"
+    sleep 1
+    check "once" "$(grep -c "could not be turned" "$MADE_UP/notices")" 1
+    check "and the sign stays" "$(end_of_bar)" "$on"
+
+    windows() { hyprctl -j clients | jq '[.[] | select(.class == "mgem-bluetooth")] | length'; }
+    for _ in 1 2; do PATH="${PATH#"$MADE_UP/bin:"}" /mgem/bin/mgem-bluetooth >> "$state/window" 2>&1 & sleep 2.5; done
+    check "a second start brings the window forward" "$(windows)" 1
+    hyprctl -j clients | jq '.[] | select(.class == "mgem-bluetooth") | .pid' | xargs -r kill
 
 elif [ "$1" = looks ]; then
     # Nothing is checked: the pictures are to be looked at.
@@ -282,7 +361,7 @@ elif [ "$1" = looks ]; then
     hyprctl eval 'hl.monitor({ output = "", mode = "1920x1080", position = "auto", scale = 1.5 })' > /dev/null
     sleep 2; open_menu; picture scale; escape
 else
-    echo "bluetooth_menu.sh menu|devices|looks"; exit 2
+    echo "bluetooth_menu.sh menu|trouble|devices|looks"; exit 2
 fi
 cp "$MADE_UP/log" "/mgem/.project/tools/check/tmp-btmenu-$1.log"
 cp "$MADE_UP/notices" "/mgem/.project/tools/check/tmp-btmenu-$1.notices"

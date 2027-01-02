@@ -12,15 +12,23 @@ Scope {
 
     /*! Whether devices around are looked for. */
     property bool looking: false
+    /*! Whether \l list has the paired devices alone, and nothing is made of the others. */
+    property bool pairedOnly: false
+    /*!
+        The paths that BlueZ has, by their names, where Quickshell may still have others; null where it has no others.
+    */
+    property var only: null
 
-    readonly property var adapter: Bluetooth.defaultAdapter
+    readonly property var adapter: only === null ? Bluetooth.defaultAdapter
+        : [Bluetooth.defaultAdapter].concat(Bluetooth.adapters.values).find(one => one && only[one.dbusPath]) ?? null
     readonly property bool present: adapter !== null
     readonly property bool on: adapter?.enabled ?? false
     /*! Whether Bluetooth is held off by a switch or a key. */
     readonly property bool blocked: adapter?.state === BluetoothAdapterState.Blocked
 
     /*! The devices, as PairingRules.sorted returns them. */
-    readonly property var list: Rules.sorted((adapter?.devices.values ?? []).map(device => ({
+    readonly property var list: Rules.sorted((adapter?.devices.values ?? []).filter(device =>
+        (!pairedOnly || device.paired) && (only === null || only[device.dbusPath] === true)).map(device => ({
         key: device.dbusPath,
         address: device.address,
         icon: device.icon,
@@ -39,13 +47,23 @@ Scope {
     /*! What went wrong last, as a sentence, or empty. */
     property string trouble
 
+    /*! BlueZ would not switch Bluetooth, which \a sentence says. */
+    signal refused(sentence: string)
+
     function find(key: string): var {
         return adapter?.devices.values.find(device => device.dbusPath === key) ?? null;
     }
 
+    /*! Switches Bluetooth. \l on follows when BlueZ says so; \l refused tells when it will not. */
     function setOn(on: bool) {
-        if (adapter)
-            adapter.enabled = on;
+        if (!adapter || power.running)
+            return;
+        trouble = "";
+        power.on = on;
+        // Quickshell would show the new value at once, and keep it when BlueZ refuses.
+        power.command = ["busctl", "--system", "set-property", "org.bluez", adapter.dbusPath,
+            "org.bluez.Adapter1", "Powered", "b", String(on)];
+        power.running = true;
     }
 
     function connect(key: string) {
@@ -98,6 +116,19 @@ Scope {
     // that one which only shows the devices leaves a search by another program alone.
     readonly property bool seeking: looking && on && pairing === ""
     onSeekingChanged: if (adapter) adapter.discovering = seeking
+    // Another adapter can take the place of the one that was looking.
+    onAdapterChanged: if (adapter && seeking) adapter.discovering = true
+
+    Process {
+        id: power
+        property bool on: false
+        onExited: code => {
+            if (code === 0)
+                return;
+            pairs.trouble = on ? qsTr("Bluetooth could not be turned on.") : qsTr("Bluetooth could not be turned off.");
+            pairs.refused(pairs.trouble);
+        }
+    }
 
     // It can have been paired in the moment in which it was stopped.
     Timer {
@@ -116,19 +147,6 @@ Scope {
                 // Someone may want it after all.
                 if (paired && pairs.pairing !== key)
                     device.forget();
-    // Another adapter can take the place of the one that was looking.
-    onAdapterChanged: if (adapter && seeking) adapter.discovering = true
-
-    Process {
-        id: power
-        property bool on: false
-        onExited: code => {
-            if (code === 0)
-                return;
-            pairs.trouble = on ? qsTr("Bluetooth could not be turned on.") : qsTr("Bluetooth could not be turned off.");
-            pairs.refused(pairs.trouble);
-        }
-    }
                 if (paired || pairs.pairing === key || --left[key] <= 0)
                     delete left[key];
             }

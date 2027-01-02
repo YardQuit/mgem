@@ -46,6 +46,8 @@ registered = {}
 # What becomes of a call to connect, by path, and the calls that are not answered yet.
 answers = {}
 waiting = {}
+# Not empty once the switch is refused.
+refusing = []
 
 
 def variant(value):
@@ -98,10 +100,10 @@ def change(path, key, value, interface=None):
                     GLib.Variant("(sa{sv}as)", (interface, {key: variant(value)}, [])))
 
 
-def add_adapter():
-    if ADAPTER in objects:
+def add_adapter(path=ADAPTER):
+    if path in objects:
         return
-    export(ADAPTER, "org.bluez.Adapter1", {
+    export(path, "org.bluez.Adapter1", {
         "Address": "00:00:00:00:00:01", "Name": "made-up", "Alias": "made-up", "Powered": True, "PowerState": "on",
         "Discovering": False, "Discoverable": False, "Pairable": False,
         "DiscoverableTimeout": GLib.Variant("u", 0), "PairableTimeout": GLib.Variant("u", 0)})
@@ -143,8 +145,6 @@ def run(line):
             withdraw(path)
     elif word == "adapter":
         add_adapter()
-    elif word == "device":
-        number, name, icon, *percent = rest
     elif word == "strangers":
         for number in range(100, 100 + int(rest[0])):
             add_device(number, f"Stranger {number}", "", False)
@@ -153,6 +153,8 @@ def run(line):
         withdraw(ADAPTER)
     elif word == "refuse":
         refusing.append(True)
+    elif word == "device":
+        number, name, icon, *percent = rest
         add_device(number, name.replace("_", " "), "" if icon == "-" else icon, True, *percent)
     elif word == "gone":
         give_up(device(rest[0]))
@@ -214,6 +216,9 @@ def called(_bus, sender, path, interface, method, given, invocation):
         run(given[0])
     elif method == "Set":
         told(f"{short(path)} {given[1]} {given[2]}")
+        if given[1] == "Powered" and refusing:
+            invocation.return_dbus_error("org.bluez.Error.Blocked", "Blocked")
+            return
         change(path, given[1], given[2], given[0])
         if given[1] == "Powered":
             change(path, "PowerState", "on" if given[2] else "off", given[0])
@@ -239,6 +244,10 @@ def called(_bus, sender, path, interface, method, given, invocation):
             return
         if becomes == "fail":
             invocation.return_dbus_error("org.bluez.Error.Failed", "br-connection-page-timeout")
+            return
+        if becomes == "busy":
+            GLib.timeout_add(700, lambda: change(path, "Connected", True))
+            invocation.return_dbus_error("org.bluez.Error.InProgress", "br-connection-busy")
             return
         change(path, "Connected", True)
     elif method == "Disconnect":
